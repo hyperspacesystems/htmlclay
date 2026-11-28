@@ -824,12 +824,12 @@ async function run() {
   const pageVideo = await firstPage(contextVideo);
   const videoOnline = await visit(pageVideo, videoURL, { first: true, settleMs: 4000 });
   const videoWarm = await visit(pageVideo, videoURL, { settleMs: 3000 });
+  // One page visits all three: Safari runs one WebDriver session at a time, and a new
+  // context ends the one before.
   const audioURL = `${hostFull.url}/audio.html`;
-  const pageAudio = await firstPage(await newContext('audio'));
-  const audioOnline = await visit(pageAudio, audioURL, { first: true, settleMs: 1000 });
+  const audioOnline = await visit(pageVideo, audioURL, { first: true, settleMs: 1000 });
   const seekURL = `${hostFull.url}/seek.html`;
-  const pageSeek = await firstPage(await newContext('seek'));
-  const seekOnline = await visit(pageSeek, seekURL, { first: true, settleMs: 1000 });
+  const seekOnline = await visit(pageVideo, seekURL, { first: true, settleMs: 1000 });
   const fullStore = path.join(hostFull.configBase, 'htmlclay-cache', 'offline-copies');
   // A whole file is copied ahead of time from the folder (shared.json) or fetched after
   // the page plays it (the page's own index).
@@ -837,19 +837,19 @@ async function run() {
   const clipStored = !fullMissing.includes('/media/clip.webm');
   await cdn.stop();
   cdn = null;
-  const videoOffline = await visit(pageVideo, videoURL, { settleMs: 500 });
-  const audioOffline = await visit(pageAudio, audioURL, { settleMs: 500 });
+  const videoOffline = await visit(pageVideo, videoURL, { first: true, settleMs: 500 });
+  const audioOffline = await visit(pageVideo, audioURL, { first: true, settleMs: 500 });
   // Chromium shows each answer; the worker must answer the long video's offline reads with
   // the part asked for (206). Chromium would also play a whole file sent in its place, so
-  // only this catches a worker that ignores the range. Safari shows no answers, but it
-  // refuses to play media that does not answer ranges.
+  // only this catches a worker that ignores the range. Safari shows no answers and also
+  // plays the whole file, so there the check proves only that seeking offline works.
   const seekStatuses = [];
   if (!SAFARI) {
-    pageSeek.on('response', (response) => {
+    pageVideo.on('response', (response) => {
       if (response.url().endsWith('/media/long.webm')) seekStatuses.push(response.status());
     });
   }
-  const seekOffline = await visit(pageSeek, seekURL, { settleMs: 500 });
+  const seekOffline = await visit(pageVideo, seekURL, { first: true, settleMs: 500 });
   const videoFailures = [];
   if (videoOnline.values.video !== 'ok') videoFailures.push(`online the video answered ${videoOnline.values.video}`);
   if (videoWarm.values.video !== 'ok') videoFailures.push(`the second online load answered ${videoWarm.values.video}`);
