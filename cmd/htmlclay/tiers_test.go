@@ -573,8 +573,8 @@ func TestTheDocumentDialogStoresOnlyTheDenyButton(t *testing.T) {
 	if v := a.tierOf(path); v.Denied {
 		t.Fatal("a closed or timed-out question was stored as Don't allow")
 	}
-	if !slices.Contains([]string{helperAnswerAllowDocument, documentDialogTrustLabel}, seen.Allow) || seen.Deny != documentDialogDenyLabel {
-		t.Fatalf("the question offered %+v, want Allow for this document, Trust it like a file I made and Don't allow", seen)
+	if seen.Allow != documentDialogAllowLabel || seen.Always != documentDialogTrustLabel || seen.Deny != documentDialogDenyLabel {
+		t.Fatalf("the question offered %+v, want %s, %s and %s", seen, documentDialogAllowLabel, documentDialogTrustLabel, documentDialogDenyLabel)
 	}
 
 	a.helperStateMu.Lock()

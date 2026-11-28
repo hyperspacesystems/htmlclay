@@ -136,7 +136,7 @@ command prints becomes a wire/status; exiting 0 becomes wire/done and any other
 exit becomes wire/error. A wire/cancel stops the command it names.
 
 serve --protocol=jsonl requires JSON Lines helper output, returns result payloads,
-and runs the helper from the document's directory with a five minute deadline.
+and runs the helper from the file's directory with a five minute deadline.
 
 listen is an observer unless --handler is given. The handler slot is exclusive
 and also keeps HTML Clay watching the file while no tab is open on it.

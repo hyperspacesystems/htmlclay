@@ -287,7 +287,7 @@ func (a *app) restartForUpdate(target string, install func(handoffPath string) e
 	}()
 
 	if a.runningWork() > 0 {
-		msg := fmt.Sprintf("Restart HTML Clay now to update to HTML Clay %s?\n\nAn AI edit or a program started by a document is still running, and restarting stops it.", target)
+		msg := fmt.Sprintf("Restart HTML Clay now to update to HTML Clay %s?\n\nAn AI edit or a program started by an HTML file is still running, and restarting stops it.", target)
 		ok, err := a.confirmTrayChange("HTML Clay", msg, appcore.TextUpdateSyncBusyRestart)
 		if err != nil || !ok {
 			return errUpdateCancelled

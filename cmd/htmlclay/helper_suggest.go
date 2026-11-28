@@ -219,7 +219,7 @@ func (a *app) helperFileRisk(document, path string, now time.Time) string {
 	case scriptInterpreter(path):
 		return "is a shell or script interpreter, so it would run whatever a page sends it as code"
 	case document != "" && session.EqualOrUnder(dir, filepath.Dir(document)) && filepath.Dir(document) != a.rt.home:
-		return "sits in the document's own folder, where a downloaded document can bring its own program"
+		return "sits in the HTML file's own folder, where a downloaded file can bring its own program"
 	}
 	for _, risky := range helperSuggestRiskyFolders(a.rt.home) {
 		if session.EqualOrUnder(dir, risky) {

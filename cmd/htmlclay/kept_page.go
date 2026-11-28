@@ -200,7 +200,7 @@ func (a *app) serveKept(w http.ResponseWriter, r *http.Request) {
 // page shows. An empty sentence shows nothing.
 var keptDone = map[string]string{
 	"deleted":     "Deleted that recovered change.",
-	"deleted-all": "Deleted all recovered changes for that document.",
+	"deleted-all": "Deleted all recovered changes for that HTML file.",
 	"revealed":    "",
 	"gone":        "That recovered change is already gone. The list below is current.",
 	"failed":      "That did not work. Open Settings and check the app log for details.",

@@ -59,7 +59,7 @@ td+td{padding-left:12px}
   <div class="path">{{.Path}}</div>
   {{if .All}}<p class="names">{{.Count}} {{if eq .Count 1}}recovered change{{else}}recovered changes{{end}} · {{.Total}}</p>{{else}}<p class="names">{{.When}} · {{.Size}}</p>{{end}}
 </section>
-<p>{{if .All}}Once you delete these recovered changes, the edits saved inside them cannot be brought back. Earlier versions in this document's history stay untouched.{{else}}Once you delete this recovered change, the edits saved inside it cannot be brought back. Earlier versions in this document's history stay untouched.{{end}}</p>
+<p>{{if .All}}Once you delete these recovered changes, the edits saved inside them cannot be brought back. Earlier versions in this HTML file's history stay untouched.{{else}}Once you delete this recovered change, the edits saved inside it cannot be brought back. Earlier versions in this HTML file's history stay untouched.{{end}}</p>
 <div class="actions">
 <form method="post" action="/recovered/action"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="action" value="{{if .All}}delete-all{{else}}delete{{end}}"><input type="hidden" name="folder" value="{{.Folder}}">{{if .All}}{{range .Names}}<input type="hidden" name="name" value="{{.}}">{{end}}{{else}}<input type="hidden" name="name" value="{{.Name}}">{{end}}<button class="btn danger" type="submit">{{if and .All (gt .Count 1)}}Delete all {{.Count}} recovered changes{{else}}Delete{{end}}</button></form>
 <a class="btn" href="/recovered">Cancel</a>

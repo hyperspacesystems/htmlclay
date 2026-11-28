@@ -13,7 +13,7 @@ import (
 
 // newDocumentAllowFirst is the page's answer while its document waits for
 // the person's answer to the warning.
-const newDocumentAllowFirst = "Allow this document first. HTML Clay is asking you about it now."
+const newDocumentAllowFirst = "Allow this page first. HTML Clay is asking you about it now."
 
 // newDocumentForPage is the page menu's "New blank document". The page builds
 // the blank copy; this writes it beside its source as <name>-new, then

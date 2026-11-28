@@ -518,6 +518,7 @@ func (a *app) documentAsk(path, program string, v tier.Verdict) confirm.Ask {
 type documentDialog struct{ app *app }
 
 const (
+	documentDialogAllowLabel = "Allow for this HTML file"
 	documentDialogDenyLabel  = "Don't allow"
 	documentDialogTrustLabel = "Trust it like a file I made"
 )
@@ -530,7 +531,7 @@ func (d documentDialog) Ask(_ context.Context, ask confirm.Ask) (confirm.Reply, 
 	title := fmt.Sprintf(documentDialogTitle, filepath.Base(ask.Document))
 	message := fmt.Sprintf(documentDialogDetail, ask.Path)
 	labels := platform.ConfirmLabels{
-		Allow:  helperAnswerAllowDocument,
+		Allow:  documentDialogAllowLabel,
 		Always: documentDialogTrustLabel,
 		Deny:   documentDialogDenyLabel,
 	}
@@ -538,7 +539,7 @@ func (d documentDialog) Ask(_ context.Context, ask confirm.Ask) (confirm.Reply, 
 	if ask.Kind == appcore.RequestTeamDocument {
 		title = fmt.Sprintf(teamCodeDialogTitle, filepath.Base(ask.Document))
 		message = fmt.Sprintf(teamCodeDialogMessage, ask.Folder)
-		labels = platform.ConfirmLabels{Allow: helperAnswerAllowDocument, Deny: documentDialogDenyLabel}
+		labels = platform.ConfirmLabels{Allow: documentDialogAllowLabel, Deny: documentDialogDenyLabel}
 		refuse = helperAnswerDeny
 	}
 	show := d.app.rt.confirmDocument

@@ -59,7 +59,7 @@ func (s *Server) handleDataLossGet(w http.ResponseWriter, r *http.Request) {
 	})
 	if err != nil {
 		s.Logger.Printf("Data guard read of %s failed: %v", f.RelPath, err)
-		writeDataLossError(w, http.StatusInternalServerError, "The data guard could not read this document.")
+		writeDataLossError(w, http.StatusInternalServerError, "The data guard could not read this HTML file.")
 		return
 	}
 	writeDataLossJSON(w, http.StatusOK, dataLossEventBody{Event: event})
@@ -128,7 +128,7 @@ func (s *Server) handleDataLossResolve(w http.ResponseWriter, r *http.Request) {
 		case errors.Is(err, dataguard.ErrUnknownChoice):
 			writeDataLossError(w, http.StatusBadRequest, "Unknown choice. Use restore, put-back, revert or dismiss.")
 		case errors.Is(err, dataguard.ErrNoEvent):
-			writeDataLossError(w, http.StatusNotFound, "There is no pending data-loss event for this document.")
+			writeDataLossError(w, http.StatusNotFound, "There is no pending data-loss event for this HTML file.")
 		case errors.Is(err, dataguard.ErrEventMismatch):
 			writeDataLossError(w, http.StatusConflict, "That event id does not match the pending event, which may already be resolved.")
 		case errors.Is(err, dataguard.ErrNotRestorable), errors.Is(err, dataguard.ErrNoRecoverCopy):

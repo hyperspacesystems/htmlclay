@@ -41,7 +41,7 @@ func TestManageProgramMessageCarriesTheWholeSummary(t *testing.T) {
 		Missing:     true,
 	}
 	message := manageProgramMessage(p)
-	for _, want := range []string{p.Name, p.Path, "missing", "any document", "7"} {
+	for _, want := range []string{p.Name, p.Path, "missing", "any HTML file", "7"} {
 		if !strings.Contains(message, want) {
 			t.Errorf("management summary does not contain %q: %q", want, message)
 		}

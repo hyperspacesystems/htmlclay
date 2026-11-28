@@ -163,7 +163,7 @@ func switchCmd(args, words []string, set func(bool) error, get func() bool, home
 	case args[0] == "developer-mode":
 		fmt.Fprint(stdout, "Developer mode is off.\n")
 	case on:
-		fmt.Fprintf(stdout, "Programs in %s are on. Documents you trust can run them.\n", programsFolder(home))
+		fmt.Fprintf(stdout, "Programs in %s are on. HTML files you trust can run them.\n", programsFolder(home))
 	default:
 		fmt.Fprintf(stdout, "Programs in %s are off. Run htmlclay programs enable to turn them on.\n", programsFolder(home))
 	}

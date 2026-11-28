@@ -12,7 +12,7 @@ import (
 // helperFilter and documentFilter are the two pickers' file type lists.
 const (
 	helperFilter   = "Programs (*.exe;*.bat;*.cmd)|*.exe;*.bat;*.cmd|All files (*.*)|*.*"
-	documentFilter = "HTML Clay documents (*.htmlclay;*.html;*.htm)|*.htmlclay;*.html;*.htm"
+	documentFilter = "HTML files (*.htmlclay;*.html;*.htm)|*.htmlclay;*.html;*.htm"
 )
 
 func selectFile(prompt, dir string) (string, bool, error) {

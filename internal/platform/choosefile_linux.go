@@ -15,13 +15,13 @@ func chooseFile(title string) (string, bool, error) {
 	}
 	if bin, err := exec.LookPath("kdialog"); err == nil {
 		home, _ := os.UserHomeDir()
-		return runChooser(exec.Command(bin, "--title", title, "--getopenfilename", home, "*.htmlclay *.html *.htm|HTML Clay documents"))
+		return runChooser(exec.Command(bin, "--title", title, "--getopenfilename", home, "*.htmlclay *.html *.htm|HTML files"))
 	}
 	return "", false, errors.New("no native dialog tool (zenity or kdialog) found")
 }
 
 func zenityFileArgs(title string) []string {
-	return []string{"--file-selection", "--title=" + title, "--file-filter=HTML Clay documents | *.htmlclay *.html *.htm"}
+	return []string{"--file-selection", "--title=" + title, "--file-filter=HTML files | *.htmlclay *.html *.htm"}
 }
 
 // runChooser runs a chooser that prints the path and exits 0, or exits 1 when

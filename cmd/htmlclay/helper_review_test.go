@@ -295,7 +295,7 @@ func TestReviewPickedFileBesideDocumentGetsWarning(t *testing.T) {
 	doc := writeSuggestDocument(t, filepath.Join(home, "pack", "pack.htmlclay"), `<meta name="htmlclay-helper" content="search">`)
 	bundled := writeSuggestFile(t, filepath.Join(home, "pack", "search"), 0o755)
 	elsewhere := writeSuggestFile(t, filepath.Join(home, "apps", "bin", "search"), 0o755)
-	if got := a.helperFileRisk(doc, bundled, settled()); !strings.Contains(got, "document's own folder") {
+	if got := a.helperFileRisk(doc, bundled, settled()); !strings.Contains(got, "HTML file's own folder") {
 		t.Errorf("risk beside document = %q", got)
 	}
 	if got := a.helperFileRisk(doc, filepath.Join(home, "Downloads", "x"), settled()); !strings.Contains(got, "downloads or temporary") {
@@ -323,7 +323,7 @@ func TestReviewPickedFileBesideDocumentGetsWarning(t *testing.T) {
 	if picked, ok, err := a.chooseHelperFile(dialogs, doc, "Choose", filepath.Dir(doc)); err != nil || ok || picked != "" {
 		t.Fatalf("chooseHelperFile = %q %v %v, want cancelled", picked, ok, err)
 	}
-	if len(warned) != 1 || !strings.Contains(warned[0], "document's own folder") {
+	if len(warned) != 1 || !strings.Contains(warned[0], "HTML file's own folder") {
 		t.Errorf("warnings = %q", warned)
 	}
 }

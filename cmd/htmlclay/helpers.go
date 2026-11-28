@@ -410,7 +410,7 @@ func (a *app) saveHelperDecisionSetLocked(document string, candidates []helperCa
 	// team's, so the widest answer there is still one document. Refused before
 	// anything is registered or stored, so a refusal leaves no trace.
 	if choice == platform.ConfirmAllowAlways && scope.Kind != config.ScopeLocal {
-		return fmt.Errorf("a program cannot be allowed for every document in a %s folder", scope.Kind)
+		return fmt.Errorf("a program cannot be allowed for every HTML file in a %s folder", scope.Kind)
 	}
 	added := make([]config.HelperProgram, 0, len(candidates))
 	flagUndo := make(map[string]bool)
@@ -456,7 +456,7 @@ func (a *app) saveHelperDecisionSetLocked(document string, candidates []helperCa
 			previous, ok := a.rt.cfg.SetHelperAnyDocument(candidate.program.ID, true)
 			if !ok {
 				rollback()
-				return fmt.Errorf("could not allow %s for any document", candidate.name)
+				return fmt.Errorf("could not allow %s for any HTML file", candidate.name)
 			}
 			flagUndo[candidate.program.ID] = previous
 		}
