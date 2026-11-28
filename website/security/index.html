@@ -4,13 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Security &amp; Trust: HTML Clay</title>
-  <meta name="description" content="How HTML Clay isolates downloaded files, verifies signed ecosystem apps, pins helper program binaries, and keeps your documents safe on localhost.">
+  <meta name="description" content="How HTML Clay isolates downloaded files, verifies signed ecosystem apps, pins helper program binaries, and keeps your HTML files safe on localhost.">
   <link rel="canonical" href="https://htmlclay.com/security/">
   <link rel="icon" href="/favicon.svg?v=c0269aea" type="image/svg+xml">
 
   <meta property="og:type" content="website">
   <meta property="og:title" content="Security &amp; Trust: HTML Clay">
-  <meta property="og:description" content="Plain-English breakdown of HTML Clay's three-tier document trust model, pinned program approvals, localhost boundary, and zero-telemetry design.">
+  <meta property="og:description" content="Plain-English breakdown of HTML Clay's three-tier HTML file trust model, pinned program approvals, localhost boundary, and zero-telemetry design.">
   <meta property="og:url" content="https://htmlclay.com/security/">
   <meta property="og:image" content="https://htmlclay.com/og.png?v=9493635c">
   <meta property="og:image:width" content="1200">
@@ -19,7 +19,7 @@
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:image" content="https://htmlclay.com/og.png?v=9493635c">
   <meta name="twitter:title" content="Security &amp; Trust: HTML Clay">
-  <meta name="twitter:description" content="Plain-English breakdown of HTML Clay's three-tier document trust model, pinned program approvals, localhost boundary, and zero-telemetry design.">
+  <meta name="twitter:description" content="Plain-English breakdown of HTML Clay's three-tier HTML file trust model, pinned program approvals, localhost boundary, and zero-telemetry design.">
 
   <link rel="stylesheet" href="/css/site.css?v=6c77a3cf">
   <script src="https://signal.hyperclay.com/v1.js" defer></script>
@@ -57,14 +57,14 @@
     <section class="section" id="trust-model">
       <div class="container">
         <div class="section-head">
-          <h2>Three-tier document trust model</h2>
-          <p>Document trust follows both where a file came from and whether its executable code has changed, rather than relying on folder location alone.</p>
+          <h2>Three-tier HTML file trust model</h2>
+          <p>File trust follows both where a file came from and whether its executable code has changed, rather than relying on folder location alone.</p>
         </div>
 
         <div class="pillars-grid">
           <article class="card">
             <h3>1. Your own files &amp; trusted folders</h3>
-            <p>Files you created locally and documents inside folders you marked <span class="filechip">Trusted</span> open directly at a stable local origin, write atomic saves back into their file, and keep version history automatically.</p>
+            <p>Files you created locally and HTML files inside folders you marked <span class="filechip">Trusted</span> open directly at a stable local origin, write atomic saves back into their file, and keep version history automatically.</p>
             <div class="pill-row" style="margin-top: 16px;">
               <span class="kiln-pill kiln-pill-trusted">Trusted folder</span>
               <span class="filechip">Direct atomic save</span>
@@ -82,7 +82,7 @@
 
           <article class="card">
             <h3>3. Downloaded &amp; unknown files</h3>
-            <p>Quarantined downloads, files without an origin record, or files whose code changed outside HTML Clay are isolated on their own per-document browser origin. They open read-only first, ask before saving, and never auto-run helper programs.</p>
+            <p>Quarantined downloads, files without an origin record, or files whose code changed outside HTML Clay are isolated on their own per-file browser origin. They open read-only first, ask before saving, and never auto-run helper programs.</p>
             <div class="pill-row" style="margin-top: 16px;">
               <span class="kiln-pill kiln-pill-amber">Isolated origin</span>
               <span class="filechip">Read-only until trusted</span>
@@ -110,7 +110,7 @@
               </li>
               <li>
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>
-                <span><strong>Blocked auto-suggest locations:</strong> HTML Clay never suggests a binary from the document's own folder, <span class="filechip">Downloads</span>, temporary directories, files modified in the last 10 minutes, or raw shell/script interpreters (<span class="filechip">sh</span>, <span class="filechip">python</span>, <span class="filechip">node</span>).</span>
+                <span><strong>Blocked auto-suggest locations:</strong> HTML Clay never suggests a binary from the HTML file's own folder, <span class="filechip">Downloads</span>, temporary directories, files modified in the last 10 minutes, or raw shell/script interpreters (<span class="filechip">sh</span>, <span class="filechip">python</span>, <span class="filechip">node</span>).</span>
               </li>
               <li>
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>
@@ -146,17 +146,17 @@
         <div class="guarantees-grid">
           <article class="guarantee-card">
             <h3>Localhost-only server (127.0.0.1)</h3>
-            <p>HTML Clay binds strictly to loopback (<span class="filechip">127.0.0.1</span>), never exposes ports to your LAN, never serves files outside your home folder, refuses dotfiles, and sends zero CORS headers, so outside websites in other tabs cannot read or write your documents.</p>
+            <p>HTML Clay binds strictly to loopback (<span class="filechip">127.0.0.1</span>), never exposes ports to your LAN, never serves files outside your home folder, refuses dotfiles, and sends zero CORS headers, so outside websites in other tabs cannot read or write your HTML files.</p>
           </article>
 
           <article class="guarantee-card">
             <h3>AI editing consent &amp; data boundary</h3>
-            <p>Pressing <span class="filechip">&#8984;J</span> sends only the selected HTML, your prompt, and ordinary <span class="filechip">@file</span> attachments from a trusted document's own folder (refusing dotfiles and symlinks out) to your configured CLI tool, which talks to its own model provider. Turn AI editing off anytime in Settings.</p>
+            <p>Pressing <span class="filechip">&#8984;J</span> sends only the selected HTML, your prompt, and ordinary <span class="filechip">@file</span> attachments from a trusted file's own folder (refusing dotfiles and symlinks out) to your configured CLI tool, which talks to its own model provider. Turn AI editing off anytime in Settings.</p>
           </article>
 
           <article class="guarantee-card">
             <h3>Zero telemetry &amp; no account required</h3>
-            <p>The desktop app collects no usage analytics, crash telemetry, or document titles, and requires no login. Network traffic occurs only for signed update checks (unless disabled) or if you explicitly connect a Hyperclay sync key.</p>
+            <p>The desktop app collects no usage analytics, crash telemetry, or page titles, and requires no login. Network traffic occurs only for signed update checks (unless disabled) or if you explicitly connect a Hyperclay sync key.</p>
           </article>
 
           <article class="guarantee-card">

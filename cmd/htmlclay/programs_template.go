@@ -48,7 +48,7 @@ td+td{padding-left:12px}
 <p class="lede">This link has expired. Open the Programs page again from the HTML Clay menu in your menu bar or system tray.</p>
 {{else}}
 <h1>Programs</h1>
-<p class="lede">Programs on your computer that your documents may run, and which documents may run them. Removing access here takes effect right away. Giving access always asks you in an HTML Clay dialog.</p>
+<p class="lede">Programs on your computer that your HTML files may run, and which files may run them. Removing access here takes effect right away. Giving access always asks you in an HTML Clay dialog.</p>
 {{with .Done}}<p class="done" role="status">{{.}}</p>{{end}}
 
 {{if .Missing}}
@@ -57,7 +57,7 @@ td+td{padding-left:12px}
 <section class="card missing">
   <div class="head"><span class="file">{{.File}}</span><span class="status">{{.Status}}</span></div>
   <div class="path">{{.Path}}</div>
-  <p class="names">Documents ask for it as {{range $i, $r := .Registrations}}{{if $i}}, {{end}}“{{$r.Name}}”{{end}}.</p>
+  <p class="names">HTML files ask for it as {{range $i, $r := .Registrations}}{{if $i}}, {{end}}“{{$r.Name}}”{{end}}.</p>
   {{if .Relink}}<p>HTML Clay found a file with the same name at <span class="path">{{.Relink}}</span>.</p>{{end}}
   <div class="actions">
     {{$id := (index .Registrations 0).ID}}
@@ -69,12 +69,12 @@ td+td{padding-left:12px}
 {{end}}
 
 <h2>Programs</h2>
-{{if not .Groups}}<p class="empty">No programs yet. When a document asks for one, HTML Clay shows a bar at the top of it to set one up.</p>{{end}}
+{{if not .Groups}}<p class="empty">No programs yet. When an HTML file asks for one, HTML Clay shows a bar at the top of it to set one up.</p>{{end}}
 {{range .Groups}}
 <section class="card">
   <div class="head"><span class="file">{{.File}}</span><span class="status">{{.Status}}</span></div>
   <div class="path">{{.Path}}</div>
-  <p class="names">Documents ask for it as {{range $i, $r := .Registrations}}{{if $i}}, {{end}}“{{$r.Name}}”{{end}}.</p>
+  <p class="names">HTML files ask for it as {{range $i, $r := .Registrations}}{{if $i}}, {{end}}“{{$r.Name}}”{{end}}.</p>
   {{if .Grants}}
   <ul>
   {{range .Grants}}
@@ -84,7 +84,7 @@ td+td{padding-left:12px}
     </li>
   {{end}}
   </ul>
-  {{else}}<p class="empty">No document may run it right now.</p>{{end}}
+  {{else}}<p class="empty">No HTML file may run it right now.</p>{{end}}
   <div class="actions">
     {{range .Registrations}}{{if not .AnyDocument}}<form method="post" action="/programs/action"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="action" value="widen"><input type="hidden" name="program" value="{{.ID}}"><button type="submit">Allow “{{.Name}}” in Trusted Folders…</button></form>{{end}}{{end}}
     {{if .Grants}}<form method="post" action="/programs/action"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="action" value="revoke-all"><input type="hidden" name="program" value="{{(index .Registrations 0).ID}}"><button class="danger" type="submit">Remove All Access</button></form>{{end}}
@@ -93,7 +93,7 @@ td+td{padding-left:12px}
 {{end}}
 
 {{if .Denied}}
-<h2>Blocked documents</h2>
+<h2>Blocked HTML files</h2>
 <section class="card">
   <ul>
   {{range .Denied}}
@@ -107,7 +107,7 @@ td+td{padding-left:12px}
 {{end}}
 
 {{if .Open}}
-<h2>Open documents</h2>
+<h2>Open files</h2>
 <table>
 {{range .Open}}<tr><td>{{.Document}}</td><td>“{{.Name}}”</td><td>{{.Status}}</td></tr>{{end}}
 </table>

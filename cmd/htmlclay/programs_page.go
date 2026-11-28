@@ -239,10 +239,10 @@ func (a *app) servePrograms(w http.ResponseWriter, r *http.Request) {
 // programsDone maps the outcome keys an action redirects with to the sentence
 // the page shows, so the URL never carries text a link could forge.
 var programsDone = map[string]string{
-	"revoked":   "Access removed. Open documents stop using it right away.",
+	"revoked":   "Access removed. Open files stop using it right away.",
 	"relinked":  "The program now points at the new file.",
-	"widened":   "Allowed for documents in your trusted folders.",
-	"ask-again": "That document will ask again next time you use it.",
+	"widened":   "Allowed for HTML files in your trusted folders.",
+	"ask-again": "That file will ask again next time you use it.",
 	"removed":   "Removed from the list. No file on your Mac was deleted.",
 	"unchanged": "Nothing changed.",
 	"failed":    "That did not work. HTML Clay's log has the details.",
