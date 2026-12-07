@@ -65,8 +65,14 @@ type running struct {
 }
 
 // Trash moves a path to the person's Trash. main sets it (macfs.Trash on the
-// Mac); remove answers unavailable while it is nil.
-var Trash func(path string) error
+// Mac); remove answers unavailable while it is nil. Bookmark and ResolveBookmark
+// make and follow file bookmarks on the Mac inside the app's worker so macOS
+// judges the access as the app's own.
+var (
+	Trash           func(path string) error
+	Bookmark        func(path string) ([]byte, error)
+	ResolveBookmark func(data []byte) (path string, stale bool, err error)
+)
 
 type Op struct {
 	ID   string  `json:"id"`
@@ -101,7 +107,7 @@ type ExecValue struct {
 }
 
 type FSOp struct {
-	Call string `json:"call"`           // "read" | "write" | "list" | "stat" | "mkdir" | "remove" | "copy-view"
+	Call string `json:"call"`           // "read" | "write" | "list" | "stat" | "mkdir" | "remove" | "copy-view" | "bookmark" | "resolve-bookmark"
 	Root string `json:"root,omitempty"` // the real path of the picked folder; required in milestone 3
 	Path string `json:"path"`           // relative to Root; "" is Root itself (list and stat only)
 	Data []byte `json:"data,omitempty"`
@@ -331,8 +337,13 @@ func endOf(k *KillOp) string {
 }
 
 func doFS(ctx context.Context, f FSOp) (json.RawMessage, string) {
-	if f.Call == "copy-view" {
+	switch f.Call {
+	case "copy-view":
 		return copyView(ctx, f)
+	case "bookmark":
+		return makeBookmark(f)
+	case "resolve-bookmark":
+		return followBookmark(f)
 	}
 	if f.Full {
 		return doFullFS(f)
@@ -609,6 +620,55 @@ func copyView(ctx context.Context, f FSOp) (json.RawMessage, string) {
 		return nil, ioCode(err)
 	}
 	return nil, ""
+}
+
+// makeBookmark makes a Mac file bookmark inside the app's own worker, so macOS
+// judges the access as the app's rather than HTML Clay's.
+func makeBookmark(f FSOp) (json.RawMessage, string) {
+	if f.Path == "" || !filepath.IsAbs(f.Path) || f.Deny == "" {
+		return nil, CodeInvalid
+	}
+	if Bookmark == nil {
+		return nil, CodeUnavailable
+	}
+	deny, err := os.Stat(f.Deny)
+	if err != nil {
+		return nil, CodeDenied
+	}
+	real := resolveExisting(f.Path)
+	if aboveOrAt(real, deny) {
+		return nil, CodeDenied
+	}
+	data, err := Bookmark(real)
+	if err != nil {
+		return nil, ioCode(err)
+	}
+	value, _ := json.Marshal(data)
+	return value, ""
+}
+
+// followBookmark resolves a Mac file bookmark inside the app's own worker, so
+// macOS judges the access as the app's rather than HTML Clay's.
+func followBookmark(f FSOp) (json.RawMessage, string) {
+	if len(f.Data) == 0 || f.Deny == "" {
+		return nil, CodeInvalid
+	}
+	if ResolveBookmark == nil {
+		return nil, CodeUnavailable
+	}
+	deny, err := os.Stat(f.Deny)
+	if err != nil {
+		return nil, CodeDenied
+	}
+	path, _, err := ResolveBookmark(f.Data)
+	if err != nil || !filepath.IsAbs(path) {
+		return nil, CodeIO
+	}
+	if aboveOrAt(resolveExisting(path), deny) {
+		return nil, CodeDenied
+	}
+	value, _ := json.Marshal(path)
+	return value, ""
 }
 
 func ioCode(err error) string {

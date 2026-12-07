@@ -36,6 +36,8 @@ type fakeDriver struct {
 	delivered []string
 	shortcuts map[string]bool
 	onTop     bool
+	inactive  bool
+	attention int
 }
 
 func newFake() *fakeDriver {
@@ -49,8 +51,8 @@ func (f *fakeDriver) Open(s Spec, ev Events) error            { f.opened = &s; f
 func (f *fakeDriver) Show(token string)                       { f.shown = append(f.shown, token) }
 func (f *fakeDriver) Hide()                                   { f.hidden++ }
 func (f *fakeDriver) Visible() bool                           { return true }
-func (f *fakeDriver) Active() bool                            { return true }
-func (f *fakeDriver) RequestAttention()                       {}
+func (f *fakeDriver) Active() bool                            { return !f.inactive }
+func (f *fakeDriver) RequestAttention()                       { f.attention++ }
 func (f *fakeDriver) Load(u string)                           { f.url = u }
 func (f *fakeDriver) Reload()                                 { f.reloads++ }
 func (f *fakeDriver) URL() string                             { return f.url }
@@ -375,6 +377,36 @@ func TestFocusPushShowsTheWindowWithItsToken(t *testing.T) {
 	r.w.heard(&hostLine{Frame: htmlfileapps.Frame{Type: "push", Name: "focus", Message: "tok-9"}})
 	if got := r.d.shown[len(r.d.shown)-1]; got != "tok-9" {
 		t.Fatalf("shown with %q", got)
+	}
+}
+
+// app.focus from the background asks for attention without taking the keyboard,
+// except once right after the person triggered a shortcut or status item on
+// this app. Bug that fails it: treating a shortcut's focus call as a timer, so
+// Quick Capture bounces in the Dock instead of coming forward.
+func TestAppFocusRequestsAttentionUnlessShortcutJustFired(t *testing.T) {
+	r := newRig(t)
+	r.launch()
+	r.d.inactive = true
+	shownBefore := len(r.d.shown)
+
+	r.post(`{"id":"f1","power":"app","method":"focus","args":{}}`)
+	r.w.heard(&hostLine{Frame: htmlfileapps.Frame{Type: "reply", ID: "1.f1", Native: true}})
+	if r.d.attention != 1 || len(r.d.shown) != shownBefore {
+		t.Fatalf("timer focus: attention=%d shown=%d, want 1 and %d", r.d.attention, len(r.d.shown), shownBefore)
+	}
+
+	r.w.Shortcut("s1")
+	r.post(`{"id":"f2","power":"app","method":"focus","args":{}}`)
+	r.w.heard(&hostLine{Frame: htmlfileapps.Frame{Type: "reply", ID: "1.f2", Native: true}})
+	if r.d.attention != 1 || len(r.d.shown) != shownBefore+1 {
+		t.Fatalf("shortcut focus: attention=%d shown=%d, want 1 and %d", r.d.attention, len(r.d.shown), shownBefore+1)
+	}
+
+	r.post(`{"id":"f3","power":"app","method":"focus","args":{}}`)
+	r.w.heard(&hostLine{Frame: htmlfileapps.Frame{Type: "reply", ID: "1.f3", Native: true}})
+	if r.d.attention != 2 || len(r.d.shown) != shownBefore+1 {
+		t.Fatalf("second focus without shortcut: attention=%d shown=%d, want 2 and %d", r.d.attention, len(r.d.shown), shownBefore+1)
 	}
 }
 

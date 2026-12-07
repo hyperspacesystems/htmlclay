@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/panphora/htmlclay/internal/appworker"
 	"github.com/panphora/htmlclay/internal/htmlfileapps"
 )
 
@@ -20,14 +21,18 @@ func appTestHost(t *testing.T, home string, opened *[]string) *app {
 	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, ".cache"))
 	savedCan, savedOpen, savedUnregister := appWindowsCanOpen, openAppWith, unregisterLauncher
 	savedBookmark, savedResolve := bookmarkFor, resolveBookmark
+	savedWorkerBM, savedWorkerResolve := appworker.Bookmark, appworker.ResolveBookmark
 	appWindowsCanOpen = func() bool { return true }
 	openAppWith = func(_ *app, r htmlfileapps.Record) error { *opened = append(*opened, r.LauncherPath); return nil }
 	unregisterLauncher = func(string) error { return nil }
 	bookmarkFor = func(string) ([]byte, error) { return []byte("bm"), nil }
 	resolveBookmark = func([]byte) (string, bool, error) { return "", false, errors.New("no bookmark") }
+	appworker.Bookmark = func(string) ([]byte, error) { return []byte("bm"), nil }
+	appworker.ResolveBookmark = func([]byte) (string, bool, error) { return "", false, errors.New("no bookmark") }
 	t.Cleanup(func() {
 		appWindowsCanOpen, openAppWith, unregisterLauncher = savedCan, savedOpen, savedUnregister
 		bookmarkFor, resolveBookmark = savedBookmark, savedResolve
+		appworker.Bookmark, appworker.ResolveBookmark = savedWorkerBM, savedWorkerResolve
 	})
 	a := newTestApp(t, home)
 	a.nativeGrants = true

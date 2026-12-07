@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/panphora/htmlclay/internal/appcore"
+	"github.com/panphora/htmlclay/internal/appworker"
 	"github.com/panphora/htmlclay/internal/confirm"
 	"github.com/panphora/htmlclay/internal/htmlfileapps"
 	"github.com/panphora/htmlclay/internal/server"
@@ -220,13 +221,17 @@ func TestDocumentTitle(t *testing.T) {
 func stubHTMLFileAppFS(t *testing.T) {
 	t.Helper()
 	savedApps, savedTrash, savedBookmark, savedResolve, savedUnregister := appsForBundleID, trashPath, bookmarkFor, resolveBookmark, unregisterLauncher
+	savedWorkerBM, savedWorkerResolve := appworker.Bookmark, appworker.ResolveBookmark
 	appsForBundleID = func(string) []string { return nil }
 	trashPath = func(path string) error { return os.RemoveAll(path) }
 	bookmarkFor = func(string) ([]byte, error) { return []byte("bm"), nil }
 	resolveBookmark = func([]byte) (string, bool, error) { return "", false, errors.New("no bookmark") }
+	appworker.Bookmark = func(string) ([]byte, error) { return []byte("bm"), nil }
+	appworker.ResolveBookmark = func([]byte) (string, bool, error) { return "", false, errors.New("no bookmark") }
 	unregisterLauncher = func(string) error { return nil }
 	t.Cleanup(func() {
 		appsForBundleID, trashPath, bookmarkFor, resolveBookmark, unregisterLauncher = savedApps, savedTrash, savedBookmark, savedResolve, savedUnregister
+		appworker.Bookmark, appworker.ResolveBookmark = savedWorkerBM, savedWorkerResolve
 	})
 }
 

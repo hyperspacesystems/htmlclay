@@ -452,12 +452,16 @@ func main() {
 	// worker: it takes no lock, reads no settings and opens nothing.
 	if len(os.Args) > 1 && os.Args[1] == appworker.Arg {
 		appworker.Trash = workerTrash
+		appworker.Bookmark = workerBookmark
+		appworker.ResolveBookmark = workerResolveBookmark
 		os.Exit(appworker.Main())
 	}
 	// An app window is this binary started by HTML Clay on Windows and Linux
 	// to show one installed app.
 	if len(os.Args) > 2 && os.Args[1] == appwindow.Arg {
 		appworker.Trash = workerTrash
+		appworker.Bookmark = workerBookmark
+		appworker.ResolveBookmark = workerResolveBookmark
 		os.Exit(appwindow.Main(os.Args[2]))
 	}
 	// An app launcher on the desktop runs htmlclay --app <id>: it asks the

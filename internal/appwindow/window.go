@@ -47,6 +47,7 @@ type window struct {
 	deciding    bool // a close or quit question is up
 	uninstalled bool
 	lastCrash   time.Time
+	lastGesture time.Time
 	zoom        float64
 }
 
@@ -444,8 +445,11 @@ func nextZoom(now float64, up bool) float64 {
 func (w *window) Message(body string, reply func(string)) { w.b.message(body, reply) }
 func (w *window) Response(u, served string)               { w.b.response(u, served) }
 func (w *window) Committed(u string)                      { w.b.committed(u) }
-func (w *window) Shortcut(id string)                      { w.b.signal("shortcut", id) }
-func (w *window) StatusActivated(token string)            { w.showWindow(token) }
+func (w *window) Shortcut(id string) {
+	w.lastGesture = w.b.now()
+	w.b.signal("shortcut", id)
+}
+func (w *window) StatusActivated(token string) { w.showWindow(token) }
 
 func (w *window) NotificationClicked(tag, token string) {
 	w.showWindow(token)
@@ -460,9 +464,18 @@ func (w *window) StatusPicked(id string) {
 		w.quit()
 	default:
 		if rest, ok := strings.CutPrefix(id, "status:"); ok {
+			w.lastGesture = w.b.now()
 			w.b.signal("menu-bar", rest)
 		}
 	}
+}
+
+func (w *window) consumeGesture() bool {
+	if w.lastGesture.IsZero() || w.b.now().Sub(w.lastGesture) >= 2*time.Second {
+		return false
+	}
+	w.lastGesture = time.Time{}
+	return true
 }
 
 // Crashed reloads a page whose web process stopped, once. A second stop within

@@ -22,6 +22,8 @@ func TestMain(m *testing.M) {
 	}
 	if len(os.Args) > 2 && os.Args[1] == appwindow.Arg {
 		appworker.Trash = workerTrash
+		appworker.Bookmark = workerBookmark
+		appworker.ResolveBookmark = workerResolveBookmark
 		os.Exit(appwindow.Main(os.Args[2]))
 	}
 	http.DefaultTransport = loopbackTransport()

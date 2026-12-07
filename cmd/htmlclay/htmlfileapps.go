@@ -560,9 +560,14 @@ const (
 	appQuitWait  = 60 * time.Second
 )
 
-// workerTrash is where an app worker sends a file removed from a kept folder.
-// It stays nil off macOS, where remove answers unavailable.
-var workerTrash func(string) error
+// workerTrash is where an app worker sends a file removed from a kept folder,
+// and workerBookmark / workerResolveBookmark make and follow Mac bookmarks
+// inside the worker. They stay nil where a platform has none.
+var (
+	workerTrash           func(string) error
+	workerBookmark        func(string) ([]byte, error)
+	workerResolveBookmark func([]byte) (string, bool, error)
+)
 
 var (
 	errNoSuchApp    = errors.New("no such app")

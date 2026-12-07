@@ -153,6 +153,7 @@ final class Powers: NSObject, UNUserNotificationCenterDelegate {
     /// The window is hidden in the menu bar (not minimized or hidden with ⌘H):
     /// set by hide, cleared when the window is shown again.
     var hiddenInMenuBar = false
+    private var lastUserGesture = Date.distantPast
     private var statusTitle = ""
     private var statusTooltip: String?
     private var statusEntries: [[String: Any]] = []
@@ -273,7 +274,16 @@ final class Powers: NSObject, UNUserNotificationCenterDelegate {
 
     private func pressed(_ number: UInt32) {
         guard let id = hotKeyIDs[number] else { return }
+        lastUserGesture = Date()
         signal("shortcut", id)
+    }
+
+    /// Consumes a recent shortcut or menu bar click so a page handler calling
+    /// app.focus() right after it brings the window forward once.
+    func consumeUserGesture() -> Bool {
+        guard Date().timeIntervalSince(lastUserGesture) < 2 else { return false }
+        lastUserGesture = .distantPast
+        return true
     }
 
     private func unregister(_ id: String) {
@@ -390,7 +400,10 @@ final class Powers: NSObject, UNUserNotificationCenterDelegate {
         return item
     }
 
-    @objc private func statusPicked(_ sender: NSMenuItem) { signal("menu-bar", sender.representedObject as? String ?? "") }
+    @objc private func statusPicked(_ sender: NSMenuItem) {
+        lastUserGesture = Date()
+        signal("menu-bar", sender.representedObject as? String ?? "")
+    }
     @objc private func pagePicked(_ sender: NSMenuItem) { signal("menu", sender.representedObject as? String ?? "") }
     @objc private func openPicked(_ sender: Any?) { open() }
     @objc private func quitPicked(_ sender: Any?) { quit() }
@@ -401,6 +414,7 @@ final class Powers: NSObject, UNUserNotificationCenterDelegate {
     /// window hidden in the menu bar comes back, so the app never runs unseen
     /// with no way to reach it.
     func dropAll() {
+        lastUserGesture = .distantPast
         unregisterAll()
         removeStatusItem()
         window?.level = .normal
