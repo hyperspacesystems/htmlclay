@@ -4,13 +4,33 @@
 // everything again: nothing here is a security boundary.
 
 const MAX_IN_FLIGHT = 8;
-const BRIDGED = new Set(["app", "ai", "files", "full-access"]);
+const BRIDGED = new Set(["app", "ai", "files", "full-access", "notifications", "clipboard", "shortcuts", "menu-bar", "always-on-top"]);
 
 let nextId = 0;
 let inFlight = 0;
 const queue = [];
 const streams = new Map();
 const revokeHandlers = new Set();
+// Launcher signals that belong to no call: menu and menu bar clicks,
+// notification clicks, and shortcut presses (by the id register returned).
+const signalHandlers = { menu: new Set(), "menu-bar": new Set(), notification: new Set() };
+const shortcutHandlers = new Map();
+
+function onSignal(name, handler, label) {
+  if (typeof handler !== "function") throw new TypeError(`Pass a callback function to ${label}.`);
+  listen();
+  signalHandlers[name].add(handler);
+  return () => signalHandlers[name].delete(handler);
+}
+
+function runHandler(handler, ...values) {
+  try {
+    handler(...values);
+  } catch (error) {
+    console.error(error);
+  }
+}
+
 let listening = false;
 
 export class AppError extends Error {
@@ -39,12 +59,15 @@ function listen() {
     if (detail.kind === "event") {
       streams.get(String(detail.id))?.(detail.name, typeof detail.data === "string" ? detail.data : "");
     } else if (detail.kind === "revoke" && Array.isArray(detail.powers)) {
-      for (const handler of [...revokeHandlers]) {
-        try {
-          handler(detail.powers.slice());
-        } catch (error) {
-          console.error(error);
-        }
+      for (const handler of [...revokeHandlers]) runHandler(handler, detail.powers.slice());
+    } else if (detail.kind === "signal" && typeof detail.id === "string") {
+      if (detail.name === "shortcut") {
+        const handler = shortcutHandlers.get(detail.id);
+        if (handler) runHandler(handler);
+      } else if (detail.name === "notification") {
+        for (const handler of [...signalHandlers.notification]) runHandler(handler, detail.id === "" ? undefined : detail.id);
+      } else if (signalHandlers[detail.name]) {
+        for (const handler of [...signalHandlers[detail.name]]) runHandler(handler, detail.id);
       }
     }
   });
@@ -115,10 +138,17 @@ export async function appFeature(name) {
   } catch {
     return null;
   }
-  if (name === "app") return makeApp(info);
-  if (name === "ai") return makeAI();
-  if (name === "files") return makeFiles();
-  if (name === "full-access") return makeFullAccess();
+  switch (name) {
+    case "app": return makeApp(info);
+    case "ai": return makeAI();
+    case "files": return makeFiles();
+    case "full-access": return makeFullAccess();
+    case "notifications": return makeNotifications();
+    case "clipboard": return makeClipboard();
+    case "shortcuts": return makeShortcuts();
+    case "menu-bar": return makeMenuBar();
+    case "always-on-top": return makeAlwaysOnTop();
+  }
   return null;
 }
 
@@ -141,8 +171,12 @@ function makeApp(info) {
       return call("app", "setBounds", args).then(done);
     },
     setBadge: (text) => call("app", "setBadge", { text: text == null ? null : String(text) }).then(done),
-    setMenu: () => Promise.reject(new AppError("unavailable", "Custom app menus are not available in this version of HTML Clay, so keep controls inside the page for now.")),
-    onMenu: () => () => {},
+    setMenu: (sections) => {
+      if (sections == null) return call("app", "setMenu", { sections: null }).then(done);
+      if (!Array.isArray(sections)) return Promise.reject(new TypeError("Pass app.setMenu an array of sections, each { label, items }, or null to remove the menu."));
+      return call("app", "setMenu", { sections: sections.map(menuSection) }).then(done);
+    },
+    onMenu: (handler) => onSignal("menu", handler, "app.onMenu"),
     onRevoke: (handler) => {
       if (typeof handler !== "function") throw new TypeError("Pass a callback function to app.onRevoke.");
       listen();
@@ -153,13 +187,111 @@ function makeApp(info) {
   });
 }
 
+function menuItem(item) {
+  const out = { id: String(item?.id ?? ""), label: String(item?.label ?? "") };
+  if (item?.accelerator != null) out.accelerator = String(item.accelerator);
+  if (item?.enabled != null) out.enabled = Boolean(item.enabled);
+  if (item?.checked != null) out.checked = Boolean(item.checked);
+  return out;
+}
+
+function menuSection(section) {
+  const items = Array.isArray(section?.items) ? section.items.map(menuItem) : [];
+  return { label: String(section?.label ?? ""), items };
+}
+
+function makeNotifications() {
+  return Object.freeze({
+    show: (o = {}) => {
+      const args = { title: String(o.title ?? "") };
+      if (o.body != null) args.body = String(o.body);
+      if (o.tag != null) args.tag = String(o.tag);
+      return call("notifications", "show", args).then(done);
+    },
+    onClick: (handler) => onSignal("notification", handler, "notifications.onClick"),
+  });
+}
+
+function makeClipboard() {
+  return Object.freeze({
+    writeText: (text) => call("clipboard", "writeText", { text: String(text) }).then(done),
+    readText: () => call("clipboard", "readText").then((text) => (typeof text === "string" ? text : "")),
+  });
+}
+
+function makeShortcuts() {
+  return Object.freeze({
+    async register(accelerator, onPress) {
+      if (typeof onPress !== "function") throw new TypeError("Pass shortcuts.register a callback function as its second argument.");
+      listen();
+      const answer = await call("shortcuts", "register", { accelerator: String(accelerator) });
+      const id = String(answer?.id ?? "");
+      shortcutHandlers.set(id, onPress);
+      return () => {
+        shortcutHandlers.delete(id);
+        return call("shortcuts", "unregister", { id }).then(done);
+      };
+    },
+    unregisterAll: () => {
+      shortcutHandlers.clear();
+      return call("shortcuts", "unregisterAll").then(done);
+    },
+  });
+}
+
+function makeMenuBar() {
+  return Object.freeze({
+    set: (o = {}) => {
+      const args = {};
+      if (o.title != null) args.title = String(o.title);
+      if (o.tooltip != null) args.tooltip = String(o.tooltip);
+      if (o.menu != null) {
+        if (!Array.isArray(o.menu)) return Promise.reject(new TypeError("Pass menuBar.set a menu array of items, each { id, label }."));
+        args.menu = o.menu.map(menuItem);
+      }
+      if (o.keepRunning != null) args.keepRunning = Boolean(o.keepRunning);
+      return call("menu-bar", "set", args).then(done);
+    },
+    remove: () => call("menu-bar", "remove").then(done),
+    onSelect: (handler) => onSignal("menu-bar", handler, "menuBar.onSelect"),
+  });
+}
+
+function makeAlwaysOnTop() {
+  return Object.freeze({
+    set: (on) => call("always-on-top", "set", { on: Boolean(on) }).then(done),
+  });
+}
+
+// readArg turns ai.ask's read option into its wire shape: one folder handle,
+// up to 20 file handles (the app's own file is the id "document"), or an
+// absolute path, which only an app with full access may pass.
+function readArg(read) {
+  if (typeof read === "string") {
+    if (!read.startsWith("/")) throw new TypeError("Pass read an absolute path, a folder or file handle, or an array of file handles.");
+    return { path: read };
+  }
+  const list = Array.isArray(read) ? read : [read];
+  if (!Array.isArray(read) && read?.kind === "directory") return { folder: String(read.id) };
+  if (list.length === 0 || list.some((h) => !h || typeof h.id !== "string" || h.kind === "directory")) {
+    throw new TypeError("Pass read one folder handle, or file handles and app.document in an array.");
+  }
+  return { files: list.map((h) => h.id) };
+}
+
 function makeAI() {
   return Object.freeze({
     ask(prompt, o = {}) {
-      if (o.read != null) return Promise.reject(new AppError("unavailable", "Ask AI cannot read files in this version of HTML Clay, so pass the text in prompt instead."));
       const args = { prompt: String(prompt) };
       if (o.system != null) args.system = String(o.system);
       if (o.json) args.json = true;
+      if (o.read != null) {
+        try {
+          args.read = readArg(o.read);
+        } catch (error) {
+          return Promise.reject(error);
+        }
+      }
       const onText = typeof o.onText === "function" ? o.onText : null;
       return call("ai", "ask", args, { signal: o.signal, onEvent: onText && ((name, data) => name === "text" && onText(data)) });
     },

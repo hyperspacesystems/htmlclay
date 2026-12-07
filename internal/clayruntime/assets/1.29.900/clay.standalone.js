@@ -168969,6 +168969,19 @@ https://github.com/highlightjs/highlight.js/issues/2277`), x9 = n4, E8 = a4), h2
     call: () => call,
     inAppWindow: () => inAppWindow
   });
+  function onSignal(name, handler, label) {
+    if (typeof handler !== "function") throw new TypeError(`Pass a callback function to ${label}.`);
+    listen3();
+    signalHandlers[name].add(handler);
+    return () => signalHandlers[name].delete(handler);
+  }
+  function runHandler(handler, ...values) {
+    try {
+      handler(...values);
+    } catch (error2) {
+      console.error(error2);
+    }
+  }
   function inAppWindow() {
     try {
       return window === window.top && typeof window.webkit?.messageHandlers?.clay?.postMessage === "function";
@@ -168985,12 +168998,15 @@ https://github.com/highlightjs/highlight.js/issues/2277`), x9 = n4, E8 = a4), h2
       if (detail.kind === "event") {
         streams.get(String(detail.id))?.(detail.name, typeof detail.data === "string" ? detail.data : "");
       } else if (detail.kind === "revoke" && Array.isArray(detail.powers)) {
-        for (const handler of [...revokeHandlers]) {
-          try {
-            handler(detail.powers.slice());
-          } catch (error2) {
-            console.error(error2);
-          }
+        for (const handler of [...revokeHandlers]) runHandler(handler, detail.powers.slice());
+      } else if (detail.kind === "signal" && typeof detail.id === "string") {
+        if (detail.name === "shortcut") {
+          const handler = shortcutHandlers.get(detail.id);
+          if (handler) runHandler(handler);
+        } else if (detail.name === "notification") {
+          for (const handler of [...signalHandlers.notification]) runHandler(handler, detail.id === "" ? void 0 : detail.id);
+        } else if (signalHandlers[detail.name]) {
+          for (const handler of [...signalHandlers[detail.name]]) runHandler(handler, detail.id);
         }
       }
     });
@@ -169053,10 +169069,26 @@ https://github.com/highlightjs/highlight.js/issues/2277`), x9 = n4, E8 = a4), h2
     } catch {
       return null;
     }
-    if (name === "app") return makeApp(info);
-    if (name === "ai") return makeAI();
-    if (name === "files") return makeFiles();
-    if (name === "full-access") return makeFullAccess();
+    switch (name) {
+      case "app":
+        return makeApp(info);
+      case "ai":
+        return makeAI();
+      case "files":
+        return makeFiles();
+      case "full-access":
+        return makeFullAccess();
+      case "notifications":
+        return makeNotifications();
+      case "clipboard":
+        return makeClipboard();
+      case "shortcuts":
+        return makeShortcuts();
+      case "menu-bar":
+        return makeMenuBar();
+      case "always-on-top":
+        return makeAlwaysOnTop();
+    }
     return null;
   }
   function makeApp(info) {
@@ -169076,9 +169108,12 @@ https://github.com/highlightjs/highlight.js/issues/2277`), x9 = n4, E8 = a4), h2
         return call("app", "setBounds", args).then(done);
       },
       setBadge: (text6) => call("app", "setBadge", { text: text6 == null ? null : String(text6) }).then(done),
-      setMenu: () => Promise.reject(new AppError("unavailable", "Custom app menus are not available in this version of HTML Clay, so keep controls inside the page for now.")),
-      onMenu: () => () => {
+      setMenu: (sections) => {
+        if (sections == null) return call("app", "setMenu", { sections: null }).then(done);
+        if (!Array.isArray(sections)) return Promise.reject(new TypeError("Pass app.setMenu an array of sections, each { label, items }, or null to remove the menu."));
+        return call("app", "setMenu", { sections: sections.map(menuSection) }).then(done);
       },
+      onMenu: (handler) => onSignal("menu", handler, "app.onMenu"),
       onRevoke: (handler) => {
         if (typeof handler !== "function") throw new TypeError("Pass a callback function to app.onRevoke.");
         listen3();
@@ -169088,13 +169123,100 @@ https://github.com/highlightjs/highlight.js/issues/2277`), x9 = n4, E8 = a4), h2
       focus: () => call("app", "focus").then(done)
     });
   }
+  function menuItem(item) {
+    const out = { id: String(item?.id ?? ""), label: String(item?.label ?? "") };
+    if (item?.accelerator != null) out.accelerator = String(item.accelerator);
+    if (item?.enabled != null) out.enabled = Boolean(item.enabled);
+    if (item?.checked != null) out.checked = Boolean(item.checked);
+    return out;
+  }
+  function menuSection(section) {
+    const items = Array.isArray(section?.items) ? section.items.map(menuItem) : [];
+    return { label: String(section?.label ?? ""), items };
+  }
+  function makeNotifications() {
+    return Object.freeze({
+      show: (o4 = {}) => {
+        const args = { title: String(o4.title ?? "") };
+        if (o4.body != null) args.body = String(o4.body);
+        if (o4.tag != null) args.tag = String(o4.tag);
+        return call("notifications", "show", args).then(done);
+      },
+      onClick: (handler) => onSignal("notification", handler, "notifications.onClick")
+    });
+  }
+  function makeClipboard() {
+    return Object.freeze({
+      writeText: (text6) => call("clipboard", "writeText", { text: String(text6) }).then(done),
+      readText: () => call("clipboard", "readText").then((text6) => typeof text6 === "string" ? text6 : "")
+    });
+  }
+  function makeShortcuts() {
+    return Object.freeze({
+      async register(accelerator, onPress) {
+        if (typeof onPress !== "function") throw new TypeError("Pass shortcuts.register a callback function as its second argument.");
+        listen3();
+        const answer = await call("shortcuts", "register", { accelerator: String(accelerator) });
+        const id2 = String(answer?.id ?? "");
+        shortcutHandlers.set(id2, onPress);
+        return () => {
+          shortcutHandlers.delete(id2);
+          return call("shortcuts", "unregister", { id: id2 }).then(done);
+        };
+      },
+      unregisterAll: () => {
+        shortcutHandlers.clear();
+        return call("shortcuts", "unregisterAll").then(done);
+      }
+    });
+  }
+  function makeMenuBar() {
+    return Object.freeze({
+      set: (o4 = {}) => {
+        const args = {};
+        if (o4.title != null) args.title = String(o4.title);
+        if (o4.tooltip != null) args.tooltip = String(o4.tooltip);
+        if (o4.menu != null) {
+          if (!Array.isArray(o4.menu)) return Promise.reject(new TypeError("Pass menuBar.set a menu array of items, each { id, label }."));
+          args.menu = o4.menu.map(menuItem);
+        }
+        if (o4.keepRunning != null) args.keepRunning = Boolean(o4.keepRunning);
+        return call("menu-bar", "set", args).then(done);
+      },
+      remove: () => call("menu-bar", "remove").then(done),
+      onSelect: (handler) => onSignal("menu-bar", handler, "menuBar.onSelect")
+    });
+  }
+  function makeAlwaysOnTop() {
+    return Object.freeze({
+      set: (on7) => call("always-on-top", "set", { on: Boolean(on7) }).then(done)
+    });
+  }
+  function readArg(read5) {
+    if (typeof read5 === "string") {
+      if (!read5.startsWith("/")) throw new TypeError("Pass read an absolute path, a folder or file handle, or an array of file handles.");
+      return { path: read5 };
+    }
+    const list4 = Array.isArray(read5) ? read5 : [read5];
+    if (!Array.isArray(read5) && read5?.kind === "directory") return { folder: String(read5.id) };
+    if (list4.length === 0 || list4.some((h2) => !h2 || typeof h2.id !== "string" || h2.kind === "directory")) {
+      throw new TypeError("Pass read one folder handle, or file handles and app.document in an array.");
+    }
+    return { files: list4.map((h2) => h2.id) };
+  }
   function makeAI() {
     return Object.freeze({
       ask(prompt2, o4 = {}) {
-        if (o4.read != null) return Promise.reject(new AppError("unavailable", "Ask AI cannot read files in this version of HTML Clay, so pass the text in prompt instead."));
         const args = { prompt: String(prompt2) };
         if (o4.system != null) args.system = String(o4.system);
         if (o4.json) args.json = true;
+        if (o4.read != null) {
+          try {
+            args.read = readArg(o4.read);
+          } catch (error2) {
+            return Promise.reject(error2);
+          }
+        }
         const onText = typeof o4.onText === "function" ? o4.onText : null;
         return call("ai", "ask", args, { signal: o4.signal, onEvent: onText && ((name, data) => name === "text" && onText(data)) });
       },
@@ -169199,16 +169321,18 @@ https://github.com/highlightjs/highlight.js/issues/2277`), x9 = n4, E8 = a4), h2
     for (let i3 = 0; i3 < raw.length; i3++) out[i3] = raw.charCodeAt(i3);
     return out;
   }
-  var MAX_IN_FLIGHT, BRIDGED, nextId3, inFlight4, queue2, streams, revokeHandlers, listening, AppError, done, RUN_OUTPUT_KEPT;
+  var MAX_IN_FLIGHT, BRIDGED, nextId3, inFlight4, queue2, streams, revokeHandlers, signalHandlers, shortcutHandlers, listening, AppError, done, RUN_OUTPUT_KEPT;
   var init_app_bridge = __esm({
     "src/core/app-bridge.js"() {
       MAX_IN_FLIGHT = 8;
-      BRIDGED = /* @__PURE__ */ new Set(["app", "ai", "files", "full-access"]);
+      BRIDGED = /* @__PURE__ */ new Set(["app", "ai", "files", "full-access", "notifications", "clipboard", "shortcuts", "menu-bar", "always-on-top"]);
       nextId3 = 0;
       inFlight4 = 0;
       queue2 = [];
       streams = /* @__PURE__ */ new Map();
       revokeHandlers = /* @__PURE__ */ new Set();
+      signalHandlers = { menu: /* @__PURE__ */ new Set(), "menu-bar": /* @__PURE__ */ new Set(), notification: /* @__PURE__ */ new Set() };
+      shortcutHandlers = /* @__PURE__ */ new Map();
       listening = false;
       AppError = class extends Error {
         constructor(code, message2, url) {
