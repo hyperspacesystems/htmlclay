@@ -687,6 +687,11 @@ func (s *Server) serveRegistered(w http.ResponseWriter, r *http.Request, f *sess
 		Secure:   false,
 	})
 
+	if s.hooks.DocumentPolicy != nil {
+		if policy := s.hooks.DocumentPolicy(f.AbsPath, "http://"+r.Host+r.URL.RequestURI()); policy != "" {
+			w.Header().Add("Content-Security-Policy", policy)
+		}
+	}
 	if s.hooks.AppServed != nil && IsAppWindowDocument(r) {
 		nonce, policy := s.hooks.AppServed(f.AbsPath, data, served, "http://"+r.Host+r.URL.RequestURI())
 		if nonce != "" {

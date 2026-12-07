@@ -1,0 +1,221 @@
+//go:build darwin || linux
+
+package main
+
+import (
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/panphora/htmlclay/internal/appcore"
+	"github.com/panphora/htmlclay/internal/htmlfileapps"
+	"github.com/panphora/htmlclay/internal/netlimit"
+)
+
+// answerInstallAddresses answers the first install question with choice once
+// it appears and returns the addresses it showed.
+func answerInstallAddresses(t *testing.T, a *app, choice string, shown chan<- []string) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		for _, p := range a.registry().Pending() {
+			if p.Ask.Kind != appcore.RequestInstallApp {
+				continue
+			}
+			shown <- slices.Clone(p.Ask.Addresses)
+			if err := a.registry().Answer(p.ID, p.Revision, choice, "", ""); err != nil {
+				t.Errorf("answer %s: %v", choice, err)
+			}
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	shown <- nil
+	t.Errorf("no install question was asked")
+}
+
+const c7ElsewhereHTML = `<!DOCTYPE html><html><head><title>Ext</title></head><body>ext v1<img src="https://img.example.com/a.png"><script>fetch("https://api.example.com/v1")</script></body></html>`
+
+// TestElsewhereAppTabAndNetworkLimit guards C7.2 and C7.3 at an app from
+// somewhere else's word address, on its one-file site and through the served
+// folder's alias lens: install shows and keeps the addresses its code names; a
+// browser tab (no window key) gets the placeholder, whose button opens the
+// window; the window gets the file with the network limit, even though the app
+// declares no powers; your app gets neither; after "I made this" the tab gets
+// the file and the limit goes. Bugs that fail it: the placeholder checking that
+// a cookie is present instead of its value; the placeholder missing on the lens
+// or the one-file site; the policy sent only to a full-access app or only to
+// the window's user agent; install not storing the reach.
+func TestElsewhereAppTabAndNetworkLimit(t *testing.T) {
+	a, _, opened := htmlFileAppsTestApp(t)
+	t.Cleanup(a.closeHTMLFileApps)
+
+	servedDir := filepath.Join(a.rt.home, "studio")
+	looseDir := filepath.Join(a.rt.home, "keep")
+	for _, dir := range []string{servedDir, looseDir} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a.startServed()
+	t.Cleanup(func() { a.served.Close() })
+	if _, refusal, err := a.serveFolderNamed(servedDir, "studio"); err != nil || refusal != nil {
+		t.Fatalf("serveFolderNamed: err=%v refusal=%+v", err, refusal)
+	}
+	mine := filepath.Join(servedDir, "mine.htmlclay")
+	writeTestFile(t, mine, `<!DOCTYPE html><html><head><title>Mine</title></head><body>mine v1<script>fetch("https://api.example.com/v1")</script></body></html>`)
+	go answerInstall(t, a, installAnswerInstall)
+	if err := a.installHTMLFileApp(mine); err != nil {
+		t.Fatalf("install mine: %v", err)
+	}
+	mineURL, _ := a.documentURL(mine)
+
+	wantReach := []string{"https://api.example.com", "https://img.example.com"}
+	for _, where := range []struct{ name, dir string }{{"through the lens", servedDir}, {"on the one-file site", looseDir}} {
+		t.Run(where.name, func(t *testing.T) {
+			doc := filepath.Join(where.dir, "ext.htmlclay")
+			writeTestFile(t, doc, c7ElsewhereHTML)
+			downloadedHere(t, a, doc)
+			shown := make(chan []string, 1)
+			go answerInstallAddresses(t, a, installAnswerInstall, shown)
+			if err := a.installHTMLFileApp(doc); err != nil {
+				t.Fatalf("install: %v", err)
+			}
+			if got := <-shown; !slices.Equal(got, wantReach) {
+				t.Fatalf("install question addresses = %q, want %q", got, wantReach)
+			}
+			rec, _ := a.htmlFileApps.store.ForDocument(doc)
+			if rec.Owner != htmlfileapps.OwnerElsewhere || !slices.Equal(rec.Code.Reach, wantReach) {
+				t.Fatalf("record owner %s reach %q, want elsewhere with %q", rec.Owner, rec.Code.Reach, wantReach)
+			}
+			appURL, refusal := a.documentURL(doc)
+			if refusal != nil {
+				t.Fatalf("documentURL: %+v", refusal)
+			}
+			au, _ := hostSlug(t, appURL)
+			origin := au.Scheme + "://" + au.Host
+			load := func(target, cookie string) *http.Response {
+				w := doHostReq(t, a, http.MethodGet, target, nil, func(r *http.Request) {
+					r.Header.Set("Sec-Fetch-Dest", "document")
+					r.Header.Set("Sec-Fetch-Mode", "navigate")
+					if cookie != "" {
+						r.AddCookie(&http.Cookie{Name: windowCookieName, Value: cookie})
+					}
+				})
+				return w.Result()
+			}
+			body := func(res *http.Response) string {
+				b, _ := io.ReadAll(res.Body)
+				return string(b)
+			}
+			placeholder := func(res *http.Response, what string) {
+				t.Helper()
+				text := body(res)
+				if res.StatusCode != http.StatusOK || !strings.Contains(text, "COPY: Installed as an app") || strings.Contains(text, "ext v1") {
+					t.Fatalf("%s = %d %q, want the placeholder, not the file", what, res.StatusCode, text)
+				}
+				if res.Header.Get("Cache-Control") != "no-store" || !strings.Contains(res.Header.Get("Content-Security-Policy"), "default-src 'none'") {
+					t.Fatalf("%s placeholder headers = %v", what, res.Header)
+				}
+			}
+			placeholder(load(appURL, ""), "a tab")
+			placeholder(load(origin+"/", ""), "a tab at /")
+			placeholder(load(appURL, strings.Repeat("0", 32)), "a tab with a made-up key")
+			mineRec, _ := a.htmlFileApps.store.ForDocument(mine)
+			placeholder(load(appURL, a.windowKey(mineRec.ID)), "a tab with another app's key")
+
+			win := load(appURL, a.windowKey(rec.ID))
+			if text := body(win); win.StatusCode != http.StatusOK || !strings.Contains(text, "ext v1") {
+				t.Fatalf("the window = %d %q, want the file", win.StatusCode, text)
+			}
+			if want := netlimit.Policy(appURL, wantReach); !slices.Contains(win.Header.Values("Content-Security-Policy"), want) {
+				t.Fatalf("the window's policies = %q, want the network limit %q", win.Header.Values("Content-Security-Policy"), want)
+			}
+
+			before := len(*opened)
+			forged := doHostReq(t, a, http.MethodPost, origin+appOpenWindowPath, nil, func(r *http.Request) {
+				r.Header.Set("Sec-Fetch-Site", "cross-site")
+			})
+			if forged.Code != http.StatusForbidden {
+				t.Fatalf("a cross-site open = %d, want 403", forged.Code)
+			}
+			open := doHostReq(t, a, http.MethodPost, origin+appOpenWindowPath, nil, func(r *http.Request) {
+				r.Header.Set("Origin", origin)
+				r.Header.Set("Sec-Fetch-Site", "same-origin")
+			})
+			if open.Code != http.StatusSeeOther {
+				t.Fatalf("the placeholder's open = %d, want 303", open.Code)
+			}
+			waitOpened(t, opened, before+1)
+
+			if err := a.htmlFileApps.store.Claim(rec.ID); err != nil {
+				t.Fatal(err)
+			}
+			claimed := load(appURL, "")
+			if text := body(claimed); claimed.StatusCode != http.StatusOK || !strings.Contains(text, "ext v1") {
+				t.Fatalf("a tab after I made this = %d %q, want the file", claimed.StatusCode, text)
+			}
+			for _, p := range claimed.Header.Values("Content-Security-Policy") {
+				if strings.Contains(p, "connect-src") {
+					t.Fatalf("a tab after I made this carries the network limit %q", p)
+				}
+			}
+		})
+	}
+
+	yours := doHostReq(t, a, http.MethodGet, mineURL, nil, func(r *http.Request) { r.Header.Set("Sec-Fetch-Dest", "document") })
+	if !strings.Contains(yours.Body.String(), "mine v1") {
+		t.Fatalf("your app in a tab = %d %q, want the file", yours.Code, yours.Body.String())
+	}
+	for _, p := range yours.Result().Header.Values("Content-Security-Policy") {
+		if strings.Contains(p, "connect-src") {
+			t.Fatalf("your app carries a network limit %q", p)
+		}
+	}
+	if rec, _ := a.htmlFileApps.store.ForDocument(mine); len(rec.Code.Reach) != 0 {
+		t.Fatalf("your app stored a reach %q", rec.Code.Reach)
+	}
+}
+
+// TestBackfillGivesOlderAppsTheirReach guards the update for testers: an app
+// from somewhere else installed before the network limit has no reach stored,
+// and at start it gets the one its file's accepted code names, so its outside
+// addresses keep working; an app whose code waits for an answer is left alone.
+// Bugs that fail it: no backfill (every outside address blocked after the
+// update); a backfill that takes the reach of code nobody accepted.
+func TestBackfillGivesOlderAppsTheirReach(t *testing.T) {
+	a, _, _ := htmlFileAppsTestApp(t)
+	t.Cleanup(a.closeHTMLFileApps)
+	install := func(name, html string) htmlfileapps.Record {
+		doc := filepath.Join(a.rt.home, name)
+		writeTestFile(t, doc, html)
+		downloadedHere(t, a, doc)
+		go answerInstall(t, a, installAnswerInstall)
+		if err := a.installHTMLFileApp(doc); err != nil {
+			t.Fatalf("install %s: %v", name, err)
+		}
+		rec, _ := a.htmlFileApps.store.ForDocument(doc)
+		rec, err := a.htmlFileApps.store.Update(rec.ID, func(r *htmlfileapps.Record) { r.Code.Reach = nil })
+		if err != nil {
+			t.Fatal(err)
+		}
+		return rec
+	}
+	old := install("old.htmlclay", c7ElsewhereHTML)
+	waiting := install("waiting.htmlclay", c7ElsewhereHTML)
+	if _, err := a.htmlFileApps.store.OwnSave(waiting.ID, "newer-code", false); err != nil {
+		t.Fatal(err)
+	}
+	a.backfillAppReach()
+	if rec, _ := a.htmlFileApps.store.Get(old.ID); !slices.Equal(rec.Code.Reach, []string{"https://api.example.com", "https://img.example.com"}) {
+		t.Fatalf("an older app's reach after start = %q, want what its accepted code names", rec.Code.Reach)
+	}
+	if rec, _ := a.htmlFileApps.store.Get(waiting.ID); len(rec.Code.Reach) != 0 || rec.Code.Pending == "" {
+		t.Fatalf("an app whose code waits = %+v, want no reach taken", rec.Code)
+	}
+}

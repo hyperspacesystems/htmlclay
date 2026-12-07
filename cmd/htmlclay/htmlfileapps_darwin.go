@@ -116,6 +116,7 @@ func (a *app) serveHTMLFileApps() {
 	}
 	d.server = srv
 	a.initHTMLFileAppAddresses()
+	a.backfillAppReach()
 	a.startAppFileWatches()
 	go srv.Serve(d.listener)
 	d.startupDone = make(chan struct{})

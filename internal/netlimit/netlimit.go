@@ -1,0 +1,333 @@
+// Package netlimit finds the outside addresses an app from somewhere else
+// names in its code, and builds the policy that limits the app to them.
+package netlimit
+
+import (
+	"bytes"
+	"net/url"
+	"regexp"
+	"slices"
+	"strings"
+
+	"github.com/panphora/htmlclay/internal/codeset"
+	"golang.org/x/net/html"
+)
+
+// Found is what Scan reads out of an HTML file: the outside origins its code
+// and markup name, and the places where code builds an address from pieces at
+// run time. A built address is never an origin, so the app fails closed there.
+type Found struct {
+	Origins []string
+	Built   []string
+}
+
+var (
+	absURL     = regexp.MustCompile(`(?i)\b(https?|wss?)://[^\s"'<>()\\,;{}` + "`" + `]+`)
+	schemeRel  = regexp.MustCompile(`(?i)(^|["'(\s=,])//([a-z0-9-]+\.)+[a-z0-9-]+(:[0-9]+)?`)
+	cssURL     = regexp.MustCompile(`(?i)url\(\s*['"]?([^'")\s]+)`)
+	cssImport  = regexp.MustCompile(`(?i)@import\s+['"]([^'"]+)`)
+	refreshURL = regexp.MustCompile(`(?i)url\s*=\s*['"]?([^'"\s;]+)`)
+	builtSites = []*regexp.Regexp{
+		regexp.MustCompile(`(?i)["'](https?|wss?):/?/?["']\s*\+`),
+		regexp.MustCompile("(?i)`(https?|wss?)://\\$\\{"),
+		regexp.MustCompile(`(?i)location\.protocol\s*\+\s*["']//`),
+	}
+	urlAttrs = map[string]bool{"src": true, "href": true, "action": true, "formaction": true, "poster": true, "data": true,
+		"background": true, "srcset": true, "imagesrcset": true, "ping": true, "manifest": true, "codebase": true,
+		"cite": true, "longdesc": true, "xlink:href": true}
+	// ignored never reach the network from a page: XML namespaces and
+	// schema.org type names.
+	ignored = map[string]bool{"http://www.w3.org": true, "https://www.w3.org": true, "http://schema.org": true, "https://schema.org": true}
+)
+
+// Scan reads data as a browser parses it and lists what its code and markup
+// name: script text and code attributes (without comments), <style> and style
+// attributes, and URL attributes. Prose text, comments, xmlns declarations and
+// <meta content> (except a refresh target) never count.
+func Scan(data []byte) Found {
+	doc, err := html.Parse(bytes.NewReader(data))
+	if err != nil {
+		return Found{}
+	}
+	origins := map[string]bool{}
+	var built []string
+	addURLs := func(s string) {
+		for _, m := range absURL.FindAllString(s, -1) {
+			addOrigin(origins, m)
+		}
+		for _, m := range schemeRel.FindAllStringSubmatch(s, -1) {
+			host := strings.TrimLeft(m[0], `"'(=,`+" \t\r\n\f")
+			addOrigin(origins, "http:"+host)
+		}
+	}
+	addCSS := func(s string) {
+		s = stripBlockComments(s)
+		addURLs(s)
+		for _, m := range cssURL.FindAllStringSubmatch(s, -1) {
+			addURLs(" " + m[1])
+		}
+		for _, m := range cssImport.FindAllStringSubmatch(s, -1) {
+			addURLs(" " + m[1])
+		}
+	}
+	addCode := func(s string) {
+		s = stripJSComments(s)
+		addURLs(s)
+		for _, re := range builtSites {
+			for _, loc := range re.FindAllStringIndex(s, -1) {
+				from, to := max(loc[0]-30, 0), min(loc[1]+30, len(s))
+				built = append(built, strings.Join(strings.Fields(s[from:to]), " "))
+			}
+		}
+	}
+	sapRoot := codeset.SapRoot()
+	var walk func(n *html.Node, inSap bool)
+	walk = func(n *html.Node, inSap bool) {
+		if n.Type == html.ElementNode {
+			tag := strings.ToLower(n.Data)
+			for _, a := range n.Attr {
+				if strings.EqualFold(a.Key, sapRoot) && a.Namespace == "" {
+					inSap = true
+				}
+			}
+			if tag == "script" || tag == "style" {
+				var b strings.Builder
+				for c := n.FirstChild; c != nil; c = c.NextSibling {
+					if c.Type == html.TextNode {
+						b.WriteString(c.Data)
+					}
+				}
+				if tag == "style" {
+					addCSS(b.String())
+				} else if !dataScript(n) {
+					addCode(b.String())
+				}
+			}
+			if tag == "meta" {
+				if equiv, ok := attr(n, "http-equiv"); ok && strings.EqualFold(strings.TrimSpace(equiv), "refresh") {
+					if content, ok := attr(n, "content"); ok {
+						if m := refreshURL.FindStringSubmatch(content); m != nil {
+							addURLs(" " + m[1])
+						}
+					}
+				}
+			}
+			for _, a := range n.Attr {
+				name := strings.ToLower(a.Key)
+				if a.Namespace != "" {
+					name = a.Namespace + ":" + name
+				}
+				switch {
+				case name == "style":
+					addCSS(a.Val)
+				case name == "srcdoc":
+					inner := Scan([]byte(a.Val))
+					for _, o := range inner.Origins {
+						origins[o] = true
+					}
+					built = append(built, inner.Built...)
+				case urlAttrs[name]:
+					addURLs(" " + a.Val)
+				case codeset.CodeAttr(name, inSap):
+					addCode(a.Val)
+				}
+			}
+		}
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			walk(c, inSap)
+		}
+	}
+	walk(doc, false)
+	out := make([]string, 0, len(origins))
+	for o := range origins {
+		out = append(out, o)
+	}
+	slices.Sort(out)
+	return Found{Origins: out, Built: built}
+}
+
+// Companions adds the origins a found origin always needs: a Google Fonts
+// stylesheet loads its font files from fonts.gstatic.com.
+func Companions(origins []string) []string {
+	out := slices.Clone(origins)
+	for _, o := range origins {
+		if o == "https://fonts.googleapis.com" || o == "http://fonts.googleapis.com" {
+			out = append(out, "https://fonts.gstatic.com")
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+// Reach is the origin list an app from somewhere else keeps on its record:
+// what Scan finds in data, with its companions. Never nil.
+func Reach(data []byte) []string {
+	out := Companions(Scan(data).Origins)
+	if out == nil {
+		out = []string{}
+	}
+	return out
+}
+
+// Policy is the Content-Security-Policy of an app from somewhere else at
+// documentURL: every fetch directive, form-action and frame-src allow the app's
+// own address and reach, nothing else. It is its own header, so a full-access
+// app's script policy still applies beside it. An entry that is not a plain
+// origin is dropped, so a stored list can never add a directive.
+func Policy(documentURL string, reach []string) string {
+	base, err := url.Parse(documentURL)
+	if err != nil || (base.Scheme != "http" && base.Scheme != "https") || base.Host == "" {
+		return "default-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
+	}
+	list := []string{"'self'"}
+	for _, o := range reach {
+		if ValidOrigin(o) && !slices.Contains(list, o) {
+			list = append(list, o)
+		}
+	}
+	sources := strings.Join(list, " ")
+	socket := "ws://" + base.Host
+	if base.Scheme == "https" {
+		socket = "wss://" + base.Host
+	}
+	return strings.Join([]string{
+		"default-src " + sources,
+		"script-src " + sources + " 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'",
+		"style-src " + sources + " 'unsafe-inline'",
+		"img-src " + sources + " data: blob:",
+		"font-src " + sources + " data:",
+		"media-src " + sources + " data: blob:",
+		"connect-src " + sources + " " + socket,
+		"worker-src 'self' blob:",
+		"frame-src " + sources,
+		"form-action " + sources,
+		"object-src 'none'",
+		"base-uri 'self'",
+	}, "; ")
+}
+
+// ValidOrigin reports a plain origin: http, https, ws or wss, a host, an
+// optional port, nothing else, in the lower-case form Scan writes.
+func ValidOrigin(s string) bool {
+	u, err := url.Parse(s)
+	if err != nil || u.User != nil || u.Path != "" || u.RawQuery != "" || u.Fragment != "" || u.Opaque != "" || u.Host == "" {
+		return false
+	}
+	switch u.Scheme {
+	case "http", "https", "ws", "wss":
+	default:
+		return false
+	}
+	if strings.ContainsAny(s, " \t\r\n\f,;'\"*") {
+		return false
+	}
+	return s == strings.ToLower(u.Scheme+"://"+u.Host)
+}
+
+func addOrigin(set map[string]bool, raw string) {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || u.Host == "" {
+		return
+	}
+	scheme := strings.ToLower(u.Scheme)
+	switch scheme {
+	case "http", "https", "ws", "wss":
+	default:
+		return
+	}
+	host := strings.ToLower(u.Hostname())
+	if host == "" || !strings.Contains(host, ".") || host == "localhost" || strings.HasSuffix(host, ".localhost") ||
+		strings.HasPrefix(host, ".") || strings.HasSuffix(host, ".") {
+		return
+	}
+	if loopbackLiteral(host) {
+		return
+	}
+	origin := scheme + "://" + host
+	if p := u.Port(); p != "" {
+		origin += ":" + p
+	}
+	if ignored[origin] || !ValidOrigin(origin) {
+		return
+	}
+	set[origin] = true
+}
+
+// loopbackLiteral reports a literal loopback or unspecified address: an app
+// from somewhere else never reaches this computer's own services.
+func loopbackLiteral(host string) bool {
+	h := strings.Trim(host, "[]")
+	return strings.HasPrefix(h, "127.") || h == "::1" || h == "0.0.0.0"
+}
+
+func attr(n *html.Node, key string) (string, bool) {
+	for _, a := range n.Attr {
+		if strings.EqualFold(a.Key, key) && a.Namespace == "" {
+			return a.Val, true
+		}
+	}
+	return "", false
+}
+
+func dataScript(n *html.Node) bool {
+	typ, _ := attr(n, "type")
+	typ = strings.ToLower(strings.TrimSpace(typ))
+	return typ == "application/json" || typ == "application/ld+json"
+}
+
+// stripJSComments blanks // and /* */ comments outside string and template
+// literals. A regular expression literal holding a quote can make it misread
+// what follows; that only hides an address, which fails closed.
+func stripJSComments(s string) string {
+	var b strings.Builder
+	b.Grow(len(s))
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch {
+		case c == '"' || c == '\'' || c == '`':
+			j := i + 1
+			for j < len(s) && s[j] != c {
+				if s[j] == '\\' {
+					j++
+				} else if s[j] == '\n' && c != '`' {
+					break
+				}
+				j++
+			}
+			end := min(j+1, len(s))
+			b.WriteString(s[i:end])
+			i = end - 1
+		case c == '/' && i+1 < len(s) && s[i+1] == '/':
+			j := strings.IndexByte(s[i:], '\n')
+			if j < 0 {
+				return b.String()
+			}
+			b.WriteByte(' ')
+			i += j - 1
+		case c == '/' && i+1 < len(s) && s[i+1] == '*':
+			j := strings.Index(s[i+2:], "*/")
+			if j < 0 {
+				return b.String()
+			}
+			b.WriteByte(' ')
+			i += j + 3
+		default:
+			b.WriteByte(c)
+		}
+	}
+	return b.String()
+}
+
+func stripBlockComments(s string) string {
+	for {
+		i := strings.Index(s, "/*")
+		if i < 0 {
+			return s
+		}
+		j := strings.Index(s[i+2:], "*/")
+		if j < 0 {
+			return s[:i]
+		}
+		s = s[:i] + " " + s[i+2+j+2:]
+	}
+}

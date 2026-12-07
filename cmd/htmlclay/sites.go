@@ -282,6 +282,7 @@ func (a *app) buildSite(anchor, key string, trusted bool) *site {
 		InstallApp:       a.installHTMLFileApp,
 		OpenApp:          a.openHTMLFileApp,
 		AppServed:        a.appServed,
+		DocumentPolicy:   a.documentPolicy,
 		AppScripts:       a.projectAppScripts,
 		AppID:            a.installedAppID,
 		UnsavedReport:    a.noteUnsavedReport,

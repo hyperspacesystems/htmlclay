@@ -48,6 +48,13 @@ func mustCodeList(data []byte) *codeList {
 	return &l
 }
 
+// CodeAttr reports whether the code list counts an attribute's value as code,
+// inside a [sap] root when inSap is set.
+func CodeAttr(name string, inSap bool) bool { return list.codeAttr(name, inSap) }
+
+// SapRoot is the attribute that marks a [sap] root.
+func SapRoot() string { return list.SapRoot }
+
 // codeAttr reports whether an attribute's value runs as code. The SapJS names
 // count only inside a [sap] root, where SapJS compiles them; elsewhere they are
 // ordinary attributes such as a table cell's scope.

@@ -35,9 +35,12 @@ type rootServer struct {
 	htmlFileApp func(absPath string, inApp bool) string
 	// appServed names the code an app window's document response carries
 	// (Options.AppServed). Nil names nothing.
-	appServed  func(absPath string, stored, served []byte, documentURL string) (nonce, policy string)
-	appScripts func(ctx context.Context, absPath string, served []byte, documentURL string) []byte
-	appID      func(absPath string) string
+	appServed func(absPath string, stored, served []byte, documentURL string) (nonce, policy string)
+	// documentPolicy is the network limit header for a document
+	// (Options.DocumentPolicy). Nil sends none.
+	documentPolicy func(absPath, documentURL string) string
+	appScripts     func(ctx context.Context, absPath string, served []byte, documentURL string) []byte
+	appID          func(absPath string) string
 	// installApp and openApp install and open a document's app
 	// (Options.InstallApp and Options.OpenApp).
 	installApp func(absPath string) (string, error)
@@ -182,6 +185,7 @@ func newRootServer(root rootSpec, cfg config) (*rootServer, error) {
 		onExternalWrite: cfg.onExternalWrite,
 		htmlFileApp:     cfg.htmlFileApp,
 		appServed:       cfg.appServed,
+		documentPolicy:  cfg.documentPolicy,
 		appScripts:      cfg.appScripts,
 		appID:           cfg.appID,
 		installApp:      cfg.installApp,

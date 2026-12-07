@@ -209,6 +209,9 @@ func (a *app) installHTMLFileApp(absPath string) error {
 		record.Owner, record.Claimed = htmlfileapps.OwnerYours, true
 	}
 	record.Code.Accept(facts.code)
+	if record.Owner != htmlfileapps.OwnerYours {
+		record.Code.Reach = facts.reach
+	}
 	record.Bookmark, record.FolderBookmark = a.bookmarksFor(record.DocumentPath)
 	if err := d.store.Put(record); err != nil {
 		a.rollbackAdoptedAppAddress(docPath, address, adopted)
@@ -245,6 +248,7 @@ type installFacts struct {
 	owner   htmlfileapps.Owner
 	mark    string
 	code    string
+	reach   []string
 	powers  []string
 	ignored []string
 }
@@ -278,6 +282,7 @@ func (a *app) readInstallFacts(absPath string) (installFacts, error) {
 	if set, err := codeset.Of(data); err == nil {
 		f.code = set.HashV2
 	}
+	f.reach = appReach(owner, data)
 	return f, nil
 }
 
@@ -307,6 +312,7 @@ func (a *app) askInstall(absPath string, facts *installFacts) (string, error) {
 			Origin:              facts.origin,
 			Owner:               string(facts.owner),
 			MayAskFor:           facts.powers,
+			Addresses:           facts.reach,
 			ClipboardBackground: facts.owner == htmlfileapps.OwnerYours && slices.Contains(facts.powers, "clipboard"),
 			Answers:             answers,
 			Raise:               true,
@@ -442,7 +448,7 @@ func (a *app) documentOutsideEdited(document string, data []byte) {
 			platform.CarryAppDownloadMark(abs, r.Mark)
 		}
 		mark, _ := appMarkDigest(abs)
-		if err := d.store.OutsideEdit(r.ID, code, mark, r.Code.Reach, false); err != nil {
+		if err := d.store.OutsideEdit(r.ID, code, mark, appReach(r.Owner, data), false); err != nil {
 			a.rt.logger.Printf("HTML file apps: could not record outside edit on %s: %v", r.Name, err)
 		} else {
 			changed = true

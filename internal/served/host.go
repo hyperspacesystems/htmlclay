@@ -86,6 +86,9 @@ type Options struct {
 	// X-Clay-Served and, when the document declares full-access, the window's
 	// script policy. Both are "" when no installed app opens absPath.
 	AppServed func(absPath string, stored, served []byte, documentURL string) (nonce, policy string)
+	// DocumentPolicy is asked for every document response, tab or window: the
+	// network limit of an installed app from somewhere else, or "".
+	DocumentPolicy func(absPath, documentURL string) string
 	// AppScripts rewrites classic outside scripts in an installed app's
 	// served HTML onto HTML Clay's local cached copies before AppServed reads it.
 	AppScripts func(ctx context.Context, absPath string, served []byte, documentURL string) []byte
@@ -167,6 +170,7 @@ func NewHost(o Options) *Host {
 		onPageTokens:    o.OnPageTokens,
 		htmlFileApp:     o.HTMLFileApp,
 		appServed:       o.AppServed,
+		documentPolicy:  o.DocumentPolicy,
 		appScripts:      o.AppScripts,
 		appID:           o.AppID,
 		installApp:      o.InstallApp,

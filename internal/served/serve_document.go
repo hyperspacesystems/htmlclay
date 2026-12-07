@@ -47,7 +47,7 @@ func (s *rootServer) serveHtml(w http.ResponseWriter, r *http.Request, filePath,
 		served = s.projectServed(w, r, html)
 		dest := r.Header.Get("Sec-Fetch-Dest")
 		if s.appScripts != nil && (dest == "" || dest == "document") {
-			served = s.appScripts(r.Context(), realOrSame(filePath), served, "http://"+r.Host+r.RequestURI)
+			served = s.appScripts(r.Context(), realOrSame(filePath), served, "http://"+r.Host+r.URL.RequestURI())
 		}
 		if dest == "" || dest == "document" {
 			id := ""
@@ -72,13 +72,18 @@ func (s *rootServer) serveHtml(w http.ResponseWriter, r *http.Request, filePath,
 	w.Header().Set("Content-Type", withCharset("text/html", "utf-8"))
 	w.Header().Set("Vary", "Clay-Source")
 	poweredBy(w)
+	if s.documentPolicy != nil {
+		if policy := s.documentPolicy(realOrSame(filePath), "http://"+r.Host+r.URL.RequestURI()); policy != "" {
+			w.Header().Add("Content-Security-Policy", policy)
+		}
+	}
 	if strings.Contains(r.UserAgent(), appWindowUserAgent) {
 		if dest := r.Header.Get("Sec-Fetch-Dest"); dest == "" || dest == "document" {
 			w.Header().Set("Cache-Control", "no-store")
 			r.Header.Del("If-None-Match")
 			r.Header.Del("If-Modified-Since")
 			if s.appServed != nil {
-				nonce, policy := s.appServed(realOrSame(filePath), stored, served, "http://"+r.Host+r.RequestURI)
+				nonce, policy := s.appServed(realOrSame(filePath), stored, served, "http://"+r.Host+r.URL.RequestURI())
 				if nonce != "" {
 					w.Header().Set("X-Clay-Served", nonce)
 				}

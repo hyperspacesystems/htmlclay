@@ -378,8 +378,8 @@ func DecideOwner(path string, seen tier.SeenRecord) (owner Owner, mark string, e
 
 // Claim records "I made this" for an app that is not yours: it becomes yours,
 // the code that waited for an answer is accepted, since your app never asks
-// about its code, and Claimed makes its first full access ask for the typed
-// phrase. An app that is already yours stays as it is.
+// about its code, its network limit goes, and Claimed makes its first full
+// access ask for the typed phrase. An app that is already yours stays as it is.
 func (s *Store) Claim(id string) error {
 	_, err := s.Update(id, func(r *Record) {
 		if r.Owner != OwnerYours {
@@ -388,6 +388,7 @@ func (s *Store) Claim(id string) error {
 				r.Code.Accept(r.Code.Pending)
 				r.Code.Pending = ""
 			}
+			r.Code.Reach = nil
 		}
 	})
 	return err

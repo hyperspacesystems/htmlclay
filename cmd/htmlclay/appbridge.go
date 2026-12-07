@@ -391,7 +391,7 @@ func (s *appSession) input(rec htmlfileapps.Record, key, scope string) (in htmlf
 // app whose code already waits it only moves what waits.
 func (s *appSession) noteDiskCode(rec htmlfileapps.Record, code string) {
 	mark, _ := platform.MarkDigest(rec.DocumentPath)
-	_ = s.a.htmlFileApps.store.OutsideEdit(rec.ID, code, mark, nil, false)
+	_ = s.a.htmlFileApps.store.OutsideEdit(rec.ID, code, mark, reachOfFile(rec, code), false)
 }
 
 // check runs Judge for one call and asks the code-change question when Judge
@@ -481,12 +481,14 @@ func (s *appSession) codeChange(ctx context.Context, rec htmlfileapps.Record, in
 	}
 	before, have := htmlfileapps.LoadSnapshot(s.a.rt.configDir, rec.ID, g.Prior)
 	change := htmlfileapps.Compare(before, have, after, htmlfileapps.HeldPowers(in.Rows))
+	reach := appReach(rec.Owner, data)
 	q := confirm.Ask{
 		Kind:       appcore.RequestAppCodeChange,
 		Scope:      "code-change",
 		Origin:     ownerOrigin(rec.Owner),
 		Owner:      string(rec.Owner),
 		Loads:      scriptHosts(in.Unpinned),
+		Addresses:  addedOrigins(reach, rec.Code.Reach),
 		CodeChange: &change,
 		Answers:    []string{"deny", "allow"},
 	}
@@ -516,7 +518,7 @@ func (s *appSession) codeChange(ctx context.Context, rec htmlfileapps.Record, in
 		return gateOut{step: htmlfileapps.StepRefuse, code: "dismissed"}, false
 	}
 	mark, _ := platform.MarkDigest(recNow.DocumentPath)
-	if err := d.store.AcceptCode(recNow.ID, target, mark, nil); err != nil {
+	if err := d.store.AcceptCode(recNow.ID, target, mark, reach); err != nil {
 		return gateOut{step: htmlfileapps.StepRefuse, code: "io_error"}, false
 	}
 	s.a.saveSnapshot(recNow.ID, after)

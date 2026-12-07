@@ -394,8 +394,10 @@ func (r *bridgeRig) startWorker() {
 
 // TestCodeChangeQuestionOnAFreshLoadCopiesTheRows: an own save of new code on
 // an app from elsewhere asks once in one click with no "Never", shows the
-// changed line, and Allow accepts the new code onto the record. Bug that fails
-// it: AcceptCode not called or "never" still offered on RequestAppCodeChange.
+// changed line and the outside addresses the new code adds, and Allow accepts
+// the new code onto the record with its reach. Bugs that fail it: AcceptCode
+// not called, "never" still offered on RequestAppCodeChange, the added address
+// not shown, or the reach not moving with the accepted code.
 func TestCodeChangeQuestionOnAFreshLoadCopiesTheRows(t *testing.T) {
 	r := newElsewhereRig(t, appBridgeHTML)
 	r.startWorker()
@@ -404,10 +406,13 @@ func TestCodeChangeQuestionOnAFreshLoadCopiesTheRows(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.keepRoot(root, r.loadedCode())
-	code := r.ownSave(appBridgeHTML2)
+	code := r.ownSave(strings.Replace(appBridgeHTML2, "return 2;", "fetch('https://new.example.com/x'); return 2;", 1))
 	r.freshLoad()
 	r.call("1.1", "files", "readText", map[string]any{"handle": root.ID, "path": "note.txt"})
 	ask := r.answer(appcore.RequestAppCodeChange, "allow")
+	if !slices.Equal(ask.Addresses, []string{"https://new.example.com"}) {
+		t.Fatalf("the code-change question shows addresses %q, want the one the new code adds", ask.Addresses)
+	}
 	if !slices.Equal(ask.Answers, []string{"deny", "allow"}) || ask.Typed {
 		t.Fatalf("the code-change question = %+v, want one-click deny/allow with no never", ask)
 	}
@@ -433,8 +438,8 @@ func TestCodeChangeQuestionOnAFreshLoadCopiesTheRows(t *testing.T) {
 		t.Fatalf("%d reload pushes for a fresh load, want none", n)
 	}
 	recNow, _ := r.a.htmlFileApps.store.Get(r.rec.ID)
-	if !slices.Contains(recNow.Code.Accepted, code) || recNow.Code.Pending != "" {
-		t.Fatalf("record code state after Allow = %+v, want %s accepted and Pending empty", recNow.Code, code)
+	if !slices.Contains(recNow.Code.Accepted, code) || recNow.Code.Pending != "" || !slices.Equal(recNow.Code.Reach, []string{"https://new.example.com"}) {
+		t.Fatalf("record code state after Allow = %+v, want %s accepted with its reach and Pending empty", recNow.Code, code)
 	}
 }
 

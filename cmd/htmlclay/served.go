@@ -87,11 +87,12 @@ func (a *app) newServedHost() *served.Host {
 			}
 			return ""
 		},
-		InstallApp: a.servedAppAction(a.installHTMLFileApp),
-		OpenApp:    a.servedAppAction(a.openHTMLFileApp),
-		AppServed:  a.appServed,
-		AppScripts: a.projectAppScripts,
-		AppID:      a.installedAppID,
+		InstallApp:     a.servedAppAction(a.installHTMLFileApp),
+		OpenApp:        a.servedAppAction(a.openHTMLFileApp),
+		AppServed:      a.appServed,
+		DocumentPolicy: a.documentPolicy,
+		AppScripts:     a.projectAppScripts,
+		AppID:          a.installedAppID,
 	})
 }
 

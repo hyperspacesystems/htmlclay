@@ -179,6 +179,11 @@ type Hooks struct {
 	// window's script policy. Both are "" when no installed app opens absPath.
 	AppServed func(absPath string, stored, served []byte, documentURL string) (nonce, policy string)
 
+	// DocumentPolicy is asked for every document response, tab or window: the
+	// network limit of an installed app from somewhere else, sent as its own
+	// Content-Security-Policy header, or "" for any other file.
+	DocumentPolicy func(absPath, documentURL string) string
+
 	// AppScripts rewrites classic outside scripts in an installed app's
 	// served HTML onto HTML Clay's local cached copies before AppServed reads it.
 	AppScripts func(ctx context.Context, absPath string, served []byte, documentURL string) []byte

@@ -2,9 +2,9 @@
   "package": {
     "name": "@panphora/hyperclay-workspace",
     "version": "0.16.0",
-    "ref": "document-apps",
-    "commit": "b60a4bcbb7f3e3ea05e8761a88a3be5e4702402e",
-    "committedAt": "2026-11-30T18:32:13-05:00"
+    "ref": "fba2af9",
+    "commit": "fba2af92c66a0fc668cc00d860e39a9aef429906",
+    "committedAt": "2026-12-03T22:17:37-05:00"
   },
   "files": {
     "assets/ibm-plex-mono-latin-400-normal-A2WATXFY.woff2": "08949f728dc52d528e69b1667d15c89a5686a4ee9a296ff90983985f99c380f7",
@@ -16,8 +16,8 @@
     "assets/ibm-plex-sans-latin-600-normal-DTNZULF4.woff2": "8960851d691c054ed38e259bdcf1a6190d157b4203ed5bb32c632a863fb8ec2f",
     "assets/newsreader-latin-opsz-italic-ZC4QAWU3.woff2": "5dfcd10d24af8c82927ba57f7983dd997f7b200594c09c35a1b1ed9fc4597506",
     "assets/newsreader-latin-opsz-normal-J4KAOEDO.woff2": "6e4f2958c3a7c4a80acde4e5a679abe7e01bc1e30b92be3c7a8b696ef401d101",
+    "main-5KTUP2YT.js": "9d015d04aae632933e36e66909f76e40ded4b5ee3a67dc8d0b1639aa1275e7ba",
     "main-6I3S6Y4Q.css": "3fa50a02c454c030aa6670f6c2ffcdf4f2cfaaacc2629b0e7dfc307d144d6bbc",
-    "main-Z5NUDIFZ.js": "8ae6f9db1c476a0111dd6e55bf4214444cc92c4ffffb9bdb2f2d5e7f8b53d647",
-    "manifest.json": "ffdd0bc4fae7bfe4099f1f1001896014e5d5cb4ee1b28a17f3eff46053948d83"
+    "manifest.json": "ae444f94f8a70e0b54be060c6b9d803e9fe757c46d70cebe5c9b89c1f18f7722"
   }
 }

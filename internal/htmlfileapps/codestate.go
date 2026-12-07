@@ -48,8 +48,8 @@ func (c *CodeState) ownSave(code string, owner Owner, shared bool) {
 // record keeps its old mark until they accept. Your app outside a shared
 // folder, and code already accepted, take the code and clear Pending. Other
 // new code waits when wait is set (the shared switch is on, or no person chose
-// the write) or an answer is already pending, and is accepted, with its reach,
-// when not.
+// the write) or an answer is already pending, and is accepted when not. Code
+// accepted here, new or already on the list, takes reach when it is not nil.
 func (r *Record) outsideEdit(code, mark string, reach []string, wait bool) bool {
 	c := &r.Code
 	current := c.Pending
@@ -75,9 +75,9 @@ func (r *Record) outsideEdit(code, mark string, reach []string, wait bool) bool 
 		return true
 	default:
 		c.Accept(code)
-		if reach != nil {
-			c.Reach = slices.Clone(reach)
-		}
+	}
+	if reach != nil {
+		c.Reach = slices.Clone(reach)
 	}
 	if newMark {
 		r.Mark = mark

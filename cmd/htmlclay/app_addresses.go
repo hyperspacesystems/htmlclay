@@ -588,6 +588,7 @@ func (a *app) buildAppSite(rec htmlfileapps.Record, absPath string) *site {
 		InstallApp:       a.installHTMLFileApp,
 		OpenApp:          a.openHTMLFileApp,
 		AppServed:        a.appServed,
+		DocumentPolicy:   a.documentPolicy,
 		AppScripts:       a.projectAppScripts,
 		AppID:            a.installedAppID,
 		UnsavedReport:    a.noteUnsavedReport,
@@ -771,6 +772,9 @@ func (a *app) serveAppSlug(w http.ResponseWriter, r *http.Request, slug string) 
 	rec, ok := a.appRecordByAddress(slug)
 	if !ok {
 		return false
+	}
+	if a.serveAppPlaceholder(w, r, rec) {
+		return true
 	}
 	docPath := canonicalPath(rec.DocumentPath)
 	if owner, err := a.ResolveDocument(docPath); err == nil && owner.Kind == OwnerServed {

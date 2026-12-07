@@ -77,7 +77,7 @@ func TestCodeStateOwnSave(t *testing.T) {
 // code laundered through the person's editor); the shared switch ignored for
 // an app from elsewhere; Edited not set, or set by a data write; a new download
 // accepted on an app from elsewhere; a code state write dropping the record's
-// loader version.
+// loader version; an edit back to accepted code keeping the newer code's reach.
 func TestCodeStateOutsideEdit(t *testing.T) {
 	s, id := codeStateStore(t, OwnerElsewhere, "a")
 	if err := s.OutsideEdit(id, "b", "", []string{"https://tiles.example"}, false); err != nil {
@@ -86,6 +86,11 @@ func TestCodeStateOutsideEdit(t *testing.T) {
 	c := codeOf(t, s, id)
 	if c.Pending != "" || !slices.Equal(c.Accepted, []string{"a", "b"}) || !slices.Equal(c.Reach, []string{"https://tiles.example"}) || !c.Edited {
 		t.Fatalf("an outside edit on an app from elsewhere: %+v; want b accepted with its reach and the app edited", c)
+	}
+
+	s.OutsideEdit(id, "a", "", []string{"https://old.example"}, false)
+	if c := codeOf(t, s, id); !slices.Equal(c.Reach, []string{"https://old.example"}) {
+		t.Fatalf("an outside edit back to code already accepted: %+v; want its own reach, not the newer code's", c)
 	}
 
 	s, id = codeStateStore(t, OwnerElsewhere, "a")
@@ -124,12 +129,16 @@ func TestCodeStateOutsideEdit(t *testing.T) {
 // after a conflict saves code the app already ran, which asks nothing, and an
 // own save of new code followed by its echo as a disk change still waits.
 // Bugs that fail it: deciding by the file on disk instead of the accepted list
-// ("keep mine" asks); an echo that accepts the app's own code.
+// ("keep mine" asks); an echo that accepts the app's own code; an own save
+// moving the reach.
 func TestCodeStateOwnSaveSequence(t *testing.T) {
 	s, id := codeStateStore(t, OwnerElsewhere, "a")
-	s.OutsideEdit(id, "b", "", nil, false)
+	s.OutsideEdit(id, "b", "", []string{"https://b.example"}, false)
 	if asks, _ := s.OwnSave(id, "a", false); asks {
 		t.Fatal("keep mine after a conflict asked about code the app already ran")
+	}
+	if c := codeOf(t, s, id); !slices.Equal(c.Reach, []string{"https://b.example"}) {
+		t.Fatalf("an own save moved the reach: %+v; want it kept until an outside edit or a yes", c)
 	}
 	s.OwnSave(id, "c", false)
 	s.OutsideEdit(id, "c", "", nil, false)

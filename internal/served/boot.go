@@ -64,11 +64,14 @@ type config struct {
 	htmlFileApp func(absPath string, inApp bool) string
 	// appServed names the code an app window's document response carries
 	// (Options.AppServed). Nil names nothing.
-	appServed  func(absPath string, stored, served []byte, documentURL string) (nonce, policy string)
-	appScripts func(ctx context.Context, absPath string, served []byte, documentURL string) []byte
-	appID      func(absPath string) string
-	installApp func(absPath string) (string, error)
-	openApp    func(absPath string) (string, error)
+	appServed func(absPath string, stored, served []byte, documentURL string) (nonce, policy string)
+	// documentPolicy is the network limit header for a document
+	// (Options.DocumentPolicy). Nil sends none.
+	documentPolicy func(absPath, documentURL string) string
+	appScripts     func(ctx context.Context, absPath string, served []byte, documentURL string) []byte
+	appID          func(absPath string) string
+	installApp     func(absPath string) (string, error)
+	openApp        func(absPath string) (string, error)
 	// internalDir is the app's own data folder (Options.InternalDir).
 	internalDir string
 	// events is the process's one frame stream: every root's commits and

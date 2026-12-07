@@ -42,6 +42,7 @@ func (a *app) serveHTMLFileApps() {
 	}
 	d.server = a.appWindowServer()
 	a.initHTMLFileAppAddresses()
+	a.backfillAppReach()
 	a.startAppFileWatches()
 	if runtime.GOOS == "windows" {
 		a.sweepWindowsWebViewProfiles()
