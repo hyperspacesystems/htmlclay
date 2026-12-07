@@ -8,6 +8,8 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"runtime"
+	"unsafe"
 
 	"golang.org/x/sys/windows"
 )
@@ -15,10 +17,53 @@ import (
 func init() {
 	shell32 := windows.NewLazySystemDLL("shell32.dll")
 	shChangeNotify = shell32.NewProc("SHChangeNotify")
+	shParseDisplayName = shell32.NewProc("SHParseDisplayName")
 }
 
 // shChangeNotify is SHChangeNotify, which tells Explorer its icons changed.
-var shChangeNotify *windows.LazyProc
+// shParseDisplayName builds the LinkTargetIDList Explorer and Start Menu need
+// to resolve and launch a .lnk shortcut on Windows 10 and 11.
+var (
+	shChangeNotify     *windows.LazyProc
+	shParseDisplayName *windows.LazyProc
+)
+
+func pidlBytes(path string) []byte {
+	if shParseDisplayName.Find() != nil {
+		return nil
+	}
+	if err := windows.CoInitializeEx(0, windows.COINIT_APARTMENTTHREADED); err == nil || err == windows.Errno(1) {
+		defer windows.CoUninitialize()
+	}
+	p, err := windows.UTF16PtrFromString(path)
+	if err != nil {
+		return nil
+	}
+	var pidl uintptr
+	hr, _, _ := shParseDisplayName.Call(uintptr(unsafe.Pointer(p)), 0, uintptr(unsafe.Pointer(&pidl)), 0, 0)
+	runtime.KeepAlive(p)
+	if int32(hr) < 0 || pidl == 0 {
+		return nil
+	}
+	base := *(*unsafe.Pointer)(unsafe.Pointer(&pidl))
+	defer windows.CoTaskMemFree(base)
+	total := 0
+	for total < 64<<10 {
+		hdr := unsafe.Slice((*byte)(unsafe.Add(base, total)), 2)
+		cb := int(uint16(hdr[0]) | uint16(hdr[1])<<8)
+		if cb == 0 {
+			total += 2
+			out := make([]byte, total)
+			copy(out, unsafe.Slice((*byte)(base), total))
+			return out
+		}
+		if cb < 2 {
+			return nil
+		}
+		total += cb
+	}
+	return nil
+}
 
 // AppsFolder is where shortcuts go on Windows: the Start Menu's Programs folder.
 func AppsFolder(home string) string { return WindowsAppsFolder(home) }
@@ -93,6 +138,7 @@ func BuildLauncher(folder, template string, info LauncherInfo, icns []byte) (Sea
 		Name:         info.Name,
 		IconLocation: iconPath,
 		AppUserModel: WindowsAppID(info.ID),
+		IDList:       pidlBytes(exe),
 	})
 	if err != nil {
 		return Seal{}, err

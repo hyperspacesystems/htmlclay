@@ -126,6 +126,7 @@ type LNKSpec struct {
 	Name         string
 	IconLocation string
 	AppUserModel string
+	IDList       []byte
 }
 
 // BuildICO wraps a PNG image in a single-image PNG-compressed .ico file. The
@@ -159,6 +160,9 @@ func BuildLNK(spec LNKSpec) ([]byte, error) {
 		return nil, errors.New("htmlfileapps: a shortcut needs a target")
 	}
 	flags := lnkFlagHasLinkInfo | lnkFlagIsUnicode
+	if len(spec.IDList) > 0 && len(spec.IDList) <= 0xFFFF {
+		flags |= lnkFlagHasLinkTargetIDList
+	}
 	if spec.Name != "" {
 		flags |= lnkFlagHasName
 	}
@@ -185,6 +189,10 @@ func BuildLNK(spec LNKSpec) ([]byte, error) {
 	_ = binary.Write(&buf, binary.LittleEndian, uint16(0)) // HotKey
 	buf.Write(make([]byte, 10))                            // Reserved1, Reserved2, Reserved3
 
+	if flags&lnkFlagHasLinkTargetIDList != 0 {
+		_ = binary.Write(&buf, binary.LittleEndian, uint16(len(spec.IDList)))
+		buf.Write(spec.IDList)
+	}
 	writeLNKLinkInfo(&buf, spec.Target)
 
 	// StringData, in the order the flags above name it.
@@ -305,14 +313,18 @@ func ParseLNK(data []byte) (LNKSpec, error) {
 	}
 	flags := binary.LittleEndian.Uint32(data[20:24])
 	pos := 76
-	// Explorer puts a LinkTargetIDList before the LinkInfo; skip it.
+	var spec LNKSpec
 	if flags&lnkFlagHasLinkTargetIDList != 0 {
 		if pos+2 > len(data) {
 			return LNKSpec{}, errors.New("htmlfileapps: truncated link target")
 		}
-		pos += 2 + int(binary.LittleEndian.Uint16(data[pos:pos+2]))
+		idLen := int(binary.LittleEndian.Uint16(data[pos : pos+2]))
+		if pos+2+idLen > len(data) {
+			return LNKSpec{}, errors.New("htmlfileapps: truncated link target")
+		}
+		spec.IDList = append([]byte(nil), data[pos+2:pos+2+idLen]...)
+		pos += 2 + idLen
 	}
-	var spec LNKSpec
 	if flags&lnkFlagHasLinkInfo != 0 {
 		if pos+4 > len(data) {
 			return LNKSpec{}, errors.New("htmlfileapps: truncated LinkInfo")

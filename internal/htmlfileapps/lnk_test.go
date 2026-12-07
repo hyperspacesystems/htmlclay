@@ -65,6 +65,7 @@ func TestWindowsLNK(t *testing.T) {
 		Name:         "Jöhn's notes",
 		IconLocation: `C:\Users\tester\AppData\Local\htmlclay-apps\` + lnkTestID + `\app.ico`,
 		AppUserModel: WindowsAppID(lnkTestID),
+		IDList:       []byte{0x04, 0x00, 0x1f, 0x50, 0x00, 0x00},
 	}
 	data, err := BuildLNK(spec)
 	if err != nil {
@@ -91,6 +92,9 @@ func TestWindowsLNK(t *testing.T) {
 	}
 	if back.AppUserModel != WindowsAppID(lnkTestID) {
 		t.Errorf("AppUserModelID = %q, want %q", back.AppUserModel, WindowsAppID(lnkTestID))
+	}
+	if !bytes.Equal(back.IDList, spec.IDList) {
+		t.Errorf("IDList = %x, want %x", back.IDList, spec.IDList)
 	}
 	if got := LNKInstallID(data); got != lnkTestID {
 		t.Errorf("LNKInstallID = %q, want %q", got, lnkTestID)
