@@ -481,6 +481,9 @@ func TestKillStopsTheCommandAndItsEscapedChild(t *testing.T) {
 // nothing of it is left. Bug that fails it: the timer only signalling the group
 // without naming the end.
 func TestTimeoutEndsWithTimeout(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("uses /bin/bash; Windows timeouts are tested in appworker_windows_test.go")
+	}
 	s := newStand(t)
 	s.send(Op{ID: "a", Op: "exec", Exec: &ExecOp{Argv: s.sleepArgs(), Dir: os.TempDir(),
 		Env: []string{"PATH=/usr/bin:/bin"}, TimeoutMs: 200}})
@@ -495,6 +498,9 @@ func TestTimeoutEndsWithTimeout(t *testing.T) {
 // fails it: serve running stop-all on a goroutine, so the next exec starts
 // before the sweep.
 func TestStopAllEndsEveryCommandWithItsEnd(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("uses /bin/bash; Windows stop-all is tested in appworker_windows_test.go")
+	}
 	s := newStand(t)
 	s.send(Op{ID: "a", Op: "exec", Exec: s.sleepOp("a")})
 	s.send(Op{ID: "b", Op: "exec", Exec: s.sleepOp("b")})
@@ -527,6 +533,9 @@ func TestStopAllEndsEveryCommandWithItsEnd(t *testing.T) {
 // launcher dying stops the commands it started. Bug that fails it: serve
 // returning on end of input without shutting down.
 func TestInputEndStopsEverything(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows runs the worker in process (StartLocal), with no input stream to end")
+	}
 	s := newStand(t)
 	s.send(Op{ID: "a", Op: "exec", Exec: s.sleepOp("a")})
 	first := s.next()

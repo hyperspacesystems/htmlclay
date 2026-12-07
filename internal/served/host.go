@@ -585,7 +585,7 @@ func (h *Host) PublishExternalChange(absPath string, data []byte) bool {
 		}
 		etag := specwire.Etag(logical)
 		if root.commit != nil && root.commit.store != nil {
-			root.commit.store.noteObserved(target, etag)
+			root.commit.store.noteObserved(filepath.ToSlash(target), etag)
 		}
 		fileContent := string(logical)
 		if root.commit != nil {

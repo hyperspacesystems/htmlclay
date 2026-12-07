@@ -667,7 +667,7 @@ func TestWordAddressRefusesANeighboursTokenForOpen(t *testing.T) {
 		Assets:          assets.ProductFS(),
 		CompileTailwind: func(string) (string, error) { return "", nil },
 		OpenPath: func(pageFile, kind, path string) string {
-			opened = append(opened, pageFile+"|"+kind+"|"+path)
+			opened = append(opened, filepath.Clean(pageFile)+"|"+kind+"|"+path)
 			return ""
 		},
 	})

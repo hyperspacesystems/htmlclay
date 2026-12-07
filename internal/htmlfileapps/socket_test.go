@@ -28,6 +28,7 @@ type socketFixture struct {
 
 func startSocket(t *testing.T) *socketFixture {
 	t.Helper()
+	skipOnWindows(t)
 	dir, err := os.MkdirTemp("/tmp", "dsock")
 	if err != nil {
 		t.Fatal(err)
@@ -144,6 +145,7 @@ func TestSocketKeepsALaunchedConnectionOpen(t *testing.T) {
 }
 
 func TestSocketPathFallsBackWhenTooLong(t *testing.T) {
+	skipOnWindows(t)
 	short := SocketPath("/Users/a/Library/Application Support/htmlclay")
 	if short != "/Users/a/Library/Application Support/htmlclay/apps/sock" {
 		t.Fatalf("short = %s", short)

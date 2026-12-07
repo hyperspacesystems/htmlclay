@@ -49,7 +49,7 @@ func TestLaunchFieldsAndWindowKey(t *testing.T) {
 		t.Fatalf("WindowSecret = %d bytes, %v", len(secret), err)
 	}
 	info, err := os.Stat(filepath.Join(Dir(config), "window-secret"))
-	if err != nil || info.Mode().Perm() != 0o600 {
+	if err != nil || !privateMode(info) {
 		t.Fatalf("window-secret: %v, %v", info, err)
 	}
 	again, err := WindowSecret(config)

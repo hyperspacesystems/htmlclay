@@ -209,7 +209,7 @@ func TestServedDocumentOffersItsApp(t *testing.T) {
 		Assets:          assets.ProductFS(),
 		CompileTailwind: func(string) (string, error) { return "", nil },
 		HTMLFileApp: func(absPath string, inApp bool) string {
-			gotPath, gotInApp = absPath, inApp
+			gotPath, gotInApp = filepath.Clean(absPath), inApp
 			return offer
 		},
 		InstallApp: func(absPath string) (string, error) {
@@ -576,7 +576,7 @@ func newOpenPathRig(t *testing.T, publicHost string) *openPathRig {
 		Assets:          assets.ProductFS(),
 		CompileTailwind: func(string) (string, error) { return "", nil },
 		OpenPath: func(pageFile, kind, path string) string {
-			rig.calls = append(rig.calls, pageFile+"|"+kind+"|"+path)
+			rig.calls = append(rig.calls, filepath.Clean(pageFile)+"|"+kind+"|"+path)
 			return rig.refusal
 		},
 	})

@@ -534,7 +534,7 @@ func TestTheDocumentDialogStoresOnlyTheDenyButton(t *testing.T) {
 	// The body is short lines, not one paragraph: why, what the page could do
 	// as two item lines with the folder written from ~, and how long it holds.
 	if want := unknownDocumentReason(tier.ReasonDownloaded) + "\n\n" + documentDialogLead + "\n" +
-		platform.Item(platform.IconFolder, documentDialogFolder+" ~/proj") + "\n" + platform.Item(platform.IconGlobe, documentDialogNet) +
+		platform.Item(platform.IconFolder, documentDialogFolder+" ~"+string(filepath.Separator)+"proj") + "\n" + platform.Item(platform.IconGlobe, documentDialogNet) +
 		"\n\n" + documentDialogHolds; shown != want {
 		t.Fatalf("the question said\n%s\nwant\n%s", shown, want)
 	}

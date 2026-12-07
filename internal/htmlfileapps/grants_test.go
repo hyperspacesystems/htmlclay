@@ -496,7 +496,7 @@ func TestGrantsPersistWithPrivateMode(t *testing.T) {
 		t.Fatal(err)
 	}
 	info, err := os.Stat(filepath.Join(Dir(dir), grantsFileName))
-	if err != nil || info.Mode().Perm() != 0o600 {
+	if err != nil || !privateMode(info) {
 		t.Fatalf("grants-v2.json mode = %v, %v; want 0600", info, err)
 	}
 	again, err := OpenGrants(dir)

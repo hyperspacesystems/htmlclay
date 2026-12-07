@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
@@ -27,10 +28,14 @@ func TestOpenForPageAnswersFromTheTextAlone(t *testing.T) {
 	a := buildTestApp(t, home, t.TempDir())
 	a.rt.openPath = func(string, string) error { return nil }
 	page := filepath.Join(home, "site", "page.html")
+	outside := "/etc/hosts"
+	if runtime.GOOS == "windows" {
+		outside = `C:\Windows\win.ini`
+	}
 
 	cases := []struct{ kind, path, want string }{
 		{"document", "~/.ssh/x.pdf", pageopen.ErrHidden.Error()},
-		{"document", "/etc/hosts", pageopen.ErrOutside.Error()},
+		{"document", outside, pageopen.ErrOutside.Error()},
 		{"document", "~/a.html", pageopen.ErrNotDocument.Error()},
 		{"bogus", "~/a.pdf", pageopen.ErrKind.Error()},
 		{"document", "~/gone.pdf", ""},

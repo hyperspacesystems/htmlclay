@@ -40,7 +40,7 @@ func TestStoreRoundTripAndThrownAwayLauncher(t *testing.T) {
 		t.Fatalf("ForDocument after reopen = %+v, %v", got, ok)
 	}
 	info, err := os.Stat(filepath.Join(Dir(config), "installed-v2.json"))
-	if err != nil || info.Mode().Perm() != 0o600 {
+	if err != nil || !privateMode(info) {
 		t.Fatalf("installed-v2.json mode: %v %v", info, err)
 	}
 	if err := os.RemoveAll(launcher); err != nil {

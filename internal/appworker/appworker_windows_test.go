@@ -150,6 +150,24 @@ func TestWindowsJobObjectKillsGrandchild(t *testing.T) {
 	waitGone(t, child, 2*time.Second)
 }
 
+// TestWindowsTimeoutEndsWithTimeout: a command over its timeout ends with
+// timeout, and its job takes the child with it. Bug that fails it: the timer
+// ending the leader without closing the job, or without naming the end.
+func TestWindowsTimeoutEndsWithTimeout(t *testing.T) {
+	l, out := startWorker(t)
+	op, wanted := longCommand(t)
+	op.ID = "run"
+	op.Exec.TimeoutMs = 1500
+	sendOp(t, l, op)
+	leader := out.wait(t, "run", func(r Result) bool { return r.PID != 0 })
+	child := waitChild(t, uint32(leader.PID), wanted)
+	if done := out.wait(t, "run", func(r Result) bool { return r.Done }); done.End != "timeout" {
+		t.Fatalf("end %q, want timeout", done.End)
+	}
+	waitGone(t, uint32(leader.PID), 2*time.Second)
+	waitGone(t, child, 2*time.Second)
+}
+
 func TestWindowsStopAllKillsChildren(t *testing.T) {
 	l, out := startWorker(t)
 	var leaders []uint32

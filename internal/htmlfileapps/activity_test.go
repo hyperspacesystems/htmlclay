@@ -29,7 +29,7 @@ func TestLogAppendsRotatesAndReadsNewestFirst(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
-		if info.Mode().Perm() != 0o600 {
+		if !privateMode(info) {
 			t.Fatalf("%s is %v, want 0600", name, info.Mode().Perm())
 		}
 	}
