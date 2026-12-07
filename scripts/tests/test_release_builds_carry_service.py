@@ -71,9 +71,9 @@ class ReleaseBuildsCarryTheService(unittest.TestCase):
             'release.yml:build-linux', 'release.yml:build-windows'])
 
     def test_the_packaging_scripts_bundle_the_service_too(self):
-        linux = (ROOT / 'packaging/linux/build.sh').read_text()
-        windows = (ROOT / 'packaging/windows/build.ps1').read_text()
-        for name, text in (('packaging/linux/build.sh', linux), ('packaging/windows/build.ps1', windows)):
+        # The Mac candidate is the copy David checks by hand before a release.
+        names = ('packaging/linux/build.sh', 'packaging/windows/build.ps1', 'scripts/build-candidate.sh')
+        for name, text in ((name, (ROOT / name).read_text()) for name in names):
             self.assertIn(BOTH_TAGS, text, f'{name} builds without the service bundle tag')
             self.assertIn('node service/build.mjs', text, f'{name} never builds the service bundle')
             self.assertIn('update-info', text, f'{name} never asks the binary what it carries')

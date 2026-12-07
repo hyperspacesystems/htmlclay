@@ -66,7 +66,12 @@ STAGE="$(mktemp -d)/$NAME.app"
 mkdir -p "$STAGE/Contents/MacOS" "$STAGE/Contents/Resources" "$STAGE/Contents/Helpers"
 cp "$BIN" "$STAGE/Contents/MacOS/htmlclay"
 cp "$(dirname "$BIN")/HTMLFileApp" "$STAGE/Contents/Helpers/HTMLFileApp"
-(cd "$ROOT" && go build -ldflags "-X main.version=$VERSION" -o "$STAGE/Contents/MacOS/htmlclay-host" ./cmd/htmlclay)
+# The release's bundles (packaging/macos/build.sh): without the service the dashboard has no folders, so Start from a template and version history do nothing.
+GOARCH_HOST="$(go env GOARCH)"
+(cd "$ROOT" && node service/build.mjs --goos darwin --goarch "$GOARCH_HOST")
+(cd "$ROOT" && GOOS= GOARCH= go run ./cmd/fetchtailwind -goos darwin -goarch "$GOARCH_HOST")
+(cd "$ROOT" && go build -tags "tailwind_bundle service_bundle" -ldflags "-X main.version=$VERSION" -o "$STAGE/Contents/MacOS/htmlclay-host" ./cmd/htmlclay)
+go version -m "$STAGE/Contents/MacOS/htmlclay-host" | grep -q -- '-tags=tailwind_bundle,service_bundle' || { echo "BUILD FAILED: the host was built without the Tailwind and service bundles" >&2; exit 1; }
 cp "$ROOT/macos/Resources/Candidate/Info.plist" "$STAGE/Contents/Info.plist"
 plutil -replace CFBundleIdentifier -string "$ID" "$STAGE/Contents/Info.plist"
 plutil -replace CFBundleVersion -string "$VERSION" "$STAGE/Contents/Info.plist"
@@ -109,8 +114,8 @@ if [ -d "$APP" ]; then
   mv "$APP" "$HOME/scratch/htmlclay-candidate-old/$(date +%Y%m%d-%H%M%S).app"
 fi
 mv "$STAGE" "$APP"
-HOST_VERSION="$("$APP/Contents/MacOS/htmlclay-host" update-info | python3 -c 'import json,sys; print(json.load(sys.stdin)["version"])')"
-[ "$HOST_VERSION" = "$VERSION" ] || { echo "BUILD FAILED: the host reports $HOST_VERSION, the bundle says $VERSION" >&2; exit 1; }
+HOST_INFO="$("$APP/Contents/MacOS/htmlclay-host" update-info | python3 -c 'import json,sys; i = json.load(sys.stdin); print(i["version"], i["service"] and i["tailwind"])')"
+[ "$HOST_INFO" = "$VERSION True" ] || { echo "BUILD FAILED: the host reports $HOST_INFO (version, carries both bundles), the bundle says $VERSION" >&2; exit 1; }
 if [ -n "$FIXED_HOME" ] && [ ! -e "$FIXED_HOME/c/htmlclay/config.json" ]; then
   # Seeded before the first launch so the candidate never registers itself to open at login.
   mkdir -p "$FIXED_HOME/c/htmlclay"
