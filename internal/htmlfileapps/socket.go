@@ -56,6 +56,14 @@ type Launch struct {
 	Worker string `json:"worker,omitempty"`
 	// Window is the declared window size, nil when the declaration sets none.
 	Window *WindowSpec `json:"window,omitempty"`
+	// Owner is whose app it is, "yours" or "elsewhere", as install decided.
+	// Address is the app's own address label, Reach the origins an app from
+	// elsewhere may reach, and WindowKey what the window sets as its
+	// clay-window cookie on the app's address before its first load.
+	Owner     string   `json:"owner,omitempty"`
+	Address   string   `json:"address,omitempty"`
+	Reach     []string `json:"reach,omitempty"`
+	WindowKey string   `json:"windowKey,omitempty"`
 }
 
 // missingWait is how long a launcher whose file is missing may take to answer:
@@ -260,7 +268,9 @@ func (s *Server) serve(conn net.Conn, helloWait time.Duration, check func(Hello,
 				return
 			}
 			if answer.Type == "launch" {
-				record = current
+				if located, ok := s.Store.Get(record.ID); ok {
+					record = located
+				}
 				start()
 			}
 		case "uninstall":

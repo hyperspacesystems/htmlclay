@@ -202,6 +202,18 @@ func buildTestApp(t *testing.T, home, cfgBase string) *app {
 		}
 		a.rt.bound.close()
 	})
+	// Stop the coalescing timer and leave a stopped one in its place, so no
+	// snapshot runs after the test: a late snapshot reads the package hooks the
+	// next test is already replacing (a data race under -race on Linux).
+	t.Cleanup(func() {
+		a.core.mu.Lock()
+		defer a.core.mu.Unlock()
+		if a.core.pending != nil {
+			a.core.pending.Stop()
+		}
+		a.core.pending = time.AfterFunc(time.Hour, func() {})
+		a.core.pending.Stop()
+	})
 	return a
 }
 

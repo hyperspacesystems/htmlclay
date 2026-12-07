@@ -256,6 +256,23 @@ func (g *Grants) Delete(match func(Grant) bool) ([]Grant, error) {
 	return gone, nil
 }
 
+// DropForNewFile removes appID's allow rows for full access and for the
+// folders and files it keeps, the grants Locate File on a different file must
+// not carry over, and returns the powers it removed, sorted. Never rows stay.
+func (g *Grants) DropForNewFile(appID string) ([]string, error) {
+	gone, err := g.Delete(func(r Grant) bool {
+		return r.AppID == appID && r.Answer == AnswerAllow && (r.Power == "full-access" || r.Power == "files")
+	})
+	var powers []string
+	for _, r := range gone {
+		if !slices.Contains(powers, r.Power) {
+			powers = append(powers, r.Power)
+		}
+	}
+	slices.Sort(powers)
+	return powers, err
+}
+
 // Approve copies every allow row of code version from to code version to, for
 // the code-change question's Allow. It returns the powers it covered.
 func (g *Grants) Approve(appID, from, to, verdict string, at time.Time, except ...string) ([]string, error) {

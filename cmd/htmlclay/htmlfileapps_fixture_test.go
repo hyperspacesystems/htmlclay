@@ -3,8 +3,10 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -24,13 +26,35 @@ func htmlFileAppsTestApp(t *testing.T) (*app, string, *[]string) {
 	}
 	t.Cleanup(a.closeHTMLFileApps)
 	saved := registerLauncher
-	registerLauncher = func(path string) error { *opened = append(*opened, "registered:"+path); return nil }
+	registerLauncher = func(path string) error { noteOpened(opened, "registered:"+path); return nil }
 	t.Cleanup(func() { registerLauncher = saved })
 	doc := filepath.Join(home, "timer.htmlclay")
 	if err := os.WriteFile(doc, []byte("<!DOCTYPE html><html><head><title>Focus &amp; Timer</title></head><body>0</body></html>"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	return a, doc, opened
+}
+
+// openedMu guards every test host's opened list: app.install finishes its
+// install in the background.
+var openedMu sync.Mutex
+
+// noteOpened records one launcher a test host registered or opened.
+func noteOpened(opened *[]string, entry string) {
+	openedMu.Lock()
+	defer openedMu.Unlock()
+	*opened = append(*opened, entry)
+}
+
+// waitOpened waits until the test host registered or opened n launchers, so a
+// test ends after the background installs it started.
+func waitOpened(t *testing.T, opened *[]string, n int) {
+	t.Helper()
+	waitFor(t, fmt.Sprintf("%d launchers registered or opened", n), func() bool {
+		openedMu.Lock()
+		defer openedMu.Unlock()
+		return len(*opened) >= n
+	})
 }
 
 // answerInstall answers the first install question with choice once it appears.

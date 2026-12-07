@@ -17,6 +17,21 @@ final class AppsControlsTests: XCTestCase {
         XCTAssertEqual(AppsControls.installLines(mine), [Strings.Apps.originMine])
     }
 
+    /// The install question shows "I made this", with a label of its own, only
+    /// when HTML Clay offers it. Bugs that fail it: the install screen leaving
+    /// the answer out, or the label table falling through to the raw answer
+    /// name.
+    func testTheInstallQuestionOffersIMadeThis() {
+        let fromElsewhere = ProgramRequest(id: "r1", kind: .installApp, document: "/tmp/focus.htmlclay", program: "",
+                                           detail: "Focus Timer", answers: [RequestAnswer.deny, RequestAnswer.install, RequestAnswer.installMine])
+        let choices = AppsControls.installChoices(fromElsewhere, isSample: false)
+        XCTAssertEqual(choices.map(\.answer), [RequestAnswer.deny, RequestAnswer.install, RequestAnswer.installMine])
+        XCTAssertEqual(choices.last?.title, Strings.Request.installMine)
+        let madeHere = ProgramRequest(id: "r2", kind: .installApp, document: "/tmp/focus.htmlclay", program: "",
+                                      detail: "Focus Timer", answers: [RequestAnswer.deny, RequestAnswer.install])
+        XCTAssertEqual(AppsControls.installChoices(madeHere, isSample: false).map(\.answer), [RequestAnswer.deny, RequestAnswer.install])
+    }
+
     func testAKeptFolderActivityNamesTheFolder() {
         let record = AppActivity(at: "2026-01-01T10:00:00Z", kind: "grant", power: "files", root: "/Users/sam/Notes")
         let app = InstalledApp(id: "a1", name: "Y", path: "/tmp/y.htmlclay")

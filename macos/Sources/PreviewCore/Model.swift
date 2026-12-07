@@ -902,6 +902,8 @@ public enum HostAction: Equatable, Sendable {
     case stopRun(id: String, run: String)
     case newApp(prompt: String)
     case stopNewApp
+    /// Asks the install question for the HTML file at path, as the page's Install as App… does.
+    case installApp(path: String)
     case openDocument(id: String)
     case revealDocument(id: String)
     case forgetDocument(id: String)

@@ -6,14 +6,7 @@ import (
 	"os"
 	"syscall"
 	"time"
-
-	"golang.org/x/sys/unix"
 )
-
-func downloaded(path string) bool {
-	_, err := unix.Getxattr(path, "com.apple.quarantine", nil)
-	return err == nil
-}
 
 // createTime is when the file was born, which a copy or an unpack keeps.
 func createTime(info os.FileInfo) (time.Time, bool) {

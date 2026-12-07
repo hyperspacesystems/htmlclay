@@ -15,10 +15,20 @@ func Downloaded(path string) bool {
 }
 
 // KeepDownloadMark copies from's download mark, the one Downloaded reads, onto
-// to. A save that writes a temp file and renames it over a document calls it on
-// the temp file first, so the save never erases the mark. A file with no mark
-// copies nothing.
+// to, a copy of from, so the copy counts as downloaded too. A file with no
+// mark copies nothing.
 func KeepDownloadMark(from, to string) error {
+	carrySeen(from, to, false)
+	return keepDownloadMark(from, to)
+}
+
+// KeepDownloadMarkForSave is KeepDownloadMark for a save that writes a temp
+// file and renames it over from: called on the temp file first, so the save
+// never erases the mark. On Linux the Downloads table's row moves to the temp
+// file rather than being copied, so saving a downloaded file never grows the
+// table.
+func KeepDownloadMarkForSave(from, to string) error {
+	carrySeen(from, to, true)
 	return keepDownloadMark(from, to)
 }
 

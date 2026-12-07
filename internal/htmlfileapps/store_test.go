@@ -36,9 +36,9 @@ func TestStoreRoundTripAndThrownAwayLauncher(t *testing.T) {
 	if !ok || got.ID != r.ID {
 		t.Fatalf("ForDocument after reopen = %+v, %v", got, ok)
 	}
-	info, err := os.Stat(filepath.Join(Dir(config), "installed.json"))
+	info, err := os.Stat(filepath.Join(Dir(config), "installed-v2.json"))
 	if err != nil || info.Mode().Perm() != 0o600 {
-		t.Fatalf("installed.json mode: %v %v", info, err)
+		t.Fatalf("installed-v2.json mode: %v %v", info, err)
 	}
 	if err := os.RemoveAll(launcher); err != nil {
 		t.Fatal(err)
@@ -62,18 +62,19 @@ func TestStoreRoundTripAndThrownAwayLauncher(t *testing.T) {
 	}
 }
 
-// A file from a newer HTML Clay is refused rather than rewritten.
-// Bug that fails it: dropping the version check, which would silently drop fields.
+// A file written for a newer reader is refused rather than rewritten.
+// Bug that fails it: dropping the minReader check, which would misread fields
+// whose meaning changed.
 func TestOpenStoreRefusesAnotherVersion(t *testing.T) {
 	config := t.TempDir()
 	if err := os.MkdirAll(Dir(config), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(Dir(config), "installed.json"), []byte(`{"version":2,"apps":[]}`), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(Dir(config), "installed-v2.json"), []byte(`{"version":3,"minReader":3,"apps":[]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := OpenStore(config); err == nil {
-		t.Fatal("version 2 was accepted")
+		t.Fatal("a file for readers of version 3 was accepted")
 	}
 }
 

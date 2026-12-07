@@ -8,6 +8,15 @@ import (
 	"golang.org/x/sys/unix"
 )
 
+// downloaded is a download mark MarkDigest counts: on the Mac a quarantine
+// record whose flags say downloaded (Preview and other sandboxed apps mark
+// their own saves 0082), on Linux an internet origin or a first sight in the
+// Downloads folder.
+func downloaded(path string) bool {
+	mark, err := markDigest(path)
+	return err == nil && mark != ""
+}
+
 func keepDownloadMark(from, to string) error {
 	mark, err := readXattr(from, downloadMarkAttr)
 	if err != nil || mark == nil {

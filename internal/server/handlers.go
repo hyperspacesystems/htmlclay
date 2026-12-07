@@ -1724,7 +1724,7 @@ func atomicWriteFile(targetPath string, data []byte) error {
 	}
 	// The rename replaces the file, and with it the download mark the system put
 	// on it. Copied first, a page that saves itself still reads as downloaded.
-	_ = platform.KeepDownloadMark(targetPath, tmpPath)
+	_ = platform.KeepDownloadMarkForSave(targetPath, tmpPath)
 
 	if beforeAtomicReplace != nil {
 		beforeAtomicReplace()

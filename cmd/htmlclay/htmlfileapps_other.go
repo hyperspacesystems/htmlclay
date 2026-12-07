@@ -4,8 +4,10 @@ package main
 
 import (
 	"errors"
+	"path/filepath"
 
 	"github.com/panphora/htmlclay/internal/htmlfileapps"
+	"github.com/panphora/htmlclay/internal/platform"
 )
 
 // startHTMLFileApps opens the install records where this computer can show an
@@ -15,17 +17,24 @@ func (a *app) startHTMLFileApps() {
 	if !htmlfileapps.Available() || !appWindowsCanOpen() {
 		return
 	}
-	store, err := htmlfileapps.OpenStore(a.rt.configDir)
+	stopDownloads, err := platform.WatchDownloads(filepath.Join(htmlfileapps.Dir(a.rt.configDir), "downloads-seen.json"), platform.DownloadsDir(a.rt.home))
 	if err != nil {
+		a.rt.logger.Printf("HTML file apps: not noting downloads: %v", err)
+	}
+	store, err := htmlfileapps.OpenStoreSeen(a.rt.configDir, a.firstSight)
+	if err != nil {
+		stopDownloads()
 		a.rt.logger.Printf("HTML file apps: %v", err)
 		return
 	}
 	grants, err := htmlfileapps.OpenGrants(a.rt.configDir)
 	if err != nil {
+		stopDownloads()
 		a.rt.logger.Printf("HTML file apps: %v", err)
 		return
 	}
-	a.htmlFileApps = &htmlFileAppsHost{store: store, grants: grants, appsFolder: htmlfileapps.AppsFolder(a.rt.home), served: htmlfileapps.NewServed(), children: map[string]*appChild{}}
+	a.htmlFileApps = &htmlFileAppsHost{store: store, grants: grants, appsFolder: htmlfileapps.AppsFolder(a.rt.home), served: htmlfileapps.NewServed(), children: map[string]*appChild{},
+		stopDownloads: stopDownloads}
 }
 
 // serveHTMLFileApps serves app windows once the sites are up, and opens again

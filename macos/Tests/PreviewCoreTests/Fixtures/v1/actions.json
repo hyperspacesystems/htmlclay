@@ -26,6 +26,10 @@
       "class": "revoke"
     },
     {
+      "type": "app.install",
+      "class": "grant"
+    },
+    {
       "type": "app.locate",
       "class": "grant"
     },

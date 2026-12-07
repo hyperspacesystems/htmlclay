@@ -189,7 +189,7 @@ func atomicWriteFile(filePath string, content []byte, beforeRename func() error,
 		os.Remove(tmpPath)
 		return err
 	}
-	_ = platform.KeepDownloadMark(filePath, tmpPath)
+	_ = platform.KeepDownloadMarkForSave(filePath, tmpPath)
 	if takeFault(faultKillBeforeRename, filePath) {
 		killSelf()
 	}

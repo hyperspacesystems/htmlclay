@@ -20,6 +20,8 @@ public enum RequestAnswer {
     public static let claimDocument = "claim-document"
     /// Installs the document as its own app.
     public static let install = "install"
+    /// Installs a file from elsewhere as the person's own app: "I made this".
+    public static let installMine = "installMine"
     /// An installed app's questions: Not Now stores nothing, Never turns the
     /// power off for the app, Allow grants it.
     public static let never = "never"
@@ -179,6 +181,7 @@ public enum RequestControls {
         case RequestAnswer.trustDocument: return Strings.Request.trustLikeMine
         case RequestAnswer.claimDocument: return Strings.Request.thisFileIsMine
         case RequestAnswer.install: return Strings.Request.installApp
+        case RequestAnswer.installMine: return Strings.Request.installMine
         default: return answer
         }
     }

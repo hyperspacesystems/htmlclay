@@ -762,6 +762,7 @@ public enum Strings {
         public static func installTitle(_ name: String) -> String { "Install \(name) as an app?" }
         public static func installLead(_ document: String) -> String { "It opens in its own window and saves to \(document). It goes in HTML Clay Apps, in the Applications folder in your home folder." }
         public static let installApp = "Install"
+        public static let installMine = "COPY: I made this"
         public static func keepTitle(_ app: String, _ folder: String) -> String { "Let \(app) keep using \(folder)?" }
         public static func smallPowerTitle(_ power: String, app: String, target: String) -> String {
             switch power {

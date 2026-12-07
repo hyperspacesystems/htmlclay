@@ -110,6 +110,7 @@ var ActionClasses = map[string]Class{
 	"app.revokePower":         ClassRevoke,
 	"app.unfollow":            ClassRevoke,
 	"app.claimFile":           ClassGrant,
+	"app.install":             ClassGrant,
 	"sync.disconnect":         ClassRevoke,
 
 	"folder.trust":     ClassGrant,
@@ -176,7 +177,7 @@ var requestAnswers = map[string][]string{
 	RequestUnknownDocument: {"deny-document", "allow-document", "trust-document", "claim-document"},
 	RequestClaimDocument:   {"deny", "allow"},
 	RequestAITools:         {"deny", "choose-folder"},
-	RequestInstallApp:      {"deny", "install"},
+	RequestInstallApp:      {"deny", "install", "installMine"},
 	RequestAppPower:        {"deny", "never", "allow"},
 	RequestAppCodeChange:   {"deny", "never", "allow"},
 	RequestAppFullAccess:   {"deny", "never", "allow"},
@@ -368,7 +369,7 @@ func Plan(f Facts, a Action) ([]Effect, *Refusal) {
 			e.Key = args.Run
 		}
 		return one(e)
-	case "file.open":
+	case "file.open", "app.install":
 		if args.Path == "" {
 			return bad("path")
 		}

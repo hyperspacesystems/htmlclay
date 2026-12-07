@@ -16,6 +16,7 @@
       "app.allowAsking": false,
       "app.claimFile": false,
       "app.clearActivity": false,
+      "app.install": false,
       "app.locate": false,
       "app.new": false,
       "app.newStop": false,

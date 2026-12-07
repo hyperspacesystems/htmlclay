@@ -581,7 +581,9 @@ func (a *app) askClaim(ctx context.Context, path string) bool {
 
 // claimDocument records path as the person's own, the way htmlclay trust
 // records it, but for this path only: the same code elsewhere is still
-// someone else's app, so another download of it still warns.
+// someone else's app, so another download of it still warns. An app installed
+// for path becomes yours too, whether the person typed the phrase in a tab or
+// in the app's Settings.
 func (a *app) claimDocument(path string) error {
 	store := a.tierStore()
 	if store == nil {
@@ -589,7 +591,11 @@ func (a *app) claimDocument(path string) error {
 	}
 	path = closedPath(path)
 	seen, _ := store.Seen(path)
-	return store.TrustPath(path, platform.Downloaded(path) || seen.Downloaded, tier.HowAnswer)
+	if err := store.TrustPath(path, platform.Downloaded(path) || seen.Downloaded, tier.HowAnswer); err != nil {
+		return err
+	}
+	a.claimInstalledApps(path)
+	return nil
 }
 
 // documentDialog is the question where the request window is not there. The

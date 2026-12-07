@@ -148,4 +148,11 @@ public enum AppsControls {
         if !asks.isEmpty { lines.append(Strings.Apps.mayAskNote) }
         return lines
     }
+
+    /// The install question's buttons, left to right as the dashboard shows
+    /// them: Cancel, Install, and "I made this" when the file is from elsewhere.
+    public static func installChoices(_ request: ProgramRequest, isSample: Bool) -> [RequestChoice] {
+        [RequestAnswer.deny, RequestAnswer.install, RequestAnswer.installMine]
+            .compactMap { RequestControls.choice($0, in: request, isSample: isSample) }
+    }
 }

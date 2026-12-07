@@ -28,10 +28,12 @@ import (
 	"github.com/panphora/htmlclay/internal/tier"
 )
 
-// Answers the install question offers, in button order.
+// Answers the install question offers, in button order. installAnswerMine,
+// "I made this", is offered only for a file with a download mark.
 const (
 	installAnswerDeny    = "deny"
 	installAnswerInstall = "install"
+	installAnswerMine    = "installMine"
 )
 
 // Sentences a page shows as written when an app action did not happen.
@@ -40,6 +42,7 @@ const (
 	textInstallDeclined = "Not installed."
 	textAppGone         = "The app was removed. Install it again from this menu."
 	textInstallHidden   = "Install as app is turned off in HTML Clay Settings."
+	textInstallChanged  = "COPY: The file kept changing while you were asked, so it was not installed. Try again."
 )
 
 // htmlFileAppsHost is what this host keeps for document apps: the install records and,
@@ -103,6 +106,9 @@ type htmlFileAppsHost struct {
 	newApp   *newAppRun
 	countMu  sync.Mutex
 	counts   map[string]*fileCounts // app id + "\x00" + root → operations since its last record
+
+	// stopDownloads ends the Linux watch of the Downloads folder; nil on a Mac.
+	stopDownloads func()
 }
 
 // htmlFileAppOffer is the server hook behind the page menu's app item.
@@ -141,34 +147,18 @@ func (a *app) installHTMLFileApp(absPath string) error {
 	if d.recentlyDeclined(absPath) {
 		return server.ActionRefusal{Message: textInstallDeclined}
 	}
-	data, err := os.ReadFile(absPath)
+	facts, err := a.readInstallFacts(absPath)
 	if err != nil {
 		return err
 	}
-	verdict, _ := a.readTier(absPath)
-	declaration, _ := htmlfileapps.ParseDeclaration(data)
-	if len(declaration.Ignored) > 0 {
-		a.rt.logger.Printf("HTML file apps: %s lists powers HTML Clay does not know: %s", filepath.Base(absPath), strings.Join(declaration.Ignored, ", "))
+	if len(facts.ignored) > 0 {
+		a.rt.logger.Printf("HTML file apps: %s lists powers HTML Clay does not know: %s", filepath.Base(absPath), strings.Join(facts.ignored, ", "))
 	}
-	name := htmlfileapps.SafeName(documentTitle(data), strings.TrimSuffix(filepath.Base(absPath), filepath.Ext(absPath)))
-	presenter := a.registry()
-	reply, err := presenter.Ask(context.Background(), confirm.Ask{
-		Kind:      appcore.RequestInstallApp,
-		Document:  absPath,
-		Detail:    name,
-		Origin:    originOf(verdict),
-		MayAskFor: declaration.Powers(),
-		Answers:   []string{installAnswerDeny, installAnswerInstall},
-		Raise:     true,
-	})
+	choice, err := a.askInstall(absPath, &facts)
 	if err != nil {
 		return err
 	}
-	presenter.Close(reply.ID)
-	if reply.Choice != installAnswerInstall {
-		d.declined(absPath)
-		return server.ActionRefusal{Message: textInstallDeclined}
-	}
+	owner, mark, data, name := facts.owner, facts.mark, facts.data, facts.name
 	d.building.Lock()
 	defer d.building.Unlock()
 	if record, ok := a.findHTMLFileApp(absPath, true); ok {
@@ -192,8 +182,13 @@ func (a *app) installHTMLFileApp(absPath string) error {
 		BundleID:     seal.BundleID,
 		CDHash:       seal.CDHash,
 		InstalledAt:  time.Now().UTC(),
-		Origin:       originOf(verdict),
+		Owner:        owner,
+		Mark:         mark,
 	}
+	if choice == installAnswerMine && owner == htmlfileapps.OwnerElsewhere {
+		record.Owner, record.Claimed = htmlfileapps.OwnerYours, true
+	}
+	record.Code.Accept(facts.code)
 	record.Bookmark, _ = bookmarkFor(record.DocumentPath)
 	if err := d.store.Put(record); err != nil {
 		os.RemoveAll(seal.LauncherPath)
@@ -205,6 +200,149 @@ func (a *app) installHTMLFileApp(absPath string) error {
 	a.rt.logger.Printf("Installed %s as an app at %s", filepath.Base(absPath), seal.LauncherPath)
 	a.logApp(id, htmlfileapps.Activity{Kind: "install"})
 	return a.openApp(record)
+}
+
+// installFacts is what the install question shows and the record keeps, read
+// from the HTML file at one moment.
+type installFacts struct {
+	data    []byte
+	name    string
+	origin  string
+	owner   htmlfileapps.Owner
+	mark    string
+	code    string
+	powers  []string
+	ignored []string
+}
+
+func (a *app) readInstallFacts(absPath string) (installFacts, error) {
+	data, err := os.ReadFile(absPath)
+	if err != nil {
+		return installFacts{}, err
+	}
+	verdict, _ := a.readTier(absPath)
+	first, _ := a.firstSight(absPath)
+	owner, mark, err := htmlfileapps.DecideOwner(absPath, first)
+	if err != nil {
+		return installFacts{}, err
+	}
+	declaration, _ := htmlfileapps.ParseDeclaration(data)
+	f := installFacts{
+		data:    data,
+		name:    htmlfileapps.SafeName(documentTitle(data), strings.TrimSuffix(filepath.Base(absPath), filepath.Ext(absPath))),
+		origin:  originOf(verdict),
+		owner:   owner,
+		mark:    mark,
+		powers:  declaration.Powers(),
+		ignored: declaration.Ignored,
+	}
+	if set, err := codeset.Of(data); err == nil {
+		f.code = set.HashV2
+	}
+	return f, nil
+}
+
+// sameAs reports whether what the person was asked about still holds: whose
+// app it is, its download mark, its code and the powers it declares.
+func (f installFacts) sameAs(g installFacts) bool {
+	return f.owner == g.owner && f.mark == g.mark && f.code == g.code && slices.Equal(f.powers, g.powers)
+}
+
+// askInstall asks the install question about facts and returns the person's
+// choice once they install. The file is read again after they answer: when it
+// changed while the question was open, the question is asked again with what
+// it holds now, and facts becomes that; a file that changes during that
+// question too is not installed.
+func (a *app) askInstall(absPath string, facts *installFacts) (string, error) {
+	d := a.htmlFileApps
+	presenter := a.registry()
+	for asked := 0; ; asked++ {
+		answers := []string{installAnswerDeny, installAnswerInstall}
+		if facts.owner == htmlfileapps.OwnerElsewhere {
+			answers = append(answers, installAnswerMine)
+		}
+		reply, err := presenter.Ask(context.Background(), confirm.Ask{
+			Kind:      appcore.RequestInstallApp,
+			Document:  absPath,
+			Detail:    facts.name,
+			Origin:    facts.origin,
+			MayAskFor: facts.powers,
+			Answers:   answers,
+			Raise:     true,
+		})
+		if err != nil {
+			return "", err
+		}
+		presenter.Close(reply.ID)
+		if reply.Choice != installAnswerInstall && reply.Choice != installAnswerMine {
+			d.declined(absPath)
+			return "", server.ActionRefusal{Message: textInstallDeclined}
+		}
+		now, err := a.readInstallFacts(absPath)
+		if err != nil {
+			return "", err
+		}
+		if now.sameAs(*facts) {
+			return reply.Choice, nil
+		}
+		if asked > 0 {
+			return "", server.ActionRefusal{Message: textInstallChanged}
+		}
+		a.rt.logger.Printf("HTML file apps: %s changed while the install question was open; asking again", filepath.Base(absPath))
+		*facts = now
+	}
+}
+
+// installAppEffect is the app.install action: the question and the install the
+// page's Install as App… makes, for the HTML file at path. It returns once the
+// question is asked; the answer arrives in the Request window. The person asked,
+// so the 30 quiet seconds after they declined the page's question do not
+// apply. It refuses what no app could open: with HTML file apps turned off, a
+// file outside the home folder, or one inside a folder HTML Clay keeps for
+// itself, as every launch would.
+func (a *app) installAppEffect(path string) *appcore.Refusal {
+	d := a.htmlFileApps
+	if d == nil || !a.rt.cfg.HTMLFileAppsEnabled() {
+		return &appcore.Refusal{Code: appcore.RefuseAppFailed}
+	}
+	abs := canonicalPath(path)
+	if filepath.IsAbs(path) && !fileExists(abs) {
+		return &appcore.Refusal{Code: appcore.RefuseFileMissing, Field: "path"}
+	}
+	if !filepath.IsAbs(path) || !isHTMLFile(abs) || inTrash(abs) {
+		return &appcore.Refusal{Code: appcore.RefuseAppNotHTML, Field: "path"}
+	}
+	if _, ok := session.ContainWithinHome(a.rt.home, abs); !ok {
+		return &appcore.Refusal{Code: appcore.RefuseFileOutsideHome, Field: "path"}
+	}
+	if a.rt.guard != nil && a.rt.guard(filepath.Dir(abs)) {
+		return &appcore.Refusal{Code: appcore.RefuseProtectedFolder, Field: "path"}
+	}
+	d.declinedMu.Lock()
+	delete(d.declinedAt, abs)
+	d.declinedMu.Unlock()
+	go func() {
+		if err := a.installHTMLFileApp(abs); err != nil {
+			a.rt.logger.Printf("HTML file apps: %s was not installed: %v", filepath.Base(abs), err)
+		}
+	}()
+	return nil
+}
+
+// claimInstalledApps records "I made this" on the apps installed for path.
+func (a *app) claimInstalledApps(path string) {
+	d := a.htmlFileApps
+	if d == nil {
+		return
+	}
+	for _, r := range d.store.List() {
+		if canonicalPath(r.DocumentPath) != path {
+			continue
+		}
+		if err := d.store.Claim(r.ID); err != nil {
+			a.rt.logger.Printf("HTML file apps: could not record that %s is yours: %v", r.Name, err)
+		}
+	}
 }
 
 // openHTMLFileApp opens the app installed for the document.
@@ -321,8 +459,11 @@ func documentIDAt(path string) string {
 // file's documentid. follow records a documentid match as the app's file; only
 // a deliberate open passes it, so a menu that only shows Open in app never
 // moves an app onto a copy. A file in the Trash, outside the home folder, or
-// inside HTML Clay's own data never matches by documentid. A launcher renamed
-// or moved in Finder is found again by its bundle ID.
+// inside HTML Clay's own data never matches by documentid, and neither does a
+// file that is not the app's own (Record.SameFile): a download carrying the
+// app's documentid is a new file, offered as a new app, and the app keeps
+// waiting for its own file. A launcher renamed or moved in Finder is found
+// again by its bundle ID.
 func (a *app) findHTMLFileApp(path string, follow bool) (htmlfileapps.Record, bool) {
 	d := a.htmlFileApps
 	if d == nil {
@@ -365,6 +506,9 @@ func (a *app) findHTMLFileApp(path string, follow bool) (htmlfileapps.Record, bo
 			if canonicalPath(moved.DocumentPath) == abs {
 				return moved, true
 			}
+			continue
+		}
+		if pick, err := a.pickFor(abs); err != nil || !r.SameFile(pick) {
 			continue
 		}
 		if follow {
@@ -578,6 +722,15 @@ var (
 	errNotClaimable = errors.New("not a file the person can claim")
 )
 
+// ownerOrigin is how Settings names whose app it is while the file cannot be
+// read: an app of yours is Mine, one from elsewhere is Unknown.
+func ownerOrigin(o htmlfileapps.Owner) string {
+	if o == htmlfileapps.OwnerYours {
+		return htmlfileapps.OriginMine
+	}
+	return htmlfileapps.OriginUnknown
+}
+
 // originOf is where an HTML file came from, as its tier says.
 func originOf(v tier.Verdict) string {
 	switch v.Tier {
@@ -639,10 +792,72 @@ func (a *app) locateHTMLFileApp(r htmlfileapps.Record, picked string) htmlfileap
 	trial := r
 	trial.DocumentPath = path
 	launch := a.resolveLaunch(trial)
-	if launch.Type == "launch" {
-		a.followDocument(r, path)
+	if launch.Type != "launch" {
+		return launch
 	}
+	res, err := a.locateFile(r, path)
+	if err != nil {
+		return htmlfileapps.Refuse(htmlfileapps.RefuseFailed)
+	}
+	launch.Owner = string(res.Owner)
 	return launch
+}
+
+// locateFile points r at the file the person picked. The app's own file at a
+// new place keeps its grants. A different file loses full access and its kept
+// folders first, then is decided again as install decides, so the app asks
+// again before it reaches anything.
+func (a *app) locateFile(r htmlfileapps.Record, path string) (htmlfileapps.LocateResult, error) {
+	d := a.htmlFileApps
+	pick, err := a.pickFor(path)
+	if err != nil {
+		return htmlfileapps.LocateResult{}, err
+	}
+	res, err := d.store.Locate(r.ID, pick, func() ([]string, error) {
+		dropped, err := d.grants.DropForNewFile(r.ID)
+		for _, power := range dropped {
+			a.logApp(r.ID, htmlfileapps.Activity{Kind: "revoke", Power: power})
+		}
+		if v, ok := d.sessions.Load(r.ID); ok && len(dropped) > 0 {
+			v.(*appSession).revoke(dropped, false, nil)
+		}
+		return dropped, err
+	})
+	if err != nil {
+		a.rt.logger.Printf("HTML file apps: could not point %s at %s: %v", r.Name, path, err)
+		return res, err
+	}
+	a.rt.logger.Printf("HTML file apps: %s now opens %s", r.Name, path)
+	a.changed()
+	return res, nil
+}
+
+// pickFor is the HTML file at path as an app's own file is matched against it:
+// its documentid, whose it is, its download mark, its code and a fresh
+// bookmark.
+func (a *app) pickFor(path string) (htmlfileapps.Pick, error) {
+	_, data := a.readTier(path)
+	first, _ := a.firstSight(path)
+	owner, mark, err := htmlfileapps.DecideOwner(path, first)
+	if err != nil {
+		return htmlfileapps.Pick{}, err
+	}
+	pick := htmlfileapps.Pick{Path: path, DocumentID: htmlutil.ReadHTMLClayID(data), Owner: owner, Mark: mark}
+	if set, err := codeset.Of(data); err == nil && data != nil {
+		pick.Code = set.HashV2
+	}
+	pick.Bookmark, _ = bookmarkFor(path)
+	return pick, nil
+}
+
+// firstSight is the tier store's first sight of path, which says whether the
+// file carried a download mark when HTML Clay first saw it.
+func (a *app) firstSight(path string) (tier.SeenRecord, bool) {
+	store := a.tierStore()
+	if store == nil {
+		return tier.SeenRecord{}, false
+	}
+	return store.Seen(path)
 }
 
 // locateHTMLFileAppAt is Settings' Locate File… for an app whose file is missing.
@@ -662,8 +877,8 @@ func (a *app) locateHTMLFileAppAt(id, picked string) error {
 	if _, refusal := a.documentURL(path); refusal != nil {
 		return refusalError{refusal}
 	}
-	a.followDocument(r, path)
-	return nil
+	_, err := a.locateFile(r, path)
+	return err
 }
 
 // refusalError carries a refusal HTML Clay already words for the person.
@@ -845,6 +1060,9 @@ func (a *app) closeHTMLFileApps() {
 	if d.listener != nil {
 		_ = d.listener.Close()
 	}
+	if d.stopDownloads != nil {
+		d.stopDownloads()
+	}
 	a.endAppWindows()
 }
 
@@ -891,7 +1109,7 @@ func (a *app) installedAppFacts() []appcore.InstalledApp {
 			stale = true
 			continue
 		}
-		app := appcore.InstalledApp{ID: r.ID, Name: r.Name, Path: r.DocumentPath, Missing: !fileExists(r.DocumentPath), Origin: r.Origin, Launcher: r.LauncherPath,
+		app := appcore.InstalledApp{ID: r.ID, Name: r.Name, Path: r.DocumentPath, Missing: !fileExists(r.DocumentPath), Origin: ownerOrigin(r.Owner), Launcher: r.LauncherPath,
 			Kept: []appcore.KeptRoot{}, Never: []string{}, Activity: []appcore.AppActivity{}}
 		if verdict, data := a.readTier(r.DocumentPath); data != nil && !app.Missing {
 			app.Origin = originOf(verdict)
@@ -1027,26 +1245,35 @@ func (a *app) resolveLaunch(record htmlfileapps.Record) htmlfileapps.Launch {
 	if err != nil {
 		return htmlfileapps.Refuse(htmlfileapps.RefuseFailed)
 	}
-	verdict, _ := a.readTier(record.DocumentPath)
 	data, _ := os.ReadFile(record.DocumentPath)
-	if origin := originOf(verdict); origin != record.Origin && data != nil {
-		if _, err := a.htmlFileApps.store.Update(record.ID, func(x *htmlfileapps.Record) { x.Origin = origin }); err == nil {
-			a.changed()
-		}
-	}
 	var window *htmlfileapps.WindowSpec
 	if declaration, ok := htmlfileapps.ParseDeclaration(data); ok && declaration.Window.Set() {
 		window = &declaration.Window
 	}
 	return htmlfileapps.Launch{
-		Type:   "launch",
-		URL:    target,
-		Origin: u.Scheme + "://" + u.Host,
-		Path:   record.DocumentPath,
-		Title:  record.Name,
-		Window: window,
-		Worker: workerBinary(),
+		Type:      "launch",
+		URL:       target,
+		Origin:    u.Scheme + "://" + u.Host,
+		Path:      record.DocumentPath,
+		Title:     record.Name,
+		Window:    window,
+		Worker:    workerBinary(),
+		Owner:     string(record.Owner),
+		Address:   record.Address,
+		Reach:     record.Code.Reach,
+		WindowKey: a.windowKey(record.ID),
 	}
+}
+
+// windowKey is the clay-window cookie value for an app's window, or empty when
+// the secret cannot be read or made.
+func (a *app) windowKey(appID string) string {
+	secret, err := htmlfileapps.WindowSecret(a.rt.configDir)
+	if err != nil {
+		a.rt.logger.Printf("HTML file apps: no window secret: %v", err)
+		return ""
+	}
+	return htmlfileapps.WindowKey(secret, appID)
 }
 
 var titleTag = regexp.MustCompile(`(?is)<title[^>]*>(.*?)</title>`)

@@ -281,8 +281,7 @@ struct RequestBody: View {
             leadLine(Strings.Request.installLead(RequestControls.documentName(request)))
             ForEach(AppsControls.installLines(request), id: \.self) { noteLine($0) }
             buttonsRow {
-                if let deny = choice(RequestAnswer.deny) { button(deny) }
-                if let install = choice(RequestAnswer.install) { button(install) }
+                ForEach(AppsControls.installChoices(request, isSample: isSample), id: \.answer) { button($0) }
             }
         }
     }

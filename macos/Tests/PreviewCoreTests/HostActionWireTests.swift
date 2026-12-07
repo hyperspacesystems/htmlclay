@@ -67,6 +67,7 @@ final class HostActionWireTests: XCTestCase {
         .stopRun(id: "a1", run: "run1"),
         .newApp(prompt: "a focus timer"),
         .stopNewApp,
+        .installApp(path: "/tmp/timer.htmlclay"),
         .openDocument(id: "d1"),
         .revealDocument(id: "d1"),
         .forgetDocument(id: "d1"),

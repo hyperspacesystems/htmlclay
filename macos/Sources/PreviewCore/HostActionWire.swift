@@ -86,6 +86,8 @@ public enum HostActionWire {
             return WireActionRequest(type: HostActionType.appNew, args: ["prompt": .string(prompt)])
         case .stopNewApp:
             return WireActionRequest(type: HostActionType.appNewStop, args: [:])
+        case let .installApp(path):
+            return WireActionRequest(type: HostActionType.appInstall, args: ["path": .string(path)])
         case let .openDocument(id):
             return WireActionRequest(type: "document.open", args: ["id": .string(id)])
         case let .revealDocument(id):

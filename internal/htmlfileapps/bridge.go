@@ -35,6 +35,10 @@ type Frame struct {
 	Powers  []string        `json:"powers,omitempty"`
 }
 
+// Moved tells an open window that its HTML file is now at path, after a rename
+// or a move while it was open.
+func Moved(path string) Frame { return Frame{Type: "moved", Path: path} }
+
 // Message is milestone 2's name for a frame.
 type Message = Frame
 

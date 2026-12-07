@@ -44,6 +44,7 @@ var implementedActions = []string{
 	"app.revokePower",
 	"app.unfollow",
 	"app.claimFile",
+	"app.install",
 	"app.setAskAI",
 	"app.stop",
 	"app.uninstall",
@@ -114,7 +115,7 @@ func (a *app) implemented() []string {
 		if (typ == "app.open" || typ == "app.reveal" || typ == "app.revealFile" || typ == "app.rename" || typ == "app.uninstall" || typ == "app.locate" ||
 			typ == "app.removeFolder" || typ == "app.revokeAll" || typ == "app.stop" || typ == "app.allowAsking" || typ == "app.setAskAI" || typ == "app.clearActivity" ||
 			typ == "app.new" || typ == "app.newStop" ||
-			typ == "app.revokePower" || typ == "app.unfollow" || typ == "app.claimFile") && a.htmlFileApps == nil {
+			typ == "app.revokePower" || typ == "app.unfollow" || typ == "app.claimFile" || typ == "app.install") && a.htmlFileApps == nil {
 			continue
 		}
 		// The Mac app checks for updates through Sparkle; only it reports what
@@ -220,6 +221,8 @@ func (a *app) runEffect(ctx context.Context, e appcore.Effect) *appcore.Refusal 
 		return a.setPort(ctx, e.Port, e.Confirmed)
 	case "app.new":
 		return a.startNewApp(e.Prompt)
+	case "app.install":
+		return a.installAppEffect(e.Path)
 	case "app.newStop":
 		a.stopNewApp()
 		return nil

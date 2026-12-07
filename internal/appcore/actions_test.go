@@ -172,6 +172,8 @@ func TestPlan(t *testing.T) {
 		{"switch a built-in program on", builtins, "program.setOn", `{"programID":"file-search","on":true}`, "", RefuseUnknownAction},
 		{"start a new app", newPerson, "app.new", `{"prompt":"a focus timer"}`, "app.new", ""},
 		{"start a new app with no sentence", newPerson, "app.new", `{}`, "", RefuseBadArguments},
+		{"install an app from a path", newPerson, "app.install", `{"path":"/Users/sam/timer.html"}`, "app.install", ""},
+		{"install an app with no path", newPerson, "app.install", `{}`, "", RefuseBadArguments},
 		{"disconnect", synced, "sync.disconnect", `{}`, "sync.disconnect", ""},
 		{"disconnect with no account", trusted, "sync.disconnect", `{}`, "", RefuseNotConnected},
 

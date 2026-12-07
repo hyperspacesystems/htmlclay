@@ -37,7 +37,7 @@ func appTestHost(t *testing.T, home string, opened *[]string) *app {
 		a.htmlFileApps.appsFolder = filepath.Join(home, "Applications", htmlfileapps.AppsFolderName)
 	}
 	saved := openLauncher
-	openLauncher = func(path string) error { *opened = append(*opened, path); return nil }
+	openLauncher = func(path string) error { noteOpened(opened, path); return nil }
 	t.Cleanup(func() { openLauncher = saved })
 	return a
 }
