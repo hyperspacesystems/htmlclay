@@ -115,6 +115,9 @@ func Build(f Facts) Snapshot {
 			folder.URL = "http://" + folder.Address + "/"
 		}
 		folder.Can, folder.Why = folderRules(f, ff, folder.State)
+		if ff.SharedService != "" {
+			folder.Shared = &FolderShared{Service: ff.SharedService, On: ff.SharedOn}
+		}
 		s.Folders = append(s.Folders, folder)
 	}
 	for _, p := range f.Programs {

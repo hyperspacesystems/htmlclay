@@ -52,6 +52,7 @@
       "folder.resolveRemoval": false,
       "folder.reveal": true,
       "folder.serve": true,
+      "folder.setShared": false,
       "folder.setSynced": false,
       "folder.setUpTeam": false,
       "folder.stopServing": true,
@@ -144,7 +145,8 @@
           "code": "not-from-account",
           "text": "Only folders from your Hyperclay account can sync."
         }
-      }
+      },
+      "shared": null
     },
     {
       "id": "prototypes",
@@ -185,7 +187,8 @@
           "code": "not-from-account",
           "text": "Only folders from your Hyperclay account can sync."
         }
-      }
+      },
+      "shared": null
     }
   ],
   "programs": [

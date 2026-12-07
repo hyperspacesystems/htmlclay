@@ -52,6 +52,7 @@
       "folder.resolveRemoval": false,
       "folder.reveal": true,
       "folder.serve": true,
+      "folder.setShared": false,
       "folder.setSynced": false,
       "folder.setUpTeam": false,
       "folder.stopServing": true,

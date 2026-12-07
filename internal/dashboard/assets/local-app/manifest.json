@@ -3,7 +3,7 @@
   "protocol": 1,
   "package": "0.16.0",
   "entry": {
-    "javascript": "main-5KTUP2YT.js",
+    "javascript": "main-Y6ZO3A6P.js",
     "css": [
       "main-6I3S6Y4Q.css"
     ]
@@ -55,14 +55,14 @@
       "sha256": "6e4f2958c3a7c4a80acde4e5a679abe7e01bc1e30b92be3c7a8b696ef401d101"
     },
     {
-      "path": "main-5KTUP2YT.js",
-      "bytes": 1895062,
-      "sha256": "9d015d04aae632933e36e66909f76e40ded4b5ee3a67dc8d0b1639aa1275e7ba"
-    },
-    {
       "path": "main-6I3S6Y4Q.css",
       "bytes": 404166,
       "sha256": "3fa50a02c454c030aa6670f6c2ffcdf4f2cfaaacc2629b0e7dfc307d144d6bbc"
+    },
+    {
+      "path": "main-Y6ZO3A6P.js",
+      "bytes": 1896334,
+      "sha256": "f8a63c38fe0440c6d158f6753511c2fcb43925f0d920b525c61ff848bf38dba0"
     }
   ]
 }

@@ -49,17 +49,21 @@ type Policy struct {
 // mostly did not write, plus the sync roots, whose contents arrive from other
 // machines and other people. Both refusal rules below read this table; they
 // differ in the containment direction they test, not in the names.
-var personalNames = []string{
+var personalNames = append([]string{
 	"Desktop", "Documents", "Downloads", "Library", "Movies", "Music",
 	"Pictures", "Public",
-	"Dropbox", "Google Drive", "Nextcloud", "Sync", "Box", "OneDrive",
-}
+}, SyncRootNames...)
 
-// syncRootPrefixes match a folder by the start of its name rather than the whole
+// SyncRootNames are the sync roots HTML Clay knows by name in the home folder.
+// "Sync" is a common name for such a folder but names no service, so the shared
+// folder rule (internal/syncdetect) skips it.
+var SyncRootNames = []string{"Dropbox", "Google Drive", "Nextcloud", "Sync", "Box", "OneDrive"}
+
+// SyncRootPrefixes match a folder by the start of its name rather than the whole
 // of it, because a work or school OneDrive mounts as "OneDrive - <Organisation>"
 // and the organisation is not knowable from here. Matched case-folded against
 // what is actually in the home directory, so the table does not have to guess.
-var syncRootPrefixes = []string{"onedrive"}
+var SyncRootPrefixes = []string{"onedrive"}
 
 // redirectedNames are the personal folders Windows moves INSIDE a sync root when
 // folder backup is on, which is the default on Windows 11. There ~/Documents
@@ -150,7 +154,7 @@ func (p Policy) personalAndRedirected() []string {
 
 func isSyncRootName(name string) bool {
 	lower := strings.ToLower(name)
-	for _, prefix := range syncRootPrefixes {
+	for _, prefix := range SyncRootPrefixes {
 		if strings.HasPrefix(lower, prefix) {
 			return true
 		}

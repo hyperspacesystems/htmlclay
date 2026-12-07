@@ -52,6 +52,7 @@
       "folder.resolveRemoval": false,
       "folder.reveal": true,
       "folder.serve": true,
+      "folder.setShared": false,
       "folder.setSynced": false,
       "folder.setUpTeam": false,
       "folder.stopServing": true,
@@ -144,7 +145,8 @@
           "code": "not-from-account",
           "text": "Only folders from your Hyperclay account can sync."
         }
-      }
+      },
+      "shared": null
     },
     {
       "id": "journal",
@@ -185,7 +187,8 @@
           "code": "not-from-account",
           "text": "Only folders from your Hyperclay account can sync."
         }
-      }
+      },
+      "shared": null
     },
     {
       "id": "clips",
@@ -230,7 +233,8 @@
           "code": "not-own-address",
           "text": "This folder already uses the address of the folder around it."
         }
-      }
+      },
+      "shared": null
     }
   ],
   "programs": [

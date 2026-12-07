@@ -49,9 +49,11 @@ type grantArgs struct {
 var grantFields = map[string][]string{
 	"aiEdit.setCustom": {"command"},
 	"file.open":        {},
+	"app.install":      {},
 	"folder.merge":     {"id"},
 	"folder.relink":    {"id"},
 	"folder.serve":     {"id"},
+	"folder.setShared": {"id", "on"},
 	"folder.setSynced": {"id", "on"},
 	"folder.setUpTeam": {"id", "existing"},
 	"folder.trust":     {},
@@ -203,6 +205,12 @@ func (a *app) grantFlow(typ string, args grantArgs, raw map[string]any) func() {
 			return nil
 		}
 		return func() { a.grantTeamFolder(f.ID, args.Existing) }
+	case "folder.setShared":
+		f, ok := folder()
+		if !ok || f.Shared == nil || on(args.On) {
+			return nil
+		}
+		return a.confirmedGrant(typ, raw, fmt.Sprintf(appcore.TextGrantSharedOff, f.Path, f.Shared.Service), appcore.TextGrantSharedOffYes)
 	case "folder.setSynced", "folder.merge":
 		f, ok := folder()
 		if !ok {
@@ -221,6 +229,20 @@ func (a *app) grantFlow(typ string, args grantArgs, raw map[string]any) func() {
 			return nil
 		}
 		return a.confirmedGrant(typ, raw, fmt.Sprintf(appcore.TextGrantAskDocumentAgain, args.DocumentID), appcore.TextGrantAskAgainYes)
+	case "app.install":
+		if !snap.Host.AppsAvailable {
+			return nil
+		}
+		return func() {
+			path, ok, err := a.selectFileWith(appcore.TextGrantInstallPick)
+			if err != nil {
+				a.grantDialogFailed(typ, err)
+				return
+			}
+			if ok {
+				a.runGrant("app.install", map[string]any{"path": path})
+			}
+		}
 	case "app.locate":
 		app, ok := installedApp()
 		if !snap.Host.AppsAvailable || !ok {
@@ -399,10 +421,15 @@ func (a *app) grantDialogFailed(typ string, err error) {
 
 // selectFileToOpen shows the file picker through the runtime seam.
 func (a *app) selectFileToOpen() (string, bool, error) {
+	return a.selectFileWith(appcore.TextGrantOpenPick)
+}
+
+// selectFileWith shows the file picker with prompt through the runtime seam.
+func (a *app) selectFileWith(prompt string) (string, bool, error) {
 	if a.rt.selectFile != nil {
-		return a.rt.selectFile(appcore.TextGrantOpenPick)
+		return a.rt.selectFile(prompt)
 	}
-	return platform.ChooseFile(appcore.TextGrantOpenPick)
+	return platform.ChooseFile(prompt)
 }
 
 // promptSecret asks for a value the screen must not show, through the runtime seam.

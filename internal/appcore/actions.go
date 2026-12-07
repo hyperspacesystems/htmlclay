@@ -129,6 +129,9 @@ var ActionClasses = map[string]Class{
 	// These two are a revoke when their switch is false and a grant when it is
 	// true; ClassOf reads the argument.
 	"folder.setSynced": ClassGrant,
+	// The shared switch is the other way round: on makes apps ask more, so it
+	// is a revoke; off lets new code run without asking, a grant.
+	"folder.setShared": ClassGrant,
 }
 
 // ClassOf is the class of one action, reading the switch for the types whose class
@@ -140,6 +143,14 @@ func ClassOf(a Action) Class {
 			On bool `json:"on"`
 		}
 		if json.Unmarshal(a.Args, &args) == nil && !args.On {
+			return ClassRevoke
+		}
+	}
+	if a.Type == "folder.setShared" {
+		var args struct {
+			On bool `json:"on"`
+		}
+		if json.Unmarshal(a.Args, &args) == nil && args.On {
 			return ClassRevoke
 		}
 	}
@@ -209,11 +220,14 @@ type Effect struct {
 	Root       string          `json:"root,omitempty"`
 	Value      json.RawMessage `json:"value,omitempty"`
 	On         bool            `json:"on,omitempty"`
-	IDs        []string        `json:"ids,omitempty"`
-	Route      string          `json:"route,omitempty"`
-	Pane       string          `json:"pane,omitempty"`
-	Username   string          `json:"username,omitempty"`
-	Force      bool            `json:"force,omitempty"`
+	// Shared is folder.trust and folder.serve turning the new folder's shared
+	// switch on, from the Add Folder sheet.
+	Shared   bool     `json:"shared,omitempty"`
+	IDs      []string `json:"ids,omitempty"`
+	Route    string   `json:"route,omitempty"`
+	Pane     string   `json:"pane,omitempty"`
+	Username string   `json:"username,omitempty"`
+	Force    bool     `json:"force,omitempty"`
 	// Existing is folder.setUpTeam syncing into a folder that already has files;
 	// Confirmed is the person having seen what that will do.
 	Existing  bool `json:"existing,omitempty"`
@@ -249,6 +263,7 @@ type actionArgs struct {
 	Pane        string          `json:"pane"`
 	Key         string          `json:"key"`
 	Value       json.RawMessage `json:"value"`
+	Shared      bool            `json:"shared"`
 	On          *bool           `json:"on"`
 	Paused      *bool           `json:"paused"`
 	Force       bool            `json:"force"`
@@ -569,6 +584,18 @@ func Plan(f Facts, a Action) ([]Effect, *Refusal) {
 			return nil, refusedBecause(why.Merge, ff.ID)
 		}
 		return one(Effect{Type: a.Type, FolderID: ff.ID, ParentID: ff.ParentID})
+	case "folder.setShared":
+		ff, refusal := folderArg(f, args.ID)
+		if refusal != nil {
+			return nil, refusal
+		}
+		if args.On == nil {
+			return bad("on")
+		}
+		if ff.SharedService == "" || ff.Path == "" {
+			return nil, &Refusal{Code: RefuseNotAllowedNow, SubjectID: ff.ID}
+		}
+		return one(Effect{Type: a.Type, FolderID: ff.ID, Path: ff.Path, Name: ff.SharedService, On: *args.On})
 	case "folder.setSynced":
 		ff, refusal := folderArg(f, args.ID)
 		if refusal != nil {
@@ -635,7 +662,7 @@ func Plan(f Facts, a Action) ([]Effect, *Refusal) {
 		if args.Path == "" {
 			return bad("path")
 		}
-		return one(Effect{Type: a.Type, Path: args.Path, Acknowledged: args.Acknowledged})
+		return one(Effect{Type: a.Type, Path: args.Path, Acknowledged: args.Acknowledged, Shared: args.Shared})
 	case "folder.relink":
 		ff, refusal := folderArg(f, args.ID)
 		if refusal != nil {
@@ -655,12 +682,12 @@ func Plan(f Facts, a Action) ([]Effect, *Refusal) {
 			if !can.Serve {
 				return nil, refusedBecause(why.Serve, ff.ID)
 			}
-			return one(Effect{Type: a.Type, FolderID: ff.ID, Path: ff.Path, Name: args.Name})
+			return one(Effect{Type: a.Type, FolderID: ff.ID, Path: ff.Path, Name: args.Name, Shared: args.Shared})
 		}
 		if args.Path == "" {
 			return bad("path")
 		}
-		return one(Effect{Type: a.Type, Path: args.Path, Name: args.Name})
+		return one(Effect{Type: a.Type, Path: args.Path, Name: args.Name, Shared: args.Shared})
 	case "request.show":
 		r, ok := requestByID(f, args.ID)
 		if !ok {

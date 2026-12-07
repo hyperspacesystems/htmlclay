@@ -52,6 +52,7 @@
       "folder.resolveRemoval": false,
       "folder.reveal": true,
       "folder.serve": true,
+      "folder.setShared": false,
       "folder.setSynced": false,
       "folder.setUpTeam": false,
       "folder.stopServing": true,
@@ -155,7 +156,8 @@
           "code": "not-from-account",
           "text": "Only folders from your Hyperclay account can sync."
         }
-      }
+      },
+      "shared": null
     },
     {
       "id": "prototypes",
@@ -196,7 +198,8 @@
           "code": "not-from-account",
           "text": "Only folders from your Hyperclay account can sync."
         }
-      }
+      },
+      "shared": null
     },
     {
       "id": "panphora",
@@ -233,7 +236,8 @@
         "merge": false,
         "openWorkspace": true
       },
-      "why": {}
+      "why": {},
+      "shared": null
     },
     {
       "id": "design-team",
@@ -271,7 +275,8 @@
         "merge": false,
         "openWorkspace": true
       },
-      "why": {}
+      "why": {},
+      "shared": null
     },
     {
       "id": "marketing",
@@ -317,7 +322,8 @@
           "code": "not-on-this-computer",
           "text": "This team folder isn't on this computer yet."
         }
-      }
+      },
+      "shared": null
     }
   ],
   "programs": [

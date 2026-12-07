@@ -163,6 +163,9 @@ type Config struct {
 	// HTMLFileApps shows "Install as app" in every document's menu. Nil means on;
 	// turning it off only hides the item, and installed apps keep opening.
 	HTMLFileApps *bool `json:"htmlFileApps,omitempty"`
+	// SharedFolders are the shared folder switches, one per folder the person
+	// turned on or off, followed by identity (shared.go).
+	SharedFolders []SharedFolder `json:"sharedFolders,omitempty"`
 	// ProgramsRetiredNotice is true once the person dismissed the one-time
 	// banner saying installed HTML file apps replaced programs.
 	ProgramsRetiredNotice bool `json:"programsRetiredNotice,omitempty"`

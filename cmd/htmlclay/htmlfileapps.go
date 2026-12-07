@@ -448,7 +448,7 @@ func (a *app) documentOutsideEdited(document string, data []byte) {
 			platform.CarryAppDownloadMark(abs, r.Mark)
 		}
 		mark, _ := appMarkDigest(abs)
-		if err := d.store.OutsideEdit(r.ID, code, mark, appReach(r.Owner, data), false); err != nil {
+		if err := d.store.OutsideEdit(r.ID, code, mark, appReach(r.Owner, data), a.sharedOn(abs)); err != nil {
 			a.rt.logger.Printf("HTML file apps: could not record outside edit on %s: %v", r.Name, err)
 		} else {
 			changed = true
@@ -491,7 +491,7 @@ func (a *app) noteHTMLFileAppSaved(document string, data []byte) {
 			continue
 		}
 		if code != "" {
-			if asks, err := d.store.OwnSave(r.ID, code, false); err != nil {
+			if asks, err := d.store.OwnSave(r.ID, code, a.sharedOn(abs)); err != nil {
 				a.rt.logger.Printf("HTML file apps: could not record own save on %s: %v", r.Name, err)
 			} else if asks != htmlfileapps.NeedsAnswer(r) {
 				changed = true

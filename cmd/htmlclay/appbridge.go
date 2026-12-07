@@ -375,6 +375,7 @@ func (s *appSession) input(rec htmlfileapps.Record, key, scope string) (in htmlf
 		Declared: loaded.Can,
 		Unpinned: loaded.Unpinned,
 		Code:     loaded.Hash,
+		Shared:   s.a.sharedOn(rec.DocumentPath),
 	}
 	current, diskCan, _ := s.diskCode(rec.DocumentPath)
 	if current != "" && (!in.Checked() || slices.Contains(rec.Code.Accepted, current)) {
@@ -391,7 +392,7 @@ func (s *appSession) input(rec htmlfileapps.Record, key, scope string) (in htmlf
 // app whose code already waits it only moves what waits.
 func (s *appSession) noteDiskCode(rec htmlfileapps.Record, code string) {
 	mark, _ := platform.MarkDigest(rec.DocumentPath)
-	_ = s.a.htmlFileApps.store.OutsideEdit(rec.ID, code, mark, reachOfFile(rec, code), false)
+	_ = s.a.htmlFileApps.store.OutsideEdit(rec.ID, code, mark, reachOfFile(rec, code), s.a.sharedOn(rec.DocumentPath))
 }
 
 // check runs Judge for one call and asks the code-change question when Judge

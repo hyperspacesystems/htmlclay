@@ -216,6 +216,17 @@ type Folder struct {
 	Sync          FolderSync `json:"sync"`
 	Can           FolderCan  `json:"can"`
 	Why           FolderWhy  `json:"why"`
+	// Shared is the shared folder switch, present only when a sync service, a
+	// git remote or a Hyperclay team shares the folder (folder.setShared).
+	Shared *FolderShared `json:"shared"`
+}
+
+// FolderShared is a folder's shared switch: the service that shares it, as the
+// switch names it, and whether the switch is on for the folder now (its own
+// switch, or the nearest one above it).
+type FolderShared struct {
+	Service string `json:"service"`
+	On      bool   `json:"on"`
 }
 
 // Folder sync states.

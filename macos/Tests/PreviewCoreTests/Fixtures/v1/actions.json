@@ -170,6 +170,10 @@
       "class": "grant"
     },
     {
+      "type": "folder.setShared",
+      "class": "grant"
+    },
+    {
       "type": "folder.setSynced",
       "class": "grant"
     },

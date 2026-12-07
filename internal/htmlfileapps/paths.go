@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+
+	"github.com/panphora/htmlclay/internal/syncdetect"
 )
 
 // MaxRelBytes is the longest relative path a page may send.
@@ -128,11 +130,6 @@ var homeLibrary = func() string {
 	return filepath.Join(home, "Library")
 }
 
-// libraryCloudFolders are the folders inside ~/Library that hold the person's
-// own files: iCloud Drive, and the folders Dropbox, Google Drive and OneDrive
-// keep through File Provider.
-var libraryCloudFolders = []string{"Mobile Documents", "CloudStorage"}
-
 // libraryRefused says why real may not be picked because of ~/Library or the
 // home folder, comparing file identity because macOS file names ignore case.
 // ~/Library holds what runs at login, browser profiles, keychains and every
@@ -149,7 +146,7 @@ func libraryRefused(real string) string {
 	}
 	if libInfo, err := os.Stat(lib); err == nil {
 		var clouds []os.FileInfo
-		for _, name := range libraryCloudFolders {
+		for _, name := range syncdetect.LibraryCloudFolders {
 			if info, err := os.Stat(filepath.Join(lib, name)); err == nil {
 				clouds = append(clouds, info)
 			}

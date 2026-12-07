@@ -97,6 +97,11 @@ type FolderFact struct {
 	DocumentCount int        `json:"documentCount"`
 	StorageBytes  int64      `json:"storageBytes"`
 	Sync          FolderSync `json:"sync"`
+
+	// SharedService names what shares the folder ("" when nothing does);
+	// SharedOn is its shared switch now.
+	SharedService string `json:"sharedService"`
+	SharedOn      bool   `json:"sharedOn"`
 }
 
 type RequestFact struct {

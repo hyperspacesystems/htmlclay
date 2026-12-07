@@ -147,6 +147,7 @@ const (
 	TextMenuNeedsYou             = "Needs you (%d)"                                                                                                       // copy: one menu, submenu title
 	TextMenuOpenDashboard        = "Open dashboard"                                                                                                       // copy: one menu
 	TextMenuOpenFile             = "Open a file…"                                                                                                         // copy: one menu
+	TextMenuInstallApp           = "COPY: Install an HTML file as an app…"                                                                                // copy: one menu
 	TextMenuRecent               = "Recent HTML files"                                                                                                    // copy: one menu, submenu title
 	TextMenuNoRecent             = "No recent HTML files"                                                                                                 // copy: one menu, the disabled row inside an empty Recent HTML files
 	TextMenuRecovered            = "Recovered changes…"                                                                                                   // copy: one menu, shown only when there is at least one
@@ -305,6 +306,8 @@ const (
 	TextGrantServeYes          = "Serve"
 	TextGrantSync              = "Sync this folder with hyperclay.com?\n\n%s\n\nIts files will stay in step with your hyperclay.com account."
 	TextGrantSyncYes           = "Sync"
+	TextGrantSharedOff         = "COPY: Stop asking before new code runs in this folder?\n\n%s\n\nApps here will run code that arrives through %s without asking you first."
+	TextGrantSharedOffYes      = "COPY: Stop asking"
 	TextGrantMerge             = "Merge this folder into the trusted folder around it?\n\n%s\n\nIts HTML files move to the outer folder's address, and anything they saved in your browser stays at the old address. Your files on disk do not move."
 	TextGrantMergeYes          = "Merge"
 	TextGrantAllTrusted        = "Let all HTML files in your trusted folders use %s? Team folders still ask one HTML file at a time."
@@ -320,6 +323,7 @@ const (
 	TextGrantRelinkPick        = "Choose where this folder moved."
 	TextGrantTeamPick          = "Choose where this team folder goes on your Mac."
 	TextGrantOpenPick          = "Choose a file to open in HTML Clay"
+	TextGrantInstallPick       = "COPY: Choose an HTML file to install as an app"
 	TextGrantConnectTitle      = "Connect Hyperclay"
 	TextGrantConnectMessage    = "Paste your sync key (starts with hcsk_) from hyperclay.com/dashboard.\n\nNothing syncs until you pick a folder."
 	TextGrantProgramPick       = "Choose the program file that HTML files may run."

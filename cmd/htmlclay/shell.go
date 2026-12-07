@@ -78,7 +78,9 @@ func (b shellBackend) Check(act appcore.Action) (shellapi.Preview, *appcore.Refu
 		if refusal != nil {
 			return shellapi.Preview{}, refusal
 		}
-		return b.preview(entry.Name), nil
+		preview := b.preview(entry.Name)
+		preview.SharedService = b.a.sharedService(path)
+		return preview, nil
 	}
 	return shellapi.Preview{}, nil
 }
@@ -100,7 +102,7 @@ func (b shellBackend) trustPreview(path string) (shellapi.Preview, *appcore.Refu
 			Names: []string{name},
 		})
 	}
-	return shellapi.Preview{Path: canonical, Name: filepath.Base(canonical), Warnings: warnings}, nil
+	return shellapi.Preview{Path: canonical, Name: filepath.Base(canonical), Warnings: warnings, SharedService: b.a.sharedService(canonical)}, nil
 }
 
 // folderWarnings is what a person should know before canonical is trusted: a main

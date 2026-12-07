@@ -65,6 +65,7 @@ var implementedActions = []string{
 	"folder.relink",
 	"folder.reveal",
 	"folder.serve",
+	"folder.setShared",
 	"folder.setSynced",
 	"folder.setUpTeam",
 	"folder.stopServing",
@@ -146,7 +147,11 @@ func (a *app) revealPath(path string) error {
 func (a *app) runEffect(ctx context.Context, e appcore.Effect) *appcore.Refusal {
 	switch e.Type {
 	case "folder.trust":
-		return a.trustFromAction(e)
+		refusal := a.trustFromAction(e)
+		if refusal == nil && e.Shared {
+			a.turnOnShared(e.Path)
+		}
+		return refusal
 	case "folder.relink":
 		return a.relinkFolder(e)
 	case "folder.merge":
@@ -162,7 +167,12 @@ func (a *app) runEffect(ctx context.Context, e appcore.Effect) *appcore.Refusal 
 			a.rt.logger.Printf("Could not serve folder %s: %v", e.Path, err)
 			return &appcore.Refusal{Code: appcore.RefuseFailed}
 		}
+		if e.Shared {
+			a.turnOnShared(e.Path)
+		}
 		return nil
+	case "folder.setShared":
+		return a.setFolderShared(e)
 	case "folder.setUpTeam":
 		return a.setUpSyncFolder(e)
 	case "folder.setSynced":

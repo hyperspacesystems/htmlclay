@@ -36,6 +36,14 @@ func (a *app) doTrayMenu(id string) {
 		} else if ok {
 			a.openFile(path)
 		}
+	case appcore.MenuInstallApp:
+		path, ok, err := a.selectFileWith(appcore.TextGrantInstallPick)
+		if err != nil {
+			a.rt.logger.Printf("Could not show the file chooser: %v", err)
+			refusal = &appcore.Refusal{Code: appcore.RefuseFailed}
+		} else if ok {
+			refusal = a.trayDo("app.install", map[string]any{"path": path})
+		}
 	case appcore.MenuCheckUpdates:
 		refusal = a.checkForUpdatesFromTray()
 	default:
@@ -63,6 +71,8 @@ func menuAction(id string, s appcore.Snapshot) (string, map[string]any) {
 		return "dashboard.open", map[string]any{}
 	case appcore.MenuOpenFile:
 		return "file.open", map[string]any{}
+	case appcore.MenuInstallApp:
+		return "app.install", map[string]any{}
 	case appcore.MenuRecovered:
 		return "app.openRecoveredChanges", map[string]any{}
 	case appcore.MenuSettings:

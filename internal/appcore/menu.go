@@ -12,6 +12,7 @@ const (
 	MenuNeedsYou      = "needsYou"
 	MenuOpenDashboard = "openDashboard"
 	MenuOpenFile      = "openFile"
+	MenuInstallApp    = "installApp"
 	MenuRecent        = "recent"
 	MenuNoRecent      = "noRecent"
 	MenuRecovered     = "recoveredChanges"
@@ -89,6 +90,9 @@ func MenuRows(s Snapshot, phase UpdatePhase) []MenuRow {
 	rows = append(rows, MenuRow{ID: MenuSeparator},
 		MenuRow{ID: MenuOpenDashboard, Enabled: true},
 		MenuRow{ID: MenuOpenFile, Enabled: true})
+	if s.Host.Can["app.install"] {
+		rows = append(rows, MenuRow{ID: MenuInstallApp, Enabled: true})
+	}
 	recent := MenuRow{ID: MenuRecent, Enabled: true}
 	for _, d := range s.Documents[:min(len(s.Documents), menuListCap)] {
 		recent.Children = append(recent.Children, MenuRow{ID: d.ID, Enabled: true})
@@ -156,6 +160,8 @@ func MenuTitle(row MenuRow, s Snapshot, phase UpdatePhase) string {
 		return TextMenuOpenDashboard
 	case MenuOpenFile:
 		return TextMenuOpenFile
+	case MenuInstallApp:
+		return TextMenuInstallApp
 	case MenuRecent:
 		return TextMenuRecent
 	case MenuNoRecent:

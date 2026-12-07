@@ -78,6 +78,9 @@ type Preview struct {
 	Path string `json:"path,omitempty"`
 	// Warnings are things the person should know before going ahead; none refuses.
 	Warnings []Warning `json:"warnings,omitempty"`
+	// SharedService names what shares the folder (folder.trust and folder.serve),
+	// for the Add Folder sheet's shared switch; "" shows no switch.
+	SharedService string `json:"sharedService,omitempty"`
 }
 
 // Warning is one thing a sheet shows before the person confirms.

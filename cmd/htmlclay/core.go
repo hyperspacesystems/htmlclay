@@ -220,6 +220,9 @@ func (a *app) facts() appcore.Facts {
 		}
 	}
 	f.Folders = append(f.Folders, syncFolders...)
+	for i := range f.Folders {
+		a.sharedFacts(&f.Folders[i])
+	}
 	f.Documents = a.documentFacts()
 	if aiEditing, ok := a.aiEditProgramFact(); ok {
 		f.Programs = []appcore.Program{aiEditing}
