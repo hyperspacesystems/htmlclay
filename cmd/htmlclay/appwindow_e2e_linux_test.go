@@ -47,6 +47,7 @@ addEventListener("clayapp", e => report("event", e.detail));
       localStorage.setItem("box", "1");
       await report("menu-absent", await call("menu-bar", "use"));
       await report("kept", await call("files", "chooseFolder", {keep: true}));
+      await report("slow", await call("full-access", "run", {command: "/bin/bash", args: ["-c", "sleep 12; echo slow"]}));
       const r1 = await call("full-access", "run", {command: "/bin/bash", args: ["-c", RUN1]});
       await report("run1", r1);
       call("full-access", "run", {command: "/bin/bash", args: ["-c", RUN2]}).then(v => report("run2", v));
@@ -278,6 +279,13 @@ func TestLinuxAppWindowEndToEnd(t *testing.T) {
 	}
 	if !keepAsked {
 		t.Fatalf("keeping a folder asked no power question; asked %+v", asked())
+	}
+	// WebKitGTK carries a reply only about ten seconds, so an answer that came
+	// later (a person answering a question, or a long command) reached the page
+	// as {} and read as io_error although the command ran. Bug for the planted
+	// check: onReply holding WebKit's reply open until the answer comes.
+	if got := reports.await(t, "slow", ""); !strings.Contains(got, `"ok":true`) || !strings.Contains(got, `slow\n`) {
+		t.Fatalf("a full-access run that took 12 seconds answered %s", got)
 	}
 	waitUntil(t, "the first command and its detached child", 15*time.Second, func() bool {
 		return len(running("sleep-"+marker+"-main1")) == 1 && len(running("sleep-"+marker+"-child")) == 1

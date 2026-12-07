@@ -7,6 +7,7 @@ import (
 	"path"
 	"path/filepath"
 
+	"github.com/panphora/htmlclay/internal/server"
 	"github.com/panphora/htmlclay/internal/update"
 )
 
@@ -56,8 +57,7 @@ func (a *app) prepareShellUpdate(target string, appPID int, quit, force bool) st
 	kept := false
 	defer func() {
 		if !kept {
-			a.reopenWrites()
-			a.updating.Store(false)
+			a.cancelRestart()
 		}
 	}()
 	if !force {
@@ -73,6 +73,12 @@ func (a *app) prepareShellUpdate(target string, appPID int, quit, force bool) st
 			return "refused unsaved " + string(data)
 		}
 	}
+	// Open sheets and app windows save what they hold now: drainWrites below
+	// closes the server to saves before shutdown's own flush runs.
+	if a.rt.ls != nil {
+		a.rt.ls.FlushOpenSheets(server.FlushWait)
+	}
+	a.saveAppWindowsBeforeRestart()
 	if !waitQuiet(&a.rt.writesInFlight, updateQuietFor, updateQuietLimit) {
 		return "failed busy"
 	}
@@ -125,7 +131,7 @@ func (a *app) abortShellUpdate(txid string) string {
 		update.ClearState(update.UpdatesDir(a.rt.configDir), txid)
 	}
 	os.RemoveAll(filepath.Join(update.UpdatesDir(a.rt.configDir), "previous"))
-	a.updating.Store(false)
+	a.cancelRestart()
 	return "aborted"
 }
 

@@ -25,7 +25,7 @@ type Driver struct {
 	scheduled bool
 
 	win, box, menubar, find, view, ucm, root uintptr
-	handler, token                           string
+	handler, token, settle                   string
 	gestureAt                                time.Time
 	gen                                      int
 	actions                                  []actionTarget

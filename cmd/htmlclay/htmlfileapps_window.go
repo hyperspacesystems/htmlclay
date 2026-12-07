@@ -74,6 +74,7 @@ type appChild struct {
 	id    string
 	conn  net.Conn
 	ended atomic.Bool // its protocol connection ended; the process is finishing
+	asked atomic.Bool // endAppWindows closed its connection, so a later call leaves it be
 	done  chan struct{}
 	code  int
 }
@@ -266,13 +267,17 @@ func appsNeedFor(inProcess, available, canOpen bool, goos string) string {
 // endAppWindows closes every window process's pipe as HTML Clay quits. Each
 // saves once and closes, or stays open and says why (section 1.6). A restart
 // for an update or a port change records the windows that closed, so the next
-// HTML Clay opens them again.
+// HTML Clay opens them again. A restart calls it twice, before it closes writes
+// and again as it quits, so the second call waits only on windows opened in
+// between and adds them to the list the first call wrote.
 func (a *app) endAppWindows() {
 	d := a.htmlFileApps
 	d.childMu.Lock()
 	children := make([]*appChild, 0, len(d.children))
 	for _, c := range d.children {
-		children = append(children, c)
+		if c.asked.CompareAndSwap(false, true) {
+			children = append(children, c)
+		}
 	}
 	d.childMu.Unlock()
 	if len(children) == 0 {
@@ -302,9 +307,16 @@ func (a *app) endAppWindows() {
 		}
 	}
 	if a.updating.Load() && len(reopen) > 0 {
+		path := reopenAppsPath(a.rt.configDir)
+		var earlier []string
+		if data, err := os.ReadFile(path); err == nil {
+			_ = json.Unmarshal(data, &earlier)
+		}
+		reopen = append(reopen, earlier...)
 		slices.Sort(reopen)
+		reopen = slices.Compact(reopen)
 		if data, err := json.Marshal(reopen); err == nil {
-			_ = os.WriteFile(reopenAppsPath(a.rt.configDir), data, 0o600)
+			_ = os.WriteFile(path, data, 0o600)
 		}
 	}
 }

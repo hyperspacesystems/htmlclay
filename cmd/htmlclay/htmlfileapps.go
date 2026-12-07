@@ -848,6 +848,34 @@ func (a *app) closeHTMLFileApps() {
 	a.endAppWindows()
 }
 
+// saveAppWindowsBeforeRestart has every app window save while saves are still
+// admitted, so its last edit lands before an update or a port change closes
+// writes. It asks each connected window to save, which is the only save a Mac
+// app window makes (it is its own launcher and stays open), then ends the
+// window processes of Windows and Linux, which save once more as they close.
+// The next HTML Clay opens those again, and so does cancelRestart when the
+// restart does not happen.
+func (a *app) saveAppWindowsBeforeRestart() {
+	if a.htmlFileApps == nil {
+		return
+	}
+	for _, p := range a.flushHTMLFileApps() {
+		a.rt.logger.Printf("HTML file apps: %s did not save before the restart", p)
+	}
+	a.endAppWindows()
+}
+
+// cancelRestart undoes what a restart that did not happen closed: it reopens
+// writes, clears the restart mark, and opens again the app windows
+// saveAppWindowsBeforeRestart ended.
+func (a *app) cancelRestart() {
+	a.reopenWrites()
+	a.updating.Store(false)
+	if a.htmlFileApps != nil {
+		a.reopenAppWindows()
+	}
+}
+
 // installedAppFacts lists the installed apps for Settings and the panel. An app
 // whose launcher is gone starts a sweep, at most every ten seconds, which finds
 // it again by its bundle ID or forgets it.

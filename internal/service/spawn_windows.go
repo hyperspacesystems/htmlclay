@@ -4,10 +4,22 @@ package service
 
 import (
 	"os/exec"
+	"syscall"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
 )
+
+// beforeStart stops the service's node.exe from opening a console window of its
+// own, which Windows shows as an empty terminal whenever HTML Clay has no console
+// to share, as when Explorer starts it. Closing that window killed the service.
+// The pipes HTML Clay reads stay connected.
+func beforeStart(cmd *exec.Cmd) {
+	if cmd.SysProcAttr == nil {
+		cmd.SysProcAttr = &syscall.SysProcAttr{}
+	}
+	cmd.SysProcAttr.CreationFlags |= windows.CREATE_NO_WINDOW
+}
 
 // afterStart puts the service in a job object that kills it when the job's last
 // handle closes, so the service dies with HTML Clay even if stdin never ends.

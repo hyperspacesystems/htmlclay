@@ -280,8 +280,7 @@ func (a *app) restartForUpdate(target string, install func(handoffPath string) e
 	exiting := false
 	defer func() {
 		if !exiting {
-			a.reopenWrites()
-			a.updating.Store(false)
+			a.cancelRestart()
 			a.changed()
 		}
 	}()
@@ -304,9 +303,10 @@ func (a *app) restartForUpdate(target string, install func(handoffPath string) e
 			return errUpdateCancelled
 		}
 	}
-	// Open sheets save what they hold now: drainWrites below closes the server to saves before
-	// shutdown's own flush runs.
+	// Open sheets and app windows save what they hold now: drainWrites below closes the
+	// server to saves before shutdown's own flush runs.
 	a.rt.ls.FlushOpenSheets(server.FlushWait)
+	a.saveAppWindowsBeforeRestart()
 	if !waitQuiet(&a.rt.writesInFlight, updateQuietFor, updateQuietLimit) {
 		return errUpdateBusy
 	}

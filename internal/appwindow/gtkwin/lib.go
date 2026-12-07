@@ -210,8 +210,6 @@ var (
 	wkAddScript                             func(m, script uintptr)
 	wkUserScriptNew                         func(source string, frames, when int32, allow, block uintptr) uintptr
 	wkUserScriptUnref                       func(s uintptr)
-	wkReplyRef                              func(r uintptr) uintptr
-	wkReplyUnref                            func(r uintptr)
 	wkReplyReturnValue                      func(r, v uintptr)
 	wkLoadURI                               func(v uintptr, uri string)
 	wkReload                                func(v uintptr)
@@ -435,8 +433,7 @@ func webkitSymbols() []symbol {
 		{&wkUserContentManagerGetType, "webkit_user_content_manager_get_type"},
 		{&wkRegisterWithReply, "webkit_user_content_manager_register_script_message_handler_with_reply"},
 		{&wkAddScript, "webkit_user_content_manager_add_script"}, {&wkUserScriptNew, "webkit_user_script_new"},
-		{&wkUserScriptUnref, "webkit_user_script_unref"}, {&wkReplyRef, "webkit_script_message_reply_ref"},
-		{&wkReplyUnref, "webkit_script_message_reply_unref"}, {&wkReplyReturnValue, "webkit_script_message_reply_return_value"},
+		{&wkUserScriptUnref, "webkit_user_script_unref"}, {&wkReplyReturnValue, "webkit_script_message_reply_return_value"},
 		{&wkLoadURI, "webkit_web_view_load_uri"}, {&wkReload, "webkit_web_view_reload"}, {&wkGetURI, "webkit_web_view_get_uri"},
 		{&wkGetSettings, "webkit_web_view_get_settings"}, {&wkSetZoomLevel, "webkit_web_view_set_zoom_level"},
 		{&wkEvaluateJavascript, "webkit_web_view_evaluate_javascript"},

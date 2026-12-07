@@ -93,21 +93,20 @@ func (a *app) setPort(ctx context.Context, port int, confirmed bool) *appcore.Re
 		a.updating.Store(false)
 		return &appcore.Refusal{Code: appcore.RefusePortUnsaved, Documents: names}
 	}
+	a.saveAppWindowsBeforeRestart()
 	a.rt.writesMu.Lock()
 	a.rt.writesClosedForPort = true
 	a.rt.writesMu.Unlock()
 	held := heldWrites(ctx)
 	if !waitQuietTo(&a.rt.writesInFlight, held, updateQuietFor, updateQuietLimit) || !a.drainWritesTo(held, updateQuietLimit) {
-		a.reopenWrites()
-		a.updating.Store(false)
+		a.cancelRestart()
 		return &appcore.Refusal{Code: appcore.RefuseStillRunning}
 	}
 	oldPort, oldFormer := a.rt.cfg.Port(), a.rt.cfg.FormerPortList()
 	a.rt.cfg.MovePort(port)
 	if err := a.rt.cfg.Save(); err != nil {
 		a.rt.cfg.RestorePort(oldPort, oldFormer)
-		a.reopenWrites()
-		a.updating.Store(false)
+		a.cancelRestart()
 		a.rt.logger.Printf("Could not save the new port %d: %v", port, err)
 		return &appcore.Refusal{Code: appcore.RefuseFailed}
 	}
@@ -134,8 +133,7 @@ func (a *app) restartForPort() {
 			}
 		}
 		if err != nil {
-			a.reopenWrites()
-			a.updating.Store(false)
+			a.cancelRestart()
 			a.rt.logger.Printf("Could not restart for the new port: %v", err)
 			if nerr := a.informUser("HTML Clay", appcore.TextPortRestartFailed); nerr != nil {
 				a.rt.logger.Printf("Could not show the port notice: %v", nerr)

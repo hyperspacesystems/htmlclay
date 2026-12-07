@@ -54,13 +54,13 @@ func (d *Driver) newView(s winapi.Spec) error {
 	if s.Zoom > 0 {
 		wkSetZoomLevel(d.view, s.Zoom)
 	}
-	d.handler, d.token = "__clay_"+randomHex(8), randomHex(16)
+	d.handler, d.token, d.settle = "__clay_"+randomHex(8), randomHex(16), "__clay_settle_"+randomHex(8)
 	connect(d.ucm, "script-message-with-reply-received::"+d.handler, cb.reply, 0)
 	if !wkRegisterWithReply(d.ucm, d.handler, 0) {
 		return errors.New("gtkwin: the bridge's message handler did not register")
 	}
 	// WEBKIT_USER_CONTENT_INJECT_TOP_FRAME (1), WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START (0).
-	script := wkUserScriptNew(bridgeScript(d.handler, d.token), 1, 0, 0, 0)
+	script := wkUserScriptNew(bridgeScript(d.handler, d.token, d.settle), 1, 0, 0, 0)
 	wkAddScript(d.ucm, script)
 	wkUserScriptUnref(script)
 	connect(d.view, "load-changed", cb.loadChanged, 0)
@@ -75,7 +75,14 @@ func (d *Driver) newView(s winapi.Spec) error {
 // frozen JS object on window keeps JavaScriptCore's garbage collector from
 // reclaiming WebKitGTK's transient messageHandlers wrapper (which drops JS
 // properties added to it) and hides the raw handler name from page scripts.
-func bridgeScript(handler, token string) string {
+//
+// WebKitGTK carries a reply only while the JavaScript context the message
+// arrived in is alive, and it drops that context after about ten idle seconds,
+// so an answer that comes later (a person answering a question, a long command)
+// reached the page as {}. onReply therefore answers every message at once:
+// with the answer when it is ready, or with {later: n}, and the answer then
+// arrives through the settle function, which resolves the same promise.
+func bridgeScript(handler, token, settle string) string {
 	return fmt.Sprintf(`(() => {
   if (window !== window.top) return;
   const w = window.webkit;
@@ -86,10 +93,34 @@ func bridgeScript(handler, token string) string {
   try { delete h[%q]; } catch (_) {}
   const token = %q;
   const keep = [w, h, raw];
+  const waiting = new Map();
+  const early = new Map();
+  try {
+    Object.defineProperty(window, %q, {
+      value: (n, answer) => {
+        const resolve = waiting.get(n);
+        if (resolve) {
+          waiting.delete(n);
+          resolve(answer);
+        } else {
+          early.set(n, answer);
+        }
+      },
+      configurable: false, enumerable: false, writable: false,
+    });
+  } catch (_) {}
   const clay = Object.freeze({
     postMessage(message) {
       void keep;
-      return post({ token, message });
+      return post({ token, message }).then((r) => {
+        if (!r || typeof r.later !== "number") return r;
+        if (early.has(r.later)) {
+          const answer = early.get(r.later);
+          early.delete(r.later);
+          return answer;
+        }
+        return new Promise((resolve) => waiting.set(r.later, resolve));
+      });
     },
   });
   const messageHandlers = Object.freeze({ clay });
@@ -108,28 +139,28 @@ func bridgeScript(handler, token string) string {
       configurable: false, enumerable: true, writable: false,
     });
   }
-})();`, handler, handler, token)
+})();`, handler, handler, token, settle)
 }
 
+// onReply answers WebKit before it returns, never later (see bridgeScript):
+// with the bridge's answer when Message gives it at once, else with
+// {"later": n}, and the answer goes to the page's settle function when it comes.
 func onReply(manager, value, reply, data uintptr) uintptr {
 	d := cur
 	raw := takeString(jscValueToJSON(value, 0))
-	ctx := gObjectRef(jscValueGetContext(value))
-	held := wkReplyRef(reply)
-	answered := false
+	d.next++
+	n := d.next
+	now, answered, waiting := "", false, true
 	answer := func(text string) {
 		if answered {
 			return
 		}
 		answered = true
-		v := jscValueNewFromJSON(ctx, text)
-		if v == 0 {
-			v = jscValueNewNull(ctx)
+		if waiting {
+			now = text
+			return
 		}
-		wkReplyReturnValue(held, v)
-		gObjectUnref(v)
-		gObjectUnref(ctx)
-		wkReplyUnref(held)
+		d.settleLater(n, text)
 	}
 	var m struct {
 		Token   string          `json:"token"`
@@ -137,10 +168,32 @@ func onReply(manager, value, reply, data uintptr) uintptr {
 	}
 	if json.Unmarshal([]byte(raw), &m) != nil || subtle.ConstantTimeCompare([]byte(m.Token), []byte(d.token)) != 1 || d.ev == nil {
 		answer(`{"ok":false,"code":"permission_denied"}`)
-		return 1
+	} else {
+		d.ev.Message(string(m.Message), answer)
 	}
-	d.ev.Message(string(m.Message), answer)
+	waiting = false
+	if !answered {
+		now = fmt.Sprintf(`{"later":%d}`, n)
+	}
+	ctx := jscValueGetContext(value)
+	v := jscValueNewFromJSON(ctx, now)
+	if v == 0 {
+		v = jscValueNewNull(ctx)
+	}
+	wkReplyReturnValue(reply, v)
+	gObjectUnref(v)
 	return 1
+}
+
+// settleLater gives the page the answer to call n, which onReply already
+// answered with {"later": n}.
+func (d *Driver) settleLater(n int, text string) {
+	if d.view == 0 {
+		return
+	}
+	literal, _ := json.Marshal(text)
+	script := fmt.Sprintf(`window[%q](%d, JSON.parse(%s))`, d.settle, n, literal)
+	wkEvaluateJavascript(d.view, script, -1, 0, 0, 0, 0, 0)
 }
 
 // onLoadChanged reports each commit (WEBKIT_LOAD_COMMITTED is 2).

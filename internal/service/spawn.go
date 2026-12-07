@@ -108,6 +108,7 @@ func Start(ctx context.Context, spec Spec, secret string, readyTimeout time.Dura
 	}
 	cmd.Stdout = outW
 	cmd.Stderr = errW
+	beforeStart(cmd)
 	if err := cmd.Start(); err != nil {
 		stdin.Close()
 		outR.Close()

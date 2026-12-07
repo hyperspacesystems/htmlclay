@@ -18,6 +18,7 @@ func CopyText(text string) error {
 		return err
 	}
 	cmd := exec.Command(argv[0], argv[1:]...)
+	noConsoleWindow(cmd)
 	cmd.Stdin = bytes.NewReader(clipboardInput(runtime.GOOS, text))
 	return cmd.Run()
 }

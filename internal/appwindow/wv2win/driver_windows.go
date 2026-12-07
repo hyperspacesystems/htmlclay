@@ -721,7 +721,7 @@ func (d *driver) evalNow(params string, done func(string, error)) {
 	}
 	handler := newOneShotComHandler(iidDevToolsCompletedHandler, func(this, code, jsonPtr uintptr) uintptr {
 		failed := code != 0
-		answer := takeString((*uint16)(pointerFromWord(jsonPtr)))
+		answer := borrowString((*uint16)(pointerFromWord(jsonPtr)))
 		d.Post(func() {
 			if done == nil {
 				return

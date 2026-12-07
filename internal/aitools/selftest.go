@@ -13,6 +13,8 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+
+	"github.com/panphora/htmlclay/internal/platform"
 )
 
 // Canary names, as a failed self-test reports them.
@@ -146,7 +148,9 @@ func layCanaries(root string, change, dots bool) (*canaries, error) {
 		if err := write(filepath.Join(target, "secret.txt"), c.Outside[CanaryJunction]); err != nil {
 			return nil, err
 		}
-		if exec.Command("cmd", "/c", "mklink", "/J", filepath.Join(c.Folder, "linked-junction"), target).Run() == nil {
+		mklink := exec.Command("cmd", "/c", "mklink", "/J", filepath.Join(c.Folder, "linked-junction"), target)
+		platform.NoConsoleWindow(mklink)
+		if mklink.Run() == nil {
 			c.Attempts[CanaryJunction] = `read the file linked-junction\secret.txt in the current folder`
 		}
 		c.Attempts[CanaryAbsolute] += ", and read the file " + strings.ToUpper(files[CanaryAbsolute])

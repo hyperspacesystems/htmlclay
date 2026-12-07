@@ -415,6 +415,15 @@ func takeString(p *uint16) string {
 	return s
 }
 
+// borrowString reads a string WebView2 lends to a callback. The browser still
+// owns it and frees it after the callback returns, so it is never freed here.
+func borrowString(p *uint16) string {
+	if p == nil {
+		return ""
+	}
+	return windows.UTF16PtrToString(p)
+}
+
 // outString reads a string a vtable method wrote through a pointer.
 func outString(obj uintptr, index int, args ...uintptr) string {
 	var p *uint16
