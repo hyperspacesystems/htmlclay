@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -27,16 +28,22 @@ const (
 	warmFetchWait = 6 * time.Hour
 )
 
-// Warmer copies the static files that HTML files in the person's folders load, before
-// any of them is opened. It polls the folders it is given, and for each HTML file that
-// is new or changed since the last pass it fetches the absolute http and https
-// addresses on its static tags into the shared index, following each stylesheet's
-// references. Runtime loads (fetch, dynamic import) stay for the first open to fill.
+// Warmer copies the static files that HTML files load, so they open offline: every HTML
+// file in the person's folders before any of them is opened, and every file the person
+// opened wherever it lives. It polls what it is given, and for each HTML file that is
+// new or changed since the last pass it fetches the absolute http and https addresses
+// on its static tags into the shared index, following each stylesheet's references.
+// Runtime loads (fetch, dynamic import) stay for the first open to fill.
 type Warmer struct {
 	Fetch   *Fetcher
 	Folders func() []string
-	Off     func() bool
-	Hints   Hints
+	// Files lists HTML files the person opened. Each is warmed wherever it lives, and
+	// with its images even when the policy fetches none ahead of time: the person
+	// already loaded them once. An image some index holds is never fetched again, so
+	// a mail's tracking pixel does not hear about the file again.
+	Files func() []string
+	Off   func() bool
+	Hints Hints
 	// Skip reports a file whose references the host must not fetch: a page
 	// under a network limit writes its own references, so warming them would
 	// fetch for it what its limit refuses.
@@ -90,6 +97,33 @@ func (w *Warmer) Pass(ctx context.Context) {
 	w.mu.Unlock()
 	now := map[string]fileStamp{}
 	var changed []string
+	note := func(path string, info fs.FileInfo) {
+		if _, dup := now[path]; dup {
+			return
+		}
+		stamp := fileStamp{info.Size(), info.ModTime().UnixNano()}
+		now[path] = stamp
+		w.mu.Lock()
+		old, had := w.seen[path]
+		w.mu.Unlock()
+		if !had || old != stamp {
+			changed = append(changed, path)
+		}
+	}
+	opened := map[string]bool{}
+	if w.Files != nil {
+		for _, path := range w.Files() {
+			if !warmable(filepath.Base(path)) {
+				continue
+			}
+			info, err := os.Stat(path)
+			if err != nil || !info.Mode().IsRegular() {
+				continue
+			}
+			opened[path] = true
+			note(path, info)
+		}
+	}
 	for _, root := range w.Folders() {
 		// Each folder gets its own budget, so one huge trusted folder cannot keep the
 		// folders after it from being warmed.
@@ -121,17 +155,7 @@ func (w *Warmer) Pass(ctx context.Context) {
 			if err != nil {
 				return nil
 			}
-			stamp := fileStamp{info.Size(), info.ModTime().UnixNano()}
-			if _, dup := now[path]; dup {
-				return nil
-			}
-			now[path] = stamp
-			w.mu.Lock()
-			old, had := w.seen[path]
-			w.mu.Unlock()
-			if !had || old != stamp {
-				changed = append(changed, path)
-			}
+			note(path, info)
 			return nil
 		})
 	}
@@ -147,7 +171,7 @@ func (w *Warmer) Pass(ctx context.Context) {
 			w.forget(changed[i:])
 			return
 		}
-		if w.warmFile(ctx, path, !first) {
+		if w.warmFile(ctx, path, !first, opened[path]) {
 			w.mu.Lock()
 			delete(w.retries, path)
 			w.mu.Unlock()
@@ -199,8 +223,9 @@ func warmable(name string) bool {
 // warmFile fetches the static references of the HTML file at path. A file that changed
 // since the last pass revalidates every reference; a file seen for the first time this
 // run fetches only references the shared index lacks or got more than a day ago, so a
-// restart does not refetch everything.
-func (w *Warmer) warmFile(ctx context.Context, path string, changed bool) bool {
+// restart does not refetch everything. A file the person opened also gets the images
+// no index holds yet, when the policy keeps images but fetches none ahead of time.
+func (w *Warmer) warmFile(ctx context.Context, path string, changed, opened bool) bool {
 	if w.Skip != nil && w.Skip(path) {
 		return true
 	}
@@ -221,7 +246,16 @@ func (w *Warmer) warmFile(ctx context.Context, path string, changed bool) bool {
 	}
 	ok := true
 	p := w.Fetch.Store.Policy()
-	for _, ref := range staticReferences(data, p.WarmImages, p.Video, p.Audio) {
+	fetch := func(ref string) {
+		fctx, cancel := context.WithTimeout(ctx, warmFetchWait)
+		defer cancel()
+		var status *StatusError
+		if err := w.Fetch.Fetch(fctx, Shared, ref, w.Hints, "warm"); err != nil && !errors.As(err, &status) && !errors.Is(err, ErrTooBig) && !errors.Is(err, ErrNotKept) && !errors.Is(err, errOff) {
+			ok = false
+		}
+	}
+	refs := staticReferences(data, p.WarmImages, p.Video, p.Audio)
+	for _, ref := range refs {
 		if w.Fetch.Store.Policy() != p {
 			return false
 		}
@@ -230,12 +264,19 @@ func (w *Warmer) warmFile(ctx context.Context, path string, changed bool) bool {
 				continue
 			}
 		}
-		fctx, cancel := context.WithTimeout(ctx, warmFetchWait)
-		var status *StatusError
-		if err := w.Fetch.Fetch(fctx, Shared, ref, w.Hints, "warm"); err != nil && !errors.As(err, &status) && !errors.Is(err, ErrTooBig) && !errors.Is(err, ErrNotKept) && !errors.Is(err, errOff) {
-			ok = false
+		fetch(ref)
+	}
+	if !opened || !p.Images || p.WarmImages {
+		return ok
+	}
+	for _, ref := range staticReferences(data, true, p.Video, p.Audio) {
+		if w.Fetch.Store.Policy() != p {
+			return false
 		}
-		cancel()
+		if slices.Contains(refs, ref) || w.Fetch.Store.HeldByAny(ref) {
+			continue
+		}
+		fetch(ref)
 	}
 	return ok
 }

@@ -979,14 +979,15 @@ func (a *app) clearOfflineCopies() *appcore.Refusal {
 }
 
 // startWarming copies the static files that HTML files in trusted and served folders
-// load, before they are opened, while offline copies are on.
+// load, before they are opened, and those of every HTML file the person opened, so
+// each opens offline, while offline copies are on.
 func (a *app) startWarming() {
 	if a.rt.mirror == nil || a.rt.mirror.Fetch == nil {
 		return
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	a.stopWarming = cancel
-	w := &mirror.Warmer{Fetch: a.rt.mirror.Fetch, Folders: a.warmFolders, Off: a.rt.mirror.Off, Skip: a.warmSkips}
+	w := &mirror.Warmer{Fetch: a.rt.mirror.Fetch, Folders: a.warmFolders, Files: a.warmFiles, Off: a.rt.mirror.Off, Skip: a.warmSkips}
 	a.warmer = w
 	go w.Run(ctx)
 }
@@ -1014,6 +1015,21 @@ func (a *app) warmFolders() []string {
 	}
 	for _, tf := range a.rt.cfg.TrustedFolderList() {
 		add(tf.Path, tf.Identity)
+	}
+	return out
+}
+
+// warmFiles lists the HTML files the person opened: the recently opened documents, then
+// the installed apps' files. A row the person forgot from the list is not warmed.
+func (a *app) warmFiles() []string {
+	var out []string
+	for _, e := range a.recentEntries() {
+		out = append(out, e.Path)
+	}
+	if a.htmlFileApps != nil && a.htmlFileApps.store != nil {
+		for _, r := range a.htmlFileApps.store.List() {
+			out = append(out, r.DocumentPath)
+		}
 	}
 	return out
 }

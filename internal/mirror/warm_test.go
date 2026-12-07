@@ -293,26 +293,48 @@ func TestAFileWarmedWhileOfflineIsTriedAgain(t *testing.T) {
 }
 
 // By default warming leaves images to the person's own open: a saved newsletter in a
-// trusted folder must not fire its tracking pixel when nobody opened it.
+// trusted folder must not fire its tracking pixel when nobody opened it. A file the
+// person opened, wherever it lives, gets the images it never loaded, so it opens
+// offline whole, and never one some index already holds, so its pixel stays quiet.
 func TestWarmingSkipsImagesByDefault(t *testing.T) {
 	cdn := newStandInCDN(t, map[string]struct{ kind, body string }{
 		"/lib/a.js":   {"text/javascript", "window.a=1"},
+		"/lib/b.js":   {"text/javascript", "window.b=1"},
 		"/pixel.gif":  {"image/gif", "GIF89a"},
 		"/poster.png": {"image/png", "png"},
+		"/seen.gif":   {"image/gif", "GIF89a"},
+		"/unseen.png": {"image/png", "png"},
 	})
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, "mail.html"), `<html><head><script src="`+cdn.url("/lib/a.js")+`"></script>`+
 		`<link rel="preload" as="image" href="`+cdn.url("/poster.png")+`"></head>`+
 		`<body><img src="`+cdn.url("/pixel.gif")+`"><video poster="`+cdn.url("/poster.png")+`"></video></body></html>`)
+	opened := filepath.Join(t.TempDir(), "Downloads", "letter.html")
+	writeFile(t, opened, `<html><head><script src="`+cdn.url("/lib/b.js")+`"></script></head>`+
+		`<body><img src="`+cdn.url("/seen.gif")+`"><img loading="lazy" src="`+cdn.url("/unseen.png")+`"></body></html>`)
 	store := openStore(t, mirror.DefaultLimits)
 	store.SetPolicy(mirror.DefaultPolicy)
-	w := &mirror.Warmer{Fetch: mirror.NewFetcher(store, allowOnly(cdn.addr())), Folders: func() []string { return []string{dir} }}
+	if err := store.Put("letter.localhost", cdn.url("/seen.gif"), "image/gif", []byte("GIF89a"), "host"); err != nil {
+		t.Fatal(err)
+	}
+	w := &mirror.Warmer{
+		Fetch:   mirror.NewFetcher(store, allowOnly(cdn.addr())),
+		Folders: func() []string { return []string{dir} },
+		Files:   func() []string { return []string{opened} },
+	}
 	w.Pass(context.Background())
 	if n := cdn.count("/pixel.gif") + cdn.count("/poster.png"); n != 0 {
-		t.Fatalf("warming fetched %d image(s) with images off, want 0", n)
+		t.Fatalf("warming fetched %d image(s) of a file nobody opened, want 0", n)
 	}
 	if cdn.count("/lib/a.js") != 1 {
 		t.Fatal("warming skipped the script too")
+	}
+	if cdn.count("/lib/b.js") != 1 || store.Held("other.localhost", []string{cdn.url("/unseen.png")}) != 1 {
+		t.Fatalf("an opened file outside every folder got script %d and unseen image %d request(s), want 1 and 1",
+			cdn.count("/lib/b.js"), cdn.count("/unseen.png"))
+	}
+	if n := cdn.count("/seen.gif"); n != 0 {
+		t.Fatalf("warming fetched an image the page already copied %d time(s), want 0", n)
 	}
 }
 

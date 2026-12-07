@@ -503,6 +503,23 @@ func (s *Store) Held(origin string, urls []string) int {
 	return n
 }
 
+// HeldByAny reports whether any index, a page's own or the shared one, holds a copy
+// of rawURL.
+func (s *Store) HeldByAny(rawURL string) bool {
+	key, err := NormalizeURL(rawURL)
+	if err != nil {
+		return false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, ix := range s.indexes {
+		if ix.Entries[key] != nil {
+			return true
+		}
+	}
+	return false
+}
+
 // Usage reports the space the copies take, each blob rounded up to a file system block
 // and each entry charged for its index line, and the number of entries.
 func (s *Store) Usage() (int64, int) {
