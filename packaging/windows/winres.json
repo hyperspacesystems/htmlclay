@@ -7,6 +7,13 @@
       "0000": "doc.ico"
     }
   },
+  "RT_MANIFEST": {
+    "#1": {
+      "0409": {
+        "use-common-controls-v6": true
+      }
+    }
+  },
   "RT_VERSION": {
     "#1": {
       "0409": {

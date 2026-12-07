@@ -100,8 +100,9 @@ func (a Accelerator) String() string {
 }
 
 // GlobalAllowed reports whether a page may take this combination as a global
-// shortcut: it needs ⌘, ⌃ or ⌥; ⌘ with one key and nothing else belongs to the
-// app in front (⌘C, ⌘Tab, ⌘Space); and macOS keeps ⌘⌥⎋, ⇧⌘Q and ⌃⌘Q.
+// shortcut on macOS: it needs ⌘, ⌃ or ⌥; ⌘ with one key and nothing else
+// belongs to the app in front (⌘C, ⌘Tab, ⌘Space); and macOS keeps ⌘⌥⎋, ⇧⌘Q
+// and ⌃⌘Q.
 func (a Accelerator) GlobalAllowed() bool {
 	if !a.Cmd && !a.Ctrl && !a.Alt {
 		return false
@@ -120,18 +121,22 @@ func (a Accelerator) GlobalAllowed() bool {
 
 // GlobalAllowedOn is GlobalAllowed for goos. Outside the Mac, Cmd means Ctrl
 // and Ctrl with one key is every app's own shortcut (Ctrl+C, Ctrl+S), so a
-// shortcut for the whole desktop needs Ctrl with Alt or Shift, or Alt with
-// Shift; and Ctrl+Alt with F1 to F12 stays the system's (it switches to a
-// text console).
+// shortcut for the whole desktop needs Ctrl with Alt or Shift, Alt with Shift,
+// or (on Windows) Ctrl with a function key; and Ctrl+Alt with F1 to F12 stays
+// the system's (it switches to a text console on Linux).
 func (a Accelerator) GlobalAllowedOn(goos string) bool {
 	if goos == "darwin" {
 		return a.GlobalAllowed()
 	}
 	ctrl := a.Ctrl || a.Cmd
+	isFn := len(a.Key) > 1 && a.Key[0] == 'F'
+	if goos == "windows" && ctrl && !a.Alt && !a.Shift && isFn {
+		return true
+	}
 	if !(ctrl && (a.Alt || a.Shift)) && !(a.Alt && a.Shift) {
 		return false
 	}
-	return !(ctrl && a.Alt && len(a.Key) > 1 && a.Key[0] == 'F')
+	return !(ctrl && a.Alt && isFn)
 }
 
 // MenuAllowed reports whether a page menu item may use this combination: it

@@ -1,0 +1,371 @@
+// Package wv2win is the Windows driver of one app window: WebView2 inside a
+// Win32 window, with the menus, panels, tray icon and shortcuts Windows gives
+// it. What it may show and do is decided by the controller in package
+// appwindow, which checks first.
+package wv2win
+
+import (
+	"crypto/subtle"
+	"encoding/binary"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/url"
+	"path"
+	"strings"
+	stdutf16 "unicode/utf16"
+
+	"github.com/panphora/htmlclay/internal/htmlfileapps"
+)
+
+// RegisterHotKey modifiers.
+const (
+	ModAlt      uint32 = 0x0001
+	ModControl  uint32 = 0x0002
+	ModShift    uint32 = 0x0004
+	ModWin      uint32 = 0x0008
+	ModNoRepeat uint32 = 0x4000
+)
+
+// specialVK maps the keys that are not a letter, a digit or a function key to
+// their virtual key code.
+var specialVK = map[string]uint32{
+	"Space":  0x20,
+	"Return": 0x0D,
+	"Escape": 0x1B,
+	"Left":   0x25,
+	"Up":     0x26,
+	"Right":  0x27,
+	"Down":   0x28,
+	"-":      0xBD,
+	"=":      0xBB,
+	"[":      0xDB,
+	"]":      0xDD,
+	";":      0xBA,
+	"'":      0xDE,
+	",":      0xBC,
+	".":      0xBE,
+	"/":      0xBF,
+	"\\":     0xDC,
+	"`":      0xC0,
+}
+
+// ToWin32Shortcut converts an accelerator to RegisterHotKey's modifiers and
+// virtual key code. A combination with no modifier is not a shortcut.
+func ToWin32Shortcut(acc htmlfileapps.Accelerator) (mods uint32, vk uint32, ok bool) {
+	if acc.Ctrl || acc.Cmd {
+		mods |= ModControl
+	}
+	if acc.Alt {
+		mods |= ModAlt
+	}
+	if acc.Shift {
+		mods |= ModShift
+	}
+	if mods == 0 {
+		return 0, 0, false
+	}
+	mods |= ModNoRepeat
+	if len(acc.Key) == 1 {
+		if ch := acc.Key[0]; (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') {
+			return mods, uint32(ch), true
+		}
+	}
+	if rest, isFunction := strings.CutPrefix(acc.Key, "F"); isFunction && rest != "" {
+		n := 0
+		digits := true
+		for _, r := range rest {
+			if r < '0' || r > '9' {
+				digits = false
+				break
+			}
+			n = n*10 + int(r-'0')
+		}
+		if digits && n >= 1 && n <= 12 {
+			return mods, 0x70 + uint32(n-1), true
+		}
+	}
+	if code, exists := specialVK[acc.Key]; exists {
+		return mods, code, true
+	}
+	return 0, 0, false
+}
+
+// FormatWin32Label renders an accelerator the way a Windows menu shows it:
+// Ctrl+Shift+J.
+func FormatWin32Label(acc htmlfileapps.Accelerator) string {
+	var parts []string
+	if acc.Ctrl || acc.Cmd {
+		parts = append(parts, "Ctrl")
+	}
+	if acc.Alt {
+		parts = append(parts, "Alt")
+	}
+	if acc.Shift {
+		parts = append(parts, "Shift")
+	}
+	parts = append(parts, acc.Key)
+	return strings.Join(parts, "+")
+}
+
+// SameOriginOtherPath reports whether frameURI is another file of the app's own
+// site: same scheme and host, a different path. Such a frame could reach the
+// bridge as the app itself, because WebView2 reports a same-origin frame's
+// message through its parent as the top document's, so its navigation is
+// cancelled. about:blank, srcdoc, data: and blob: frames are made by the app's
+// own code, and cross-origin frames cannot reach the bridge at all.
+func SameOriginOtherPath(frameURI, appOrigin, docPath string) bool {
+	low := strings.ToLower(strings.TrimSpace(frameURI))
+	if low == "" || low == "about:blank" || low == "about:srcdoc" ||
+		strings.HasPrefix(low, "data:") || strings.HasPrefix(low, "blob:") || strings.HasPrefix(low, "about:") {
+		return false
+	}
+	frame, err := url.Parse(frameURI)
+	if err != nil {
+		return false
+	}
+	app, err := url.Parse(appOrigin)
+	if err != nil || app.Scheme == "" || app.Host == "" {
+		return false
+	}
+	if !strings.EqualFold(frame.Scheme, app.Scheme) || !sameHostPort(frame, app) {
+		return false
+	}
+	return path.Clean("/"+frame.Path) != path.Clean("/"+docPath)
+}
+
+// sameHostPort compares two URLs' hosts, including their port.
+func sameHostPort(a, b *url.URL) bool {
+	return strings.EqualFold(a.Hostname(), b.Hostname()) &&
+		strings.EqualFold(portOf(a), portOf(b))
+}
+
+// portOf is u's port, with the default one for its scheme when it names none.
+func portOf(u *url.URL) string {
+	if p := u.Port(); p != "" {
+		return p
+	}
+	switch strings.ToLower(u.Scheme) {
+	case "http":
+		return "80"
+	case "https":
+		return "443"
+	}
+	return ""
+}
+
+// MatchesMainFrame reports whether a response URI is the address the main frame
+// started loading, ignoring the fragment: WebView2 reports subresources and
+// iframes to the same event, and only the first matching answer is the page's.
+func MatchesMainFrame(respURI, navURI string) bool {
+	if respURI == "" || navURI == "" {
+		return false
+	}
+	return withoutFragment(respURI) == withoutFragment(navURI)
+}
+
+// withoutFragment is raw without its #fragment.
+func withoutFragment(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return raw
+	}
+	u.Fragment = ""
+	u.RawFragment = ""
+	return u.String()
+}
+
+// MatchesAppDocument reports whether a message's source is the app's own HTML
+// file: same scheme and host, the document's path.
+func MatchesAppDocument(sourceURI, appOrigin, docPath string) bool {
+	source, err := url.Parse(sourceURI)
+	if err != nil {
+		return false
+	}
+	app, err := url.Parse(appOrigin)
+	if err != nil || app.Scheme == "" || app.Host == "" {
+		return false
+	}
+	return strings.EqualFold(source.Scheme, app.Scheme) &&
+		sameHostPort(source, app) &&
+		path.Clean("/"+source.Path) == path.Clean("/"+docPath)
+}
+
+// UnwrapBridgeMessage checks one webViewMessage JSON envelope against
+// expectedSecret and returns the call id and the JSON call body. ClayJS sends
+// the call as a JSON object ({id, power, method, args}), while shims may send a
+// JSON string; both unwrap to the raw JSON object text bridge.go reads.
+func UnwrapBridgeMessage(message, expectedSecret string) (call json.RawMessage, body string, ok bool) {
+	if expectedSecret == "" {
+		return nil, "", false
+	}
+	var envelope struct {
+		Secret string          `json:"s"`
+		Call   json.RawMessage `json:"c"`
+		Body   json.RawMessage `json:"b"`
+	}
+	if json.Unmarshal([]byte(message), &envelope) != nil || len(envelope.Call) == 0 || len(envelope.Body) == 0 {
+		return nil, "", false
+	}
+	if subtle.ConstantTimeCompare([]byte(envelope.Secret), []byte(expectedSecret)) != 1 {
+		return nil, "", false
+	}
+	var str string
+	if json.Unmarshal(envelope.Body, &str) == nil {
+		if str == "" {
+			return nil, "", false
+		}
+		return envelope.Call, str, true
+	}
+	trimmed := strings.TrimSpace(string(envelope.Body))
+	if !strings.HasPrefix(trimmed, "{") {
+		return nil, "", false
+	}
+	return envelope.Call, trimmed, true
+}
+
+// ParseRuntimeEvaluateResult reads what WebView2's CallDevToolsProtocolMethod
+// answered for Runtime.evaluate and returns the value as JSON text. A script
+// that returns nothing answers "null", so a caller always has valid JSON.
+func ParseRuntimeEvaluateResult(out string) (string, error) {
+	var reply struct {
+		Result struct {
+			Type  string          `json:"type"`
+			Value json.RawMessage `json:"value"`
+		} `json:"result"`
+		ExceptionDetails *struct {
+			Text      string `json:"text"`
+			Exception *struct {
+				Description string `json:"description"`
+			} `json:"exception"`
+		} `json:"exceptionDetails"`
+		Error *struct {
+			Message string `json:"message"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal([]byte(out), &reply); err != nil {
+		return "", fmt.Errorf("wv2win: unreadable script answer: %w", err)
+	}
+	if reply.Error != nil {
+		return "", errors.New("wv2win: " + reply.Error.Message)
+	}
+	if details := reply.ExceptionDetails; details != nil {
+		text := details.Text
+		if details.Exception != nil && details.Exception.Description != "" {
+			text = details.Exception.Description
+		}
+		if text == "" {
+			text = "the script threw"
+		}
+		return "", errors.New("wv2win: " + text)
+	}
+	if reply.Result.Type == "undefined" || len(reply.Result.Value) == 0 {
+		return "null", nil
+	}
+	return string(reply.Result.Value), nil
+}
+
+// TaskDialogButton64 is one 64-bit Windows TASKDIALOG_BUTTON before 1-byte
+// commctrl.h packing.
+type TaskDialogButton64 struct {
+	ID      int32
+	TextPtr uint64
+}
+
+// TaskDialogSpec64 holds the fields this driver sets in 64-bit Windows
+// TASKDIALOGCONFIG before 1-byte commctrl.h packing.
+type TaskDialogSpec64 struct {
+	Parent          uint64
+	Flags           uint32
+	WindowTitle     uint64
+	MainInstruction uint64
+	Content         uint64
+	ButtonCount     uint32
+	ButtonsPtr      uint64
+	DefaultButton   int32
+}
+
+// PackTaskDialogButtons64 encodes TASKDIALOG_BUTTON entries under commctrl.h
+// pshpack1 rules (12 bytes per entry on 64-bit Windows: int32 at 0, PCWSTR at 4).
+func PackTaskDialogButtons64(buttons []TaskDialogButton64) []byte {
+	buf := make([]byte, 12*len(buttons))
+	for i, b := range buttons {
+		off := i * 12
+		binary.LittleEndian.PutUint32(buf[off:off+4], uint32(b.ID))
+		binary.LittleEndian.PutUint64(buf[off+4:off+12], b.TextPtr)
+	}
+	return buf
+}
+
+// PackTaskDialogConfig64 encodes TASKDIALOGCONFIG under commctrl.h pshpack1
+// rules (160 bytes on 64-bit Windows; natural Go struct alignment would pad it
+// to 168 bytes and make TaskDialogIndirect fail with E_INVALIDARG).
+func PackTaskDialogConfig64(s TaskDialogSpec64) [160]byte {
+	var cfg [160]byte
+	binary.LittleEndian.PutUint32(cfg[0:4], uint32(len(cfg)))
+	binary.LittleEndian.PutUint64(cfg[4:12], s.Parent)
+	binary.LittleEndian.PutUint32(cfg[20:24], s.Flags)
+	binary.LittleEndian.PutUint64(cfg[28:36], s.WindowTitle)
+	binary.LittleEndian.PutUint64(cfg[44:52], s.MainInstruction)
+	binary.LittleEndian.PutUint64(cfg[52:60], s.Content)
+	binary.LittleEndian.PutUint32(cfg[60:64], s.ButtonCount)
+	binary.LittleEndian.PutUint64(cfg[64:72], s.ButtonsPtr)
+	binary.LittleEndian.PutUint32(cfg[72:76], uint32(s.DefaultButton))
+	return cfg
+}
+
+// EncodeUTF16Fixed writes text as NUL-terminated UTF-16 into dst without
+// indexing by UTF-8 byte offset or splitting a surrogate pair at the boundary.
+func EncodeUTF16Fixed(dst []uint16, text string) {
+	if len(dst) == 0 {
+		return
+	}
+	clear(dst)
+	if text == "" || len(dst) == 1 {
+		return
+	}
+	units := stdutf16.Encode([]rune(text))
+	limit := len(dst) - 1
+	if len(units) < limit {
+		limit = len(units)
+	}
+	if limit > 0 && units[limit-1] >= 0xD800 && units[limit-1] <= 0xDBFF {
+		limit--
+	}
+	copy(dst[:limit], units[:limit])
+}
+
+// FormatFileDialogSpec normalizes Pick extensions into a semicolon-joined
+// COMDLG_FILTERSPEC pattern (such as "*.png;*.jpg") and the first extension
+// without a dot for IFileDialog::SetDefaultExtension. An "html" locate panel
+// with no explicit list defaults to HTML Clay's HTML file extensions.
+func FormatFileDialogSpec(kind string, extensions []string) (pattern, defaultExt string) {
+	list := extensions
+	if kind == "html" && len(list) == 0 {
+		list = []string{"htmlclay", "html", "htm"}
+	}
+	var patterns []string
+	seen := map[string]bool{}
+	for _, raw := range list {
+		clean := strings.TrimLeft(strings.TrimSpace(raw), "*.")
+		clean = strings.ToLower(clean)
+		if clean == "" || strings.ContainsAny(clean, ";/\\:*?\"<>|\x00 ") {
+			continue
+		}
+		if seen[clean] {
+			continue
+		}
+		seen[clean] = true
+		if defaultExt == "" {
+			defaultExt = clean
+		}
+		patterns = append(patterns, "*."+clean)
+	}
+	return strings.Join(patterns, ";"), defaultExt
+}
+
+// EscapeWin32MenuLabel doubles ampersands so Win32 AppendMenuW displays "&"
+// literally instead of consuming it as a mnemonic underline prefix.
+func EscapeWin32MenuLabel(label string) string {
+	return strings.ReplaceAll(label, "&", "&&")
+}

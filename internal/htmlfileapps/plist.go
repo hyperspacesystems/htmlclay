@@ -111,9 +111,13 @@ var appBundleID = regexp.MustCompile(`^` + regexp.QuoteMeta(BundleIDPrefix) + `[
 
 // AppDataPaths is what to delete with an app beyond its launcher: the data
 // macOS keeps under a Mac launcher's bundle ID, or a Linux app's WebKitGTK
-// folders and icon. It is nil for any other ID, so an empty or foreign ID can
-// never name a shared folder. Lane 8a adds the WebView2 folder for its IDs.
+// folders and icon, or a Windows app's own folder (its WebView2 profile and its
+// icon). It is nil for any other ID, so an empty or foreign ID can never name a
+// shared folder.
 func AppDataPaths(home, bundleID string) []string {
+	if m := windowsBundleID.FindStringSubmatch(bundleID); m != nil {
+		return []string{WindowsAppDataDir(home, m[1])}
+	}
 	if m := desktopBundleID.FindStringSubmatch(bundleID); m != nil {
 		data, cache := WindowDataDirs(home, m[1])
 		return []string{data, cache, DesktopIconPath(home, m[1])}

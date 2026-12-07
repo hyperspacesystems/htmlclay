@@ -793,8 +793,8 @@ func dashboardUnsupported(w http.ResponseWriter) {
 	writeDashboardJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": http.StatusText(http.StatusMethodNotAllowed), "reason": "unsupported"})
 }
 
-// act runs one action as the dashboard channel, so the class check refuses every
-// grant before any effect and a browser can never answer a request.
+// act runs one action as the dashboard channel, gating grants through
+// dashboardGrant and dashboardDirectGrant (grants.go).
 func (d *dashboardApp) act(w http.ResponseWriter, r *http.Request) {
 	var action appcore.Action
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, dashboardMaxBody))

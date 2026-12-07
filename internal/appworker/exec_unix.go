@@ -14,6 +14,10 @@ import (
 	"github.com/panphora/htmlclay/internal/procsweep"
 )
 
+// runSys is empty here: a process group holds a command and everything it
+// starts.
+type runSys struct{}
+
 func (w *worker) exec(op Op) {
 	e := op.Exec
 	if e == nil || len(e.Argv) == 0 || e.Argv[0] == "" || !filepath.IsAbs(e.Dir) || e.TimeoutMs < 0 {

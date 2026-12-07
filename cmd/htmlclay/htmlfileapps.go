@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -292,10 +293,7 @@ func canonicalPath(p string) string {
 	return abs
 }
 
-func inTrash(p string) bool {
-	s := filepath.ToSlash(p)
-	return strings.Contains(s, "/.Trash/") || strings.Contains(s, "/Trash/files/") || strings.Contains(s, "/.Trash-")
-}
+func inTrash(p string) bool { return htmlfileapps.InTrash(p) }
 
 // documentIDAt is the documentid of the HTML file at path, or empty.
 func documentIDAt(path string) string {
@@ -473,11 +471,63 @@ func (a *app) forgetHTMLFileApp(r htmlfileapps.Record) {
 	if p := r.LauncherPath; p != "" && (!htmlfileapps.LauncherPresent(p) || htmlfileapps.InstallIDOf(p) == r.ID) {
 		_ = unregisterLauncher(p)
 	}
-	for _, p := range htmlfileapps.AppDataPaths(a.rt.home, r.BundleID) {
-		_ = os.RemoveAll(p)
+	if paths := htmlfileapps.AppDataPaths(a.rt.home, r.BundleID); runtime.GOOS == "windows" {
+		go removeAppDataWithRetry(paths, a.htmlFileAppChildDone(r.ID))
+	} else {
+		for _, p := range paths {
+			_ = os.RemoveAll(p)
+		}
 	}
 	a.rt.logger.Printf("Uninstalled %s", r.Name)
 	a.changed()
+}
+
+// htmlFileAppChildDone is the channel that closes when the app's window process
+// has ended, or nil when no window of it runs.
+func (a *app) htmlFileAppChildDone(id string) <-chan struct{} {
+	d := a.htmlFileApps
+	if d == nil {
+		return nil
+	}
+	d.childMu.Lock()
+	defer d.childMu.Unlock()
+	if c := d.children[id]; c != nil {
+		return c.done
+	}
+	return nil
+}
+
+// removeAppDataWithRetry deletes an uninstalled app's data folders once its
+// window process has ended. Windows keeps a WebView2 profile's files open for a
+// moment after the process exits, so the first delete can fail and a later one
+// works; the first attempt runs before any waiting, so a folder nothing holds
+// open goes at once.
+func removeAppDataWithRetry(paths []string, done <-chan struct{}) {
+	remove := func(left []string) []string {
+		var failed []string
+		for _, p := range left {
+			if os.RemoveAll(p) != nil {
+				failed = append(failed, p)
+			}
+		}
+		return failed
+	}
+	left := remove(paths)
+	if len(left) == 0 {
+		return
+	}
+	if done != nil {
+		select {
+		case <-done:
+		case <-time.After(appEndWait):
+		}
+	}
+	for i := 0; i < 20; i++ {
+		if left = remove(left); len(left) == 0 {
+			return
+		}
+		time.Sleep(250 * time.Millisecond)
+	}
 }
 
 // openInstalledApp opens the app installed for the HTML file at path, the way a
@@ -711,14 +761,20 @@ func (a *app) renameHTMLFileApp(id, newName string) error {
 	return nil
 }
 
-// placeLauncher moves a launcher that a rename built as "Name 2.app", because
-// the old launcher still held the name (a rename that changes only letter
-// case), to "Name.app" once the old one is in the Trash.
+// placeLauncher moves a launcher that a rename built as "Name 2.app" or
+// "Name 2.lnk", because the old launcher still held the name (a rename that
+// changes only letter case), to "Name.app" or "Name.lnk" once the old one is in
+// the Trash.
 func (a *app) placeLauncher(r htmlfileapps.Record) htmlfileapps.Record {
-	if filepath.Ext(r.LauncherPath) != ".app" {
+	var want string
+	switch strings.ToLower(filepath.Ext(r.LauncherPath)) {
+	case ".app":
+		want = filepath.Join(filepath.Dir(r.LauncherPath), r.Name+".app")
+	case ".lnk":
+		want = filepath.Join(filepath.Dir(r.LauncherPath), htmlfileapps.WindowsShortcutName(r.Name)+".lnk")
+	default:
 		return r
 	}
-	want := filepath.Join(filepath.Dir(r.LauncherPath), r.Name+".app")
 	if r.LauncherPath == want {
 		return r
 	}

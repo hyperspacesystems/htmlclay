@@ -61,6 +61,7 @@ type running struct {
 	end   string // set before the group dies by a kill, a timeout or stop-all
 	owned bool   // stop-all sweeps and closes this run's pipe
 	done  chan struct{}
+	sys   runSys // the OS's own containment: a Job Object on Windows
 }
 
 // Trash moves a path to the person's Trash. main sets it (macfs.Trash on the
