@@ -31,12 +31,30 @@ func markedSleep(t *testing.T, marker string, extra *os.File) int {
 		if data, err := os.ReadFile(pidFile); err == nil {
 			if pid, err := strconv.Atoi(strings.TrimSpace(string(data))); err == nil && Alive(pid) {
 				t.Cleanup(func() { syscall.Kill(pid, syscall.SIGKILL) })
+				waitMarked(t, pid, marker)
 				return pid
 			}
 		}
 	}
 	t.Fatal("the orphan never started")
 	return 0
+}
+
+// waitMarked waits until pid itself runs the marked command, read the way the
+// sweep reads it: the command line in /proc/<pid>. Bash starts the orphan in
+// shell processes that carry the marker in their arguments, and the kernel
+// shows an empty command line while one of them is in execve, so a sweep run
+// too early finds no marker, leaves the orphan alone, and counts it refused.
+func waitMarked(t *testing.T, pid int, marker string) {
+	t.Helper()
+	want := "sleep-" + marker
+	var line string
+	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+		if line = commandLine(pid); strings.HasPrefix(line, want) {
+			return
+		}
+	}
+	t.Fatalf("%d never ran %s; its command line is %q", pid, want, line)
 }
 
 // A process that holds the pipe is found and stopped after it left its
