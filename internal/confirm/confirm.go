@@ -12,6 +12,7 @@ import (
 	"errors"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 
 	"github.com/panphora/htmlclay/internal/docapps"
@@ -33,7 +34,19 @@ var (
 	// ErrBadPath is choose-file without an absolute path, or a path on a choice
 	// that takes none.
 	ErrBadPath = errors.New("confirm: bad path for this choice")
+	// ErrPhrase is a typed answer whose words are not the phrase.
+	ErrPhrase = errors.New("confirm: the typed words do not match")
+	// ErrBadText is typed words on an answer or a question that takes none.
+	ErrBadText = errors.New("confirm: this answer takes no typed words")
 )
+
+// TypedPhrase is what a person types to give full access to an HTML file app
+// they did not make.
+const TypedPhrase = "I UNDERSTAND"
+
+// PhraseOK reports whether text is the typed phrase: exact and uppercase, with
+// spaces at the ends ignored.
+func PhraseOK(text string) bool { return strings.TrimSpace(text) == TypedPhrase }
 
 // ChoiceDeny refuses the request. It is the reply to a cancelled or stopped
 // ask, and to an ask that arrives with the registry already full.
@@ -76,6 +89,13 @@ type Ask struct {
 	Loads      []string
 	CodeChange *docapps.Change
 	Answers    []string
+	// Typed asks for the typed phrase, and Action is what the app is trying to
+	// do, for the full-access question.
+	Typed  bool
+	Action string
+	// Fixes are the unpinned scripts the refusal panel lists, and what fixing
+	// would do to each.
+	Fixes []docapps.ScriptFix
 	// Raise brings the request window to the front for this question: a new
 	// request starts raised, and asking an open one again raises it again.
 	Raise bool
@@ -86,6 +106,7 @@ type Reply struct {
 	ID     string
 	Choice string
 	Path   string
+	Text   string
 }
 
 // Confirmer is how a flow asks the person a question and waits for it.
@@ -273,7 +294,7 @@ func (r *Registry) wait(req *request) *waiter {
 // Answer decides one request, as the person did in the window. A choose-file
 // answer leaves the request listed; every other choice removes it before
 // Answer returns.
-func (r *Registry) Answer(id string, revision uint64, choice, path string) error {
+func (r *Registry) Answer(id string, revision uint64, choice, path, text string) error {
 	r.mu.Lock()
 	req := r.requests[id]
 	if req == nil {
@@ -297,7 +318,16 @@ func (r *Registry) Answer(id string, revision uint64, choice, path string) error
 		r.mu.Unlock()
 		return ErrBadPath
 	}
-	r.settle(req, Reply{ID: req.ask.ID, Choice: choice, Path: path})
+	if req.ask.Typed && (choice == "allow" || choice == "allow-follow") {
+		if !PhraseOK(text) {
+			r.mu.Unlock()
+			return ErrPhrase
+		}
+	} else if text != "" {
+		r.mu.Unlock()
+		return ErrBadText
+	}
+	r.settle(req, Reply{ID: req.ask.ID, Choice: choice, Path: path, Text: text})
 	if choice != ChoiceChooseFile {
 		r.remove(req)
 	}

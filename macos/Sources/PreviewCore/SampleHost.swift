@@ -34,7 +34,7 @@ public enum SampleReducer {
             next.folders[p].documentCount += child.documentCount
             next.folders.removeAll { $0.id == folderID }
             for i in next.waiting.indices where next.waiting[i].subjectID == folderID { next.waiting[i].subjectID = parentID }
-        case let .answer(requestID, revision, answer, _):
+        case let .answer(requestID, revision, answer, _, _):
             guard let request = next.requests.first(where: { $0.id == requestID }),
                   request.revision == revision else { return snapshot }
             let allow = answer != RequestAnswer.deny && answer != RequestAnswer.denyDocument
@@ -224,6 +224,9 @@ public enum SampleReducer {
         case let .revokeAll(id):
             guard let i = next.installedApps.firstIndex(where: { $0.id == id }) else { return snapshot }
             next.installedApps[i].kept = []
+        case let .revokePower(id, _), let .unfollow(id):
+            guard let i = next.installedApps.firstIndex(where: { $0.id == id }) else { return snapshot }
+            next.installedApps[i].fullAccess = nil
         case let .clearActivity(id):
             guard let i = next.installedApps.firstIndex(where: { $0.id == id }) else { return snapshot }
             next.installedApps[i].activity = []

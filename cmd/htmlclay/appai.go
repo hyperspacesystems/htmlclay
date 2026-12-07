@@ -5,12 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/panphora/htmlclay/internal/aiedit"
+	"github.com/panphora/htmlclay/internal/codeset"
 	"github.com/panphora/htmlclay/internal/docapps"
 )
 
@@ -88,7 +90,7 @@ func (s *appSession) aiCall(ctx context.Context, c *appCall, f docapps.Frame) {
 			return
 		}
 		def, engines := s.a.rt.cfg.AIEditEngines()
-		name, ready := aiedit.AskReady(def, engines)
+		name, ready, _ := aiedit.AskReady(def, engines, s.holdsFullAccess())
 		s.ok(c.id, map[string]any{"ready": ready, "engine": name})
 	case "ask":
 		s.askAI(ctx, c, f)
@@ -117,7 +119,8 @@ func (s *appSession) askAI(ctx context.Context, c *appCall, f docapps.Frame) {
 		return
 	}
 	def, engines := s.a.rt.cfg.AIEditEngines()
-	name, ready := aiedit.AskReady(def, engines)
+	generic := s.holdsFullAccess()
+	name, ready, usesGeneric := aiedit.AskReady(def, engines, generic)
 	if !ready && os.Getenv("MOCK_MODEL") != "1" {
 		s.a.setNotice("ask-ai-no-engine")
 		s.fail(c.id, "no_engine")
@@ -133,7 +136,14 @@ func (s *appSession) askAI(ctx context.Context, c *appCall, f docapps.Frame) {
 		return
 	}
 	defer release()
-	run := s.a.docApps.startRun(out.rec, c, name)
+	if usesGeneric {
+		// A hand-configured engine runs only under full access, so taking full
+		// access back stops this ask too.
+		s.mu.Lock()
+		c.fullAccess = true
+		s.mu.Unlock()
+	}
+	run := s.a.docApps.startRun(out.rec, c, "ai", name, "")
 	s.a.changed()
 	defer func() {
 		s.a.docApps.endRun(run)
@@ -146,7 +156,8 @@ func (s *appSession) askAI(ctx context.Context, c *appCall, f docapps.Frame) {
 	result, err := askAIWith(askCtx, aiedit.AskRequest{
 		System: askPreamble(out.rec.Name) + args.System,
 		Prompt: args.Prompt,
-	}, aiedit.AskOptions{Default: def, Engines: engines, Models: s.a.rt.cfg.AIEditModels(), Efforts: s.a.rt.cfg.AIEditEfforts(), Mock: os.Getenv("MOCK_MODEL") == "1"}, func(chunk string) {
+	}, aiedit.AskOptions{Default: def, Engines: engines, Models: s.a.rt.cfg.AIEditModels(), Efforts: s.a.rt.cfg.AIEditEfforts(), Mock: os.Getenv("MOCK_MODEL") == "1",
+		AllowGeneric: generic, Dir: filepath.Dir(out.rec.DocumentPath)}, func(chunk string) {
 		if tooLarge {
 			return
 		}
@@ -190,6 +201,29 @@ func (s *appSession) askAI(ctx context.Context, c *appCall, f docapps.Frame) {
 	}
 	s.a.logApp(out.rec.ID, docapps.Activity{Kind: "ai", Engine: result.Engine, Model: result.Model,
 		In: len(args.Prompt) + len(args.System), Out: sent, Ms: time.Since(started).Milliseconds(), End: end})
+}
+
+// holdsFullAccess reports whether this load may use full access now without a
+// question. Ask AI may then run an engine the person configured by hand, which
+// is a command like any other (decision 64). It never asks: it judges the same
+// input check builds.
+func (s *appSession) holdsFullAccess() bool {
+	rec, ok := s.record()
+	if !ok {
+		return false
+	}
+	s.mu.Lock()
+	loaded := s.loaded
+	s.mu.Unlock()
+	verdict, _ := s.a.readTier(rec.DocumentPath)
+	in := docapps.Input{
+		Verdict:  verdict,
+		Loaded:   codeset.Set{Hash: loaded.Hash, Unpinned: loaded.Unpinned},
+		Declared: loaded.Can,
+		Key:      "full-access",
+		Rows:     s.a.docApps.grants.Rows(rec.ID),
+	}
+	return docapps.Judge(in, verdict.Code, false).Step == docapps.StepGo
 }
 
 // askPreamble is the fixed start of every Ask AI system prompt. It is not

@@ -63,7 +63,14 @@ func TestJudge(t *testing.T) {
 	kept := func(code string) Grant {
 		return Grant{AppID: testApp, Power: "files", Scope: rootID, Answer: AnswerAllow, Code: code, At: time.Now()}
 	}
+	plain := func(code string) Grant {
+		return Grant{AppID: testApp, Power: "full-access", Answer: AnswerAllow, Code: code, Tier: "mine", At: time.Now()}
+	}
+	followed := func() Grant {
+		return Grant{AppID: testApp, Power: "full-access", Answer: AnswerAllow, Code: codeA, Follow: FollowMine, Tier: "mine", At: time.Now()}
+	}
 	files := []string{"files"}
+	fullAccess := []string{"full-access"}
 	cases := []struct {
 		name    string
 		in      Input
@@ -89,6 +96,15 @@ func TestJudge(t *testing.T) {
 			codeB, false, StepAskCodeChange, codeA},
 		{"a new folder to keep is a power question", Input{Verdict: mine, Loaded: loadedA, Declared: files, Key: KeyFilesKeep, Scope: rootID},
 			codeA, false, StepAskPower, ""},
+		{"a follow row covers new code while the file is mine",
+			Input{Verdict: mine, Loaded: loadedA, Declared: fullAccess, Key: "full-access", Rows: []Grant{followed()}},
+			codeB, false, StepGo, ""},
+		{"a follow row on a file that changed hands reloads instead", Input{Verdict: tier.Verdict{Tier: tier.Unknown}, Loaded: loadedA, Declared: fullAccess, Key: "full-access", Rows: []Grant{followed()}},
+			codeB, false, StepReload, ""},
+		{"a plain full-access row for old code asks the code-change question", Input{Verdict: mine, Loaded: loadedA, Declared: fullAccess, Key: "full-access", Rows: []Grant{plain(codeA)}},
+			codeB, false, StepAskCodeChange, codeA},
+		{"full access with nothing held is a power question, not a reload", Input{Verdict: mine, Loaded: loadedA, Declared: fullAccess, Key: "full-access"},
+			codeA, true, StepAskPower, ""},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

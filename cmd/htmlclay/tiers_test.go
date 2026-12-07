@@ -1,9 +1,11 @@
 package main
 
 import (
+	"errors"
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -104,7 +106,7 @@ func received(t *testing.T, granted <-chan bool) bool {
 func (s tierStand) answer(t *testing.T, document, choice string) {
 	t.Helper()
 	p := s.awaitWarning(t, document)
-	if err := s.app.registry().Answer(p.ID, p.Revision, choice, ""); err != nil {
+	if err := s.app.registry().Answer(p.ID, p.Revision, choice, "", ""); err != nil {
 		t.Fatalf("Answer: %v", err)
 	}
 	waitFor(t, "the warning flow to finish", func() bool {
@@ -140,11 +142,15 @@ func TestUnknownDocumentWarningGatesProgramsAndAI(t *testing.T) {
 	if p.Ask.Folder != filepath.Base(s.folder) || p.Ask.Path != s.folder || p.Ask.Detail != tier.ReasonDownloaded {
 		t.Fatalf("warning = %+v, want the folder it can reach and why", p.Ask)
 	}
-	if !slices.Equal(p.Ask.Answers, []string{"deny-document", "allow-document", "trust-document"}) {
-		t.Fatalf("answers = %v", p.Ask.Answers)
+	wantAnswers := []string{"deny-document", "allow-document", "trust-document"}
+	if runtime.GOOS == "darwin" {
+		wantAnswers = []string{"deny-document", "allow-document"}
+	}
+	if !slices.Equal(p.Ask.Answers, wantAnswers) {
+		t.Fatalf("answers = %v, want %v", p.Ask.Answers, wantAnswers)
 	}
 	for _, other := range []string{"allow-all-trusted", "choose-file"} {
-		if err := s.app.registry().Answer(p.ID, p.Revision, other, ""); err == nil {
+		if err := s.app.registry().Answer(p.ID, p.Revision, other, "", ""); err == nil {
 			t.Fatalf("%s was accepted", other)
 		}
 	}
@@ -162,6 +168,9 @@ func TestUnknownDocumentWarningGatesProgramsAndAI(t *testing.T) {
 }
 
 func TestTrustItLikeAFileIMade(t *testing.T) {
+	if runtime.GOOS == "darwin" {
+		t.Skip("on the Mac an installed app's full access needs the file's verdict, so the warning cannot trust it")
+	}
 	s := newTierStand(t)
 	doc := s.write(t, "kanban.html")
 	downloadedHere(t, s.app, doc)
@@ -493,7 +502,11 @@ func TestAStrangerPageThatReadsOutsideGetsTheWarning(t *testing.T) {
 	}()
 	stand := tierStand{app: a}
 	p := stand.awaitWarning(t, real(t, page))
-	if !slices.Equal(p.Ask.Answers, []string{"deny-document", "allow-document", "trust-document"}) {
+	wantAnswers := []string{"deny-document", "allow-document", "trust-document"}
+	if runtime.GOOS == "darwin" {
+		wantAnswers = []string{"deny-document", "allow-document"}
+	}
+	if !slices.Equal(p.Ask.Answers, wantAnswers) {
 		t.Fatalf("the read raised %v, want the Unknown document warning", p.Ask.Answers)
 	}
 	if code := testutil.Receive(t, 10*time.Second, "the stranger's read", done); code != http.StatusForbidden {
@@ -584,5 +597,69 @@ func TestTheDocumentDialogStoresOnlyTheDenyButton(t *testing.T) {
 	ask()
 	if v := a.tierOf(path); !v.Denied {
 		t.Fatal("the Don't allow button stored no answer")
+	}
+}
+
+// TestUnknownDocumentWarningCannotTrustOnMac: on the Mac the HTML file warning
+// offers Allow for this document and nothing that makes the file the person's,
+// and the registry refuses the trust answer wherever it was not offered
+// (design, milestone 4). Bug that fails it: documentAsk still offering every
+// answer of appcore.RequestUnknownDocument.
+func TestUnknownDocumentWarningCannotTrustOnMac(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("only the Mac drops the trust answer")
+	}
+	s := newTierStand(t)
+	doc := s.write(t, "kanban.html")
+	downloadedHere(t, s.app, doc)
+	s.app.askAIEdit(doc)
+	p := s.awaitWarning(t, doc)
+	if want := []string{"deny-document", "allow-document"}; !slices.Equal(p.Ask.Answers, want) {
+		t.Fatalf("answers = %v, want %v", p.Ask.Answers, want)
+	}
+	if err := s.app.registry().Answer(p.ID, p.Revision, documentAnswerTrust, "", ""); !errors.Is(err, confirm.ErrAnswerNotOffered) {
+		t.Fatalf("trust-document answered %v, want ErrAnswerNotOffered", err)
+	}
+	if _, answered := s.app.tierStore().Answer(real(t, doc)); answered {
+		t.Fatal("the refused trust answer was recorded")
+	}
+}
+
+// TestDocumentDialogAlwaysMeansThisFileOnMac: where the request window is not
+// there, the dialog's third button allows the file for its code and does not
+// make it the person's. Bug that fails it: the dialog still mapping Always to
+// trust-document.
+func TestDocumentDialogAlwaysMeansThisFileOnMac(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("only the Mac drops the trust answer")
+	}
+	home := evalTempHome(t)
+	a := newTestApp(t, home)
+	t.Cleanup(a.stopRequests)
+	doc := filepath.Join(home, "proj", "page.html")
+	writeTestFile(t, doc, tierTestPage)
+	downloadedHere(t, a, doc)
+	path := real(t, doc)
+
+	var always string
+	a.rt.confirmDocument = func(title, message string, labels platform.ConfirmLabels) (platform.ConfirmChoice, error) {
+		always = labels.Always
+		return platform.ConfirmAllowAlways, nil
+	}
+	a.askDocument(path, "ai-edit")
+	waitFor(t, "the document question to close", func() bool {
+		a.helperStateMu.Lock()
+		defer a.helperStateMu.Unlock()
+		return !a.documentAsking[path]
+	})
+	if always != "" {
+		t.Fatalf("the dialog offered Always as %q, want no third button", always)
+	}
+	v := a.tierOf(path)
+	if v.Tier == tier.Mine {
+		t.Fatal("Always made the file the person's")
+	}
+	if rec, answered := a.tierStore().Answer(path); !answered || rec.Denied || rec.Code == "" {
+		t.Fatalf("Always stored %+v, want the file allowed for its code", rec)
 	}
 }

@@ -2,9 +2,9 @@ import SwiftUI
 import PreviewCore
 
 public struct RequestActions {
-    public var answer: (WaitingItem, ProgramRequest, String, String) -> Void
+    public var answer: (WaitingItem, ProgramRequest, String, String, String) -> Void
     public var close: () -> Void
-    public init(answer: @escaping (WaitingItem, ProgramRequest, String, String) -> Void = { _, _, _, _ in },
+    public init(answer: @escaping (WaitingItem, ProgramRequest, String, String, String) -> Void = { _, _, _, _, _ in },
                 close: @escaping () -> Void = {}) {
         self.answer = answer; self.close = close
     }

@@ -13,7 +13,7 @@ public enum HostSnapshotAdapter {
         let preferences: PreferenceState = preferences(wire.preferences)
         let apps: [InstalledApp] = (wire.installedApps ?? []).map { installedApp($0) }
         let running: [RunningItem] = (wire.runningNow ?? []).map { item in
-            RunningItem(id: item.id, appID: item.appID, appName: item.appName, kind: item.kind, engine: item.engine ?? "", started: item.started)
+            RunningItem(id: item.id, appID: item.appID, appName: item.appName, kind: item.kind, engine: item.engine ?? "", started: item.started, label: item.label)
         }
         return HostSnapshot(
             documents: documents,
@@ -60,8 +60,11 @@ public enum HostSnapshotAdapter {
             never: wire.never ?? [],
             activity: (wire.activity ?? []).map {
                 AppActivity(at: $0.at, kind: $0.kind, power: $0.power, root: $0.root, reads: $0.reads,
-                            writes: $0.writes, trashed: $0.trashed, engine: $0.engine, end: $0.end)
-            }
+                            writes: $0.writes, trashed: $0.trashed, engine: $0.engine, end: $0.end,
+                            typed: $0.typed, follow: $0.follow, run: $0.run, phase: $0.phase, argv: $0.argv, exit: $0.exit, ms: $0.ms)
+            },
+            fullAccess: wire.fullAccess,
+            fullAccessTyped: wire.fullAccessTyped
         )
     }
 
@@ -181,7 +184,10 @@ public enum HostSnapshotAdapter {
             power: wire.power,
             target: wire.target,
             loads: wire.loads,
-            codeChange: wire.codeChange
+            codeChange: wire.codeChange,
+            typed: wire.typed,
+            action: wire.action,
+            fixes: wire.fixes
         )
     }
 

@@ -10,6 +10,7 @@ struct AppsPane: View {
     @State private var uninstalling: InstalledApp?
     @State private var locating: InstalledApp?
     @State private var revoking: InstalledApp?
+    @State private var activityFilter: Set<String> = []
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -33,8 +34,10 @@ struct AppsPane: View {
                 KilnCard {
                     ForEach(Array(model.snapshot.runningNow.enumerated()), id: \.element.id) { index, run in
                         if index > 0 { KilnRowDivider() }
-                        KilnRow(title: run.appName,
-                                subtitle: Strings.Apps.runningAIRow(engine: SettingsControls.aiToolTitle(run.engine), duration: AppsControls.duration(since: run.started))) {
+                        let duration = AppsControls.duration(since: run.started)
+                        let subtitle = run.label.map { Strings.Apps.runningCommandRow(command: $0, duration: duration) }
+                            ?? Strings.Apps.runningAIRow(engine: SettingsControls.aiToolTitle(run.engine), duration: duration)
+                        KilnRow(title: run.appName, subtitle: subtitle) {
                             Image(systemName: "sparkles")
                                 .font(.system(size: 14))
                                 .foregroundStyle(kiln.muted)
@@ -98,6 +101,7 @@ struct AppsPane: View {
             mainRow(app)
             keptSection(app)
             askAISection(app)
+            fullAccessSection(app)
             neverSection(app)
             activitySection(app)
         }
@@ -135,6 +139,28 @@ struct AppsPane: View {
         }
     }
 
+    /// Full access the app holds: one line, and the way to take it back.
+    @ViewBuilder private func fullAccessSection(_ app: InstalledApp) -> some View {
+        if let fullAccess = app.fullAccess, !fullAccess.isEmpty {
+            KilnRow(title: fullAccess == "follow"
+                        ? Strings.Apps.fullAccessFollowRow
+                        : Strings.Apps.fullAccessAllowedRow(typed: app.fullAccessTyped == true)) {
+                Image(systemName: "lock.open")
+                    .font(.system(size: 13))
+                    .foregroundStyle(kiln.muted)
+            } trailing: {
+                HStack(spacing: 8) {
+                    if fullAccess == "follow" {
+                        Button(Strings.Apps.askAgainOnCodeChanges) { model.send(.unfollow(id: app.id)) }
+                            .buttonStyle(KilnButtonStyle(.plain))
+                    }
+                    Button(Strings.Apps.revoke) { model.send(.revokePower(id: app.id, key: "full-access")) }
+                        .buttonStyle(KilnButtonStyle(.plain))
+                }
+            }
+        }
+    }
+
     @ViewBuilder private func neverSection(_ app: InstalledApp) -> some View {
         ForEach(app.never.filter { $0 != "ai" }, id: \.self) { power in
             KilnRow(title: Strings.Apps.neverLine(power)) {
@@ -150,15 +176,32 @@ struct AppsPane: View {
 
     @ViewBuilder private func activitySection(_ app: InstalledApp) -> some View {
         subHeader(Strings.Apps.activityTitle) {
-            Button(Strings.Apps.clearActivity) { model.send(.clearActivity(id: app.id)) }
-                .buttonStyle(KilnButtonStyle(.plain))
+            HStack(spacing: 10) {
+                filterToggle(Strings.Apps.filterCommands, key: "commands")
+                filterToggle(Strings.Apps.filterFiles, key: "files")
+                filterToggle(Strings.Apps.filterAskAI, key: "askAI")
+                Button(Strings.Apps.clearActivity) { model.send(.clearActivity(id: app.id)) }
+                    .buttonStyle(KilnButtonStyle(.plain))
+            }
         }
-        if app.activity.isEmpty {
+        let shown = app.activity.prefix(20).filter { AppsControls.activityMatches($0, filter: activityFilter) }
+        if shown.isEmpty {
             KilnNoteRow(Strings.Apps.activityEmpty)
         }
-        ForEach(Array(app.activity.enumerated()), id: \.offset) { _, record in
+        ForEach(Array(shown.enumerated()), id: \.offset) { _, record in
             KilnNoteRow(AppsControls.activity(record, app: app))
         }
+    }
+
+    private func filterToggle(_ title: String, key: String) -> some View {
+        Toggle(title, isOn: Binding(
+            get: { activityFilter.contains(key) },
+            set: { on in
+                if on { activityFilter.insert(key) } else { activityFilter.remove(key) }
+            }
+        ))
+        .toggleStyle(.checkbox)
+        .font(.system(size: 11.5))
     }
 
     private func subHeader<C: View>(_ title: String, @ViewBuilder trailing: () -> C = { EmptyView() }) -> some View {

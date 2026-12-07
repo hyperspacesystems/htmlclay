@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/panphora/htmlclay/internal/appcore"
@@ -73,9 +74,16 @@ type docAppsHost struct {
 
 	// asks holds Ask AI's running slots and hourly counts, and runs is what
 	// Settings and the panel show as Running now.
-	asks       askSlots
-	runMu      sync.Mutex
-	runs       map[string]*runningItem
+	asks  askSlots
+	runMu sync.Mutex
+	runs  map[string]*runningItem
+	// closing is set when HTML Clay quits, so a command still open records
+	// host-gone rather than quit.
+	closing atomic.Bool
+	// followMu guards followSeen, which remembers the last code version each
+	// app's follow row covered, so the activity log says it once.
+	followMu   sync.Mutex
+	followSeen map[string]string
 	noticeMu   sync.Mutex
 	lastNotice string
 	countMu    sync.Mutex
@@ -223,24 +231,35 @@ func (a *app) noteDocAppSaved(document string) {
 var unregisterLauncher = docapps.Unregister
 
 // appServed records the code an app window is about to load and returns the
-// nonce for its X-Clay-Served header. Only a file an installed app opens gets
-// one. The code comes from the stored bytes, the same bytes the tier store
-// hashes, so the verdict and the grants agree on one hash.
-func (a *app) appServed(absPath string, stored []byte) string {
+// nonce for its X-Clay-Served header and, when the saved declaration lists
+// full-access, its script policy. The hash comes from the stored bytes, the
+// same bytes the tier store hashes, so the verdict and the grants agree. A
+// full-access app's unpinned list comes from the bytes the window gets, so it
+// says exactly what the policy enforces (D8).
+func (a *app) appServed(absPath string, stored, served []byte, documentURL string) (nonce, policy string) {
 	d := a.docApps
 	if d == nil || d.served == nil {
-		return ""
+		return "", ""
 	}
 	path := canonicalPath(absPath)
 	if _, ok := d.store.ForDocument(path); !ok {
-		return ""
+		return "", ""
 	}
 	set, ok := a.codeSetOfData(path, stored)
 	if !ok {
-		return ""
+		return "", ""
 	}
 	decl, _ := docapps.ParseDeclaration(stored)
-	return d.served.Mint(docapps.Loaded{Path: path, Hash: set.Hash, Unpinned: set.Unpinned, Can: decl.Powers()})
+	loaded := docapps.Loaded{Path: path, Hash: set.Hash, Unpinned: set.Unpinned, Can: decl.Powers()}
+	if slices.Contains(loaded.Can, "full-access") {
+		window, err := codeset.Of(served)
+		if err != nil {
+			return "", docapps.ScriptPolicy(documentURL, nil)
+		}
+		loaded.Unpinned = docapps.AppUnpinned(window, documentURL)
+		policy = docapps.ScriptPolicy(documentURL, window.Pinned)
+	}
+	return d.served.Mint(loaded), policy
 }
 
 // canonicalPath is how app records spell a path: absolute, symlinks resolved.
@@ -725,6 +744,7 @@ func (a *app) flushDocApps() []string {
 // opened now waits for the next HTML Clay instead of being refused.
 func (a *app) closeDocApps() {
 	if d := a.docApps; d != nil && d.listener != nil {
+		d.closing.Store(true)
 		_ = d.listener.Close()
 	}
 }
@@ -747,9 +767,21 @@ func (a *app) installedAppFacts() []appcore.InstalledApp {
 		app := appcore.InstalledApp{ID: r.ID, Name: r.Name, Path: r.DocumentPath, Missing: !fileExists(r.DocumentPath), Origin: r.Origin, Launcher: r.LauncherPath,
 			Kept: []appcore.KeptRoot{}, Never: []string{}, Activity: []appcore.AppActivity{}}
 		app.Kept, app.Never = d.keptAndNever(r.ID)
+		for _, g := range d.grants.Rows(r.ID) {
+			if g.Power != "full-access" || g.Answer != docapps.AnswerAllow {
+				continue
+			}
+			if g.Follow == docapps.FollowMine {
+				app.FullAccess = "follow"
+			} else if app.FullAccess == "" {
+				app.FullAccess = "allowed"
+			}
+			app.FullAccessTyped = app.FullAccessTyped || g.Typed
+		}
 		for _, act := range docapps.RecentActivity(a.rt.configDir, r.ID, 20) {
 			app.Activity = append(app.Activity, appcore.AppActivity{At: act.At.UTC().Format(time.RFC3339), Kind: act.Kind, Power: act.Power,
-				Root: act.Root, Reads: act.Reads, Writes: act.Writes, Trashed: act.Trashed, Engine: act.Engine, End: act.End})
+				Root: act.Root, Reads: act.Reads, Writes: act.Writes, Trashed: act.Trashed, Engine: act.Engine, End: act.End,
+				Typed: act.Typed, Follow: act.Follow, Run: act.Run, Phase: act.Phase, Argv: act.Argv, Exit: act.Exit, Ms: act.Ms})
 		}
 		out = append(out, app)
 	}

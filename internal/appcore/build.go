@@ -155,6 +155,9 @@ func Build(f Facts) Snapshot {
 			Target:     r.Target,
 			Loads:      r.Loads,
 			CodeChange: r.CodeChange,
+			Typed:      r.Typed,
+			Action:     r.Action,
+			Fixes:      r.Fixes,
 		})
 	}
 	s.Counts = counts(s.Waiting)

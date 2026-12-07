@@ -23,7 +23,7 @@
     },
     {
       "type": "app.locate",
-      "class": "revoke"
+      "class": "grant"
     },
     {
       "type": "app.open",
@@ -62,11 +62,19 @@
       "class": "revoke"
     },
     {
+      "type": "app.revokePower",
+      "class": "revoke"
+    },
+    {
       "type": "app.setAskAI",
       "class": "grant"
     },
     {
       "type": "app.stop",
+      "class": "revoke"
+    },
+    {
+      "type": "app.unfollow",
       "class": "revoke"
     },
     {

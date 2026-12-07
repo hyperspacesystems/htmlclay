@@ -21,6 +21,11 @@ public enum RequestAnswer {
     /// power off for the app, Allow grants it.
     public static let never = "never"
     public static let allow = "allow"
+    /// The full-access checkbox's answer: Allow, and every code version while
+    /// the file stays the person's.
+    public static let allowFollow = "allow-follow"
+    /// The refusal panel's offer to pin or copy the unpinned scripts.
+    public static let fixScripts = "fix-scripts"
 }
 
 /// One button the request window shows: the answer it sends and what it says.
@@ -93,7 +98,51 @@ public enum RequestControls {
         return name.isEmpty ? request.program : name
     }
 
+    /// Whether the window shows the follow checkbox: only when the host offers
+    /// allow-follow, which it never does for someone else's file.
+    public static func showsFollowCheckbox(_ request: ProgramRequest, isSample: Bool) -> Bool {
+        offers(RequestAnswer.allowFollow, in: request, isSample: isSample)
+    }
+
+    /// The answer Allow sends: the follow answer only while the box is ticked,
+    /// and only when the host offered it.
+    public static func allowAnswer(followChecked: Bool, request: ProgramRequest, isSample: Bool = false) -> String {
+        followChecked && showsFollowCheckbox(request, isSample: isSample) ? RequestAnswer.allowFollow : RequestAnswer.allow
+    }
+
+    /// Whether text is the typed phrase: exact and uppercase, with spaces at
+    /// the ends ignored. The host checks it again.
+    public static func phraseOK(_ text: String) -> Bool {
+        text.trimmingCharacters(in: .whitespacesAndNewlines) == "I UNDERSTAND"
+    }
+
+    /// Whether the question takes the typed phrase, from the host or, for a
+    /// sample, from the kind.
+    public static func needsPhrase(_ request: ProgramRequest) -> Bool {
+        request.typed == true
+    }
+
+    /// The full-access question's title: what the app is trying to do, a command
+    /// line, or a file call (action) on a path (target).
+    public static func fullAccessTitle(_ request: ProgramRequest) -> String {
+        let target = request.target ?? ""
+        if !target.isEmpty {
+            return Strings.Request.fullAccessQuestion(request.detail, fileAction: Strings.Request.fullAccessFileAction(request.action ?? "", path: target))
+        }
+        return Strings.Request.fullAccessQuestion(request.detail, command: request.action ?? "")
+    }
+
     private static func title(_ answer: String, _ request: ProgramRequest) -> String {
+        switch (request.kind, answer) {
+        case (.appFullAccess, RequestAnswer.deny):
+            return needsPhrase(request) ? Strings.Request.keepLimited : Strings.Request.notNow
+        case (.appFullAccess, RequestAnswer.allow): return Strings.Request.allowFullAccess
+        case (.appUnpinned, RequestAnswer.deny):
+            return RequestControls.offersFixScripts(request) ? Strings.Request.notNowUnpinned : Strings.Request.ok
+        case (.appUnpinned, RequestAnswer.fixScripts):
+            return RequestControls.fixAction(request) == "copy" ? Strings.Request.copyIntoFile : Strings.Request.pinTheseScripts
+        default: break
+        }
         if request.kind == .appPower || request.kind == .appCodeChange {
             switch answer {
             case RequestAnswer.deny: return Strings.Request.notNow
@@ -145,14 +194,35 @@ public enum RequestControls {
         case .builtinProgram:
             return [RequestAnswer.deny, RequestAnswer.allowDocument]
         case .unknownDocument:
-            return [RequestAnswer.denyDocument, RequestAnswer.allowDocument, RequestAnswer.trustDocument]
+            return [RequestAnswer.denyDocument, RequestAnswer.allowDocument]
         case .aiTools:
             return [RequestAnswer.deny, RequestAnswer.chooseFolder]
         case .installApp:
             return [RequestAnswer.deny, RequestAnswer.install]
         case .appPower, .appCodeChange:
             return [RequestAnswer.deny, RequestAnswer.never, RequestAnswer.allow]
+        case .appFullAccess:
+            return [RequestAnswer.deny, RequestAnswer.never, RequestAnswer.allow, RequestAnswer.allowFollow]
+        case .appUnpinned:
+            return [RequestAnswer.deny, RequestAnswer.fixScripts]
         }
+    }
+
+    /// The fixes the refusal panel lists.
+    public static func fixes(_ request: ProgramRequest) -> [ScriptFix] {
+        request.fixes ?? []
+    }
+
+    /// Whether the panel may offer to fix the scripts: every one of them can be
+    /// pinned or copied.
+    public static func offersFixScripts(_ request: ProgramRequest) -> Bool {
+        request.answers.contains(RequestAnswer.fixScripts)
+    }
+
+    /// What the fix button says: Pin These Scripts when every script pins,
+    /// Copy Into File when at least one is copied.
+    public static func fixAction(_ request: ProgramRequest) -> String {
+        fixes(request).contains { $0.action == "copy" } ? "copy" : "pin"
     }
 
     /// Why HTML Clay cannot vouch for an unknown document, from the reason the
@@ -188,15 +258,15 @@ public enum RequestMove: Equatable, Sendable {
 public enum RequestFlow {
     /// The action one click sends: the request's id and revision, and a path with
     /// choose-file only.
-    public static func action(_ answer: String, path: String = String(), request: ProgramRequest) -> HostAction {
-        .answer(requestID: request.id, revision: request.revision, answer: answer, path: path)
+    public static func action(_ answer: String, path: String = String(), text: String = String(), request: ProgramRequest) -> HostAction {
+        .answer(requestID: request.id, revision: request.revision, answer: answer, path: path, text: text)
     }
 
     /// Sends the click and answers where the window goes: it stays on this
     /// question when the host refused, and moves on only once the host accepted.
-    public static func answer(_ answer: String, path: String = String(), request: ProgramRequest,
+    public static func answer(_ answer: String, path: String = String(), text: String = String(), request: ProgramRequest,
                               item: WaitingItem, model: AppModel) async -> RequestMove {
-        guard case .done = await model.submit(action(answer, path: path, request: request)) else { return .stay }
+        guard case .done = await model.submit(action(answer, path: path, text: text, request: request)) else { return .stay }
         return .next(RequestQueue.next(after: item.id, in: model.snapshot))
     }
 
@@ -208,6 +278,7 @@ public enum RequestFlow {
         guard let item = snapshot.waiting.first(where: { $0.id == itemID }),
               let request = snapshot.requests.first(where: { $0.id == item.subjectID }),
               request.kind == .installApp || request.kind == .appPower || request.kind == .appCodeChange
+                || request.kind == .appFullAccess || request.kind == .appUnpinned
         else { return nil }
         return action(RequestAnswer.deny, request: request)
     }

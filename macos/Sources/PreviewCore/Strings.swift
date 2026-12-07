@@ -149,6 +149,43 @@ public enum Strings {
         public static func activityNever(_ power: String) -> String { power == "ai" ? "Turned off Ask AI" : "Chose Never for \(powerName(power))" }
         public static func activityRevoke(power: String, item: String = "") -> String { item.isEmpty ? "Removed permission for \(powerName(power))" : "Removed access to \(item)" }
         public static let activityCodeChange = "Allowed updated code"
+        public static let fullAccessFollowRow = "Full access · Allowed while this file stays yours"
+        public static func fullAccessAllowedRow(typed: Bool) -> String {
+            typed ? "Full access · Allowed for this code version (typed I UNDERSTAND)" : "Full access · Allowed for this code version"
+        }
+        public static let askAgainOnCodeChanges = "Ask Again on Code Changes"
+        public static let revoke = "Revoke"
+        public static func activityCommandStart(_ command: String) -> String { "Started \(command)" }
+        public static func activityCommandEnd(_ end: String, exitCode: Int? = nil, duration: String = "", command: String = "") -> String {
+            let subject = command.isEmpty ? "Command" : command
+            let base: String
+            switch end {
+            case "exited": base = "\(subject) exited with code \(exitCode ?? 0)"
+            case "stopped": base = "\(subject) stopped"
+            case "timeout": base = "\(subject) timed out"
+            case "revoked": base = "\(subject) stopped when permission was removed"
+            case "reload": base = "\(subject) stopped when the page reloaded"
+            case "quit": base = "\(subject) stopped when the app quit"
+            case "code-change": base = "\(subject) stopped because the file's code changed"
+            case "host-gone": base = "\(subject) stopped when HTML Clay quit"
+            default: base = "\(subject) ended"
+            }
+            return duration.isEmpty ? base : "\(base) · \(duration)"
+        }
+        public static func activityFullAccessGrant(typed: Bool = false, follow: Bool = false) -> String {
+            if follow { return "Allowed full access while this file stays yours" }
+            return typed ? "Allowed full access (typed I UNDERSTAND)" : "Allowed full access"
+        }
+        public static func activityAllowedCode(follow: Bool = false, typed: Bool = false) -> String {
+            if follow { return "Code changed while full access followed this file" }
+            return typed ? "Allowed updated code (typed I UNDERSTAND)" : "Allowed updated code"
+        }
+        public static let filterCommands = "Commands"
+        public static let filterFiles = "Files"
+        public static let filterAskAI = "Ask AI"
+        public static func runningCommandRow(command: String, duration: String) -> String {
+            duration.isEmpty ? command : "\(command) · \(duration)"
+        }
         public static func activityFiles(folder: String, reads: Int, writes: Int, trashed: Int) -> String {
             var parts: [String] = []
             if reads > 0 { parts.append(reads == 1 ? "1 read" : "\(reads) reads") }
@@ -156,6 +193,9 @@ public enum Strings {
             if trashed > 0 { parts.append(trashed == 1 ? "1 item moved to the Trash" : "\(trashed) items moved to the Trash") }
             guard !parts.isEmpty else { return "" }
             return "\(folder): \(parts.joined(separator: ", "))"
+        }
+        public static func activityFullAccessFiles(reads: Int, writes: Int, trashed: Int) -> String {
+            activityFiles(folder: "Full access", reads: reads, writes: writes, trashed: trashed)
         }
         public static func activityAI(engine: String, duration: String, end: String) -> String {
             let who = engine.isEmpty ? "AI" : engine
@@ -700,6 +740,76 @@ public enum Strings {
         public static let showWhatChanged = "Show what changed"
         public static let diffCutNote = "Showing only the first 400 changed lines."
         public static let noBeforeNote = "HTML Clay has no saved copy of the version you last allowed, so only permission changes are shown."
+
+        /// The full-access question: one click on the person's own file, the
+        /// typed warning on anyone else's.
+        public static func fullAccessQuestion(_ app: String, command: String = "", fileAction: String = "") -> String {
+            let trying = !fileAction.isEmpty ? fileAction : (command.isEmpty ? "" : "It's trying to run: \(command)")
+            return trying.isEmpty ? "Allow \(app) to run commands and change files on this Mac?" : "Allow \(app) to run commands and change files on this Mac? \(trying)"
+        }
+        public static func fullAccessFileAction(_ call: String, path: String) -> String {
+            switch call {
+            case "read": return "It's trying to read: \(path)"
+            case "write": return "It's trying to write: \(path)"
+            case "list": return "It's trying to list: \(path)"
+            case "stat": return "It's trying to look at: \(path)"
+            case "mkdir": return "It's trying to make a folder: \(path)"
+            case "remove": return "It's trying to move to the Trash: \(path)"
+            default: return "It's trying to use: \(path)"
+            }
+        }
+        public static func fullAccessOrigin(_ tier: String) -> String {
+            switch tier {
+            case "mine": return "Made on this Mac"
+            case "ecosystem": return "Signed by HTML Clay"
+            case "team": return "From a shared folder"
+            case "unknown": return "From outside this Mac"
+            default: return ""
+            }
+        }
+        public static let allowFullAccess = "Allow Full Access"
+        public static let followMineCheckbox = "Don't ask again while this file stays mine"
+        public static let showCode = "Show Code"
+        public static let noCodeNote = "HTML Clay couldn't show the code for this version of the HTML file."
+
+        /// The typed warning for a file that was not made on this Mac.
+        public static func fullAccessWarning(_ app: String) -> String {
+            "\(app) wasn't made on this Mac. Full access lets it run any command and read, change or delete any file you can reach."
+        }
+        public static let fullAccessLimit = "A command can also make changes on your Mac that stay after the app stops, and can change HTML Clay's own settings."
+        public static let typeToConfirm = "Type I UNDERSTAND to confirm"
+        public static let keepLimited = "Keep Limited"
+        public static let codeChangeNeedsPhrase = "This HTML file wasn't made on this Mac, so its updated code needs I UNDERSTAND again to keep full access."
+        public static let followMineNote = "Edits to this HTML file keep working without another prompt. If the file moves to a shared folder or comes from outside this Mac, HTML Clay asks again."
+
+        /// The refusal panel for outside scripts no hash covers.
+        public static func unpinnedOtherLead(_ app: String) -> String {
+            "\(app) can't have full access because this HTML file loads outside scripts without a fixed hash. Ask the author to pin each script with a hash or copy it into the file."
+        }
+        public static let ok = "OK"
+        public static func unpinnedMineLead(_ app: String, canFix: Bool = true) -> String {
+            canFix
+                ? "\(app) can't have full access yet because this HTML file loads outside scripts without a fixed hash. HTML Clay can update your file now and keep the previous version in history."
+                : "\(app) can't have full access yet because this HTML file loads outside scripts without a fixed hash. Update the scripts marked below in your file, then try again."
+        }
+        public static let notNowUnpinned = "Not Now"
+        public static let pinTheseScripts = "Pin These Scripts"
+        public static let copyIntoFile = "Copy Into File"
+        public static func scriptFixStatus(action: String, why: String = "") -> String {
+            switch (action, why) {
+            case ("pin", _): return "Will be pinned with its hash"
+            case ("copy", _): return "Will be copied into the file"
+            case ("cannot", "http"): return "Can't fix here: address isn't https"
+            case ("cannot", "deferred"): return "Can't fix here: loads with async, defer or module from a site that blocks hash checks"
+            case ("cannot", "unreadable"): return "Can't fix here: couldn't download or read this script"
+            case ("cannot", "too-large"): return "Can't fix here: larger than 5 MB"
+            case ("cannot", "markup"): return "Can't fix here: not a plain script tag"
+            case ("cannot", "too-many"): return "Can't fix here: more than 20 unpinned scripts"
+            case ("cannot", "not-yours"): return "Can't fix here: not your file"
+            default: return "Can't fix this script automatically"
+            }
+        }
+        public static let unpinnedNoVersionWarning = "If this script changes later, it will stop loading until you pin it again."
         public static let windowTitle = "HTML Clay"
         public static func counter(_ position: Int, _ total: Int) -> String { "\(position) of \(total)" }
         public static let ended = "This request ended"
@@ -856,6 +966,8 @@ public enum Strings {
             case .installApp: return "A page asks to install as an app"
             case .appPower: return "An app asks to keep a folder"
             case .appCodeChange: return "An app\u{2019}s code changed"
+            case .appFullAccess: return "An app asks for full access"
+            case .appUnpinned: return "An app\u{2019}s file loads unpinned scripts"
             }
         }
         public static func wouldOpen(_ name: String) -> String { "Build 1: this would open \(name) in your browser." }
@@ -1100,6 +1212,7 @@ public enum Strings {
             case .conflict: return folder.map { "\($0): \(notice.name) changed in both places" } ?? "\(notice.name) changed in both places"
             case .keyStopped: return "Your sync key no longer works"
             case .addedToTeam: return "You were added to \(notice.name)"
+            case .scriptsNotFixed: return "Couldn't update the scripts in \(notice.name)"
             }
         }
         public static func body(_ notice: HostNotice) -> String {
@@ -1107,6 +1220,7 @@ public enum Strings {
             case .conflict: return "Sync held this file. Choose what to keep in Needs you."
             case .keyStopped: return "Syncing stopped. Your files are safe. Replace your sync key."
             case .addedToTeam: return "Set it up on this Mac in Settings › Folders."
+            case .scriptsNotFixed: return "Its HTML file changed or couldn't be saved, so the file was left untouched. Try again in the app."
             }
         }
         // copy: live notification card button, max 16 chars
@@ -1115,6 +1229,7 @@ public enum Strings {
             case .conflict: return "Review"
             case .keyStopped: return "Replace key"
             case .addedToTeam: return "Set up"
+            case .scriptsNotFixed: return "App settings"
             }
         }
         // copy: live notification card, why it shows in the corner instead of Notification Center, max 80 chars

@@ -122,6 +122,18 @@ func waiting(f Facts) []WaitingItem {
 				name = document
 			}
 			title = fmt.Sprintf(TextWaitingAppCodeChange, name)
+		case RequestAppFullAccess:
+			name := r.Detail
+			if name == "" {
+				name = document
+			}
+			title = fmt.Sprintf(TextWaitingAppFullAccess, name)
+		case RequestAppUnpinned:
+			name := r.Detail
+			if name == "" {
+				name = document
+			}
+			title = fmt.Sprintf(TextWaitingAppUnpinned, name)
 		case RequestInstallApp:
 			name := r.Detail
 			if name == "" {

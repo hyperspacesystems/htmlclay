@@ -16,6 +16,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"github.com/panphora/htmlclay/internal/runner"
 )
 
 const (
@@ -61,11 +63,11 @@ func Run(ctx context.Context, spec Spec, emit func(Event)) {
 	originalEnv := spec.Env
 	refreshPath := spec.LoginPath && runtime.GOOS != "windows"
 	if refreshPath {
-		spec.Env = withPath(originalEnv, loginPath())
+		spec.Env = runner.WithLoginPath(originalEnv)
 	}
 	terminal := runOnce(ctx, spec, emit)
 	if refreshPath && ctx.Err() == nil && retryablePathFailure(terminal) {
-		spec.Env = withPath(originalEnv, refreshLoginPath())
+		spec.Env = runner.WithFreshLoginPath(originalEnv)
 		terminal = runOnce(ctx, spec, emit)
 	}
 	emit(terminal)

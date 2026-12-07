@@ -6,6 +6,8 @@ import (
 	"slices"
 	"sync"
 	"time"
+
+	"github.com/panphora/htmlclay/internal/tier"
 )
 
 // ServedLife is how long a served nonce waits for its window's page frame.
@@ -102,16 +104,19 @@ type Gate struct {
 
 // Judge is the whole policy for one call: Decide, then whether the code the
 // window loaded is still the file's code. current is the stored file's code
-// hash now; picked reports a folder or file picked in this load.
+// hash now; picked reports a folder or file picked in this load, and matters
+// only to files calls.
 //
 //   - Never and Refused answer at once, whatever the code.
 //   - app and ai go on (Decide granted them; nothing they do is code-keyed in milestone 3).
 //   - The file's code changed since the window loaded it (live sync may have
-//     patched new code into the page): if the app holds allow rows for the
-//     loaded code, ask the code-change question for the file's code, then reload;
-//     otherwise, if the call would ask or uses this load's picks, reload, because
-//     a question must never name code that no longer runs. A pick with nothing
-//     held goes on: the system panel is the person's consent.
+//     patched new code into the page): a full-access call the person's own
+//     follow row covers goes on (David's checkbox covers every code version
+//     while the file stays theirs); otherwise, if the app holds allow rows for
+//     the loaded code, ask the code-change question for the file's code, then
+//     reload; otherwise, if the call would ask or uses this load's picks,
+//     reload, because a question must never name code that no longer runs. A
+//     pick with nothing held goes on: the system panel is the person's consent.
 //   - The code did not change: a call Decide would ask about, from an app that
 //     holds allow rows for an older version, asks the code-change question first
 //     (one question for everything held, with the diff); else the power question.
@@ -125,10 +130,15 @@ func Judge(in Input, current string, picked bool) Gate {
 		return Gate{Decision: d, Step: StepGo}
 	}
 	if current != in.Loaded.Hash {
+		// David's checkbox covers every code version while the file stays the
+		// person's, wherever the new code came from (item 48).
+		if d.Kind == Granted && in.Key == "full-access" && followGrants(in) {
+			return Gate{Decision: d, Step: StepGo}
+		}
 		if len(HeldFor(in.Rows, in.Loaded.Hash)) > 0 {
 			return Gate{Decision: d, Step: StepAskCodeChange, Prior: in.Loaded.Hash, Stale: true}
 		}
-		if d.Kind != Granted || (in.Key == "files" && in.Scope != "") || picked {
+		if d.Kind != Granted || (in.Key == "files" && (in.Scope != "" || picked)) {
 			return Gate{Decision: d, Step: StepReload, Code: "code_changed"}
 		}
 		return Gate{Decision: d, Step: StepGo}
@@ -140,4 +150,17 @@ func Judge(in Input, current string, picked bool) Gate {
 		return Gate{Decision: d, Step: StepAskCodeChange, Prior: prior}
 	}
 	return Gate{Decision: d, Step: StepAskPower}
+}
+
+// followGrants reports whether a full-access follow row is what grants in.
+func followGrants(in Input) bool {
+	if in.Verdict.Tier != tier.Mine {
+		return false
+	}
+	for _, r := range in.Rows {
+		if r.Power == "full-access" && r.Answer == AnswerAllow && r.Follow == FollowMine {
+			return true
+		}
+	}
+	return false
 }

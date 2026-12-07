@@ -62,6 +62,10 @@ type InstalledApp struct {
 	Kept     []KeptRoot    `json:"kept"`
 	Never    []string      `json:"never"`
 	Activity []AppActivity `json:"activity"`
+	// FullAccess is "follow" when a follow row grants full access, "allowed"
+	// when a plain row does for some code version, and empty when none does.
+	FullAccess      string `json:"fullAccess,omitempty"`
+	FullAccessTyped bool   `json:"fullAccessTyped,omitempty"`
 }
 
 // KeptRoot is one folder or file an app keeps.
@@ -83,6 +87,15 @@ type AppActivity struct {
 	Trashed int    `json:"trashed,omitempty"`
 	Engine  string `json:"engine,omitempty"`
 	End     string `json:"end,omitempty"`
+	// A full-access record: whether the phrase was typed, whether the follow
+	// checkbox covered it, and, for a command, its line, phase, exit and time.
+	Typed  bool     `json:"typed,omitempty"`
+	Follow bool     `json:"follow,omitempty"`
+	Run    string   `json:"run,omitempty"`
+	Phase  string   `json:"phase,omitempty"`
+	Argv   []string `json:"argv,omitempty"`
+	Exit   *int     `json:"exit,omitempty"`
+	Ms     int64    `json:"ms,omitempty"`
 }
 
 // RunningItem is one thing an app runs now.
@@ -92,6 +105,7 @@ type RunningItem struct {
 	AppName string `json:"appName"`
 	Kind    string `json:"kind"`
 	Engine  string `json:"engine,omitempty"`
+	Label   string `json:"label,omitempty"`
 	Started string `json:"started"`
 }
 
@@ -283,6 +297,12 @@ const (
 	// RequestAppCodeChange asks whether an app's new code keeps what the version
 	// the person allowed held, with the diff.
 	RequestAppCodeChange = "appCodeChange"
+	// RequestAppFullAccess asks an installed app's window for full access: one
+	// click on the person's own file, the typed warning on anyone else's.
+	RequestAppFullAccess = "appFullAccess"
+	// RequestAppUnpinned says the file's outside scripts are unpinned, and offers
+	// to pin or copy them on a file that is the person's.
+	RequestAppUnpinned = "appUnpinned"
 )
 
 const (
@@ -315,6 +335,11 @@ type Request struct {
 	Target     string          `json:"target,omitempty"`
 	Loads      []string        `json:"loads,omitempty"`
 	CodeChange *docapps.Change `json:"codeChange,omitempty"`
+	// Typed asks for the typed phrase, Action is what the app is trying to do,
+	// and Fixes are the unpinned scripts the refusal panel lists.
+	Typed  bool                `json:"typed,omitempty"`
+	Action string              `json:"action,omitempty"`
+	Fixes  []docapps.ScriptFix `json:"fixes,omitempty"`
 }
 
 // Waiting kinds: the preview's eight, and a removal sync holds (08-sync.md 8.34).

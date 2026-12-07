@@ -10,7 +10,7 @@ final class HostActionWireTests: XCTestCase {
         "id", "ids", "path", "name", "route", "key", "value", "on", "allow", "paused", "force",
         "programID", "documentID", "revision", "answer", "username", "folderIDs", "acknowledged",
         "destination", "keep", "choice", "port", "tool", "model", "command", "confirmed", "effort",
-        "templateID", "version", "pane", "root", "power", "run",
+        "templateID", "version", "pane", "root", "power", "run", "text",
     ]
 
     private static let everyAction: [HostAction] = [
@@ -65,6 +65,8 @@ final class HostActionWireTests: XCTestCase {
         .setAskAI(id: "a1", on: false),
         .allowAsking(id: "a1", power: "files"),
         .revokeAll(id: "a1"),
+        .revokePower(id: "a1", key: "full-access"),
+        .unfollow(id: "a1"),
         .clearActivity(id: "a1"),
         .stopRun(id: "a1", run: "run1"),
         .openDocument(id: "d1"),
@@ -96,6 +98,7 @@ final class HostActionWireTests: XCTestCase {
         .revealFolder(id: "f1"),
         .copyAddress(folderID: "f1"),
         .answer(requestID: "r1", revision: 3, answer: "allow"),
+        .answer(requestID: "r1", revision: 3, answer: "allow", text: "I UNDERSTAND"),
         .showRequest(requestID: "r1"),
         .connect(username: "sam", key: "abc123"),
         .revealSyncLog,

@@ -110,7 +110,7 @@ func TestM3RequestLifetime(t *testing.T) {
 		if p.Revision != 1 {
 			t.Fatalf("revision = %d, want 1", p.Revision)
 		}
-		if err := h.r.Answer(p.ID, 1, "allow-document", ""); err != nil {
+		if err := h.r.Answer(p.ID, 1, "allow-document", "", ""); err != nil {
 			t.Fatalf("Answer: %v", err)
 		}
 		res := h.awaitAsk(out)
@@ -145,7 +145,7 @@ func TestM3RequestLifetime(t *testing.T) {
 		if second.Ask.Detail != "second wording" {
 			t.Fatalf("detail = %q, want the new wording", second.Ask.Detail)
 		}
-		if err := h.r.Answer(first.ID, 2, "deny", ""); err != nil {
+		if err := h.r.Answer(first.ID, 2, "deny", "", ""); err != nil {
 			t.Fatalf("Answer: %v", err)
 		}
 		for _, out := range []<-chan outcome{out, out2} {
@@ -173,7 +173,7 @@ func TestM3RequestLifetime(t *testing.T) {
 		two := h.ask(context.Background(), ask)
 		h.awaitChange()
 		p := h.awaitOne()
-		if err := h.r.Answer(p.ID, p.Revision, "allow-once", ""); err != nil {
+		if err := h.r.Answer(p.ID, p.Revision, "allow-once", "", ""); err != nil {
 			t.Fatalf("Answer: %v", err)
 		}
 		firstRes := h.awaitAsk(one)
@@ -189,16 +189,16 @@ func TestM3RequestLifetime(t *testing.T) {
 
 	t.Run("no such request", func(t *testing.T) {
 		h := newHarness(t)
-		if err := h.r.Answer("r000000000000", 1, "deny", ""); !errors.Is(err, ErrNoSuchRequest) {
+		if err := h.r.Answer("r000000000000", 1, "deny", "", ""); !errors.Is(err, ErrNoSuchRequest) {
 			t.Fatalf("Answer = %v, want ErrNoSuchRequest", err)
 		}
 		out := h.ask(context.Background(), Ask{Kind: "no-file", Answers: []string{"deny"}})
 		p := h.awaitOne()
-		if err := h.r.Answer(p.ID, p.Revision, "deny", ""); err != nil {
+		if err := h.r.Answer(p.ID, p.Revision, "deny", "", ""); err != nil {
 			t.Fatalf("Answer: %v", err)
 		}
 		h.awaitAsk(out)
-		if err := h.r.Answer(p.ID, p.Revision, "deny", ""); !errors.Is(err, ErrNoSuchRequest) {
+		if err := h.r.Answer(p.ID, p.Revision, "deny", "", ""); !errors.Is(err, ErrNoSuchRequest) {
 			t.Fatalf("Answer after removal = %v, want ErrNoSuchRequest", err)
 		}
 	})
@@ -207,17 +207,17 @@ func TestM3RequestLifetime(t *testing.T) {
 		h := newHarness(t)
 		out := h.ask(context.Background(), Ask{Kind: "no-file", Answers: []string{"deny", "choose-file"}})
 		p := h.awaitOne()
-		if err := h.r.Answer(p.ID, p.Revision+1, "deny", ""); !errors.Is(err, ErrRequestChanged) {
+		if err := h.r.Answer(p.ID, p.Revision+1, "deny", "", ""); !errors.Is(err, ErrRequestChanged) {
 			t.Fatalf("Answer at a later revision = %v, want ErrRequestChanged", err)
 		}
-		if err := h.r.Answer(p.ID, p.Revision-1, "deny", ""); !errors.Is(err, ErrRequestChanged) {
+		if err := h.r.Answer(p.ID, p.Revision-1, "deny", "", ""); !errors.Is(err, ErrRequestChanged) {
 			t.Fatalf("Answer at an earlier revision = %v, want ErrRequestChanged", err)
 		}
 		pending := h.r.Pending()
 		if len(pending) != 1 || pending[0].Revision != p.Revision {
 			t.Fatalf("pending after a stale answer = %+v, want the request unchanged at revision %d", pending, p.Revision)
 		}
-		if err := h.r.Answer(p.ID, p.Revision, "deny", ""); err != nil {
+		if err := h.r.Answer(p.ID, p.Revision, "deny", "", ""); err != nil {
 			t.Fatalf("Answer at the shown revision: %v", err)
 		}
 		h.awaitAsk(out)
@@ -227,11 +227,11 @@ func TestM3RequestLifetime(t *testing.T) {
 		h := newHarness(t)
 		out := h.ask(context.Background(), Ask{Kind: "no-file", Answers: []string{"deny", "choose-file"}})
 		p := h.awaitOne()
-		if err := h.r.Answer(p.ID, p.Revision, "choose-file", chosenFile); err != nil {
+		if err := h.r.Answer(p.ID, p.Revision, "choose-file", chosenFile, ""); err != nil {
 			t.Fatalf("Answer: %v", err)
 		}
 		h.awaitAsk(out)
-		if err := h.r.Answer(p.ID, p.Revision, "deny", ""); !errors.Is(err, ErrRequestChanged) {
+		if err := h.r.Answer(p.ID, p.Revision, "deny", "", ""); !errors.Is(err, ErrRequestChanged) {
 			t.Fatalf("second Answer = %v, want ErrRequestChanged", err)
 		}
 	})
@@ -243,13 +243,13 @@ func TestM3RequestLifetime(t *testing.T) {
 			Answers: []string{"deny", "allow-document"},
 		})
 		p := h.awaitOne()
-		if err := h.r.Answer(p.ID, p.Revision, "allow-all-trusted", ""); !errors.Is(err, ErrAnswerNotOffered) {
+		if err := h.r.Answer(p.ID, p.Revision, "allow-all-trusted", "", ""); !errors.Is(err, ErrAnswerNotOffered) {
 			t.Fatalf("Answer with a choice it does not offer = %v, want ErrAnswerNotOffered", err)
 		}
 		if pending := h.r.Pending(); len(pending) != 1 {
 			t.Fatalf("pending after an unoffered answer = %d, want the request still listed", len(pending))
 		}
-		if err := h.r.Answer(p.ID, p.Revision, "allow-document", ""); err != nil {
+		if err := h.r.Answer(p.ID, p.Revision, "allow-document", "", ""); err != nil {
 			t.Fatalf("Answer with an offered choice: %v", err)
 		}
 		h.awaitAsk(out)
@@ -259,19 +259,19 @@ func TestM3RequestLifetime(t *testing.T) {
 		h := newHarness(t)
 		out := h.ask(context.Background(), Ask{Kind: "no-file", Answers: []string{"deny", "choose-file"}})
 		p := h.awaitOne()
-		if err := h.r.Answer(p.ID, p.Revision, "choose-file", "note.html"); !errors.Is(err, ErrBadPath) {
+		if err := h.r.Answer(p.ID, p.Revision, "choose-file", "note.html", ""); !errors.Is(err, ErrBadPath) {
 			t.Fatalf("choose-file with a relative path = %v, want ErrBadPath", err)
 		}
-		if err := h.r.Answer(p.ID, p.Revision, "choose-file", ""); !errors.Is(err, ErrBadPath) {
+		if err := h.r.Answer(p.ID, p.Revision, "choose-file", "", ""); !errors.Is(err, ErrBadPath) {
 			t.Fatalf("choose-file with no path = %v, want ErrBadPath", err)
 		}
-		if err := h.r.Answer(p.ID, p.Revision, "deny", chosenFile); !errors.Is(err, ErrBadPath) {
+		if err := h.r.Answer(p.ID, p.Revision, "deny", chosenFile, ""); !errors.Is(err, ErrBadPath) {
 			t.Fatalf("deny with a path = %v, want ErrBadPath", err)
 		}
 		if pending := h.r.Pending(); len(pending) != 1 || pending[0].Revision != p.Revision {
 			t.Fatalf("pending after bad paths = %+v, want the request unchanged", pending)
 		}
-		if err := h.r.Answer(p.ID, p.Revision, "choose-file", chosenFile); err != nil {
+		if err := h.r.Answer(p.ID, p.Revision, "choose-file", chosenFile, ""); err != nil {
 			t.Fatalf("Answer with an absolute path: %v", err)
 		}
 		res := h.awaitAsk(out)
@@ -284,11 +284,11 @@ func TestM3RequestLifetime(t *testing.T) {
 		h := newHarness(t)
 		out := h.ask(context.Background(), Ask{Kind: "aiTools", Answers: []string{"deny", "choose-folder"}})
 		p := h.awaitOne()
-		if err := h.r.Answer(p.ID, p.Revision, "choose-folder", "app"); !errors.Is(err, ErrBadPath) {
+		if err := h.r.Answer(p.ID, p.Revision, "choose-folder", "app", ""); !errors.Is(err, ErrBadPath) {
 			t.Fatalf("choose-folder with a relative path = %v, want ErrBadPath", err)
 		}
 		folder := filepath.Dir(chosenFile)
-		if err := h.r.Answer(p.ID, p.Revision, "choose-folder", folder); err != nil {
+		if err := h.r.Answer(p.ID, p.Revision, "choose-folder", folder, ""); err != nil {
 			t.Fatalf("Answer with an absolute folder: %v", err)
 		}
 		if res := h.awaitAsk(out); res.reply != (Reply{ID: p.ID, Choice: "choose-folder", Path: folder}) {
@@ -303,7 +303,7 @@ func TestM3RequestLifetime(t *testing.T) {
 		h := newHarness(t)
 		out := h.ask(context.Background(), Ask{Kind: "no-file", Answers: []string{"deny", "choose-file"}})
 		p := h.awaitOne()
-		if err := h.r.Answer(p.ID, p.Revision, "choose-file", chosenFile); err != nil {
+		if err := h.r.Answer(p.ID, p.Revision, "choose-file", chosenFile, ""); err != nil {
 			t.Fatalf("Answer: %v", err)
 		}
 		h.awaitAsk(out)
@@ -342,7 +342,7 @@ func TestM3RequestLifetime(t *testing.T) {
 			Answers: []string{"deny", "allow-document"},
 		})
 		p := h.awaitOne()
-		if err := h.r.Answer(p.ID, p.Revision, "allow-document", ""); err != nil {
+		if err := h.r.Answer(p.ID, p.Revision, "allow-document", "", ""); err != nil {
 			t.Fatalf("Answer: %v", err)
 		}
 		if pending := h.r.Pending(); len(pending) != 0 {
@@ -422,7 +422,7 @@ func TestM3RequestLifetime(t *testing.T) {
 			t.Fatalf("reply to the last waiter = %+v, want %+v", second.reply, want)
 		}
 		h.awaitPending(func(p []Pending) bool { return len(p) == 0 })
-		if err := h.r.Answer(p.ID, p.Revision, "deny", ""); !errors.Is(err, ErrNoSuchRequest) {
+		if err := h.r.Answer(p.ID, p.Revision, "deny", "", ""); !errors.Is(err, ErrNoSuchRequest) {
 			t.Fatalf("Answer after cancellation = %v, want ErrNoSuchRequest", err)
 		}
 	})
@@ -487,7 +487,7 @@ func TestM3RequestLifetime(t *testing.T) {
 		if len(pending) != 1 {
 			t.Fatalf("pending read from the callback = %d, want 1", len(pending))
 		}
-		if err := r.Answer(pending[0].ID, pending[0].Revision, "deny", ""); err != nil {
+		if err := r.Answer(pending[0].ID, pending[0].Revision, "deny", "", ""); err != nil {
 			t.Fatalf("Answer: %v", err)
 		}
 		select {
@@ -515,4 +515,41 @@ func TestM3RequestLifetime(t *testing.T) {
 			t.Fatalf("attention = %d, want 0 for an ask that did not ask to be raised", quiet[1].Attention)
 		}
 	})
+}
+
+// TestTypedAnswerNeedsThePhrase: a typed warning settles only on the exact
+// phrase, and words on a question that takes none are refused. Bug that fails
+// it: PhraseOK comparing with strings.EqualFold, so the lowercase answer
+// settles a full-access grant.
+func TestTypedAnswerNeedsThePhrase(t *testing.T) {
+	h := newHarness(t)
+	out := h.ask(context.Background(), Ask{
+		Kind:    "appFullAccess",
+		Typed:   true,
+		Answers: []string{"deny", "never", "allow"},
+	})
+	p := h.awaitOne()
+	if err := h.r.Answer(p.ID, p.Revision, "allow", "", "i understand"); !errors.Is(err, ErrPhrase) {
+		t.Fatalf("a lowercase phrase answered %v, want ErrPhrase", err)
+	}
+	if len(h.r.Pending()) != 1 {
+		t.Fatal("a wrong phrase settled the question")
+	}
+	if err := h.r.Answer(p.ID, p.Revision, "allow", "", "  I UNDERSTAND "); err != nil {
+		t.Fatalf("the phrase: %v", err)
+	}
+	res := h.awaitAsk(out)
+	if res.err != nil || res.reply.Choice != "allow" || res.reply.Text != "  I UNDERSTAND " {
+		t.Fatalf("reply = %+v, %v", res.reply, res.err)
+	}
+
+	plain := h.ask(context.Background(), Ask{Kind: "appPower", Answers: []string{"deny", "allow"}})
+	q := h.awaitOne()
+	if err := h.r.Answer(q.ID, q.Revision, "allow", "", "words"); !errors.Is(err, ErrBadText) {
+		t.Fatalf("words on a plain question answered %v, want ErrBadText", err)
+	}
+	if err := h.r.Answer(q.ID, q.Revision, "deny", "", ""); err != nil {
+		t.Fatalf("deny: %v", err)
+	}
+	h.awaitAsk(plain)
 }

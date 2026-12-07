@@ -18,6 +18,8 @@ import (
 	"github.com/panphora/htmlclay/internal/codeset"
 	"github.com/panphora/htmlclay/internal/confirm"
 	"github.com/panphora/htmlclay/internal/docapps"
+	"github.com/panphora/htmlclay/internal/procsweep"
+	"github.com/panphora/htmlclay/internal/tier"
 )
 
 const (
@@ -43,9 +45,16 @@ type appSession struct {
 	picks      map[string]docapps.Root // handle id → a folder or file picked in this load
 	calls      map[string]*appCall     // frame id → running call
 	natives    map[string]chan string  // frame id → the path a native panel returned
-	waiters    map[string]chan workerResult
+	waiters    map[string]waiter       // op id → the call relaying its results
 	lastReload time.Time
 	closed     bool
+	// ranCommands is set once this load sent an exec, so a new load or a revoke
+	// knows whether a stop-all is worth sending.
+	ranCommands bool
+	// sweep and canSweep are the host's last layer for this window, once its
+	// launcher has exited.
+	sweep    procsweep.Sweeper
+	canSweep bool
 }
 
 type appCall struct {
@@ -55,12 +64,16 @@ type appCall struct {
 	run     string // Running now id, for Ask AI
 	cancel  context.CancelFunc
 	revoked bool
+	// fullAccess marks an Ask AI call on a hand-configured engine, which only
+	// full access allows: revoking full access stops it.
+	fullAccess bool
 }
 
 func (a *app) openAppSession(r docapps.Record, pid int, send func(docapps.Frame) bool) docapps.Session {
 	s := &appSession{a: a, id: r.ID, pid: pid, send: send,
 		picks: map[string]docapps.Root{}, calls: map[string]*appCall{},
-		natives: map[string]chan string{}, waiters: map[string]chan workerResult{}}
+		natives: map[string]chan string{}, waiters: map[string]waiter{}}
+	s.sweep, s.canSweep = procsweep.ForLauncher(pid)
 	a.docApps.sessions.Store(r.ID, s)
 	return s
 }
@@ -98,7 +111,31 @@ func (s *appSession) Close() {
 	s.failWorker()
 	s.a.flushFileCounts(s.id)
 	s.a.docApps.sessions.CompareAndDelete(s.id, s)
+	if s.canSweep {
+		go sweepAfterLauncher(s.pid, s.sweep)
+	}
 }
+
+// sweepAfterLauncher is the host's last layer: once the launcher has exited,
+// nothing may stay in the coalition it led (a worker that crashed, or a
+// launcher and worker both killed). It waits up to two seconds for the exit
+// and does nothing while the launcher is still there. After the exit it waits
+// workerStopTime more, so a live worker's own stop (SIGTERM, half a second,
+// SIGKILL, its sweep) lets git remove its lock files before anything is killed.
+func sweepAfterLauncher(pid int, sw procsweep.Sweeper) {
+	for i := 0; i < 20; i++ {
+		if !procsweep.Alive(pid) {
+			time.Sleep(workerStopTime)
+			sw.Sweep(nil, 2, 100*time.Millisecond)
+			return
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+}
+
+// workerStopTime outlasts the worker's stopAll: 500 ms of SIGTERM grace, then
+// its three sweep passes 100 ms apart.
+const workerStopTime = time.Second
 
 // page starts a new load: the old load's calls stop, its questions close
 // (their contexts end), its picks are forgotten, and the load gets the code
@@ -118,6 +155,10 @@ func (s *appSession) page(load, nonce string) {
 	}
 	s.calls = map[string]*appCall{}
 	s.picks = map[string]docapps.Root{}
+	s.mu.Unlock()
+	s.stopCommands("reload")
+	s.mu.Lock()
+	s.ranCommands = false
 	s.mu.Unlock()
 	for _, c := range old {
 		c.cancel()
@@ -160,6 +201,8 @@ func (s *appSession) dispatch(ctx context.Context, c *appCall, f docapps.Frame) 
 		s.aiCall(ctx, c, f)
 	case "files":
 		s.filesCall(ctx, c, f)
+	case "full-access":
+		s.fullAccessCall(ctx, c, f)
 	default:
 		s.fail(c.id, "unavailable")
 	}
@@ -176,8 +219,11 @@ func (s *appSession) ok(id string, value any) {
 	s.send(docapps.Frame{Type: "reply", ID: id, OK: true, Value: data})
 }
 
-func (s *appSession) fail(id, code string) {
-	s.send(docapps.Frame{Type: "reply", ID: id, Code: code, Message: appErrorMessage(code)})
+func (s *appSession) fail(id, code string) { s.failWith(id, code, appErrorMessage(code)) }
+
+// failWith answers one call with code and its own developer sentence.
+func (s *appSession) failWith(id, code, message string) {
+	s.send(docapps.Frame{Type: "reply", ID: id, Code: code, Message: message})
 }
 
 // stopped answers a call whose context ended: revoked when Settings took the
@@ -225,7 +271,7 @@ func appErrorMessage(code string) string {
 	case "code_changed":
 		return "The HTML file's code changed since permissions were granted, so wait for the app window to reload and try again."
 	case "unpinned_script":
-		return "This HTML file loads an outside script without an integrity hash, so add an integrity attribute to the script named in error.url or bundle it into the file."
+		return "This HTML file loads an outside script without an integrity hash, so choose Pin These Scripts in HTML Clay on your own file, or add integrity and crossorigin attributes to the script in error.url or copy it into the file."
 	case "revoked":
 		return "Access to this permission or folder was removed in HTML Clay Settings, so ask the person to choose or allow it again."
 	case "stopped":
@@ -255,12 +301,13 @@ func appErrorMessage(code string) string {
 // gateOut is what check tells a caller: go on, ask the power question, or
 // answer with code (reload: forget this load's picks and push a reload first).
 type gateOut struct {
-	step   docapps.Step
-	code   string
-	url    string
-	reload bool
-	rec    docapps.Record
-	in     docapps.Input
+	step     docapps.Step
+	code     string
+	url      string
+	reload   bool
+	rec      docapps.Record
+	in       docapps.Input
+	decision docapps.Decision
 }
 
 // check runs Judge for one call and asks the code-change question when Judge
@@ -298,7 +345,7 @@ func (s *appSession) check(ctx context.Context, key, scope string) gateOut {
 		case docapps.StepGo:
 			return gateOut{step: docapps.StepGo, rec: rec, in: in}
 		case docapps.StepAskPower:
-			return gateOut{step: docapps.StepAskPower, rec: rec, in: in}
+			return gateOut{step: docapps.StepAskPower, rec: rec, in: in, decision: g.Decision}
 		case docapps.StepReload:
 			return gateOut{step: docapps.StepReload, code: "code_changed", reload: true}
 		case docapps.StepRefuse:
@@ -326,7 +373,7 @@ func (s *appSession) refuse(ctx context.Context, c *appCall, out gateOut) {
 		s.mu.Unlock()
 		s.pushReload()
 	}
-	s.fail(c.id, out.code)
+	s.send(docapps.Frame{Type: "reply", ID: c.id, Code: out.code, Message: appErrorMessage(out.code), URL: out.url})
 }
 
 // codeChange asks one question for everything the app holds, approving
@@ -353,18 +400,45 @@ func (s *appSession) codeChange(ctx context.Context, rec docapps.Record, g docap
 	s.mu.Lock()
 	loads := scriptHosts(s.loaded.Unpinned)
 	s.mu.Unlock()
-	choice := s.ask(ctx, rec, confirm.Ask{Kind: appcore.RequestAppCodeChange, Scope: "code-change", Loads: loads, CodeChange: &change})
-	if now, _ := s.a.readTier(rec.DocumentPath); now.Code != current {
+	full := slices.Contains(held, "full-access")
+	q := confirm.Ask{Kind: appcore.RequestAppCodeChange, Scope: "code-change", Loads: loads, CodeChange: &change}
+	if full {
+		switch verdict.Tier {
+		case tier.Mine:
+			q.Answers = []string{"deny", "never", "allow", "allow-follow"}
+		case tier.Team, tier.Unknown:
+			q.Typed = true // an outside edit never rides an old approval
+		}
+	}
+	if g.Stale {
+		s.stopCommands("code-change")
+	}
+	choice, text := s.ask(ctx, rec, q)
+	if now, _ := s.a.readTier(rec.DocumentPath); now.Code != current || now.Tier != verdict.Tier {
 		return gateOut{}, true
 	}
 	at := time.Now().UTC()
 	switch choice {
-	case "allow":
-		if _, err := d.grants.Approve(rec.ID, g.Prior, current, verdict.Tier.String(), at); err != nil {
+	case "allow", "allow-follow":
+		if q.Typed && !confirm.PhraseOK(text) {
+			return gateOut{step: docapps.StepRefuse, code: "dismissed"}, false
+		}
+		follow := choice == "allow-follow" && full && verdict.Tier == tier.Mine
+		var except []string
+		if follow {
+			except = []string{"full-access"} // the follow row replaces it; a plain copy would outlive the file being theirs
+		}
+		if _, err := d.grants.Approve(rec.ID, g.Prior, current, verdict.Tier.String(), at, except...); err != nil {
 			return gateOut{step: docapps.StepRefuse, code: "io_error"}, false
 		}
+		if follow {
+			if err := d.grants.Put(docapps.Grant{AppID: rec.ID, Power: "full-access", Answer: docapps.AnswerAllow,
+				Code: current, Follow: docapps.FollowMine, Tier: verdict.Tier.String(), At: at}); err != nil {
+				return gateOut{step: docapps.StepRefuse, code: "io_error"}, false
+			}
+		}
 		s.a.saveSnapshot(rec.ID, after)
-		s.a.logApp(rec.ID, docapps.Activity{Kind: "code-change", Code: current, Tier: verdict.Tier.String()})
+		s.a.logApp(rec.ID, docapps.Activity{Kind: "code-change", Code: current, Tier: verdict.Tier.String(), Typed: q.Typed, Follow: follow})
 		if g.Stale {
 			return gateOut{step: docapps.StepReload, code: "code_changed", reload: true}, false
 		}
@@ -384,32 +458,35 @@ func (s *appSession) codeChange(ctx context.Context, rec docapps.Record, g docap
 // open at a time; a call whose context ends while it waits gives up, and
 // confirm closes a question nobody waits on any more. Not Now (or closing the
 // window) keeps that key quiet for a minute.
-func (s *appSession) ask(ctx context.Context, rec docapps.Record, q confirm.Ask) string {
+func (s *appSession) ask(ctx context.Context, rec docapps.Record, q confirm.Ask) (choice, text string) {
 	d := s.a.docApps
 	sem := d.askSem(rec.ID)
 	select {
 	case sem <- struct{}{}:
 	case <-ctx.Done():
-		return "deny"
+		return "deny", ""
 	}
 	defer func() { <-sem }()
 	if d.isQuiet(rec.ID, q.Scope) {
-		return "deny"
+		return "deny", ""
 	}
 	q.Document, q.Program, q.Detail = rec.DocumentPath, rec.ID, rec.Name
-	q.Answers = appcore.AnswersFor(q.Kind)
+	if q.Answers == nil {
+		q.Answers = appcore.AnswersFor(q.Kind)
+	}
 	q.Raise = true
 	presenter := s.a.registry()
 	reply, err := presenter.Ask(ctx, q)
 	if err != nil {
-		return "deny"
+		return "deny", ""
 	}
 	presenter.Close(reply.ID)
-	if reply.Choice != "allow" && reply.Choice != "never" {
-		d.quietFor(rec.ID, q.Scope, pageAskQuietFor)
-		return "deny"
+	switch reply.Choice {
+	case "allow", "allow-follow", "never", "fix-scripts":
+		return reply.Choice, reply.Text
 	}
-	return reply.Choice
+	d.quietFor(rec.ID, q.Scope, pageAskQuietFor)
+	return "deny", ""
 }
 
 func (d *docAppsHost) askSem(appID string) chan struct{} {

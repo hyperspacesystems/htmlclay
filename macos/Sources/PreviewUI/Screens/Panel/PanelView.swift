@@ -195,7 +195,7 @@ public struct PanelView: View {
         }
         for item in waitingItems where item.kind == .programRequest {
             rows.append(AnyView(
-                KilnRow(title: [.installApp, .appPower, .appCodeChange].contains(model.snapshot.requests.first(where: { $0.id == item.subjectID })?.kind)
+                KilnRow(title: [.installApp, .appPower, .appCodeChange, .appFullAccess, .appUnpinned].contains(model.snapshot.requests.first(where: { $0.id == item.subjectID })?.kind)
                         ? item.title
                         : Strings.Panel.wantsProgram(document: documentName(for: item))) {
                     if PanelControls.showsAnswer(can: model.can(HostActionType.requestAnswer)) {
@@ -251,7 +251,8 @@ public struct PanelView: View {
             ForEach(Array(runs.enumerated()), id: \.element.id) { index, run in
                 if index > 0 { KilnRowDivider() }
                 KilnRow(title: run.appName,
-                        subtitle: Strings.Panel.panelRunningAIRow(engine: SettingsControls.aiToolTitle(run.engine), duration: AppsControls.duration(since: run.started))) {
+                        subtitle: run.label.map { Strings.Apps.runningCommandRow(command: $0, duration: AppsControls.duration(since: run.started)) }
+                            ?? Strings.Panel.panelRunningAIRow(engine: SettingsControls.aiToolTitle(run.engine), duration: AppsControls.duration(since: run.started))) {
                     Image(systemName: "sparkles")
                         .font(.system(size: 15))
                         .foregroundStyle(kiln.muted)

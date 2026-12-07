@@ -188,6 +188,7 @@ enum Words {
             return ("\(name) can't open", "HTML Clay couldn't open the HTML file. Try again, or open it from HTML Clay.")
         }
     }
+    static let commandsStopped = "HTML Clay stopped, so this app's commands were stopped."
     static let unsavedTitle = "Your last changes aren't saved"
     static let unsavedLead = "HTML Clay couldn't save them. Close anyway and lose them?"
     static let closeAnyway = "Close Anyway"
@@ -456,7 +457,7 @@ final class DocApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
     /// person comes back to the window, the launcher asks again and reloads if the
     /// document moved to another address.
     private func lostHost() {
-        bridge.hostLost()
+        if bridge.hostLost() { notice(Words.commandsStopped) }
         link = nil
         hostGone = true
     }

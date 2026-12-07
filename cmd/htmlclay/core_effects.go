@@ -42,6 +42,8 @@ var implementedActions = []string{
 	"app.reveal",
 	"app.revealFile",
 	"app.revokeAll",
+	"app.revokePower",
+	"app.unfollow",
 	"app.setAskAI",
 	"app.stop",
 	"app.uninstall",
@@ -116,7 +118,8 @@ func (a *app) implemented() []string {
 			continue
 		}
 		if (typ == "app.open" || typ == "app.reveal" || typ == "app.revealFile" || typ == "app.rename" || typ == "app.uninstall" || typ == "app.locate" ||
-			typ == "app.removeFolder" || typ == "app.revokeAll" || typ == "app.stop" || typ == "app.allowAsking" || typ == "app.setAskAI" || typ == "app.clearActivity") && a.docApps == nil {
+			typ == "app.removeFolder" || typ == "app.revokeAll" || typ == "app.stop" || typ == "app.allowAsking" || typ == "app.setAskAI" || typ == "app.clearActivity" ||
+			typ == "app.revokePower" || typ == "app.unfollow") && a.docApps == nil {
 			continue
 		}
 		// The Mac app checks for updates through Sparkle; only it reports what
@@ -310,7 +313,8 @@ func (a *app) runEffect(ctx context.Context, e appcore.Effect) *appcore.Refusal 
 		a.launchBrowser(entry)
 		return nil
 	case "app.open", "app.reveal", "app.revealFile", "app.rename", "app.uninstall", "app.locate",
-		"app.removeFolder", "app.revokeAll", "app.stop", "app.allowAsking", "app.setAskAI", "app.clearActivity":
+		"app.removeFolder", "app.revokeAll", "app.stop", "app.allowAsking", "app.setAskAI", "app.clearActivity",
+		"app.revokePower", "app.unfollow":
 		return a.runAppEffect(e)
 	case "document.open":
 		for _, doc := range a.facts().Documents {
@@ -1109,6 +1113,12 @@ func (a *app) runAppEffect(e appcore.Effect) *appcore.Refusal {
 		return appRefusal(a.revokeGrants(r.ID, func(g docapps.Grant) bool {
 			return g.Answer == docapps.AnswerAllow
 		}, true))
+	case "app.revokePower":
+		return appRefusal(a.revokeGrants(r.ID, func(g docapps.Grant) bool {
+			return g.Answer == docapps.AnswerAllow && g.Power == e.Key
+		}, false))
+	case "app.unfollow":
+		return appRefusal(a.unfollowFullAccess(r.ID))
 	case "app.setAskAI":
 		return appRefusal(a.setAppAskAI(r.ID, e.On))
 	case "app.allowAsking":

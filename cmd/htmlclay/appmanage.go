@@ -6,15 +6,18 @@ import (
 
 	"github.com/panphora/htmlclay/internal/appcore"
 	"github.com/panphora/htmlclay/internal/docapps"
+	"github.com/panphora/htmlclay/internal/tier"
 )
 
-// runningItem is one thing an app runs now: in milestone 3, an Ask AI call.
+// runningItem is one thing an app runs now: an Ask AI call, or one of its
+// commands.
 type runningItem struct {
 	ID      string
 	AppID   string
 	AppName string
-	Kind    string // "ai"
+	Kind    string // "ai" | "command"
 	Engine  string
+	Label   string
 	Started time.Time
 	call    *appCall
 	session *appSession
@@ -117,14 +120,14 @@ func (a *app) flushFileCounts(appID string) {
 }
 
 // startRun records one thing an app started, for Running now.
-func (d *docAppsHost) startRun(rec docapps.Record, c *appCall, engine string) string {
+func (d *docAppsHost) startRun(rec docapps.Record, c *appCall, kind, engine, label string) string {
 	id := newHandleID()[:16]
 	c.run = id
 	d.runMu.Lock()
 	if d.runs == nil {
 		d.runs = map[string]*runningItem{}
 	}
-	item := &runningItem{ID: id, AppID: rec.ID, AppName: rec.Name, Kind: "ai", Engine: engine, Started: time.Now(), call: c}
+	item := &runningItem{ID: id, AppID: rec.ID, AppName: rec.Name, Kind: kind, Engine: engine, Label: label, Started: time.Now(), call: c}
 	if v, ok := d.sessions.Load(rec.ID); ok {
 		item.session = v.(*appSession)
 	}
@@ -195,7 +198,11 @@ func (a *app) stopRun(appID, run string) bool {
 		return false
 	}
 	c.cancel()
-	a.logApp(appID, docapps.Activity{Kind: "stop", Run: run, Power: "ai"})
+	power := "ai"
+	if item.Kind == "command" {
+		power = "full-access"
+	}
+	a.logApp(appID, docapps.Activity{Kind: "stop", Run: run, Power: power})
 	return true
 }
 
@@ -261,7 +268,7 @@ func (s *appSession) revoke(powers []string, forgetPicks bool, dropPicks []strin
 	s.mu.Lock()
 	var stop []*appCall
 	for _, c := range s.calls {
-		if slices.Contains(powers, c.power) {
+		if slices.Contains(powers, c.power) || c.fullAccess && slices.Contains(powers, "full-access") {
 			c.revoked = true
 			stop = append(stop, c)
 		}
@@ -273,6 +280,9 @@ func (s *appSession) revoke(powers []string, forgetPicks bool, dropPicks []strin
 		delete(s.picks, id)
 	}
 	s.mu.Unlock()
+	if slices.Contains(powers, "full-access") {
+		s.stopCommands("revoked")
+	}
 	for _, c := range stop {
 		c.cancel()
 	}
@@ -336,7 +346,46 @@ func (a *app) runningNowFacts() []appcore.RunningItem {
 	out := []appcore.RunningItem{}
 	for _, item := range a.docApps.runningNow() {
 		out = append(out, appcore.RunningItem{ID: item.ID, AppID: item.AppID, AppName: item.AppName,
-			Kind: item.Kind, Engine: item.Engine, Started: item.Started.UTC().Format(time.RFC3339)})
+			Kind: item.Kind, Engine: item.Engine, Label: item.Label, Started: item.Started.UTC().Format(time.RFC3339)})
 	}
 	return out
+}
+
+// unfollowFullAccess is Settings' Ask Again on Code Changes: the follow row
+// becomes a plain row for the file's code as it is now, so the next code
+// change asks. A file that is no longer the person's keeps nothing.
+func (a *app) unfollowFullAccess(appID string) error {
+	d := a.docApps
+	if d == nil {
+		return errNoSuchApp
+	}
+	rec, ok := d.store.Get(appID)
+	if !ok {
+		return errNoSuchApp
+	}
+	gone, err := d.grants.Delete(func(g docapps.Grant) bool {
+		return g.AppID == appID && g.Power == "full-access" && g.Follow == docapps.FollowMine
+	})
+	if err != nil || len(gone) == 0 {
+		return err
+	}
+	verdict, data := a.readTier(rec.DocumentPath)
+	if verdict.Tier != tier.Mine || data == nil {
+		a.logApp(appID, docapps.Activity{Kind: "revoke", Power: "full-access", Tier: verdict.Tier.String()})
+		if v, ok := d.sessions.Load(appID); ok {
+			v.(*appSession).revoke([]string{"full-access"}, false, nil)
+		}
+		return nil
+	}
+	at := time.Now().UTC()
+	if err := d.grants.Put(docapps.Grant{AppID: appID, Power: "full-access", Answer: docapps.AnswerAllow,
+		Code: verdict.Code, Tier: verdict.Tier.String(), At: at}); err != nil {
+		return err
+	}
+	decl, _ := docapps.ParseDeclaration(data)
+	if snap, err := docapps.TakeSnapshot(data, verdict.Code, decl.Powers()); err == nil {
+		a.saveSnapshot(appID, snap)
+	}
+	a.logApp(appID, docapps.Activity{Kind: "grant", Power: "full-access", Code: verdict.Code, Tier: verdict.Tier.String()})
+	return nil
 }

@@ -73,6 +73,10 @@ public enum HostActionWire {
             return WireActionRequest(type: HostActionType.appAllowAsking, args: ["id": .string(id), "power": .string(power)])
         case let .revokeAll(id):
             return WireActionRequest(type: HostActionType.appRevokeAll, args: ["id": .string(id)])
+        case let .revokePower(id, key):
+            return WireActionRequest(type: HostActionType.appRevokePower, args: ["id": .string(id), "key": .string(key)])
+        case let .unfollow(id):
+            return WireActionRequest(type: HostActionType.appUnfollow, args: ["id": .string(id)])
         case let .clearActivity(id):
             return WireActionRequest(type: HostActionType.appClearActivity, args: ["id": .string(id)])
         case let .stopRun(id, run):
@@ -125,9 +129,10 @@ public enum HostActionWire {
             return WireActionRequest(type: "app.openSettings", args: pane.map { ["pane": .string($0.rawValue)] } ?? [:])
         case let .showRequest(requestID):
             return WireActionRequest(type: "request.show", args: ["id": .string(requestID)])
-        case let .answer(requestID, revision, answer, path):
+        case let .answer(requestID, revision, answer, path, text):
             var args: [String: WireValue] = ["id": .string(requestID), "revision": .int(revision), "answer": .string(answer)]
             if !path.isEmpty { args["path"] = .string(path) }
+            if !text.isEmpty { args["text"] = .string(text) }
             return WireActionRequest(type: "request.answer", args: args)
         case let .setSyncPaused(paused):
             return WireActionRequest(type: "sync.setPaused", args: ["paused": .bool(paused)])

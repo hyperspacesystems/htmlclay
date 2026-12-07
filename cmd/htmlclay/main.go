@@ -476,7 +476,7 @@ func main() {
 	// worker: it takes no lock, reads no settings and opens nothing.
 	if len(os.Args) > 1 && os.Args[1] == appworker.Arg {
 		appworker.Trash = workerTrash
-		os.Exit(appworker.Run(os.Stdin, os.Stdout))
+		os.Exit(appworker.Main())
 	}
 	// The wire CLI is a client of a running app, so it must return before
 	// anything below: initConfig takes the single-instance lock, and flag.Parse

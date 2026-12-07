@@ -166,13 +166,13 @@ func (g *Grants) Delete(match func(Grant) bool) ([]Grant, error) {
 
 // Approve copies every allow row of code version from to code version to, for
 // the code-change question's Allow. It returns the powers it covered.
-func (g *Grants) Approve(appID, from, to, verdict string, at time.Time) ([]string, error) {
+func (g *Grants) Approve(appID, from, to, verdict string, at time.Time, except ...string) ([]string, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	next := slices.Clone(g.rows)
 	var powers []string
 	for _, r := range g.rows {
-		if r.AppID != appID || r.Answer != AnswerAllow || r.Follow != "" || r.Code != from {
+		if r.AppID != appID || r.Answer != AnswerAllow || r.Follow != "" || r.Code != from || slices.Contains(except, r.Power) {
 			continue
 		}
 		exists := slices.ContainsFunc(next, func(x Grant) bool {
@@ -207,11 +207,13 @@ func PriorCode(rows []Grant, current string) string {
 	return best
 }
 
-// HeldFor lists the distinct powers appID holds allow rows for at code.
+// HeldFor lists the distinct powers appID holds plain allow rows for at code.
+// A follow row is not tied to one code version, so it never makes a code
+// change ask (item 49).
 func HeldFor(rows []Grant, code string) []string {
 	var out []string
 	for _, r := range rows {
-		if r.Answer == AnswerAllow && r.Code == code && !slices.Contains(out, r.Power) {
+		if r.Answer == AnswerAllow && r.Follow == "" && r.Code == code && !slices.Contains(out, r.Power) {
 			out = append(out, r.Power)
 		}
 	}

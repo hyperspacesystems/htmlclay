@@ -64,7 +64,7 @@ func answerQuestion(t *testing.T, a *app, kind, choice string) {
 	for time.Now().Before(deadline) {
 		for _, p := range a.registry().Pending() {
 			if p.Ask.Kind == kind {
-				if err := a.registry().Answer(p.ID, p.Revision, choice, ""); err != nil {
+				if err := a.registry().Answer(p.ID, p.Revision, choice, "", ""); err != nil {
 					t.Errorf("answer: %v", err)
 				}
 				return
@@ -578,7 +578,7 @@ func TestInstallQuestionNamesOriginAndPowers(t *testing.T) {
 			if p.Ask.Kind == appcore.RequestInstallApp {
 				ask = p.Ask
 				found = true
-				if err := a.registry().Answer(p.ID, p.Revision, installAnswerInstall, ""); err != nil {
+				if err := a.registry().Answer(p.ID, p.Revision, installAnswerInstall, "", ""); err != nil {
 					t.Fatal(err)
 				}
 			}

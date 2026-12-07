@@ -42,12 +42,22 @@ public enum AppsControls {
         case "install": line = Strings.Apps.activityInstall
         case "grant":
             let item = keptName(record.root)
-            line = item.isEmpty ? Strings.Apps.activityGrant(power: record.power ?? "") : Strings.Apps.activityGrant(power: "files", item: item)
+            if record.power == "full-access" && item.isEmpty {
+                line = Strings.Apps.activityFullAccessGrant(typed: record.typed == true, follow: record.follow == true)
+            } else {
+                line = item.isEmpty ? Strings.Apps.activityGrant(power: record.power ?? "") : Strings.Apps.activityGrant(power: "files", item: item)
+            }
         case "never": line = Strings.Apps.activityNever(record.power ?? "")
         case "revoke":
             let item = keptName(record.root)
             line = item.isEmpty ? Strings.Apps.activityRevoke(power: record.power ?? "") : Strings.Apps.activityRevoke(power: record.power ?? "", item: item)
-        case "code-change": line = Strings.Apps.activityCodeChange
+        case "code-change":
+            line = record.follow == nil && record.typed == nil
+                ? Strings.Apps.activityCodeChange
+                : Strings.Apps.activityAllowedCode(follow: record.follow == true, typed: record.typed == true)
+        case "command": line = commandLine(record)
+        case "files" where record.root == "full-access":
+            line = Strings.Apps.activityFullAccessFiles(reads: record.reads ?? 0, writes: record.writes ?? 0, trashed: record.trashed ?? 0)
         case "files":
             let folder = ((record.root ?? "") as NSString).lastPathComponent
             line = Strings.Apps.activityFiles(folder: folder, reads: record.reads ?? 0, writes: record.writes ?? 0, trashed: record.trashed ?? 0)
@@ -58,6 +68,19 @@ public enum AppsControls {
         return Strings.Apps.activityTimed(line, time: clock(record.at))
     }
 
+    /// One command record: what started, or how it ended and how long it ran.
+    public static func commandLine(_ record: AppActivity) -> String {
+        let command = (record.argv ?? []).joined(separator: " ")
+        guard record.phase != "start" else { return Strings.Apps.activityCommandStart(command) }
+        return Strings.Apps.activityCommandEnd(record.end ?? "", exitCode: record.exit, duration: seconds(record.ms), command: command)
+    }
+
+    /// A duration in milliseconds as the activity log writes it: "0.4s", "2.1s".
+    public static func seconds(_ ms: Int64?) -> String {
+        guard let ms, ms > 0 else { return "" }
+        return String(format: "%.1fs", Double(ms) / 1000)
+    }
+
     /// The record's clock time, in the person's own time zone.
     public static func clock(_ at: String) -> String {
         guard let date = ISO8601DateFormatter().date(from: at) else { return "" }
@@ -65,6 +88,17 @@ public enum AppsControls {
         formatter.dateStyle = .none
         formatter.timeStyle = .short
         return formatter.string(from: date)
+    }
+
+    /// Whether an activity record is one of the three a filter switch names.
+    public static func activityMatches(_ record: AppActivity, filter: Set<String>) -> Bool {
+        guard !filter.isEmpty else { return true }
+        switch record.kind {
+        case "command", "stop": return filter.contains("commands")
+        case "files": return filter.contains("files")
+        case "ai": return filter.contains("askAI")
+        default: return true
+        }
     }
 
     /// The install question's lines under its lead: where the file came from,

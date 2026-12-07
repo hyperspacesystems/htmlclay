@@ -116,15 +116,19 @@ public struct WireInstalledApp: Codable, Equatable, Sendable {
     public var kept: [WireKeptRoot]?
     public var never: [String]?
     public var activity: [WireAppActivity]?
+    public var fullAccess: String?
+    public var fullAccessTyped: Bool?
 
     public init(id: String, name: String, path: String, missing: Bool = false, origin: String = "", launcher: String = "",
-                kept: [WireKeptRoot]? = nil, never: [String]? = nil, activity: [WireAppActivity]? = nil) {
+                kept: [WireKeptRoot]? = nil, never: [String]? = nil, activity: [WireAppActivity]? = nil,
+                fullAccess: String? = nil, fullAccessTyped: Bool? = nil) {
         self.id = id; self.name = name; self.path = path; self.missing = missing; self.origin = origin
         self.launcher = launcher; self.kept = kept; self.never = never; self.activity = activity
+        self.fullAccess = fullAccess; self.fullAccessTyped = fullAccessTyped
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, name, path, missing, origin, launcher, kept, never, activity
+        case id, name, path, missing, origin, launcher, kept, never, activity, fullAccess, fullAccessTyped
     }
 
     public init(from decoder: Decoder) throws {
@@ -138,6 +142,8 @@ public struct WireInstalledApp: Codable, Equatable, Sendable {
         kept = try container.decodeIfPresent([WireKeptRoot].self, forKey: .kept)
         never = try container.decodeIfPresent([String].self, forKey: .never)
         activity = try container.decodeIfPresent([WireAppActivity].self, forKey: .activity)
+        fullAccess = try container.decodeIfPresent(String.self, forKey: .fullAccess)
+        fullAccessTyped = try container.decodeIfPresent(Bool.self, forKey: .fullAccessTyped)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -151,6 +157,8 @@ public struct WireInstalledApp: Codable, Equatable, Sendable {
         try container.encodeIfPresent(kept, forKey: .kept)
         try container.encodeIfPresent(never, forKey: .never)
         try container.encodeIfPresent(activity, forKey: .activity)
+        try container.encodeIfPresent(fullAccess, forKey: .fullAccess)
+        try container.encodeIfPresent(fullAccessTyped, forKey: .fullAccessTyped)
     }
 }
 
@@ -171,6 +179,13 @@ public struct WireAppActivity: Codable, Equatable, Sendable {
     public var trashed: Int?
     public var engine: String?
     public var end: String?
+    public var typed: Bool?
+    public var follow: Bool?
+    public var run: String?
+    public var phase: String?
+    public var argv: [String]?
+    public var exit: Int?
+    public var ms: Int64?
 }
 
 public struct WireRunningItem: Codable, Equatable, Sendable {
@@ -179,7 +194,12 @@ public struct WireRunningItem: Codable, Equatable, Sendable {
     public var appName: String
     public var kind: String
     public var engine: String?
+    public var label: String?
     public var started: String
+
+    enum CodingKeys: String, CodingKey {
+        case id, appID = "appId", appName, kind, engine, label, started
+    }
 }
 
 public struct WireReadAccess: Codable, Equatable, Sendable {
@@ -362,10 +382,13 @@ public struct WireRequest: Codable, Equatable, Sendable {
     public var target: String?
     public var loads: [String]?
     public var codeChange: CodeChange?
+    public var typed: Bool?
+    public var action: String?
+    public var fixes: [ScriptFix]?
 
     enum CodingKeys: String, CodingKey {
         case id, kind, revision, documentID, document, program, folder, path, detail, answers, attention, origin, mayAskFor,
-             power, target, loads, codeChange
+             power, target, loads, codeChange, typed, action, fixes
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -387,6 +410,9 @@ public struct WireRequest: Codable, Equatable, Sendable {
         try container.encodeIfPresent(target, forKey: .target)
         try container.encodeIfPresent(loads, forKey: .loads)
         try container.encodeIfPresent(codeChange, forKey: .codeChange)
+        try container.encodeIfPresent(typed, forKey: .typed)
+        try container.encodeIfPresent(action, forKey: .action)
+        try container.encodeIfPresent(fixes, forKey: .fixes)
     }
 }
 

@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -567,6 +568,9 @@ func TestDontAllowRefusesAWaitingServedProgramCall(t *testing.T) {
 // it, carries on without a second press: a program allowed for trusted
 // documents is granted at once, and otherwise the program's own question follows.
 func TestSetUpTrustsTheDocumentThenFinishesItsProgram(t *testing.T) {
+	if runtime.GOOS == "darwin" {
+		t.Skip("on the Mac the HTML file warning no longer offers trust")
+	}
 	t.Run("a program allowed for trusted documents needs no second question", func(t *testing.T) {
 		stand := servedProgramsOpenAs(t, true)
 		stand.shellApp(t)

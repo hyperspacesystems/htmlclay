@@ -105,8 +105,8 @@ func TestRealLauncherOpensItsDocument(t *testing.T) {
 	}
 	select {
 	case agent := <-page:
-		if !strings.Contains(agent, "HTMLClayApp/1") {
-			t.Fatalf("the app window's user agent is %q, want the HTMLClayApp/1 token", agent)
+		if !strings.Contains(agent, "HTMLClayApp/2") {
+			t.Fatalf("the app window's user agent is %q, want the HTMLClayApp/2 token", agent)
 		}
 	case <-time.After(20 * time.Second):
 		t.Fatal("the launcher's window never loaded the document")

@@ -248,7 +248,7 @@ final class ProgramFlowTests: XCTestCase {
         broken.detail = "broken-signature"
         XCTAssertEqual(RequestControls.unknownReason(broken), Strings.Request.unknownBrokenSignature)
         XCTAssertEqual(RequestControls.answers(SampleData.request(.unknownDocument).request, isSample: true),
-                       [RequestAnswer.denyDocument, RequestAnswer.allowDocument, RequestAnswer.trustDocument])
+                       [RequestAnswer.denyDocument, RequestAnswer.allowDocument])
     }
 
     func testAnAIToolsRequestOffersAFolderPickAndNoFile() {

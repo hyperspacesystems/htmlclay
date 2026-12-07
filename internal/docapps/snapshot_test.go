@@ -1,6 +1,7 @@
 package docapps
 
 import (
+	"encoding/json"
 	"slices"
 	"strings"
 	"testing"
@@ -62,6 +63,11 @@ func TestCompareOfADataEditIsEmpty(t *testing.T) {
 	c := Compare(snap(t, pageV1), true, snap(t, pageV1Data), nil)
 	if len(c.Diff) != 0 || c.Scripts+c.Handlers+c.Other != 0 {
 		t.Fatalf("a prose edit showed as code: %+v", c)
+	}
+	// The Mac app's CodeChange needs every list, so none may be JSON null (the
+	// full-access question passes no held powers).
+	if raw, _ := json.Marshal(c); strings.Contains(string(raw), "null") {
+		t.Fatalf("Compare with no held powers sent a null list: %s", raw)
 	}
 }
 

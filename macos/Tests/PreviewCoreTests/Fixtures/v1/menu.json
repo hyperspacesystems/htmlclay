@@ -236,6 +236,14 @@
           "enabled": true,
           "children": [
             {
+              "id": "w-rq-full",
+              "enabled": true
+            },
+            {
+              "id": "w-rq-unpinned",
+              "enabled": true
+            },
+            {
               "id": "w-clay-search",
               "enabled": true
             }

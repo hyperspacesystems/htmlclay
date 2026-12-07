@@ -321,9 +321,9 @@ func TestServedFolderAppWindowGetsNoStoreAndANonce(t *testing.T) {
 	host := NewHost(Options{
 		Assets:          assets.ProductFS(),
 		CompileTailwind: func(string) (string, error) { return "", nil },
-		AppServed: func(absPath string, stored []byte) string {
+		AppServed: func(absPath string, stored, served []byte, documentURL string) (string, string) {
 			asked = append(asked, absPath)
-			return "n1"
+			return "n1", ""
 		},
 	})
 	t.Cleanup(host.Close)

@@ -79,9 +79,10 @@ type Options struct {
 	// window, which gets neither.
 	DocumentApp func(absPath string, inApp bool) string
 	// AppServed is asked for each document response to an HTML Clay app window.
-	// It records the code the stored bytes hold and returns the nonce for
-	// X-Clay-Served, or "" when no installed app opens absPath.
-	AppServed func(absPath string, stored []byte) string
+	// It records the code the served bytes hold and returns the nonce for
+	// X-Clay-Served and, when the document declares full-access, the window's
+	// script policy. Both are "" when no installed app opens absPath.
+	AppServed func(absPath string, stored, served []byte, documentURL string) (nonce, policy string)
 	// InstallApp asks the person, installs the document as its own app and
 	// opens it; OpenApp opens the app already installed. A non-empty refusal is
 	// a sentence the page shows as written.

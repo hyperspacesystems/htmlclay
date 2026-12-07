@@ -41,6 +41,9 @@ func (a *app) requestFacts() []appcore.RequestFact {
 			Target:     p.Ask.Target,
 			Loads:      p.Ask.Loads,
 			CodeChange: p.Ask.CodeChange,
+			Typed:      p.Ask.Typed,
+			Action:     p.Ask.Action,
+			Fixes:      p.Ask.Fixes,
 		})
 	}
 	return facts
@@ -104,10 +107,12 @@ func (a *app) stopRequests() {
 // revision is the one the snapshot showed, so a request that changed since is
 // refused, and a choice this request never offered is refused.
 func (a *app) answerRequest(e appcore.Effect) *appcore.Refusal {
-	err := a.registry().Answer(e.RequestID, e.Revision, e.Answer, e.Path)
+	err := a.registry().Answer(e.RequestID, e.Revision, e.Answer, e.Path, e.Text)
 	switch {
 	case err == nil:
 		return nil
+	case errors.Is(err, confirm.ErrPhrase), errors.Is(err, confirm.ErrBadText):
+		return &appcore.Refusal{Code: appcore.RefuseBadArguments, Field: "text", SubjectID: e.RequestID}
 	case errors.Is(err, confirm.ErrNoSuchRequest):
 		return &appcore.Refusal{Code: appcore.RefuseNoSuchRequest, SubjectID: e.RequestID}
 	case errors.Is(err, confirm.ErrRequestChanged):

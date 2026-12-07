@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
+	"slices"
 	"time"
 
 	"github.com/panphora/htmlclay/internal/appcore"
@@ -507,8 +509,21 @@ func (a *app) documentAsk(path, program string, v tier.Verdict) confirm.Ask {
 		Path:     folder,
 		Identity: platform.DirIdentity(path),
 		Detail:   v.Reason,
-		Answers:  appcore.AnswersFor(appcore.RequestUnknownDocument),
+		Answers:  unknownDocumentAnswers(),
 	}
+}
+
+// unknownDocumentAnswers are the HTML file warning's answers. On the Mac an
+// installed app's full access depends on whether the file is the person's, so
+// the warning can no longer make a file theirs in one click: a downloaded app
+// would skip the typed phrase (design, milestone 4). Windows and Linux keep the
+// answer until they have apps.
+func unknownDocumentAnswers() []string {
+	answers := appcore.AnswersFor(appcore.RequestUnknownDocument)
+	if runtime.GOOS == "darwin" {
+		answers = slices.DeleteFunc(answers, func(a string) bool { return a == documentAnswerTrust })
+	}
+	return answers
 }
 
 // documentDialog is the question where the request window is not there. The
@@ -534,6 +549,10 @@ func (d documentDialog) Ask(_ context.Context, ask confirm.Ask) (confirm.Reply, 
 		Always: documentDialogTrustLabel,
 		Deny:   documentDialogDenyLabel,
 	}
+	canTrust := slices.Contains(ask.Answers, documentAnswerTrust)
+	if !canTrust {
+		labels.Always = ""
+	}
 	refuse := documentAnswerDeny
 	if ask.Kind == appcore.RequestTeamDocument {
 		title = fmt.Sprintf(teamCodeDialogTitle, filepath.Base(ask.Document))
@@ -555,7 +574,7 @@ func (d documentDialog) Ask(_ context.Context, ask confirm.Ask) (confirm.Reply, 
 	case platform.ConfirmDeny:
 		return confirm.Reply{ID: ask.ID, Choice: refuse}, nil
 	case platform.ConfirmAllowAlways:
-		if ask.Kind == appcore.RequestTeamDocument {
+		if !canTrust {
 			return confirm.Reply{ID: ask.ID, Choice: helperAnswerAllowDocument}, nil
 		}
 		return confirm.Reply{ID: ask.ID, Choice: documentAnswerTrust}, nil

@@ -101,8 +101,55 @@
           "root": "/Users/sam/Documents/Journals",
           "reads": 3,
           "writes": 1
+        },
+        {
+          "at": "2026-11-12T14:51:00Z",
+          "kind": "grant",
+          "power": "full-access",
+          "typed": true
+        },
+        {
+          "at": "2026-11-12T14:52:00Z",
+          "kind": "code-change",
+          "follow": true
+        },
+        {
+          "at": "2026-11-12T14:53:00Z",
+          "kind": "command",
+          "run": "r1",
+          "phase": "start",
+          "argv": [
+            "git",
+            "status"
+          ]
+        },
+        {
+          "at": "2026-11-12T14:54:00Z",
+          "kind": "command",
+          "run": "r1",
+          "phase": "end",
+          "argv": [
+            "git",
+            "status"
+          ],
+          "exit": 2,
+          "end": "exited",
+          "ms": 420
+        },
+        {
+          "at": "2026-11-12T14:55:00Z",
+          "kind": "files",
+          "root": "full-access",
+          "reads": 1
+        },
+        {
+          "at": "2026-11-12T14:56:00Z",
+          "kind": "stop",
+          "power": "full-access"
         }
-      ]
+      ],
+      "fullAccess": "allowed",
+      "fullAccessTyped": true
     }
   ],
   "folders": [
@@ -199,7 +246,75 @@
       "removedDocuments": []
     }
   ],
-  "requests": [],
+  "requests": [
+    {
+      "id": "rq-full",
+      "kind": "appFullAccess",
+      "revision": 1,
+      "attention": 1,
+      "documentID": "",
+      "document": "/Users/sam/Documents/Notes/reading.htmlclay",
+      "program": "",
+      "folder": "",
+      "path": "",
+      "detail": "Reading log",
+      "answers": [
+        "deny",
+        "never",
+        "allow"
+      ],
+      "origin": "unknown",
+      "power": "full-access",
+      "typed": true,
+      "action": "git status",
+      "codeChange": {
+        "added": [
+          "full-access"
+        ],
+        "removed": [],
+        "scripts": 1,
+        "handlers": 0,
+        "other": 0,
+        "valuesOnly": false,
+        "diff": [
+          "+ <script>run()</script>"
+        ],
+        "diffCut": false,
+        "noBefore": false,
+        "held": []
+      }
+    },
+    {
+      "id": "rq-unpinned",
+      "kind": "appUnpinned",
+      "revision": 2,
+      "attention": 2,
+      "documentID": "",
+      "document": "/Users/sam/Documents/Notes/reading.htmlclay",
+      "program": "",
+      "folder": "",
+      "path": "",
+      "detail": "Reading log",
+      "answers": [
+        "deny",
+        "fix-scripts"
+      ],
+      "origin": "mine",
+      "power": "full-access",
+      "fixes": [
+        {
+          "src": "https://cdn.example/lib.js",
+          "action": "pin",
+          "noVersion": true
+        },
+        {
+          "src": "http://cdn.example/old.js",
+          "action": "cannot",
+          "why": "http"
+        }
+      ]
+    }
+  ],
   "events": [],
   "seen": [],
   "sync": {
@@ -229,5 +344,23 @@
     "yourName": "",
     "useName": false
   },
-  "move": null
+  "move": null,
+  "runningNow": [
+    {
+      "id": "run-1",
+      "appId": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+      "appName": "Reading log",
+      "kind": "command",
+      "label": "git status",
+      "started": "2026-11-12T14:57:00Z"
+    },
+    {
+      "id": "run-2",
+      "appId": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+      "appName": "Reading log",
+      "kind": "ai",
+      "engine": "claude-code",
+      "started": "2026-11-12T14:58:00Z"
+    }
+  ]
 }

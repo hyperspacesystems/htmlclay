@@ -44,6 +44,36 @@ func TestAskRefusesAUserConfiguredEngine(t *testing.T) {
 	}
 }
 
+// TestAskRunsAHandConfiguredEngineOnlyWhenAllowed is decision 64: an app that
+// already holds full access may run the engine the person configured by hand,
+// which is a command like any other. Bug that fails it: the guard dropped, so
+// every app can run that command.
+func TestAskRunsAHandConfiguredEngineOnlyWhenAllowed(t *testing.T) {
+	requireUnix(t)
+	dir := t.TempDir()
+	writeAgent(t, dir, "mine", "#!/bin/sh\nfor a in \"$@\"; do printf '%s\\n' \"$a\"; done\n")
+	mine := filepath.Join(dir, "mine")
+	ask := func(allow bool) (AskResult, error) {
+		return Ask(context.Background(), AskRequest{Prompt: "write a line"}, AskOptions{
+			Default:      "mine",
+			Engines:      map[string][]string{"mine": {mine, "{prompt}"}},
+			Env:          []string{"PATH=" + dir},
+			AllowGeneric: allow,
+			Dir:          dir,
+		}, nil)
+	}
+	if _, err := ask(false); errorCode(t, err) != "engine_unsupported" {
+		t.Fatalf("a hand-configured engine without full access = %v, want engine_unsupported", err)
+	}
+	result, err := ask(true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(result.Text, "write a line") {
+		t.Fatalf("the answer %q does not hold the prompt", result.Text)
+	}
+}
+
 // TestAskNeverFallsBackToAnotherEngine: an app's prompt may hold the person's
 // own writing, so it goes only to the AI they picked. Bug that fails it: Ask
 // passing fallback: true.

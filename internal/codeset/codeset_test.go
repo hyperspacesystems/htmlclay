@@ -9,6 +9,7 @@ import (
 	"flag"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -302,5 +303,34 @@ func TestScriptURL(t *testing.T) {
 		if got := IsScriptURL(value); got != want {
 			t.Errorf("IsScriptURL(%q) = %v, want %v", value, got, want)
 		}
+	}
+}
+
+func TestScriptSourcesSortsPinnedExcusedUnpinned(t *testing.T) {
+	page := `<!doctype html><html><head>
+<script src="https://cdn.example/lib@1.2.3/lib.min.js" integrity="sha384-abc123"></script>
+<script src="https://cdn.example/other.js"></script>
+<script src="https://clayjs.com/v1/clay.js"></script>
+<script src="https://hyperclay.com/x.js"></script>
+<script src="./helper.js"></script>
+<script type="application/json" src="./data.json"></script>
+</head><body>
+<svg><script href="https://cdn.example/svg.js" integrity="sha384-abc"></script></svg>
+</body></html>`
+	set, err := Of([]byte(page))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"https://cdn.example/lib@1.2.3/lib.min.js"}; !slices.Equal(set.Pinned, want) {
+		t.Errorf("Pinned = %q, want %q", set.Pinned, want)
+	}
+	if want := []string{"https://clayjs.com/v1/clay.js", "https://hyperclay.com/x.js"}; !slices.Equal(set.Excused, want) {
+		t.Errorf("Excused = %q, want %q", set.Excused, want)
+	}
+	if want := []string{"https://cdn.example/other.js", "./helper.js", "https://cdn.example/svg.js"}; !slices.Equal(set.Unpinned, want) {
+		t.Errorf("Unpinned = %q, want %q", set.Unpinned, want)
+	}
+	if set.Hash != "5ca9106354e9f7ae4091211feed1cd8fb71bab3c13ddd4ee8cdc38a816be4c0e" || set.Parts != 6 {
+		t.Errorf("the code set changed: hash %s parts %d", set.Hash, set.Parts)
 	}
 }

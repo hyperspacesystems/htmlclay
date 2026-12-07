@@ -53,7 +53,7 @@ public enum HostStreamChange: Equatable, Sendable {
 /// A conflict, a key the server stopped accepting, or a team the person was
 /// added to. The host sends each once; id is stable across restarts.
 public struct HostNotice: Equatable, Sendable {
-    public enum Kind: String, Sendable { case conflict, keyStopped, addedToTeam }
+    public enum Kind: String, Sendable { case conflict, keyStopped, addedToTeam, scriptsNotFixed }
     public var id: String
     public var kind: Kind
     public var folderID: String?
@@ -66,12 +66,14 @@ public struct HostNotice: Equatable, Sendable {
 
     /// Where the card's button takes the person: a conflict to the dashboard's
     /// Needs you page, a stopped key to Settings › Sync to replace it, a new team
-    /// to Settings › Folders to set it up.
+    /// to Settings › Folders to set it up, scripts HTML Clay could not pin or
+    /// copy into an app's HTML file to Settings › Apps.
     public var opens: HostNoticeTarget {
         switch kind {
         case .conflict: return .dashboard(route: "/needs-you")
         case .keyStopped: return .settings(.sync)
         case .addedToTeam: return .settings(.folders)
+        case .scriptsNotFixed: return .settings(.apps)
         }
     }
 }

@@ -188,7 +188,9 @@ func TestKeepAsksOnceAndComesBackNextLaunch(t *testing.T) {
 		t.Fatalf("the kept row = %+v", row)
 	}
 	next := r.newSession(1)
-	next.Frame(docapps.Frame{Type: "page", ID: "7", Served: r.a.appServed(r.doc, mustReadFile(t, r.doc))})
+	data := mustReadFile(t, r.doc)
+	nonce, _ := r.a.appServed(r.doc, data, data, "http://127.0.0.1:1212/"+filepath.Base(r.doc))
+	next.Frame(docapps.Frame{Type: "page", ID: "7", Served: nonce})
 	next.Frame(docapps.Frame{Type: "call", ID: "7.1", Power: "files", Method: "kept"})
 	r.drop()
 	deadline := time.Now().Add(5 * time.Second)
@@ -283,7 +285,9 @@ func TestRemovedFolderStopsAtTheNextCall(t *testing.T) {
 	// A new window for the same code gets the kept folder by its row, not by a
 	// pick, so what Settings removes stops it.
 	next := r.newSession(2)
-	next.Frame(docapps.Frame{Type: "page", ID: "7", Served: r.a.appServed(r.doc, mustReadFile(t, r.doc))})
+	data := mustReadFile(t, r.doc)
+	nonce, _ := r.a.appServed(r.doc, data, data, "http://127.0.0.1:1212/"+filepath.Base(r.doc))
+	next.Frame(docapps.Frame{Type: "page", ID: "7", Served: nonce})
 	r.drop()
 	next.Frame(docapps.Frame{Type: "call", ID: "7.1", Power: "files", Method: "readText", Args: argsJSON(t, map[string]any{"handle": kept.ID, "path": "a.txt"})})
 	if f := r.reply("7.1"); !f.OK {

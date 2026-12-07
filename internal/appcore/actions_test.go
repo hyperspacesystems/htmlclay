@@ -78,6 +78,9 @@ func TestPlanClassOfReadsOn(t *testing.T) {
 	if c := ClassOf(Action{Type: "folder.serve"}); c != ClassGrant {
 		t.Errorf("folder.serve = %v, want grant", c)
 	}
+	if c := ClassOf(Action{Type: "app.locate"}); c != ClassGrant {
+		t.Errorf("app.locate = %v, want grant: pointing an app at another HTML file moves its access to that file's code", c)
+	}
 	if c := ClassOf(Action{Type: "nope"}); c != 0 {
 		t.Errorf("unknown type = %v, want 0", c)
 	}
@@ -92,6 +95,8 @@ func TestPlan(t *testing.T) {
 	version := "2.0.4"
 	ready.Update.Ready = &version
 	builtins := fixtureFacts(t, "syncedWithTeams")
+	served := fixtureFacts(t, "servedFolder")
+	appID := served.InstalledApps[0].ID
 	reading := synced
 	reading.ReadAccess = []ReadAccess{{ID: "a1b2", Folder: "/Users/x/Receipts", Pages: []string{"/Users/x/notes/receipts.htmlclay"}}}
 	builtins.Programs = append(builtins.Programs,
@@ -108,6 +113,8 @@ func TestPlan(t *testing.T) {
 		refuse string // the refusal code when refused
 	}{
 		{"unknown type", synced, "folder.paint", `{}`, "", RefuseUnknownAction},
+		{"allow asking for full access again", served, "app.allowAsking", `{"id":"` + appID + `","power":"full-access"}`, "app.allowAsking", ""},
+		{"allow asking for a power apps never ask for", served, "app.allowAsking", `{"id":"` + appID + `","power":"bogus"}`, "", RefuseBadArguments},
 		{"unknown argument", synced, "folder.reveal", `{"id":"notes","colour":"red"}`, "", RefuseBadArguments},
 
 		{"open a document", synced, "document.open", `{"id":"todo"}`, "document.open", ""},

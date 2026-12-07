@@ -1,5 +1,5 @@
 //go:build windows
 
-package helper
+package runner
 
 var resolveLoginPath = func() string { return "" }

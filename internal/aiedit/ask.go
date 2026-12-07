@@ -25,6 +25,11 @@ type AskOptions struct {
 	Models  map[string]string // engine name -> model; "" or missing is the engine's default
 	Efforts map[string]string // engine name -> reasoning effort; "" or missing is the engine's default
 	Mock    bool
+	// AllowGeneric lets an app that already holds full access run an engine the
+	// person configured by hand, which is a command like any other (decision 64).
+	AllowGeneric bool
+	// Dir is the folder a hand-configured engine runs in.
+	Dir string
 }
 
 // AskResult is the whole answer.
@@ -64,7 +69,7 @@ func Ask(ctx context.Context, q AskRequest, o AskOptions, onText func(string)) (
 	if err != nil {
 		return AskResult{}, err
 	}
-	if !askAdapters[named.adapter] {
+	if !askAdapters[named.adapter] && !(named.adapter == "generic" && o.AllowGeneric) {
 		return AskResult{}, &Error{Code: "engine_unsupported", Message: "Ask AI uses Claude Code, Codex or Gemini (agy)"}
 	}
 	chosen, bin, env, err := chooseAgent(o.Default, o.Engines, o.Env, false, nil)
@@ -87,6 +92,8 @@ func Ask(ctx context.Context, q AskRequest, o AskOptions, onText func(string)) (
 			return AskResult{}, &Error{Code: "too_large", Message: "the question is too long for Gemini (agy)"}
 		}
 		result, err = runAgy(ctx, chosen, bin, prompt, env, onText)
+	case "generic":
+		result, err = runGeneric(ctx, chosen, bin, q.System+"\n\n"+q.Prompt, o.Dir, env, onText)
 	default:
 		return AskResult{}, &Error{Code: "engine_unsupported", Message: "Ask AI uses Claude Code, Codex or Gemini (agy)"}
 	}
@@ -99,17 +106,22 @@ func Ask(ctx context.Context, q AskRequest, o AskOptions, onText func(string)) (
 	return AskResult{Text: result.HTML, Engine: chosen.name, Model: result.Model}, nil
 }
 
-// AskReady reports whether Ask has an engine to use, and which.
-func AskReady(def string, configured map[string][]string) (string, bool) {
+// AskReady reports whether Ask has an engine to use, which, and whether it is
+// a hand-configured (generic) one, which only an app with full access may use.
+func AskReady(def string, configured map[string][]string, allowGeneric bool) (name string, ready, generic bool) {
 	chosen, _, _, err := chooseAgent(def, configured, helper.LoginEnv(), false, nil)
 	if err != nil {
-		return "", false
+		return "", false, false
 	}
 	switch chosen.adapter {
 	case "claude", "codex", "agy":
-		return chosen.name, true
+		return chosen.name, true, false
+	case "generic":
+		if allowGeneric {
+			return chosen.name, true, true
+		}
 	}
-	return "", false
+	return "", false, false
 }
 
 // askSafeModeEnv is Claude Code's --safe-mode as an environment variable:

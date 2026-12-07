@@ -57,6 +57,12 @@ type Set struct {
 	// no integrity a browser checks, and not from https://clayjs.com or
 	// https://hyperclay.com. A signature never counts while there are any.
 	Unpinned []string
+	// Excused are the script sources Unpinned leaves out only because they come
+	// from https://clayjs.com or https://hyperclay.com, in document order.
+	Excused []string
+	// Pinned are the sources of scripts whose integrity a browser checks, in
+	// document order.
+	Pinned []string
 }
 
 // Of reads data as HTML the way a browser does and returns its code set.
@@ -72,7 +78,8 @@ func Of(data []byte) (Set, error) {
 	for _, p := range w.parts {
 		h.Write(field(string(p)))
 	}
-	return Set{Hash: hex.EncodeToString(h.Sum(nil)), Parts: len(w.parts), Signatures: w.signatures, Unpinned: w.unpinned}, nil
+	return Set{Hash: hex.EncodeToString(h.Sum(nil)), Parts: len(w.parts), Signatures: w.signatures,
+		Unpinned: w.unpinned, Excused: w.excused, Pinned: w.pinned}, nil
 }
 
 type walker struct {
@@ -80,6 +87,8 @@ type walker struct {
 	fields     [][]string
 	signatures []string
 	unpinned   []string
+	pinned     []string
+	excused    []string
 }
 
 func (w *walker) walk(n *html.Node, inHead bool) {
@@ -125,7 +134,10 @@ func (w *walker) element(n *html.Node, tag string) {
 	case tag == "script":
 		if !dataScripts[mediaType(attr(n, "type"))] {
 			w.add(append([]string{"script", textContent(n)}, attrs...)...)
-			w.unpinned = append(w.unpinned, unpinnedSources(n)...)
+			pinned, unpinned, excused := scriptSources(n)
+			w.pinned = append(w.pinned, pinned...)
+			w.unpinned = append(w.unpinned, unpinned...)
+			w.excused = append(w.excused, excused...)
 		}
 	case activeTags[tag], tag == "meta" && hasAttr(n, "http-equiv"),
 		(tag == "animate" || tag == "set") && strings.Contains(strings.ToLower(attr(n, "attributename")), "href"):
@@ -139,23 +151,33 @@ func (w *walker) element(n *html.Node, tag string) {
 	}
 }
 
-// unpinnedSources returns the script's source URLs that load code the hash
-// cannot cover. An HTML script loads src; an SVG script loads href or
-// xlink:href. A browser ignores an integrity value it cannot read and loads the
-// script unchecked, so only a well-formed sha256, sha384 or sha512 value pins.
-func unpinnedSources(n *html.Node) []string {
-	for _, token := range strings.Fields(attr(n, "integrity")) {
-		if sriToken.MatchString(token) {
-			return nil
-		}
-	}
-	var out []string
+// scriptSources sorts the script's source URLs. An HTML script loads src; an SVG
+// script loads href or xlink:href. Only an HTML script's integrity is checked by
+// a browser, and only a well-formed sha256, sha384 or sha512 value pins, so an
+// SVG script never counts as pinned. A source that is not pinned is excused when
+// it comes from HTML Clay's own sites.
+func scriptSources(n *html.Node) (pinned, unpinned, excused []string) {
+	var sources []string
 	for _, name := range []string{"src", "href", "xlink:href"} {
-		if src, ok := attrValue(n, name); ok && !fromScriptHost(src) {
-			out = append(out, src)
+		if src, ok := attrValue(n, name); ok {
+			sources = append(sources, src)
 		}
 	}
-	return out
+	if n.Namespace == "" {
+		for _, token := range strings.Fields(attr(n, "integrity")) {
+			if sriToken.MatchString(token) {
+				return sources, nil, nil
+			}
+		}
+	}
+	for _, src := range sources {
+		if fromScriptHost(src) {
+			excused = append(excused, src)
+		} else {
+			unpinned = append(unpinned, src)
+		}
+	}
+	return nil, unpinned, excused
 }
 
 func fromScriptHost(src string) bool {

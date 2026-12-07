@@ -142,7 +142,7 @@ func (s *appSession) keep(ctx context.Context, root docapps.Root) {
 	if out.step != docapps.StepAskPower {
 		return
 	}
-	choice := s.ask(ctx, out.rec, confirm.Ask{
+	choice, _ := s.ask(ctx, out.rec, confirm.Ask{
 		Kind:   appcore.RequestAppPower,
 		Scope:  docapps.KeyFilesKeep,
 		Power:  docapps.KeyFilesKeep,
@@ -367,20 +367,29 @@ func (s *appSession) handleRoot(id string) (docapps.Root, string, bool) {
 
 type workerResult = appworker.Result
 
+// waiter is one call waiting on the worker: results carries every line the op
+// answers (streams, the process ID, the Done), and gone is closed when the call
+// stops listening, so a slow reader never blocks the worker's relay.
+type waiter struct {
+	results chan workerResult
+	gone    chan struct{}
+}
+
 // workerOp sends one op to the app's worker through its launcher and waits for
 // its result. code is non-empty when no result came: the window or the worker
 // went away (io_error), the call stopped (stopped), or the op took too long.
 func (s *appSession) workerOp(ctx context.Context, op appworker.Op) (workerResult, string) {
 	op.ID = newHandleID()
-	wait := make(chan workerResult, 1)
+	w := waiter{results: make(chan workerResult, 1), gone: make(chan struct{})}
 	s.mu.Lock()
 	if s.closed {
 		s.mu.Unlock()
 		return workerResult{}, "io_error"
 	}
-	s.waiters[op.ID] = wait
+	s.waiters[op.ID] = w
 	s.mu.Unlock()
 	defer func() {
+		close(w.gone)
 		s.mu.Lock()
 		delete(s.waiters, op.ID)
 		s.mu.Unlock()
@@ -392,7 +401,7 @@ func (s *appSession) workerOp(ctx context.Context, op appworker.Op) (workerResul
 	timer := time.NewTimer(workerWait)
 	defer timer.Stop()
 	select {
-	case r := <-wait:
+	case r := <-w.results:
 		return r, ""
 	case <-ctx.Done():
 		return workerResult{}, "stopped"
@@ -409,27 +418,39 @@ func (s *appSession) workerFrame(f docapps.Frame) {
 		return
 	}
 	var r workerResult
-	if json.Unmarshal(f.Data, &r) != nil || !r.Done {
+	if json.Unmarshal(f.Data, &r) != nil || r.ID == "" {
 		return
 	}
 	s.mu.Lock()
-	wait := s.waiters[r.ID]
-	delete(s.waiters, r.ID)
+	w, ok := s.waiters[r.ID]
+	if r.Done {
+		delete(s.waiters, r.ID)
+	}
 	s.mu.Unlock()
-	if wait != nil {
-		wait <- r
+	if ok {
+		select {
+		case w.results <- r: // a command's output waits for its relay, so a fast command slows down instead of losing output
+		case <-w.gone:
+		}
 	}
 }
 
+// failWorker gives every waiting call io_error, and asks for a stop-all when
+// this load ran commands, so the launcher's new worker sweeps what the dead one
+// left running.
 func (s *appSession) failWorker() {
 	s.mu.Lock()
 	waiters := s.waiters
-	s.waiters = map[string]chan workerResult{}
+	s.waiters = map[string]waiter{}
+	ran := s.ranCommands
 	s.mu.Unlock()
 	for _, w := range waiters {
 		select {
-		case w <- workerResult{Done: true, Code: "io_error"}:
+		case w.results <- workerResult{Done: true, Code: "io_error"}:
 		default:
 		}
+	}
+	if ran {
+		s.sendWorker(appworker.Op{ID: newHandleID(), Op: "stop-all", Kill: &appworker.KillOp{End: "stopped"}})
 	}
 }

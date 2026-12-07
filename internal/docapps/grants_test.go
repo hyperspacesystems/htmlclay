@@ -180,6 +180,20 @@ func TestNeverReplacesEveryAllowRowOfItsPower(t *testing.T) {
 	}
 }
 
+func TestApproveExcept(t *testing.T) {
+	g, _ := OpenGrants(t.TempDir())
+	base := time.Date(2026, 11, 27, 0, 0, 0, 0, time.UTC)
+	g.Put(Grant{AppID: testApp, Power: "files", Scope: rootID, Answer: AnswerAllow, Code: codeA, At: base})
+	g.Put(Grant{AppID: testApp, Power: "full-access", Answer: AnswerAllow, Code: codeA, At: base})
+	powers, err := g.Approve(testApp, codeA, codeB, "mine", base.Add(time.Hour), "full-access")
+	if err != nil || !slices.Equal(powers, []string{"files"}) {
+		t.Fatalf("Approve = %v, %v", powers, err)
+	}
+	if held := HeldFor(g.Rows(testApp), codeB); !slices.Equal(held, []string{"files"}) {
+		t.Fatalf("HeldFor(%s) = %v, want files only", codeB, held)
+	}
+}
+
 func TestApproveCopiesRowsToTheNewCodeAndKeepsThreeVersions(t *testing.T) {
 	g, _ := OpenGrants(t.TempDir())
 	base := time.Date(2026, 11, 27, 0, 0, 0, 0, time.UTC)

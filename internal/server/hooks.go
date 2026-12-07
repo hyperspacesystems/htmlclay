@@ -196,9 +196,10 @@ type Hooks struct {
 	OpenApp    func(absPath string) error
 
 	// AppServed is asked for each document response to an HTML Clay app
-	// window. It records the code the stored bytes hold and returns the nonce
-	// for X-Clay-Served, or "" when no installed app opens absPath.
-	AppServed func(absPath string, stored []byte) string
+	// window. It records the code the served bytes hold and returns the nonce
+	// for X-Clay-Served and, when the document declares full-access, the
+	// window's script policy. Both are "" when no installed app opens absPath.
+	AppServed func(absPath string, stored, served []byte, documentURL string) (nonce, policy string)
 }
 
 // AppOffer is what the page menu offers for a document's own app.

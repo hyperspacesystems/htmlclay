@@ -185,8 +185,8 @@ public final class WindowManager: NSObject, NSWindowDelegate {
         shownItemID = item.id
         let hosting = NSHostingView(rootView: KilnRoot {
             RequestView(itemID: item.id, actions: RequestActions(
-                answer: { [weak self] answered, request, answer, path in
-                    self?.answer(answered, request: request, answer: answer, path: path)
+                answer: { [weak self] answered, request, answer, path, text in
+                    self?.answer(answered, request: request, answer: answer, path: path, text: text)
                 },
                 close: { [weak self] in self?.request?.close() }))
         }.environment(model).ignoresSafeArea())
@@ -214,10 +214,10 @@ public final class WindowManager: NSObject, NSWindowDelegate {
         present(panel)
     }
 
-    private func answer(_ item: WaitingItem, request answered: ProgramRequest, answer: String, path: String) {
+    private func answer(_ item: WaitingItem, request answered: ProgramRequest, answer: String, path: String, text: String) {
         Task { [weak self] in
             guard let self else { return }
-            switch await RequestFlow.answer(answer, path: path, request: answered, item: item, model: model) {
+            switch await RequestFlow.answer(answer, path: path, text: text, request: answered, item: item, model: model) {
             case .stay:
                 return
             case let .next(next):

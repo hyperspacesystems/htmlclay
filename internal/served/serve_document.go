@@ -57,8 +57,12 @@ func (s *rootServer) serveHtml(w http.ResponseWriter, r *http.Request, filePath,
 			r.Header.Del("If-None-Match")
 			r.Header.Del("If-Modified-Since")
 			if s.appServed != nil {
-				if nonce := s.appServed(realOrSame(filePath), stored); nonce != "" {
+				nonce, policy := s.appServed(realOrSame(filePath), stored, served, "http://"+r.Host+r.RequestURI)
+				if nonce != "" {
 					w.Header().Set("X-Clay-Served", nonce)
+				}
+				if policy != "" {
+					w.Header().Set("Content-Security-Policy", policy)
 				}
 			}
 		}

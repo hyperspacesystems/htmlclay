@@ -283,7 +283,7 @@ public struct Program: Codable, Equatable, Identifiable, Sendable {
 public struct ProgramRequest: Codable, Equatable, Identifiable, Sendable {
     public enum Kind: String, Codable, CaseIterable, Sendable {
         case found, noFile, teamDocument, riskyFile, folderRead, folderReadAgain, builtinProgram, unknownDocument, aiTools, installApp
-        case appPower, appCodeChange
+        case appPower, appCodeChange, appFullAccess, appUnpinned
     }
     public var id: String
     public var kind: Kind
@@ -305,12 +305,18 @@ public struct ProgramRequest: Codable, Equatable, Identifiable, Sendable {
     public var target: String?
     public var loads: [String]?
     public var codeChange: CodeChange?
+    /// The full-access question's typed warning, what the app is trying to do,
+    /// and the unpinned refusal panel's scripts.
+    public var typed: Bool?
+    public var action: String?
+    public var fixes: [ScriptFix]?
     /// How many times somebody asked for this question to be shown. The Mac app
     /// raises its window when the count goes up; nothing else about the
     /// question changes. Older hosts send none, which reads as never raised.
     public var attention: Int?
-    public init(id: String, kind: Kind, document: String, program: String, folder: String = "", path: String = "", detail: String = "", revision: Int = 0, answers: [String] = [], documentID: String? = nil, attention: Int? = nil, origin: String? = nil, mayAskFor: [String]? = nil, power: String? = nil, target: String? = nil, loads: [String]? = nil, codeChange: CodeChange? = nil) {
+    public init(id: String, kind: Kind, document: String, program: String, folder: String = "", path: String = "", detail: String = "", revision: Int = 0, answers: [String] = [], documentID: String? = nil, attention: Int? = nil, origin: String? = nil, mayAskFor: [String]? = nil, power: String? = nil, target: String? = nil, loads: [String]? = nil, codeChange: CodeChange? = nil, typed: Bool? = nil, action: String? = nil, fixes: [ScriptFix]? = nil) {
         self.power = power; self.target = target; self.loads = loads; self.codeChange = codeChange
+        self.typed = typed; self.action = action; self.fixes = fixes
         self.id = id; self.kind = kind; self.document = document; self.program = program; self.folder = folder
         self.path = path; self.detail = detail; self.revision = revision; self.answers = answers
         self.documentID = documentID; self.attention = attention
@@ -536,6 +542,18 @@ public struct CodeChange: Codable, Equatable, Sendable {
     }
 }
 
+/// One unpinned outside script and what fixing it would do: pin it with its
+/// hash, copy it into the file, or why neither works.
+public struct ScriptFix: Codable, Equatable, Sendable {
+    public var src: String
+    public var action: String
+    public var why: String?
+    public var noVersion: Bool?
+    public init(src: String, action: String, why: String? = nil, noVersion: Bool? = nil) {
+        self.src = src; self.action = action; self.why = why; self.noVersion = noVersion
+    }
+}
+
 /// A folder or file an app keeps for next time.
 public struct KeptRoot: Codable, Equatable, Identifiable, Sendable {
     public var root: String
@@ -559,9 +577,21 @@ public struct AppActivity: Codable, Equatable, Sendable {
     public var trashed: Int?
     public var engine: String?
     public var end: String?
-    public init(at: String, kind: String, power: String? = nil, root: String? = nil, reads: Int? = nil, writes: Int? = nil, trashed: Int? = nil, engine: String? = nil, end: String? = nil) {
+    /// A full-access record: whether the phrase was typed, whether the follow
+    /// checkbox covered it, and, for a command, its line, phase, exit and time.
+    public var typed: Bool?
+    public var follow: Bool?
+    public var run: String?
+    public var phase: String?
+    public var argv: [String]?
+    public var exit: Int?
+    public var ms: Int64?
+    public init(at: String, kind: String, power: String? = nil, root: String? = nil, reads: Int? = nil, writes: Int? = nil, trashed: Int? = nil, engine: String? = nil, end: String? = nil,
+                typed: Bool? = nil, follow: Bool? = nil, run: String? = nil, phase: String? = nil, argv: [String]? = nil, exit: Int? = nil, ms: Int64? = nil) {
         self.at = at; self.kind = kind; self.power = power; self.root = root
         self.reads = reads; self.writes = writes; self.trashed = trashed; self.engine = engine; self.end = end
+        self.typed = typed; self.follow = follow; self.run = run; self.phase = phase
+        self.argv = argv; self.exit = exit; self.ms = ms
     }
 }
 
@@ -573,8 +603,11 @@ public struct RunningItem: Codable, Equatable, Identifiable, Sendable {
     public var kind: String
     public var engine: String
     public var started: String
-    public init(id: String, appID: String, appName: String, kind: String, engine: String = "", started: String) {
-        self.id = id; self.appID = appID; self.appName = appName; self.kind = kind; self.engine = engine; self.started = started
+    /// What a full-access command is running, shown on its row.
+    public var label: String?
+    public init(id: String, appID: String, appName: String, kind: String, engine: String = "", started: String, label: String? = nil) {
+        self.id = id; self.appID = appID; self.appName = appName; self.kind = kind; self.engine = engine
+        self.started = started; self.label = label
     }
 }
 
@@ -590,9 +623,14 @@ public struct InstalledApp: Codable, Equatable, Identifiable, Sendable {
     public var kept: [KeptRoot]
     public var never: [String]
     public var activity: [AppActivity]
-    public init(id: String, name: String, path: String, missing: Bool = false, origin: String = "", launcher: String = "", kept: [KeptRoot] = [], never: [String] = [], activity: [AppActivity] = []) {
+    /// "follow" while full access follows the person's file, "allowed" for one
+    /// code version, empty when the app holds no full access.
+    public var fullAccess: String?
+    public var fullAccessTyped: Bool?
+    public init(id: String, name: String, path: String, missing: Bool = false, origin: String = "", launcher: String = "", kept: [KeptRoot] = [], never: [String] = [], activity: [AppActivity] = [], fullAccess: String? = nil, fullAccessTyped: Bool? = nil) {
         self.id = id; self.name = name; self.path = path; self.missing = missing; self.origin = origin
         self.launcher = launcher; self.kept = kept; self.never = never; self.activity = activity
+        self.fullAccess = fullAccess; self.fullAccessTyped = fullAccessTyped
     }
 }
 
@@ -758,6 +796,9 @@ public enum HostAction: Equatable, Sendable {
     case setAskAI(id: String, on: Bool)
     case allowAsking(id: String, power: String)
     case revokeAll(id: String)
+    /// Takes one power back, and turns the follow checkbox off, from Settings.
+    case revokePower(id: String, key: String)
+    case unfollow(id: String)
     case clearActivity(id: String)
     case stopRun(id: String, run: String)
     case openDocument(id: String)
@@ -775,7 +816,7 @@ public enum HostAction: Equatable, Sendable {
     case openSettings(pane: SettingsPane? = nil)
     case revealFolder(id: String)
     case copyAddress(folderID: String)
-    case answer(requestID: String, revision: Int, answer: String, path: String = String())
+    case answer(requestID: String, revision: Int, answer: String, path: String = String(), text: String = String())
     case showRequest(requestID: String)
     case connect(username: String, key: String)
     case revealSyncLog

@@ -20,6 +20,7 @@ import (
 	"github.com/panphora/htmlclay/internal/carried"
 	"github.com/panphora/htmlclay/internal/config"
 	"github.com/panphora/htmlclay/internal/platform"
+	"github.com/panphora/htmlclay/internal/procsweep"
 )
 
 type attachmentTerminal struct {
@@ -57,6 +58,13 @@ func TestMain(m *testing.M) {
 	// reads HTMLCLAY_LOCAL_USERDATA, so it names a folder that does not exist.
 	if os.Getenv("HTMLCLAY_LOCAL_USERDATA") == "" {
 		os.Setenv("HTMLCLAY_LOCAL_USERDATA", filepath.Join(os.TempDir(), "htmlclay-test-no-local-"+strconv.Itoa(os.Getpid())))
+	}
+	// A sweep may stop only processes whose command line carries this marker.
+	// Tests that start commands set their own (markerFor); this default matches
+	// nothing, so a test whose made-up launcher PID belongs to a real app on
+	// this Mac can never stop that app's processes.
+	if os.Getenv(procsweep.TestMarkerEnv) == "" {
+		os.Setenv(procsweep.TestMarkerEnv, "htmlclay-test-"+strconv.Itoa(os.Getpid())+"-matches-nothing")
 	}
 	os.Exit(m.Run())
 }

@@ -122,7 +122,7 @@ func validCode(code string) bool {
 // Compare is the code-change question's summary and diff from the approved
 // version before to the loaded version after.
 func Compare(before Snapshot, haveBefore bool, after Snapshot, held []string) Change {
-	c := Change{Held: held, Added: []string{}, Removed: []string{}, Diff: []string{}}
+	c := Change{Held: append([]string{}, held...), Added: []string{}, Removed: []string{}, Diff: []string{}}
 	for _, p := range after.Can {
 		if !slices.Contains(before.Can, p) {
 			c.Added = append(c.Added, p)
@@ -152,6 +152,9 @@ func Compare(before Snapshot, haveBefore bool, after Snapshot, held []string) Ch
 	c.Other = max(count(gone, "tag"), count(came, "tag"))
 	c.ValuesOnly = valuesOnly(gone, came)
 	c.Diff, c.DiffCut = CodeDiff(strings.Join(before.Parts, "\n"), strings.Join(after.Parts, "\n"), DiffLines)
+	if c.Diff == nil {
+		c.Diff = []string{}
+	}
 	return c
 }
 

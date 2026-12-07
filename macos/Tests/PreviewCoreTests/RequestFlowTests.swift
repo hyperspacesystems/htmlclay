@@ -113,6 +113,93 @@ final class RequestFlowTests: XCTestCase {
                        Strings.Request.neverForThisApp)
     }
 
+    /// A full-access question and an unpinned refusal decode every field the
+    /// host sends. Bug that fails it: fixes decoded with snake_case keys, so
+    /// noVersion comes back nil.
+    func testFullAccessQuestionsDecodeEveryField() throws {
+        let data = try Data(contentsOf: Self.fixtures.appendingPathComponent("trustedFolder.snapshot.json"))
+        var root = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        root["requests"] = [[
+            "id": "r-full", "kind": "appFullAccess", "revision": 2, "document": "/tmp/focus.htmlclay",
+            "program": "", "folder": "", "path": "", "detail": "Focus Timer",
+            "answers": ["deny", "never", "allow", "allow-follow"], "typed": true,
+            "action": "/usr/bin/say Time is up", "origin": "unknown",
+            "codeChange": ["added": [], "removed": [], "scripts": 1, "handlers": 0, "other": 0,
+                           "valuesOnly": false, "diff": ["- const a = 1;", "+ const a = 2;"],
+                           "diffCut": false, "noBefore": false, "held": ["full-access"]],
+        ], [
+            "id": "r-unpinned", "kind": "appUnpinned", "revision": 1, "document": "/tmp/focus.htmlclay",
+            "program": "", "folder": "", "path": "", "detail": "Focus Timer",
+            "answers": ["deny"], "power": "full-access",
+            "fixes": [["src": "https://cdn.example/a@1.0/a.js", "action": "pin"],
+                      ["src": "https://cdn.example/b.js", "action": "copy", "noVersion": true],
+                      ["src": "http://cdn.example/c.js", "action": "cannot", "why": "http"]],
+        ]]
+        let wire = try HostWireCoding.decoder().decode(WireSnapshot.self, from: try JSONSerialization.data(withJSONObject: root))
+        let snapshot = HostSnapshotAdapter.snapshot(from: wire)
+        let full = try XCTUnwrap(snapshot.requests.first)
+        XCTAssertEqual(full.kind, .appFullAccess)
+        XCTAssertEqual(full.typed, true)
+        XCTAssertEqual(full.action, "/usr/bin/say Time is up")
+        XCTAssertEqual(full.origin, "unknown")
+        XCTAssertEqual(full.answers, ["deny", "never", "allow", "allow-follow"])
+        XCTAssertEqual(full.codeChange?.held, ["full-access"])
+        let unpinned = try XCTUnwrap(snapshot.requests.last)
+        XCTAssertEqual(unpinned.kind, .appUnpinned)
+        let fixes = try XCTUnwrap(unpinned.fixes)
+        XCTAssertEqual(fixes.map(\.action), ["pin", "copy", "cannot"])
+        XCTAssertEqual(fixes[1].noVersion, true)
+        XCTAssertEqual(fixes[2].why, "http")
+    }
+
+    /// The question says what the app is trying to do: a command line, or a file
+    /// call on its path. Bug that fails it: a file call worded as a command
+    /// ("It's trying to run: write /tmp/note.txt").
+    func testFullAccessTitleNamesTheCommandOrTheFileCall() {
+        let run = ProgramRequest(id: "r1", kind: .appFullAccess, document: "/tmp/focus.htmlclay", program: "",
+                                 detail: "Focus Timer", answers: ["deny", "never", "allow"], action: "git status")
+        XCTAssertEqual(RequestControls.fullAccessTitle(run), Strings.Request.fullAccessQuestion("Focus Timer", command: "git status"))
+        var file = run
+        file.action = "write"
+        file.target = "/tmp/note.txt"
+        XCTAssertEqual(RequestControls.fullAccessTitle(file),
+                       Strings.Request.fullAccessQuestion("Focus Timer", fileAction: Strings.Request.fullAccessFileAction("write", path: "/tmp/note.txt")))
+    }
+
+    /// Allow sends the follow answer only while David's checkbox is ticked, and
+    /// only when the host offered it. Guards item 49. Bug that fails it:
+    /// allow-follow sent as its own fourth button's answer.
+    func testFullAccessFollowIsTheCheckboxNotAFourthButton() {
+        let mine = ProgramRequest(id: "r1", kind: .appFullAccess, document: "/tmp/focus.htmlclay", program: "",
+                                  detail: "Focus Timer", answers: ["deny", "never", "allow", "allow-follow"])
+        XCTAssertTrue(RequestControls.showsFollowCheckbox(mine, isSample: false))
+        XCTAssertEqual(RequestControls.allowAnswer(followChecked: false, request: mine), RequestAnswer.allow)
+        XCTAssertEqual(RequestControls.allowAnswer(followChecked: true, request: mine), RequestAnswer.allowFollow)
+        XCTAssertEqual(RequestControls.choice(RequestAnswer.allow, in: mine, isSample: false)?.title,
+                       Strings.Request.allowFullAccess)
+
+        let stranger = ProgramRequest(id: "r2", kind: .appFullAccess, document: "/tmp/focus.htmlclay", program: "",
+                                      detail: "Focus Timer", answers: ["deny", "never", "allow"], typed: true)
+        XCTAssertFalse(RequestControls.showsFollowCheckbox(stranger, isSample: false))
+        XCTAssertEqual(RequestControls.allowAnswer(followChecked: true, request: stranger), RequestAnswer.allow)
+        XCTAssertEqual(RequestControls.choice(RequestAnswer.deny, in: stranger, isSample: false)?.title,
+                       Strings.Request.keepLimited)
+    }
+
+    /// The typed warning's Allow works only for the exact phrase, and the
+    /// answer carries what was typed. Bug that fails it: the local check
+    /// trimming nothing.
+    func testATypedAnswerNeedsTheExactPhrase() {
+        let request = ProgramRequest(id: "r1", kind: .appFullAccess, document: "/tmp/focus.htmlclay", program: "",
+                                     detail: "Focus Timer", revision: 7,
+                                     answers: ["deny", "never", "allow"], typed: true)
+        XCTAssertFalse(RequestControls.phraseOK("i understand"))
+        XCTAssertFalse(RequestControls.phraseOK("I understand"))
+        XCTAssertTrue(RequestControls.phraseOK(" I UNDERSTAND "))
+        XCTAssertEqual(RequestFlow.action(RequestAnswer.allow, text: " I UNDERSTAND ", request: request),
+                       .answer(requestID: "r1", revision: 7, answer: RequestAnswer.allow, text: " I UNDERSTAND "))
+    }
+
     func testClosingAnAppsQuestionAnswersNotNow() throws {
         let request = ProgramRequest(id: "r1", kind: .appPower, document: "/tmp/focus.htmlclay", program: "",
                                      detail: "Focus Timer", revision: 4, answers: ["deny", "never", "allow"])

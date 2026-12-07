@@ -132,7 +132,8 @@ func (r *bridgeRig) freshLoad() {
 	if err != nil {
 		r.t.Fatal(err)
 	}
-	r.load(r.a.appServed(r.doc, data))
+	nonce, _ := r.a.appServed(r.doc, data, data, "http://127.0.0.1:1212/"+filepath.Base(r.doc))
+	r.load(nonce)
 }
 
 // call sends one call frame.
@@ -195,7 +196,7 @@ func (r *bridgeRig) answer(kind, choice string) confirm.Ask {
 	for time.Now().Before(deadline) {
 		for _, p := range r.a.registry().Pending() {
 			if p.Ask.Kind == kind {
-				if err := r.a.registry().Answer(p.ID, p.Revision, choice, ""); err != nil {
+				if err := r.a.registry().Answer(p.ID, p.Revision, choice, "", ""); err != nil {
 					r.t.Fatalf("answer: %v", err)
 				}
 				return p.Ask
@@ -471,10 +472,10 @@ func TestAnAnswerForCodeThatChangedMeanwhileIsAskedAgain(t *testing.T) {
 		first := r.waitPending(appcore.RequestAppCodeChange, 1)[0]
 		asked <- first.Ask
 		r.rewrite(appBridgeHTML3)
-		r.a.registry().Answer(first.ID, first.Revision, "allow", "")
+		r.a.registry().Answer(first.ID, first.Revision, "allow", "", "")
 		next := r.waitForNewPending(appcore.RequestAppCodeChange, first.ID)
 		asked <- next.Ask
-		r.a.registry().Answer(next.ID, next.Revision, "deny", "")
+		r.a.registry().Answer(next.ID, next.Revision, "deny", "", "")
 	}()
 	r.call("1.1", "files", "readText", map[string]any{"handle": root.ID, "path": "x.txt"})
 	r.reply("1.1")

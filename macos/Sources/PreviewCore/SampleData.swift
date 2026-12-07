@@ -194,6 +194,18 @@ public enum SampleData {
                                      loads: ["cdn.example.com"],
                                      codeChange: CodeChange(scripts: 1, diff: ["- const minutes = 25;", "+ const minutes = 50;"], held: ["files"]))
             title = Strings.Request.codeChangeTitle("Focus Timer")
+        case .appFullAccess:
+            request = ProgramRequest(id: "req-sample-appFullAccess", kind: kind, document: "~/htmlclay/workspace/focus-timer.htmlclay", program: "", detail: "Focus Timer",
+                                     answers: [RequestAnswer.deny, RequestAnswer.never, RequestAnswer.allow, RequestAnswer.allowFollow],
+                                     origin: "mine", action: "/usr/bin/say \"Time is up\"")
+            title = Strings.Request.fullAccessQuestion("Focus Timer", command: "/usr/bin/say \"Time is up\"")
+        case .appUnpinned:
+            request = ProgramRequest(id: "req-sample-appUnpinned", kind: kind, document: "~/htmlclay/workspace/focus-timer.htmlclay", program: "", detail: "Focus Timer",
+                                     answers: [RequestAnswer.deny, RequestAnswer.fixScripts], origin: "mine",
+                                     fixes: [ScriptFix(src: "https://cdn.example.com/chart@1.2.0/chart.js", action: "pin"),
+                                             ScriptFix(src: "https://cdn.example.com/style-lib.js", action: "copy", noVersion: true),
+                                             ScriptFix(src: "https://plain.example.com/x.js", action: "cannot", why: "http")])
+            title = "Focus Timer needs pinned scripts for full access"
         }
         let item = WaitingItem(id: "w-" + request.id, kind: .programRequest, title: title, detail: request.folder, subjectID: request.id)
         return (request, item)

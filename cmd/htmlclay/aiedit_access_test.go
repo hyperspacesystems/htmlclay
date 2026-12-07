@@ -204,7 +204,7 @@ func (s *aiEditStand) awaitQuestion(t *testing.T, document string) confirm.Pendi
 func (s *aiEditStand) answer(t *testing.T, document, choice string) {
 	t.Helper()
 	p := s.awaitQuestion(t, document)
-	if err := s.a.registry().Answer(p.ID, p.Revision, choice, ""); err != nil {
+	if err := s.a.registry().Answer(p.ID, p.Revision, choice, "", ""); err != nil {
 		t.Fatalf("Answer: %v", err)
 	}
 	deadline := time.Now().Add(3 * time.Second)
@@ -277,7 +277,7 @@ func TestM3AIEditTeamDocument(t *testing.T) {
 			if !slices.Equal(p.Ask.Answers, []string{"deny", "allow-document"}) {
 				t.Fatalf("answers = %v, want deny and allow-document only", p.Ask.Answers)
 			}
-			if err := s.a.registry().Answer(p.ID, p.Revision, "choose-file", "/tmp/x"); err == nil {
+			if err := s.a.registry().Answer(p.ID, p.Revision, "choose-file", "/tmp/x", ""); err == nil {
 				t.Fatal("choose-file was accepted")
 			}
 			s.requireAsks(t, s.document, "e2")
@@ -415,7 +415,7 @@ func TestM3AIEditTeamDocument(t *testing.T) {
 			if p.Ask.Detail != teamCodeDetail {
 				t.Fatalf("the question after the code change has detail %q, want %q", p.Ask.Detail, teamCodeDetail)
 			}
-			if err := s.a.registry().Answer(p.ID, p.Revision, "allow-document", ""); err != nil {
+			if err := s.a.registry().Answer(p.ID, p.Revision, "allow-document", "", ""); err != nil {
 				t.Fatal(err)
 			}
 			waitFor(t, "the code question to finish", func() bool {

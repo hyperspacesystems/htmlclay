@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -10,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/panphora/htmlclay/internal/htmlutil"
 	"github.com/panphora/htmlclay/internal/session"
 )
 
@@ -442,9 +444,9 @@ func TestAppWindowDocumentCarriesTheServedNonce(t *testing.T) {
 	}
 	var asked []ask
 	srv.SetHooks(Hooks{
-		AppServed: func(absPath string, stored []byte) string {
+		AppServed: func(absPath string, stored, served []byte, documentURL string) (string, string) {
 			asked = append(asked, ask{absPath, stored})
-			return "n1"
+			return "n1", ""
 		},
 	})
 	get := func(dest, ua string) *httptest.ResponseRecorder {
@@ -473,5 +475,43 @@ func TestAppWindowDocumentCarriesTheServedNonce(t *testing.T) {
 	}
 	if len(asked) != 1 {
 		t.Fatalf("AppServed ran %d times, want once", len(asked))
+	}
+}
+
+// TestTheAppWindowPolicyLandsAndComesFromTheServedBytes: the hook is handed the
+// bytes the window gets, offline copies' boot tag included, and a policy it
+// returns rides on the app window's response only. Bug that fails it: passing
+// the stored bytes as served, so the hook never sees the boot tag.
+func TestTheAppWindowPolicyLandsAndComesFromTheServedBytes(t *testing.T) {
+	srv, f, _ := setupHandlerTest(t)
+	var served []byte
+	srv.SetHooks(Hooks{
+		OfflineBoot: func(html []byte) []byte {
+			return append(append([]byte{}, htmlutil.OfflineBootTag...), html...)
+		},
+		AppServed: func(absPath string, stored, got []byte, documentURL string) (string, string) {
+			served = got
+			return "n1", "script-src 'none'"
+		},
+	})
+	get := func(ua string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest("GET", "/"+f.RelPath, nil)
+		req.Host = fmt.Sprintf("127.0.0.1:%d", srv.port)
+		req.Header.Set("User-Agent", ua)
+		req.Header.Set("Sec-Fetch-Dest", "document")
+		w := httptest.NewRecorder()
+		srv.httpServer.Handler.ServeHTTP(w, req)
+		return w
+	}
+	appWindow := "Mozilla/5.0 AppleWebKit/605.1.15 " + AppWindowUserAgent + "2"
+	w := get(appWindow)
+	if got := w.Header().Get("Content-Security-Policy"); got != "script-src 'none'" {
+		t.Fatalf("policy header = %q", got)
+	}
+	if !bytes.Contains(served, htmlutil.OfflineBootTag) {
+		t.Fatalf("the hook got bytes without the offline boot tag")
+	}
+	if tab := get("Mozilla/5.0 AppleWebKit/605.1.15 Safari/605.1.15"); tab.Header().Get("Content-Security-Policy") != "" || tab.Header().Get(AppServedHeader) != "" {
+		t.Fatalf("a browser tab got the app window's headers: %v", tab.Header())
 	}
 }

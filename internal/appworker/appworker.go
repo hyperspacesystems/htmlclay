@@ -17,9 +17,15 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
+	"time"
+
+	"github.com/panphora/htmlclay/internal/procsweep"
 )
 
 // Arg, as the first argument, starts the HTML Clay binary as an app worker.
@@ -36,6 +42,25 @@ const (
 	seenIDs = 4096
 )
 
+// MaxOutput is how much of each stream an exec's Done carries.
+const MaxOutput = 4 << 20
+
+// leaderGrace is how long a command's pipes may drain after its leader exits,
+// so a child that kept stdout open cannot hold the result back.
+const leaderGrace = 500 * time.Millisecond
+
+// running is one command in progress.
+type running struct {
+	id    string
+	cmd   *exec.Cmd
+	pipe  *procsweep.Pipe
+	out   *capture
+	err   *capture
+	end   string // set before the group dies by a kill, a timeout or stop-all
+	owned bool   // stop-all sweeps and closes this run's pipe
+	done  chan struct{}
+}
+
 // Trash moves a path to the person's Trash. main sets it (macfs.Trash on the
 // Mac); remove answers unavailable while it is nil.
 var Trash func(path string) error
@@ -44,16 +69,32 @@ type Op struct {
 	ID   string  `json:"id"`
 	Op   string  `json:"op"` // "exec" | "kill" | "stop-all" | "fs"
 	Exec *ExecOp `json:"exec,omitempty"`
+	Kill *KillOp `json:"kill,omitempty"`
 	FS   *FSOp   `json:"fs,omitempty"`
 }
 
-// ExecOp is milestone 4's; milestone 3 answers it unavailable.
+// ExecOp starts one command. Env is the command's whole environment, so an
+// empty one gives it nothing of the worker's.
 type ExecOp struct {
 	Argv      []string `json:"argv"`
 	Dir       string   `json:"dir"`
 	Env       []string `json:"env"`
 	Stdin     string   `json:"stdin,omitempty"`
 	TimeoutMs int      `json:"timeoutMs,omitempty"`
+	Stream    bool     `json:"stream,omitempty"`
+}
+
+// KillOp stops one command (Run) or every command (stop-all), and names how
+// they ended (End).
+type KillOp struct {
+	Run string `json:"run,omitempty"`
+	End string `json:"end,omitempty"`
+}
+
+// ExecValue is one command's end: what each stream held, cut at MaxOutput.
+type ExecValue struct {
+	Stdout []byte `json:"stdout"`
+	Stderr []byte `json:"stderr"`
 }
 
 type FSOp struct {
@@ -62,10 +103,14 @@ type FSOp struct {
 	Path string `json:"path"`           // relative to Root; "" is Root itself (list and stat only)
 	Data []byte `json:"data,omitempty"`
 	Deny string `json:"deny,omitempty"` // HTML Clay's config folder, refused by identity
+	// Full makes Path one absolute path the person can reach, with no Root and
+	// no dot-name or link rule: milestone 4's full access.
+	Full bool `json:"full,omitempty"`
 }
 
 type Result struct {
 	ID     string          `json:"id"`
+	PID    int             `json:"pid,omitempty"`
 	Stream string          `json:"stream,omitempty"`
 	Chunk  []byte          `json:"chunk,omitempty"`
 	Done   bool            `json:"done,omitempty"`
@@ -90,18 +135,49 @@ const (
 	CodeTooLarge    = "too_large"
 	CodeIO          = "io_error"
 	CodeUnavailable = "unavailable"
+	// CodeNotFound is a command the given PATH does not hold. It never reaches a
+	// page: the host turns it into invalid with its own sentence.
+	CodeNotFound = "not_found"
 )
 
-// Run serves ops from in until it closes and returns the exit status.
+// Main is `htmlclay-host --app-worker`. It ignores SIGPIPE, so a launcher that
+// died cannot kill the worker before it stops everything, and treats SIGTERM,
+// SIGINT and SIGHUP like its input ending.
+func Main() int {
+	signal.Ignore(syscall.SIGPIPE)
+	w := newWorker(os.Stdout, procsweep.ForWorker())
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP)
+	go func() {
+		<-sig
+		w.shutdown()
+		os.Exit(0)
+	}()
+	return w.serve(os.Stdin)
+}
+
+// Run serves ops from in until it closes, without signals or the coalition
+// rule, for tests.
 func Run(in io.Reader, out io.Writer) int {
-	w := &worker{out: out, seen: map[string]bool{}}
+	return newWorker(out, procsweep.Sweeper{Self: os.Getpid(), Launcher: os.Getppid()}).serve(in)
+}
+
+func newWorker(out io.Writer, sweep procsweep.Sweeper) *worker {
+	return &worker{out: out, seen: map[string]bool{}, runs: map[string]*running{}, sweep: sweep}
+}
+
+// serve reads one op per line. An exec starts and returns at once; every other
+// op runs to its end before the next line is read, so a stop-all always ends
+// before the next load's first command starts.
+func (w *worker) serve(in io.Reader) int {
 	r := bufio.NewReaderSize(in, 64<<10)
 	for {
 		line, err := readLine(r, MaxLine)
-		if errors.Is(err, io.EOF) {
-			return 0
-		}
 		if err != nil {
+			w.shutdown()
+			if errors.Is(err, io.EOF) {
+				return 0
+			}
 			return 1
 		}
 		var op Op
@@ -112,8 +188,23 @@ func Run(in io.Reader, out io.Writer) int {
 			w.send(Result{ID: op.ID, Done: true, Code: CodeInvalid})
 			continue
 		}
+		if op.Op == "exec" {
+			w.exec(op)
+			continue
+		}
 		w.send(w.do(op))
 	}
+}
+
+// shutdown stops everything once: the launcher closed the worker's input (the
+// window closed, the app quit, or HTML Clay went away) or sent a signal.
+func (w *worker) shutdown() {
+	w.once.Do(func() {
+		w.rmu.Lock()
+		w.stopped = true
+		w.rmu.Unlock()
+		w.stopAll("quit")
+	})
 }
 
 // readLine reads one line of at most max bytes. A longer line is an error, so
@@ -143,6 +234,12 @@ type worker struct {
 	out   io.Writer
 	seen  map[string]bool
 	order []string
+	rmu   sync.Mutex
+	runs  map[string]*running
+	// stopped is set once the worker may start no more commands.
+	stopped bool
+	sweep   procsweep.Sweeper
+	once    sync.Once
 }
 
 func (w *worker) remember(id string) bool {
@@ -176,13 +273,31 @@ func (w *worker) do(op Op) Result {
 		}
 		value, code := doFS(*op.FS)
 		return Result{ID: op.ID, Done: true, Value: value, Code: code}
-	case "exec", "kill", "stop-all":
-		return Result{ID: op.ID, Done: true, Code: CodeUnavailable}
+	case "kill":
+		return w.kill(op)
+	case "stop-all":
+		w.stopAll(endOf(op.Kill))
+		return Result{ID: op.ID, Done: true}
 	}
 	return Result{ID: op.ID, Done: true, Code: CodeInvalid}
 }
 
+// endOf names how a stop-all's commands ended.
+func endOf(k *KillOp) string {
+	if k == nil {
+		return "stopped"
+	}
+	switch k.End {
+	case "stopped", "revoked", "reload", "code-change", "quit":
+		return k.End
+	}
+	return "stopped"
+}
+
 func doFS(f FSOp) (json.RawMessage, string) {
+	if f.Full {
+		return doFullFS(f)
+	}
 	if f.Root == "" || !filepath.IsAbs(f.Root) || f.Deny == "" {
 		return nil, CodeInvalid
 	}
@@ -216,7 +331,7 @@ func doFS(f FSOp) (json.RawMessage, string) {
 	case "write":
 		return write(root, rel, f.Data)
 	case "list":
-		return list(root, rel)
+		return list(root, rel, "")
 	case "stat":
 		return stat(root, rel)
 	case "mkdir":
@@ -340,7 +455,10 @@ func write(root *os.Root, rel string, data []byte) (json.RawMessage, string) {
 	return nil, ""
 }
 
-func list(root *os.Root, rel string) (json.RawMessage, string) {
+// list lists one folder. In a picked folder (full empty) it skips dot names
+// and links. Under full access, full is the folder's real path: dot names are
+// listed, and a link is listed with its target's kind, or skipped when broken.
+func list(root *os.Root, rel, full string) (json.RawMessage, string) {
 	dir, err := root.Open(rel)
 	if err != nil {
 		return nil, ioCode(err)
@@ -352,10 +470,14 @@ func list(root *os.Root, rel string) (json.RawMessage, string) {
 	}
 	out := []Entry{}
 	for _, d := range names {
-		if strings.HasPrefix(d.Name(), ".") || d.Type()&fs.ModeSymlink != 0 {
+		link := d.Type()&fs.ModeSymlink != 0
+		if full == "" && (strings.HasPrefix(d.Name(), ".") || link) {
 			continue
 		}
 		info, err := d.Info()
+		if full != "" && link {
+			info, err = os.Stat(filepath.Join(full, d.Name()))
+		}
 		if err != nil {
 			continue
 		}
@@ -427,4 +549,115 @@ func ioCode(err error) string {
 		return CodeDenied
 	}
 	return CodeIO
+}
+
+// doFullFS is one full-access file operation on any absolute path the person
+// can reach. Dot names and links are fine. HTML Clay's config folder is refused
+// after links are resolved, so no link reaches it, and so is moving to the
+// Trash a folder that holds it. A command can still reach it; the warning says so.
+func doFullFS(f FSOp) (json.RawMessage, string) {
+	if f.Deny == "" || !filepath.IsAbs(f.Path) || f.Path != filepath.Clean(f.Path) || strings.ContainsRune(f.Path, 0) {
+		return nil, CodeInvalid
+	}
+	deny, err := os.Stat(f.Deny)
+	if err != nil {
+		return nil, CodeDenied
+	}
+	real := resolveExisting(f.Path)
+	if f.Call == "remove" {
+		// A link is moved to the Trash itself, never what it points to.
+		real = filepath.Join(resolveExisting(filepath.Dir(f.Path)), filepath.Base(f.Path))
+	}
+	if aboveOrAt(real, deny) {
+		return nil, CodeDenied
+	}
+	switch f.Call {
+	case "mkdir":
+		if err := os.MkdirAll(real, 0o755); err != nil {
+			return nil, ioCode(err)
+		}
+		return nil, ""
+	case "remove":
+		if Trash == nil {
+			return nil, CodeUnavailable
+		}
+		info, err := os.Lstat(real)
+		if err != nil {
+			return nil, ioCode(err)
+		}
+		if info.Mode()&fs.ModeSymlink == 0 && holds(real, f.Deny) {
+			return nil, CodeDenied
+		}
+		if err := Trash(real); err != nil {
+			return nil, CodeIO
+		}
+		return nil, ""
+	}
+	dir, rel := filepath.Dir(real), filepath.Base(real)
+	if f.Call == "list" || real == "/" {
+		dir, rel = real, "."
+	}
+	root, err := os.OpenRoot(dir)
+	if f.Call == "stat" && errors.Is(err, fs.ErrNotExist) {
+		return json.RawMessage("null"), ""
+	}
+	if err != nil {
+		return nil, ioCode(err)
+	}
+	defer root.Close()
+	switch f.Call {
+	case "read":
+		return read(root, rel)
+	case "write":
+		return write(root, rel, f.Data)
+	case "list":
+		return list(root, rel, real)
+	case "stat":
+		// A link answers with its target's kind under its own name.
+		value, code := stat(root, rel)
+		var e Entry
+		if code == "" && f.Path != "/" && json.Unmarshal(value, &e) == nil && e.Name != "" {
+			e.Name = filepath.Base(f.Path)
+			value, _ = json.Marshal(e)
+		}
+		return value, code
+	}
+	return nil, CodeInvalid
+}
+
+// resolveExisting resolves links in the longest part of path that exists and
+// adds the rest, so a file not yet written is judged by the real folder it
+// would land in.
+func resolveExisting(path string) string {
+	rest := ""
+	for p := path; ; p = filepath.Dir(p) {
+		if real, err := filepath.EvalSymlinks(p); err == nil {
+			return filepath.Join(real, rest)
+		}
+		if filepath.Dir(p) == p {
+			return path
+		}
+		rest = filepath.Join(filepath.Base(p), rest)
+	}
+}
+
+// holds reports whether folder is the config folder or a folder above it,
+// compared by identity, because macOS names ignore case.
+func holds(folder, deny string) bool {
+	target, err := os.Stat(folder)
+	if err != nil {
+		return false
+	}
+	realDeny, err := filepath.EvalSymlinks(deny)
+	if err != nil {
+		return true
+	}
+	for p := realDeny; ; p = filepath.Dir(p) {
+		if info, err := os.Stat(p); err == nil && os.SameFile(info, target) {
+			return true
+		}
+		if filepath.Dir(p) == p {
+			return false
+		}
+	}
 }

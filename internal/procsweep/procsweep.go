@@ -1,0 +1,156 @@
+// Package procsweep finds every process an installed app's commands started,
+// including ones that left their process group, and stops them. It decides
+// nothing about what may run: the host does.
+package procsweep
+
+import (
+	"fmt"
+	"os"
+	"strings"
+	"sync/atomic"
+	"time"
+)
+
+// TestMarkerEnv is set by tests on a shared Mac. While it is set, a sweep kills
+// only processes whose command line holds its value; any other process it would
+// have killed is left alone, counted, and named on stderr. A command never gets
+// this name in its environment: the host drops every HTMLCLAY_ name (D18).
+const TestMarkerEnv = "HTMLCLAY_SWEEP_TEST_MARKER"
+
+var refused atomic.Int32
+
+// Refused is how many processes this process's sweeps left alone because of
+// TestMarkerEnv. Tests assert it stays 0.
+func Refused() int { return int(refused.Load()) }
+
+// kill is the one way a sweep stops a process.
+func kill(pid int) bool {
+	if marker := os.Getenv(TestMarkerEnv); marker != "" {
+		if line := commandLine(pid); !strings.Contains(line, marker) {
+			refused.Add(1)
+			fmt.Fprintf(os.Stderr, "procsweep: left %d alone, no test marker: %s\n", pid, line)
+			return false
+		}
+	}
+	return killPID(pid)
+}
+
+// Sweeper stops one app's processes. A zero Coalition or Responsible turns
+// that rule off; pipes always count.
+type Sweeper struct {
+	Self        int    // never killed
+	Launcher    int    // never killed
+	Coalition   uint64 // kill members of this resource coalition
+	Responsible int    // kill processes this process is responsible for
+}
+
+// ForWorker is the worker's sweeper; the launcher is the worker's parent. The
+// coalition and responsibility rules are used only when the launcher is an app
+// Launch Services started: then it is responsible for itself and for the
+// worker. A launcher started from a terminal shares the terminal's coalition
+// (330 processes in spike 2), so there the worker sweeps groups and pipes only.
+func ForWorker() Sweeper {
+	s := Sweeper{Self: os.Getpid(), Launcher: os.Getppid()}
+	if responsibilityAvailable() && responsibleFor(s.Self) == s.Launcher && responsibleFor(s.Launcher) == s.Launcher {
+		s.Coalition = coalitionOf(s.Self)
+		s.Responsible = s.Launcher
+	}
+	return s
+}
+
+// ForLauncher is the host's last layer for one app window: after the launcher
+// exits, its coalition may still hold commands whose worker died. It never
+// uses responsibility, because the launcher's process ID may be reused. ok is
+// false when the launcher is not an app Launch Services started or shares the
+// host's own coalition.
+func ForLauncher(launcher int) (Sweeper, bool) {
+	if launcher <= 1 || !responsibilityAvailable() || responsibleFor(launcher) != launcher {
+		return Sweeper{}, false
+	}
+	c := coalitionOf(launcher)
+	if c == 0 || c == coalitionOf(os.Getpid()) {
+		return Sweeper{}, false
+	}
+	return Sweeper{Self: os.Getpid(), Launcher: launcher, Coalition: c}, true
+}
+
+// PipesOnly is s without the coalition and responsibility rules, for stopping
+// one command while others keep running.
+func (s Sweeper) PipesOnly() Sweeper { return Sweeper{Self: s.Self, Launcher: s.Launcher} }
+
+// Pipe is a sentinel pipe one command inherits as an extra descriptor: every
+// process that still holds its write end came from that command. The read end
+// stays open until Close, so the kernel cannot give the pipe's handle to
+// another pipe while a sweep may still look for it (spike 2: a freed and
+// reused handle made the sweep kill an unrelated process).
+type Pipe struct {
+	Write  *os.File
+	read   *os.File
+	handle uint64
+}
+
+func NewPipe() (*Pipe, error) {
+	r, w, err := os.Pipe()
+	if err != nil {
+		return nil, err
+	}
+	return &Pipe{Write: w, read: r, handle: pipeHandleOf(w)}, nil
+}
+
+// Started drops this process's copy of the write end once the command has it.
+func (p *Pipe) Started() { p.Write.Close() }
+
+// Close ends the pipe. Call it only after the last sweep that uses it.
+func (p *Pipe) Close() {
+	p.Write.Close()
+	p.read.Close()
+}
+
+// Sweep kills, passes times and wait apart, every process that holds one of
+// pipes or matches s's coalition or responsibility rule, and returns how many
+// it killed.
+func (s Sweeper) Sweep(pipes []*Pipe, passes int, wait time.Duration) int {
+	killed := 0
+	for pass := 0; pass < passes; pass++ {
+		if pass > 0 {
+			time.Sleep(wait)
+		}
+		for _, pid := range allPIDs() {
+			if s.match(pid, pipes) && kill(pid) {
+				killed++
+			}
+		}
+	}
+	return killed
+}
+
+// match never picks this process, the launcher, process 1 or a system service.
+func (s Sweeper) match(pid int, pipes []*Pipe) bool {
+	if pid <= 1 || pid == s.Self || pid == s.Launcher {
+		return false
+	}
+	hit := false
+	for _, p := range pipes {
+		if p.handle != 0 && holdsPipe(pid, p.handle) {
+			hit = true
+			break
+		}
+	}
+	if !hit && s.Coalition != 0 && coalitionOf(pid) == s.Coalition {
+		hit = true
+	}
+	if !hit && s.Responsible != 0 && responsibleFor(pid) == s.Responsible {
+		hit = true
+	}
+	return hit && !systemService(pid)
+}
+
+// systemService is a helper macOS starts for the launcher, such as WebKit's
+// web content process or the open and save panel: launchd's child, in a system
+// folder (/System or /usr/libexec), inside an .xpc or .appex bundle. Spike 2
+// found WebKit's four; Carbon's spike also found a /System HIServices helper.
+func systemService(pid int) bool {
+	path := pidPath(pid)
+	return parentOf(pid) == 1 && (strings.HasPrefix(path, "/System/") || strings.HasPrefix(path, "/usr/libexec/")) &&
+		(strings.Contains(path, ".xpc/Contents/MacOS/") || strings.Contains(path, ".appex/Contents/MacOS/"))
+}

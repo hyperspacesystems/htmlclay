@@ -23,6 +23,9 @@ final class NoticesTests: XCTestCase {
                        [.notice(HostNotice(id: "keyStopped:2026-11-15T10:00:00Z", kind: .keyStopped))])
         XCTAssertEqual(try state.receive(line: line(#"{"type":"notice","id":"addedToTeam:7","kind":"addedToTeam","folderID":"0dd3adfe2b553e75","name":"Marketing","detail":""}"#)),
                        [.notice(HostNotice(id: "addedToTeam:7", kind: .addedToTeam, folderID: "0dd3adfe2b553e75", name: "Marketing"))])
+        // Exactly as appscripts.go sends it when Pin These Scripts or Copy Into File could not save.
+        XCTAssertEqual(try state.receive(line: line(#"{"type":"notice","id":"scripts-not-fixed-a1","kind":"scriptsNotFixed","folderID":null,"name":"Journal","detail":""}"#)),
+                       [.notice(HostNotice(id: "scripts-not-fixed-a1", kind: .scriptsNotFixed, name: "Journal"))])
         XCTAssertEqual(try state.receive(line: line(#"{"type":"notice","id":"n","kind":"later"}"#)), [])
         XCTAssertEqual(try state.receive(line: line(#"{"type":"notice","kind":"conflict"}"#)), [])
         XCTAssertEqual(state.rev, -1, "a notice is not a snapshot")
@@ -39,6 +42,7 @@ final class NoticesTests: XCTestCase {
         XCTAssertEqual(HostNotice(id: "c", kind: .conflict).opens, .dashboard(route: "/needs-you"))
         XCTAssertEqual(HostNotice(id: "k", kind: .keyStopped).opens, .settings(.sync))
         XCTAssertEqual(HostNotice(id: "t", kind: .addedToTeam).opens, .settings(.folders))
+        XCTAssertEqual(HostNotice(id: "s", kind: .scriptsNotFixed).opens, .settings(.apps))
     }
 
     func testEachCardNamesWhatItIsAbout() {
@@ -46,7 +50,8 @@ final class NoticesTests: XCTestCase {
         XCTAssertTrue(Strings.Notify.title(conflict, folder: "Design Team").hasPrefix("Design Team: apps/index.html"))
         XCTAssertTrue(Strings.Notify.title(conflict, folder: nil).hasPrefix("apps/index.html"))
         XCTAssertTrue(Strings.Notify.title(HostNotice(id: "t", kind: .addedToTeam, name: "Marketing"), folder: nil).contains("Marketing"))
-        for kind in [HostNotice.Kind.conflict, .keyStopped, .addedToTeam] {
+        XCTAssertTrue(Strings.Notify.title(HostNotice(id: "s", kind: .scriptsNotFixed, name: "Journal"), folder: nil).contains("Journal"))
+        for kind in [HostNotice.Kind.conflict, .keyStopped, .addedToTeam, .scriptsNotFixed] {
             let notice = HostNotice(id: "n", kind: kind)
             XCTAssertFalse(Strings.Notify.body(notice).isEmpty)
             XCTAssertFalse(Strings.Notify.open(notice).isEmpty)

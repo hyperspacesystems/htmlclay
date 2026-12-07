@@ -59,7 +59,7 @@ type config struct {
 	documentApp func(absPath string, inApp bool) string
 	// appServed names the code an app window's document response carries
 	// (Options.AppServed). Nil names nothing.
-	appServed  func(absPath string, stored []byte) string
+	appServed  func(absPath string, stored, served []byte, documentURL string) (nonce, policy string)
 	installApp func(absPath string) (string, error)
 	openApp    func(absPath string) (string, error)
 	// internalDir is the app's own data folder (Options.InternalDir).

@@ -38,6 +38,8 @@ struct RequestBody: View {
     @State private var expanded = false
     @State private var chosen = String()
     @State private var showDiff = false
+    @State private var followMine = false
+    @State private var phrase = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -66,6 +68,8 @@ struct RequestBody: View {
         case .installApp: installAppContent
         case .appPower: appPowerContent
         case .appCodeChange: appCodeChangeContent
+        case .appFullAccess: appFullAccessContent
+        case .appUnpinned: appUnpinnedContent
         }
     }
 
@@ -108,15 +112,115 @@ struct RequestBody: View {
             }
             if change?.diffCut == true { noteLine(Strings.Request.diffCutNote) }
             if change?.noBefore == true { noteLine(Strings.Request.noBeforeNote) }
+            if RequestControls.needsPhrase(request) {
+                noteLine(Strings.Request.codeChangeNeedsPhrase)
+                phraseField
+            } else if showsFollowCheckbox {
+                followRow
+            }
             buttonsRow {
                 if let deny = choice(RequestAnswer.deny) { button(deny).keyboardShortcut(.defaultAction) }
                 if let never = choice(RequestAnswer.never) { button(never) }
-                if let allow = choice(RequestAnswer.allow) { button(allow) }
+                if let allow = choice(RequestAnswer.allow) {
+                    Button(allow.title) { send(allowedAnswer, text: phrase) }
+                        .buttonStyle(KilnButtonStyle(.plain))
+                        .disabled(needsPhrase && !RequestControls.phraseOK(phrase))
+                }
             }
         }
     }
 
-    private func diffDisclosure(_ change: CodeChange) -> some View {
+    /// An installed app asks for full access: one click on the person's own
+    /// file, with David's checkbox, or the typed warning for anyone else's.
+    private var appFullAccessContent: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            let app = request.detail
+            titleLine(RequestControls.fullAccessTitle(request))
+            let origin = Strings.Request.fullAccessOrigin(request.origin ?? "")
+            if !origin.isEmpty { noteLine(origin) }
+            if needsPhrase {
+                leadLine(Strings.Request.fullAccessWarning(app))
+                noteLine(Strings.Request.fullAccessLimit)
+                phraseField
+            } else if showsFollowCheckbox {
+                followRow
+            }
+            if let change = request.codeChange, !change.diff.isEmpty {
+                diffDisclosure(change, label: Strings.Request.showCode)
+            } else {
+                noteLine(Strings.Request.noCodeNote)
+            }
+            buttonsRow {
+                if let deny = choice(RequestAnswer.deny) { button(deny).keyboardShortcut(.defaultAction) }
+                if let never = choice(RequestAnswer.never) { button(never) }
+                if let allow = choice(RequestAnswer.allow) {
+                    Button(allow.title) { send(allowedAnswer, text: phrase) }
+                        .buttonStyle(KilnButtonStyle(.plain))
+                        .disabled(needsPhrase && !RequestControls.phraseOK(phrase))
+                }
+            }
+        }
+    }
+
+    /// The refusal panel: outside scripts no hash covers, and, on the person's
+    /// own file, one row per script with what fixing it would do.
+    private var appUnpinnedContent: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            let app = request.detail
+            let canFix = RequestControls.offersFixScripts(request)
+            titleLine(request.origin == "mine" ? Strings.Request.unpinnedMineLead(app, canFix: canFix) : Strings.Request.unpinnedOtherLead(app))
+            ForEach(RequestControls.fixes(request), id: \.src) { fix in
+                noteLine(fix.src)
+                noteLine(Strings.Request.scriptFixStatus(action: fix.action, why: fix.why ?? ""))
+                if fix.noVersion == true { noteLine(Strings.Request.unpinnedNoVersionWarning) }
+            }
+            buttonsRow {
+                if let deny = choice(RequestAnswer.deny) { button(deny).keyboardShortcut(.defaultAction) }
+                if RequestControls.offersFixScripts(request), let fix = choice(RequestAnswer.fixScripts) { button(fix) }
+            }
+        }
+    }
+
+    /// The line the person types the phrase on, with its label above it.
+    private var phraseField: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(Strings.Request.typeToConfirm)
+                .font(.system(size: 13))
+                .foregroundStyle(kiln.muted)
+            KilnInput(text: $phrase, placeholder: String(), mono: false)
+        }
+        .padding(.top, 12)
+    }
+
+    /// David's checkbox and, under it, what it keeps allowing.
+    private var followRow: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Toggle(Strings.Request.followMineCheckbox, isOn: $followMine)
+                .toggleStyle(.checkbox)
+                .font(.system(size: 13.5))
+                .foregroundStyle(kiln.ink2)
+            Text(Strings.Request.followMineNote)
+                .font(.system(size: 13))
+                .foregroundStyle(kiln.muted)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.top, 12)
+    }
+
+    /// The answer Allow sends: the follow answer only while the box is ticked.
+    private var allowedAnswer: String {
+        RequestControls.allowAnswer(followChecked: followMine, request: request, isSample: isSample)
+    }
+
+    private var showsFollowCheckbox: Bool {
+        RequestControls.showsFollowCheckbox(request, isSample: isSample)
+    }
+
+    private var needsPhrase: Bool {
+        RequestControls.needsPhrase(request)
+    }
+
+    private func diffDisclosure(_ change: CodeChange, label: String = Strings.Request.showWhatChanged) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             Button {
                 showDiff.toggle()
@@ -125,7 +229,7 @@ struct RequestBody: View {
                     Image(systemName: showDiff ? Symbols.chevronDown : Symbols.chevronRight)
                         .font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(kiln.ink2)
-                    Text(Strings.Request.showWhatChanged)
+                    Text(label)
                         .font(.system(size: 13, weight: .medium))
                         .foregroundStyle(kiln.ink2)
                 }
@@ -462,8 +566,8 @@ struct RequestBody: View {
         .buttonStyle(KilnButtonStyle(.large))
     }
 
-    private func send(_ answer: String, path: String = String()) {
-        actions.answer(item, request, answer, path)
+    private func send(_ answer: String, path: String = String(), text: String = String()) {
+        actions.answer(item, request, answer, path, text)
     }
 
     private func chooseFolder() {

@@ -28,6 +28,8 @@ public enum HostActionType {
     public static let appSetAskAI = "app.setAskAI"
     public static let appAllowAsking = "app.allowAsking"
     public static let appRevokeAll = "app.revokeAll"
+    public static let appRevokePower = "app.revokePower"
+    public static let appUnfollow = "app.unfollow"
     public static let appClearActivity = "app.clearActivity"
     public static let appStop = "app.stop"
     public static let setPort = "host.setPort"

@@ -1,6 +1,6 @@
 //go:build !windows
 
-package helper
+package runner
 
 import (
 	"context"

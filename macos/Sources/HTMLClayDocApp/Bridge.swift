@@ -35,6 +35,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
     private var load = 0
     private var reported = false
     private var pending: [String: Reply] = [:]
+    private var execs = Set<String>()
     private var calls: [String: (method: String, args: [String: Any])] = [:]
     private var lastResponse: (url: URL, served: String)?
     private var lastRestoreReload = Date.distantPast
@@ -264,11 +265,16 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
     private func relayToWorker(_ data: Any?) {
         guard let op = data as? [String: Any], JSONSerialization.isValidJSONObject(op),
               let line = try? JSONSerialization.data(withJSONObject: op) else { return }
+        if op["op"] as? String == "exec", let id = op["id"] as? String { execs.insert(id) }
         if worker == nil {
             guard let path = workerPath, let started = Worker(path: path, onLine: { [weak self] result in
+                if let done = result["done"] as? Bool, done, let id = result["id"] as? String {
+                    self?.execs.remove(id)
+                }
                 _ = self?.send(["type": "worker", "data": result])
             }, onExit: { [weak self] in
                 self?.worker = nil
+                self?.execs.removeAll()
                 _ = self?.send(["type": "worker", "name": "gone"])
             }) else {
                 _ = send(["type": "worker", "name": "gone"])
@@ -281,12 +287,17 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         }
     }
 
-    /// HTML Clay went away: every waiting call answers host_gone, and the
-    /// worker stops (it has no host to answer).
-    func hostLost() {
+    /// HTML Clay went away: every waiting call answers host_gone and the worker
+    /// stops, which stops every command and what it started. Returns whether a
+    /// command was running, so the window can say so.
+    @discardableResult
+    func hostLost() -> Bool {
         for key in Array(pending.keys) { finish(key, ["ok": false, "code": "host_gone"]) }
         reported = false
+        let hadCommands = !execs.isEmpty
+        execs.removeAll()
         stopWorker()
+        return hadCommands
     }
 
     /// Stops the worker; the launcher calls it when it quits.
@@ -311,7 +322,13 @@ final class Worker {
         guard path.hasPrefix("/"), FileManager.default.isExecutableFile(atPath: path) else { return nil }
         process.executableURL = URL(fileURLWithPath: path)
         process.arguments = ["--app-worker"]
-        process.environment = ["PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "HOME": NSHomeDirectory(), "TMPDIR": NSTemporaryDirectory()]
+        var environment = ["PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "HOME": NSHomeDirectory(), "TMPDIR": NSTemporaryDirectory()]
+        // A test on a shared Mac limits what the worker's sweep may stop
+        // (internal/procsweep, TestMarkerEnv). A person never sets it.
+        if let marker = ProcessInfo.processInfo.environment["HTMLCLAY_SWEEP_TEST_MARKER"], !marker.isEmpty {
+            environment["HTMLCLAY_SWEEP_TEST_MARKER"] = marker
+        }
+        process.environment = environment
         process.currentDirectoryURL = URL(fileURLWithPath: "/")
         process.standardInput = input
         process.standardOutput = output

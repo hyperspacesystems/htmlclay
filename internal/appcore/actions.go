@@ -94,13 +94,15 @@ var ActionClasses = map[string]Class{
 	"readAccess.remove":       ClassRevoke,
 	"app.rename":              ClassRevoke,
 	"app.uninstall":           ClassRevoke,
-	"app.locate":              ClassRevoke,
+	"app.locate":              ClassGrant,
 	"app.removeFolder":        ClassRevoke,
 	"app.revokeAll":           ClassRevoke,
 	"app.stop":                ClassRevoke,
 	"app.allowAsking":         ClassGrant,
 	"app.setAskAI":            ClassGrant,
 	"app.clearActivity":       ClassRevoke,
+	"app.revokePower":         ClassRevoke,
+	"app.unfollow":            ClassRevoke,
 	"sync.disconnect":         ClassRevoke,
 
 	"folder.trust":        ClassGrant,
@@ -181,11 +183,13 @@ var requestAnswers = map[string][]string{
 	RequestInstallApp:      {"deny", "install"},
 	RequestAppPower:        {"deny", "never", "allow"},
 	RequestAppCodeChange:   {"deny", "never", "allow"},
+	RequestAppFullAccess:   {"deny", "never", "allow"},
+	RequestAppUnpinned:     {"deny"},
 }
 
-// appAskablePowers are the powers Settings' Allow Asking may turn back on in
-// milestone 3.
-var appAskablePowers = []string{"files", "files-keep", "ai"}
+// appAskablePowers are the powers Settings' Allow Asking may turn back on
+// after the person chose Never.
+var appAskablePowers = []string{"files", "files-keep", "ai", "full-access"}
 
 // AnswersFor is the answers a request of kind offers, in button order.
 func AnswersFor(kind string) []string { return slices.Clone(requestAnswers[kind]) }
@@ -203,6 +207,7 @@ type Effect struct {
 	RequestID  string          `json:"requestID,omitempty"`
 	Revision   uint64          `json:"revision,omitempty"`
 	Answer     string          `json:"answer,omitempty"`
+	Text       string          `json:"text,omitempty"`
 	Key        string          `json:"key,omitempty"`
 	Root       string          `json:"root,omitempty"`
 	Value      json.RawMessage `json:"value,omitempty"`
@@ -255,6 +260,7 @@ type actionArgs struct {
 	DocumentID  string          `json:"documentID"`
 	Revision    uint64          `json:"revision"`
 	Answer      string          `json:"answer"`
+	Text        string          `json:"text"`
 	Username    string          `json:"username"`
 	FolderIDs   []string        `json:"folderIDs"`
 	Destination string          `json:"destination"`
@@ -323,7 +329,8 @@ func Plan(f Facts, a Action) ([]Effect, *Refusal) {
 		}
 		return one(Effect{Type: a.Type, DocumentID: args.ID})
 	case "app.open", "app.reveal", "app.revealFile", "app.rename", "app.uninstall", "app.locate",
-		"app.removeFolder", "app.revokeAll", "app.stop", "app.allowAsking", "app.setAskAI", "app.clearActivity":
+		"app.removeFolder", "app.revokeAll", "app.stop", "app.allowAsking", "app.setAskAI", "app.clearActivity",
+		"app.revokePower", "app.unfollow":
 		if args.ID == "" {
 			return bad("id")
 		}
@@ -344,6 +351,11 @@ func Plan(f Facts, a Action) ([]Effect, *Refusal) {
 				return bad("root")
 			}
 			e.Root = args.Root
+		case "app.revokePower":
+			if args.Key == "" {
+				return bad("key")
+			}
+			e.Key = args.Key
 		case "app.setAskAI":
 			if args.On == nil {
 				return bad("on")
@@ -723,7 +735,7 @@ func Plan(f Facts, a Action) ([]Effect, *Refusal) {
 		if !slices.Contains(r.Answers, args.Answer) {
 			return nil, &Refusal{Code: RefuseAnswerNotOffered, Field: "answer", SubjectID: r.ID}
 		}
-		return one(Effect{Type: a.Type, RequestID: r.ID, Revision: r.Revision, Answer: args.Answer, Path: args.Path})
+		return one(Effect{Type: a.Type, RequestID: r.ID, Revision: r.Revision, Answer: args.Answer, Path: args.Path, Text: args.Text})
 	case "program.add":
 		if args.Path == "" {
 			return bad("path")
