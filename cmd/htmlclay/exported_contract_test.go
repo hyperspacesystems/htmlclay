@@ -74,8 +74,10 @@ func transcriptHost(t *testing.T, home, notes string) (host *app, asking string)
 		}
 	}
 	send("folder.trust", map[string]any{"path": notes})
+	// drafts first: trusting writing around it then keeps drafts at the address
+	// it already has, so the stream shows a folder inside a folder (parentID).
+	send("folder.trust", map[string]any{"path": drafts})
 	send("folder.trust", map[string]any{"path": writing})
-	send("folder.trust", map[string]any{"path": drafts, "acknowledged": []string{warnInsideTrusted}})
 	if err := first.rt.cfg.MarkTeamFolder(config.TeamFolder{
 		Path:     drafts,
 		Identity: platform.DirIdentity(drafts),
