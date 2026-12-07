@@ -113,7 +113,7 @@ func (a *app) implemented() []string {
 		if htmlfileapps.Available() && strings.HasPrefix(typ, "program.") && !appcore.KeptProgramActions[typ] {
 			continue
 		}
-		if typ == "request.answer" && !a.shell {
+		if typ == "request.answer" && !a.shell && !(a.nativeGrants && htmlfileapps.Available()) {
 			continue
 		}
 		if typ == "document.recover" && !a.shell {

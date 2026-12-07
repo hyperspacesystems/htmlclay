@@ -660,7 +660,7 @@ func doFullFS(f FSOp) (json.RawMessage, string) {
 		return nil, ""
 	}
 	dir, rel := filepath.Dir(real), filepath.Base(real)
-	if f.Call == "list" || real == "/" {
+	if f.Call == "list" || filepath.Dir(real) == real {
 		dir, rel = real, "."
 	}
 	root, err := os.OpenRoot(dir)
@@ -682,7 +682,7 @@ func doFullFS(f FSOp) (json.RawMessage, string) {
 		// A link answers with its target's kind under its own name.
 		value, code := stat(root, rel)
 		var e Entry
-		if code == "" && f.Path != "/" && json.Unmarshal(value, &e) == nil && e.Name != "" {
+		if code == "" && filepath.Dir(f.Path) != f.Path && json.Unmarshal(value, &e) == nil && e.Name != "" {
 			e.Name = filepath.Base(f.Path)
 			value, _ = json.Marshal(e)
 		}

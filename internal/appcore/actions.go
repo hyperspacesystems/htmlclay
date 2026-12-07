@@ -145,7 +145,7 @@ var ActionClasses = map[string]Class{
 // depends on it: "on" for two, "allow" for folder.setFraming. An unknown type is 0.
 func ClassOf(a Action) Class {
 	class := ActionClasses[a.Type]
-	if a.Type == "program.setAllTrusted" || a.Type == "folder.setSynced" || a.Type == "program.setOn" {
+	if a.Type == "program.setAllTrusted" || a.Type == "folder.setSynced" || a.Type == "program.setOn" || a.Type == "app.setAskAI" {
 		var args struct {
 			On bool `json:"on"`
 		}

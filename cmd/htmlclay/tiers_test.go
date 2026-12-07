@@ -16,6 +16,7 @@ import (
 	"github.com/panphora/htmlclay/internal/builtin"
 	"github.com/panphora/htmlclay/internal/config"
 	"github.com/panphora/htmlclay/internal/confirm"
+	"github.com/panphora/htmlclay/internal/htmlfileapps"
 	"github.com/panphora/htmlclay/internal/platform"
 	"github.com/panphora/htmlclay/internal/recents"
 	"github.com/panphora/htmlclay/internal/testutil"
@@ -588,8 +589,12 @@ func TestTheDocumentDialogStoresOnlyTheDenyButton(t *testing.T) {
 	if v := a.tierOf(path); v.Denied {
 		t.Fatal("a closed or timed-out question was stored as Don't allow")
 	}
-	if seen.Allow != documentDialogAllowLabel || seen.Always != documentDialogTrustLabel || seen.Deny != documentDialogDenyLabel {
-		t.Fatalf("the question offered %+v, want %s, %s and %s", seen, documentDialogAllowLabel, documentDialogTrustLabel, documentDialogDenyLabel)
+	wantAlways := documentDialogTrustLabel
+	if htmlfileapps.AvailableOn(runtime.GOOS) {
+		wantAlways = ""
+	}
+	if seen.Allow != documentDialogAllowLabel || seen.Always != wantAlways || seen.Deny != documentDialogDenyLabel {
+		t.Fatalf("the question offered %+v, want %s, %q and %s", seen, documentDialogAllowLabel, wantAlways, documentDialogDenyLabel)
 	}
 
 	a.helperStateMu.Lock()

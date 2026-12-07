@@ -11,6 +11,7 @@ import (
 	"github.com/panphora/htmlclay/internal/appcore"
 	"github.com/panphora/htmlclay/internal/builtin"
 	"github.com/panphora/htmlclay/internal/config"
+	"github.com/panphora/htmlclay/internal/htmlfileapps"
 	"github.com/panphora/htmlclay/internal/platform"
 )
 
@@ -36,6 +37,8 @@ type grantArgs struct {
 	Existing   bool   `json:"existing"`
 	Name       string `json:"name"`
 	Command    string `json:"command"`
+	Power      string `json:"power"`
+	Prompt     string `json:"prompt"`
 }
 
 // grantFields is every grant a dashboard page may ask for where the host
@@ -63,6 +66,10 @@ var grantFields = map[string][]string{
 	"program.relink":        {"programID"},
 	"program.setAllTrusted": {"programID", "on"},
 	"program.setOn":         {"programID", "on"},
+	"app.locate":            {"id"},
+	"app.allowAsking":       {"id", "power"},
+	"app.setAskAI":          {"id", "on"},
+	"app.new":               {"prompt"},
 	"sync.connect":          {},
 }
 
@@ -127,10 +134,49 @@ func (a *app) dashboardGrant(action appcore.Action) *appcore.Refusal {
 	return &appcore.Refusal{Code: appcore.RefusePending}
 }
 
+// dashboardDirectGrant runs the grants a page may answer itself on a host that
+// installs HTML file apps: answering a document's own request, and claiming the
+// file an app was installed from. Everything the person grants is still chosen
+// here or in the question the action raises, never by the page.
+func (a *app) dashboardDirectGrant(action appcore.Action) (bool, *appcore.Refusal) {
+	if a.shell || !a.nativeGrants || !htmlfileapps.Available() {
+		return false, nil
+	}
+	var allowed []string
+	switch action.Type {
+	case "app.claimFile":
+		allowed = []string{"id"}
+	case "request.answer":
+		allowed = []string{"id", "revision", "answer", "text"}
+	default:
+		return false, nil
+	}
+	raw := map[string]any{}
+	if len(action.Args) > 0 {
+		if json.Unmarshal(action.Args, &raw) != nil {
+			return true, &appcore.Refusal{Code: appcore.RefuseBadArguments}
+		}
+	}
+	for name := range raw {
+		if !slices.Contains(allowed, name) {
+			return true, &appcore.Refusal{Code: appcore.RefuseBadArguments, Field: name}
+		}
+	}
+	return true, nil
+}
+
 // grantFlow is the dialog and the action behind one grant, or nil when the
 // arguments name nothing to ask about.
 func (a *app) grantFlow(typ string, args grantArgs, raw map[string]any) func() {
 	snap := a.snapshot()
+	installedApp := func() (appcore.InstalledApp, bool) {
+		for _, app := range snap.InstalledApps {
+			if app.ID == args.ID && args.ID != "" {
+				return app, true
+			}
+		}
+		return appcore.InstalledApp{}, false
+	}
 	folder := func() (appcore.Folder, bool) {
 		for _, f := range snap.Folders {
 			if f.ID == args.ID && args.ID != "" {
@@ -239,6 +285,46 @@ func (a *app) grantFlow(typ string, args grantArgs, raw map[string]any) func() {
 			return nil
 		}
 		return a.confirmedGrant(typ, raw, fmt.Sprintf(appcore.TextGrantBuiltinOn, grantProgramTitle(p)), appcore.TextGrantBuiltinOnYes)
+	case "app.locate":
+		app, ok := installedApp()
+		if !snap.Host.AppsAvailable || !ok {
+			return nil
+		}
+		return func() {
+			path, ok, err := a.selectFileToOpen()
+			if err != nil {
+				a.grantDialogFailed(typ, err)
+				return
+			}
+			if ok {
+				a.runGrant("app.locate", map[string]any{"id": app.ID, "path": path})
+			}
+		}
+	case "app.allowAsking":
+		app, ok := installedApp()
+		if !snap.Host.AppsAvailable || !ok || args.Power == "" {
+			return nil
+		}
+		return a.confirmedGrant(typ, raw, fmt.Sprintf(appcore.TextGrantAppAllowAsking, app.Name, args.Power), appcore.TextGrantAppAllowAskingYes)
+	case "app.setAskAI":
+		app, ok := installedApp()
+		if !snap.Host.AppsAvailable || !ok || !on(args.On) {
+			return nil
+		}
+		return a.confirmedGrant(typ, raw, fmt.Sprintf(appcore.TextGrantAppSetAskAI, app.Name), appcore.TextGrantAppSetAskAIYes)
+	case "app.new":
+		if !snap.Host.AppsAvailable {
+			return nil
+		}
+		prompt := strings.TrimSpace(args.Prompt)
+		if prompt == "" {
+			return nil
+		}
+		preview := prompt
+		if runes := []rune(preview); len(runes) > 200 {
+			preview = string(runes[:200]) + "…"
+		}
+		return a.confirmedGrant(typ, map[string]any{"prompt": prompt}, fmt.Sprintf(appcore.TextGrantAppNew, preview), appcore.TextGrantAppNewYes)
 	case "aiEdit.setCustom":
 		return a.confirmedGrant(typ, raw, fmt.Sprintf(appcore.TextGrantCustomCommand, strings.TrimSpace(args.Command)), appcore.TextGrantCustomCommandYes)
 	case "move.start":
@@ -449,10 +535,14 @@ func (a *app) promptSecret(title, message string) (string, bool, error) {
 func nativeDashboardSnapshot(s appcore.Snapshot) appcore.Snapshot {
 	can := make(map[string]bool, len(s.Host.Can))
 	for typ, ok := range s.Host.Can {
-		can[typ] = ok && (appcore.ActionClasses[typ] != appcore.ClassGrant || grantOffered(typ))
+		can[typ] = ok && (appcore.ActionClasses[typ] != appcore.ClassGrant || grantOffered(typ) || dashboardDirectOffered(typ, s))
 	}
 	s.Host.Can = can
 	return s
+}
+
+func dashboardDirectOffered(typ string, s appcore.Snapshot) bool {
+	return s.Host.AppsAvailable && (typ == "request.answer" || typ == "app.claimFile")
 }
 
 func grantOffered(typ string) bool {
