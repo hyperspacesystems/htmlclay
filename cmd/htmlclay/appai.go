@@ -506,7 +506,9 @@ func (s *appSession) askAI(ctx context.Context, c *appCall, f htmlfileapps.Frame
 		s.fail(c.id, code)
 		return
 	}
-	defer release()
+	var freeOnce sync.Once
+	free := func() { freeOnce.Do(release) }
+	defer free()
 	if usesGeneric {
 		// A hand-configured engine runs only under full access, so taking full
 		// access back stops this ask too.
@@ -557,6 +559,7 @@ func (s *appSession) askAI(ctx context.Context, c *appCall, f htmlfileapps.Frame
 		}, aiedit.AskOptions{Default: def, Engines: engines, Models: s.a.rt.cfg.AIEditModels(), Efforts: s.a.rt.cfg.AIEditEfforts(), Mock: os.Getenv("MOCK_MODEL") == "1",
 			AllowGeneric: generic, Dir: filepath.Dir(out.rec.DocumentPath)}, onText)
 	}
+	free()
 	end := "done"
 	switch {
 	case tooLarge || err == nil && len(result.Text) > askMaxOut:

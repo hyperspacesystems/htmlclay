@@ -18,7 +18,7 @@ start_app --no-tray "$DOCS/$PAGE"; PID=$APP_PID
 wait_for_file "$LAB/opened-urls" 30 || fail "the app never asked the browser to open a URL"
 URL="$(head -1 "$LAB/opened-urls")"
 ORIGIN="$(sed -E 's#^(https?://[^/]+).*#\1#' <<<"$URL")"; URLPATH="${URL#"$ORIGIN"}"
-[[ "$ORIGIN" =~ ^http://[a-z0-9-]+\.localhost:[0-9]+$ ]] || fail "unexpected URL $URL"
+[[ "$ORIGIN" =~ ^http://[a-z0-9-]+\.htmlclay\.localhost:[0-9]+$ ]] || fail "unexpected URL $URL"
 [ "$URLPATH" = "/docs/$PAGE" ] || fail "URL path is '$URLPATH', expected '/docs/$PAGE'"
 pass "opened $URL"
 

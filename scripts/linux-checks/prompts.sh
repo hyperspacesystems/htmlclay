@@ -41,7 +41,7 @@ open_site zenity
 ask_asset &
 CURL=$!
 wid="$(timeout 30 xdotool search --sync --class zenity 2>/dev/null | head -1 || true)"
-[ -n "$wid" ] || { kill $CURL 2>/dev/null; fail "[zenity] no dialog window appeared within 30s"; }
+[ -n "$wid" ] || { kill $CURL 2>/dev/null || true; fail "[zenity] no dialog window appeared within 30s"; }
 xdotool windowactivate --sync "$wid" 2>/dev/null || true
 sleep 2
 import -window root "$LAB/zenity-prompt.png" 2>/dev/null || true; keep "$LAB/zenity-prompt.png"
