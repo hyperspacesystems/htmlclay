@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -149,6 +150,51 @@ func TestValidateNamesWhereAnAnswerIsWrong(t *testing.T) {
 		err := Validate(schema, json.RawMessage(bad))
 		if err == nil || !strings.HasPrefix(err.Error(), where) {
 			t.Errorf("%s: err = %v, want it to name %s", bad, err, where)
+		}
+	}
+}
+
+// TestGitSourcesLeaveOutDotFiles: a git diff given to an agent, as a source or
+// as the prompt's git context, never carries a dot file, which can hold
+// passwords and keys. Bug that fails it: either path diffing with
+// gitread.DefaultExclude, which a person's own programs keep.
+func TestGitSourcesLeaveOutDotFiles(t *testing.T) {
+	folder := realTemp(t)
+	git := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"}, args...)...)
+		cmd.Dir = folder
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	write := func(body string) {
+		os.WriteFile(filepath.Join(folder, "a.txt"), []byte(body), 0o600)
+		os.WriteFile(filepath.Join(folder, ".env"), []byte("SECRET-"+body), 0o600)
+	}
+	git("init", "-q", "-b", "main")
+	write("one\n")
+	git("add", "-A")
+	git("commit", "-q", "-m", "one")
+	git("checkout", "-q", "-b", "feature")
+	write("two\n")
+	git("add", "-A")
+	git("commit", "-q", "-m", "two")
+	var gate Gate
+	files := &runFiles{}
+	if _, err := Expand(context.Background(), &gate, folder, []SourceRef{{ID: "diff", Kind: "git", Base: "main", Head: "feature"}}, files.put); err != nil {
+		t.Fatal(err)
+	}
+	prompt, err := GitContext(context.Background(), &gate, folder, PromptDiffBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, text := range map[string]string{"the git source": string(files.files["diff"]), "the prompt's git context": prompt} {
+		if !strings.Contains(text, "a.txt") {
+			t.Errorf("%s leaves out a.txt:\n%s", name, text)
+		}
+		if strings.Contains(text, "SECRET") {
+			t.Errorf("%s carries the dot file:\n%s", name, text)
 		}
 	}
 }

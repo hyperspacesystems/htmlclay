@@ -389,10 +389,10 @@ func readFrameFrom(t *testing.T, r *bufio.Reader) Frame {
 	return f
 }
 
-// A protocol 2 window's frames reach the host's session in order, the host can
+// A protocol 3 window's frames reach the host's session in order, the host can
 // answer through it, and Close runs when the connection ends. Bug that fails
 // it: start never calling Bridge.
-func TestVersion2HelloOpensABridgeSession(t *testing.T) {
+func TestVersion3HelloOpensABridgeSession(t *testing.T) {
 	f := startSocket(t)
 	sess := &fakeSession{}
 	type bridged struct {
@@ -405,7 +405,7 @@ func TestVersion2HelloOpensABridgeSession(t *testing.T) {
 		got <- bridged{r, pid, send}
 		return sess
 	}
-	conn, reader, launch := f.dialHello(t, `{"type":"hello","v":2,"id":"`+f.record.ID+`","pid":4242}`)
+	conn, reader, launch := f.dialHello(t, `{"type":"hello","v":3,"id":"`+f.record.ID+`","pid":4242}`)
 	if launch.Type != "launch" {
 		t.Fatalf("hello = %+v", launch)
 	}
@@ -472,11 +472,11 @@ func TestASecondConnectionClosesTheFirstSession(t *testing.T) {
 		}
 		return second
 	}
-	conn1, _, launch := f.dialHello(t, `{"type":"hello","v":2,"id":"`+f.record.ID+`","pid":1}`)
+	conn1, _, launch := f.dialHello(t, `{"type":"hello","v":3,"id":"`+f.record.ID+`","pid":1}`)
 	if launch.Type != "launch" {
 		t.Fatalf("first hello = %+v", launch)
 	}
-	conn2, _, launch := f.dialHello(t, `{"type":"hello","v":2,"id":"`+f.record.ID+`","pid":2}`)
+	conn2, _, launch := f.dialHello(t, `{"type":"hello","v":3,"id":"`+f.record.ID+`","pid":2}`)
 	if launch.Type != "launch" {
 		t.Fatalf("second hello = %+v", launch)
 	}
@@ -545,14 +545,14 @@ func TestALongFrameArrivesWhole(t *testing.T) {
 	f := startSocket(t)
 	sess := &fakeSession{}
 	f.srv.Bridge = func(r Record, pid int, send func(Frame) bool) Session { return sess }
-	_, _, launch := f.dialHello(t, `{"type":"hello","v":2,"id":"`+f.record.ID+`"}`)
+	_, _, launch := f.dialHello(t, `{"type":"hello","v":3,"id":"`+f.record.ID+`"}`)
 	if launch.Type != "launch" {
 		t.Fatalf("hello = %+v", launch)
 	}
 	big := strings.Repeat("a", 1<<20)
 	args, _ := json.Marshal(map[string]string{"text": big})
 	line, _ := json.Marshal(Frame{Type: "call", ID: "1.1", Power: "files", Method: "writeText", Args: args})
-	conn, _, _ := f.dialHello(t, `{"type":"hello","v":2,"id":"`+f.record.ID+`"}`)
+	conn, _, _ := f.dialHello(t, `{"type":"hello","v":3,"id":"`+f.record.ID+`"}`)
 	if _, err := conn.Write(append(line, '\n')); err != nil {
 		t.Fatal(err)
 	}
@@ -578,7 +578,7 @@ func TestAFrameOverTheLimitClosesTheConnection(t *testing.T) {
 	f := startSocket(t)
 	sess := &fakeSession{}
 	f.srv.Bridge = func(r Record, pid int, send func(Frame) bool) Session { return sess }
-	conn, _, launch := f.dialHello(t, `{"type":"hello","v":2,"id":"`+f.record.ID+`"}`)
+	conn, _, launch := f.dialHello(t, `{"type":"hello","v":3,"id":"`+f.record.ID+`"}`)
 	if launch.Type != "launch" {
 		t.Fatalf("hello = %+v", launch)
 	}

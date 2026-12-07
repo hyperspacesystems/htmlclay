@@ -129,7 +129,7 @@ func GitContext(ctx context.Context, gate *Gate, folder string, diffBytes int) (
 		if commits, err = gitread.Log(ctx, folder, base, head, promptCommits+1); err != nil {
 			return err
 		}
-		patch, err = gitread.Diff(ctx, folder, gitread.DiffOptions{Base: base, Head: head, Exclude: gitread.DefaultExclude, MaxBytes: diffBytes})
+		patch, err = gitread.Diff(ctx, folder, gitread.DiffOptions{Base: base, Head: head, Exclude: gitread.AgentExclude, MaxBytes: diffBytes})
 		return err
 	})
 	if ctx.Err() != nil {

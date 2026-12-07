@@ -159,7 +159,7 @@ func gitSource(ctx context.Context, gate *Gate, folder string, ref SourceRef) (S
 	var patch *gitread.Patch
 	err := gate.Do(ctx, folder, func(ctx context.Context) error {
 		var err error
-		patch, err = gitread.Diff(ctx, folder, gitread.DiffOptions{Base: ref.Base, Head: ref.Head, Paths: ref.Paths, Exclude: gitread.DefaultExclude})
+		patch, err = gitread.Diff(ctx, folder, gitread.DiffOptions{Base: ref.Base, Head: ref.Head, Paths: ref.Paths, Exclude: gitread.AgentExclude})
 		return err
 	})
 	if err != nil {

@@ -3,6 +3,7 @@
 package htmlfileapps
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"log"
@@ -198,14 +199,18 @@ func TestAProcessTheWorkerStartsIsTheApps(t *testing.T) {
 	deadline := time.Now().Add(20 * time.Second)
 	var lines, ticks int
 	for lines == 0 || ticks == 0 {
-		if time.Now().After(deadline) {
-			t.Fatal("the probe never printed a line")
+		var r map[string]any
+		select {
+		case r = <-s.results:
+		case <-time.After(time.Until(deadline)):
+			t.Fatalf("the probe printed %d self lines and %d ticks in 20s", lines, ticks)
 		}
-		r := <-s.results
 		if r["gone"] == true {
 			t.Fatal("the worker went away while the probe ran")
 		}
-		chunk, _ := r["chunk"].([]byte)
+		// JSON carries the worker's []byte chunk as base64.
+		encoded, _ := r["chunk"].(string)
+		chunk, _ := base64.StdEncoding.DecodeString(encoded)
 		for _, line := range strings.Split(string(chunk), "\n") {
 			if strings.HasPrefix(line, "self ") {
 				self.Store(line)
@@ -227,6 +232,7 @@ func TestAProcessTheWorkerStartsIsTheApps(t *testing.T) {
 	if _, err := fmt.Sscanf(line, "self pid=%d responsible=%d", &pid, &responsible); err != nil {
 		t.Fatalf("the probe's line %q: %v", line, err)
 	}
+	t.Logf("probe %d, responsible %d, launcher %d, test %d", pid, responsible, launcher, os.Getpid())
 	if responsible != launcher {
 		t.Fatalf("the probe's responsible process is %d, want the launcher %d (the test is %d)", responsible, launcher, os.Getpid())
 	}

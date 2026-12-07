@@ -287,7 +287,7 @@ func TestDiffExcludesARenameByEitherName(t *testing.T) {
 	}
 }
 
-func TestDefaultExcludeLeavesOutDotEntries(t *testing.T) {
+func TestAgentExcludeLeavesOutDotEntries(t *testing.T) {
 	r := newRepo(t, t.TempDir())
 	names := []string{"a.txt", ".env", ".github/ci.yml", "sub/.secrets/k"}
 	for _, name := range names {
@@ -299,7 +299,7 @@ func TestDefaultExcludeLeavesOutDotEntries(t *testing.T) {
 		r.write(name, "two\n")
 	}
 	r.commit("two")
-	patch, err := Diff(context.Background(), r.dir, DiffOptions{Base: "main", Head: "feature", Exclude: DefaultExclude})
+	patch, err := Diff(context.Background(), r.dir, DiffOptions{Base: "main", Head: "feature", Exclude: AgentExclude})
 	if err != nil {
 		t.Fatal(err)
 	}
