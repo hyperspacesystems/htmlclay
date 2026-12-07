@@ -8,10 +8,12 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
-	"strconv"
+	"time"
 
 	"github.com/panphora/htmlclay/internal/htmlfileapps"
 	"github.com/panphora/htmlclay/internal/macfs"
+	"github.com/panphora/htmlclay/internal/procsweep"
+	"github.com/panphora/htmlclay/internal/update"
 	"golang.org/x/sys/unix"
 )
 
@@ -78,7 +80,23 @@ func (a *app) startHTMLFileApps() {
 		a.rt.logger.Printf("HTML file apps: cannot listen on %s: %v", sock, err)
 		return
 	}
-	a.htmlFileApps = &htmlFileAppsHost{store: store, grants: grants, appsFolder: htmlfileapps.MacAppsFolder(a.rt.home), template: template, hostApp: bundle, hostID: bundleIdentifier(bundle), socketPath: sock, listener: ln, served: htmlfileapps.NewServed()}
+	a.htmlFileApps = &htmlFileAppsHost{store: store, grants: grants, appsFolder: htmlfileapps.MacAppsFolder(a.rt.home), template: template, hostApp: bundle, hostID: bundleIdentifier(bundle), teamID: a.windowLibraryTeam(bundle), socketPath: sock, listener: ln, served: htmlfileapps.NewServed()}
+}
+
+// windowLibraryTeam is the team that signed the window library inside bundle,
+// which each app bundle's loader requires of it. A build without one (signed
+// ad hoc) names the release team, so its apps open once a signed HTML Clay is
+// installed.
+func (a *app) windowLibraryTeam(bundle string) string {
+	if bundle == "" {
+		return htmlfileapps.ReleaseTeamID
+	}
+	team, err := htmlfileapps.TeamID(filepath.Join(bundle, "Contents", "Frameworks", htmlfileapps.LibraryName))
+	if err != nil || team == "" {
+		a.rt.logger.Printf("HTML file apps: the window library in %s has no team (%v), so apps installed now open only with a signed HTML Clay", bundle, err)
+		return htmlfileapps.ReleaseTeamID
+	}
+	return team
 }
 
 // serveHTMLFileApps answers launchers once the sites are up, so a launcher that was
@@ -100,7 +118,65 @@ func (a *app) serveHTMLFileApps() {
 	}
 	d.server = srv
 	go srv.Serve(d.listener)
-	go a.sweepHTMLFileApps()
+	go func() {
+		a.sweepHTMLFileApps()
+		a.repairHTMLFileAppLaunchers()
+	}()
+}
+
+// keepCustomIcon copies an icon the person pasted onto an app in Finder to its
+// rebuilt bundle: the Icon\r file, whose resource fork holds the image, and the
+// bundle folder's Finder info, which says to show it. The bundle's seal leaves
+// both out, so the rebuilt app still opens.
+func keepCustomIcon(from, to string) {
+	icon := filepath.Join(from, "Icon\r")
+	if _, err := os.Lstat(icon); err != nil {
+		return
+	}
+	info := make([]byte, 32)
+	n, err := unix.Getxattr(from, "com.apple.FinderInfo", info)
+	if err != nil || n != len(info) {
+		return
+	}
+	if out, err := exec.Command("/bin/cp", "-p", icon, filepath.Join(to, "Icon\r")).CombinedOutput(); err != nil {
+		fmt.Fprintf(os.Stderr, "[htmlclay] Could not keep the custom icon of %s: %v %s\n", from, err, out)
+		return
+	}
+	_ = unix.Setxattr(to, "com.apple.FinderInfo", info, 0)
+}
+
+// updateStays reports whether this HTML Clay is past an update's verdict and
+// kept. Every bundle it builds holds a loader, which the older HTML Clay a
+// rollback puts back cannot open, so nothing is rebuilt before the verdict or
+// after a rollback; a later start does it.
+func (a *app) updateStays() bool {
+	st, _ := update.ReadState(update.UpdatesDir(a.rt.configDir))
+	return st == nil || (st.Phase != update.PhaseRolledBack && st.Phase != update.PhaseApplying)
+}
+
+// launcherRunning reports whether an app bundle's program is running. Tests
+// replace it.
+var launcherRunning = procsweep.RunningFrom
+
+// repairHTMLFileAppLaunchers rebuilds, once, each app bundle that holds an
+// older loader than this HTML Clay builds, such as a full copy of the window
+// program. A bundle whose window is still open from before this start is left
+// alone: its window's close reseals it. An update still being judged is waited
+// for first (resealHTMLFileApp says why).
+func (a *app) repairHTMLFileAppLaunchers() {
+	d := a.htmlFileApps
+	if d == nil {
+		return
+	}
+	for update.Unjudged(update.UpdatesDir(a.rt.configDir)) {
+		time.Sleep(250 * time.Millisecond)
+	}
+	for _, r := range d.store.List() {
+		if r.Loader >= htmlfileapps.LoaderVersion || launcherRunning(r.LauncherPath) {
+			continue
+		}
+		a.resealHTMLFileApp(r)
+	}
 }
 
 // openLauncher opens an installed app through Launch Services, which starts it or
@@ -130,13 +206,14 @@ func bundleIdentifier(bundle string) string {
 	return ""
 }
 
-// resealHTMLFileApp rebuilds a protocol 1 launcher after its window closed. The
-// new bundle is built beside the old one and swapped into its place in one
-// rename, so the path the Dock and Finder know never points at nothing; the
-// record's code hash changes only after the swap succeeded.
+// resealHTMLFileApp rebuilds a launcher an older HTML Clay built, once its
+// window is closed. The new bundle is built beside the old one and swapped into
+// its place in one rename, so the path the Dock and Finder know never points at
+// nothing; the record's code hash and loader change only after the swap
+// succeeded.
 func (a *app) resealHTMLFileApp(r htmlfileapps.Record) {
 	d := a.htmlFileApps
-	if d == nil {
+	if d == nil || !a.updateStays() {
 		return
 	}
 	d.building.Lock()
@@ -161,14 +238,7 @@ func (a *app) resealHTMLFileApp(r htmlfileapps.Record) {
 			return
 		}
 	}
-	seal, err := htmlfileapps.BuildLauncher(filepath.Dir(current.LauncherPath), d.template, htmlfileapps.LauncherInfo{
-		ID:           current.ID,
-		Name:         current.Name,
-		HostBundleID: d.hostID,
-		HostAppPath:  d.hostApp,
-		SocketPath:   d.socketPath,
-		OwnerUID:     strconv.Itoa(os.Getuid()),
-	}, icns)
+	seal, err := htmlfileapps.BuildLauncher(filepath.Dir(current.LauncherPath), d.template, d.launcherInfo(current.ID, current.Name), icns)
 	if err != nil {
 		a.rt.logger.Printf("Could not rebuild %s for this HTML Clay: %v", current.Name, err)
 		return
@@ -176,12 +246,14 @@ func (a *app) resealHTMLFileApp(r htmlfileapps.Record) {
 	if seal.LauncherPath == current.LauncherPath {
 		return // never swap a bundle with itself
 	}
+	keepCustomIcon(current.LauncherPath, seal.LauncherPath)
 	if err := unix.RenamexNp(seal.LauncherPath, current.LauncherPath, unix.RENAME_SWAP); err != nil {
 		os.RemoveAll(seal.LauncherPath)
 		a.rt.logger.Printf("Could not swap in the rebuilt %s: %v", current.Name, err)
 		return
 	}
 	current.CDHash = seal.CDHash
+	current.Loader = seal.Loader
 	if err := d.store.Put(current); err != nil {
 		// The new bundle is in place but the record still names the old hash:
 		// swap back, so the record and the bundle agree.

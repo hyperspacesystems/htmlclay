@@ -113,8 +113,9 @@ type Server struct {
 	// Bridge opens the host's side of a window that spoke protocol 2. send
 	// writes one frame to that launcher and is safe from any goroutine.
 	Bridge func(r Record, pid int, send func(Frame) bool) Session
-	// Reseal rebuilds a launcher that spoke protocol 1 from the current
-	// template, once its window has closed.
+	// Reseal rebuilds a launcher from the current template once its window
+	// has closed: one that spoke an older protocol, or a Mac bundle that
+	// holds an older loader than this HTML Clay builds.
 	Reseal func(Record)
 
 	// OpenURL opens an address the window process may not open itself (it
@@ -224,7 +225,7 @@ func (s *Server) serve(conn net.Conn, helloWait time.Duration, check func(Hello,
 		if sess != nil {
 			sess.Close()
 		}
-		if hello.V < ProtocolVersion && tracked && s.Reseal != nil {
+		if (hello.V < ProtocolVersion || record.Loader < LoaderVersion) && tracked && s.Reseal != nil {
 			go s.Reseal(record)
 		}
 	}()

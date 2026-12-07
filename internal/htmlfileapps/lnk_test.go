@@ -276,3 +276,43 @@ func TestWindowsAvailableOnEnabled(t *testing.T) {
 		t.Fatal(`AvailableOn("windows") = false, want true`)
 	}
 }
+
+// At start, a Windows shortcut is pointed at the program running now, written
+// over in place so its name and place in the Start Menu stay; a target that
+// differs only in letter case is the same program, and another app's shortcut
+// is never rewritten. Bugs that fail it: never rewriting, rewriting at every
+// start, or rewriting a shortcut that names another install.
+func TestRepairLNKPointsAtTheRunningProgram(t *testing.T) {
+	spec := func(target string) LNKSpec {
+		return LNKSpec{Target: target, Arguments: "--app " + lnkTestID, WorkingDir: filepath.Dir(target), Name: "Notes", AppUserModel: WindowsAppID(lnkTestID)}
+	}
+	path := filepath.Join(t.TempDir(), "Notes.lnk")
+	old, err := BuildLNK(spec(`C:\Users\tester\AppData\Local\Programs\HTML Clay 2.0\htmlclay.exe`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, old, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	now := `C:\Users\tester\AppData\Local\Programs\HTML Clay\htmlclay.exe`
+	if changed, err := RepairLNK(path, spec(now), lnkTestID); err != nil || !changed {
+		t.Fatalf("repair = %v, %v, want a rewrite", changed, err)
+	}
+	data, _ := os.ReadFile(path)
+	back, err := ParseLNK(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if back.Target != now || back.Arguments != "--app "+lnkTestID || back.AppUserModel != WindowsAppID(lnkTestID) {
+		t.Fatalf("repaired shortcut = %+v", back)
+	}
+	if changed, err := RepairLNK(path, spec(strings.ToUpper(now)), lnkTestID); err != nil || changed {
+		t.Fatalf("same program in other letter case = %v, %v, want nothing to do", changed, err)
+	}
+	if _, err := RepairLNK(path, spec(now), "fedcba9876543210"); err == nil {
+		t.Fatal("repaired a shortcut that names another install")
+	}
+	if after, _ := os.ReadFile(path); !bytes.Equal(after, data) {
+		t.Fatal("a refused repair changed the shortcut")
+	}
+}

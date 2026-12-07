@@ -34,11 +34,15 @@ func appWindowsHost(t *testing.T, a *app) htmlfileapps.Record {
 	if err := store.Put(rec); err != nil {
 		t.Fatal(err)
 	}
+	grants, err := htmlfileapps.OpenGrants(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	server := &htmlfileapps.Server{Store: store, Logger: a.rt.logger,
 		Resolve: func(htmlfileapps.Record) htmlfileapps.Launch {
 			return htmlfileapps.Launch{Type: "launch", URL: "http://127.0.0.1:9/notes.html"}
 		}}
-	a.htmlFileApps = &htmlFileAppsHost{store: store, server: server, children: map[string]*appChild{}}
+	a.htmlFileApps = &htmlFileAppsHost{store: store, grants: grants, server: server, children: map[string]*appChild{}}
 	return rec
 }
 

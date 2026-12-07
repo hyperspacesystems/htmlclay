@@ -56,6 +56,7 @@ type htmlFileAppsHost struct {
 	template     string
 	hostApp      string
 	hostID       string
+	teamID       string
 	socketPath   string
 	listener     net.Listener
 	building     sync.Mutex
@@ -181,6 +182,7 @@ func (a *app) installHTMLFileApp(absPath string) error {
 		LauncherPath: seal.LauncherPath,
 		BundleID:     seal.BundleID,
 		CDHash:       seal.CDHash,
+		Loader:       seal.Loader,
 		InstalledAt:  time.Now().UTC(),
 		Owner:        owner,
 		Mark:         mark,
@@ -463,7 +465,8 @@ func documentIDAt(path string) string {
 // file that is not the app's own (Record.SameFile): a download carrying the
 // app's documentid is a new file, offered as a new app, and the app keeps
 // waiting for its own file. A launcher renamed or moved in Finder is found
-// again by its bundle ID.
+// again by its bundle ID. On Windows and Linux the record is the app and the
+// shortcut only opens it, so a renamed or deleted shortcut never loses the app.
 func (a *app) findHTMLFileApp(path string, follow bool) (htmlfileapps.Record, bool) {
 	d := a.htmlFileApps
 	if d == nil {
@@ -475,8 +478,8 @@ func (a *app) findHTMLFileApp(path string, follow bool) (htmlfileapps.Record, bo
 		if canonicalPath(r.DocumentPath) != abs {
 			continue
 		}
-		if r, ok := a.healLauncher(r); ok {
-			return r, true
+		if healed, ok := a.healLauncher(r); ok || appWindowsInProcess {
+			return healed, true
 		}
 	}
 	if inTrash(abs) || session.EqualOrUnder(abs, a.rt.configDir) {
@@ -499,7 +502,7 @@ func (a *app) findHTMLFileApp(path string, follow bool) (htmlfileapps.Record, bo
 			continue
 		}
 		r, ok := a.healLauncher(r)
-		if !ok {
+		if !ok && !appWindowsInProcess {
 			continue
 		}
 		if moved := a.relocateByBookmark(r); fileExists(moved.DocumentPath) {
@@ -761,6 +764,7 @@ func (d *htmlFileAppsHost) launcherInfo(id, name string) htmlfileapps.LauncherIn
 		HostAppPath:  d.hostApp,
 		SocketPath:   d.socketPath,
 		OwnerUID:     strconv.Itoa(os.Getuid()),
+		TeamID:       d.teamID,
 	}
 }
 
@@ -967,6 +971,7 @@ func (a *app) renameHTMLFileApp(id, newName string) error {
 		x.Name = name
 		x.LauncherPath = seal.LauncherPath
 		x.CDHash = seal.CDHash
+		x.Loader = seal.Loader
 	})
 	if err != nil {
 		os.RemoveAll(seal.LauncherPath)
@@ -1094,9 +1099,11 @@ func (a *app) cancelRestart() {
 	}
 }
 
-// installedAppFacts lists the installed apps for Settings and the panel. An app
-// whose launcher is gone starts a sweep, at most every ten seconds, which finds
-// it again by its bundle ID or forgets it.
+// installedAppFacts lists the installed apps for Settings and the panel. On the
+// Mac, an app whose launcher is gone starts a sweep, at most every ten seconds,
+// which finds it again by its bundle ID or forgets it. Windows and Linux cannot
+// find a renamed shortcut yet, so there a missing shortcut never forgets the
+// app or its data: the app stays in Settings, where the person removes it.
 func (a *app) installedAppFacts() []appcore.InstalledApp {
 	d := a.htmlFileApps
 	if d == nil {
@@ -1105,7 +1112,7 @@ func (a *app) installedAppFacts() []appcore.InstalledApp {
 	var out []appcore.InstalledApp
 	stale := false
 	for _, r := range d.store.List() {
-		if !htmlfileapps.LauncherOf(r.LauncherPath, r.ID) {
+		if !appWindowsInProcess && !htmlfileapps.LauncherOf(r.LauncherPath, r.ID) {
 			stale = true
 			continue
 		}

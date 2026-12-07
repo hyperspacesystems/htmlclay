@@ -230,6 +230,9 @@ enum Words {
     static let shortcutTaken = "Another app or macOS already uses this shortcut, so choose a different key combination."
     static let notificationsOff = "Notifications for this app are off in macOS System Settings, so turn them on there or show the message in the app instead."
     static func keepPanel(_ app: String, folder: Bool) -> String { "\(app) keeps access to this \(folder ? "folder" : "file") until you remove it in Settings." }
+    static func loaderTooOld(_ app: String) -> (String, String) {
+        ("\(app) needs to be set up again", "Open HTML Clay, which updates \(app), then open \(app) again.")
+    }
 }
 
 @MainActor
@@ -1063,9 +1066,3 @@ final class FindBar: NSView, NSSearchFieldDelegate {
         return false
     }
 }
-
-let app = NSApplication.shared
-let delegate = MainActor.assumeIsolated { LauncherApp(info: LauncherInfo.read()) }
-app.delegate = delegate
-app.setActivationPolicy(.regular)
-app.run()

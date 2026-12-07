@@ -70,19 +70,21 @@ GOARCH_HOST="$(go env GOARCH)"
 SWIFTARCH="$GOARCH_HOST"
 [ "$SWIFTARCH" = amd64 ] && SWIFTARCH=x86_64
 xcrun swift build -c release --package-path "$ROOT/macos" --scratch-path "$BUILD" --triple "$SWIFTARCH-apple-macosx14.0" --product HTMLClay
-xcrun swift build -c release --package-path "$ROOT/macos" --scratch-path "$BUILD" --triple "$SWIFTARCH-apple-macosx14.0" --product HTMLFileApp
+xcrun swift build -c release --package-path "$ROOT/macos" --scratch-path "$BUILD" --triple "$SWIFTARCH-apple-macosx14.0" --product HTMLFileAppLoader
+xcrun swift build -c release --package-path "$ROOT/macos" --scratch-path "$BUILD" --triple "$SWIFTARCH-apple-macosx14.0" --product HTMLFileAppHost
 BIN="$(xcrun swift build -c release --package-path "$ROOT/macos" --scratch-path "$BUILD" --triple "$SWIFTARCH-apple-macosx14.0" --show-bin-path)/HTMLClay"
 
 STAGE="$(mktemp -d)/$NAME.app"
-mkdir -p "$STAGE/Contents/MacOS" "$STAGE/Contents/Resources" "$STAGE/Contents/Helpers"
+mkdir -p "$STAGE/Contents/MacOS" "$STAGE/Contents/Resources" "$STAGE/Contents/Helpers" "$STAGE/Contents/Frameworks"
 cp "$BIN" "$STAGE/Contents/MacOS/htmlclay"
-cp "$(dirname "$BIN")/HTMLFileApp" "$STAGE/Contents/Helpers/HTMLFileApp"
+cp "$(dirname "$BIN")/HTMLFileAppLoader" "$STAGE/Contents/Helpers/HTMLFileApp"
+cp "$(dirname "$BIN")/libHTMLFileAppHost.dylib" "$STAGE/Contents/Frameworks/libHTMLFileAppHost.dylib"
 # The release's bundles and 14.0 deployment target (packaging/macos/build.sh): without the service the dashboard has no folders, and without -mmacosx-version-min=14.0 a build on macOS 26 stamps minos 26.0 onto htmlclay-host and refuses to run on macOS 14 and 15.
 (cd "$ROOT" && node service/build.mjs --goos darwin --goarch "$GOARCH_HOST")
 (cd "$ROOT" && GOOS= GOARCH= go run ./cmd/fetchtailwind -goos darwin -goarch "$GOARCH_HOST")
 (cd "$ROOT" && MACOSX_DEPLOYMENT_TARGET=14.0 CGO_CFLAGS="-O2 -g -mmacosx-version-min=14.0" CGO_LDFLAGS="-mmacosx-version-min=14.0" CGO_ENABLED=1 GOOS=darwin GOARCH="$GOARCH_HOST" go build -tags "$TAGS" -trimpath -ldflags "-X main.version=$VERSION" -o "$STAGE/Contents/MacOS/htmlclay-host" ./cmd/htmlclay)
 go version -m "$STAGE/Contents/MacOS/htmlclay-host" | grep -q -- "-tags=${TAGS// /,}" || { echo "BUILD FAILED: the host was built without the Tailwind and service bundles" >&2; exit 1; }
-for bin in "$STAGE/Contents/MacOS/htmlclay" "$STAGE/Contents/MacOS/htmlclay-host" "$STAGE/Contents/Helpers/HTMLFileApp"; do
+for bin in "$STAGE/Contents/MacOS/htmlclay" "$STAGE/Contents/MacOS/htmlclay-host" "$STAGE/Contents/Helpers/HTMLFileApp" "$STAGE/Contents/Frameworks/libHTMLFileAppHost.dylib"; do
   otool -l "$bin" | grep -A4 LC_BUILD_VERSION | grep -q 'minos 14.0' || { echo "BUILD FAILED: $bin does not target macOS 14.0" >&2; exit 1; }
 done
 cp "$ROOT/macos/Resources/Candidate/Info.plist" "$STAGE/Contents/Info.plist"
@@ -110,10 +112,12 @@ if [ -n "$DEVELOPER_ID" ]; then
   # The release's signing (packaging/macos/build.sh), without notarizing: a local build for checks on this Mac only.
   SIGN=(codesign --force --sign "$IDENTITY" --options runtime --timestamp)
   "${SIGN[@]}" "$STAGE/Contents/Helpers/HTMLFileApp"
+  "${SIGN[@]}" --identifier com.htmlclay.framework.app-host "$STAGE/Contents/Frameworks/libHTMLFileAppHost.dylib"
   "${SIGN[@]}" --entitlements "$ROOT/packaging/macos/entitlements.plist" "$STAGE/Contents/MacOS/htmlclay-host"
   "${SIGN[@]}" --entitlements "$ROOT/packaging/macos/entitlements.plist" "$STAGE"
 else
   codesign --force --sign - "$STAGE/Contents/Helpers/HTMLFileApp"
+  codesign --force --sign - --identifier com.htmlclay.framework.app-host "$STAGE/Contents/Frameworks/libHTMLFileAppHost.dylib"
   codesign --force --sign - "$STAGE"
 fi
 codesign --verify --strict "$STAGE"

@@ -652,3 +652,45 @@ func TestVersion2HelloIsServedAndResealedAfterItCloses(t *testing.T) {
 		t.Fatal("Reseal was never asked")
 	}
 }
+
+// A Mac bundle that holds a full copy of the window program (Loader 0) speaks
+// protocol 3 and is rebuilt with the loader once its window closes, so an app
+// that was open while HTML Clay started is not missed; a loader bundle is never
+// rebuilt. Bugs that fail it: resealing on the protocol alone (the old bundle
+// keeps its window copy until the next start), or resealing every bundle.
+func TestAnOldFullBundleIsResealedAfterItCloses(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		loader int
+		want   bool
+	}{{"full copy", 0, true}, {"loader", LoaderVersion, false}} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := startSocket(t)
+			f.record.Loader = tc.loader
+			if err := f.srv.Store.Put(f.record); err != nil {
+				t.Fatal(err)
+			}
+			f.srv.Bridge = func(r Record, pid int, send func(Frame) bool) Session { return &fakeSession{} }
+			resealed := make(chan Record, 1)
+			f.srv.Reseal = func(r Record) { resealed <- r }
+			conn, _, launch := f.dialHello(t, helloAt(ProtocolVersion, f.record.ID))
+			if launch.Type != "launch" {
+				t.Fatalf("hello = %+v", launch)
+			}
+			conn.Close()
+			select {
+			case r := <-resealed:
+				if !tc.want {
+					t.Fatalf("resealed %s, which already holds the loader", r.Name)
+				}
+				if r.ID != f.record.ID {
+					t.Fatalf("resealed %+v", r)
+				}
+			case <-time.After(500 * time.Millisecond):
+				if tc.want {
+					t.Fatal("the full bundle was not resealed after its window closed")
+				}
+			}
+		})
+	}
+}

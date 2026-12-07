@@ -30,8 +30,13 @@ func forwardAppDispatch(args []string) int {
 	return runForwardApp(args, platform.NewSingleInstance(dir), startHostForApp, os.Getenv, os.Stderr)
 }
 
+// startDetached starts a program that outlives this one. Tests replace it.
+var startDetached = update.StartDetached
+
 // startHostForApp starts HTML Clay quietly, as login does, so only the app's
-// window comes forward.
+// window comes forward. From an AppImage it starts the AppImage file, because
+// the binary running now sits in a mount that goes away when this forwarder
+// exits.
 func startHostForApp() error {
 	exe, err := os.Executable()
 	if err != nil {
@@ -40,7 +45,7 @@ func startHostForApp() error {
 	if real, err := filepath.EvalSymlinks(exe); err == nil {
 		exe = real
 	}
-	_, err = update.StartDetached(exe, "--autostart")
+	_, err = startDetached(htmlfileapps.HostProgram(exe), "--autostart")
 	return err
 }
 

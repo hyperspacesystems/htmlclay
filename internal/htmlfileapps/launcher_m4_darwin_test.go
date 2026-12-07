@@ -97,14 +97,11 @@ func (s *m4Session) await(t *testing.T, id string, done bool) m4Result {
 // running. Every process a sweep could stop carries a test marker in its
 // command line, and the sweeps refuse anything else.
 //
-// Run: swift build --product HTMLFileApp (in macos), then
-// HTMLFILEAPPS_LAUNCHER=$PWD/macos/.build/debug/HTMLFileApp go test -tags m4launcher ./internal/htmlfileapps -run TestM4RealLauncher -count=1 -v
+// Run: swift build --product HTMLFileAppLoader and --product HTMLFileAppHost (in macos), then
+// HTMLFILEAPPS_LAUNCHER=$PWD/macos/.build/debug/HTMLFileAppLoader HTMLFILEAPPS_WINDOW_LIBRARY=$PWD/macos/.build/debug/libHTMLFileAppHost.dylib HTMLFILEAPP_TEST_SIGN_IDENTITY="Developer ID Application: <name> (<team>)" go test -tags m4launcher ./internal/htmlfileapps -run TestM4RealLauncher -count=1 -v
 // It shows a window in the background for a few seconds.
 func TestM4RealLauncher(t *testing.T) {
-	template := os.Getenv("HTMLFILEAPPS_LAUNCHER")
-	if template == "" {
-		t.Skip("set HTMLFILEAPPS_LAUNCHER to a built HTMLFileApp")
-	}
+	template, standIn := loaderTestHost(t)
 	marker := fmt.Sprintf("300.%09d", time.Now().UnixNano()%1_000_000_000)
 	t.Setenv(procsweep.TestMarkerEnv, marker)
 
@@ -161,7 +158,7 @@ window.webkit.messageHandlers.clay.postMessage({id: "t1", power: "app", method: 
 	defer ln.Close()
 	id := NewID()
 	seal, err := BuildLauncher(filepath.Join(config, "launchers"), template, LauncherInfo{
-		ID: id, Name: "M4 Lifetime", HostBundleID: "com.htmlclay.none", SocketPath: sock, OwnerUID: strconv.Itoa(os.Getuid()),
+		ID: id, Name: "M4 Lifetime", HostBundleID: standIn.HostBundleID, HostAppPath: standIn.HostAppPath, TeamID: standIn.TeamID, SocketPath: sock, OwnerUID: strconv.Itoa(os.Getuid()),
 	}, testICNS(t))
 	if err != nil {
 		t.Fatal(err)

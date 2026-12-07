@@ -97,13 +97,10 @@ func (s *m7bSession) await(t *testing.T, id string, done bool) map[string]any {
 // kill op leaves nothing behind. No real agent runs here, and the probe reads
 // no guarded folder.
 //
-// Run: swift build --product HTMLFileApp (in macos), then
-// HTMLFILEAPPS_LAUNCHER=$PWD/macos/.build/debug/HTMLFileApp go test ./internal/htmlfileapps -run TestAProcessTheWorkerStartsIsTheApps -count=1
+// Run: swift build --product HTMLFileAppLoader and --product HTMLFileAppHost (in macos), then
+// HTMLFILEAPPS_LAUNCHER=$PWD/macos/.build/debug/HTMLFileAppLoader HTMLFILEAPPS_WINDOW_LIBRARY=$PWD/macos/.build/debug/libHTMLFileAppHost.dylib HTMLFILEAPP_TEST_SIGN_IDENTITY="Developer ID Application: <name> (<team>)" go test ./internal/htmlfileapps -run TestAProcessTheWorkerStartsIsTheApps -count=1
 func TestAProcessTheWorkerStartsIsTheApps(t *testing.T) {
-	template := os.Getenv("HTMLFILEAPPS_LAUNCHER")
-	if template == "" {
-		t.Skip("set HTMLFILEAPPS_LAUNCHER to a built HTMLFileApp")
-	}
+	template, standIn := loaderTestHost(t)
 	marker := fmt.Sprintf("300.%09d", time.Now().UnixNano()%1_000_000_000)
 	t.Setenv(procsweep.TestMarkerEnv, marker)
 
@@ -153,7 +150,7 @@ func TestAProcessTheWorkerStartsIsTheApps(t *testing.T) {
 	defer ln.Close()
 	id := NewID()
 	seal, err := BuildLauncher(filepath.Join(config, "launchers"), template, LauncherInfo{
-		ID: id, Name: "M7B Worker", HostBundleID: "com.htmlclay.none", SocketPath: sock, OwnerUID: strconv.Itoa(os.Getuid()),
+		ID: id, Name: "M7B Worker", HostBundleID: standIn.HostBundleID, HostAppPath: standIn.HostAppPath, TeamID: standIn.TeamID, SocketPath: sock, OwnerUID: strconv.Itoa(os.Getuid()),
 	}, testICNS(t))
 	if err != nil {
 		t.Fatal(err)

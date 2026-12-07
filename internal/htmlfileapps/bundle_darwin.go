@@ -16,14 +16,27 @@ import (
 	"syscall"
 )
 
-// codesignTool signs a bundle in place; tests replace it.
-var codesignTool = func(bundle string) error {
-	out, err := exec.Command("/usr/bin/codesign", "--force", "--sign", "-", "--options", "runtime", "--timestamp=none", bundle).CombinedOutput()
+// codesignTool signs a bundle in place with the entitlements file; tests replace it.
+var codesignTool = func(bundle, entitlements string) error {
+	out, err := exec.Command("/usr/bin/codesign", "--force", "--sign", "-", "--options", "runtime", "--timestamp=none", "--entitlements", entitlements, bundle).CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("codesign: %v: %s", err, strings.TrimSpace(string(out)))
 	}
 	return nil
 }
+
+// loaderEntitlements is the one entitlement a bundle is signed with: its loader
+// may load the window library, which our team signed and this Mac did not.
+// The loader checks the library's signature itself before it loads it.
+const loaderEntitlements = `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>com.apple.security.cs.disable-library-validation</key>
+	<true/>
+</dict>
+</plist>
+`
 
 // lsregister is Launch Services' own registration tool.
 const lsregister = "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
@@ -50,8 +63,9 @@ func Unregister(bundle string) error {
 	return nil
 }
 
-// BuildLauncher writes <folder>/<info.Name>.app from the launcher template binary,
-// signs it ad hoc on this Mac and returns its code hash. It builds in a private
+// BuildLauncher writes <folder>/<info.Name>.app from the loader template binary
+// and app.json, signs it ad hoc on this Mac with the loader's one entitlement
+// and returns its code hash. It builds in a private
 // staging folder beside the destination, refuses anything but plain files and
 // folders inside the bundle, and checks the bundle was not swapped while codesign
 // ran (same device and inode before and after). A name already taken gets " 2",
@@ -77,7 +91,11 @@ func BuildLauncher(folder, template string, info LauncherInfo, icns []byte) (Sea
 	if err != nil {
 		return Seal{}, err
 	}
-	if err := codesignTool(bundle); err != nil {
+	entitlements := filepath.Join(staging, "entitlements.plist")
+	if err := os.WriteFile(entitlements, []byte(loaderEntitlements), 0o644); err != nil {
+		return Seal{}, err
+	}
+	if err := codesignTool(bundle, entitlements); err != nil {
 		return Seal{}, err
 	}
 	after, err := plainTree(bundle)
@@ -98,7 +116,7 @@ func BuildLauncher(folder, template string, info LauncherInfo, icns []byte) (Sea
 	if err := os.Rename(bundle, dest); err != nil {
 		return Seal{}, err
 	}
-	return Seal{LauncherPath: dest, BundleID: BundleIDPrefix + info.ID, CDHash: hash}, nil
+	return Seal{LauncherPath: dest, BundleID: BundleIDPrefix + info.ID, CDHash: hash, Loader: LoaderVersion}, nil
 }
 
 func writeBundle(bundle, template string, info LauncherInfo, icns []byte) error {
@@ -115,6 +133,9 @@ func writeBundle(bundle, template string, info LauncherInfo, icns []byte) error 
 		return err
 	}
 	if err := os.WriteFile(filepath.Join(contents, "PkgInfo"), []byte("APPL????"), 0o644); err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(contents, "Resources", "app.json"), AppJSON(info), 0o644); err != nil {
 		return err
 	}
 	return os.WriteFile(filepath.Join(contents, "Resources", "AppIcon.icns"), icns, 0o644)

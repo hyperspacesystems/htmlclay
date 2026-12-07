@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -205,4 +206,28 @@ func TestATestMarkerLimitsTheSweep(t *testing.T) {
 	p.Close()
 	leftNothingRunning(t, mine)
 	leftNothingRunning(t, other)
+}
+
+// RunningFrom finds this test's own process by the folder its executable sits
+// in, and nothing in a folder whose name only starts the same way. Bugs that
+// fail it: matching the folder name without its separator, so an app named
+// "Notes" counts as running while "Notes 2" is open, or never finding anything.
+func TestRunningFromFindsAProcessByItsFolder(t *testing.T) {
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir, err := filepath.EvalSymlinks(filepath.Dir(exe))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !RunningFrom(dir) {
+		t.Fatalf("RunningFrom(%s) = false for this test's own folder", dir)
+	}
+	if RunningFrom(dir[:len(dir)-1]) {
+		t.Fatalf("RunningFrom(%s) matched a longer folder name", dir[:len(dir)-1])
+	}
+	if RunningFrom(t.TempDir()) {
+		t.Fatal("RunningFrom of an empty folder = true")
+	}
 }

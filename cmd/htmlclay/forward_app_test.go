@@ -3,6 +3,10 @@ package main
 import (
 	"bytes"
 	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -114,4 +118,43 @@ func TestInTrashRecognizesLinuxTrash(t *testing.T) {
 	if inTrash("/home/sam/TrashCan/notes.htmlclay") {
 		t.Fatal("matched plain folder")
 	}
+}
+
+// From an AppImage, a shortcut clicked while HTML Clay is closed starts the
+// AppImage file, not the binary inside its mount, which goes away when this
+// forwarder exits. Bug that fails it: starting the running binary as it is.
+func TestStartHostForAppStartsTheAppImage(t *testing.T) {
+	appImage := filepath.Join(t.TempDir(), "HTML Clay.AppImage")
+	if err := os.WriteFile(appImage, []byte("ELF"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("APPIMAGE", appImage)
+	t.Setenv("APPDIR", runningFolder(t))
+	var started []string
+	saved := startDetached
+	startDetached = func(path string, args ...string) (*exec.Cmd, error) {
+		started = append([]string{path}, args...)
+		return nil, nil
+	}
+	t.Cleanup(func() { startDetached = saved })
+	if err := startHostForApp(); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{appImage, "--autostart"}; !slices.Equal(started, want) {
+		t.Fatalf("started %q, want %q", started, want)
+	}
+}
+
+// runningFolder is the folder of the test binary, links resolved: what $APPDIR
+// names when HTML Clay runs from an AppImage.
+func runningFolder(t *testing.T) string {
+	t.Helper()
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if exe, err = filepath.EvalSymlinks(exe); err != nil {
+		t.Fatal(err)
+	}
+	return filepath.Dir(exe)
 }

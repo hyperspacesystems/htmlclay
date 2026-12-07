@@ -15,13 +15,17 @@ import (
 func AppsFolder(home string) string { return DesktopAppsFolder(home) }
 
 // launcherExecutable is the binary a desktop file runs: this one, with links
-// resolved, so a launcher keeps working when the person's PATH changes.
+// resolved, so a launcher keeps working when the person's PATH changes, or the
+// AppImage file HTML Clay runs from.
 var launcherExecutable = func() (string, error) {
 	exe, err := os.Executable()
 	if err != nil {
 		return "", err
 	}
-	return filepath.EvalSymlinks(exe)
+	if exe, err = filepath.EvalSymlinks(exe); err != nil {
+		return "", err
+	}
+	return HostProgram(exe), nil
 }
 
 // BuildLauncher writes the desktop file and icon. template is the Mac's
@@ -32,6 +36,16 @@ func BuildLauncher(folder, template string, info LauncherInfo, icns []byte) (Sea
 		return Seal{}, err
 	}
 	return BuildDesktopLauncher(folder, info, exe, icns)
+}
+
+// RepairLauncher points the app's desktop file at path to the program running
+// now, when it runs another.
+func RepairLauncher(path string, info LauncherInfo) (bool, error) {
+	exe, err := launcherExecutable()
+	if err != nil {
+		return false, err
+	}
+	return RepairDesktopLauncher(path, info, exe)
 }
 
 // Register asks the desktop to read its launchers and icons again. Both tools

@@ -5,10 +5,13 @@ package htmlfileapps
 import (
 	"bytes"
 	"debug/macho"
+	"encoding/json"
 	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
+	"regexp"
 	"runtime"
 	"strings"
 	"testing"
@@ -121,7 +124,7 @@ func TestBuildLauncherRefusesASwapDuringSigning(t *testing.T) {
 	folder := t.TempDir()
 	saved := codesignTool
 	t.Cleanup(func() { codesignTool = saved })
-	codesignTool = func(bundle string) error {
+	codesignTool = func(bundle, entitlements string) error {
 		moved := bundle + ".old"
 		if err := os.Rename(bundle, moved); err != nil {
 			return err
@@ -159,5 +162,50 @@ func TestBuildLauncherKeepsOnlyThisMacsSlice(t *testing.T) {
 	}
 	if bin.Cpu != want {
 		t.Fatalf("launcher is built for %v, want %v", bin.Cpu, want)
+	}
+}
+
+// A bundle holds the loader's facts in app.json, is signed with exactly the one
+// entitlement that lets the loader load HTML Clay's window library, and its seal
+// names the loader version for the record. Bugs that fail it: signing without
+// the entitlement (the loader is refused the library), writing app.json after
+// signing or not at all, or a seal that leaves the record at 0, so the bundle
+// is rebuilt at every start.
+func TestBuildLauncherHoldsTheLoaderAndOneEntitlement(t *testing.T) {
+	folder := filepath.Join(t.TempDir(), "HTML Clay Apps")
+	info := LauncherInfo{ID: NewID(), Name: "Focus Timer", HostBundleID: "com.htmlclay.HTMLClay", HostAppPath: "/Applications/HTMLClay.app", SocketPath: "/tmp/x.sock", OwnerUID: "501", TeamID: "JC7YGGXYKH"}
+	seal, err := BuildLauncher(folder, testTemplate(t), info, testIcon(t, info.Name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if seal.Loader != LoaderVersion {
+		t.Fatalf("seal.Loader = %d, want %d", seal.Loader, LoaderVersion)
+	}
+	data, err := os.ReadFile(filepath.Join(seal.LauncherPath, "Contents", "Resources", "app.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var app map[string]any
+	if err := json.Unmarshal(data, &app); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]any{"entry": float64(LoaderVersion), "appId": info.ID, "hostBundleId": "com.htmlclay.HTMLClay", "teamId": "JC7YGGXYKH"}
+	if !reflect.DeepEqual(app, want) {
+		t.Fatalf("app.json = %v, want %v", app, want)
+	}
+	if out, err := exec.Command("/usr/bin/codesign", "--verify", "--strict", seal.LauncherPath).CombinedOutput(); err != nil {
+		t.Fatalf("app.json is not sealed: %v %s", err, out)
+	}
+	out, err := exec.Command("/usr/bin/codesign", "-d", "--entitlements", "-", "--xml", seal.LauncherPath).Output()
+	if err != nil {
+		t.Fatalf("codesign -d --entitlements: %v", err)
+	}
+	keys := regexp.MustCompile(`<key>([^<]+)</key>\s*<true/>`).FindAllStringSubmatch(string(out), -1)
+	if len(keys) != 1 || keys[0][1] != "com.apple.security.cs.disable-library-validation" || strings.Count(string(out), "<key>") != 1 {
+		t.Fatalf("entitlements = %s, want only com.apple.security.cs.disable-library-validation", out)
+	}
+	flags, _ := exec.Command("/usr/bin/codesign", "-dvvv", seal.LauncherPath).CombinedOutput()
+	if !regexp.MustCompile(`flags=0x[0-9a-f]+\([^)]*runtime`).Match(flags) {
+		t.Fatalf("the bundle is not signed with the hardened runtime:\n%s", flags)
 	}
 }

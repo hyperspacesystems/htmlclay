@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -74,6 +75,9 @@ type Record struct {
 	// last accepted it, empty for none.
 	Mark string    `json:"mark,omitempty"`
 	Code CodeState `json:"code"`
+	// Loader is the loader version in the Mac bundle: 0 for a bundle that
+	// holds a full copy of the window program, and always 0 elsewhere.
+	Loader int `json:"loader,omitempty"`
 	// Extra holds the keys a later HTML Clay wrote, written back unchanged.
 	Extra map[string]json.RawMessage `json:"-"`
 }
@@ -212,6 +216,7 @@ type Seal struct {
 	LauncherPath string
 	BundleID     string
 	CDHash       string
+	Loader       int
 }
 
 // Dir is the folder every htmlfileapps file lives in under the host's config folder.
@@ -458,13 +463,15 @@ func (s *Store) Get(id string) (Record, bool) {
 	return Record{}, false
 }
 
-// ForDocument returns the app installed for the document at absPath. A record whose
-// launcher is gone from disk does not count: the person threw it away.
+// ForDocument returns the app installed for the document at absPath. On the Mac a
+// record whose launcher is gone from disk does not count: the person threw it
+// away. On Windows and Linux the record is the app, and a missing shortcut
+// never loses it.
 func (s *Store) ForDocument(absPath string) (Record, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, r := range s.apps {
-		if r.DocumentPath == absPath && LauncherPresent(r.LauncherPath) {
+		if r.DocumentPath == absPath && (runtime.GOOS != "darwin" || LauncherPresent(r.LauncherPath)) {
 			return r, true
 		}
 	}

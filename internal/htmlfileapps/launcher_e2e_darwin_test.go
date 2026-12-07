@@ -18,16 +18,12 @@ import (
 	"time"
 )
 
-// TestRealLauncherOpensItsDocument builds a launcher from the real Swift template,
-// opens it, and waits for its window to load the page the host names, with the
-// app window's user agent. It needs the built template, so it runs only when
-// HTMLFILEAPPS_LAUNCHER names it (swift build --product HTMLFileApp), and it shows
-// a window for a moment.
+// TestRealLauncherOpensItsDocument builds a launcher from the real loader, opens
+// it, and waits for its window to load the page the host names, with the app
+// window's user agent. It needs the built loader and window library, so it runs
+// only when loaderTestHost finds them, and it shows a window for a moment.
 func TestRealLauncherOpensItsDocument(t *testing.T) {
-	template := os.Getenv("HTMLFILEAPPS_LAUNCHER")
-	if template == "" {
-		t.Skip("set HTMLFILEAPPS_LAUNCHER to a built HTMLFileApp")
-	}
+	template, standIn := loaderTestHost(t)
 	page := make(chan string, 4)
 	web, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -62,7 +58,7 @@ func TestRealLauncherOpensItsDocument(t *testing.T) {
 
 	id := NewID()
 	seal, err := BuildLauncher(filepath.Join(config, "launchers"), template, LauncherInfo{
-		ID: id, Name: "E2E Notes", HostBundleID: "com.htmlclay.none", SocketPath: sock, OwnerUID: strconv.Itoa(os.Getuid()),
+		ID: id, Name: "E2E Notes", HostBundleID: standIn.HostBundleID, HostAppPath: standIn.HostAppPath, TeamID: standIn.TeamID, SocketPath: sock, OwnerUID: strconv.Itoa(os.Getuid()),
 	}, testICNS(t))
 	if err != nil {
 		t.Fatal(err)
@@ -111,6 +107,59 @@ func TestRealLauncherOpensItsDocument(t *testing.T) {
 	case <-time.After(20 * time.Second):
 		t.Fatal("the launcher's window never loaded the document")
 	}
+}
+
+// loaderTestHost is what a real launcher test needs to open a window through
+// the loader: the built loader as the template, and a stand-in HTML Clay that
+// Launch Services knows, holding the built window library signed as a release
+// signs it. It skips unless HTMLFILEAPPS_LAUNCHER names the built loader (swift
+// build --product HTMLFileAppLoader, in macos), HTMLFILEAPPS_WINDOW_LIBRARY the
+// built library (--product HTMLFileAppHost), and HTMLFILEAPP_TEST_SIGN_IDENTITY
+// a Developer ID on this Mac: the loader refuses a library signed ad hoc.
+func loaderTestHost(t *testing.T) (string, LauncherInfo) {
+	t.Helper()
+	template, library, identity := os.Getenv("HTMLFILEAPPS_LAUNCHER"), os.Getenv("HTMLFILEAPPS_WINDOW_LIBRARY"), os.Getenv("HTMLFILEAPP_TEST_SIGN_IDENTITY")
+	if template == "" || library == "" || identity == "" {
+		t.Skip("set HTMLFILEAPPS_LAUNCHER, HTMLFILEAPPS_WINDOW_LIBRARY and HTMLFILEAPP_TEST_SIGN_IDENTITY to the built loader, the built window library and a Developer ID")
+	}
+	host := filepath.Join(t.TempDir(), "HTML Clay Test Host.app")
+	frameworks := filepath.Join(host, "Contents", "Frameworks")
+	if err := os.MkdirAll(frameworks, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(host, "Contents", "MacOS"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	id := "com.htmlclay.test.host." + NewID()
+	plist := fmt.Sprintf(`<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict><key>CFBundleIdentifier</key><string>%s</string><key>CFBundleExecutable</key><string>host</string><key>CFBundlePackageType</key><string>APPL</string></dict></plist>
+`, id)
+	if err := os.WriteFile(filepath.Join(host, "Contents", "Info.plist"), []byte(plist), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := copyFile("/usr/bin/true", filepath.Join(host, "Contents", "MacOS", "host"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	lib := filepath.Join(frameworks, LibraryName)
+	if err := copyFile(library, lib, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command("/usr/bin/codesign", "--force", "--sign", identity, "--timestamp=none", "--options", "runtime", "--identifier", "com.htmlclay.framework.app-host", lib).CombinedOutput(); err != nil {
+		t.Fatalf("codesign the window library: %v %s", err, out)
+	}
+	if out, err := exec.Command("/usr/bin/codesign", "--force", "--sign", "-", host).CombinedOutput(); err != nil {
+		t.Fatalf("codesign the stand-in host: %v %s", err, out)
+	}
+	team, err := TeamID(lib)
+	if err != nil || team == "" {
+		t.Fatalf("the window library has no team: %q, %v", team, err)
+	}
+	if out, err := exec.Command(lsregister, "-f", host).CombinedOutput(); err != nil {
+		t.Fatalf("lsregister: %v %s", err, out)
+	}
+	t.Cleanup(func() { exec.Command(lsregister, "-u", host).Run() })
+	return template, LauncherInfo{HostBundleID: id, HostAppPath: host, TeamID: team}
 }
 
 func testICNS(t *testing.T) []byte {
@@ -173,10 +222,7 @@ func (b *e2eBridge) Close() {}
 // that resolved, an Ask AI answer that streamed, and a sibling file of the app's
 // own folder that never ran in a frame.
 func TestLauncherBridgeEndToEnd(t *testing.T) {
-	template := os.Getenv("HTMLFILEAPPS_LAUNCHER")
-	if template == "" {
-		t.Skip("set HTMLFILEAPPS_LAUNCHER to a built HTMLFileApp")
-	}
+	template, standIn := loaderTestHost(t)
 	served := NewServed()
 	nonce := served.Mint(Loaded{Path: "/app.html", Hash: "abc", Can: []string{"files"}})
 
@@ -265,7 +311,7 @@ window.webkit.messageHandlers.clay.postMessage({id: "x1", power: "ai", method: "
 
 	id := NewID()
 	seal, err := BuildLauncher(filepath.Join(config, "launchers"), template, LauncherInfo{
-		ID: id, Name: "E2E Bridge", HostBundleID: "com.htmlclay.none", SocketPath: sock, OwnerUID: strconv.Itoa(os.Getuid()),
+		ID: id, Name: "E2E Bridge", HostBundleID: standIn.HostBundleID, HostAppPath: standIn.HostAppPath, TeamID: standIn.TeamID, SocketPath: sock, OwnerUID: strconv.Itoa(os.Getuid()),
 	}, testICNS(t))
 	if err != nil {
 		t.Fatal(err)

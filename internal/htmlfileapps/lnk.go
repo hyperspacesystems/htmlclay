@@ -493,15 +493,35 @@ func LNKInstallID(data []byte) string {
 // lnkInstallID reads the install id out of the shortcut at path, refusing
 // anything that is not a small plain file.
 func init() {
-	lnkInstallID = func(path string) string {
-		info, err := os.Lstat(path)
-		if err != nil || !info.Mode().IsRegular() || info.Size() > 1<<20 {
-			return ""
-		}
-		data, err := os.ReadFile(path)
-		if err != nil {
-			return ""
-		}
-		return LNKInstallID(data)
+	lnkInstallID = func(path string) string { return LNKInstallID(readLNK(path)) }
+}
+
+func readLNK(path string) []byte {
+	info, err := os.Lstat(path)
+	if err != nil || !info.Mode().IsRegular() || info.Size() > 1<<20 {
+		return nil
 	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil
+	}
+	return data
+}
+
+// RepairLNK points the shortcut at path, app id's own, at spec.Target when it
+// runs another program, by writing spec over it. It rewrites that file and
+// nothing more: the icon and the app's data stay as they are.
+func RepairLNK(path string, spec LNKSpec, id string) (bool, error) {
+	data := readLNK(path)
+	if LNKInstallID(data) != id {
+		return false, fmt.Errorf("htmlfileapps: %s is not the shortcut of %s", path, id)
+	}
+	if old, err := ParseLNK(data); err == nil && strings.EqualFold(old.Target, spec.Target) {
+		return false, nil
+	}
+	fresh, err := BuildLNK(spec)
+	if err != nil {
+		return false, err
+	}
+	return true, writeFileAtomic(path, fresh, 0o644)
 }

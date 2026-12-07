@@ -56,8 +56,12 @@ func TestAppChildIsServedFocusedAndCleanedUp(t *testing.T) {
 	if err := store.Put(rec); err != nil {
 		t.Fatal(err)
 	}
+	grants, err := htmlfileapps.OpenGrants(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	opened := make(chan string, 8)
-	d := &htmlFileAppsHost{store: store, children: map[string]*appChild{}}
+	d := &htmlFileAppsHost{store: store, grants: grants, children: map[string]*appChild{}}
 	d.server = &htmlfileapps.Server{Store: store, Logger: a.rt.logger,
 		Resolve: func(htmlfileapps.Record) htmlfileapps.Launch {
 			return htmlfileapps.Launch{Type: "launch", URL: "http://127.0.0.1:9/notes.htmlclay"}

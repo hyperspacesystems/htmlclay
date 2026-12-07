@@ -45,8 +45,36 @@ func (a *app) serveHTMLFileApps() {
 		return
 	}
 	d.server = a.appWindowServer()
-	go a.sweepHTMLFileApps()
+	go a.repairHTMLFileAppLaunchers()
 	go a.reopenAppWindows()
+}
+
+// repairLauncher points one app's launcher at the program running now. Tests
+// replace it.
+var repairLauncher = htmlfileapps.RepairLauncher
+
+// repairHTMLFileAppLaunchers points each installed app's launcher at the
+// program running now, so an app still opens after HTML Clay moved or a new
+// AppImage replaced the old one. It rewrites only a launcher that still names
+// its own install, and never touches the app's data.
+func (a *app) repairHTMLFileAppLaunchers() {
+	d := a.htmlFileApps
+	if d == nil {
+		return
+	}
+	d.building.Lock()
+	defer d.building.Unlock()
+	for _, r := range d.store.List() {
+		if !htmlfileapps.LauncherOf(r.LauncherPath, r.ID) {
+			continue
+		}
+		changed, err := repairLauncher(r.LauncherPath, d.launcherInfo(r.ID, r.Name))
+		if err != nil {
+			a.rt.logger.Printf("HTML file apps: could not point %s at this HTML Clay: %v", r.Name, err)
+		} else if changed {
+			a.rt.logger.Printf("HTML file apps: %s now opens with this HTML Clay", r.Name)
+		}
+	}
 }
 
 var errHTMLFileAppsMacOnly = errors.New("this computer cannot show app windows")

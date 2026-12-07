@@ -131,15 +131,7 @@ func BuildLauncher(folder, template string, info LauncherInfo, icns []byte) (Sea
 	if err != nil {
 		return Seal{}, err
 	}
-	data, err := BuildLNK(LNKSpec{
-		Target:       exe,
-		Arguments:    "--app " + info.ID,
-		WorkingDir:   filepath.Dir(exe),
-		Name:         info.Name,
-		IconLocation: iconPath,
-		AppUserModel: WindowsAppID(info.ID),
-		IDList:       pidlBytes(exe),
-	})
+	data, err := BuildLNK(shortcutSpec(info, exe, iconPath))
 	if err != nil {
 		return Seal{}, err
 	}
@@ -147,6 +139,34 @@ func BuildLauncher(folder, template string, info LauncherInfo, icns []byte) (Sea
 		return Seal{}, err
 	}
 	return Seal{LauncherPath: lnkPath, BundleID: WindowsAppID(info.ID)}, nil
+}
+
+// shortcutSpec is the shortcut of an installed app: this program with
+// --app <id>, its AppUserModelID and its icon.
+func shortcutSpec(info LauncherInfo, exe, iconPath string) LNKSpec {
+	return LNKSpec{
+		Target:       exe,
+		Arguments:    "--app " + info.ID,
+		WorkingDir:   filepath.Dir(exe),
+		Name:         info.Name,
+		IconLocation: iconPath,
+		AppUserModel: WindowsAppID(info.ID),
+		IDList:       pidlBytes(exe),
+	}
+}
+
+// RepairLauncher points the app's shortcut at path to the program running
+// now, when it runs another.
+func RepairLauncher(path string, info LauncherInfo) (bool, error) {
+	exe, err := launcherExecutable()
+	if err != nil {
+		return false, err
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return false, err
+	}
+	return RepairLNK(path, shortcutSpec(info, exe, WindowsIconPath(home, info.ID)), info.ID)
 }
 
 // Register asks Explorer to read its icons and associations again, so a new

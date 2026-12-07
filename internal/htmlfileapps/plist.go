@@ -2,6 +2,7 @@ package htmlfileapps
 
 import (
 	"bytes"
+	"encoding/json"
 	"encoding/xml"
 	"fmt"
 	"os"
@@ -17,6 +18,22 @@ const BundleIDPrefix = "com.htmlclay.htmlfileapp."
 // ExecutableName is the launcher binary inside every bundle (Contents/MacOS).
 const ExecutableName = "HTMLFileApp"
 
+// LoaderVersion is the loader every bundle built now holds, the entry version
+// it passes the window library (macos/Sources/HTMLFileAppLoaderCore). A record
+// below it names a bundle this HTML Clay rebuilds; 0 is a bundle that holds
+// a full copy of the window program.
+const LoaderVersion = 1
+
+// LibraryName is the window library inside HTML Clay's bundle
+// (Contents/Frameworks), which a bundle's loader checks and loads.
+const LibraryName = "libHTMLFileAppHost.dylib"
+
+// ReleaseTeamID is the team that signs HTML Clay's releases, the same team the
+// loader has compiled in (HFA_TEAM_ID). An HTML Clay whose window library has
+// no team (signed ad hoc, as a tester's unsigned candidate is) writes it into
+// the bundles it builds, so their app.json has the shape the loader reads.
+const ReleaseTeamID = "JC7YGGXYKH"
+
 // LauncherInfo is what one launcher's Info.plist says. It names the app and how to
 // reach HTML Clay, and nothing about the document: the host answers that on connect.
 type LauncherInfo struct {
@@ -29,6 +46,22 @@ type LauncherInfo struct {
 	// /Applications are visible to every account, and only the installer's
 	// HTML Clay answers the launcher, so another account gets a sentence instead.
 	OwnerUID string
+	// TeamID is the Apple team that signed HTML Clay's window library, or
+	// ReleaseTeamID when no team did. The loader checks its shape, but loads
+	// only a library signed by the team compiled into it, whatever this says.
+	TeamID string
+}
+
+// AppJSON is a Mac bundle's Contents/Resources/app.json: what its loader
+// reads to find HTML Clay and check the window library.
+func AppJSON(info LauncherInfo) []byte {
+	data, _ := json.Marshal(struct {
+		Entry        int    `json:"entry"`
+		AppID        string `json:"appId"`
+		HostBundleID string `json:"hostBundleId"`
+		TeamID       string `json:"teamId"`
+	}{LoaderVersion, info.ID, info.HostBundleID, info.TeamID})
+	return append(data, '\n')
 }
 
 // InfoPlist renders the launcher's Info.plist. The ATS block is required: WebKit

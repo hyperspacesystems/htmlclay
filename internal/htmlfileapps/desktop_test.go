@@ -116,3 +116,90 @@ func TestAppDataPathsForALinuxApp(t *testing.T) {
 		t.Fatal("a malformed ID named folders")
 	}
 }
+
+// At start, a Linux launcher is pointed at the program running now: the
+// AppImage file when HTML Clay runs from one. Only the desktop file changes;
+// its icon and the app's data stay, a second start writes nothing, and another
+// app's file is never rewritten. Bugs that fail it: comparing nothing and never
+// rewriting, rewriting a file that names another install, or a launcher that
+// runs the AppImage's mount, which is gone once HTML Clay quits, or trusting an
+// $APPIMAGE that another AppImage program passed down to an HTML Clay outside it.
+func TestRepairDesktopLauncherPointsAtTheRunningProgram(t *testing.T) {
+	home := t.TempDir()
+	folder := filepath.Join(home, "share", "applications")
+	icon, err := Monogram("Notes")
+	if err != nil {
+		t.Fatal(err)
+	}
+	icns, err := ICNS(icon)
+	if err != nil {
+		t.Fatal(err)
+	}
+	info := LauncherInfo{ID: NewID(), Name: "Notes"}
+	seal, err := BuildDesktopLauncher(folder, info, "/tmp/.mount_HTMLClxyz/usr/bin/htmlclay", icns)
+	if err != nil {
+		t.Fatal(err)
+	}
+	iconPath := desktopIconFor(folder, info.ID)
+	iconBefore, err := os.ReadFile(iconPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, _ := WindowDataDirs(home, info.ID)
+	if err := os.MkdirAll(data, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(data, "localstorage"), []byte("kept"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	appImage := filepath.Join(home, "Applications", "HTML Clay.AppImage")
+	if err := os.MkdirAll(filepath.Dir(appImage), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(appImage, []byte("ELF"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	exe := appImageOr(appImage, "/tmp/.mount_HTMLClabc", "/tmp/.mount_HTMLClabc/usr/bin/htmlclay")
+	changed, err := RepairDesktopLauncher(seal.LauncherPath, info, exe)
+	if err != nil || !changed {
+		t.Fatalf("repair = %v, %v, want a rewrite", changed, err)
+	}
+	if got, want := desktopValue(seal.LauncherPath, "Exec"), desktopExec(appImage, info.ID); got != want {
+		t.Fatalf("Exec = %q, want %q", got, want)
+	}
+	if InstallIDOf(seal.LauncherPath) != info.ID {
+		t.Fatal("the repaired launcher no longer names its install")
+	}
+	if after, err := os.ReadFile(iconPath); err != nil || !bytes.Equal(after, iconBefore) {
+		t.Fatalf("the icon changed: %v", err)
+	}
+	if kept, err := os.ReadFile(filepath.Join(data, "localstorage")); err != nil || string(kept) != "kept" {
+		t.Fatalf("the app's data changed: %q, %v", kept, err)
+	}
+	if changed, err := RepairDesktopLauncher(seal.LauncherPath, info, exe); err != nil || changed {
+		t.Fatalf("second repair = %v, %v, want nothing to do", changed, err)
+	}
+	other := LauncherInfo{ID: NewID(), Name: "Other"}
+	before, _ := os.ReadFile(seal.LauncherPath)
+	if _, err := RepairDesktopLauncher(seal.LauncherPath, other, exe); err == nil {
+		t.Fatal("repaired a desktop file that names another install")
+	}
+	if after, _ := os.ReadFile(seal.LauncherPath); !bytes.Equal(before, after) {
+		t.Fatal("another install's repair rewrote the file")
+	}
+	mounted := "/tmp/.mount_HTMLClabc/usr/bin/htmlclay"
+	for _, tc := range []struct{ appImage, appDir, exe, want string }{
+		{"", "/tmp/.mount_HTMLClabc", mounted, mounted},
+		{"HTML Clay.AppImage", "/tmp/.mount_HTMLClabc", mounted, mounted},
+		{filepath.Join(home, "missing.AppImage"), "/tmp/.mount_HTMLClabc", mounted, mounted},
+		{filepath.Dir(appImage), "/tmp/.mount_HTMLClabc", mounted, mounted},
+		{appImage, "/tmp/.mount_HTMLClabc", mounted, appImage},
+		{appImage, "/tmp/.mount_OtherApp", "/usr/bin/htmlclay", "/usr/bin/htmlclay"},
+		{appImage, "", "/usr/bin/htmlclay", "/usr/bin/htmlclay"},
+		{appImage, "/tmp/.mount_HTMLCl", mounted, mounted},
+	} {
+		if got := appImageOr(tc.appImage, tc.appDir, tc.exe); got != tc.want {
+			t.Errorf("appImageOr(%q, %q, %q) = %q, want %q", tc.appImage, tc.appDir, tc.exe, got, tc.want)
+		}
+	}
+}

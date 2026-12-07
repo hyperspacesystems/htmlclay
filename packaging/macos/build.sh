@@ -91,6 +91,7 @@ LDFLAGS="-s -w -X main.version=${VERSION} -X main.updateChannel=${UPDATE_CHANNEL
 HOSTS=()
 APPS=()
 HTMLFILEAPPS=()
+WINDOWLIBS=()
 for goarch in "${GOARCHES[@]}"; do
   swiftarch="$goarch"
   [ "$goarch" = amd64 ] && swiftarch=x86_64
@@ -103,17 +104,21 @@ for goarch in "${GOARCHES[@]}"; do
   xcrun swift build -c release --package-path macos --scratch-path "$SWIFT_CACHE/$swiftarch" --triple "$swiftarch-apple-macosx14.0" --product HTMLClay
   bin="$(xcrun swift build -c release --package-path macos --scratch-path "$SWIFT_CACHE/$swiftarch" --triple "$swiftarch-apple-macosx14.0" --show-bin-path)/HTMLClay"
   cp "$bin" "$WORK/htmlclay-app-$goarch"
-  # The launcher template every installed document app is a copy of (internal/htmlfileapps).
-  xcrun swift build -c release --package-path macos --scratch-path "$SWIFT_CACHE/$swiftarch" --triple "$swiftarch-apple-macosx14.0" --product HTMLFileApp
-  cp "$(dirname "$bin")/HTMLFileApp" "$WORK/htmlclay-htmlfileapp-$goarch"
+  # The loader every installed app bundle is a copy of, and the window library it loads from this bundle (internal/htmlfileapps).
+  xcrun swift build -c release --package-path macos --scratch-path "$SWIFT_CACHE/$swiftarch" --triple "$swiftarch-apple-macosx14.0" --product HTMLFileAppLoader
+  xcrun swift build -c release --package-path macos --scratch-path "$SWIFT_CACHE/$swiftarch" --triple "$swiftarch-apple-macosx14.0" --product HTMLFileAppHost
+  cp "$(dirname "$bin")/HTMLFileAppLoader" "$WORK/htmlclay-htmlfileapp-$goarch"
+  cp "$(dirname "$bin")/libHTMLFileAppHost.dylib" "$WORK/htmlclay-windowlib-$goarch.dylib"
   HOSTS+=("$WORK/htmlclay-host-$goarch")
   APPS+=("$WORK/htmlclay-app-$goarch")
   HTMLFILEAPPS+=("$WORK/htmlclay-htmlfileapp-$goarch")
+  WINDOWLIBS+=("$WORK/htmlclay-windowlib-$goarch.dylib")
 done
 lipo -create -output "$MACOS/htmlclay-host" "${HOSTS[@]}"
 lipo -create -output "$MACOS/htmlclay" "${APPS[@]}"
 mkdir -p "$CONTENTS/Helpers"
 lipo -create -output "$CONTENTS/Helpers/HTMLFileApp" "${HTMLFILEAPPS[@]}"
+lipo -create -output "$FRAMEWORKS/libHTMLFileAppHost.dylib" "${WINDOWLIBS[@]}"
 
 PLIST="$CONTENTS/Info.plist"
 cp macos/Resources/Product/Info.plist "$PLIST"
@@ -162,6 +167,7 @@ fi
 "${SIGN[@]}" "$SPARKLE_FW"
 "${SIGN_PROGRAM[@]}" "$MACOS/htmlclay-host"
 "${SIGN[@]}" "$CONTENTS/Helpers/HTMLFileApp"
+"${SIGN[@]}" --identifier com.htmlclay.framework.app-host "$FRAMEWORKS/libHTMLFileAppHost.dylib"
 "${SIGN_PROGRAM[@]}" "$APP"
 codesign -v --deep --strict "$APP"
 echo "Signed $APP"

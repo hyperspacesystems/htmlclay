@@ -6,6 +6,7 @@ package procsweep
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -22,6 +23,21 @@ var refused atomic.Int32
 // Refused is how many processes this process's sweeps left alone because of
 // TestMarkerEnv. Tests assert it stays 0.
 func Refused() int { return int(refused.Load()) }
+
+// RunningFrom reports whether a process runs an executable inside dir, such as
+// a Mac app bundle.
+func RunningFrom(dir string) bool {
+	if real, err := filepath.EvalSymlinks(dir); err == nil {
+		dir = real
+	}
+	prefix := filepath.Clean(dir) + string(filepath.Separator)
+	for _, pid := range allPIDs() {
+		if strings.HasPrefix(pidPath(pid), prefix) {
+			return true
+		}
+	}
+	return false
+}
 
 // kill is the one way a sweep stops a process.
 func kill(pid int) bool {

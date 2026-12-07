@@ -5,15 +5,18 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
 )
 
-// Records survive a reopen, and a record whose launcher was thrown away no longer
-// counts as installed, whether it is gone or still sits in the Trash. Bugs that
-// fail it: Put not writing the file, ForDocument trusting the record without
-// looking at the launcher, or LauncherPresent no longer refusing /.Trash/ paths.
+// Records survive a reopen. On the Mac a record whose launcher was thrown away no
+// longer counts as installed, whether it is gone or still sits in the Trash; on
+// Windows and Linux the record is the app and still counts. Bugs that fail it:
+// Put not writing the file, ForDocument trusting the record without looking at
+// the launcher on the Mac, LauncherPresent no longer refusing /.Trash/ paths, or
+// Windows and Linux losing an app whose shortcut is gone.
 func TestStoreRoundTripAndThrownAwayLauncher(t *testing.T) {
 	config := t.TempDir()
 	launcher := filepath.Join(t.TempDir(), "Notes.app")
@@ -43,8 +46,9 @@ func TestStoreRoundTripAndThrownAwayLauncher(t *testing.T) {
 	if err := os.RemoveAll(launcher); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := again.ForDocument("/Users/x/notes.htmlclay"); ok {
-		t.Fatal("a record whose launcher is gone still counts as installed")
+	mac := runtime.GOOS == "darwin"
+	if _, ok := again.ForDocument("/Users/x/notes.htmlclay"); ok == mac {
+		t.Fatalf("a record whose launcher is gone counts as installed = %v on %s", ok, runtime.GOOS)
 	}
 	if _, ok := again.Get(r.ID); !ok {
 		t.Fatal("Get must still find the record by id")
@@ -57,8 +61,8 @@ func TestStoreRoundTripAndThrownAwayLauncher(t *testing.T) {
 	if err := again.Put(inTrash); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := again.ForDocument("/Users/x/trashed.htmlclay"); ok {
-		t.Fatal("a launcher sitting in the Trash still counts as installed")
+	if _, ok := again.ForDocument("/Users/x/trashed.htmlclay"); ok == mac {
+		t.Fatalf("a launcher sitting in the Trash counts as installed = %v on %s", ok, runtime.GOOS)
 	}
 }
 

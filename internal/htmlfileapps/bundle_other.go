@@ -12,6 +12,9 @@ func BuildLauncher(folder, template string, info LauncherInfo, icns []byte) (Sea
 	return Seal{}, errors.New("htmlfileapps: launchers are built only on a Mac for now")
 }
 
+// RepairLauncher has nothing to repair where no launcher can be built.
+func RepairLauncher(string, LauncherInfo) (bool, error) { return false, nil }
+
 // Register has nothing to register where no launcher can be built.
 func Register(bundle string) error {
 	return errors.New("htmlfileapps: launchers are registered only on a Mac for now")

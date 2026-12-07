@@ -16,6 +16,8 @@ import (
 	"github.com/panphora/htmlclay/internal/confirm"
 	"github.com/panphora/htmlclay/internal/htmlfileapps"
 	"github.com/panphora/htmlclay/internal/server"
+	"github.com/panphora/htmlclay/internal/update"
+	"golang.org/x/sys/unix"
 )
 
 // appTestHost is a host the Mac app runs, with a launcher template, whose
@@ -62,7 +64,7 @@ func TestInstallHTMLFileAppAsksThenBuildsAndOpens(t *testing.T) {
 		t.Fatalf("opened %v, want %s registered, then opened", *opened, launcher)
 	}
 	record, ok := a.htmlFileApps.store.ForDocument(doc)
-	if !ok || record.LauncherPath != launcher || len(record.CDHash) != 40 {
+	if !ok || record.LauncherPath != launcher || len(record.CDHash) != 40 || record.Loader != htmlfileapps.LoaderVersion {
 		t.Fatalf("record = %+v, %v", record, ok)
 	}
 	if got := a.htmlFileAppOffer(doc, false); got != server.AppOfferOpen {
@@ -779,9 +781,11 @@ func TestARenameThatChangesOnlyCaseKeepsTheName(t *testing.T) {
 }
 
 // TestResealSwapsInPlaceAndUpdatesTheCodeHash: an app built by an older HTML
-// Clay is rebuilt at the same path, keeps its identity and icon, and its record
-// names the new code. Bug that fails it: the record written before the swap, so
-// a failed swap leaves a record no launcher matches.
+// Clay is rebuilt at the same path, keeps its identity, its icon and a custom
+// icon the person pasted in Finder, and its record names the new code and
+// loader. Bugs that fail it: the record written before the swap, so a failed
+// swap leaves a record no launcher matches, a record left at loader 0, so every
+// start rebuilds it again, or a rebuild that drops the pasted icon.
 func TestResealSwapsInPlaceAndUpdatesTheCodeHash(t *testing.T) {
 	a, doc, _ := htmlFileAppsTestApp(t)
 	stubHTMLFileAppFS(t)
@@ -798,10 +802,33 @@ func TestResealSwapsInPlaceAndUpdatesTheCodeHash(t *testing.T) {
 	if err := os.WriteFile(icon, []byte("old-icon"), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	custom := filepath.Join(rec.LauncherPath, "Icon\r")
+	finderInfo := append([]byte{0, 0, 0, 0, 0, 0, 0, 0, 0x04, 0}, make([]byte, 22)...)
+	if err := os.WriteFile(custom, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := unix.Setxattr(custom, "com.apple.ResourceFork", []byte("pasted-icon"), 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := unix.Setxattr(rec.LauncherPath, "com.apple.FinderInfo", finderInfo, 0); err != nil {
+		t.Fatal(err)
+	}
+	rec, err := a.htmlFileApps.store.Update(rec.ID, func(x *htmlfileapps.Record) { x.Loader = 0 })
+	if err != nil {
+		t.Fatal(err)
+	}
 	a.resealHTMLFileApp(rec)
 	after, ok := a.htmlFileApps.store.Get(rec.ID)
 	if !ok {
 		t.Fatal("reseal forgot the app")
+	}
+	fork := make([]byte, 64)
+	if n, err := unix.Getxattr(custom, "com.apple.ResourceFork", fork); err != nil || string(fork[:n]) != "pasted-icon" {
+		t.Fatalf("the rebuilt app lost its custom icon: %q, %v", fork[:max(n, 0)], err)
+	}
+	info := make([]byte, 32)
+	if n, err := unix.Getxattr(rec.LauncherPath, "com.apple.FinderInfo", info); err != nil || n != 32 || info[8]&0x04 == 0 {
+		t.Fatalf("the rebuilt app no longer shows its custom icon: %v %v", info, err)
 	}
 	if after.LauncherPath != rec.LauncherPath {
 		t.Fatalf("reseal moved the launcher to %s", after.LauncherPath)
@@ -815,6 +842,9 @@ func TestResealSwapsInPlaceAndUpdatesTheCodeHash(t *testing.T) {
 	}
 	if after.CDHash != want {
 		t.Fatalf("the record names %s, the launcher is %s", after.CDHash, want)
+	}
+	if after.Loader != htmlfileapps.LoaderVersion {
+		t.Fatalf("the rebuilt record says loader %d, want %d", after.Loader, htmlfileapps.LoaderVersion)
 	}
 	if data, err := os.ReadFile(icon); err != nil || string(data) != "old-icon" {
 		t.Fatalf("the rebuilt launcher's icon = %q, %v", data, err)
@@ -896,5 +926,85 @@ func TestResealSkipsAChangedRecord(t *testing.T) {
 	a.resealHTMLFileApp(stale)
 	if now, _ := a.htmlFileApps.store.Get(rec.ID); now.CDHash != rec.CDHash {
 		t.Fatal("reseal rebuilt a launcher whose record had changed")
+	}
+}
+
+// At start, a bundle an older HTML Clay built with a full copy of the window
+// program (Loader 0) is rebuilt with the loader at the same path, once: a
+// second start leaves it alone, and a bundle whose window is still open from
+// before the start waits for that window's close. Nothing is rebuilt after an
+// update rolled back, because the HTML Clay put back cannot open a loader
+// bundle. Bugs that fail it: rebuilding at every start, rebuilding an open app
+// under its window, rebuilding after a rollback, or a record that keeps Loader
+// 0 after the rebuild.
+func TestStartRebuildsEachOldBundleOnce(t *testing.T) {
+	a, doc, _ := htmlFileAppsTestApp(t)
+	stubHTMLFileAppFS(t)
+	trashed := moveToTrash(t)
+	go answerInstall(t, a, installAnswerInstall)
+	if err := a.installHTMLFileApp(doc); err != nil {
+		t.Fatal(err)
+	}
+	rec, ok := a.htmlFileApps.store.ForDocument(doc)
+	if !ok {
+		t.Fatal("the app was not installed")
+	}
+	appJSON := filepath.Join(rec.LauncherPath, "Contents", "Resources", "app.json")
+	if err := os.Remove(appJSON); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.htmlFileApps.store.Update(rec.ID, func(x *htmlfileapps.Record) { x.Loader = 0 }); err != nil {
+		t.Fatal(err)
+	}
+	saved := launcherRunning
+	t.Cleanup(func() { launcherRunning = saved })
+	launcherRunning = func(path string) bool { return path == rec.LauncherPath }
+	a.repairHTMLFileAppLaunchers()
+	if now, _ := a.htmlFileApps.store.Get(rec.ID); now.Loader != 0 || len(*trashed) != 0 {
+		t.Fatalf("an open app was rebuilt: loader %d, trashed %v", now.Loader, *trashed)
+	}
+	launcherRunning = func(string) bool { return false }
+	writeUpdateState(t, a.rt.configDir, update.PhaseRolledBack)
+	a.repairHTMLFileAppLaunchers()
+	if now, _ := a.htmlFileApps.store.Get(rec.ID); now.Loader != 0 || len(*trashed) != 0 {
+		t.Fatalf("a rolled-back update rebuilt the app for a version that is gone: loader %d, trashed %v", now.Loader, *trashed)
+	}
+	writeUpdateState(t, a.rt.configDir, update.PhaseDone)
+	a.repairHTMLFileAppLaunchers()
+	now, ok := a.htmlFileApps.store.Get(rec.ID)
+	if !ok || now.Loader != htmlfileapps.LoaderVersion || now.LauncherPath != rec.LauncherPath {
+		t.Fatalf("after the first start: %+v, %v", now, ok)
+	}
+	if _, err := os.Stat(appJSON); err != nil || len(*trashed) != 1 {
+		t.Fatalf("the old bundle was not replaced: app.json %v, trashed %v", err, *trashed)
+	}
+	a.repairHTMLFileAppLaunchers()
+	if len(*trashed) != 1 {
+		t.Fatalf("a second start rebuilt it again: trashed %v", *trashed)
+	}
+}
+
+// A window library without a team (an ad hoc build), or no bundle at all, names
+// the release team, so the apps a tester's unsigned build installs open once a
+// signed HTML Clay is installed. Bug that fails it: writing an empty team,
+// which every loader refuses until the app is installed again.
+func TestWindowLibraryTeamFallsBackToTheReleaseTeam(t *testing.T) {
+	a := newShellTestApp(t, t.TempDir())
+	bundle := filepath.Join(t.TempDir(), "HTML Clay.app")
+	library := filepath.Join(bundle, "Contents", "Frameworks", htmlfileapps.LibraryName)
+	data, err := os.ReadFile("/usr/bin/true")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(library), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(library, data, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, b := range []string{"", bundle, filepath.Join(t.TempDir(), "Missing.app")} {
+		if got := a.windowLibraryTeam(b); got != htmlfileapps.ReleaseTeamID {
+			t.Fatalf("windowLibraryTeam(%q) = %q, want %s", b, got, htmlfileapps.ReleaseTeamID)
+		}
 	}
 }

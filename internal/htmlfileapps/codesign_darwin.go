@@ -41,6 +41,28 @@ static int htmlfileapps_cdhash(const char *path, char *out, size_t out_len) {
     return 0;
 }
 
+static int htmlfileapps_team(const char *path, char *out, size_t out_len) {
+    CFStringRef s = CFStringCreateWithCString(kCFAllocatorDefault, path, kCFStringEncodingUTF8);
+    if (!s) return -1;
+    CFURLRef url = CFURLCreateWithFileSystemPath(kCFAllocatorDefault, s, kCFURLPOSIXPathStyle, false);
+    CFRelease(s);
+    if (!url) return -2;
+    SecStaticCodeRef code = NULL;
+    OSStatus st = SecStaticCodeCreateWithPath(url, kSecCSDefaultFlags, &code);
+    CFRelease(url);
+    if (st != errSecSuccess || !code) return st ? (int)st : -3;
+    CFDictionaryRef info = NULL;
+    st = SecCodeCopySigningInformation(code, kSecCSSigningInformation, &info);
+    CFRelease(code);
+    if (st != errSecSuccess || !info) return st ? (int)st : -4;
+    out[0] = 0;
+    CFStringRef team = (CFStringRef)CFDictionaryGetValue(info, kSecCodeInfoTeamIdentifier);
+    int rc = 0;
+    if (team && CFGetTypeID(team) == CFStringGetTypeID() && !CFStringGetCString(team, out, out_len, kCFStringEncodingUTF8)) rc = -5;
+    CFRelease(info);
+    return rc;
+}
+
 static int htmlfileapps_verify_peer(int fd, const char *cdhash, char *errbuf, size_t errlen) {
     audit_token_t token;
     socklen_t len = sizeof(token);
@@ -96,11 +118,24 @@ func CDHash(path string) (string, error) {
 	return C.GoString(&out[0]), nil
 }
 
+// TeamID reads the Apple team that signed the code at path, or empty for code
+// signed ad hoc.
+func TeamID(path string) (string, error) {
+	cpath := C.CString(path)
+	defer C.free(unsafe.Pointer(cpath))
+	var out [64]C.char
+	if rc := C.htmlfileapps_team(cpath, &out[0], C.size_t(len(out))); rc != 0 {
+		return "", fmt.Errorf("htmlfileapps: no signature for %s (%d)", path, int(rc))
+	}
+	return C.GoString(&out[0]), nil
+}
+
 // VerifyPeer checks that the process on the other end of conn satisfies the code
 // requirement cdhash H"<want>", with the Info.plist checked too. It reads the
 // peer's audit token, never its pid, so a reused pid cannot pass. Resource files
-// are not checked on a running process, so a launcher must trust nothing it reads
-// from Contents/Resources.
+// are not checked on a running process, so the loader checks its own bundle's
+// seal before it reads Contents/Resources/app.json (HFACheckBundle), and the
+// window library trusts nothing else it reads from Contents/Resources.
 func VerifyPeer(conn net.Conn, want string) error {
 	if !cdhashShape.MatchString(want) {
 		return fmt.Errorf("%w: no recorded code hash", ErrPeerRefused)

@@ -75,13 +75,16 @@ func DesktopEntry(info LauncherInfo, exe string) ([]byte, error) {
 	var b strings.Builder
 	b.WriteString("[Desktop Entry]\nType=Application\nVersion=1.5\n")
 	fmt.Fprintf(&b, "Name=%s\n", name)
-	fmt.Fprintf(&b, "Exec=%s --app %s\n", execQuote(exe), info.ID)
+	fmt.Fprintf(&b, "Exec=%s\n", desktopExec(exe, info.ID))
 	fmt.Fprintf(&b, "Icon=%s\n", id)
 	fmt.Fprintf(&b, "StartupWMClass=%s\n", id)
 	b.WriteString("StartupNotify=true\nTerminal=false\nNoDisplay=false\nCategories=Utility;\n")
 	fmt.Fprintf(&b, "%s=%s\n", DesktopInstallKey, info.ID)
 	return []byte(b.String()), nil
 }
+
+// desktopExec is the Exec value of a launcher that runs exe --app <id>.
+func desktopExec(exe, id string) string { return execQuote(exe) + " --app " + id }
 
 // desktopString escapes a string value as the Desktop Entry spec says.
 func desktopString(s string) string {
@@ -115,6 +118,15 @@ func execQuote(arg string) string {
 // desktopInstallID reads X-HTMLClay-InstallID from the [Desktop Entry] group
 // of a regular desktop file, or empty.
 func desktopInstallID(path string) string {
+	if v := desktopValue(path, DesktopInstallKey); ValidID(v) {
+		return v
+	}
+	return ""
+}
+
+// desktopValue reads key from the [Desktop Entry] group of a regular desktop
+// file, or empty.
+func desktopValue(path, key string) string {
 	info, err := os.Lstat(path)
 	if err != nil || !info.Mode().IsRegular() || info.Size() > 64<<10 {
 		return ""
@@ -130,14 +142,49 @@ func desktopInstallID(path string) string {
 			inEntry = line == "[Desktop Entry]"
 			continue
 		}
-		if v, ok := strings.CutPrefix(line, DesktopInstallKey+"="); ok && inEntry {
-			if v = strings.TrimSpace(v); ValidID(v) {
-				return v
-			}
-			return ""
+		if v, ok := strings.CutPrefix(line, key+"="); ok && inEntry {
+			return strings.TrimSpace(v)
 		}
 	}
 	return ""
+}
+
+// RepairDesktopLauncher points the desktop file at path, info's own, at exe
+// when it runs something else. It rewrites that file and nothing more: the
+// icon and the app's data stay as they are.
+func RepairDesktopLauncher(path string, info LauncherInfo, exe string) (bool, error) {
+	if desktopInstallID(path) != info.ID {
+		return false, fmt.Errorf("htmlfileapps: %s is not the launcher of %s", path, info.ID)
+	}
+	if desktopValue(path, "Exec") == desktopExec(exe, info.ID) {
+		return false, nil
+	}
+	text, err := DesktopEntry(info, exe)
+	if err != nil {
+		return false, err
+	}
+	return true, writeFileAtomic(path, text, 0o644)
+}
+
+// HostProgram is the program that starts HTML Clay again for exe, the binary
+// running now: the AppImage file when HTML Clay runs from one, else exe.
+func HostProgram(exe string) string {
+	return appImageOr(os.Getenv("APPIMAGE"), os.Getenv("APPDIR"), exe)
+}
+
+// appImageOr is the program a Linux launcher runs: the AppImage file when HTML
+// Clay runs from one, because the running binary sits in a mount that goes
+// away when HTML Clay quits, else exe. It counts only when exe sits inside
+// that AppImage's mount (appDir): another AppImage program that started HTML
+// Clay passes its own $APPIMAGE down, and that one is not HTML Clay.
+func appImageOr(appImage, appDir, exe string) string {
+	if !filepath.IsAbs(appImage) || !filepath.IsAbs(appDir) || !strings.HasPrefix(exe, filepath.Clean(appDir)+string(filepath.Separator)) {
+		return exe
+	}
+	if info, err := os.Stat(appImage); err != nil || !info.Mode().IsRegular() {
+		return exe
+	}
+	return appImage
 }
 
 // BuildDesktopLauncher writes <folder>/htmlclay-htmlfileapp-<id>.desktop and
