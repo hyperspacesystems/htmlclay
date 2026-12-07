@@ -30,7 +30,7 @@ var (
 const aiToolsOffText = "AI is off in HTML Clay. Turn on AI Editing in HTML Clay's menu, then try again."
 
 // copy: Carbon, milestone 6, copy-carbon.md line 6 (b)
-const aiToolsUnavailableText = "This HTML file cannot ask an AI agent directly on the Mac, so choose Install as app\u2026 in its menu to use an HTML file app with Ask AI instead."
+const aiToolsUnavailableText = "This HTML file cannot ask an AI agent directly, so choose Install as app\u2026 in its menu to use an HTML file app with Ask AI instead."
 
 // AIToolsHost is the app's side of ai-tools.
 type AIToolsHost interface {

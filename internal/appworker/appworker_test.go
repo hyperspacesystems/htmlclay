@@ -12,7 +12,6 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 	"unicode/utf8"
@@ -260,7 +259,7 @@ func newStand(t *testing.T) *stand {
 		out, _ := exec.Command("/usr/bin/pgrep", "-f", s.m).Output()
 		for _, pid := range strings.Fields(string(out)) {
 			if n, err := strconv.Atoi(pid); err == nil {
-				syscall.Kill(n, syscall.SIGKILL)
+				testKillProcess(n)
 			}
 		}
 		if pids := strings.TrimSpace(string(out)); pids != "" {
@@ -461,7 +460,7 @@ func TestKillStopsTheCommandAndItsEscapedChild(t *testing.T) {
 		t.Fatalf("the kill answered %+v", done)
 	}
 	deadline := time.Now().Add(2 * time.Second)
-	for syscall.Kill(child, 0) == nil {
+	for testProcessAlive(child) {
 		if time.Now().After(deadline) {
 			t.Fatalf("the escaped child %d survived the kill", child)
 		}
@@ -530,7 +529,7 @@ func TestInputEndStopsEverything(t *testing.T) {
 		t.Fatalf("Run = %d", code)
 	}
 	deadline := time.Now().Add(2 * time.Second)
-	for syscall.Kill(first.PID, 0) == nil {
+	for testProcessAlive(first.PID) {
 		if time.Now().After(deadline) {
 			t.Fatalf("%d survived the end of input", first.PID)
 		}

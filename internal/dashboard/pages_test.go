@@ -28,6 +28,7 @@ func TestM3PagePath(t *testing.T) {
 			"/settings/programs",
 			"/settings/programs/p0123456789abcd",
 			"/settings/programs/file-search",
+			"/settings/apps",
 			"/settings/updates",
 			"/settings/advanced",
 			"/settings/sync",

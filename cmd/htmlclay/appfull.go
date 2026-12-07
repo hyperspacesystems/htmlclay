@@ -7,6 +7,7 @@ import (
 	"maps"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -34,6 +35,11 @@ func commandEnv(login []string, extra map[string]string) []string {
 		if _, replaced := extra[name]; replaced {
 			continue
 		}
+		if runtime.GOOS == "windows" && slices.ContainsFunc(slices.Collect(maps.Keys(extra)), func(own string) bool {
+			return strings.EqualFold(name, own)
+		}) {
+			continue
+		}
 		out = append(out, kv)
 	}
 	for _, name := range slices.Sorted(maps.Keys(extra)) {
@@ -54,9 +60,14 @@ const (
 	killWait = 10 * time.Second
 )
 
-// commandNotFound is Carbon's sentence for a command the login PATH lacks
+// commandNotFoundText is Carbon's sentence for a command the login PATH lacks
 // (milestone 4, slot 25).
-const commandNotFound = "The command was not found on this Mac's login PATH, so install it or pass its full path."
+func commandNotFoundText() string {
+	if runtime.GOOS == "darwin" {
+		return "The command was not found on this Mac's login PATH, so install it or pass its full path."
+	}
+	return "The command was not found on your PATH, so install it or pass its full path."
+}
 
 var envName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
@@ -357,7 +368,7 @@ func (s *appSession) runCommand(ctx context.Context, c *appCall, out gateOut, r 
 		s.a.logApp(rec.ID, htmlfileapps.Activity{Kind: "command", Phase: "end", Run: run, Argv: cutArgv(r.argv()), End: end, Ms: time.Since(started).Milliseconds()})
 		s.fail(c.id, "host_gone")
 	case res.Code == appworker.CodeNotFound:
-		s.failWith(c.id, "invalid", commandNotFound)
+		s.failWith(c.id, "invalid", commandNotFoundText())
 	case res.Code != "" && res.End == "":
 		s.fail(c.id, res.Code) // it never started
 	default:

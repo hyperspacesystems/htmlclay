@@ -806,6 +806,16 @@ func (a *app) do(ctx context.Context, action appcore.Action, ch Channel) (appcor
 		}
 	}
 
+	if ch == ChannelDashboard {
+		if direct, refusal := a.dashboardDirectGrant(action); direct {
+			if refusal != nil {
+				snapshot := a.snapshot()
+				a.remember(action.ID, coreAnswer{Snapshot: snapshot, Refusal: refusal})
+				return snapshot, refusal
+			}
+			ch = ChannelTray
+		}
+	}
 	if ch == ChannelDashboard && appcore.ClassOf(action) == appcore.ClassGrant {
 		// A page never runs a grant. On Windows and Linux the host asks the
 		// person in a dialog of its own and answers pending (grants.go).
