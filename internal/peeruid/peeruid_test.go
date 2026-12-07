@@ -264,6 +264,12 @@ func TestListenNilLookupFailsClosed(t *testing.T) {
 	<-done
 }
 
+// afterBurstRefusals is how many refusals the test sends inside one
+// refusalLogInterval: the refusalLogBurst ones it logs and the ones its cap
+// swallows. The refusal after them is where the clock is read past the interval,
+// which keeps the summary line's count fixed instead of racing the dials.
+const afterBurstRefusals = 12
+
 // TestListenLoggedRateLimitsRefusals guards that a connection flood from
 // another account cannot spam the log file, while still logging the initial
 // burst and a periodic summary with the suppressed count.
@@ -275,11 +281,22 @@ func TestListenLoggedRateLimitsRefusals(t *testing.T) {
 	}
 	defer rawLn.Close()
 
+	// The clock is the test's, and it advances on a counted read of it rather than
+	// on a step the test takes between dials: the logger reads the clock once per
+	// refusal, at the top of the log call that counts it, so the refusal whose log
+	// call advances it is fixed by count. Advancing between dials instead raced the
+	// accept goroutine, which closes a refused connection before it logs it: the
+	// dial that followed could be logged before the one before it was counted.
 	var clockMu sync.Mutex
 	curTime := time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)
+	refusals := 0
 	now := func() time.Time {
 		clockMu.Lock()
 		defer clockMu.Unlock()
+		refusals++
+		if refusals == afterBurstRefusals+1 {
+			curTime = curTime.Add(refusalLogInterval + time.Second)
+		}
 		return curTime
 	}
 
@@ -314,7 +331,7 @@ func TestListenLoggedRateLimitsRefusals(t *testing.T) {
 	}
 
 	// 12 rapid refusals within the same second should emit only refusalLogBurst (5) lines.
-	for i := 0; i < 12; i++ {
+	for i := 0; i < afterBurstRefusals; i++ {
 		dialAndWaitClose()
 	}
 
@@ -325,10 +342,14 @@ func TestListenLoggedRateLimitsRefusals(t *testing.T) {
 		t.Fatalf("after 12 rapid refusals: logged %d lines, want %d", afterBurst, refusalLogBurst)
 	}
 
-	// Advance past refusalLogInterval and trigger one more refusal -> 1 summary line with +7 suppressed.
-	clockMu.Lock()
-	curTime = curTime.Add(refusalLogInterval + time.Second)
-	clockMu.Unlock()
+	// One more refusal, whose own clock read passed refusalLogInterval ago -> 1
+	// summary line with +7 suppressed: the seven the burst cap swallowed.
+	dialAndWaitClose()
+
+	// The accept goroutine logs a refusal after it closes the connection, so the
+	// summary line may still be to come. One more refusal is the barrier that
+	// proves it was written: the accept goroutine cannot check this connection
+	// before it logged the one before it, and this refusal adds no line of its own.
 	dialAndWaitClose()
 
 	logMu.Lock()

@@ -18,8 +18,11 @@ start_app --no-tray "$DOCS/$PAGE"; PID=$APP_PID
 wait_for_file "$LAB/opened-urls" 30 || fail "the app never asked the browser to open a URL"
 URL="$(head -1 "$LAB/opened-urls")"
 ORIGIN="$(sed -E 's#^(https?://[^/]+).*#\1#' <<<"$URL")"; URLPATH="${URL#"$ORIGIN"}"
-[[ "$ORIGIN" =~ ^http://[a-z0-9-]+\.htmlclay\.localhost:[0-9]+$ ]] || fail "unexpected URL $URL"
-[ "$URLPATH" = "/docs/$PAGE" ] || fail "URL path is '$URLPATH', expected '/docs/$PAGE'"
+[[ "$ORIGIN" =~ ^http://([a-z0-9-]+)\.htmlclay\.localhost:[0-9]+$ ]] || fail "unexpected URL $URL"
+# The folder owns the host, so the host label names it and the path is the file's
+# path inside it.
+[ "${BASH_REMATCH[1]}" = "docs" ] || fail "URL host is not the docs folder: $URL"
+[ "$URLPATH" = "/$PAGE" ] || fail "URL path is '$URLPATH', expected '/$PAGE'"
 pass "opened $URL"
 
 where="$("$BIN" wire where "$DOCS/$PAGE")"
@@ -37,13 +40,13 @@ pass "Host gate: 403 foreign, 200 own"
 # standalone conformance-linux job instead; this check runs the page and http engines.
 if [ -f "$REPO/platform-candidate.json" ] && [ -f "$REPO/candidate.json" ]; then
   ( cd "$REPO" && node scripts/conformance-candidate.mjs --platform "${CONFORMANCE_PLATFORM:-}" \
-      --engine page,http --url "$ORIGIN" --root "$HOME" --page "${URLPATH#/}" --doc "$URLPATH" --target "$URLPATH" ) \
+      --engine page,http --url "$ORIGIN" --root "$DOCS" --page "${URLPATH#/}" --doc "$URLPATH" --target "$URLPATH" ) \
     > "$LAB/conformance.log" 2>&1 \
     || { keep "$LAB/conformance.log"; fail "candidate conformance failed: $(tail -20 "$LAB/conformance.log")"; }
   keep "$LAB/conformance.log"
   pass "conformance evidence recorded from the app's own origin"
 else
-  ( cd "$REPO" && node scripts/conformance.mjs --engine page,http --url "$ORIGIN" --root "$HOME" --page "${URLPATH#/}" --doc "$URLPATH" --target "$URLPATH" ) > "$LAB/conformance.log" 2>&1 \
+  ( cd "$REPO" && node scripts/conformance.mjs --engine page,http --url "$ORIGIN" --root "$DOCS" --page "${URLPATH#/}" --doc "$URLPATH" --target "$URLPATH" ) > "$LAB/conformance.log" 2>&1 \
     || { keep "$LAB/conformance.log"; fail "conformance run failed: $(tail -20 "$LAB/conformance.log")"; }
   keep "$LAB/conformance.log"
   pass "conformance page passed from the app's own origin"

@@ -1026,7 +1026,7 @@ func TestMoveRegistrationRacesWatcherPollAndUnlease(t *testing.T) {
 	if err := os.WriteFile(oldPath, []byte("<html><body>x</body></html>"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	m := session.NewManagerWithHome(home)
+	m := newTestManager(t, home)
 	f, err := m.Register(oldPath, session.ViaOsOpen)
 	if err != nil {
 		t.Fatal(err)
