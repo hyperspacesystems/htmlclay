@@ -8,7 +8,7 @@
 >
 > Plain answers: [hyperclay.com/host-program](https://hyperclay.com/host-program) · binding text in [LICENSE](LICENSE) · questions: license@hyperclay.com
 
-A desktop app that makes self-saving HTML files a native OS feature.
+Desktop software for running HTML file apps on macOS, Windows, and Linux.
 
 - **Website:** [htmlclay.com](https://htmlclay.com)
 - **File extension:** `.htmlclay`
