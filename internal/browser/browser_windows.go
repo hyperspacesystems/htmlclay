@@ -28,3 +28,23 @@ func Reveal(path string) error {
 	}
 	return nil
 }
+
+// OpenFolder opens dir in Explorer.
+func OpenFolder(dir string) error { return shellOpen(dir) }
+
+// OpenDocument opens a document file in its default app.
+func OpenDocument(path string) error { return shellOpen(path) }
+
+// shellOpen asks the shell to open path with its default handler. It never goes
+// through cmd, which reads & and ^ in a file name as commands.
+func shellOpen(path string) error {
+	verb, err := windows.UTF16PtrFromString("open")
+	if err != nil {
+		return err
+	}
+	file, err := windows.UTF16PtrFromString(path)
+	if err != nil {
+		return err
+	}
+	return windows.ShellExecute(0, verb, file, nil, nil, windows.SW_SHOWNORMAL)
+}

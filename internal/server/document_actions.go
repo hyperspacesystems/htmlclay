@@ -27,7 +27,7 @@ func (s *Server) documentActions(r *http.Request, absPath string) *documentActio
 	if s.hooks.HTMLFileApp != nil {
 		offer = s.hooks.HTMLFileApp(absPath, strings.Contains(r.UserAgent(), AppWindowUserAgent))
 	}
-	if s.hooks.Reveal == nil && s.hooks.OpenFolder == nil && s.hooks.ExportDocument == nil && s.hooks.NewDocument == nil && offer == AppOfferNone {
+	if s.hooks.Reveal == nil && s.hooks.OpenFolder == nil && s.hooks.ExportDocument == nil && s.hooks.NewDocument == nil && s.hooks.OpenPath == nil && offer == AppOfferNone {
 		return nil
 	}
 	var actions documentActions
@@ -40,6 +40,9 @@ func (s *Server) documentActions(r *http.Request, absPath string) *documentActio
 	if s.hooks.Reveal != nil {
 		actions.Reveal = &postAction{Post: "/_/reveal/" + token}
 	}
+	if s.hooks.OpenPath != nil {
+		actions.Open = &postAction{Post: "/_/open/" + token}
+	}
 	if s.hooks.OpenFolder != nil {
 		actions.Versions = &postAction{Post: "/_/versions-folder/" + token}
 	}
@@ -50,6 +53,36 @@ func (s *Server) documentActions(r *http.Request, absPath string) *documentActio
 		actions.NewDocument = &postAction{Post: "/_/new-document/" + token}
 	}
 	return &actions
+}
+
+// openPathLimit bounds a safe action's body: one kind and one path.
+const openPathLimit = 8 << 10
+
+// handleOpenPath is a page's safe action. The hook decides; the reply says only
+// whether the request was taken, never what the disk holds.
+func (s *Server) handleOpenPath(w http.ResponseWriter, r *http.Request) {
+	f, ok := s.actionDocument(w, r)
+	if !ok {
+		return
+	}
+	hook := s.hooks.OpenPath
+	if hook == nil {
+		writeActionReply(w, http.StatusNotFound, "This action is not available.")
+		return
+	}
+	var req struct {
+		Action string `json:"action"`
+		Path   string `json:"path"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, openPathLimit)).Decode(&req); err != nil {
+		writeActionReply(w, http.StatusBadRequest, "The request is not valid.")
+		return
+	}
+	if refusal := hook(f.AbsPath, req.Action, req.Path); refusal != "" {
+		writeActionReply(w, http.StatusForbidden, refusal)
+		return
+	}
+	writeActionReply(w, http.StatusOK, "")
 }
 
 // actionDocument resolves the token and refuses a trusted write that has been

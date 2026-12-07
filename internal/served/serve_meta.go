@@ -357,13 +357,17 @@ const appWindowUserAgent = "HTMLClayApp/"
 // appActions is the page menu's app item for a served document: Install as app,
 // or Open in app once installed.
 func (s *rootServer) appActions(r *http.Request, name, pathToken string) orderedObject {
+	var actions orderedObject
+	if s.openPath != nil && s.publicHost != "" && pathToken != "" {
+		actions = append(actions, kv{Key: "open", Value: orderedObject{{Key: "post", Value: "/_/open/" + pathToken}}})
+	}
 	hook := s.htmlFileApp
 	if hook == nil {
-		return nil
+		return actions
 	}
 	filePath, err := resolveWriteTarget(s.registry, name)
 	if err != nil {
-		return nil
+		return actions
 	}
 	suffix := ""
 	if pathToken != "" {
@@ -371,9 +375,9 @@ func (s *rootServer) appActions(r *http.Request, name, pathToken string) ordered
 	}
 	switch hook(filePath, strings.Contains(r.UserAgent(), appWindowUserAgent)) {
 	case "install":
-		return orderedObject{{Key: "installApp", Value: orderedObject{{Key: "post", Value: "/_/install-app" + suffix}}}}
+		return append(actions, kv{Key: "installApp", Value: orderedObject{{Key: "post", Value: "/_/install-app" + suffix}}})
 	case "open":
-		return orderedObject{{Key: "openApp", Value: orderedObject{{Key: "post", Value: "/_/open-app" + suffix}}}}
+		return append(actions, kv{Key: "openApp", Value: orderedObject{{Key: "post", Value: "/_/open-app" + suffix}}})
 	}
-	return nil
+	return actions
 }

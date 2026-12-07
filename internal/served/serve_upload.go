@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"github.com/panphora/htmlclay/internal/platform"
 	"io"
@@ -434,6 +435,40 @@ func (s *rootServer) serveAppAction(w http.ResponseWriter, r *http.Request, inst
 	case err != nil:
 		log.Printf("App action for %s failed: %v", filePath, err)
 		return answer(http.StatusInternalServerError, failed)
+	}
+	return answer(http.StatusOK, "")
+}
+
+// serveOpenPath is a page's safe action on a served document. It needs the
+// page's own token, so the trial host, which mints none, has no such route.
+func (s *rootServer) serveOpenPath(w http.ResponseWriter, r *http.Request, pathToken string) error {
+	answer := func(status int, message string) error {
+		body := orderedObject{{Key: "ok", Value: message == ""}}
+		if message != "" {
+			body = append(body, kv{Key: "message", Value: message})
+		}
+		return uploadAnswer(w, r, status, body)
+	}
+	if s.openPath == nil || s.publicHost == "" || pathToken == "" {
+		return answer(http.StatusNotFound, "This action is not available.")
+	}
+	name, authorized := s.authorizePageTarget(r, pathToken, "", documentURLHeader(r))
+	if !authorized || name == "" {
+		return answer(http.StatusForbidden, "Save token does not match this document.")
+	}
+	filePath, err := resolveWriteTarget(s.registry, name)
+	if err != nil {
+		return answer(http.StatusNotFound, "No document named.")
+	}
+	var req struct {
+		Action string `json:"action"`
+		Path   string `json:"path"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 8<<10)).Decode(&req); err != nil {
+		return answer(http.StatusBadRequest, "The request is not valid.")
+	}
+	if refusal := s.openPath(filePath, req.Action, req.Path); refusal != "" {
+		return answer(http.StatusForbidden, refusal)
 	}
 	return answer(http.StatusOK, "")
 }

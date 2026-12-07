@@ -101,6 +101,12 @@ type Options struct {
 	// a sentence the page shows as written.
 	InstallApp func(absPath string) (refusal string, err error)
 	OpenApp    func(absPath string) (refusal string, err error)
+	// OpenPath is a page's safe action: kind is "reveal", "folder" or "document"
+	// and path is what the page sent, which the hook resolves against pageFile's
+	// folder. It answers at once: refusal is a sentence for the page, "" when the
+	// request was taken. What the disk says never reaches the page. Nil hides the
+	// action.
+	OpenPath func(pageFile, kind, path string) (refusal string)
 	// HeldCopy answers where sync kept the server's version of rel while a
 	// conflict over it is held: the record's remoteCopy, relative to the root.
 	// GET /_/sync/theirs/<rel> serves it. Nil serves nothing there.
@@ -175,6 +181,7 @@ func NewHost(o Options) *Host {
 		appID:           o.AppID,
 		installApp:      o.InstallApp,
 		openApp:         o.OpenApp,
+		openPath:        o.OpenPath,
 		events:          newEventRing(),
 	}
 	if o.Service {

@@ -148,6 +148,13 @@ type Hooks struct {
 	// action.
 	OpenFolder func(dir string) error
 
+	// OpenPath is a page's safe action: kind is "reveal", "folder" or "document"
+	// and path is what the page sent, which the hook resolves against pageFile's
+	// folder. It answers at once: refusal is a sentence for the page, "" when the
+	// request was taken. What the disk says never reaches the page. Nil hides the
+	// action.
+	OpenPath func(pageFile, kind, path string) (refusal string)
+
 	// ExportDocument zips a document with its uploads into Downloads and shows it.
 	// Nil hides the action.
 	ExportDocument func(absPath string) error

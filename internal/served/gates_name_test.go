@@ -641,3 +641,81 @@ func TestWriteNamesAnotherPage(t *testing.T) {
 		t.Fatalf("word address honoured service bearer = %d (%s), want 403", w.Code, w.Body.String())
 	}
 }
+
+// A page's own token opens its own page and never a neighbour's, through the
+// word address as through the folder address. Bug that fails it: the lens
+// forwarding /_/open/ without checking the token against the page it names.
+func TestWordAddressRefusesANeighboursTokenForOpen(t *testing.T) {
+	const (
+		folderHost = "open-folder.htmlclay.localhost:1212"
+		appHost    = "open-word.htmlclay.localhost:1212"
+		aRel       = "app.html"
+		bRel       = "other.html"
+	)
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, rel := range []string{aRel, bRel} {
+		doc := `<!DOCTYPE html><html><head><title>` + rel + `</title></head><body></body></html>`
+		if err := os.WriteFile(filepath.Join(dir, rel), []byte(doc), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var opened []string
+	host := NewHost(Options{
+		Assets:          assets.ProductFS(),
+		CompileTailwind: func(string) (string, error) { return "", nil },
+		OpenPath: func(pageFile, kind, path string) string {
+			opened = append(opened, pageFile+"|"+kind+"|"+path)
+			return ""
+		},
+	})
+	root, err := host.AddRoot(RootSpec{ID: "open-lanes", Path: dir, PublicHost: folderHost})
+	if err != nil {
+		t.Fatalf("AddRoot: %v", err)
+	}
+	lens := AppLens(root, AppLensOptions{FolderHost: folderHost, AliasHost: appHost, AppRel: aRel, SiblingAssets: true})
+
+	do := func(h http.Handler, hostName, method, target string, headers map[string]string, body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, "http://"+hostName+target, strings.NewReader(body))
+		req.Host = hostName
+		for k, v := range headers {
+			req.Header.Set(k, v)
+		}
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		return w
+	}
+	nav := map[string]string{"Sec-Fetch-Site": "none", "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "document"}
+	getA := do(root, folderHost, http.MethodGet, "/"+aRel, nav, "")
+	if getA.Code != http.StatusOK {
+		t.Fatalf("GET %s = %d", aRel, getA.Code)
+	}
+	tokA := extractSaveToken(t, getA.Body.String())
+	getB := do(root, folderHost, http.MethodGet, "/"+bRel, nav, "")
+	if getB.Code != http.StatusOK {
+		t.Fatalf("GET %s = %d", bRel, getB.Code)
+	}
+	tokB := extractSaveToken(t, getB.Body.String())
+
+	body := `{"action":"folder","path":"~/Docs"}`
+	if w := do(lens, appHost, http.MethodPost, "/_/open/"+tokB, map[string]string{
+		"Origin": "http://" + appHost, "Sec-Fetch-Site": "same-origin",
+		"Document-URL": "http://" + appHost + "/" + aRel,
+	}, body); w.Code != http.StatusForbidden {
+		t.Fatalf("word address accepted a neighbour's token for open: %d (%s)", w.Code, w.Body.String())
+	}
+	if len(opened) != 0 {
+		t.Fatalf("a refused open reached the hook: %v", opened)
+	}
+	if w := do(lens, appHost, http.MethodPost, "/_/open/"+tokA, map[string]string{
+		"Origin": "http://" + appHost, "Sec-Fetch-Site": "same-origin",
+		"Document-URL": "http://" + appHost + "/" + aRel,
+	}, body); w.Code != http.StatusOK {
+		t.Fatalf("word address refused the page's own token for open: %d (%s)", w.Code, w.Body.String())
+	}
+	if want := filepath.Join(dir, aRel) + "|folder|~/Docs"; len(opened) != 1 || opened[0] != want {
+		t.Fatalf("hook calls = %v, want [%s]", opened, want)
+	}
+}

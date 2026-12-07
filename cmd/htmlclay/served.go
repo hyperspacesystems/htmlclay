@@ -87,6 +87,7 @@ func (a *app) newServedHost() *served.Host {
 			}
 			return ""
 		},
+		OpenPath:       a.openForPage,
 		InstallApp:     a.servedAppAction(a.installHTMLFileApp),
 		OpenApp:        a.servedAppAction(a.openHTMLFileApp),
 		AppServed:      a.appServed,

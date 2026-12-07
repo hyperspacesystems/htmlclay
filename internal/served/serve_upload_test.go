@@ -556,3 +556,161 @@ func TestServedUnheardOutsideEditAndPageDataMerge(t *testing.T) {
 		t.Fatalf("GET /_/appscript in served folder = %d %q, want 200 cached JS", scriptW.Code, scriptW.Body.String())
 	}
 }
+
+// openPathRig is a served folder whose page menu offers safe actions, with the
+// host hook recording each call it receives.
+type openPathRig struct {
+	server  *httptest.Server
+	dir     string
+	docPath string
+	tok     string
+	tok2    string
+	calls   []string
+	refusal string
+}
+
+func newOpenPathRig(t *testing.T, publicHost string) *openPathRig {
+	t.Helper()
+	rig := &openPathRig{}
+	host := NewHost(Options{
+		Assets:          assets.ProductFS(),
+		CompileTailwind: func(string) (string, error) { return "", nil },
+		OpenPath: func(pageFile, kind, path string) string {
+			rig.calls = append(rig.calls, pageFile+"|"+kind+"|"+path)
+			return rig.refusal
+		},
+	})
+	t.Cleanup(host.Close)
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	rig.dir = dir
+	spec := RootSpec{ID: "root-open", Path: dir}
+	if publicHost != "" {
+		spec.PublicHost = publicHost
+	}
+	handler, err := host.AddRoot(spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rig.server = httptest.NewServer(handler)
+	t.Cleanup(rig.server.Close)
+	rig.docPath = filepath.Join(dir, "notes.htmlclay")
+	if err := os.WriteFile(rig.docPath, []byte("<!DOCTYPE html><html><head><title>Notes</title></head><body></body></html>"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	other := filepath.Join(dir, "other.htmlclay")
+	if err := os.WriteFile(other, []byte("<!DOCTYPE html><html><head><title>Other</title></head><body></body></html>"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if publicHost != "" {
+		rig.tok = rig.token(t, publicHost, "notes.htmlclay")
+		rig.tok2 = rig.token(t, publicHost, "other.htmlclay")
+	}
+	return rig
+}
+
+func (r *openPathRig) token(t *testing.T, host, name string) string {
+	t.Helper()
+	req, err := http.NewRequest(http.MethodGet, r.server.URL+"/"+name, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if host != "" {
+		req.Host = host
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	return extractSaveToken(t, string(raw))
+}
+
+func (r *openPathRig) send(t *testing.T, host, path, documentURL, body string, headers map[string]string) (int, map[string]any) {
+	t.Helper()
+	method := http.MethodPost
+	if strings.HasPrefix(path, "/_/meta") {
+		method = http.MethodGet
+	}
+	req, err := http.NewRequest(method, r.server.URL+path, strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if host != "" {
+		req.Host = host
+		req.Header.Set("Origin", "http://"+host)
+		req.Header.Set("Sec-Fetch-Site", "same-origin")
+	}
+	if documentURL != "" {
+		req.Header.Set("Document-URL", documentURL)
+	}
+	for name, value := range headers {
+		req.Header.Set(name, value)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	raw, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out map[string]any
+	_ = json.Unmarshal(raw, &out)
+	return resp.StatusCode, out
+}
+
+// A page's safe action reaches the host with the page's own file, never a path
+// the page chose. Bug that fails it: serveOpenPath handing the hook a name from
+// the request instead of the token's document.
+func TestServedOpenPathReachesTheHookWithThePagesFile(t *testing.T) {
+	rig := newOpenPathRig(t, guardV2Host)
+	docURL := "http://" + guardV2Host + "/notes.htmlclay"
+
+	status, body := rig.send(t, guardV2Host, "/_/open/"+rig.tok, docURL, `{"action":"folder","path":"~/Docs"}`, nil)
+	if status != http.StatusOK || body["ok"] != true {
+		t.Fatalf("POST /_/open/<tok> = %d %v", status, body)
+	}
+	want := rig.docPath + "|folder|~/Docs"
+	if len(rig.calls) != 1 || rig.calls[0] != want {
+		t.Fatalf("hook calls = %v, want [%s]", rig.calls, want)
+	}
+}
+
+// Another document's token never reaches the hook, and a trial host with no
+// public address has no such route at all.
+func TestServedOpenPathRefusesWrongTokenAndTrialHost(t *testing.T) {
+	rig := newOpenPathRig(t, guardV2Host)
+	status, _ := rig.send(t, guardV2Host, "/_/open/"+rig.tok2, "http://"+guardV2Host+"/notes.htmlclay", `{"action":"folder","path":"~/Docs"}`, nil)
+	if status != http.StatusForbidden {
+		t.Errorf("a neighbour's token = %d, want 403", status)
+	}
+	trial := newOpenPathRig(t, "")
+	status, _ = trial.send(t, "", "/_/open/tok", "", `{"action":"folder","path":"~/Docs"}`, nil)
+	if status != http.StatusNotFound {
+		t.Errorf("the trial host = %d, want 404", status)
+	}
+	if len(rig.calls) != 0 || len(trial.calls) != 0 {
+		t.Errorf("a refused request reached the hook: %v %v", rig.calls, trial.calls)
+	}
+}
+
+// The page menu learns where to send the action, with this page's own token.
+func TestServedMetaOffersOpenWithTheToken(t *testing.T) {
+	rig := newOpenPathRig(t, guardV2Host)
+
+	status, body := rig.send(t, guardV2Host, "/_/meta/"+rig.tok, "http://"+guardV2Host+"/notes.htmlclay", "", nil)
+	if status != http.StatusOK {
+		t.Fatalf("GET /_/meta/<tok> = %d", status)
+	}
+	document, _ := body["document"].(map[string]any)
+	actions, _ := document["actions"].(map[string]any)
+	open, _ := actions["open"].(map[string]any)
+	if open["post"] != "/_/open/"+rig.tok {
+		t.Fatalf("actions = %v", actions)
+	}
+}

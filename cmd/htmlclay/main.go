@@ -192,7 +192,8 @@ type appRuntime struct {
 	shellOpenWait        time.Duration
 	// reveal overrides how folder.reveal shows a folder in Finder, so no test
 	// opens a Finder window. Production leaves it nil and uses browser.Reveal.
-	reveal func(string) error
+	reveal   func(string) error
+	openPath func(kind, path string) error // test seam for a page's safe actions
 	// selectFolder overrides the native folder picker behind the Served Folders
 	// submenu, so no test can open a real picker.
 	selectFolder func(prompt string) (string, bool, error)
@@ -298,6 +299,9 @@ type app struct {
 	helperStateMu sync.Mutex
 	// kept holds the one-time links and sessions of the Kept Copies page.
 	kept programsAuth
+	// pageOpens counts each page's recent safe actions, so a hostile page cannot
+	// open a hundred windows (pageopen_host.go).
+	pageOpens openLimit
 	// openDenials holds the names refused at a document's last direct open. A
 	// refusal is never stored in config, so every re-resolve during that open
 	// applies it from here; the next direct open clears it and asks again.

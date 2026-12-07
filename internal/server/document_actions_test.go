@@ -515,3 +515,107 @@ func TestTheAppWindowPolicyLandsAndComesFromTheServedBytes(t *testing.T) {
 		t.Fatalf("a browser tab got the app window's headers: %v", tab.Header())
 	}
 }
+
+// openPathHook wires only the safe-action hook, recording every call.
+func openPathHook(t *testing.T, calls *[]string, refusal string) Hooks {
+	t.Helper()
+	return Hooks{OpenPath: func(pageFile, kind, path string) string {
+		*calls = append(*calls, pageFile+"|"+kind+"|"+path)
+		return refusal
+	}}
+}
+
+func postOpenPathThroughMux(t *testing.T, srv *Server, token, body string, sameOrigin bool) *httptest.ResponseRecorder {
+	t.Helper()
+	req := httptest.NewRequest("POST", "/_/open/"+token, strings.NewReader(body))
+	req.Host = fmt.Sprintf("127.0.0.1:%d", srv.port)
+	if sameOrigin {
+		sameOriginHeaders(req)
+	} else {
+		req.Header.Set("Sec-Fetch-Site", "cross-site")
+	}
+	w := httptest.NewRecorder()
+	srv.httpServer.Handler.ServeHTTP(w, req)
+	return w
+}
+
+// The page learns the action's address from meta and gets the token's own
+// document as the page file, never a path it sent.
+func TestOpenPathIsOfferedAndReachesTheHookWithThePagesOwnFile(t *testing.T) {
+	srv, f, _ := setupHandlerTest(t)
+	var calls []string
+	srv.SetHooks(openPathHook(t, &calls, ""))
+
+	meta := getThroughMux(t, srv, "/_/meta/"+f.Token)
+	if meta.Code != 200 {
+		t.Fatalf("meta: got %d, want 200 (%q)", meta.Code, meta.Body.String())
+	}
+	if got, want := documentActionsFromMeta(t, meta.Body.Bytes())["open"], "/_/open/"+f.Token; got != want {
+		t.Fatalf("actions.open.post = %q, want %q (%q)", got, want, meta.Body.String())
+	}
+
+	w := postOpenPathThroughMux(t, srv, f.Token, `{"action":"document","path":"~/a.pdf"}`, true)
+	if w.Code != 200 {
+		t.Fatalf("open: got %d, want 200 (%q)", w.Code, w.Body.String())
+	}
+	if got := strings.TrimSpace(w.Body.String()); got != `{"ok":true}` {
+		t.Errorf("reply = %q, want {\"ok\":true}", got)
+	}
+	want := []string{f.AbsPath + "|document|~/a.pdf"}
+	if len(calls) != 1 || calls[0] != want[0] {
+		t.Errorf("hook calls = %v, want %v", calls, want)
+	}
+}
+
+// A refusal is the hook's own sentence, shown to the person as written.
+func TestOpenPathRefusalIsTheHooksSentence(t *testing.T) {
+	srv, f, _ := setupHandlerTest(t)
+	var calls []string
+	srv.SetHooks(openPathHook(t, &calls, "Paths in hidden folders cannot be opened."))
+
+	w := postOpenPathThroughMux(t, srv, f.Token, `{"action":"document","path":"~/.ssh/a.pdf"}`, true)
+	if w.Code != http.StatusForbidden {
+		t.Fatalf("open refusal: got %d, want 403 (%q)", w.Code, w.Body.String())
+	}
+	var reply struct {
+		OK      bool   `json:"ok"`
+		Message string `json:"message"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &reply); err != nil {
+		t.Fatalf("reply is not JSON: %v (%q)", err, w.Body.String())
+	}
+	if reply.OK || reply.Message != "Paths in hidden folders cannot be opened." {
+		t.Errorf("reply = %+v, want the hook's sentence", reply)
+	}
+}
+
+func TestOpenPathRefusesCrossSiteWrongTokenAndBadBody(t *testing.T) {
+	srv, f, _ := setupHandlerTest(t)
+	var calls []string
+	srv.SetHooks(openPathHook(t, &calls, ""))
+
+	if w := postOpenPathThroughMux(t, srv, f.Token, `{"action":"reveal","path":"~/a.pdf"}`, false); w.Code != http.StatusForbidden {
+		t.Errorf("cross-site: got %d, want 403 (%q)", w.Code, w.Body.String())
+	}
+	if w := postOpenPathThroughMux(t, srv, "not-a-token", `{"action":"reveal","path":"~/a.pdf"}`, true); w.Code != http.StatusUnauthorized {
+		t.Errorf("unknown token: got %d, want 401 (%q)", w.Code, w.Body.String())
+	}
+	if w := postOpenPathThroughMux(t, srv, f.Token, "not json", true); w.Code != http.StatusBadRequest {
+		t.Errorf("bad body: got %d, want 400 (%q)", w.Code, w.Body.String())
+	}
+	if len(calls) != 0 {
+		t.Errorf("a refused request reached the hook: %v", calls)
+	}
+}
+
+func TestOpenPathHiddenWithoutHook(t *testing.T) {
+	srv, f, _ := setupHandlerTest(t)
+
+	meta := getThroughMux(t, srv, "/_/meta/"+f.Token)
+	if meta.Code != 200 {
+		t.Fatalf("meta: got %d, want 200 (%q)", meta.Code, meta.Body.String())
+	}
+	if raw := meta.Body.String(); strings.Contains(raw, "\"open\"") {
+		t.Errorf("a host with no safe-action hook advertises one: %q", raw)
+	}
+}

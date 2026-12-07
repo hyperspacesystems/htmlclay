@@ -230,6 +230,7 @@ func AppLens(root http.Handler, opts AppLensOptions) http.Handler {
 			pageStateToken, hasPageStateToken := singleSegmentTail(urlPath, "/blockeditor-state/")
 			installAppToken, hasInstallAppToken := singleSegmentTail(urlPath, "/install-app/")
 			openAppToken, hasOpenAppToken := singleSegmentTail(urlPath, "/open-app/")
+			openPathToken, hasOpenPathToken := singleSegmentTail(urlPath, "/open/")
 			_, docActionToken, hasDocAction := matchDocumentActionPath(urlPath)
 			apiName := apiDocumentName(urlPath)
 
@@ -344,10 +345,12 @@ func AppLens(root http.Handler, opts AppLensOptions) http.Handler {
 					return
 				}
 				forward(w, r)
-			case post && (systemPath == "/install-app" || hasInstallAppToken || systemPath == "/open-app" || hasOpenAppToken || hasDocAction):
+			case post && (systemPath == "/install-app" || hasInstallAppToken || systemPath == "/open-app" || hasOpenAppToken || hasOpenPathToken || hasDocAction):
 				actionTok := installAppToken
 				if hasOpenAppToken {
 					actionTok = openAppToken
+				} else if hasOpenPathToken {
+					actionTok = openPathToken
 				} else if hasDocAction {
 					actionTok = docActionToken
 				}

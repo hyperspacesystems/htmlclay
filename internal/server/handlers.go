@@ -291,7 +291,9 @@ type dataGuardMeta struct {
 }
 
 type documentActions struct {
-	Reveal   *postAction `json:"reveal,omitempty"`
+	Reveal *postAction `json:"reveal,omitempty"`
+	// Open takes {action, path}: a page's safe action on a path in home.
+	Open     *postAction `json:"open,omitempty"`
 	Versions *postAction `json:"versions,omitempty"`
 	Export   *postAction `json:"export,omitempty"`
 	// NewDocument takes a blank copy the page built and answers {ok, href}.

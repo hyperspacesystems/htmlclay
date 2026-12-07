@@ -56,6 +56,15 @@ func TestOriginAllowed(t *testing.T) {
 	}
 }
 
+// A page's safe actions must stay out of the hidden browser's allow list, or a page's script
+// could open files during a background recalc.
+func TestHiddenBrowserNeverReachesPageOpen(t *testing.T) {
+	const host = "htmlclay1.localhost:1212"
+	if ok, _ := originAllowed("http://htmlclay1.localhost:1212/_/open/tok", host); ok {
+		t.Error("the hidden browser reached /_/open/, want it refused")
+	}
+}
+
 // HTMLCLAY_RECALC_BROWSER=none must disable the hidden browser, and a path must be honored only
 // when it names an executable file.
 func TestFindBrowserEnvOverride(t *testing.T) {

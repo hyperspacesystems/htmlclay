@@ -72,6 +72,8 @@ type config struct {
 	appID          func(absPath string) string
 	installApp     func(absPath string) (string, error)
 	openApp        func(absPath string) (string, error)
+	// openPath is a page's safe action on a path in home (Options.OpenPath).
+	openPath func(pageFile, kind, path string) string
 	// internalDir is the app's own data folder (Options.InternalDir).
 	internalDir string
 	// events is the process's one frame stream: every root's commits and

@@ -274,6 +274,7 @@ func (a *app) buildSite(anchor, key string, trusted bool) *site {
 		AIEditEfforts:    a.rt.cfg.AIEditEfforts,
 		Profile:          a.rt.cfg.SharedPerson,
 		Reveal:           browser.Reveal,
+		OpenPath:         a.openForPage,
 		OpenFolder:       browser.OpenURL,
 		ExportDocument:   a.exportForPage,
 		NewDocument:      a.newDocumentForPage,

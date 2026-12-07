@@ -272,6 +272,7 @@ func newServer(sessions *session.Manager, logger *logging.Logger, store *version
 	// The page menu's file actions. Same-origin and token-bearing, because the host
 	// does something to the user's computer on the page's word.
 	mux.HandleFunc("POST /_/reveal/{token}", sameOrigin(s.handleReveal))
+	mux.HandleFunc("POST /_/open/{token}", sameOrigin(s.handleOpenPath))
 	mux.HandleFunc("POST /_/versions-folder/{token}", sameOrigin(s.handleVersionsFolder))
 	mux.HandleFunc("POST /_/export/{token}", sameOrigin(s.handleExport))
 	mux.HandleFunc("POST /_/new-document/{token}", sameOrigin(s.handleNewDocument))
@@ -475,7 +476,7 @@ func redactPath(p string) string {
 		"/_/save/", "/_/unsaved/", "/_/recalc/", "/_/read/", "/_/meta/", "/_/upload/",
 		"/_/blockeditor-state/", "/_/data-loss/",
 		"/_/versions/", "/_/version/", "/_/restore/",
-		"/_/reveal/", "/_/versions-folder/", "/_/export/", "/_/new-document/",
+		"/_/reveal/", "/_/open/", "/_/versions-folder/", "/_/export/", "/_/new-document/",
 		"/_/install-app/", "/_/open-app/",
 		"/_/workspace-request/", "/_/helper-setup/",
 		"/_/copies/",

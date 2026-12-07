@@ -45,6 +45,8 @@ type rootServer struct {
 	// (Options.InstallApp and Options.OpenApp).
 	installApp func(absPath string) (string, error)
 	openApp    func(absPath string) (string, error)
+	// openPath is a page's safe action on a path in home (Options.OpenPath).
+	openPath func(pageFile, kind, path string) string
 	// heldCopy finds a held conflict's kept server copy (Options.HeldCopy).
 	heldCopy        func(rootID, rel string) (string, bool)
 	onExternalWrite func(absPath string, data []byte)
@@ -192,6 +194,7 @@ func newRootServer(root rootSpec, cfg config) (*rootServer, error) {
 		appID:           cfg.appID,
 		installApp:      cfg.installApp,
 		openApp:         cfg.openApp,
+		openPath:        cfg.openPath,
 		beforePage:      cfg.beforePage,
 		baseDir:         baseDir,
 		publicHost:      root.publicHost,
@@ -301,6 +304,7 @@ func (s *rootServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	pageStateToken, hasPageStateToken := singleSegmentTail(urlPath, "/blockeditor-state/")
 	installAppToken, hasInstallAppToken := singleSegmentTail(urlPath, "/install-app/")
 	openAppToken, hasOpenAppToken := singleSegmentTail(urlPath, "/open-app/")
+	openToken, hasOpenToken := singleSegmentTail(urlPath, "/open/")
 	docActionBase, docActionToken, hasDocAction := matchDocumentActionPath(urlPath)
 	// Express matches its routes non-strictly, so `/upload` answers `/upload/` too.
 	systemPath := strings.TrimSuffix(urlPath, "/")
@@ -341,6 +345,8 @@ func (s *rootServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		err = s.serveAppAction(w, r, true, installAppToken)
 	case marked && r.Method == http.MethodPost && (systemPath == "/open-app" || hasOpenAppToken):
 		err = s.serveAppAction(w, r, false, openAppToken)
+	case marked && r.Method == http.MethodPost && hasOpenToken:
+		err = s.serveOpenPath(w, r, openToken)
 	case marked && r.Method == http.MethodPost && hasDocAction:
 		_ = docActionBase
 		err = s.serveDocumentAction(w, r, docActionToken)
