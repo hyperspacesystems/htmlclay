@@ -229,11 +229,21 @@ func TestAskAgainKeepsEveryPowerForTheCurrentCode(t *testing.T) {
 	r.rewrite(strings.Replace(appBridgeFullHTML, "mount", "mounted", 1))
 	r.freshLoad()
 	r.call("1.3", "files", "kept", nil)
-	q := r.answer(appcore.RequestAppCodeChange, "allow")
+	q := r.answer(appcore.RequestAppCodeChange, "allow-follow")
 	if len(q.Answers) == 0 {
 		t.Fatalf("the code-change question = %+v", q)
 	}
 	r.reply("1.3")
+	// Ticking the box on the code-change question starts the follow, but the
+	// person answered for this code: no "changed without asking" line.
+	if !htmlfileapps.Following(r.rows()) {
+		t.Fatalf("rows after allow-follow = %+v, want the app to follow again", r.rows())
+	}
+	for _, act := range htmlfileapps.RecentActivity(r.a.rt.configDir, r.rec.ID, 20) {
+		if act.Kind == "code-change" && act.Follow {
+			t.Fatalf("activity %+v says code changed without asking, for code the person just allowed", act)
+		}
+	}
 }
 
 // claimHTML declares notifications and full access, so one file shows what

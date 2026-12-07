@@ -303,7 +303,8 @@ func (s *appSession) noteFollowedCode(appID string, in htmlfileapps.Input) {
 		return
 	}
 	if slices.ContainsFunc(in.Rows, func(r htmlfileapps.Grant) bool {
-		return r.Answer == htmlfileapps.AnswerAllow && r.Follow == htmlfileapps.FollowMine && r.Code == hash
+		return r.Answer == htmlfileapps.AnswerAllow && r.Follow == htmlfileapps.FollowMine &&
+			r.Power == in.Key && r.Scope == in.Scope && r.Code == hash
 	}) {
 		return
 	}

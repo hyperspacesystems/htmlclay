@@ -1,6 +1,7 @@
 package agyview
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -46,7 +47,7 @@ func TestAgyViewLeavesOutDotEntries(t *testing.T) {
 	if err := os.Symlink(filepath.Join(outside, "o.txt"), filepath.Join(folder, "out")); err != nil {
 		t.Skip("no symlinks here")
 	}
-	if err := Build(folder, view); err != nil {
+	if err := Build(context.Background(), folder, view); err != nil {
 		t.Fatal(err)
 	}
 	var got []string
@@ -97,7 +98,7 @@ func TestAgyViewRefusesAFolderPastItsLimit(t *testing.T) {
 	old := maxFiles
 	t.Cleanup(func() { maxFiles = old })
 	maxFiles = 2
-	if err := Build(folder, filepath.Join(root, "view")); !errors.Is(err, ErrTooBig) {
+	if err := Build(context.Background(), folder, filepath.Join(root, "view")); !errors.Is(err, ErrTooBig) {
 		t.Fatalf("err = %v, want ErrTooBig", err)
 	}
 
@@ -112,7 +113,7 @@ func TestAgyViewRefusesAFolderPastItsLimit(t *testing.T) {
 		}
 	}
 	maxFiles = 1
-	if err := Build(dotFolder, filepath.Join(dots, "view")); err != nil {
+	if err := Build(context.Background(), dotFolder, filepath.Join(dots, "view")); err != nil {
 		t.Fatalf("dot files counted against the limit: %v", err)
 	}
 }

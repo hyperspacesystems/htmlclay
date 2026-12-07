@@ -108,12 +108,12 @@ type Input struct {
 
 // Of decides the document's tier. It only reads the store; Note writes.
 //
-// The order is the promise: someone vouching for the code comes first; the
-// person's decision to trust this path on purpose outranks its download mark;
-// a stored Don't allow outranks every doubt; a download mark outranks the
-// document's folder; a team folder outranks a path trusted while unmarked; a
-// signature that does not count outranks anything left; and developer mode
-// comes last, because it acts only through the first sight.
+// The order is the promise: someone vouching for the code comes first; a
+// stored Don't allow outranks every doubt; a download mark outranks the
+// document's folder unless the person trusted this path on purpose; a team
+// folder outranks any path the person trusted; a signature that does not
+// count outranks anything left; and developer mode comes last, because it
+// acts only through the first sight.
 func (s *Store) Of(in Input) Verdict {
 	set, ok := in.codeSet()
 	if !ok {
@@ -135,15 +135,12 @@ func (s *Store) Of(in Input) Verdict {
 		doubt = ReasonBrokenSignature
 	}
 	rec, trustedPath := s.PathTrust(in.Path)
-	// A document the person trusted on purpose keeps its path trust even
-	// though it carries a download mark.
-	if trustedPath && rec.Marked {
-		return Verdict{Tier: Mine, Reason: ReasonTrustedPath, Code: set.Hash}
-	}
 	if a, ok := s.Answer(in.Path); ok && a.Denied {
 		return Verdict{Tier: Unknown, Reason: doubt, Code: set.Hash, Denied: true}
 	}
-	if doubt == ReasonDownloaded {
+	// A document the person trusted on purpose keeps its path trust even
+	// though it carries a download mark; a team folder still outranks it.
+	if doubt == ReasonDownloaded && !(trustedPath && rec.Marked) {
 		return s.unknown(in.Path, set.Hash, doubt)
 	}
 	if in.Team {

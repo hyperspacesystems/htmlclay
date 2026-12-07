@@ -9,6 +9,7 @@ package appworker
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -151,6 +152,7 @@ func Main() int {
 	signal.Notify(sig, syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP)
 	go func() {
 		<-sig
+		w.cancel()
 		w.shutdown()
 		os.Exit(0)
 	}()
@@ -164,18 +166,23 @@ func Run(in io.Reader, out io.Writer) int {
 }
 
 func newWorker(out io.Writer, sweep procsweep.Sweeper) *worker {
-	return &worker{out: out, seen: map[string]bool{}, runs: map[string]*running{}, sweep: sweep}
+	ctx, cancel := context.WithCancel(context.Background())
+	return &worker{out: out, seen: map[string]bool{}, runs: map[string]*running{}, sweep: sweep, ctx: ctx, cancel: cancel}
 }
 
-// serve reads one op per line. An exec starts and returns at once; every other
-// op runs to its end before the next line is read, so a stop-all always ends
-// before the next load's first command starts.
+// serve reads one op per line. An exec or a copy-view starts and returns at
+// once; every other op runs to its end before the next line is read, so a
+// stop-all always ends before the next load's first command starts.
 func (w *worker) serve(in io.Reader) int {
 	r := bufio.NewReaderSize(in, 64<<10)
 	for {
 		line, err := readLine(r, MaxLine)
 		if err != nil {
+			if !errors.Is(err, io.EOF) {
+				w.cancel()
+			}
 			w.shutdown()
+			w.copies.Wait()
 			if errors.Is(err, io.EOF) {
 				return 0
 			}
@@ -193,12 +200,22 @@ func (w *worker) serve(in io.Reader) int {
 			w.exec(op)
 			continue
 		}
+		if op.Op == "fs" && op.FS != nil && op.FS.Call == "copy-view" {
+			w.copies.Add(1)
+			go func() {
+				defer w.copies.Done()
+				w.send(w.do(op))
+			}()
+			continue
+		}
 		w.send(w.do(op))
 	}
 }
 
-// shutdown stops everything once: the launcher closed the worker's input (the
-// window closed, the app quit, or HTML Clay went away) or sent a signal.
+// shutdown stops every command once: the launcher closed the worker's input
+// (the window closed, the app quit, or HTML Clay went away) or sent a signal.
+// A copy-view still running ends early only after w.cancel, which a signal or
+// broken input calls; at the input's end it finishes, so its answer is sent.
 func (w *worker) shutdown() {
 	w.once.Do(func() {
 		w.rmu.Lock()
@@ -241,6 +258,10 @@ type worker struct {
 	stopped bool
 	sweep   procsweep.Sweeper
 	once    sync.Once
+	// copies are copy-view ops still running; ctx ends them at shutdown.
+	copies sync.WaitGroup
+	ctx    context.Context
+	cancel context.CancelFunc
 }
 
 func (w *worker) remember(id string) bool {
@@ -272,7 +293,7 @@ func (w *worker) do(op Op) Result {
 		if op.FS == nil {
 			return Result{ID: op.ID, Done: true, Code: CodeInvalid}
 		}
-		value, code := doFS(*op.FS)
+		value, code := doFS(w.ctx, *op.FS)
 		return Result{ID: op.ID, Done: true, Value: value, Code: code}
 	case "kill":
 		return w.kill(op)
@@ -295,9 +316,9 @@ func endOf(k *KillOp) string {
 	return "stopped"
 }
 
-func doFS(f FSOp) (json.RawMessage, string) {
+func doFS(ctx context.Context, f FSOp) (json.RawMessage, string) {
 	if f.Call == "copy-view" {
-		return copyView(f)
+		return copyView(ctx, f)
 	}
 	if f.Full {
 		return doFullFS(f)
@@ -552,7 +573,7 @@ func mkdir(root *os.Root, rel string, deny fs.FileInfo) (json.RawMessage, string
 // the app's own process, so macOS judges every read of the folder as the app's
 // (m7b plan, D24). Root is the folder and Path the copy's absolute path in the
 // ask's scratch folder.
-func copyView(f FSOp) (json.RawMessage, string) {
+func copyView(ctx context.Context, f FSOp) (json.RawMessage, string) {
 	if !filepath.IsAbs(f.Root) || !filepath.IsAbs(f.Path) || f.Deny == "" {
 		return nil, CodeInvalid
 	}
@@ -564,7 +585,10 @@ func copyView(f FSOp) (json.RawMessage, string) {
 	if aboveOrAt(root, deny) || holds(root, f.Deny) {
 		return nil, CodeDenied
 	}
-	if err := agyview.Build(root, f.Path); err != nil {
+	if err := agyview.Build(ctx, root, f.Path); err != nil {
+		if errors.Is(err, context.Canceled) {
+			return nil, CodeIO
+		}
 		if errors.Is(err, agyview.ErrTooBig) {
 			return nil, CodeTooLarge
 		}

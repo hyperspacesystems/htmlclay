@@ -69,8 +69,11 @@ type htmlFileAppsHost struct {
 	sessions sync.Map // app id → *appSession
 	askMu    sync.Mutex
 	askSems  map[string]chan struct{} // app id → one open question at a time
-	quietMu  sync.Mutex
-	quiet    map[string]time.Time // app id + "\x00" + key → Not Now until
+
+	answerMu   sync.Mutex
+	answerSems map[string]chan struct{} // app id → one hourly answer recorded at a time
+	quietMu    sync.Mutex
+	quiet      map[string]time.Time // app id + "\x00" + key → Not Now until
 
 	// asks holds Ask AI's running slots and hourly counts, and runs is what
 	// Settings and the panel show as Running now.
@@ -772,7 +775,7 @@ func (a *app) installedAppFacts() []appcore.InstalledApp {
 			Kept: []appcore.KeptRoot{}, Never: []string{}, Activity: []appcore.AppActivity{}}
 		if verdict, data := a.readTier(r.DocumentPath); data != nil && !app.Missing {
 			app.Origin = originOf(verdict)
-			app.Claimable = claimable(verdict)
+			app.Claimable = a.claimable(r.DocumentPath, verdict)
 		}
 		app.Kept, app.Never = d.keptAndNever(r.ID)
 		for _, g := range d.grants.Rows(r.ID) {

@@ -85,15 +85,18 @@ func (q *askSlots) allowToday(appID string, now time.Time) {
 	q.allowed[appID] = time.Date(y, m, d+1, 0, 0, 0, 0, time.Local)
 }
 
-// freesAt is when appID's oldest ask of the last hour leaves the hour, so the
-// app is under the limit again.
-func (q *askSlots) freesAt(appID string, now time.Time) time.Time {
+// over reports whether appID has started 60 asks in the last hour and may not
+// go past that today.
+func (q *askSlots) over(appID string, now time.Time) bool {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	if r := q.recent[appID]; len(r) > 0 {
-		return r[0].Add(time.Hour)
+	n := 0
+	for _, t := range q.recent[appID] {
+		if now.Sub(t) < time.Hour {
+			n++
+		}
 	}
-	return now
+	return n >= askPerHour && !now.Before(q.allowed[appID])
 }
 
 type askArgs struct {
@@ -555,20 +558,40 @@ func (s *appSession) askAI(ctx context.Context, c *appCall, f htmlfileapps.Frame
 
 // askPastHourly asks whether the app may keep asking AI today, once it has
 // started 60 asks in the last hour. It returns "" when the ask may take its
-// slot again, rate_limited when it may not, or stopped.
+// slot again, rate_limited when it may not, or stopped. An ask that waited
+// while another ask of the app had the question open takes that answer.
 func (s *appSession) askPastHourly(ctx context.Context, out gateOut) string {
 	d := s.a.htmlFileApps
 	rec, in := out.rec, out.in
-	in.Key, in.Scope, in.Rows = htmlfileapps.KeyAIHourly, "", d.grants.Rows(rec.ID)
-	if htmlfileapps.Decide(in).Kind == htmlfileapps.Never {
+	// One hourly question per app at a time, held until its answer is
+	// recorded, so an ask that waited sees that answer.
+	gate := d.answerSem(rec.ID)
+	select {
+	case gate <- struct{}{}:
+	case <-ctx.Done():
+		return "stopped"
+	}
+	defer func() { <-gate }()
+	in.Key, in.Scope = htmlfileapps.KeyAIHourly, ""
+	never := func() bool {
+		in.Rows = d.grants.Rows(rec.ID)
+		return htmlfileapps.Decide(in).Kind == htmlfileapps.Never
+	}
+	if never() {
 		return "rate_limited"
 	}
-	choice, _ := s.ask(ctx, rec, confirm.Ask{Kind: appcore.RequestAppPower, Scope: htmlfileapps.KeyAIHourly, Power: htmlfileapps.KeyAIHourly})
+	still := func() bool { return d.asks.over(rec.ID, time.Now()) && !never() }
+	choice, _ := s.ask(ctx, rec, confirm.Ask{Kind: appcore.RequestAppPower, Scope: htmlfileapps.KeyAIHourly, Power: htmlfileapps.KeyAIHourly}, still)
 	now := time.Now()
 	tierName := in.Verdict.Tier.String()
 	switch {
 	case ctx.Err() != nil:
 		return "stopped"
+	case choice == "":
+		if d.asks.over(rec.ID, now) {
+			return "rate_limited"
+		}
+		return ""
 	case choice == "allow":
 		d.asks.allowToday(rec.ID, now)
 		s.a.logApp(rec.ID, htmlfileapps.Activity{Kind: "grant", Power: htmlfileapps.KeyAIHourly, Tier: tierName})
@@ -578,7 +601,7 @@ func (s *appSession) askPastHourly(ctx context.Context, out gateOut) string {
 		s.a.logApp(rec.ID, htmlfileapps.Activity{Kind: "never", Power: htmlfileapps.KeyAIHourly, Tier: tierName})
 		return "rate_limited"
 	}
-	d.quietFor(rec.ID, htmlfileapps.KeyAIHourly, time.Until(d.asks.freesAt(rec.ID, now)))
+	d.quietFor(rec.ID, htmlfileapps.KeyAIHourly, time.Hour)
 	return "rate_limited"
 }
 
@@ -602,7 +625,11 @@ func (s *appSession) holdsFullAccess() bool {
 		Key:      "full-access",
 		Rows:     s.a.htmlFileApps.grants.Rows(rec.ID),
 	}
-	return htmlfileapps.Judge(in, verdict.Code, false).Step == htmlfileapps.StepGo
+	g := htmlfileapps.Judge(in, verdict.Code, false)
+	if g.Step == htmlfileapps.StepGo && g.Decision.ByFollow {
+		s.noteFollowedCode(rec.ID, in)
+	}
+	return g.Step == htmlfileapps.StepGo
 }
 
 // askPreamble is the fixed start of every Ask AI system prompt that attaches

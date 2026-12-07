@@ -1,6 +1,7 @@
 package agyview
 
 import (
+	"context"
 	"errors"
 	"io"
 	"io/fs"
@@ -30,13 +31,16 @@ func dotName(name string) bool { return strings.HasPrefix(name, ".") }
 // copied. Links are copied as links: one out of the folder still points out
 // of agy's working folder and is refused, and one into a dot folder points
 // at nothing. Other entries, and files HTML Clay cannot read, are left out.
-func Build(folder, view string) error {
+func Build(ctx context.Context, folder, view string) error {
 	if err := os.MkdirAll(view, 0o700); err != nil {
 		return err
 	}
 	files := 0
 	var copied int64
 	return filepath.WalkDir(folder, func(p string, d fs.DirEntry, err error) error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		if p == folder {
 			return err
 		}

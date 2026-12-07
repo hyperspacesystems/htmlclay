@@ -449,7 +449,9 @@ func (s *appSession) codeChange(ctx context.Context, rec htmlfileapps.Record, g 
 			}
 		}
 		s.a.saveSnapshot(rec.ID, after)
-		s.a.logApp(rec.ID, htmlfileapps.Activity{Kind: "code-change", Code: current, Tier: verdict.Tier.String(), Typed: q.Typed, Follow: follow})
+		// Follow on a code-change line means code ran without asking, so an answer
+		// the person just gave never sets it, even when it starts the follow.
+		s.a.logApp(rec.ID, htmlfileapps.Activity{Kind: "code-change", Code: current, Tier: verdict.Tier.String(), Typed: q.Typed})
 		if g.Stale {
 			return gateOut{step: htmlfileapps.StepReload, code: "code_changed", reload: true}, false
 		}
@@ -468,8 +470,10 @@ func (s *appSession) codeChange(ctx context.Context, rec htmlfileapps.Record, g 
 // ask shows one question for this app and waits. One question per app is
 // open at a time; a call whose context ends while it waits gives up, and
 // confirm closes a question nobody waits on any more. Not Now (or closing the
-// window) keeps that key quiet for a minute.
-func (s *appSession) ask(ctx context.Context, rec htmlfileapps.Record, q confirm.Ask) (choice, text string) {
+// window) keeps that key quiet for a minute. still, when given, runs once this
+// call's turn comes: a question it says is no longer needed is not shown, and
+// ask returns "".
+func (s *appSession) ask(ctx context.Context, rec htmlfileapps.Record, q confirm.Ask, still ...func() bool) (choice, text string) {
 	d := s.a.htmlFileApps
 	sem := d.askSem(rec.ID)
 	select {
@@ -478,6 +482,11 @@ func (s *appSession) ask(ctx context.Context, rec htmlfileapps.Record, q confirm
 		return "deny", ""
 	}
 	defer func() { <-sem }()
+	for _, needed := range still {
+		if !needed() {
+			return "", ""
+		}
+	}
 	if d.isQuiet(rec.ID, q.Scope) {
 		return "deny", ""
 	}
@@ -498,6 +507,20 @@ func (s *appSession) ask(ctx context.Context, rec htmlfileapps.Record, q confirm
 	}
 	d.quietFor(rec.ID, q.Scope, pageAskQuietFor)
 	return "deny", ""
+}
+
+func (d *htmlFileAppsHost) answerSem(appID string) chan struct{} {
+	d.answerMu.Lock()
+	defer d.answerMu.Unlock()
+	if d.answerSems == nil {
+		d.answerSems = map[string]chan struct{}{}
+	}
+	sem, ok := d.answerSems[appID]
+	if !ok {
+		sem = make(chan struct{}, 1)
+		d.answerSems[appID] = sem
+	}
+	return sem
 }
 
 func (d *htmlFileAppsHost) askSem(appID string) chan struct{} {

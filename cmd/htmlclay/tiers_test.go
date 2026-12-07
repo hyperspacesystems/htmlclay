@@ -743,6 +743,8 @@ func TestThisFileIsMineNeedsThePhraseAndTrustsOnlyThePath(t *testing.T) {
 // and record nothing. Guards D33. Bug that fails it: claimable checking Warn()
 // instead of the tier, since a team file warns too.
 func TestThisFileIsMineRefusesTeamAndSignedFiles(t *testing.T) {
+	s := newTierStand(t)
+	loose := s.write(t, "loose.html")
 	for _, c := range []struct {
 		name    string
 		verdict tier.Verdict
@@ -753,12 +755,11 @@ func TestThisFileIsMineRefusesTeamAndSignedFiles(t *testing.T) {
 		{"a signed file", tier.Verdict{Tier: tier.Ecosystem, Reason: tier.ReasonSigned, Code: "a1b2"}, false},
 		{"a file whose code could not be read", tier.Verdict{Tier: tier.Unknown, Reason: tier.ReasonUnreadable}, false},
 	} {
-		if got := claimable(c.verdict); got != c.want {
+		if got := s.app.claimable(real(t, loose), c.verdict); got != c.want {
 			t.Fatalf("%s claimable = %v, want %v", c.name, got, c.want)
 		}
 	}
 
-	s := newTierStand(t)
 	team := real(t, s.folder)
 	if err := s.app.rt.cfg.MarkTeamFolder(config.TeamFolder{Path: team, Identity: platform.DirIdentity(team), Kind: config.TeamFolderKindTeam, Key: "design"}); err != nil {
 		t.Fatal(err)
@@ -775,6 +776,30 @@ func TestThisFileIsMineRefusesTeamAndSignedFiles(t *testing.T) {
 	}
 	if _, answered := s.app.tierStore().Answer(real(t, doc)); answered {
 		t.Fatal("This File Is Mine recorded an answer for a team file")
+	}
+
+	downloaded := s.write(t, "plan-downloaded.html")
+	if err := s.app.tierStore().Note(tier.Sight{Path: real(t, downloaded), Downloaded: true}); err != nil {
+		t.Fatal(err)
+	}
+	if v := s.app.tierOf(downloaded); v.Tier != tier.Unknown {
+		t.Fatalf("the downloaded team file is %s %s, want unknown", v.Tier, v.Reason)
+	}
+	claimed := make(chan bool, 1)
+	go func() { claimed <- s.app.askClaim(context.Background(), real(t, downloaded)) }()
+	select {
+	case ok := <-claimed:
+		if ok {
+			t.Fatal("This File Is Mine made a downloaded team file the person's own")
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatalf("%d questions for a downloaded team file, want none", len(s.app.registry().Pending()))
+	}
+	if n := len(s.app.registry().Pending()); n != 0 {
+		t.Fatalf("%d questions for a downloaded team file, want none", n)
+	}
+	if _, answered := s.app.tierStore().Answer(real(t, downloaded)); answered {
+		t.Fatal("This File Is Mine recorded an answer for a downloaded team file")
 	}
 }
 

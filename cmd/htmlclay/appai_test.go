@@ -672,6 +672,82 @@ func TestAskPastTheHourlyLimitAsksThePerson(t *testing.T) {
 		}
 	})
 
+	t.Run("two asks at once, allow", func(t *testing.T) {
+		r := aiRig(t)
+		fillHourly(t, r, 59*time.Minute)
+		ran := 0
+		fakeAsk(t, func(context.Context, aiedit.AskRequest, aiedit.AskOptions, func(string)) (aiedit.AskResult, error) {
+			ran++
+			return aiedit.AskResult{Text: "ok", Engine: "claude"}, nil
+		})
+		r.call("1.1", "ai", "ask", map[string]string{"prompt": "hello"})
+		r.call("1.2", "ai", "ask", map[string]string{"prompt": "hello again"})
+		deadline := time.Now().Add(5 * time.Second)
+		for len(r.a.registry().Pending()) == 0 && time.Now().Before(deadline) {
+			time.Sleep(2 * time.Millisecond)
+		}
+		time.Sleep(100 * time.Millisecond)
+		if n := len(r.a.registry().Pending()); n != 1 {
+			t.Fatalf("%d hourly questions open at once, want 1", n)
+		}
+		q := r.answer(appcore.RequestAppPower, "allow")
+		if q.Power != htmlfileapps.KeyAIHourly {
+			t.Fatalf("the question = %+v, want the hourly one", q)
+		}
+		first, second := r.reply("1.1"), r.reply("1.2")
+		if !first.OK && first.Code != "busy" {
+			t.Fatalf("the first ask = %+v, want a reply", first)
+		}
+		if !second.OK && second.Code != "busy" {
+			t.Fatalf("the second ask = %+v, want a reply", second)
+		}
+		if !first.OK && !second.OK {
+			t.Fatalf("neither ask ran: %+v and %+v", first, second)
+		}
+		if ran < 1 {
+			t.Fatalf("the engine ran %d times, want the allowed ask to run", ran)
+		}
+		if n := len(r.a.registry().Pending()); n != 0 {
+			t.Fatalf("%d questions for the second ask, want the first answer to cover it", n)
+		}
+	})
+
+	t.Run("two asks at once, never", func(t *testing.T) {
+		r := aiRig(t)
+		fillHourly(t, r, 59*time.Minute)
+		ran := 0
+		fakeAsk(t, func(context.Context, aiedit.AskRequest, aiedit.AskOptions, func(string)) (aiedit.AskResult, error) {
+			ran++
+			return aiedit.AskResult{Text: "ok", Engine: "claude"}, nil
+		})
+		r.call("1.1", "ai", "ask", map[string]string{"prompt": "hello"})
+		r.call("1.2", "ai", "ask", map[string]string{"prompt": "hello again"})
+		deadline := time.Now().Add(5 * time.Second)
+		for len(r.a.registry().Pending()) == 0 && time.Now().Before(deadline) {
+			time.Sleep(2 * time.Millisecond)
+		}
+		time.Sleep(100 * time.Millisecond)
+		if n := len(r.a.registry().Pending()); n != 1 {
+			t.Fatalf("%d hourly questions open at once, want 1", n)
+		}
+		q := r.answer(appcore.RequestAppPower, "never")
+		if q.Power != htmlfileapps.KeyAIHourly {
+			t.Fatalf("the question = %+v, want the hourly one", q)
+		}
+		if reply := r.reply("1.1"); reply.Code != "rate_limited" {
+			t.Fatalf("the first ask = %+v, want rate_limited", reply)
+		}
+		if reply := r.reply("1.2"); reply.Code != "rate_limited" {
+			t.Fatalf("the second ask = %+v, want rate_limited", reply)
+		}
+		if ran != 0 {
+			t.Fatalf("the engine ran %d times, want 0", ran)
+		}
+		if n := len(r.a.registry().Pending()); n != 0 {
+			t.Fatalf("%d questions for the second ask, want the first answer to cover it", n)
+		}
+	})
+
 	t.Run("not now", func(t *testing.T) {
 		r := aiRig(t)
 		fillHourly(t, r, 30*time.Minute)

@@ -509,6 +509,10 @@ func (a *app) documentAsk(path, program string, v tier.Verdict) confirm.Ask {
 		}
 		return ask
 	}
+	answers := unknownDocumentAnswers(runtime.GOOS)
+	if !a.claimable(path, v) {
+		answers = slices.DeleteFunc(answers, func(s string) bool { return s == documentAnswerClaim })
+	}
 	return confirm.Ask{
 		Kind:     appcore.RequestUnknownDocument,
 		Document: path,
@@ -516,7 +520,7 @@ func (a *app) documentAsk(path, program string, v tier.Verdict) confirm.Ask {
 		Path:     folder,
 		Identity: platform.DirIdentity(path),
 		Detail:   v.Reason,
-		Answers:  unknownDocumentAnswers(runtime.GOOS),
+		Answers:  answers,
 	}
 }
 
@@ -535,17 +539,19 @@ func unknownDocumentAnswers(goos string) []string {
 }
 
 // claimable is a file This File Is Mine may make the person's own: one nobody
-// vouches for, with code HTML Clay could read. A signed file keeps its
-// signature's verdict and a team file stays the team's, because a path the
-// person trusts outranks neither (internal/tier.Of).
-func claimable(v tier.Verdict) bool { return v.Tier == tier.Unknown && v.Code != "" }
+// vouches for, with code HTML Clay could read, outside a team folder. A signed
+// file keeps its signature's verdict and a team file stays the team's, because
+// a path the person trusts outranks neither (internal/tier.Of).
+func (a *app) claimable(path string, v tier.Verdict) bool {
+	return v.Tier == tier.Unknown && v.Code != "" && a.scopeOf(closedPath(path)).Kind == config.ScopeLocal
+}
 
 // askClaim asks the typed question behind This File Is Mine and, after I
 // UNDERSTAND, records the file at path as the person's own. It reports
 // whether the file is theirs now.
 func (a *app) askClaim(ctx context.Context, path string) bool {
 	v, data := a.readTier(path)
-	if data == nil || !claimable(v) || !a.shell {
+	if data == nil || !a.claimable(path, v) || !a.shell {
 		return false
 	}
 	folder := filepath.Dir(path)
@@ -565,7 +571,7 @@ func (a *app) askClaim(ctx context.Context, path string) bool {
 	if reply.Choice != "allow" || !confirm.PhraseOK(reply.Text) {
 		return false
 	}
-	if now, _ := a.readTier(path); now.Code != v.Code || !claimable(now) {
+	if now, _ := a.readTier(path); now.Code != v.Code || !a.claimable(path, now) {
 		return false // the file changed, or changed hands, while the question was open
 	}
 	if err := a.claimDocument(path); err != nil {

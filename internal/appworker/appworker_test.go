@@ -46,6 +46,24 @@ func fixture(t *testing.T) (root, config string) {
 
 func runOps(t *testing.T, ops ...Op) []Result {
 	t.Helper()
+	raw := runOpsRaw(t, ops...)
+	results := make([]Result, 0, len(ops))
+	used := make([]bool, len(raw))
+	for _, op := range ops {
+		for i, r := range raw {
+			if !used[i] && r.ID == op.ID {
+				used[i] = true
+				results = append(results, r)
+				break
+			}
+		}
+	}
+	return results
+}
+
+// runOpsRaw is runOps with the results in the order the worker wrote them.
+func runOpsRaw(t *testing.T, ops ...Op) []Result {
+	t.Helper()
 	var in bytes.Buffer
 	for _, op := range ops {
 		line, _ := json.Marshal(op)
@@ -648,6 +666,40 @@ func TestFullFileOpsListDotNamesTrashLinksAndStatMissingFolders(t *testing.T) {
 	res = do(op("s", "stat", filepath.Join(home, "new", "settings.json")))
 	if res.Code != "" || string(res.Value) != "null" {
 		t.Errorf("stat under a missing folder: code %q, value %s, want null", res.Code, res.Value)
+	}
+}
+
+// TestACopyViewNeverHoldsUpOtherOps: a long copy-view does not hold up the
+// app's other operations, because it starts and the next op is read at once.
+// Bug that fails it: the copy-view branch missing from serve, so the copy's
+// result is always written first.
+func TestACopyViewNeverHoldsUpOtherOps(t *testing.T) {
+	root, config := fixture(t)
+	many := filepath.Join(root, "many")
+	if err := os.MkdirAll(many, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 3000; i++ {
+		if err := os.WriteFile(filepath.Join(many, fmt.Sprintf("f%04d.txt", i)), []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	other := filepath.Join(filepath.Dir(root), "other-config")
+	if err := os.MkdirAll(other, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	ops := []Op{
+		{ID: "copy", Op: "fs", FS: &FSOp{Call: "copy-view", Root: many, Path: filepath.Join(t.TempDir(), "view"), Deny: other}},
+		fsOp("stat", "stat", root, config, "many/f0000.txt", nil),
+	}
+	r := runOpsRaw(t, ops...)
+	if r[0].ID != "stat" {
+		t.Fatalf("the first result was %q, want the stat before the copy ends", r[0].ID)
+	}
+	for _, res := range r {
+		if !res.Done || res.Code != "" {
+			t.Fatalf("result %q = %+v, want it done with no code", res.ID, res)
+		}
 	}
 }
 

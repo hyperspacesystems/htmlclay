@@ -73,7 +73,7 @@ func copyView(ctx context.Context, c call, view string) error {
 	if c.Start != nil {
 		return c.Start.CopyView(ctx, c.Folder, view)
 	}
-	return agyview.Build(c.Folder, view)
+	return agyview.Build(ctx, c.Folder, view)
 }
 
 type agyResult struct {

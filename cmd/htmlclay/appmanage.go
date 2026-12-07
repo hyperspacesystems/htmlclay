@@ -471,7 +471,7 @@ func (a *app) claimApp(appID string) error {
 	if !ok {
 		return errNoSuchApp
 	}
-	if v, _ := a.readTier(rec.DocumentPath); !claimable(v) {
+	if v, _ := a.readTier(rec.DocumentPath); !a.claimable(rec.DocumentPath, v) {
 		return errNotClaimable
 	}
 	go func() {

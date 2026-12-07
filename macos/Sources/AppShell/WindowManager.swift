@@ -314,8 +314,8 @@ public final class WindowManager: NSObject, NSWindowDelegate {
         }
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
-            if closing === self.welcome { self.welcome = nil }
-            if closing === self.request { self.request = nil }
+            if let closing, closing === self.welcome, !closing.isVisible { self.welcome = nil }
+            if let closing, closing === self.request, !closing.isVisible { self.request = nil }
             let open = [self.settings, self.welcome, self.request].compactMap { $0 }.contains { $0.isVisible }
             if !open { NSApp.setActivationPolicy(.accessory) }
         }

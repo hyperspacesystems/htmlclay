@@ -867,7 +867,7 @@ func (r *recordingStarter) Start(ctx context.Context, spec runner.Spec) (runner.
 
 func (r *recordingStarter) CopyView(ctx context.Context, folder, view string) error {
 	r.views = append(r.views, [2]string{folder, view})
-	return agyview.Build(folder, view)
+	return agyview.Build(ctx, folder, view)
 }
 
 // TestAskRunsTheAgentThroughTheStarter: a job with a starter runs the agent

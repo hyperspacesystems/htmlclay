@@ -594,6 +594,28 @@ func TestAFileLeavingMineEndsTheFollow(t *testing.T) {
 		t.Fatalf("rows = %+v, want the kept folder and full access following", r.rows())
 	}
 
+	// A new small power approved with the box at the new code must not hide the
+	// notice that full access ran on that code under its older follow row.
+	hash := r.rewrite(strings.Replace(appBridgeFullHTML, "mount()", "mount2()", 1))
+	r.freshLoad()
+	if err := r.a.htmlFileApps.grants.Put(htmlfileapps.Grant{AppID: r.rec.ID, Power: "notifications", Answer: htmlfileapps.AnswerAllow, Code: hash, Follow: htmlfileapps.FollowMine, Tier: "mine", At: time.Now().UTC()}); err != nil {
+		t.Fatal(err)
+	}
+	r.drop()
+	r.call("1.9", "full-access", "stat", map[string]any{"path": folder})
+	r.reply("1.9")
+	logged := 0
+	for _, act := range htmlfileapps.RecentActivity(r.a.rt.configDir, r.rec.ID, 20) {
+		if act.Kind == "code-change" && act.Follow && act.Code == hash {
+			logged++
+		}
+	}
+	if logged != 1 {
+		t.Fatalf("%d followed code-change lines for %s, want one", logged, hash)
+	}
+	r.rewrite(appBridgeFullHTML)
+	r.freshLoad()
+
 	// The file stops being the person's own: a download mark the person denied.
 	if err := r.a.tierStore().Deny(r.doc); err != nil {
 		t.Fatal(err)
