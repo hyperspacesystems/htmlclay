@@ -290,6 +290,13 @@ func TestAppAddressServedFolderAndRouter(t *testing.T) {
 	if !config.IsWordSlug(boardRec.Address) || !config.IsWordSlug(calcRec.Address) || boardRec.Address == calcRec.Address {
 		t.Fatalf("addresses = %q, %q; want two distinct word slugs", boardRec.Address, calcRec.Address)
 	}
+	// The facts name the served folder and the slash path inside it, so the
+	// dashboard opens the app in its own tab there (C9.2).
+	for _, fact := range a.installedAppFacts() {
+		if fact.ID == boardRec.ID && (fact.Folder != entry.ID || fact.Rel != "board.htmlclay") {
+			t.Fatalf("board facts folder=%q rel=%q, want %q and board.htmlclay", fact.Folder, fact.Rel, entry.ID)
+		}
+	}
 
 	boardURL, refusal := a.documentURL(doc)
 	if refusal != nil {
@@ -1472,6 +1479,111 @@ func TestAppAddressRenameRefreshCaseSpoofAndRelocatable(t *testing.T) {
 		}
 		if _, byPath := a.installedAppAtPath(macDoc); byPath {
 			t.Fatal("installedAppAtPath = true for trashed launcher")
+		}
+	}
+}
+
+// TestTabSaveReachesWindow guards C9 end to end on the one-file server: the
+// address a tab lands on (the folder site's page load, redirected to the app)
+// and the window's word address share one live channel, so a page save in one
+// reaches the other as an external change naming its Save-ID, which the saving
+// page drops and the other morphs to. Bugs that fail it: the redirect landing on
+// an address the app site resolves to another channel; installed-app saves not
+// published.
+func TestTabSaveReachesWindow(t *testing.T) {
+	a, _, _ := htmlFileAppsTestApp(t)
+	t.Cleanup(a.closeHTMLFileApps)
+	folder := filepath.Join(a.rt.home, "workspace")
+	if err := os.MkdirAll(folder, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.trustFolderOnlyForTest(folder); err != nil {
+		t.Fatalf("trustFolderOnlyForTest: %v", err)
+	}
+	doc := filepath.Join(folder, "planner.htmlclay")
+	neighbour := filepath.Join(folder, "notes.html")
+	writeTestFile(t, doc, "<!DOCTYPE html><html><head><title>Planner</title></head><body>v1</body></html>")
+	writeTestFile(t, neighbour, `<!DOCTYPE html><html><head><title>Notes</title></head><body>notes</body></html>`)
+	neighbourURL, refusal := a.documentURL(neighbour)
+	if refusal != nil {
+		t.Fatalf("documentURL(neighbour): %+v", refusal)
+	}
+	folderPageURL := strings.TrimSuffix(neighbourURL, "notes.html") + "planner.htmlclay"
+
+	go answerInstall(t, a, installAnswerInstall)
+	if err := a.installHTMLFileApp(doc); err != nil {
+		t.Fatalf("installHTMLFileApp: %v", err)
+	}
+	windowURL, refusal := a.documentURL(doc)
+	if refusal != nil {
+		t.Fatalf("documentURL(doc): %+v", refusal)
+	}
+	if facts := a.installedAppFacts(); len(facts) != 1 || facts[0].Folder != "" || facts[0].Rel != "" {
+		t.Fatalf("an app in a trusted folder named a served folder: %+v", facts)
+	}
+	landed := doHostReq(t, a, http.MethodGet, folderPageURL, nil, func(r *http.Request) {
+		r.Header.Set("Sec-Fetch-Dest", "document")
+		r.Header.Set("Sec-Fetch-Mode", "navigate")
+	})
+	tabURL := landed.Header().Get("Location")
+	if landed.Code != http.StatusFound || tabURL == "" {
+		t.Fatalf("a tab opening %s = %d Location=%q, want a redirect to the app", folderPageURL, landed.Code, tabURL)
+	}
+
+	server := httptest.NewServer(http.HandlerFunc(a.serveHost))
+	t.Cleanup(server.Close)
+	tu, _ := url.Parse(tabURL)
+	req, err := http.NewRequest(http.MethodGet, server.URL+"/_/live-sync/stream?lane=live&document-url="+url.QueryEscape(tabURL), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Host = tu.Host
+	req.Header.Set("Sec-Fetch-Site", "same-origin")
+	res, err := (&http.Client{Timeout: 10 * time.Second}).Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { res.Body.Close() })
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("the tab's stream at %s answered %d", tabURL, res.StatusCode)
+	}
+	lines := make(chan string, 64)
+	go func() {
+		reader := bufio.NewReader(res.Body)
+		for {
+			line, err := reader.ReadString('\n')
+			if err != nil {
+				close(lines)
+				return
+			}
+			lines <- line
+		}
+	}()
+
+	page := doHostReq(t, a, http.MethodGet, windowURL, nil, func(r *http.Request) { r.Header.Set("Sec-Fetch-Dest", "document") })
+	token := extractAttrValue(page.Body.String(), "savetoken")
+	wu, _ := url.Parse(windowURL)
+	saved := doHostReq(t, a, http.MethodPost, wu.Scheme+"://"+wu.Host+"/_/save/"+token, []byte("<!DOCTYPE html><html><head><title>Planner</title></head><body>saved in the window</body></html>"), func(r *http.Request) {
+		r.Header.Set("Origin", wu.Scheme+"://"+wu.Host)
+		r.Header.Set("Sec-Fetch-Site", "same-origin")
+		r.Header.Set("Document-URL", windowURL)
+		r.Header.Set("Save-ID", "window-1")
+	})
+	if saved.Code != http.StatusOK {
+		t.Fatalf("the window's save = %d %s", saved.Code, saved.Body.String())
+	}
+	deadline := time.After(5 * time.Second)
+	for {
+		select {
+		case line, ok := <-lines:
+			if !ok {
+				t.Fatal("the tab's stream closed before the save arrived")
+			}
+			if strings.Contains(line, `"saveId":"window-1"`) && strings.Contains(line, "saved in the window") {
+				return
+			}
+		case <-deadline:
+			t.Fatalf("the window's save never reached the tab at %s (window %s)", tabURL, windowURL)
 		}
 	}
 }

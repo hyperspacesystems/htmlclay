@@ -120,10 +120,12 @@ func newRootServer(root rootSpec, cfg config) (*rootServer, error) {
 	registry.Ready()
 	baseDir := registry.BaseReal()
 	liveRoot := newRootLive(runtime.Releases, runtime.Selected)
+	liveRoot.id = root.id
 	if cfg.service != nil {
 		liveRoot.notices = func(name string, payload any) {
 			cfg.events.appendNotice(root.id, name, payload)
 		}
+		liveRoot.attached = func() bool { return cfg.service.active() != nil }
 	}
 	hooks := newLiveHooks(liveRoot)
 	hooks.guard.v2 = root.publicHost != ""
@@ -264,6 +266,10 @@ func (s *rootServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if s.service.active() != nil {
+		if r.Method == http.MethodPost && relayAddress(urlPath) && s.relayTargetBlocked(r) {
+			relayError(w, r, http.StatusForbidden, wire.RelayBlockedText)
+			return
+		}
 		if forward, name := s.forwardsToService(r, urlPath, marked); forward && s.forwardToService(w, r, name) {
 			return
 		}

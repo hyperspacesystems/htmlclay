@@ -23,10 +23,19 @@ func DocumentCarriesAI(path string) bool {
 	}
 	defer f.Close()
 	data, err := io.ReadAll(io.LimitReader(f, htmlutil.ProgramScanLimit))
-	if err != nil || len(data) == 0 {
+	if err != nil {
 		return false
 	}
-	return HTMLCarriesAI(data)
+	return BytesCarryAI(data)
+}
+
+// BytesCarryAI is DocumentCarriesAI for bytes already in hand: the same scan
+// limit, so a save decides from what it wrote exactly as a later read would.
+func BytesCarryAI(data []byte) bool {
+	if len(data) == 0 {
+		return false
+	}
+	return HTMLCarriesAI(data[:min(len(data), htmlutil.ProgramScanLimit)])
 }
 
 // HTMLCarriesAI reports whether HTML bytes load ClayJS with plugins=...ai... or

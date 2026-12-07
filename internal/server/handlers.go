@@ -1643,6 +1643,12 @@ func (s *Server) saveDocument(f *session.File, in documentSave) (documentSaved, 
 			// Publish every hidden-browser save to open edit tabs too (even if the wait timed out
 			// moments earlier), so an open edit tab never hits a 412 conflict on its next save.
 			s.coord.publishExternalChange(f, f.Name+" was recalculated", s.forBrowserFile(f, body, key, s.documentURLFor(f)), specwire.Etag(body))
+		} else if s.RelayBlockedFor(f.Path(), body) {
+			// Other tabs cannot take this page's snapshot (an installed app, AI
+			// tools, helpers), so the save itself reaches them on the live lane,
+			// named by its Save-ID so the page that saved drops its own frame. The
+			// frame's document address is path-only: every site shares the key.
+			s.coord.publishSave(f, f.Name+" was saved", s.forBrowserFile(f, body, key, documentURLWithoutHost(f)), specwire.Etag(body), in.saveID)
 		} else {
 			s.broadcastDiskHTML(f, body, key)
 		}

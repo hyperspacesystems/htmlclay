@@ -56,8 +56,16 @@ type guardV2Stand struct {
 
 func guardV2Serve(t *testing.T, host *Host) *guardV2Stand {
 	t.Helper()
+	return guardV2ServeWith(t, host, RootSpec{})
+}
+
+// guardV2ServeWith is guardV2Serve with the rest of the root's spec (a wire
+// policy) taken from spec.
+func guardV2ServeWith(t *testing.T, host *Host, spec RootSpec) *guardV2Stand {
+	t.Helper()
 	dir := raceTempDir(t)
-	handler, err := host.AddRoot(RootSpec{ID: guardV2RootID, Path: dir, PublicHost: guardV2Host})
+	spec.ID, spec.Path, spec.PublicHost = guardV2RootID, dir, guardV2Host
+	handler, err := host.AddRoot(spec)
 	if err != nil {
 		t.Fatalf("AddRoot %s: %v", dir, err)
 	}

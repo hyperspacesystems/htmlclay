@@ -991,7 +991,7 @@ func frame(seq int64, v interface{}) []byte {
 // stamp, and discovery answers about whatever is on disk at that later moment,
 // which is not necessarily what this frame delivered. Empty when the stamp could
 // not be taken, which leaves the client on its older fetch-and-reseed path.
-func encodeExternalChangeData(html, etag string, recalc *recalcFrame) json.RawMessage {
+func encodeExternalChangeData(html, etag, saveID string, recalc *recalcFrame) json.RawMessage {
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
 	enc.SetEscapeHTML(false)
@@ -1000,8 +1000,9 @@ func encodeExternalChangeData(html, etag string, recalc *recalcFrame) json.RawMe
 		HTML        string       `json:"html"`
 		Sender      string       `json:"sender"`
 		Etag        string       `json:"etag,omitempty"`
+		SaveID      string       `json:"saveId,omitempty"`
 		Recalculate *recalcFrame `json:"recalculate,omitempty"`
-	}{Kind: "external-change", HTML: html, Sender: "file-system", Etag: etag, Recalculate: recalc}); err != nil {
+	}{Kind: "external-change", HTML: html, Sender: "file-system", Etag: etag, SaveID: saveID, Recalculate: recalc}); err != nil {
 		return nil
 	}
 	return json.RawMessage(bytes.TrimRight(buf.Bytes(), "\n"))
@@ -1142,14 +1143,14 @@ func (h *hub) stampLive(key, etag string) []*subscriber {
 // reported. Not recording costs one redundant frame when replay did work; the
 // client discards or re-morphs identical content either way.
 func (h *hub) publishExternalChange(key, msg, html, etag string) (delivered bool, evicted []*subscriber) {
-	_, delivered, evicted = h.publishExternalChangeWith(key, msg, html, etag, nil)
+	_, delivered, evicted = h.publishExternalChangeWith(key, msg, html, etag, "", nil)
 	return delivered, evicted
 }
 
 // publishExternalChangeWith is publishExternalChange with a waited write's recalc field in the
 // live frame. live counts the edit tabs that took a frame carrying it: a tab sent a frame without
 // the document (too large) cannot answer, so it is not counted.
-func (h *hub) publishExternalChangeWith(key, msg, html, etag string, recalc *recalcFrame) (live int, delivered bool, evicted []*subscriber) {
+func (h *hub) publishExternalChangeWith(key, msg, html, etag, saveID string, recalc *recalcFrame) (live int, delivered bool, evicted []*subscriber) {
 	probe := probeIdentity(key)
 
 	h.mu.Lock()
@@ -1168,7 +1169,7 @@ func (h *hub) publishExternalChangeWith(key, msg, html, etag string, recalc *rec
 
 	var data any
 	if len(html) <= maxLiveSyncSize {
-		data = encodeExternalChangeData(html, etag, recalc)
+		data = encodeExternalChangeData(html, etag, saveID, recalc)
 	}
 
 	accepted := 0

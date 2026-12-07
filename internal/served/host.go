@@ -217,6 +217,9 @@ func (h *Host) AddRoot(spec RootSpec) (http.Handler, error) {
 		}
 		server.wire = wire.NewCore(&wireDocuments{root: server, internalDir: server.internalDir}, spec.WirePolicy, logger, writeError)
 		server.wireMux = server.wire.WireMux()
+		server.commit.relayBlocked = func(absPath string, data []byte) bool {
+			return server.wire.RelayBlockedFor(realOrSame(absPath), data)
+		}
 	}
 	h.roots = append(h.roots, server)
 	h.byID[spec.ID] = server
@@ -511,6 +514,36 @@ func (h *Host) UnconfirmedCount() int {
 		return 0
 	}
 	return len(h.cfg.service.unconfirmed.list())
+}
+
+// WroteLast reports whether data, the bytes a direct file watcher just read at
+// absPath, are the last a page saved there through a served folder, so the
+// watcher does not take this host's own save for an outside edit however late
+// its event arrives.
+func (h *Host) WroteLast(absPath string, data []byte) bool {
+	if h == nil || absPath == "" {
+		return false
+	}
+	target := realOrSame(absPath)
+	h.mu.Lock()
+	roots := append([]*rootServer(nil), h.roots...)
+	h.mu.Unlock()
+	for _, root := range roots {
+		rel, err := filepath.Rel(root.baseDir, target)
+		if err != nil || rel == "." || strings.HasPrefix(rel, "..") || root.commit == nil || root.commit.store == nil {
+			continue
+		}
+		record, ok := root.commit.store.etag(target)
+		if !ok || record.Writer != "save" {
+			return false
+		}
+		logical, lErr := logicalBytes(root.baseDir, filepath.ToSlash(rel), data)
+		if lErr != nil {
+			logical = data
+		}
+		return record.Etag == specwire.Etag(logical)
+	}
+	return false
 }
 
 // PublishExternalChange pushes a disk edit noticed by a direct file watcher

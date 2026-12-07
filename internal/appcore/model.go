@@ -60,6 +60,11 @@ type InstalledApp struct {
 	Path    string `json:"path"`
 	Missing bool   `json:"missing"`
 	Origin  string `json:"origin"`
+	// Folder and Rel name the served folder holding the app's file and its
+	// slash-separated path inside it, so the dashboard can open the app in its
+	// own tab there. Empty when the file is not in a served folder.
+	Folder string `json:"folder,omitempty"`
+	Rel    string `json:"rel,omitempty"`
 	// Launcher is the app bundle's path, for its icon.
 	Launcher string `json:"launcher"`
 	// Kept are the folders and files the app keeps for next time, Never the

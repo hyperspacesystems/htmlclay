@@ -378,6 +378,22 @@ func (s *snapshotStore) getAndClearSnapshot(name string) (snapshotEntry, bool) {
 
 // relayAddress answers POST /live-sync/save and POST /sync, on the bare address
 // or under the `/_/` marker.
+// relayTargetBlocked reports a relay naming a document whose snapshot relay is
+// refused, read before the request goes to the service, which would otherwise
+// relay it without asking. A request it cannot resolve is the relay's own to
+// refuse.
+func (s *rootServer) relayTargetBlocked(r *http.Request) bool {
+	if s.wire == nil {
+		return false
+	}
+	name := resolveResourceFromHref(documentURLHeader(r))
+	if name == "" {
+		return false
+	}
+	filePath, err := resolveWriteTarget(s.registry, name)
+	return err == nil && s.wire.RelayBlocked(realOrSame(filePath))
+}
+
 func relayAddress(urlPath string) bool {
 	return urlPath == relaySpecPath || urlPath == relayLegacyPath
 }

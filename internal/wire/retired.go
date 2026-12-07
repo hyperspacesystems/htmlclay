@@ -36,6 +36,12 @@ func (s *Core) RelayBlocked(path string) bool {
 	return s.HelpersBound(path) || s.appInstalled(path) || aitools.DocumentCarriesAI(path)
 }
 
+// RelayBlockedFor is RelayBlocked for path holding data, the bytes a save just
+// wrote, so the save need not read the file again under its lock.
+func (s *Core) RelayBlockedFor(path string, data []byte) bool {
+	return s.HelpersBound(path) || s.appInstalled(path) || aitools.BytesCarryAI(data)
+}
+
 // WhileRelayAllowed runs fn while path may take a relayed snapshot, holding the
 // helper bindings' lock across fn as WhileUnbound does, and reports whether it
 // ran.

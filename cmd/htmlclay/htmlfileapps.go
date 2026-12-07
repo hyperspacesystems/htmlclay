@@ -1417,6 +1417,9 @@ func (a *app) installedAppFacts() []appcore.InstalledApp {
 			Activity:       []appcore.AppActivity{},
 			ClipboardReads: htmlfileapps.ClipboardReads(a.rt.configDir, r.ID) + d.pendingClipboardReads(r.ID),
 		}
+		if owner, err := a.ResolveDocument(r.DocumentPath); err == nil && owner.Kind == OwnerServed {
+			app.Folder, app.Rel = owner.FolderID, owner.RelativePath
+		}
 		app.Kept, app.Never = d.keptAndNever(r.ID)
 		for _, g := range d.grants.Rows(r.ID) {
 			// One row per power; only shortcuts name their combinations.

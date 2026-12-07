@@ -31,14 +31,17 @@ type broadcastOptions struct {
 	Lane string
 }
 
-// externalChange is the data the data API's notify carries when the document is
-// small enough to send whole.
+// externalChange is the data an external-change notice carries: the document
+// when it is small enough to send whole, its stamp, and for a page save the
+// Save-ID that lets the page that saved drop its own notice. The keys are the
+// ones ClayJS reads, the same as the one-file server's.
 type externalChange struct {
-	Kind    string
-	HTML    string
-	Sender  string
-	Etag    string
-	HasHTML bool
+	Kind    string `json:"kind"`
+	HTML    string `json:"html,omitempty"`
+	Sender  string `json:"sender"`
+	Etag    string `json:"etag,omitempty"`
+	SaveID  string `json:"saveId,omitempty"`
+	HasHTML bool   `json:"-"`
 }
 
 // liveNotification is Local's live.notify payload.

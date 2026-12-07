@@ -87,6 +87,9 @@ func (d *htmlFileAppsHost) isOwnWrite(absPath string, data []byte) bool {
 }
 
 func (a *app) isServerOwnWrite(absPath string, data []byte) bool {
+	if a.served != nil && a.served.WroteLast(absPath, data) {
+		return true
+	}
 	a.mu.Lock()
 	s, _, ok := a.lookupLocked(absPath)
 	a.mu.Unlock()

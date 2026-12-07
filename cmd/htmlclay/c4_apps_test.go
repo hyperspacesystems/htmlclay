@@ -1105,6 +1105,24 @@ func TestOwnSaveRaceBeforeHookSetsPendingOnElsewhere(t *testing.T) {
 		t.Fatalf("served own-save race: Pending=%q Accepted=%v, want Pending=%q and not accepted", after.Code.Pending, after.Code.Accepted, v2Set.HashV2)
 	}
 
+	// A watch event for that save arriving after the 3-second memory expired is
+	// still this host's own write, through the served folder's record, so the
+	// watcher neither records an outside edit nor publishes a second, unstamped
+	// change; other bytes are still an outside edit (C9 step 9).
+	a.htmlFileApps.watchMu.Lock()
+	clear(a.htmlFileApps.ownWrites)
+	a.htmlFileApps.watchMu.Unlock()
+	onDisk, err := os.ReadFile(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.htmlFileApps.isOwnWrite(doc, onDisk) || !a.isServerOwnWrite(doc, onDisk) {
+		t.Fatal("a late watch event of the served save was not taken for this host's own write")
+	}
+	if a.isServerOwnWrite(doc, append(onDisk, "<!-- edited -->"...)) {
+		t.Fatal("bytes the served folder never wrote were taken for its own write")
+	}
+
 	// 2. Full-access worker write op with a 60ms delay between disk write and reply.
 	target := newElsewhereRig(t, appBridgeFullHTML)
 	t.Cleanup(target.a.closeHTMLFileApps)

@@ -126,9 +126,18 @@ func (co *streamCoordinator) publishExternalChange(f *session.File, msg, html, e
 // recalc when the write waits, and it answers how many edit tabs took that frame. Caller holds
 // f.Lock.
 func (co *streamCoordinator) publishExternalChangeRecalc(f *session.File, msg, html, etag string, recalc *recalcFrame) int {
-	live, _, evicted := co.hub.publishExternalChangeWith(f.Path(), msg, html, etag, recalc)
+	live, _, evicted := co.hub.publishExternalChangeWith(f.Path(), msg, html, etag, "", recalc)
 	co.evict(f, evicted)
 	return live
+}
+
+// publishSave is publishExternalChange for a page save whose snapshot relay is
+// refused (RelayBlocked): the frame names the save's Save-ID, so the page that
+// sent it drops it and every other editing client morphs to the saved bytes.
+// Caller holds f.Lock.
+func (co *streamCoordinator) publishSave(f *session.File, msg, html, etag, saveID string) {
+	_, _, evicted := co.hub.publishExternalChangeWith(f.Path(), msg, html, etag, saveID, nil)
+	co.evict(f, evicted)
 }
 
 // acceptServerReplacement re-anchors the incarnation after a server-authorized

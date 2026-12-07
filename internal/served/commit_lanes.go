@@ -358,6 +358,9 @@ func (h *commitHost) commitSave(request *commitRequest, policy commitLane, fileP
 		}
 		h.hooks.Broadcast(request.Name, liveMessage{HTML: liveHTML, Sender: sender}, broadcastOptions{Lane: "saved"})
 	}
+	if policy.origin != "api" && h.relayBlocked != nil && h.relayBlocked(filePath, []byte(fileContent)) {
+		h.publishSave(request, filePath, content, fileContent)
+	}
 
 	// The API data sidecar before the fallible Tailwind compile, and non-fatal:
 	// a sidecar error must never fail the save.
@@ -462,6 +465,26 @@ func readRequired(request *commitRequest, written string) *serviceRefusal {
 }
 
 // saveSender is who a save lane write is from, as its broadcast names it.
+// publishSave tells a document's other editing clients about a page save whose
+// snapshot relay is refused (an installed app, AI tools, helpers): no tab can
+// relay it, so the save itself goes out as an external change naming its
+// Save-ID, which the page that saved drops. Notify reaches the service while
+// one is attached and Go's own hub otherwise, so both transports carry it.
+func (h *commitHost) publishSave(request *commitRequest, filePath, content, fileContent string) {
+	change := externalChange{Kind: "external-change", Sender: "server-save", SaveID: request.SaveID}
+	if liveHTML := h.projectLiveHTML(request.Name, filePath, fileContent); len(liveHTML) <= maxExternalHTML {
+		change.HTML = liveHTML
+		change.Etag = specwire.Etag([]byte(content))
+		change.HasHTML = true
+	}
+	h.hooks.Notify(request.Name, liveNotification{
+		MsgType: "warning",
+		Msg:     upathBase(request.Name) + " was saved",
+		Action:  "reload",
+		Data:    change,
+	})
+}
+
 func saveSender(policy commitLane) string {
 	if policy.origin == "api" {
 		return "data-api"
