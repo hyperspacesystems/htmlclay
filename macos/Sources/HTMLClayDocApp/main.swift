@@ -223,6 +223,11 @@ enum Words {
     static let uninstallFailed = "HTML Clay couldn't uninstall this app. Try again."
     static func uninstallMenu(_ name: String) -> String { "Uninstall \(name)…" }
     static func uninstallTitle(_ name: String) -> String { "Uninstall \(name)?" }
+    static let actionsMenu = "Actions"
+    static func statusOpen(_ app: String) -> String { "Open \(app)" }
+    static func statusQuit(_ app: String) -> String { "Quit \(app)" }
+    static let shortcutTaken = "Another app or macOS already uses this shortcut, so choose a different key combination."
+    static let notificationsOff = "Notifications for this app are off in macOS System Settings, so turn them on there or show the message in the app instead."
     static func keepPanel(_ app: String, folder: Bool) -> String { "\(app) keeps access to this \(folder ? "folder" : "file") until you remove it in Settings." }
 }
 
@@ -308,6 +313,10 @@ final class DocApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
             return await self.flushed() || self.askLoseChanges(lead: Words.reloadLead, button: Words.reloadAnyway)
         }
         bridge.keepMessage = Words.keepPanel
+        bridge.powers.appName = name
+        bridge.powers.signal = { [weak bridge] name, id in bridge?.signal(name, id) }
+        bridge.powers.quit = { NSApp.terminate(nil) }
+        bridge.powers.open = { [weak self] in self?.showWindow() }
         show(target, title: answer.title ?? name)
         applyWindowSpec(answer.window)
     }
@@ -329,7 +338,8 @@ final class DocApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
                 _ = link?.send(Outgoing(type: "flushed", ok: ok))
             }
         case ("push", "quit"):
-            bridge.stopWorker()
+            // Stop in Running now: save first, as Quit does; the worker stops
+            // only once the app really quits.
             NSApp.terminate(nil)
         case ("done", _):
             closingChecked = true
@@ -557,6 +567,7 @@ final class DocApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
         webView = web
         bridge.webView = web
         bridge.window = window
+        bridge.powers.window = window
         web.load(URLRequest(url: url))
         window.makeKeyAndOrderFront(nil)
         NSApp.activate()
@@ -749,6 +760,14 @@ final class DocApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {
         if closingChecked { return true }
+        if bridge.powers.keepRunning {
+            // The menu bar app keeps its page loaded: save, then hide.
+            Task {
+                _ = await flushed()
+                bridge.powers.hide(sender)
+            }
+            return false
+        }
         Task {
             if await flushed() || askLoseChanges(lead: Words.unsavedLead, button: Words.closeAnyway) {
                 closingChecked = true
@@ -759,6 +778,9 @@ final class DocApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
     }
 
     private func askLoseChanges(lead: String, button: String) -> Bool {
+        // A menu bar app's hidden window comes back, so the alert is in front
+        // and the person sees what they would lose.
+        if bridge.powers.hiddenInMenuBar { showWindow() }
         let alert = NSAlert()
         alert.messageText = Words.unsavedTitle
         alert.informativeText = lead
@@ -767,7 +789,9 @@ final class DocApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
         return alert.runModal() == .alertSecondButtonReturn
     }
 
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+    /// A menu bar app hides its window instead of closing it, so an alert or
+    /// panel closing while it is hidden must not quit it.
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { !bridge.powers.keepRunning }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard webView != nil, !closingChecked else {
@@ -776,15 +800,26 @@ final class DocApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
         }
         Task {
             let ok = await flushed() || askLoseChanges(lead: Words.unsavedLead, button: Words.closeAnyway)
-            if ok { closingChecked = true }
+            if ok {
+                closingChecked = true
+                bridge.stopWorker()
+            }
             sender.reply(toApplicationShouldTerminate: ok)
         }
         return .terminateLater
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        window?.makeKeyAndOrderFront(nil)
+        showWindow()
         return true
+    }
+
+    /// Brings the window back from the menu bar, with its Dock icon.
+    private func showWindow() {
+        bridge.powers.hiddenInMenuBar = false
+        NSApp.setActivationPolicy(.regular)
+        window?.makeKeyAndOrderFront(nil)
+        NSApp.activate()
     }
 
     @objc private func openInBrowser(_ sender: Any?) {

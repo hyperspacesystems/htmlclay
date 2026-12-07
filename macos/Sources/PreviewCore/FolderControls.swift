@@ -32,6 +32,8 @@ public enum HostActionType {
     public static let appUnfollow = "app.unfollow"
     public static let appClearActivity = "app.clearActivity"
     public static let appStop = "app.stop"
+    public static let appNew = "app.new"
+    public static let appNewStop = "app.newStop"
     public static let setPort = "host.setPort"
     public static let relinkFolder = "folder.relink"
     public static let setSynced = "folder.setSynced"

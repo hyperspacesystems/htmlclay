@@ -55,4 +55,25 @@ public enum PanelControls {
 
     /// The app log has no host action yet, so only sample data offers it.
     public static func showsAppLog(isSample: Bool) -> Bool { isSample }
+
+    /// The panel's one-line app notice for a host notice code, or nil.
+    public static func appNotice(_ code: String?) -> String? {
+        switch code {
+        case "ask-ai-no-engine": return Strings.Panel.askAINoEngineNotice
+        case "new-app-no-engine": return Strings.Panel.newAppNoEngine
+        default: return nil
+        }
+    }
+
+    /// Apps whose code changed in the last day while full access followed
+    /// their file (end question 97).
+    public static func followedCodeChanges(_ apps: [InstalledApp], now: Date = Date()) -> [InstalledApp] {
+        let formatter = ISO8601DateFormatter()
+        return apps.filter { app in
+            guard app.fullAccess == "follow",
+                  let record = app.activity.first(where: { $0.kind == "code-change" && $0.follow == true }),
+                  let at = formatter.date(from: record.at) else { return false }
+            return now.timeIntervalSince(at) < 24 * 60 * 60
+        }
+    }
 }

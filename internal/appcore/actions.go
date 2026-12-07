@@ -100,6 +100,8 @@ var ActionClasses = map[string]Class{
 	"app.stop":                ClassRevoke,
 	"app.allowAsking":         ClassGrant,
 	"app.setAskAI":            ClassGrant,
+	"app.new":                 ClassGrant,
+	"app.newStop":             ClassRevoke,
 	"app.clearActivity":       ClassRevoke,
 	"app.revokePower":         ClassRevoke,
 	"app.unfollow":            ClassRevoke,
@@ -189,7 +191,7 @@ var requestAnswers = map[string][]string{
 
 // appAskablePowers are the powers Settings' Allow Asking may turn back on
 // after the person chose Never.
-var appAskablePowers = []string{"files", "files-keep", "ai", "full-access"}
+var appAskablePowers = []string{"files", "files-keep", "ai", "full-access", "notifications", "clipboard", "clipboard-read", "shortcuts", "menu-bar", "always-on-top"}
 
 // AnswersFor is the answers a request of kind offers, in button order.
 func AnswersFor(kind string) []string { return slices.Clone(requestAnswers[kind]) }
@@ -238,6 +240,7 @@ type Effect struct {
 	Command      string   `json:"command,omitempty"`
 	TemplateID   string   `json:"templateID,omitempty"`
 	Version      string   `json:"version,omitempty"`
+	Prompt       string   `json:"prompt,omitempty"`
 }
 
 // actionArgs is every argument any action takes; each action reads its own.
@@ -281,6 +284,7 @@ type actionArgs struct {
 	Power        string   `json:"power"`
 	TemplateID   string   `json:"templateID"`
 	Version      string   `json:"version"`
+	Prompt       string   `json:"prompt"`
 }
 
 // conflictChoices is which copies Local's resolveConflict can keep for each
@@ -462,6 +466,13 @@ func Plan(f Facts, a Action) ([]Effect, *Refusal) {
 			return bad("templateID")
 		}
 		return one(Effect{Type: a.Type, TemplateID: args.TemplateID})
+	case "app.new":
+		if strings.TrimSpace(args.Prompt) == "" {
+			return bad("prompt")
+		}
+		return one(Effect{Type: a.Type, Prompt: args.Prompt})
+	case "app.newStop":
+		return one(Effect{Type: a.Type})
 	case "aiEdit.setCustom":
 		if strings.TrimSpace(args.Command) == "" {
 			return bad("command")

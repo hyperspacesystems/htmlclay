@@ -24,10 +24,18 @@ public struct PanelView: View {
                                      downloading: model.updater?.downloading), id: \.self) {
                 section(for: $0)
             }
-            if model.snapshot.notice == "ask-ai-no-engine" {
+            if let line = PanelControls.appNotice(model.snapshot.notice) {
                 KilnCard {
-                    KilnRow(title: Strings.Panel.askAINoEngineNotice) {
+                    KilnRow(title: line) {
                         Button(Strings.Panel.openAIEditingSettings) { actions.openSettings(.aiEditing) }
+                            .buttonStyle(KilnButtonStyle(.plain))
+                    }
+                }
+            }
+            ForEach(PanelControls.followedCodeChanges(model.snapshot.installedApps)) { app in
+                KilnCard {
+                    KilnRow(title: Strings.Panel.followedCodeChanged(app.name)) {
+                        Button(Strings.Panel.followedShowActivity) { actions.openSettings(.apps) }
                             .buttonStyle(KilnButtonStyle(.plain))
                     }
                 }
@@ -35,6 +43,9 @@ public struct PanelView: View {
             if !model.snapshot.runningNow.isEmpty {
                 KilnGroupTitle(Strings.Panel.panelRunningNowTitle)
                 runningCard
+            }
+            if model.snapshot.preferences.documentApps {
+                newAppCard
             }
             if !model.snapshot.installedApps.isEmpty {
                 KilnGroupTitle(Strings.Panel.appsTitle)
@@ -251,9 +262,8 @@ public struct PanelView: View {
             ForEach(Array(runs.enumerated()), id: \.element.id) { index, run in
                 if index > 0 { KilnRowDivider() }
                 KilnRow(title: run.appName,
-                        subtitle: run.label.map { Strings.Apps.runningCommandRow(command: $0, duration: AppsControls.duration(since: run.started)) }
-                            ?? Strings.Panel.panelRunningAIRow(engine: SettingsControls.aiToolTitle(run.engine), duration: AppsControls.duration(since: run.started))) {
-                    Image(systemName: "sparkles")
+                        subtitle: AppsControls.runningSubtitle(run)) {
+                    Image(systemName: AppsControls.runningIcon(run))
                         .font(.system(size: 15))
                         .foregroundStyle(kiln.muted)
                         .frame(width: 24)
@@ -265,6 +275,47 @@ public struct PanelView: View {
                 }
             }
         }
+    }
+
+    @State private var newAppText = ""
+
+    @ViewBuilder private var newAppCard: some View {
+        KilnGroupTitle(Strings.Panel.newAppTitle)
+        KilnCard {
+            if let run = model.snapshot.newApp {
+                KilnRow(title: run.sentence, subtitle: Strings.Panel.runningNewAppRow(duration: AppsControls.duration(since: run.started))) {
+                    Image(systemName: "wand.and.stars")
+                        .font(.system(size: 15))
+                        .foregroundStyle(kiln.muted)
+                        .frame(width: 24)
+                } trailing: {
+                    Button(Strings.Panel.panelStop) { model.send(.stopNewApp) }
+                        .buttonStyle(KilnButtonStyle(.plain))
+                }
+            } else {
+                HStack(spacing: 8) {
+                    KilnInput(text: $newAppText, placeholder: Strings.Panel.newAppPlaceholder)
+                        .onSubmit(createNewApp)
+                    Button(Strings.Panel.newAppButton, action: createNewApp)
+                        .buttonStyle(KilnButtonStyle(.primary))
+                        .disabled(newAppText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
+                KilnNoteRow(Strings.Panel.newAppNote)
+            }
+        }
+        // The sentence stays until the host starts the run, so a refusal (no
+        // AI engine set up) leaves it there to send again.
+        .onChange(of: model.snapshot.newApp != nil) { _, started in
+            if started { newAppText = "" }
+        }
+    }
+
+    private func createNewApp() {
+        let sentence = newAppText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !sentence.isEmpty else { return }
+        model.send(.newApp(prompt: sentence))
     }
 
     private var appsCard: some View {

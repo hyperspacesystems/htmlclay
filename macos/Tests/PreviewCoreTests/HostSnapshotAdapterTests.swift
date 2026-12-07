@@ -52,6 +52,21 @@ final class HostSnapshotAdapterTests: XCTestCase {
         XCTAssertEqual(Strings.Folders.readAccessPages([]), "No HTML files open right now")
     }
 
+    func testNewAppAndAllowedPowersReachTheModel() throws {
+        var wire = try wire("trustedFolder")
+        wire.newApp = WireNewAppRun(sentence: "x", started: "2026-11-28T04:00:00Z")
+        wire.installedApps = [
+            WireInstalledApp(id: "a1", name: "Timer", path: "/Users/x/Timer.htmlclay", origin: "mine",
+                             activity: [WireAppActivity(at: "2026-11-28T04:00:00Z", kind: "ai", files: 2)],
+                             allowed: [WireAllowedPower(power: "shortcuts", scope: "⇧⌘J")])
+        ]
+        let snapshot = HostSnapshotAdapter.snapshot(from: wire)
+        XCTAssertEqual(snapshot.newApp, NewAppRun(sentence: "x", started: "2026-11-28T04:00:00Z"))
+        let app = try XCTUnwrap(snapshot.installedApps.first)
+        XCTAssertEqual(app.allowed, [AllowedPower(power: "shortcuts", scope: "⇧⌘J")])
+        XCTAssertEqual(app.activity.first?.files, 2)
+    }
+
     func testServedFolderFixture() throws {
         let snapshot = HostSnapshotAdapter.snapshot(from: try wire("servedFolder"))
         let served = try XCTUnwrap(snapshot.folders.first { $0.served })

@@ -86,8 +86,11 @@ type docAppsHost struct {
 	followSeen map[string]string
 	noticeMu   sync.Mutex
 	lastNotice string
-	countMu    sync.Mutex
-	counts     map[string]*fileCounts // app id + "\x00" + root → operations since its last record
+
+	newAppMu sync.Mutex
+	newApp   *newAppRun
+	countMu  sync.Mutex
+	counts   map[string]*fileCounts // app id + "\x00" + root → operations since its last record
 }
 
 // documentAppOffer is the server hook behind the page menu's app item.
@@ -768,6 +771,14 @@ func (a *app) installedAppFacts() []appcore.InstalledApp {
 			Kept: []appcore.KeptRoot{}, Never: []string{}, Activity: []appcore.AppActivity{}}
 		app.Kept, app.Never = d.keptAndNever(r.ID)
 		for _, g := range d.grants.Rows(r.ID) {
+			// One row per power; only shortcuts name their combinations.
+			allowed := appcore.AllowedPower{Power: g.Power}
+			if g.Power == "shortcuts" {
+				allowed.Scope = g.Scope
+			}
+			if g.Answer == docapps.AnswerAllow && slices.Contains(docapps.SmallPowerKeys, g.Power) && !slices.Contains(app.Allowed, allowed) {
+				app.Allowed = append(app.Allowed, allowed)
+			}
 			if g.Power != "full-access" || g.Answer != docapps.AnswerAllow {
 				continue
 			}
@@ -780,7 +791,7 @@ func (a *app) installedAppFacts() []appcore.InstalledApp {
 		}
 		for _, act := range docapps.RecentActivity(a.rt.configDir, r.ID, 20) {
 			app.Activity = append(app.Activity, appcore.AppActivity{At: act.At.UTC().Format(time.RFC3339), Kind: act.Kind, Power: act.Power,
-				Root: act.Root, Reads: act.Reads, Writes: act.Writes, Trashed: act.Trashed, Engine: act.Engine, End: act.End,
+				Root: act.Root, Reads: act.Reads, Writes: act.Writes, Trashed: act.Trashed, Files: act.Files, Engine: act.Engine, End: act.End,
 				Typed: act.Typed, Follow: act.Follow, Run: act.Run, Phase: act.Phase, Argv: act.Argv, Exit: act.Exit, Ms: act.Ms})
 		}
 		out = append(out, app)

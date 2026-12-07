@@ -73,14 +73,19 @@ struct RequestBody: View {
         }
     }
 
-    /// An installed app asks to keep using a folder or file the person just
-    /// picked. The pick works either way; this answer decides next time.
+    /// An installed app asks for a smaller power, or to keep using a folder or file the person just picked.
     private var appPowerContent: some View {
         VStack(alignment: .leading, spacing: 0) {
             let target = request.target ?? ""
             let app = request.detail
-            titleLine(Strings.Request.keepTitle(app, target))
-            leadLine(Strings.Request.keepBody(app, target))
+            let power = request.power ?? ""
+            if power.isEmpty || power == "files-keep" {
+                titleLine(Strings.Request.keepTitle(app, target))
+                leadLine(Strings.Request.keepBody(app, target))
+            } else {
+                titleLine(Strings.Request.smallPowerTitle(power, app: app, target: target))
+                leadLine(Strings.Request.smallPowerBody(power, app: app, target: target, keepRunning: request.action == "keep-running"))
+            }
             if let loads = request.loads, !loads.isEmpty {
                 noteLine(Strings.Request.loadsCodeFrom(loads))
             }

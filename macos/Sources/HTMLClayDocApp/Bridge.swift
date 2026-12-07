@@ -36,7 +36,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
     private var reported = false
     private var pending: [String: Reply] = [:]
     private var execs = Set<String>()
-    private var calls: [String: (method: String, args: [String: Any])] = [:]
+    private var calls: [String: (power: String, method: String, args: [String: Any])] = [:]
     private var lastResponse: (url: URL, served: String)?
     private var lastRestoreReload = Date.distantPast
 
@@ -48,6 +48,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
     }
     private var panelOpen = false
     private var worker: Worker?
+    let powers = Powers()
 
     // MARK: the page's calls
 
@@ -86,7 +87,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         // 6. A page that bypasses ClayJS's queue.
         guard pending.count < Self.maxInFlight else { return deny("busy") }
         pending[key] = replyHandler
-        calls[key] = (method, args)
+        calls[key] = (power, method, args)
         guard send(["type": "call", "id": key, "power": power, "method": method, "args": args]) else {
             finish(key, ["ok": false, "code": "host_gone"])
             return
@@ -117,6 +118,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
     /// (at most once every 10 seconds, so a host that never names a load cannot
     /// make the window reload forever).
     func committed(_ url: URL?) {
+        powers.dropAll()
         for key in Array(pending.keys) { finish(key, ["ok": false, "code": "stopped"]) }
         load += 1
         let matched = lastResponse.map { Self.withoutFragment($0.url) == Self.withoutFragment(url) } ?? false
@@ -153,7 +155,9 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         case "push":
             switch line["name"] as? String {
             case "revoke":
-                deliver(["kind": "revoke", "powers": line["powers"] as? [String] ?? []])
+                let revoked = line["powers"] as? [String] ?? []
+                powers.drop(revoked)
+                deliver(["kind": "revoke", "powers": revoked])
                 return true
             case "reload":
                 Task {
@@ -178,14 +182,24 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
                                      arguments: ["detail": detail], in: nil, in: .page) { _ in }
     }
 
+    /// Delivers one launcher signal (a menu, menu bar or notification click, or
+    /// a shortcut press) to the page.
+    func signal(_ name: String, _ id: String) {
+        deliver(["kind": "signal", "name": name, "id": id])
+    }
+
     // MARK: native steps the host approved
 
     /// The host said yes to this call id. The launcher acts only on the method
     /// it recorded for that id, never on anything the host line carries.
     private func native(_ key: String) {
         guard let call = calls[key] else { return }
-        if Self.pickMethods.contains(call.method) { return pick(key, call.method, call.args) }
-        guard Self.windowMethods.contains(call.method), let window else {
+        if call.power == "files", Self.pickMethods.contains(call.method) { return pick(key, call.method, call.args) }
+        if Powers.calls.contains("\(call.power).\(call.method)") {
+            Task { finish(key, await powers.act(call.power, call.method, call.args)) }
+            return
+        }
+        guard call.power == "app", Self.windowMethods.contains(call.method), let window else {
             return finish(key, ["ok": false, "code": "invalid"])
         }
         switch call.method {

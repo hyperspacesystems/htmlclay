@@ -95,6 +95,19 @@ type engine struct {
 
 var builtinOrder = []string{"claude", "fable", "codex", "agy"}
 
+// BuiltinAgent is the built-in engine the person's default names ("" is
+// Claude Code, as in engineNamed), the agent program it runs and its model,
+// such as "fable" running Claude Code with claude-fable-5-2. ok is false for
+// an engine the person configured by hand.
+func BuiltinAgent(def string) (name, agent, model string, ok bool) {
+	name = strings.ToLower(def)
+	if name == "" {
+		name = "claude"
+	}
+	e, ok := builtinEngines()[name]
+	return name, e.adapter, e.model, ok
+}
+
 func builtinEngines() map[string]engine {
 	return map[string]engine{
 		"claude": {name: "claude", adapter: "claude", model: "claude-opus-5-5", effort: "high"},

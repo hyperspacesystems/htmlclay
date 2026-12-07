@@ -10,7 +10,7 @@ final class HostActionWireTests: XCTestCase {
         "id", "ids", "path", "name", "route", "key", "value", "on", "allow", "paused", "force",
         "programID", "documentID", "revision", "answer", "username", "folderIDs", "acknowledged",
         "destination", "keep", "choice", "port", "tool", "model", "command", "confirmed", "effort",
-        "templateID", "version", "pane", "root", "power", "run", "text",
+        "templateID", "version", "pane", "root", "power", "run", "text", "prompt",
     ]
 
     private static let everyAction: [HostAction] = [
@@ -69,6 +69,8 @@ final class HostActionWireTests: XCTestCase {
         .unfollow(id: "a1"),
         .clearActivity(id: "a1"),
         .stopRun(id: "a1", run: "run1"),
+        .newApp(prompt: "a focus timer"),
+        .stopNewApp,
         .openDocument(id: "d1"),
         .revealDocument(id: "d1"),
         .forgetDocument(id: "d1"),
@@ -161,6 +163,15 @@ final class HostActionWireTests: XCTestCase {
         let stopForce = try XCTUnwrap(HostActionWire.wire(.stopTrusting(folderID: "f1", confirmed: true, force: true)))
         XCTAssertEqual(String(decoding: try HostActionWire.body(id: "a1", stopForce), as: UTF8.self),
                        #"{"args":{"confirmed":true,"force":true,"id":"f1"},"id":"a1","type":"folder.stopTrusting"}"#)
+    }
+
+    func testNewAppActions() throws {
+        let newApp = try XCTUnwrap(HostActionWire.wire(.newApp(prompt: "a focus timer")))
+        XCTAssertEqual(String(decoding: try HostActionWire.body(id: "a1", newApp), as: UTF8.self),
+                       #"{"args":{"prompt":"a focus timer"},"id":"a1","type":"app.new"}"#)
+        let stopNewApp = try XCTUnwrap(HostActionWire.wire(.stopNewApp))
+        XCTAssertEqual(String(decoding: try HostActionWire.body(id: "a1", stopNewApp), as: UTF8.self),
+                       #"{"id":"a1","type":"app.newStop"}"#)
     }
 
     func testSampleOnlyActionsDoNotMap() {

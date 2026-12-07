@@ -13,6 +13,7 @@ let package = Package(
         .executableTarget(name: "HTMLClay", dependencies: ["PreviewCore", "PreviewUI", "AppShell", "SparkleBridge"]),
         .executableTarget(name: "HTMLClayDocApp"),
         .testTarget(name: "PreviewCoreTests", dependencies: ["PreviewCore"]),
+        .testTarget(name: "HTMLClayDocAppTests", dependencies: ["HTMLClayDocApp"]),
         .testTarget(name: "PreviewUITests", dependencies: ["PreviewCore", "PreviewUI"]),
         .testTarget(name: "SparkleBridgeTests", dependencies: ["SparkleBridge"]),
         .testTarget(name: "AppShellTests", dependencies: ["PreviewCore", "PreviewUI", "AppShell"]),

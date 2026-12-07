@@ -115,7 +115,7 @@ func waiting(f Facts) []WaitingItem {
 			if name == "" {
 				name = document
 			}
-			title = fmt.Sprintf(TextWaitingAppKeep, name, r.Target)
+			title = appPowerTitle(name, r.Power, r.Target)
 		case RequestAppCodeChange:
 			name := r.Detail
 			if name == "" {
@@ -197,4 +197,24 @@ func counts(items []WaitingItem) Counts {
 		}
 	}
 	return c
+}
+
+// appPowerTitle is a power question's waiting row: the question's own title
+// for a smaller power, else the keep question's.
+func appPowerTitle(name, power, target string) string {
+	switch power {
+	case "notifications":
+		return fmt.Sprintf(TextWaitingAppNotifications, name)
+	case "clipboard":
+		return fmt.Sprintf(TextWaitingAppClipboardWrite, name)
+	case "clipboard-read":
+		return fmt.Sprintf(TextWaitingAppClipboardRead, name)
+	case "shortcuts":
+		return fmt.Sprintf(TextWaitingAppShortcut, name, target)
+	case "menu-bar":
+		return fmt.Sprintf(TextWaitingAppMenuBar, name)
+	case "always-on-top":
+		return fmt.Sprintf(TextWaitingAppAlwaysOnTop, name)
+	}
+	return fmt.Sprintf(TextWaitingAppKeep, name, target)
 }

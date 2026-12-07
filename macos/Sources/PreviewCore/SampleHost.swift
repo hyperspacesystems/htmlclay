@@ -234,7 +234,7 @@ public enum SampleReducer {
             next.runningNow.removeAll { $0.id == run }
         case .openApp, .revealApp, .revealAppFile:
             return snapshot
-        case .openDocument, .revealDocument, .openFile, .createFromTemplate, .openDashboard, .openSettings,
+        case .newApp, .stopNewApp, .openDocument, .revealDocument, .openFile, .createFromTemplate, .openDashboard, .openSettings,
              .revealFolder, .copyAddress, .connect, .quit, .revealProgram,
              .exportDocument, .recoverDocument, .openVersions, .openRecoveredChanges, .showRequest, .revealSyncLog,
              .revealLog, .setPort, .openProgramExample, .checkForUpdates, .makeDefaultFileType,

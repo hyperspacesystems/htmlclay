@@ -35,7 +35,9 @@ type Facts struct {
 	DeniedDocuments  []string       `json:"deniedDocuments,omitempty"`
 	InstalledApps    []InstalledApp `json:"installedApps"`
 	RunningNow       []RunningItem  `json:"runningNow"`
-	Notice           string         `json:"notice,omitempty"`
+	// NewApp is New App writing a file, or nil.
+	NewApp *NewAppRun `json:"newApp,omitempty"`
+	Notice string     `json:"notice,omitempty"`
 }
 
 type HostFacts struct {

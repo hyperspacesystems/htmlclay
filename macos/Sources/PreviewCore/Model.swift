@@ -554,6 +554,13 @@ public struct ScriptFix: Codable, Equatable, Sendable {
     }
 }
 
+/// One smaller power an app may use; scope is a shortcut's key combination.
+public struct AllowedPower: Codable, Equatable, Sendable {
+    public var power: String
+    public var scope: String?
+    public init(power: String, scope: String? = nil) { self.power = power; self.scope = scope }
+}
+
 /// A folder or file an app keeps for next time.
 public struct KeptRoot: Codable, Equatable, Identifiable, Sendable {
     public var root: String
@@ -575,6 +582,7 @@ public struct AppActivity: Codable, Equatable, Sendable {
     public var reads: Int?
     public var writes: Int?
     public var trashed: Int?
+    public var files: Int?
     public var engine: String?
     public var end: String?
     /// A full-access record: whether the phrase was typed, whether the follow
@@ -586,10 +594,10 @@ public struct AppActivity: Codable, Equatable, Sendable {
     public var argv: [String]?
     public var exit: Int?
     public var ms: Int64?
-    public init(at: String, kind: String, power: String? = nil, root: String? = nil, reads: Int? = nil, writes: Int? = nil, trashed: Int? = nil, engine: String? = nil, end: String? = nil,
+    public init(at: String, kind: String, power: String? = nil, root: String? = nil, reads: Int? = nil, writes: Int? = nil, trashed: Int? = nil, files: Int? = nil, engine: String? = nil, end: String? = nil,
                 typed: Bool? = nil, follow: Bool? = nil, run: String? = nil, phase: String? = nil, argv: [String]? = nil, exit: Int? = nil, ms: Int64? = nil) {
         self.at = at; self.kind = kind; self.power = power; self.root = root
-        self.reads = reads; self.writes = writes; self.trashed = trashed; self.engine = engine; self.end = end
+        self.reads = reads; self.writes = writes; self.trashed = trashed; self.files = files; self.engine = engine; self.end = end
         self.typed = typed; self.follow = follow; self.run = run; self.phase = phase
         self.argv = argv; self.exit = exit; self.ms = ms
     }
@@ -611,6 +619,13 @@ public struct RunningItem: Codable, Equatable, Identifiable, Sendable {
     }
 }
 
+/// New App writing a file: the person's sentence and when it began.
+public struct NewAppRun: Codable, Equatable, Sendable {
+    public var sentence: String
+    public var started: String
+    public init(sentence: String, started: String) { self.sentence = sentence; self.started = started }
+}
+
 public struct InstalledApp: Codable, Equatable, Identifiable, Sendable {
     public var id: String
     public var name: String
@@ -627,10 +642,11 @@ public struct InstalledApp: Codable, Equatable, Identifiable, Sendable {
     /// code version, empty when the app holds no full access.
     public var fullAccess: String?
     public var fullAccessTyped: Bool?
-    public init(id: String, name: String, path: String, missing: Bool = false, origin: String = "", launcher: String = "", kept: [KeptRoot] = [], never: [String] = [], activity: [AppActivity] = [], fullAccess: String? = nil, fullAccessTyped: Bool? = nil) {
+    public var allowed: [AllowedPower]?
+    public init(id: String, name: String, path: String, missing: Bool = false, origin: String = "", launcher: String = "", kept: [KeptRoot] = [], never: [String] = [], activity: [AppActivity] = [], fullAccess: String? = nil, fullAccessTyped: Bool? = nil, allowed: [AllowedPower]? = nil) {
         self.id = id; self.name = name; self.path = path; self.missing = missing; self.origin = origin
         self.launcher = launcher; self.kept = kept; self.never = never; self.activity = activity
-        self.fullAccess = fullAccess; self.fullAccessTyped = fullAccessTyped
+        self.fullAccess = fullAccess; self.fullAccessTyped = fullAccessTyped; self.allowed = allowed
     }
 }
 
@@ -663,6 +679,8 @@ public struct HostSnapshot: Codable, Equatable, Sendable {
     public var installedApps: [InstalledApp]
     /// What apps run now, oldest first, for Settings and the panel.
     public var runningNow: [RunningItem]
+    /// New App writing a file, when one is running. Nil otherwise.
+    public var newApp: NewAppRun?
     /// A code for one line the menu bar panel shows about the apps, like an
     /// Ask AI call that found no engine. Nil when there is none.
     public var notice: String?
@@ -672,10 +690,10 @@ public struct HostSnapshot: Codable, Equatable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case documents, folders, programs, requests, waiting, sync, update, preferences,
              localMoveOffer, hostStopped, rev, epoch, host, hostCounts, moveFolders, moveBlockers,
-             recoveredChanges, readAccess, deniedDocuments, installedApps, runningNow, notice, offline
+             recoveredChanges, readAccess, deniedDocuments, installedApps, runningNow, newApp, notice, offline
     }
 
-    public init(documents: [RecentDocument] = [], folders: [Folder] = [], programs: [Program] = [], requests: [ProgramRequest] = [], waiting: [WaitingItem] = [], sync: SyncState = SyncState(), update: UpdateState = UpdateState(), preferences: PreferenceState = PreferenceState(), localMoveOffer: Bool = false, hostStopped: Bool = false, rev: Int = 0, epoch: String = "", host: HostInfo = HostInfo(), hostCounts: WaitCounts? = nil, moveFolders: [MoveFolderInfo] = [], moveBlockers: MoveBlockers = MoveBlockers(), isSample: Bool = false, recoveredChanges: Int = 0, readAccess: [ReadAccess] = [], deniedDocuments: [String] = [], installedApps: [InstalledApp] = [], runningNow: [RunningItem] = [], notice: String? = nil, offline: OfflineState = OfflineState()) {
+    public init(documents: [RecentDocument] = [], folders: [Folder] = [], programs: [Program] = [], requests: [ProgramRequest] = [], waiting: [WaitingItem] = [], sync: SyncState = SyncState(), update: UpdateState = UpdateState(), preferences: PreferenceState = PreferenceState(), localMoveOffer: Bool = false, hostStopped: Bool = false, rev: Int = 0, epoch: String = "", host: HostInfo = HostInfo(), hostCounts: WaitCounts? = nil, moveFolders: [MoveFolderInfo] = [], moveBlockers: MoveBlockers = MoveBlockers(), isSample: Bool = false, recoveredChanges: Int = 0, readAccess: [ReadAccess] = [], deniedDocuments: [String] = [], installedApps: [InstalledApp] = [], runningNow: [RunningItem] = [], newApp: NewAppRun? = nil, notice: String? = nil, offline: OfflineState = OfflineState()) {
         self.documents = documents; self.folders = folders; self.programs = programs; self.requests = requests
         self.waiting = waiting; self.sync = sync; self.update = update; self.preferences = preferences
         self.localMoveOffer = localMoveOffer
@@ -689,6 +707,7 @@ public struct HostSnapshot: Codable, Equatable, Sendable {
         self.deniedDocuments = deniedDocuments
         self.installedApps = installedApps
         self.runningNow = runningNow
+        self.newApp = newApp
         self.notice = notice
         self.offline = offline
     }
@@ -717,6 +736,7 @@ public struct HostSnapshot: Codable, Equatable, Sendable {
         deniedDocuments = try container.decodeIfPresent([String].self, forKey: .deniedDocuments) ?? []
         installedApps = try container.decodeIfPresent([InstalledApp].self, forKey: .installedApps) ?? []
         runningNow = try container.decodeIfPresent([RunningItem].self, forKey: .runningNow) ?? []
+        newApp = try container.decodeIfPresent(NewAppRun.self, forKey: .newApp)
         notice = try container.decodeIfPresent(String.self, forKey: .notice)
         offline = try container.decodeIfPresent(OfflineState.self, forKey: .offline) ?? OfflineState()
         isSample = false
@@ -801,6 +821,8 @@ public enum HostAction: Equatable, Sendable {
     case unfollow(id: String)
     case clearActivity(id: String)
     case stopRun(id: String, run: String)
+    case newApp(prompt: String)
+    case stopNewApp
     case openDocument(id: String)
     case revealDocument(id: String)
     case forgetDocument(id: String)

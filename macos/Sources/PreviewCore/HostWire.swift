@@ -64,13 +64,15 @@ public struct WireSnapshot: Codable, Equatable, Sendable {
     public var installedApps: [WireInstalledApp]?
     /// What apps run now, oldest first. Nil from a host older than this round.
     public var runningNow: [WireRunningItem]?
+    /// New App writing a file, when one runs. Nil from a host older than this round.
+    public var newApp: WireNewAppRun?
     /// A code for one line the panel shows about the apps. Nil when there is none.
     public var notice: String?
     /// What the offline copies take. Nil from a host older than this round.
     public var offline: WireOfflineState?
 
     enum CodingKeys: String, CodingKey {
-        case v, rev, epoch, host, documents, folders, programs, requests, waiting, counts, sync, update, preferences, move, recoveredChanges, fileTypes, readAccess, deniedDocuments, installedApps, runningNow, notice, offline
+        case v, rev, epoch, host, documents, folders, programs, requests, waiting, counts, sync, update, preferences, move, recoveredChanges, fileTypes, readAccess, deniedDocuments, installedApps, runningNow, newApp, notice, offline
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -95,6 +97,7 @@ public struct WireSnapshot: Codable, Equatable, Sendable {
         try container.encodeIfPresent(deniedDocuments, forKey: .deniedDocuments)
         try container.encodeIfPresent(installedApps, forKey: .installedApps)
         try container.encodeIfPresent(runningNow, forKey: .runningNow)
+        try container.encodeIfPresent(newApp, forKey: .newApp)
         try container.encodeIfPresent(notice, forKey: .notice)
         try container.encodeIfPresent(offline, forKey: .offline)
     }
@@ -118,17 +121,18 @@ public struct WireInstalledApp: Codable, Equatable, Sendable {
     public var activity: [WireAppActivity]?
     public var fullAccess: String?
     public var fullAccessTyped: Bool?
+    public var allowed: [WireAllowedPower]?
 
     public init(id: String, name: String, path: String, missing: Bool = false, origin: String = "", launcher: String = "",
                 kept: [WireKeptRoot]? = nil, never: [String]? = nil, activity: [WireAppActivity]? = nil,
-                fullAccess: String? = nil, fullAccessTyped: Bool? = nil) {
+                fullAccess: String? = nil, fullAccessTyped: Bool? = nil, allowed: [WireAllowedPower]? = nil) {
         self.id = id; self.name = name; self.path = path; self.missing = missing; self.origin = origin
         self.launcher = launcher; self.kept = kept; self.never = never; self.activity = activity
-        self.fullAccess = fullAccess; self.fullAccessTyped = fullAccessTyped
+        self.fullAccess = fullAccess; self.fullAccessTyped = fullAccessTyped; self.allowed = allowed
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, name, path, missing, origin, launcher, kept, never, activity, fullAccess, fullAccessTyped
+        case id, name, path, missing, origin, launcher, kept, never, activity, fullAccess, fullAccessTyped, allowed
     }
 
     public init(from decoder: Decoder) throws {
@@ -144,6 +148,7 @@ public struct WireInstalledApp: Codable, Equatable, Sendable {
         activity = try container.decodeIfPresent([WireAppActivity].self, forKey: .activity)
         fullAccess = try container.decodeIfPresent(String.self, forKey: .fullAccess)
         fullAccessTyped = try container.decodeIfPresent(Bool.self, forKey: .fullAccessTyped)
+        allowed = try container.decodeIfPresent([WireAllowedPower].self, forKey: .allowed)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -159,6 +164,7 @@ public struct WireInstalledApp: Codable, Equatable, Sendable {
         try container.encodeIfPresent(activity, forKey: .activity)
         try container.encodeIfPresent(fullAccess, forKey: .fullAccess)
         try container.encodeIfPresent(fullAccessTyped, forKey: .fullAccessTyped)
+        try container.encodeIfPresent(allowed, forKey: .allowed)
     }
 }
 
@@ -177,6 +183,7 @@ public struct WireAppActivity: Codable, Equatable, Sendable {
     public var reads: Int?
     public var writes: Int?
     public var trashed: Int?
+    public var files: Int?
     public var engine: String?
     public var end: String?
     public var typed: Bool?
@@ -186,6 +193,16 @@ public struct WireAppActivity: Codable, Equatable, Sendable {
     public var argv: [String]?
     public var exit: Int?
     public var ms: Int64?
+}
+
+public struct WireAllowedPower: Codable, Equatable, Sendable {
+    public var power: String
+    public var scope: String?
+}
+
+public struct WireNewAppRun: Codable, Equatable, Sendable {
+    public var sentence: String
+    public var started: String
 }
 
 public struct WireRunningItem: Codable, Equatable, Sendable {

@@ -95,6 +95,12 @@ const (
 	TextWaitingUnknownDocument     = "%s wants to use files in %s"                                        // copy: waiting item title for the unknown document warning, document then folder, max 70 chars
 	TextWaitingInstallApp          = "Install %s as an app?"                                              // copy: COPY placeholder, waiting item title for the install question, the app's name (the document's when unnamed), max 70 chars
 	TextWaitingAppKeep             = "Let %s keep using %s?"                                              // copy: Carbon, milestone 3 keep question title: the app's name and the folder or file name
+	TextWaitingAppNotifications    = "Let %s show notifications?"                                         // copy: Carbon, milestone 5 question title: the app's name
+	TextWaitingAppClipboardWrite   = "Let %s copy to the clipboard?"                                      // copy: Carbon, milestone 5 question title: the app's name
+	TextWaitingAppClipboardRead    = "Let %s read the clipboard?"                                         // copy: Carbon, milestone 5 question title: the app's name
+	TextWaitingAppShortcut         = "Let %s use the shortcut %s?"                                        // copy: Carbon, milestone 5 question title: the app's name and the key combination
+	TextWaitingAppMenuBar          = "Let %s add an item to the menu bar?"                                // copy: Carbon, milestone 5 question title: the app's name
+	TextWaitingAppAlwaysOnTop      = "Let %s stay on top of other windows?"                               // copy: Carbon, milestone 5 question title: the app's name
 	TextWaitingAppCodeChange       = "The code in %s changed since you last allowed it. Keep its access?" // copy: Carbon, milestone 3 code-change question title: the app's name
 	TextWaitingAppFullAccess       = "%s is asking for full access"                                       // copy: Carbon, milestone 4, extra line: the app's name
 	TextWaitingAppUnpinned         = "%s needs pinned scripts for full access"                            // copy: Carbon, milestone 4, extra line: the app's name

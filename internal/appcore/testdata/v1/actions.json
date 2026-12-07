@@ -26,6 +26,14 @@
       "class": "grant"
     },
     {
+      "type": "app.new",
+      "class": "grant"
+    },
+    {
+      "type": "app.newStop",
+      "class": "revoke"
+    },
+    {
       "type": "app.open",
       "class": "safe"
     },

@@ -43,6 +43,8 @@ type Snapshot struct {
 	InstalledApps []InstalledApp `json:"installedApps"`
 	// RunningNow is what every app runs now, oldest first.
 	RunningNow []RunningItem `json:"runningNow"`
+	// NewApp is New App writing a file, or nil.
+	NewApp *NewAppRun `json:"newApp,omitempty"`
 	// Notice is a code for one line the menu bar panel shows about the apps,
 	// like an Ask AI call that found no engine. Omitted when there is none.
 	Notice string `json:"notice,omitempty"`
@@ -66,6 +68,9 @@ type InstalledApp struct {
 	// when a plain row does for some code version, and empty when none does.
 	FullAccess      string `json:"fullAccess,omitempty"`
 	FullAccessTyped bool   `json:"fullAccessTyped,omitempty"`
+	// Allowed are the smaller powers the app holds an allow row for, one per
+	// key and scope; Scope is a shortcut's key combination.
+	Allowed []AllowedPower `json:"allowed,omitempty"`
 }
 
 // KeptRoot is one folder or file an app keeps.
@@ -74,6 +79,12 @@ type KeptRoot struct {
 	Name string `json:"name"`
 	Path string `json:"path"`
 	Kind string `json:"kind"` // "file" | "directory"
+}
+
+// AllowedPower is one smaller power an app may use.
+type AllowedPower struct {
+	Power string `json:"power"`
+	Scope string `json:"scope,omitempty"`
 }
 
 // AppActivity is one record of an app's activity log, as Settings words it.
@@ -85,6 +96,7 @@ type AppActivity struct {
 	Reads   int    `json:"reads,omitempty"`
 	Writes  int    `json:"writes,omitempty"`
 	Trashed int    `json:"trashed,omitempty"`
+	Files   int    `json:"files,omitempty"`
 	Engine  string `json:"engine,omitempty"`
 	End     string `json:"end,omitempty"`
 	// A full-access record: whether the phrase was typed, whether the follow
@@ -107,6 +119,12 @@ type RunningItem struct {
 	Engine  string `json:"engine,omitempty"`
 	Label   string `json:"label,omitempty"`
 	Started string `json:"started"`
+}
+
+// NewAppRun is New App writing a file: the person's sentence and when it began.
+type NewAppRun struct {
+	Sentence string `json:"sentence"`
+	Started  string `json:"started"`
 }
 
 // Service states.

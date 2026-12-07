@@ -4,6 +4,32 @@ import UniformTypeIdentifiers
 public enum AppsControls {
     public static let htmlTypes: [UTType] = [.html] + [UTType(filenameExtension: "htmlclay")].compactMap { $0 }
 
+    /// A Running now row's subtitle: what the item does and for how long.
+    public static func runningSubtitle(_ run: RunningItem, now: Date = Date()) -> String {
+        let time = duration(since: run.started, now: now)
+        switch run.kind {
+        case "command":
+            return Strings.Apps.runningCommandRow(command: run.label ?? "", duration: time)
+        case "menu-bar":
+            return Strings.Apps.runningMenuBarRow(duration: time)
+        default:
+            let engine = SettingsControls.aiToolTitle(run.engine)
+            if let folder = run.label, !folder.isEmpty {
+                return Strings.Apps.runningAskFolderRow(engine: engine, folder: folder, duration: time)
+            }
+            return Strings.Apps.runningAIRow(engine: engine, duration: time)
+        }
+    }
+
+    /// A Running now row's SF Symbol.
+    public static func runningIcon(_ run: RunningItem) -> String {
+        switch run.kind {
+        case "command": return "terminal"
+        case "menu-bar": return "menubar.rectangle"
+        default: return "sparkles"
+        }
+    }
+
     public static func originLabel(_ origin: String?) -> String? {
         switch origin {
         case "mine": return Strings.Apps.originMine
@@ -61,7 +87,7 @@ public enum AppsControls {
         case "files":
             let folder = ((record.root ?? "") as NSString).lastPathComponent
             line = Strings.Apps.activityFiles(folder: folder, reads: record.reads ?? 0, writes: record.writes ?? 0, trashed: record.trashed ?? 0)
-        case "ai": line = Strings.Apps.activityAI(engine: SettingsControls.aiToolTitle(record.engine ?? ""), duration: "", end: record.end ?? "")
+        case "ai": line = Strings.Apps.activityAI(engine: SettingsControls.aiToolTitle(record.engine ?? ""), duration: "", end: record.end ?? "", folder: ((record.root ?? "") as NSString).lastPathComponent, files: record.files ?? 0)
         case "stop": line = Strings.Apps.activityStop(record.power ?? "")
         default: line = record.kind
         }

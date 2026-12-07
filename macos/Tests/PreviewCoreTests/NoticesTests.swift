@@ -43,6 +43,7 @@ final class NoticesTests: XCTestCase {
         XCTAssertEqual(HostNotice(id: "k", kind: .keyStopped).opens, .settings(.sync))
         XCTAssertEqual(HostNotice(id: "t", kind: .addedToTeam).opens, .settings(.folders))
         XCTAssertEqual(HostNotice(id: "s", kind: .scriptsNotFixed).opens, .settings(.apps))
+        XCTAssertEqual(HostNotice(id: "n", kind: .newAppFailed, name: "A timer that rings").opens, .settings(.aiEditing))
     }
 
     func testEachCardNamesWhatItIsAbout() {
@@ -51,7 +52,8 @@ final class NoticesTests: XCTestCase {
         XCTAssertTrue(Strings.Notify.title(conflict, folder: nil).hasPrefix("apps/index.html"))
         XCTAssertTrue(Strings.Notify.title(HostNotice(id: "t", kind: .addedToTeam, name: "Marketing"), folder: nil).contains("Marketing"))
         XCTAssertTrue(Strings.Notify.title(HostNotice(id: "s", kind: .scriptsNotFixed, name: "Journal"), folder: nil).contains("Journal"))
-        for kind in [HostNotice.Kind.conflict, .keyStopped, .addedToTeam, .scriptsNotFixed] {
+        XCTAssertTrue(Strings.Notify.title(HostNotice(id: "n", kind: .newAppFailed, name: "A timer that rings"), folder: nil).contains("A timer that rings"))
+        for kind in [HostNotice.Kind.conflict, .keyStopped, .addedToTeam, .scriptsNotFixed, .newAppFailed] {
             let notice = HostNotice(id: "n", kind: kind)
             XCTAssertFalse(Strings.Notify.body(notice).isEmpty)
             XCTAssertFalse(Strings.Notify.open(notice).isEmpty)

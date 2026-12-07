@@ -55,6 +55,11 @@ type appSession struct {
 	// launcher has exited.
 	sweep    procsweep.Sweeper
 	canSweep bool
+	// menuBar is the Running now id of a menu bar item this load keeps
+	// running after its window closes, or "".
+	menuBar string
+	// smallAsks holds one smaller-power question per key and scope at a time.
+	smallAsks map[string]*sync.Mutex
 }
 
 type appCall struct {
@@ -64,9 +69,12 @@ type appCall struct {
 	run     string // Running now id, for Ask AI
 	cancel  context.CancelFunc
 	revoked bool
-	// fullAccess marks an Ask AI call on a hand-configured engine, which only
-	// full access allows: revoking full access stops it.
+	// fullAccess marks an Ask AI call that only full access allows (a
+	// hand-configured engine or a read by path): revoking full access stops it.
 	fullAccess bool
+	// reads are the picked or kept handle ids an Ask AI call reads: Revoke
+	// All or removing that root stops it.
+	reads []string
 }
 
 func (a *app) openAppSession(r docapps.Record, pid int, send func(docapps.Frame) bool) docapps.Session {
@@ -108,6 +116,7 @@ func (s *appSession) Close() {
 	for _, c := range calls {
 		c.cancel()
 	}
+	s.endMenuBarRun()
 	s.failWorker()
 	s.a.flushFileCounts(s.id)
 	s.a.docApps.sessions.CompareAndDelete(s.id, s)
@@ -157,6 +166,7 @@ func (s *appSession) page(load, nonce string) {
 	s.picks = map[string]docapps.Root{}
 	s.mu.Unlock()
 	s.stopCommands("reload")
+	s.endMenuBarRun()
 	s.mu.Lock()
 	s.ranCommands = false
 	s.mu.Unlock()
@@ -203,6 +213,8 @@ func (s *appSession) dispatch(ctx context.Context, c *appCall, f docapps.Frame) 
 		s.filesCall(ctx, c, f)
 	case "full-access":
 		s.fullAccessCall(ctx, c, f)
+	case "notifications", "clipboard", "shortcuts", "menu-bar", "always-on-top":
+		s.smallPowerCall(ctx, c, f)
 	default:
 		s.fail(c.id, "unavailable")
 	}
@@ -411,7 +423,11 @@ func (s *appSession) codeChange(ctx context.Context, rec docapps.Record, g docap
 		}
 	}
 	if g.Stale {
+		// The window may be running the new code already (live sync changes
+		// the page in place), so what acts outside the window stops now:
+		// commands, global shortcuts, the menu bar item and the floating level.
 		s.stopCommands("code-change")
+		s.dropOutsideWindow()
 	}
 	choice, text := s.ask(ctx, rec, q)
 	if now, _ := s.a.readTier(rec.DocumentPath); now.Code != current || now.Tier != verdict.Tier {
@@ -549,7 +565,15 @@ func (s *appSession) appCall(ctx context.Context, c *appCall, f docapps.Frame) {
 		}
 		s.send(docapps.Frame{Type: "reply", ID: c.id, OK: true, Native: true})
 	case "setMenu":
-		s.fail(c.id, "unavailable")
+		if !setMenuOK(f.Args) {
+			s.failWith(c.id, "invalid", msgMenuTooBig)
+			return
+		}
+		if out := s.check(ctx, "app", ""); out.step != docapps.StepGo {
+			s.refuse(ctx, c, out)
+			return
+		}
+		s.send(docapps.Frame{Type: "reply", ID: c.id, OK: true, Native: true})
 	default:
 		s.fail(c.id, "invalid")
 	}

@@ -34,6 +34,27 @@ final class AppsControlsTests: XCTestCase {
         XCTAssertTrue(AppsControls.activity(files, app: app).hasPrefix("Full access: 3 reads"), AppsControls.activity(files, app: app))
     }
 
+    /// A Running now row says what the item does: a menu bar item, an ask about a
+    /// folder, or a plain ask, never all three alike.
+    func testRunningSubtitleNamesTheKind() {
+        let now = ISO8601DateFormatter().date(from: "2026-01-01T10:01:05Z")!
+        let menuBar = RunningItem(id: "r1", appID: "a1", appName: "Timer", kind: "menu-bar", started: "2026-01-01T10:00:00Z")
+        XCTAssertEqual(AppsControls.runningSubtitle(menuBar, now: now), "Running in the menu bar · 1m")
+        let folder = RunningItem(id: "r2", appID: "a1", appName: "Timer", kind: "ai", engine: "claude", started: "2026-01-01T10:00:00Z", label: "Notes")
+        XCTAssertEqual(AppsControls.runningSubtitle(folder, now: now), "Asking Claude about Notes… · 1m")
+        let plain = RunningItem(id: "r3", appID: "a1", appName: "Timer", kind: "ai", engine: "claude", started: "2026-01-01T10:00:00Z")
+        XCTAssertEqual(AppsControls.runningSubtitle(plain, now: now), "Asking Claude… · 1m")
+    }
+
+    /// An Ask AI record names the folder it read, or how many files it attached.
+    func testAskAIActivityNamesTheFolderOrFileCount() {
+        let app = InstalledApp(id: "a1", name: "Y", path: "/tmp/y.htmlclay")
+        let folder = AppActivity(at: "2026-01-01T10:00:00Z", kind: "ai", root: "/Users/x/Notes", engine: "claude", end: "done")
+        XCTAssertTrue(AppsControls.activity(folder, app: app).hasPrefix("Asked Claude about Notes"), AppsControls.activity(folder, app: app))
+        let files = AppActivity(at: "2026-01-01T10:00:00Z", kind: "ai", files: 2, engine: "claude", end: "done")
+        XCTAssertTrue(AppsControls.activity(files, app: app).hasPrefix("Asked Claude about 2 files"), AppsControls.activity(files, app: app))
+    }
+
     func testAppsSubtitleShortensTheHomeFolder() {
         let path = NSHomeDirectory() + "/x.htmlclay"
         let app = InstalledApp(id: "a1", name: "X", path: path, origin: "mine")

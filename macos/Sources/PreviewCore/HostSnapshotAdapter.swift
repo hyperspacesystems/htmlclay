@@ -43,6 +43,7 @@ public enum HostSnapshotAdapter {
             deniedDocuments: wire.deniedDocuments ?? [],
             installedApps: apps,
             runningNow: running,
+            newApp: wire.newApp.map { NewAppRun(sentence: $0.sentence, started: $0.started) },
             notice: wire.notice,
             offline: wire.offline.map { OfflineState(available: $0.available, bytes: $0.bytes, files: $0.files) } ?? OfflineState()
         )
@@ -60,11 +61,12 @@ public enum HostSnapshotAdapter {
             never: wire.never ?? [],
             activity: (wire.activity ?? []).map {
                 AppActivity(at: $0.at, kind: $0.kind, power: $0.power, root: $0.root, reads: $0.reads,
-                            writes: $0.writes, trashed: $0.trashed, engine: $0.engine, end: $0.end,
+                            writes: $0.writes, trashed: $0.trashed, files: $0.files, engine: $0.engine, end: $0.end,
                             typed: $0.typed, follow: $0.follow, run: $0.run, phase: $0.phase, argv: $0.argv, exit: $0.exit, ms: $0.ms)
             },
             fullAccess: wire.fullAccess,
-            fullAccessTyped: wire.fullAccessTyped
+            fullAccessTyped: wire.fullAccessTyped,
+            allowed: wire.allowed?.map { AllowedPower(power: $0.power, scope: $0.scope) }
         )
     }
 

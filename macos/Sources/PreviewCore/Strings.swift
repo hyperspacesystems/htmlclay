@@ -29,6 +29,16 @@ public enum Strings {
         public static func panelRunningAIRow(engine: String, duration: String) -> String { Apps.runningAIRow(engine: engine, duration: duration) }
         public static let panelStop = "Stop"
         public static let askAINoEngineNotice = "Ask AI uses your AI Editing engine, and none is set up yet."
+        public static func runningNewAppRow(duration: String) -> String {
+            duration.isEmpty ? "Writing a new HTML file…" : "Writing a new HTML file… · \(duration)"
+        }
+        public static func followedCodeChanged(_ app: String) -> String { "\(app)'s code changed; full access still follows it" }
+        public static let followedShowActivity = "Show Activity"
+        public static let newAppTitle = "New app"
+        public static let newAppPlaceholder = "Describe an app in one sentence"
+        public static let newAppButton = "Create App"
+        public static let newAppNote = "Writes or pins scripts so the app can ask for full access."
+        public static let newAppNoEngine = "New apps use your AI Editing engine, and none is set up yet."
         public static let openAIEditingSettings = "Open AI Editing Settings"
         public static func documentSubtitle(place: String, opened: String) -> String { "\(droppingHome(place)) · \(opened)" }
         public static func syncing(_ count: Int, username: String) -> String { "Syncing \(count) \(count == 1 ? "file" : "files")… · @\(username)" }
@@ -108,10 +118,10 @@ public enum Strings {
         public static let rename = "Rename…"
         public static let uninstall = "Uninstall…"
         public static let locate = "Locate File…"
-        public static let originMine = "Trusted by you"
+        public static let originMine = "Made on this Mac"
         public static let originEcosystem = "Signed by HTML Clay"
         public static let originTeam = "From a shared folder"
-        public static let originUnknown = "Not trusted"
+        public static let originUnknown = "From outside this Mac"
         public static let spotlightDescription = "HTML file app"
         public static let renameField = "App name"
         public static let renameConfirm = "Rename"
@@ -128,6 +138,18 @@ public enum Strings {
             let who = engine.isEmpty ? "AI" : engine
             return duration.isEmpty ? "Asking \(who)…" : "Asking \(who)… · \(duration)"
         }
+        public static func runningMenuBarRow(duration: String) -> String {
+            duration.isEmpty ? "Running in the menu bar" : "Running in the menu bar · \(duration)"
+        }
+        public static func runningAskFolderRow(engine: String, folder: String, duration: String) -> String {
+            let who = engine.isEmpty ? "AI" : engine
+            return duration.isEmpty ? "Asking \(who) about \(folder)…" : "Asking \(who) about \(folder)… · \(duration)"
+        }
+        public static func smallPowerAllowedRow(_ power: String) -> String {
+            let name = Strings.powerName(power)
+            return name.prefix(1).uppercased() + name.dropFirst() + " · Allowed"
+        }
+        public static func shortcutAllowedRow(_ combos: String) -> String { "Global shortcut \(combos) · Allowed" }
         public static let stop = "Stop"
         public static let keptTitle = "Kept folders and files"
         public static let removeKept = "Remove"
@@ -197,8 +219,18 @@ public enum Strings {
         public static func activityFullAccessFiles(reads: Int, writes: Int, trashed: Int) -> String {
             activityFiles(folder: "Full access", reads: reads, writes: writes, trashed: trashed)
         }
-        public static func activityAI(engine: String, duration: String, end: String) -> String {
+        public static func activityAI(engine: String, duration: String, end: String, folder: String = "", files: Int = 0) -> String {
             let who = engine.isEmpty ? "AI" : engine
+            let base: String
+            if !folder.isEmpty {
+                base = "Asked \(who) about \(folder)"
+            } else if files == 1 {
+                base = "Asked \(who) about 1 file"
+            } else if files > 1 {
+                base = "Asked \(who) about \(files) files"
+            } else {
+                base = "Asked \(who)"
+            }
             let outcome: String
             switch end {
             case "done": outcome = "answered"
@@ -207,7 +239,7 @@ public enum Strings {
             case "bad_json": outcome = "no valid JSON reply"
             default: outcome = "failed"
             }
-            return duration.isEmpty ? "Asked \(who) · \(outcome)" : "Asked \(who) · \(duration) · \(outcome)"
+            return duration.isEmpty ? "\(base) · \(outcome)" : "\(base) · \(duration) · \(outcome)"
         }
         public static func activityStop(_ power: String = "") -> String { power == "ai" ? "Stopped an Ask AI request" : "Stopped a running task" }
         public static func activityTimed(_ line: String, time: String) -> String { time.isEmpty ? line : "\(line) · \(time)" }
@@ -712,6 +744,31 @@ public enum Strings {
         public static func installLead(_ document: String) -> String { "It opens in its own window and saves to \(document). It goes in HTML Clay Apps, in the Applications folder in your home folder." }
         public static let installApp = "Install"
         public static func keepTitle(_ app: String, _ folder: String) -> String { "Let \(app) keep using \(folder)?" }
+        public static func smallPowerTitle(_ power: String, app: String, target: String) -> String {
+            switch power {
+            case "notifications": return "Let \(app) show notifications?"
+            case "clipboard": return "Let \(app) copy to the clipboard?"
+            case "clipboard-read": return "Let \(app) read the clipboard?"
+            case "shortcuts": return "Let \(app) use the shortcut \(target)?"
+            case "menu-bar": return "Let \(app) add an item to the menu bar?"
+            case "always-on-top": return "Let \(app) stay on top of other windows?"
+            default: return keepTitle(app, target)
+            }
+        }
+        public static func smallPowerBody(_ power: String, app: String, target: String, keepRunning: Bool) -> String {
+            switch power {
+            case "notifications": return "\(app) can show alerts on this Mac while it runs. You can turn this off anytime in Settings › Apps."
+            case "clipboard": return "\(app) can copy text to your clipboard, replacing what you copied last, without reading what is there now. You can remove this anytime in Settings › Apps."
+            case "clipboard-read": return "\(app) can read text from your clipboard while it runs, including passwords or other private text you copied. You can remove this anytime in Settings › Apps."
+            case "shortcuts": return "Pressing \(target) triggers \(app) even when another app is in front. You can remove this shortcut anytime in Settings › Apps."
+            case "menu-bar":
+                return keepRunning
+                    ? "\(app) will show its own menu in the macOS menu bar and keep running after you close its window. You can quit it from that menu or turn this off in Settings › Apps."
+                    : "\(app) will show its own menu in the macOS menu bar while its window is open. You can turn this off anytime in Settings › Apps."
+            case "always-on-top": return "\(app)'s window will float above other windows even when you switch to another app. You can turn this off anytime in Settings › Apps."
+            default: return keepBody(app, target)
+            }
+        }
         public static func keepFileTitle(_ app: String, _ file: String) -> String { "Let \(app) keep using \(file)?" }
         public static func keepBody(_ app: String, _ target: String) -> String { "Next time you open \(app), it can use \(target) again without asking. You can remove it anytime in Settings › Apps." }
         public static func loadsCodeFrom(_ hosts: [String]) -> String {
@@ -760,10 +817,10 @@ public enum Strings {
         }
         public static func fullAccessOrigin(_ tier: String) -> String {
             switch tier {
-            case "mine": return "Made on this Mac"
-            case "ecosystem": return "Signed by HTML Clay"
-            case "team": return "From a shared folder"
-            case "unknown": return "From outside this Mac"
+            case "mine": return Apps.originMine
+            case "ecosystem": return Apps.originEcosystem
+            case "team": return Apps.originTeam
+            case "unknown": return Apps.originUnknown
             default: return ""
             }
         }
@@ -964,7 +1021,7 @@ public enum Strings {
             case .unknownDocument: return "An HTML file nobody vouches for"
             case .aiTools: return "A page asks your AI agent to read a folder"
             case .installApp: return "A page asks to install as an app"
-            case .appPower: return "An app asks to keep a folder"
+            case .appPower: return "An app asks for permission"
             case .appCodeChange: return "An app\u{2019}s code changed"
             case .appFullAccess: return "An app asks for full access"
             case .appUnpinned: return "An app\u{2019}s file loads unpinned scripts"
@@ -1213,6 +1270,7 @@ public enum Strings {
             case .keyStopped: return "Your sync key no longer works"
             case .addedToTeam: return "You were added to \(notice.name)"
             case .scriptsNotFixed: return "Couldn't update the scripts in \(notice.name)"
+            case .newAppFailed: return "Couldn\u{2019}t create app: \u{201C}\(notice.name)\u{201D}"
             }
         }
         public static func body(_ notice: HostNotice) -> String {
@@ -1221,6 +1279,7 @@ public enum Strings {
             case .keyStopped: return "Syncing stopped. Your files are safe. Replace your sync key."
             case .addedToTeam: return "Set it up on this Mac in Settings › Folders."
             case .scriptsNotFixed: return "Its HTML file changed or couldn't be saved, so the file was left untouched. Try again in the app."
+            case .newAppFailed: return "Your AI engine stopped or didn\u{2019}t return a usable HTML file, so HTML Clay saved nothing. Try again from the menu bar, or check AI Editing settings."
             }
         }
         // copy: live notification card button, max 16 chars
@@ -1230,6 +1289,7 @@ public enum Strings {
             case .keyStopped: return "Replace key"
             case .addedToTeam: return "Set up"
             case .scriptsNotFixed: return "App settings"
+            case .newAppFailed: return "Open AI Settings"
             }
         }
         // copy: live notification card, why it shows in the corner instead of Notification Center, max 80 chars

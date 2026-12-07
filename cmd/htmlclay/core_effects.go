@@ -34,6 +34,8 @@ var implementedActions = []string{
 	"app.allowAsking",
 	"app.clearActivity",
 	"app.locate",
+	"app.new",
+	"app.newStop",
 	"app.open",
 	"app.openRecoveredChanges",
 	"app.openSettings",
@@ -119,6 +121,7 @@ func (a *app) implemented() []string {
 		}
 		if (typ == "app.open" || typ == "app.reveal" || typ == "app.revealFile" || typ == "app.rename" || typ == "app.uninstall" || typ == "app.locate" ||
 			typ == "app.removeFolder" || typ == "app.revokeAll" || typ == "app.stop" || typ == "app.allowAsking" || typ == "app.setAskAI" || typ == "app.clearActivity" ||
+			typ == "app.new" || typ == "app.newStop" ||
 			typ == "app.revokePower" || typ == "app.unfollow") && a.docApps == nil {
 			continue
 		}
@@ -227,6 +230,11 @@ func (a *app) runEffect(ctx context.Context, e appcore.Effect) *appcore.Refusal 
 		return a.setPort(ctx, e.Port, e.Confirmed)
 	case "template.create":
 		return a.createFromTemplate(e.TemplateID)
+	case "app.new":
+		return a.startNewApp(e.Prompt)
+	case "app.newStop":
+		a.stopNewApp()
+		return nil
 	case "update.check":
 		return a.checkForUpdates()
 	case "update.start":

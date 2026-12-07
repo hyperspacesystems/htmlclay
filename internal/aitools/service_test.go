@@ -678,3 +678,48 @@ func TestCloseStopsASelfTest(t *testing.T) {
 	}
 	waitForProcessGone(t, pid)
 }
+
+func TestAskReadsAFolderAndAnswersText(t *testing.T) {
+	f := newFakes(t)
+	f.set(t, "claude.answer", `{"data":"hello"}`)
+	res, err := f.service(t).Ask(context.Background(), AskJob{App: "Journal", Folder: realTemp(t), Prompt: "What is here?", Agent: "claude"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Text != "hello" || res.Engine != "claude" {
+		t.Fatalf("result = %+v, want hello from claude", res)
+	}
+	var asked string
+	for _, path := range f.calls(t, ".prompt") {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(data), "What is here?") {
+			asked = string(data)
+		}
+	}
+	if asked == "" {
+		t.Fatalf("no prompt carried the question; calls %v", f.calls(t, ".prompt"))
+	}
+	if strings.Contains(asked, "## The folder") {
+		t.Fatalf("the folder ask got Run's prompt:\n%s", asked)
+	}
+
+	f.set(t, "claude.answer", `{"data":7}`)
+	_, err = f.service(t).Ask(context.Background(), AskJob{App: "Journal", Folder: realTemp(t), Prompt: "What is here?", Agent: "claude"})
+	if codeOf(err) != CodeResultInvalid {
+		t.Fatalf("err = %v, want result_invalid", err)
+	}
+
+	// The person chose Gemini, which is not installed: the question goes to
+	// no other agent (decision 64).
+	f.set(t, "claude.answer", `{"data":"from claude"}`)
+	if err := os.Remove(filepath.Join(f.bin, "agy")); err != nil {
+		t.Fatal(err)
+	}
+	res, err = f.service(t).Ask(context.Background(), AskJob{App: "Journal", Folder: realTemp(t), Prompt: "What is here?", Agent: "agy"})
+	if err == nil || res.Text != "" {
+		t.Fatalf("ask with Gemini missing = %+v, %v; want an error and no other agent's answer", res, err)
+	}
+}

@@ -16,6 +16,8 @@
       "app.allowAsking": false,
       "app.clearActivity": false,
       "app.locate": false,
+      "app.new": false,
+      "app.newStop": false,
       "app.open": false,
       "app.openRecoveredChanges": false,
       "app.openSettings": false,

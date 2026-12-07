@@ -15,12 +15,15 @@ type runningItem struct {
 	ID      string
 	AppID   string
 	AppName string
-	Kind    string // "ai" | "command"
+	Kind    string // "ai" | "command" | "menu-bar"
 	Engine  string
 	Label   string
 	Started time.Time
 	call    *appCall
 	session *appSession
+	// stop is what Stop does for an item that is no call: a menu bar item
+	// kept running quits its app.
+	stop func()
 }
 
 // logApp appends one record to the app's activity log.
@@ -119,21 +122,29 @@ func (a *app) flushFileCounts(appID string) {
 	}
 }
 
-// startRun records one thing an app started, for Running now.
-func (d *docAppsHost) startRun(rec docapps.Record, c *appCall, kind, engine, label string) string {
-	id := newHandleID()[:16]
-	c.run = id
+// addRun records one thing an app runs, for Running now.
+func (d *docAppsHost) addRun(item *runningItem) string {
+	item.ID = newHandleID()[:16]
+	item.Started = time.Now()
+	if item.call != nil {
+		item.call.run = item.ID
+	}
 	d.runMu.Lock()
 	if d.runs == nil {
 		d.runs = map[string]*runningItem{}
 	}
-	item := &runningItem{ID: id, AppID: rec.ID, AppName: rec.Name, Kind: kind, Engine: engine, Label: label, Started: time.Now(), call: c}
+	d.runs[item.ID] = item
+	d.runMu.Unlock()
+	return item.ID
+}
+
+// startRun records one call an app started, for Running now.
+func (d *docAppsHost) startRun(rec docapps.Record, c *appCall, kind, engine, label string) string {
+	item := &runningItem{AppID: rec.ID, AppName: rec.Name, Kind: kind, Engine: engine, Label: label, call: c}
 	if v, ok := d.sessions.Load(rec.ID); ok {
 		item.session = v.(*appSession)
 	}
-	d.runs[id] = item
-	d.runMu.Unlock()
-	return id
+	return d.addRun(item)
 }
 
 // endRun drops a finished run from Running now.
@@ -188,7 +199,15 @@ func (a *app) stopRun(appID, run string) bool {
 	d.runMu.Lock()
 	item := d.runs[run]
 	d.runMu.Unlock()
-	if item == nil || item.AppID != appID || item.session == nil {
+	if item == nil || item.AppID != appID {
+		return false
+	}
+	if item.stop != nil {
+		item.stop()
+		a.logApp(appID, docapps.Activity{Kind: "stop", Run: run, Power: item.Kind})
+		return true
+	}
+	if item.session == nil {
 		return false
 	}
 	item.session.mu.Lock()
@@ -268,7 +287,9 @@ func (s *appSession) revoke(powers []string, forgetPicks bool, dropPicks []strin
 	s.mu.Lock()
 	var stop []*appCall
 	for _, c := range s.calls {
-		if slices.Contains(powers, c.power) || c.fullAccess && slices.Contains(powers, "full-access") {
+		readsRevoked := slices.Contains(powers, "files") && len(c.reads) > 0 &&
+			(forgetPicks || slices.ContainsFunc(c.reads, func(id string) bool { return slices.Contains(dropPicks, id) }))
+		if slices.Contains(powers, c.power) || c.fullAccess && slices.Contains(powers, "full-access") || readsRevoked {
 			c.revoked = true
 			stop = append(stop, c)
 		}
@@ -283,9 +304,22 @@ func (s *appSession) revoke(powers []string, forgetPicks bool, dropPicks []strin
 	if slices.Contains(powers, "full-access") {
 		s.stopCommands("revoked")
 	}
+	if slices.Contains(powers, "menu-bar") {
+		s.endMenuBarRun()
+	}
 	for _, c := range stop {
 		c.cancel()
 	}
+	s.send(docapps.Frame{Type: "push", Name: "revoke", Powers: powers})
+}
+
+// dropOutsideWindow has the launcher drop the global shortcuts, the menu bar
+// item and the floating level, and tells the page as a revoke. Their calls
+// finish at once, so unlike revoke it cancels none, not even the call whose
+// code-change question is asking.
+func (s *appSession) dropOutsideWindow() {
+	powers := []string{"shortcuts", "menu-bar", "always-on-top"}
+	s.endMenuBarRun()
 	s.send(docapps.Frame{Type: "push", Name: "revoke", Powers: powers})
 }
 

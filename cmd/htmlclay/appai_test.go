@@ -5,11 +5,15 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/panphora/htmlclay/internal/aiedit"
+	"github.com/panphora/htmlclay/internal/aitools"
+	"github.com/panphora/htmlclay/internal/appcore"
 	"github.com/panphora/htmlclay/internal/docapps"
 )
 
@@ -237,5 +241,187 @@ func TestAskWithTheSwitchOffIsNever(t *testing.T) {
 	r.call("1.1", "ai", "ask", map[string]string{"prompt": "hi"})
 	if reply := r.reply("1.1"); reply.Code != "never" || ran {
 		t.Fatalf("an ask under Never = %+v, engine ran %v", reply, ran)
+	}
+}
+
+// TestAskAttachesTheDocumentAndAPickedFile: a files read puts the app's own
+// file and each picked file's text in the prompt. Bug that fails it: attaching
+// handle ids instead of the files' text, or leaving out the app's own file.
+func TestAskAttachesTheDocumentAndAPickedFile(t *testing.T) {
+	r := newBridgeRig(t, appBridgeHTML)
+	r.startWorker()
+	r.freshLoad()
+	picked := filepath.Join(t.TempDir(), "note.txt")
+	if err := os.WriteFile(picked, []byte("alpha-123"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r.call("1.1", "files", "chooseFile", nil)
+	r.answerPick("1.1", picked)
+	h := r.handleOf("1.1")
+	var got aiedit.AskRequest
+	fakeAsk(t, func(_ context.Context, q aiedit.AskRequest, _ aiedit.AskOptions, onText func(string)) (aiedit.AskResult, error) {
+		got = q
+		return aiedit.AskResult{Text: "done", Engine: "claude"}, nil
+	})
+	r.call("1.2", "ai", "ask", map[string]any{"prompt": "Sum up", "read": map[string]any{"files": []string{"document", h.ID}}})
+	if reply := r.reply("1.2"); !reply.OK {
+		t.Fatalf("ask = %+v", reply)
+	}
+	for _, want := range []string{"Sum up", "<title>Journal</title>", "alpha-123", filepath.Base(r.doc), "note.txt"} {
+		if !strings.Contains(got.Prompt, want) {
+			t.Fatalf("prompt does not hold %q:\n%s", want, got.Prompt)
+		}
+	}
+	if !strings.Contains(got.System, "The files the app attached") {
+		t.Fatalf("system = %q, want the attached-files preamble", got.System)
+	}
+	records := docapps.RecentActivity(r.a.rt.configDir, r.rec.ID, 20)
+	if len(records) == 0 || records[0].Kind != "ai" || records[0].Files != 2 {
+		t.Fatalf("activity = %+v, want the newest ai record with 2 files", records)
+	}
+}
+
+// TestAskReadRefusesWhatTheAppDoesNotHold: a read names only what the app
+// holds, one thing at a time. Bug that fails it: a path read without full
+// access, or two read kinds at once.
+func TestAskReadRefusesWhatTheAppDoesNotHold(t *testing.T) {
+	r := newBridgeRig(t, appBridgeHTML)
+	r.startWorker()
+	r.freshLoad()
+	file := filepath.Join(t.TempDir(), "note.txt")
+	if err := os.WriteFile(file, []byte("hello"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r.call("1.1", "files", "chooseFile", nil)
+	r.answerPick("1.1", file)
+	h := r.handleOf("1.1")
+	fakeAsk(t, func(context.Context, aiedit.AskRequest, aiedit.AskOptions, func(string)) (aiedit.AskResult, error) {
+		return aiedit.AskResult{Text: "done", Engine: "claude"}, nil
+	})
+	cases := []struct {
+		id   string
+		read map[string]any
+		want string
+	}{
+		{"1.2", map[string]any{"files": []string{"nope"}}, "invalid"},
+		{"1.3", map[string]any{"folder": h.ID}, "invalid"},
+		{"1.4", map[string]any{"path": "/tmp"}, "permission_denied"},
+		{"1.5", map[string]any{"files": []string{"document"}, "path": "/tmp"}, "invalid"},
+	}
+	for _, c := range cases {
+		r.call(c.id, "ai", "ask", map[string]any{"prompt": "Sum up", "read": c.read})
+		if reply := r.reply(c.id); reply.Code != c.want {
+			t.Fatalf("%+v = %+v, want %s", c.read, reply, c.want)
+		}
+	}
+}
+
+// TestAskReadsAPickedFolderThroughAITools: a folder read goes to aitools with
+// the folder's real path, not through aiedit. Bug that fails it: folder asks
+// sent through aiedit with no read tools, or with the handle id as the folder.
+func TestAskReadsAPickedFolderThroughAITools(t *testing.T) {
+	r := newBridgeRig(t, appBridgeHTML)
+	r.startWorker()
+	r.freshLoad()
+	folder := t.TempDir()
+	r.call("1.1", "files", "chooseFolder", nil)
+	r.answerPick("1.1", folder)
+	h := r.handleOf("1.1")
+	var got aitools.AskJob
+	asked := false
+	saved := askFolderWith
+	askFolderWith = func(_ context.Context, _ *app, job aitools.AskJob) (aitools.AskResult, error) {
+		got, asked = job, true
+		return aitools.AskResult{Text: "three notes", Engine: "claude"}, nil
+	}
+	t.Cleanup(func() { askFolderWith = saved })
+	r.call("1.2", "ai", "ask", map[string]any{"prompt": "What is here?", "read": map[string]any{"folder": h.ID}})
+	reply := r.reply("1.2")
+	if !asked {
+		t.Fatal("the folder ask never reached aitools")
+	}
+	if got.Folder != real(t, folder) || got.Prompt != "What is here?" || got.App != r.rec.Name || got.Agent == "" {
+		t.Fatalf("job = %+v, want the picked folder, the page's question and the chosen agent", got)
+	}
+	var answered askReply
+	if !reply.OK || json.Unmarshal(reply.Value, &answered) != nil || answered.Text != "three notes" {
+		t.Fatalf("ask = %+v (%q)", reply, answered.Text)
+	}
+	if parts := r.textEvents("1.2"); len(parts) != 1 || parts[0] != "three notes" {
+		t.Fatalf("streamed %v, want three notes", parts)
+	}
+	records := docapps.RecentActivity(r.a.rt.configDir, r.rec.ID, 20)
+	if len(records) == 0 || records[0].Kind != "ai" || records[0].Root != real(t, folder) {
+		t.Fatalf("activity = %+v, want the newest ai record rooted at the folder", records)
+	}
+
+	// The picked folder replaced by a link to the folder that holds HTML
+	// Clay's config: the agent would follow it, so the ask is refused.
+	if err := os.Remove(folder); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Dir(r.a.rt.configDir), folder); err != nil {
+		t.Fatal(err)
+	}
+	asked = false
+	r.call("1.3", "ai", "ask", map[string]any{"prompt": "What is here?", "read": map[string]any{"folder": h.ID}})
+	if reply := r.reply("1.3"); reply.OK || asked {
+		t.Fatalf("a folder ask through a link to the config folder = %+v (asked %v), want a refusal", reply, asked)
+	}
+}
+
+// TestAFolderAskNeverCoversHTMLClaysConfig: with full access, a folder ask on a
+// folder that holds HTML Clay's own config folder is refused, while another
+// folder still works. Bug that fails it: the agent reading the sync key and
+// grants through a parent folder that file calls would refuse.
+func TestAFolderAskNeverCoversHTMLClaysConfig(t *testing.T) {
+	t.Setenv("MOCK_MODEL", "1")
+	r := fullRig(t)
+	r.freshLoad()
+	r.call("1.1", "full-access", "stat", map[string]any{"path": t.TempDir()})
+	r.answer(appcore.RequestAppFullAccess, "allow")
+	r.reply("1.1")
+	saved := askFolderWith
+	askFolderWith = func(context.Context, *app, aitools.AskJob) (aitools.AskResult, error) {
+		return aitools.AskResult{Text: "an answer", Engine: "claude"}, nil
+	}
+	t.Cleanup(func() { askFolderWith = saved })
+	r.call("1.2", "ai", "ask", map[string]any{"prompt": "What is here?", "read": map[string]any{"path": filepath.Dir(r.a.rt.configDir)}})
+	if reply := r.reply("1.2"); reply.OK || reply.Code != "permission_denied" {
+		t.Fatalf("a folder ask over the config folder = %+v, want permission_denied", reply)
+	}
+	r.call("1.3", "ai", "ask", map[string]any{"prompt": "What is here?", "read": map[string]any{"path": t.TempDir()}})
+	if reply := r.reply("1.3"); !reply.OK {
+		t.Fatalf("a folder ask over a plain folder = %+v, want an answer", reply)
+	}
+}
+
+// TestRevokeStopsAnAskReadingAFolder: Revoke All stops an Ask AI call that is
+// reading a picked folder, as it stops file calls. Bug that fails it: an ask
+// that keeps reading and answers after the person took the folder back.
+func TestRevokeStopsAnAskReadingAFolder(t *testing.T) {
+	r := newBridgeRig(t, appBridgeHTML)
+	r.startWorker()
+	r.freshLoad()
+	r.call("1.1", "files", "chooseFolder", nil)
+	r.answerPick("1.1", t.TempDir())
+	h := r.handleOf("1.1")
+	started := make(chan struct{})
+	saved := askFolderWith
+	askFolderWith = func(ctx context.Context, _ *app, _ aitools.AskJob) (aitools.AskResult, error) {
+		close(started)
+		<-ctx.Done()
+		return aitools.AskResult{}, ctx.Err()
+	}
+	t.Cleanup(func() { askFolderWith = saved })
+	r.call("1.2", "ai", "ask", map[string]any{"prompt": "What is here?", "read": map[string]any{"folder": h.ID}})
+	select {
+	case <-started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the folder ask never started")
+	}
+	r.sess.revoke([]string{"files"}, true, nil)
+	if reply := r.reply("1.2"); reply.OK || reply.Code != "revoked" {
+		t.Fatalf("ask after Revoke All = %+v, want revoked", reply)
 	}
 }

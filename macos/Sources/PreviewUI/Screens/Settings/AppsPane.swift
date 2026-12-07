@@ -34,11 +34,8 @@ struct AppsPane: View {
                 KilnCard {
                     ForEach(Array(model.snapshot.runningNow.enumerated()), id: \.element.id) { index, run in
                         if index > 0 { KilnRowDivider() }
-                        let duration = AppsControls.duration(since: run.started)
-                        let subtitle = run.label.map { Strings.Apps.runningCommandRow(command: $0, duration: duration) }
-                            ?? Strings.Apps.runningAIRow(engine: SettingsControls.aiToolTitle(run.engine), duration: duration)
-                        KilnRow(title: run.appName, subtitle: subtitle) {
-                            Image(systemName: "sparkles")
+                        KilnRow(title: run.appName, subtitle: AppsControls.runningSubtitle(run)) {
+                            Image(systemName: AppsControls.runningIcon(run))
                                 .font(.system(size: 14))
                                 .foregroundStyle(kiln.muted)
                         } trailing: {
@@ -102,6 +99,7 @@ struct AppsPane: View {
             keptSection(app)
             askAISection(app)
             fullAccessSection(app)
+            allowedSection(app)
             neverSection(app)
             activitySection(app)
         }
@@ -157,6 +155,25 @@ struct AppsPane: View {
                     Button(Strings.Apps.revoke) { model.send(.revokePower(id: app.id, key: "full-access")) }
                         .buttonStyle(KilnButtonStyle(.plain))
                 }
+            }
+        }
+    }
+
+    /// The smaller powers the app may use, each with Revoke. Shortcuts share
+    /// one row, because Revoke takes back every shortcut at once.
+    @ViewBuilder private func allowedSection(_ app: InstalledApp) -> some View {
+        let allowed = app.allowed ?? []
+        ForEach(allowed.filter { $0.power != "shortcuts" }, id: \.power) { item in
+            KilnRow(title: Strings.Apps.smallPowerAllowedRow(item.power)) {
+                Button(Strings.Apps.revoke) { model.send(.revokePower(id: app.id, key: item.power)) }
+                    .buttonStyle(KilnButtonStyle(.plain))
+            }
+        }
+        let combos = allowed.filter { $0.power == "shortcuts" }.compactMap(\.scope)
+        if !combos.isEmpty {
+            KilnRow(title: Strings.Apps.shortcutAllowedRow(combos.joined(separator: ", "))) {
+                Button(Strings.Apps.revoke) { model.send(.revokePower(id: app.id, key: "shortcuts")) }
+                    .buttonStyle(KilnButtonStyle(.plain))
             }
         }
     }

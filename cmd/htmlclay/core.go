@@ -219,6 +219,7 @@ func (a *app) facts() appcore.Facts {
 	f.ReadAccess = a.readAccessFacts()
 	f.InstalledApps = a.installedAppFacts()
 	f.RunningNow = a.runningNowFacts()
+	f.NewApp = a.newAppFacts()
 	if a.docApps != nil {
 		f.Notice = a.docApps.notice()
 	}

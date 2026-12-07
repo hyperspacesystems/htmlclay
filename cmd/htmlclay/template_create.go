@@ -39,19 +39,9 @@ func (a *app) createFromTemplate(templateID string) *appcore.Refusal {
 		return &appcore.Refusal{Code: appcore.RefuseBadArguments, Field: "templateID"}
 	}
 	slug := templateSlug(templateID)
-	dir := a.appDataDir()
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		a.rt.logger.Printf("Could not make %s for a new document: %v", dir, err)
-		return &appcore.Refusal{Code: appcore.RefuseFailed}
-	}
-	// ~/htmlclay may be a link to another drive. HTML Clay opens only files
-	// inside home, so refuse before writing a document it could not open.
-	if real, err := resolveSymlinks(dir); err != nil {
-		a.rt.logger.Printf("Could not resolve %s: %v", dir, err)
-		return &appcore.Refusal{Code: appcore.RefuseFailed}
-	} else if _, ok := session.ContainWithinHome(a.rt.home, real); !ok {
-		a.rt.logger.Printf("Not creating a document in %s: it leads outside home to %s", dir, real)
-		return &appcore.Refusal{Code: appcore.RefuseFileOutsideHome}
+	dir, refusal := a.newFileDir()
+	if refusal != nil {
+		return refusal
 	}
 	path, err := createFreeDocument(dir, numberedName(slug, "-", ".htmlclay"), data)
 	if err != nil {
@@ -63,6 +53,26 @@ func (a *app) createFromTemplate(templateID string) *appcore.Refusal {
 		a.rt.logger.Printf("Could not record %s as yours: %v", path, err)
 	}
 	return a.openPath(path)
+}
+
+// newFileDir is ~/htmlclay, made if missing, and refused when it leads outside
+// home, where HTML Clay could not open what it writes.
+func (a *app) newFileDir() (string, *appcore.Refusal) {
+	dir := a.appDataDir()
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		a.rt.logger.Printf("Could not make %s for a new document: %v", dir, err)
+		return "", &appcore.Refusal{Code: appcore.RefuseFailed}
+	}
+	// ~/htmlclay may be a link to another drive. HTML Clay only opens files
+	// inside home, so refuse before writing a document it could not open.
+	if real, err := resolveSymlinks(dir); err != nil {
+		a.rt.logger.Printf("Could not resolve %s: %v", dir, err)
+		return "", &appcore.Refusal{Code: appcore.RefuseFailed}
+	} else if _, ok := session.ContainWithinHome(a.rt.home, real); !ok {
+		a.rt.logger.Printf("Not creating a document in %s: it leads outside home to %s", dir, real)
+		return "", &appcore.Refusal{Code: appcore.RefuseFileOutsideHome}
+	}
+	return dir, nil
 }
 
 // numberedName names the nth try at a free file name: base and ext, then base,

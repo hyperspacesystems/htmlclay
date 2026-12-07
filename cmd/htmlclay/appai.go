@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -12,6 +13,8 @@ import (
 	"time"
 
 	"github.com/panphora/htmlclay/internal/aiedit"
+	"github.com/panphora/htmlclay/internal/aitools"
+	"github.com/panphora/htmlclay/internal/appworker"
 	"github.com/panphora/htmlclay/internal/codeset"
 	"github.com/panphora/htmlclay/internal/docapps"
 )
@@ -78,6 +81,279 @@ type askReply struct {
 // askAIWith is aiedit.Ask; tests replace it.
 var askAIWith = aiedit.Ask
 
+// askFolderWith runs a folder ask through aitools; tests replace it.
+var askFolderWith = func(ctx context.Context, a *app, job aitools.AskJob) (aitools.AskResult, error) {
+	return a.aiToolsService().Ask(ctx, job)
+}
+
+// Ask AI read limits (01-design.md, "Size limits").
+const (
+	askMaxFiles     = 20
+	askMaxFileBytes = 256 << 10
+	askMaxAttached  = 1 << 20
+	askMaxFolderIn  = 64 << 10 // aitools' own request limit
+)
+
+// askRead is ai.ask's read option on the wire: one folder handle, up to 20
+// file handles (the app's own file is "document"), or, with full access, one
+// absolute path.
+type askRead struct {
+	Folder string   `json:"folder"`
+	Files  []string `json:"files"`
+	Path   string   `json:"path"`
+}
+
+// askInput is what an ask reads: a folder the agent reads with read tools
+// only, or files attached to the prompt.
+type askInput struct {
+	folder string
+	files  []askFile
+	// handles are the picked or kept handle ids read, and byPath marks a read
+	// that full access allowed, so a revoke of either stops the call.
+	handles []string
+	byPath  bool
+}
+
+type askFile struct {
+	name string
+	text string
+}
+
+func askRefusal(code string) gateOut { return gateOut{step: docapps.StepRefuse, code: code} }
+
+// resolveRead turns the page's read option into what the agent reads. Only
+// what the app already holds counts: its own file, handles picked in this
+// load, roots it keeps for its loaded code, and a path when it holds full
+// access. A refusal comes back as a gateOut for refuse.
+func (s *appSession) resolveRead(ctx context.Context, rec docapps.Record, raw json.RawMessage) (askInput, gateOut, bool) {
+	var r askRead
+	if json.Unmarshal(raw, &r) != nil {
+		return askInput{}, askRefusal("invalid"), false
+	}
+	set := 0
+	for _, on := range []bool{r.Folder != "", len(r.Files) > 0, r.Path != ""} {
+		if on {
+			set++
+		}
+	}
+	if set != 1 || len(r.Files) > askMaxFiles {
+		return askInput{}, askRefusal("invalid"), false
+	}
+	if r.Path != "" {
+		in, out, ok := s.readPath(ctx, rec, r.Path)
+		in.byPath = true
+		return in, out, ok
+	}
+	if r.Folder != "" {
+		root, out, ok := s.readRoot(ctx, r.Folder)
+		if !ok {
+			return askInput{}, out, false
+		}
+		if root.Kind != "directory" {
+			return askInput{}, askRefusal("invalid"), false
+		}
+		folder, ok := s.askFolder(root.Path)
+		if !ok {
+			return askInput{}, askRefusal("permission_denied"), false
+		}
+		return askInput{folder: folder, handles: []string{r.Folder}}, gateOut{}, true
+	}
+	var in askInput
+	total := 0
+	for _, id := range r.Files {
+		var f askFile
+		if id == "document" {
+			info, err := os.Stat(rec.DocumentPath)
+			if err != nil {
+				return askInput{}, askRefusal("io_error"), false
+			}
+			if info.Size() > askMaxFileBytes {
+				return askInput{}, askRefusal("too_large"), false
+			}
+			data, err := os.ReadFile(rec.DocumentPath)
+			if err != nil {
+				return askInput{}, askRefusal("io_error"), false
+			}
+			f = askFile{name: filepath.Base(rec.DocumentPath), text: strings.ToValidUTF8(string(data), "�")}
+		} else {
+			root, out, ok := s.readRoot(ctx, id)
+			if !ok {
+				return askInput{}, out, false
+			}
+			if root.Kind != "file" {
+				return askInput{}, askRefusal("invalid"), false
+			}
+			text, code := s.readForAsk(ctx, &appworker.FSOp{Call: "read", Root: filepath.Dir(root.Path), Path: filepath.Base(root.Path), Deny: s.a.rt.configDir})
+			if code != "" {
+				return askInput{}, askRefusal(code), false
+			}
+			s.a.countFiles(rec.ID, root.Path, "read")
+			f = askFile{name: filepath.Base(root.Path), text: text}
+			in.handles = append(in.handles, id)
+		}
+		if total += len(f.text); total > askMaxAttached {
+			return askInput{}, askRefusal("too_large"), false
+		}
+		in.files = append(in.files, f)
+	}
+	return in, gateOut{}, true
+}
+
+// readRoot finds a handle the page passed: a pick in this load, or a root the
+// app keeps for its loaded code. A kept root whose row Settings removed
+// answers revoked, as a file call on it does.
+func (s *appSession) readRoot(ctx context.Context, id string) (docapps.Root, gateOut, bool) {
+	root, scope, ok := s.handleRoot(id)
+	if !ok {
+		if len(id) == 32 {
+			return docapps.Root{}, askRefusal("revoked"), false
+		}
+		return docapps.Root{}, askRefusal("invalid"), false
+	}
+	out := s.check(ctx, "files", scope)
+	switch out.step {
+	case docapps.StepGo:
+		return root, gateOut{}, true
+	case docapps.StepAskPower:
+		return docapps.Root{}, askRefusal("revoked"), false
+	}
+	return docapps.Root{}, out, false
+}
+
+// readPath reads a path the page named, which only an app holding full access
+// for its loaded code may do: a folder goes to the agent, a file is attached.
+func (s *appSession) readPath(ctx context.Context, rec docapps.Record, path string) (askInput, gateOut, bool) {
+	if !filepath.IsAbs(path) {
+		return askInput{}, askRefusal("invalid"), false
+	}
+	path = filepath.Clean(path)
+	if !s.holdsFullAccess() || docapps.InsideConfig(path, s.a.rt.configDir) {
+		return askInput{}, askRefusal("permission_denied"), false
+	}
+	res, code := s.workerOp(ctx, appworker.Op{Op: "fs", FS: &appworker.FSOp{Call: "stat", Path: path, Deny: s.a.rt.configDir, Full: true}})
+	if code == "" {
+		code = res.Code
+	}
+	if code != "" {
+		return askInput{}, askRefusal(code), false
+	}
+	var entry struct {
+		Kind string `json:"kind"`
+		Size int64  `json:"size"`
+	}
+	if json.Unmarshal(res.Value, &entry) != nil || entry.Kind == "" {
+		return askInput{}, askRefusal("io_error"), false
+	}
+	if entry.Kind == "directory" {
+		folder, ok := s.askFolder(path)
+		if !ok {
+			return askInput{}, askRefusal("permission_denied"), false
+		}
+		return askInput{folder: folder}, gateOut{}, true
+	}
+	if entry.Size > askMaxFileBytes {
+		return askInput{}, askRefusal("too_large"), false
+	}
+	text, code := s.readForAsk(ctx, &appworker.FSOp{Call: "read", Path: path, Deny: s.a.rt.configDir, Full: true})
+	if code != "" {
+		return askInput{}, askRefusal(code), false
+	}
+	s.a.countFiles(rec.ID, "full-access", "read")
+	return askInput{files: []askFile{{name: filepath.Base(path), text: text}}}, gateOut{}, true
+}
+
+// askFolder is the real path of a folder an Ask AI agent will read. The agent
+// reads everything under it and follows links, so the folder is refused when,
+// once links are followed, it is HTML Clay's config folder, inside it or holds
+// it, as file calls refuse those.
+func (s *appSession) askFolder(path string) (string, bool) {
+	real, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return "", false
+	}
+	config := s.a.rt.configDir
+	if c, err := filepath.EvalSymlinks(config); err == nil {
+		config = c
+	}
+	if holdsPath(real, config) || docapps.InsideConfig(real, s.a.rt.configDir) {
+		return "", false
+	}
+	return real, true
+}
+
+// holdsPath reports whether path is dir or inside it, ignoring case as macOS
+// file names do. It reads no file, so it raises no macOS privacy question.
+func holdsPath(dir, path string) bool {
+	rel, err := filepath.Rel(strings.ToLower(filepath.Clean(dir)), strings.ToLower(filepath.Clean(path)))
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+}
+
+// readForAsk reads one file through the app's worker, so macOS judges the read
+// as the app's, and refuses one larger than Ask AI attaches.
+func (s *appSession) readForAsk(ctx context.Context, op *appworker.FSOp) (string, string) {
+	res, code := s.workerOp(ctx, appworker.Op{Op: "fs", FS: op})
+	if code == "" {
+		code = res.Code
+	}
+	if code != "" {
+		return "", code
+	}
+	var data []byte
+	if json.Unmarshal(res.Value, &data) != nil {
+		return "", "io_error"
+	}
+	if len(data) > askMaxFileBytes {
+		return "", "too_large"
+	}
+	return strings.ToValidUTF8(string(data), "�"), ""
+}
+
+// withFiles puts the attached files after the app's question, each fenced
+// with its name, so the agent can tell them apart and from the question.
+func withFiles(prompt string, files []askFile) string {
+	if len(files) == 0 {
+		return prompt
+	}
+	var b strings.Builder
+	b.WriteString(prompt)
+	b.WriteString("\n\nThe app attached these files for you to read:\n")
+	for _, f := range files {
+		fmt.Fprintf(&b, "\n<file name=%q>\n%s\n</file>\n", f.name, f.text)
+	}
+	return b.String()
+}
+
+// askErrorCode is the page's code for an ask that failed, from aiedit's
+// engines or, for a folder ask, from aitools.
+func askErrorCode(err error, asJSON bool) string {
+	var coded *aiedit.Error
+	if errors.As(err, &coded) {
+		switch coded.Code {
+		case "too_large":
+			return "too_large"
+		case "engine_unavailable", "unknown_engine", "engine_unsupported":
+			return "no_engine"
+		}
+		return "unavailable"
+	}
+	var tools *aitools.Error
+	if errors.As(err, &tools) {
+		switch tools.Code {
+		case aitools.CodeEngineUnsupported, aitools.CodeLevelUnavailable:
+			return "no_engine"
+		case aitools.CodeFolderMissing:
+			return "io_error"
+		case aitools.CodeBusy:
+			return "busy"
+		case aitools.CodeResultInvalid:
+			if asJSON {
+				return "bad_json"
+			}
+		}
+	}
+	return "unavailable"
+}
+
 func (s *appSession) aiCall(ctx context.Context, c *appCall, f docapps.Frame) {
 	switch f.Method {
 	case "use":
@@ -105,10 +381,6 @@ func (s *appSession) askAI(ctx context.Context, c *appCall, f docapps.Frame) {
 		s.fail(c.id, "invalid")
 		return
 	}
-	if len(args.Read) > 0 && string(args.Read) != "null" {
-		s.fail(c.id, "unavailable") // reading files arrives in milestone 5
-		return
-	}
 	if len(args.Prompt)+len(args.System) > askMaxIn {
 		s.fail(c.id, "too_large")
 		return
@@ -118,8 +390,39 @@ func (s *appSession) askAI(ctx context.Context, c *appCall, f docapps.Frame) {
 		s.refuse(ctx, c, out)
 		return
 	}
+	var in askInput
+	if len(args.Read) > 0 && string(args.Read) != "null" {
+		got, refusal, ok := s.resolveRead(ctx, out.rec, args.Read)
+		if !ok {
+			s.refuse(ctx, c, refusal)
+			return
+		}
+		in = got
+		s.mu.Lock()
+		c.reads = in.handles
+		c.fullAccess = c.fullAccess || in.byPath
+		s.mu.Unlock()
+	}
+	if in.folder != "" && len(args.Prompt)+len(args.System) > askMaxFolderIn {
+		s.fail(c.id, "too_large")
+		return
+	}
 	def, engines := s.a.rt.cfg.AIEditEngines()
-	generic := s.holdsFullAccess()
+	// A folder ask runs the agent of the engine the person chose, with its
+	// model, and never another provider (decision 64).
+	agent, agentModel := "", ""
+	if in.folder != "" {
+		engine, builtinAgent, builtinModel, builtin := aiedit.BuiltinAgent(def)
+		if !builtin {
+			s.fail(c.id, "no_engine")
+			return
+		}
+		agent, agentModel = builtinAgent, builtinModel
+		if m := s.a.rt.cfg.AIEditModels()[engine]; m != "" {
+			agentModel = m
+		}
+	}
+	generic := s.holdsFullAccess() && in.folder == ""
 	name, ready, usesGeneric := aiedit.AskReady(def, engines, generic)
 	if !ready && os.Getenv("MOCK_MODEL") != "1" {
 		s.a.setNotice("ask-ai-no-engine")
@@ -143,7 +446,11 @@ func (s *appSession) askAI(ctx context.Context, c *appCall, f docapps.Frame) {
 		c.fullAccess = true
 		s.mu.Unlock()
 	}
-	run := s.a.docApps.startRun(out.rec, c, "ai", name, "")
+	label := ""
+	if in.folder != "" {
+		label = filepath.Base(in.folder)
+	}
+	run := s.a.docApps.startRun(out.rec, c, "ai", name, label)
 	s.a.changed()
 	defer func() {
 		s.a.docApps.endRun(run)
@@ -153,11 +460,7 @@ func (s *appSession) askAI(ctx context.Context, c *appCall, f docapps.Frame) {
 	askCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	started, sent, tooLarge := time.Now(), 0, false
-	result, err := askAIWith(askCtx, aiedit.AskRequest{
-		System: askPreamble(out.rec.Name) + args.System,
-		Prompt: args.Prompt,
-	}, aiedit.AskOptions{Default: def, Engines: engines, Models: s.a.rt.cfg.AIEditModels(), Efforts: s.a.rt.cfg.AIEditEfforts(), Mock: os.Getenv("MOCK_MODEL") == "1",
-		AllowGeneric: generic, Dir: filepath.Dir(out.rec.DocumentPath)}, func(chunk string) {
+	onText := func(chunk string) {
 		if tooLarge {
 			return
 		}
@@ -168,7 +471,24 @@ func (s *appSession) askAI(ctx context.Context, c *appCall, f docapps.Frame) {
 		}
 		data, _ := json.Marshal(chunk)
 		s.send(docapps.Frame{Type: "event", ID: c.id, Name: "text", Data: data})
-	})
+	}
+	var result aiedit.AskResult
+	var err error
+	if in.folder != "" {
+		var r aitools.AskResult
+		r, err = askFolderWith(askCtx, s.a, aitools.AskJob{App: out.rec.Name, Folder: in.folder, Prompt: args.Prompt, System: args.System,
+			JSON: args.JSON, Agent: agent, Model: agentModel})
+		result = aiedit.AskResult{Text: r.Text, Engine: r.Engine, Model: r.Model}
+		if err == nil {
+			onText(r.Text)
+		}
+	} else {
+		result, err = askAIWith(askCtx, aiedit.AskRequest{
+			System: askPreamble(out.rec.Name, len(in.files)) + args.System,
+			Prompt: withFiles(args.Prompt, in.files),
+		}, aiedit.AskOptions{Default: def, Engines: engines, Models: s.a.rt.cfg.AIEditModels(), Efforts: s.a.rt.cfg.AIEditEfforts(), Mock: os.Getenv("MOCK_MODEL") == "1",
+			AllowGeneric: generic, Dir: filepath.Dir(out.rec.DocumentPath)}, onText)
+	}
 	end := "done"
 	switch {
 	case tooLarge || err == nil && len(result.Text) > askMaxOut:
@@ -179,15 +499,11 @@ func (s *appSession) askAI(ctx context.Context, c *appCall, f docapps.Frame) {
 		s.stopped(c)
 	case err != nil:
 		end = "failed"
-		var coded *aiedit.Error
-		if errors.As(err, &coded) && coded.Code == "too_large" {
+		code := askErrorCode(err, args.JSON)
+		if code == "too_large" {
 			end = "too_large"
-			s.fail(c.id, "too_large")
-		} else if errors.As(err, &coded) && (coded.Code == "engine_unavailable" || coded.Code == "unknown_engine" || coded.Code == "engine_unsupported") {
-			s.fail(c.id, "no_engine")
-		} else {
-			s.fail(c.id, "unavailable")
 		}
+		s.fail(c.id, code)
 	default:
 		reply := askReply{Text: result.Text, Engine: result.Engine, Model: result.Model}
 		if args.JSON {
@@ -199,7 +515,7 @@ func (s *appSession) askAI(ctx context.Context, c *appCall, f docapps.Frame) {
 		}
 		s.ok(c.id, reply)
 	}
-	s.a.logApp(out.rec.ID, docapps.Activity{Kind: "ai", Engine: result.Engine, Model: result.Model,
+	s.a.logApp(out.rec.ID, docapps.Activity{Kind: "ai", Engine: result.Engine, Model: result.Model, Root: in.folder, Files: len(in.files),
 		In: len(args.Prompt) + len(args.System), Out: sent, Ms: time.Since(started).Milliseconds(), End: end})
 }
 
@@ -226,8 +542,11 @@ func (s *appSession) holdsFullAccess() bool {
 	return docapps.Judge(in, verdict.Code, false).Step == docapps.StepGo
 }
 
-// askPreamble is the fixed start of every Ask AI system prompt. It is not
-// copy a person sees.
-func askPreamble(name string) string {
+// askPreamble is the fixed start of every Ask AI system prompt that attaches
+// files or none. It is not copy a person sees.
+func askPreamble(name string, files int) string {
+	if files > 0 {
+		return "You are answering a question from the installed app \"" + name + "\". Your answer goes to the app, which shows or uses it. You have no tools. The files the app attached follow its question; read only those.\n\n"
+	}
 	return "You are answering a question from the installed app \"" + name + "\". Your answer goes to the app, which shows or uses it. You have no tools and cannot read files.\n\n"
 }

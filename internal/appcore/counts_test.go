@@ -119,12 +119,16 @@ func TestCountsAIEditTitles(t *testing.T) {
 
 // The install question's waiting row names the app the person is installing, the
 // same name the Request panel and the launcher show, and falls back to the file
-// name. Bug that fails it: formatting the title with the document's file name.
+// name; a power question's row says what the app asks for. Bug that fails it:
+// formatting the title with the document's file name, or every power question
+// reading as a keep question ("Let Notes keep using ?").
 func TestCountsInstallAppTitleNamesTheApp(t *testing.T) {
 	s := Build(Facts{Requests: []RequestFact{
 		{ID: "a", Kind: RequestInstallApp, Document: "/Users/me/focus-timer.htmlclay", Detail: "Focus Timer"},
 		{ID: "b", Kind: RequestInstallApp, Document: "/Users/me/untitled.htmlclay"},
 		{ID: "c", Kind: RequestAppPower, Document: "/Users/me/journal.htmlclay", Detail: "Notes", Target: "Journal"},
+		{ID: "d", Kind: RequestAppPower, Document: "/Users/me/timer.htmlclay", Detail: "Focus Timer", Power: "notifications"},
+		{ID: "e", Kind: RequestAppPower, Document: "/Users/me/timer.htmlclay", Detail: "Focus Timer", Power: "shortcuts", Target: "⇧⌘J"},
 	}})
 	if want := fmt.Sprintf(TextWaitingInstallApp, "Focus Timer"); s.Waiting[0].Title != want {
 		t.Errorf("install title = %q, want %q", s.Waiting[0].Title, want)
@@ -132,15 +136,16 @@ func TestCountsInstallAppTitleNamesTheApp(t *testing.T) {
 	if want := fmt.Sprintf(TextWaitingInstallApp, "untitled.htmlclay"); s.Waiting[1].Title != want {
 		t.Errorf("unnamed install title = %q, want %q", s.Waiting[1].Title, want)
 	}
-	want := "Let Notes keep using Journal?"
-	found := false
-	for _, item := range s.Waiting {
-		if item.Title == want {
-			found = true
+	for _, want := range []string{"Let Notes keep using Journal?", "Let Focus Timer show notifications?", "Let Focus Timer use the shortcut ⇧⌘J?"} {
+		found := false
+		for _, item := range s.Waiting {
+			if item.Title == want {
+				found = true
+			}
 		}
-	}
-	if !found {
-		t.Errorf("waiting titles = %+v, want one to be %q", s.Waiting, want)
+		if !found {
+			t.Errorf("waiting titles = %+v, want one to be %q", s.Waiting, want)
+		}
 	}
 }
 
