@@ -3,13 +3,24 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 BUILD="${HTMLCLAY_CANDIDATE_CACHE:-$HOME/scratch/htmlclay-candidate-cache}"
 ID="com.htmlclay.HTMLClayCandidate"
-USAGE="usage: scripts/build-candidate.sh --unsigned --output <dir> [--version X.Y.Z] [--bundle-id <id>]"
+USAGE="usage: scripts/build-candidate.sh (--unsigned | --developer-id) --output <dir> [--version X.Y.Z] [--bundle-id <id>] [--name <app name>] [--home <absolute dir>]"
+IDENTITY="Hyperspace Systems LLC (JC7YGGXYKH)"
 UNSIGNED=""
+DEVELOPER_ID=""
+NAME="HTML Clay Candidate"
+FIXED_HOME=""
 OUT=""
 VERSION="0.0.1"
 while [ $# -gt 0 ]; do
   case "$1" in
     --unsigned) UNSIGNED=1; shift ;;
+    --developer-id) DEVELOPER_ID=1; shift ;;
+    --name)
+      [ $# -ge 2 ] || { echo "$USAGE" >&2; exit 1; }
+      NAME="$2"; shift 2 ;;
+    --home)
+      [ $# -ge 2 ] || { echo "$USAGE" >&2; exit 1; }
+      FIXED_HOME="$2"; shift 2 ;;
     --output)
       [ $# -ge 2 ] || { echo "$USAGE" >&2; exit 1; }
       OUT="$2"; shift 2 ;;
@@ -22,7 +33,10 @@ while [ $# -gt 0 ]; do
     *) echo "$USAGE" >&2; exit 1 ;;
   esac
 done
-[ -n "$UNSIGNED" ] || { echo "BUILD FAILED: signing comes in milestone 7 (pass --unsigned)" >&2; exit 1; }
+[ -n "$UNSIGNED$DEVELOPER_ID" ] || { echo "$USAGE" >&2; exit 1; }
+[ -z "$UNSIGNED" ] || [ -z "$DEVELOPER_ID" ] || { echo "BUILD FAILED: pass --unsigned or --developer-id, not both" >&2; exit 1; }
+[[ "$NAME" =~ ^[A-Za-z0-9\ ]+$ ]] || { echo "BUILD FAILED: --name takes letters, digits and spaces ($NAME)" >&2; exit 1; }
+[ -z "$FIXED_HOME" ] || [[ "$FIXED_HOME" = /* ]] || { echo "BUILD FAILED: --home must be an absolute path ($FIXED_HOME)" >&2; exit 1; }
 [ -n "$OUT" ] || { echo "$USAGE" >&2; exit 1; }
 [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "BUILD FAILED: --version must be X.Y.Z ($VERSION)" >&2; exit 1; }
 [ "$ID" != "com.htmlclay.HTMLClay" ] || { echo "BUILD FAILED: a candidate never uses the installed app's id (com.htmlclay.HTMLClay)" >&2; exit 1; }
@@ -48,7 +62,7 @@ xcrun swift build -c release --package-path "$ROOT/macos" --scratch-path "$BUILD
 xcrun swift build -c release --package-path "$ROOT/macos" --scratch-path "$BUILD" --product HTMLFileApp
 BIN="$(swift build -c release --package-path "$ROOT/macos" --scratch-path "$BUILD" --show-bin-path)/HTMLClay"
 
-STAGE="$(mktemp -d)/HTML Clay Candidate.app"
+STAGE="$(mktemp -d)/$NAME.app"
 mkdir -p "$STAGE/Contents/MacOS" "$STAGE/Contents/Resources" "$STAGE/Contents/Helpers"
 cp "$BIN" "$STAGE/Contents/MacOS/htmlclay"
 cp "$(dirname "$BIN")/HTMLFileApp" "$STAGE/Contents/Helpers/HTMLFileApp"
@@ -57,6 +71,12 @@ cp "$ROOT/macos/Resources/Candidate/Info.plist" "$STAGE/Contents/Info.plist"
 plutil -replace CFBundleIdentifier -string "$ID" "$STAGE/Contents/Info.plist"
 plutil -replace CFBundleVersion -string "$VERSION" "$STAGE/Contents/Info.plist"
 plutil -replace CFBundleShortVersionString -string "$VERSION" "$STAGE/Contents/Info.plist"
+plutil -replace CFBundleName -string "$NAME" "$STAGE/Contents/Info.plist"
+plutil -replace CFBundleDisplayName -string "$NAME" "$STAGE/Contents/Info.plist"
+# A fixed home keeps the candidate's settings across launches (CandidateHome.swift) while HOME stays the real one, so installed apps land where a release puts them. HTMLCLAY_CANDIDATE_FRESH lets the host seed its playground once (playground.go guards a second time), since the settings below exist before the first launch.
+if [ -n "$FIXED_HOME" ]; then
+  plutil -insert LSEnvironment -json "{\"HTMLCLAY_CANDIDATE_HOME\":\"$FIXED_HOME\",\"HTMLCLAY_CANDIDATE_REAL_HOME\":\"1\",\"HTMLCLAY_CANDIDATE_FRESH\":\"1\"}" "$STAGE/Contents/Info.plist"
+fi
 find "$ROOT/macos/Resources" -type f ! -name Info.plist ! -name 'dashboard-preview*' ! -path '*/Candidate/*' -exec cp {} "$STAGE/Contents/Resources/" \;
 plutil -lint "$STAGE/Contents/Info.plist" >/dev/null
 for key in CFBundleDocumentTypes CFBundleURLTypes UTExportedTypeDeclarations; do
@@ -67,11 +87,19 @@ for key in CFBundleDocumentTypes CFBundleURLTypes UTExportedTypeDeclarations; do
 done
 [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$STAGE/Contents/Info.plist")" = "$ID" ] || { echo "BUILD FAILED: wrong bundle id" >&2; exit 1; }
 
-codesign --force --sign - "$STAGE/Contents/Helpers/HTMLFileApp"
-codesign --force --sign - "$STAGE"
+if [ -n "$DEVELOPER_ID" ]; then
+  # The release's signing (packaging/macos/build.sh), without notarizing: a local build for checks on this Mac only.
+  SIGN=(codesign --force --sign "$IDENTITY" --options runtime --timestamp)
+  "${SIGN[@]}" "$STAGE/Contents/Helpers/HTMLFileApp"
+  "${SIGN[@]}" --entitlements "$ROOT/packaging/macos/entitlements.plist" "$STAGE/Contents/MacOS/htmlclay-host"
+  "${SIGN[@]}" --entitlements "$ROOT/packaging/macos/entitlements.plist" "$STAGE"
+else
+  codesign --force --sign - "$STAGE/Contents/Helpers/HTMLFileApp"
+  codesign --force --sign - "$STAGE"
+fi
 codesign --verify --strict "$STAGE"
 
-APP="$OUT/HTML Clay Candidate.app"
+APP="$OUT/$NAME.app"
 if [ -d "$APP" ] && [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Contents/Info.plist" 2>/dev/null)" != "$ID" ]; then
   echo "BUILD FAILED: $APP is not the candidate" >&2
   exit 1
@@ -83,4 +111,10 @@ fi
 mv "$STAGE" "$APP"
 HOST_VERSION="$("$APP/Contents/MacOS/htmlclay-host" update-info | python3 -c 'import json,sys; print(json.load(sys.stdin)["version"])')"
 [ "$HOST_VERSION" = "$VERSION" ] || { echo "BUILD FAILED: the host reports $HOST_VERSION, the bundle says $VERSION" >&2; exit 1; }
+if [ -n "$FIXED_HOME" ] && [ ! -e "$FIXED_HOME/c/htmlclay/config.json" ]; then
+  # Seeded before the first launch so the candidate never registers itself to open at login.
+  mkdir -p "$FIXED_HOME/c/htmlclay"
+  PORT="$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')"
+  printf '{"startOnLogin": false, "port": %s, "updates": "off"}\n' "$PORT" > "$FIXED_HOME/c/htmlclay/config.json"
+fi
 echo "CANDIDATE OK $APP"
