@@ -25,7 +25,7 @@
     "name": "Journal",
     "description": "A private journal with search, tags and Markdown export.",
     "thumbnail": "thumbnails/journal.svg",
-    "listed": false,
+    "listed": true,
     "bytes": 330722,
     "sha256": "3c9dae3e457db21245f21df3b2d7dddd8cb286b6f13c1c1b4100a177556c6a8f"
   },
@@ -55,7 +55,7 @@
     "name": "Screenplay",
     "description": "A free screenplay editor in one HTML file. Format standard US Letter script pages as you type, plan acts and characters, and export PDF, Fountain, or FDX.",
     "thumbnail": "thumbnails/screenplay.svg",
-    "listed": true,
+    "listed": false,
     "bytes": 515905,
     "sha256": "60359513c255d6461913831da35a4463f17eb0a3f624d8fdd453f861fd3ffa6e"
   },
