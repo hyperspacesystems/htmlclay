@@ -164,7 +164,7 @@ func TestUnattachedDeclaredHelperSaysWhy(t *testing.T) {
 }
 
 func TestRelayBlockedWhereAnHTMLFileRunsPrograms(t *testing.T) {
-	core, _, _, file := newFakeCore(t)
+	core, _, policy, file := newFakeCore(t)
 	root := filepath.Dir(file)
 	write := func(name, html string) string {
 		t.Helper()
@@ -176,6 +176,9 @@ func TestRelayBlockedWhereAnHTMLFileRunsPrograms(t *testing.T) {
 	}
 	carried := write("carried.htmlclay", `<!doctype html><html><head><script type="text/x-clay-program" name="count">export default async () => 1</script></head><body></body></html>`)
 	aiPlugin := write("ai.htmlclay", `<!doctype html><html><head><script src="/clay.js?plugins=ai"></script></head><body></body></html>`)
+	appDecl := write("app-decl.htmlclay", `<!doctype html><html><head><script src="/clay.js?plugins=sync"></script><script type="text/x-clay-app">{"can":["full-access"]}</script></head><body></body></html>`)
+	zeroDeclInstalled := write("installed.htmlclay", `<!doctype html><html><head><script src="/clay.js?plugins=sync"></script></head><body><p>Timer</p></body></html>`)
+	policy.appInstalled = map[string]bool{zeroDeclInstalled: true}
 	plain := write("plain.htmlclay", `<!doctype html><html><head><title>Notes</title></head><body><p>A note.</p></body></html>`)
 
 	if !core.RelayBlocked(carried) {
@@ -183,6 +186,12 @@ func TestRelayBlockedWhereAnHTMLFileRunsPrograms(t *testing.T) {
 	}
 	if !core.RelayBlocked(aiPlugin) {
 		t.Fatal("live sync is allowed into an HTML file that runs AI with tools")
+	}
+	if !core.RelayBlocked(appDecl) {
+		t.Fatal("live sync relay is allowed into an HTML file declaring text/x-clay-app")
+	}
+	if !core.RelayBlocked(zeroDeclInstalled) {
+		t.Fatal("live sync relay is allowed into an installed zero-declaration HTML file app")
 	}
 	bound := write("bound.htmlclay", `<!doctype html><html><body><p>A note.</p></body></html>`)
 	core.BindHelpers(bound)
@@ -194,6 +203,12 @@ func TestRelayBlockedWhereAnHTMLFileRunsPrograms(t *testing.T) {
 	}
 	if core.WhileRelayAllowed(carried, func() { t.Fatal("relayed a snapshot into an HTML file that carries a program") }) {
 		t.Fatal("WhileRelayAllowed reported it relayed into an HTML file that carries a program")
+	}
+	if core.WhileRelayAllowed(appDecl, func() { t.Fatal("relayed a snapshot into an HTML file declaring text/x-clay-app") }) {
+		t.Fatal("WhileRelayAllowed reported it relayed into an HTML file declaring text/x-clay-app")
+	}
+	if core.WhileRelayAllowed(zeroDeclInstalled, func() { t.Fatal("relayed a snapshot into an installed HTML file app") }) {
+		t.Fatal("WhileRelayAllowed reported it relayed into an installed HTML file app")
 	}
 	if !core.WhileRelayAllowed(plain, func() {}) {
 		t.Fatal("WhileRelayAllowed refused a plain Block Editor page")

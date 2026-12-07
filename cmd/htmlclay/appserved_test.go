@@ -163,3 +163,34 @@ func TestFullAccessUnpinnedWhenTheHostCannotServeThatClayJS(t *testing.T) {
 		t.Fatalf("loaded code is not unpinned: %q", loaded.Unpinned)
 	}
 }
+
+func TestAppsNeedAndInstalledAppDocument(t *testing.T) {
+	if got := appsNeedFor(true, true, false, "linux"); got == "" {
+		t.Fatal("appsNeedFor returned empty on Linux without WebKitGTK")
+	}
+	if got := appsNeedFor(true, true, false, "windows"); got == "" {
+		t.Fatal("appsNeedFor returned empty on Windows without WebView2")
+	}
+	if got := appsNeedFor(true, true, true, "linux"); got != "" {
+		t.Fatalf("appsNeedFor = %q when WebKitGTK is present, want empty", got)
+	}
+	if got := appsNeedFor(false, true, false, "darwin"); got != "" {
+		t.Fatalf("appsNeedFor = %q on macOS, want empty", got)
+	}
+
+	a, doc, _ := htmlFileAppsTestApp(t)
+	html := []byte(`<!DOCTYPE html><html><head><title>Plain</title></head><body></body></html>`)
+	if err := os.WriteFile(doc, html, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if a.isInstalledAppDocument(doc) {
+		t.Fatal("uninstalled HTML file reported as installed app")
+	}
+	go answerInstall(t, a, installAnswerInstall)
+	if err := a.installHTMLFileApp(doc); err != nil {
+		t.Fatal(err)
+	}
+	if !a.isInstalledAppDocument(doc) {
+		t.Fatal("installed HTML file app was not reported by isInstalledAppDocument")
+	}
+}

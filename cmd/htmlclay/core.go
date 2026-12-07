@@ -201,6 +201,7 @@ func (a *app) facts() appcore.Facts {
 		Port:          a.rt.port,
 		Service:       a.service.state(),
 		AppsAvailable: htmlfileapps.Available(),
+		AppsNeed:      appsNeed(),
 		Implemented:   a.implemented(),
 	}
 	f.Requests = a.requestFacts()

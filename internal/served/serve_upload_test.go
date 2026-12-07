@@ -313,17 +313,21 @@ func TestServedDocumentOffersItsApp(t *testing.T) {
 	}
 }
 
-// A served folder's document answered to an app window says no cache may keep it
-// and names the code it runs; an iframe and a plain tab get neither. Bug that
-// fails it: keeping the validators, so the window gets a 304 under a fresh nonce.
+// A served folder's document answered to an app window says no cache may keep it,
+// names the code it runs, and adds its script policy without dropping the root's
+// frame-ancestors or stranger sandbox headers; an iframe and a plain tab get no
+// nonce. Bug that fails it: keeping validators, or Header().Set overwriting
+// sandbox and frame-ancestors.
 func TestServedFolderAppWindowGetsNoStoreAndANonce(t *testing.T) {
 	var asked []string
+	var strangerPath string
 	host := NewHost(Options{
 		Assets:          assets.ProductFS(),
 		CompileTailwind: func(string) (string, error) { return "", nil },
+		Stranger:        func(absPath string) bool { return absPath == strangerPath },
 		AppServed: func(absPath string, stored, served []byte, documentURL string) (string, string) {
 			asked = append(asked, absPath)
-			return "n1", ""
+			return "n1", "script-src 'unsafe-inline'"
 		},
 	})
 	t.Cleanup(host.Close)
@@ -338,12 +342,16 @@ func TestServedFolderAppWindowGetsNoStoreAndANonce(t *testing.T) {
 	server := httptest.NewServer(handler)
 	t.Cleanup(server.Close)
 	docPath := filepath.Join(dir, "app.htmlclay")
+	strangerPath = filepath.Join(dir, "stranger.htmlclay")
 	if err := os.WriteFile(docPath, []byte("<title>App</title>"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	get := func(headers map[string]string) *http.Response {
+	if err := os.WriteFile(strangerPath, []byte("<title>Stranger</title>"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	getPath := func(urlPath string, headers map[string]string) *http.Response {
 		t.Helper()
-		request, err := http.NewRequest(http.MethodGet, server.URL+"/app.htmlclay", nil)
+		request, err := http.NewRequest(http.MethodGet, server.URL+urlPath, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -359,6 +367,9 @@ func TestServedFolderAppWindowGetsNoStoreAndANonce(t *testing.T) {
 		response.Body.Close()
 		return response
 	}
+	get := func(headers map[string]string) *http.Response {
+		return getPath("/app.htmlclay", headers)
+	}
 	appWindow := map[string]string{"User-Agent": "HTMLClayApp/2", "Sec-Fetch-Dest": "document"}
 	stamp := get(appWindow).Header.Get("Etag")
 	appWindow["If-None-Match"] = stamp
@@ -369,8 +380,19 @@ func TestServedFolderAppWindowGetsNoStoreAndANonce(t *testing.T) {
 	if response.Header.Get("Cache-Control") != "no-store" || response.Header.Get("X-Clay-Served") != "n1" {
 		t.Fatalf("app window headers = %v", response.Header)
 	}
+	csp := response.Header.Values("Content-Security-Policy")
+	if len(csp) != 2 || !strings.Contains(csp[0], "frame-ancestors") || csp[1] != "script-src 'unsafe-inline'" {
+		t.Fatalf("app window CSP headers = %q, want frame-ancestors followed by script-src", csp)
+	}
 	if len(asked) != 2 || asked[0] != docPath {
 		t.Fatalf("AppServed got %v, want %s", asked, docPath)
+	}
+	strangerResp := getPath("/stranger.htmlclay", map[string]string{"User-Agent": "HTMLClayApp/2", "Sec-Fetch-Dest": "document"})
+	if strangerResp.Header.Get("Content-Security-Policy") != "sandbox" {
+		t.Fatalf("stranger app window first CSP = %q, want sandbox", strangerResp.Header.Get("Content-Security-Policy"))
+	}
+	if got := strangerResp.Header.Values("Content-Security-Policy"); len(got) != 2 || got[1] != "script-src 'unsafe-inline'" {
+		t.Fatalf("stranger app window CSP headers = %q, want [sandbox script-src 'unsafe-inline']", got)
 	}
 	response = get(map[string]string{"User-Agent": "HTMLClayApp/2", "Sec-Fetch-Dest": "iframe"})
 	if response.Header.Get("X-Clay-Served") != "" {
@@ -380,7 +402,7 @@ func TestServedFolderAppWindowGetsNoStoreAndANonce(t *testing.T) {
 	if response.Header.Get("X-Clay-Served") != "" {
 		t.Fatalf("a browser tab got the nonce %q", response.Header.Get("X-Clay-Served"))
 	}
-	if len(asked) != 2 {
-		t.Fatalf("AppServed ran %d times, want 2", len(asked))
+	if len(asked) != 3 {
+		t.Fatalf("AppServed ran %d times, want 3", len(asked))
 	}
 }

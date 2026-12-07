@@ -16,6 +16,10 @@ func (p servedWirePolicy) AskAIEdit(document string) { p.a.askAIEdit(document) }
 func (p servedWirePolicy) AIEditFiles(document string) bool {
 	return p.a.aiEditFiles(document)
 }
+
+func (p servedWirePolicy) AppInstalled(document string) bool {
+	return p.a.isInstalledAppDocument(document)
+}
 func (p servedWirePolicy) AIEditEngines() (string, map[string][]string) {
 	return p.a.rt.cfg.AIEditEngines()
 }

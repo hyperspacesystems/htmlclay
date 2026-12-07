@@ -3,7 +3,7 @@
   "protocol": 1,
   "package": "0.16.0",
   "entry": {
-    "javascript": "main-6CYDGMSG.js",
+    "javascript": "main-4AUPGTAA.js",
     "css": [
       "main-YLWERC2C.css"
     ]
@@ -55,9 +55,9 @@
       "sha256": "6e4f2958c3a7c4a80acde4e5a679abe7e01bc1e30b92be3c7a8b696ef401d101"
     },
     {
-      "path": "main-6CYDGMSG.js",
-      "bytes": 1883167,
-      "sha256": "749c5ac05973fb11fc0f5b4b0d15a46dc9c65a299840f3e9776859297f78d0ee"
+      "path": "main-4AUPGTAA.js",
+      "bytes": 1893314,
+      "sha256": "e011fac56eef8c4276c3e09252811568c68b946dbdaec71d4b5ff3447fe48cbc"
     },
     {
       "path": "main-YLWERC2C.css",

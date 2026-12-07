@@ -2,9 +2,9 @@
  "schema": 1,
  "package": "@panphora/clayjs",
  "version": "1.30.900",
- "build": "c1c2fc10a415547c1745f491ac30393be08f1c890fb33982adbda1b85c5258e1",
- "runtime": "manifest-4179635B.js",
- "edit": "manifest-edit-6E89D40A.js",
+ "build": "25c8484a4355716fbb584e186900b0c15f0718159758b7f23774c1ce0b9fbe24",
+ "runtime": "manifest-4B5F1765.js",
+ "edit": "manifest-edit-6550188E.js",
  "entries": {
   "vendor/hljs-typescript.vendor.js": "c-VEU3PSZA.js",
   "vendor/hljs-xml.vendor.js": "c-WN5AY3OZ.js",
@@ -12,8 +12,8 @@
   "lib/highlight-lines.js": "c-FSON5NNC.js",
   "lib/uimotion.js": "c-B5CS55WR.js",
   "core/new-document.js": "c-EVVF47AK.js",
-  "core/app-bridge.js": "c-H4XO5IFW.js",
-  "core/use.js": "c-SYNG5OBT.js",
+  "core/app-bridge.js": "c-765PPGFK.js",
+  "core/use.js": "c-OKTTDAJC.js",
   "vendor/hljs-javascript.vendor.js": "c-VDSS4K3Z.js",
   "vendor/hljs-json.vendor.js": "c-NRPJEVJS.js",
   "vendor/hljs-markdown.vendor.js": "c-WPWKNJRQ.js",
@@ -206,7 +206,7 @@
   "core/admin-attrs.js": "core/admin-attrs-PFO4QDCX.js",
   "core/autosave.js": "core/autosave-TQE4CARB.js",
   "attrs/save-freeze.js": "attrs/save-freeze-4JUYLAEV.js",
-  "loader.js": "loader-JAY34ULX.js",
+  "loader.js": "loader-EH4NGEK2.js",
   "reader-core.js": "reader-core-2X6UOHST.js",
   "core/is-edit-mode.js": "core/is-edit-mode-ROJICWOL.js",
   "core/draft-mode.js": "core/draft-mode-JXNCNATF.js",
@@ -285,17 +285,17 @@
     "c-GQHVE3YB.js"
    ]
   },
-  "c-H4XO5IFW.js": {
-   "sha256": "e9c4eb22f6e445bd948d88c97da19f7427198b7d9783ba035043aeadd5df074f",
-   "bytes": 8981,
+  "c-765PPGFK.js": {
+   "sha256": "1566c7513761198f7185da08b0a1c12e38a7fd4bf6ea2838df77554b20b4f276",
+   "bytes": 9081,
    "contentType": "text/javascript; charset=utf-8",
    "imports": [
     "c-VHNSBD2M.js"
    ],
    "dynamicImports": []
   },
-  "c-SYNG5OBT.js": {
-   "sha256": "fb69f3d033a127594385e02cbcc8437e27b625f2588483e328922a3750ee2f7c",
+  "c-OKTTDAJC.js": {
+   "sha256": "f3bf834b0127b999bfebb89090479db94d65c5f09521928287de66365dc5d8e7",
    "bytes": 1180,
    "contentType": "text/javascript; charset=utf-8",
    "imports": [
@@ -310,7 +310,7 @@
     "c-VHNSBD2M.js"
    ],
    "dynamicImports": [
-    "c-H4XO5IFW.js",
+    "c-765PPGFK.js",
     "plugins/wire-AZPE7YJN.js",
     "live-room/client-A7CHTIHC.js"
    ]
@@ -5054,8 +5054,8 @@
    ],
    "dynamicImports": []
   },
-  "loader-JAY34ULX.js": {
-   "sha256": "e6e25060cdb93a80425480a635093203de7e1ae621f0756efa5fcc948017dd2f",
+  "loader-EH4NGEK2.js": {
+   "sha256": "f95a9319897a3b2810c928695e22f11644ce2f6fc144b6dcc8e86718f057316a",
    "bytes": 21571,
    "contentType": "text/javascript; charset=utf-8",
    "imports": [
@@ -5157,7 +5157,7 @@
     "core/host-permission-XG2ADE7I.js",
     "c-GQHVE3YB.js",
     "c-EVVF47AK.js",
-    "c-SYNG5OBT.js"
+    "c-OKTTDAJC.js"
    ]
   },
   "c-ZJWFM4KQ.js": {
@@ -5676,15 +5676,15 @@
    "imports": [],
    "dynamicImports": []
   },
-  "manifest-4179635B.js": {
-   "sha256": "4179635b7f1655c7067ae91937e54178b62c45adc9d9c11edcddc39b3e486adb",
+  "manifest-4B5F1765.js": {
+   "sha256": "4b5f17651095d260bdbbd2c8f5157ca6bea6769342aef3e760fc08dbf339a34e",
    "bytes": 10594,
    "contentType": "text/javascript; charset=utf-8",
    "imports": [],
    "dynamicImports": []
   },
-  "manifest-edit-6E89D40A.js": {
-   "sha256": "6e89d40afd65c4fa3d916bf49224bc8072e6f7de67f436349571efbb0721bedb",
+  "manifest-edit-6550188E.js": {
+   "sha256": "6550188e6989b4d0114cb7eaa75cdb277211abdf5feb1fe99635f69a974f96e3",
    "bytes": 43202,
    "contentType": "text/javascript; charset=utf-8",
    "imports": [],

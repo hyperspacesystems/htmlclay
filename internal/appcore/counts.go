@@ -64,6 +64,12 @@ func requestPane(f Facts, r RequestFact) string {
 	switch r.Kind {
 	case RequestInstallApp, RequestAppPower, RequestAppCodeChange, RequestAppFullAccess, RequestAppUnpinned:
 		return PaneApps
+	case RequestClaimDocument:
+		for _, app := range f.InstalledApps {
+			if app.Path == r.Document {
+				return PaneApps
+			}
+		}
 	case RequestTeamDocument:
 		if r.Program == AIEditProgram {
 			return PaneAI

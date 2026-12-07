@@ -117,6 +117,14 @@ func (a *app) htmlFileAppOffer(absPath string, inApp bool) server.AppOffer {
 	return server.AppOfferInstall
 }
 
+func (a *app) isInstalledAppDocument(absPath string) bool {
+	if a.htmlFileApps == nil {
+		return false
+	}
+	_, ok := a.findHTMLFileApp(absPath, false)
+	return ok
+}
+
 // installHTMLFileApp asks the person in HTML Clay's own window, builds and signs
 // the launcher, records it and opens it.
 func (a *app) installHTMLFileApp(absPath string) error {

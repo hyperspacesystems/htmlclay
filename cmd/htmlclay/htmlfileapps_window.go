@@ -244,9 +244,23 @@ const (
 
 func textAppNoWebView() string {
 	if runtime.GOOS == "windows" {
-		return "Install the Microsoft Edge WebView2 Runtime, then open the HTML file app again."
+		return "Install the Microsoft Edge WebView2 Runtime, then quit and reopen HTML Clay and open this HTML file app again."
 	}
-	return "Install WebKitGTK (libwebkitgtk-6.0-4 or libwebkit2gtk-4.1-0) with your package manager, then open the HTML file app again."
+	return "Install WebKitGTK (libwebkitgtk-6.0-4 or libwebkit2gtk-4.1-0) with your package manager, then quit and reopen HTML Clay and open this HTML file app again."
+}
+
+func appsNeed() string {
+	return appsNeedFor(appWindowsInProcess, htmlfileapps.Available(), appWindowsCanOpen(), runtime.GOOS)
+}
+
+func appsNeedFor(inProcess, available, canOpen bool, goos string) string {
+	if !inProcess || !available || canOpen {
+		return ""
+	}
+	if goos == "windows" {
+		return "Install the Microsoft Edge WebView2 Runtime, then quit and reopen HTML Clay to install and open HTML file apps."
+	}
+	return "Install WebKitGTK (libwebkitgtk-6.0-4 or libwebkit2gtk-4.1-0) with your package manager, then quit and reopen HTML Clay to install and open HTML file apps."
 }
 
 // endAppWindows closes every window process's pipe as HTML Clay quits. Each
