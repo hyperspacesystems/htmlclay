@@ -81,6 +81,12 @@ func TestReadingRunsNoRepositoryProgram(t *testing.T) {
 		if err := os.WriteFile(filtered, body, 0o644); err != nil {
 			t.Fatal(err)
 		}
+		// Same size and possibly the same second as the index entry: move the
+		// time on so status always reads the file and runs its clean filter.
+		later := time.Now().Add(5 * time.Second)
+		if err := os.Chtimes(filtered, later, later); err != nil {
+			t.Fatal(err)
+		}
 	}
 	p.run("status")
 	got := p.ran()
