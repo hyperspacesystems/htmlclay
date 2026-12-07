@@ -775,7 +775,6 @@ func TestAClaimAfterTheCodeChangedRecordsNothing(t *testing.T) {
 // not start still asks This File Is Mine's question where apps install, in the
 // browser dashboard. Bug that fails it: askClaim refusing without the shell.
 func TestThisFileIsMineAsksInTheBrowserWhereAppsInstall(t *testing.T) {
-	t.Cleanup(htmlfileapps.SetAvailableForTest(true))
 	a := newTestApp(t, t.TempDir())
 	t.Cleanup(a.stopRequests)
 	a.nativeGrants = true

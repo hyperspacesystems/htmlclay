@@ -6,7 +6,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/panphora/htmlclay/internal/htmlfileapps"
 	"github.com/panphora/htmlclay/internal/tier"
 )
 
@@ -65,8 +64,6 @@ func TestTrustCommand(t *testing.T) {
 }
 
 func TestTrustCommandWhereAppsReplacedPrograms(t *testing.T) {
-	t.Cleanup(htmlfileapps.SetAvailableForTest(true))
-
 	storeDir := filepath.Join(t.TempDir(), "trust")
 	home := t.TempDir()
 	run := func(args ...string) (int, string) {

@@ -9,7 +9,6 @@ import (
 
 	"github.com/panphora/htmlclay/internal/aiedit"
 	"github.com/panphora/htmlclay/internal/appcore"
-	"github.com/panphora/htmlclay/internal/builtin"
 	"github.com/panphora/htmlclay/internal/htmlfileapps"
 	"github.com/panphora/htmlclay/internal/platform"
 )
@@ -49,27 +48,22 @@ type grantArgs struct {
 // it in the host's own dialog. The other grant actions stay refused here: a
 // document's request is answered by the dialog the document already raises.
 var grantFields = map[string][]string{
-	"aiEdit.setCustom":      {"command"},
-	"file.open":             {},
-	"folder.merge":          {"id"},
-	"folder.relink":         {"id"},
-	"folder.serve":          {"id"},
-	"folder.setFraming":     {"id", "allow"},
-	"folder.setSynced":      {"id", "on"},
-	"folder.setUpTeam":      {"id", "existing"},
-	"folder.trust":          {},
-	"move.start":            {"folderIDs"},
-	"program.add":           {"name"},
-	"program.askAgain":      {"programID", "documentID"},
-	"program.openExample":   {"programID"},
-	"program.relink":        {"programID"},
-	"program.setAllTrusted": {"programID", "on"},
-	"program.setOn":         {"programID", "on"},
-	"app.locate":            {"id"},
-	"app.allowAsking":       {"id", "power"},
-	"app.setAskAI":          {"id", "on"},
-	"app.new":               {"prompt"},
-	"sync.connect":          {},
+	"aiEdit.setCustom":  {"command"},
+	"file.open":         {},
+	"folder.merge":      {"id"},
+	"folder.relink":     {"id"},
+	"folder.serve":      {"id"},
+	"folder.setFraming": {"id", "allow"},
+	"folder.setSynced":  {"id", "on"},
+	"folder.setUpTeam":  {"id", "existing"},
+	"folder.trust":      {},
+	"move.start":        {"folderIDs"},
+	"program.askAgain":  {"programID", "documentID"},
+	"app.locate":        {"id"},
+	"app.allowAsking":   {"id", "power"},
+	"app.setAskAI":      {"id", "on"},
+	"app.new":           {"prompt"},
+	"sync.connect":      {},
 }
 
 // dashboardGrant answers a grant action that came from a dashboard page. It
@@ -93,16 +87,6 @@ func (a *app) dashboardGrant(action appcore.Action) *appcore.Refusal {
 	for name := range raw {
 		if !slices.Contains(fields, name) {
 			return &appcore.Refusal{Code: appcore.RefuseBadArguments, Field: name}
-		}
-	}
-	if action.Type == "program.add" {
-		if builtin.Is(args.Name) || args.Name == aiEditProgramID {
-			return &appcore.Refusal{Code: appcore.RefuseNameTaken, Field: "name"}
-		}
-		for _, p := range a.rt.cfg.HelperProgramList() {
-			if p.Name == args.Name {
-				return &appcore.Refusal{Code: appcore.RefuseNameTaken, Field: "name"}
-			}
 		}
 	}
 	if action.Type == "aiEdit.setCustom" {
@@ -382,18 +366,6 @@ func (a *app) grantTeamFolder(folderID string, existing bool) {
 		refusal = a.trayDo(typ, args)
 	}
 	a.grantRefused(typ, refusal)
-}
-
-// grantProgramTitle is what a dialog calls a program: the display title for a
-// built-in program, whose name is its internal id.
-func grantProgramTitle(p appcore.Program) string {
-	if p.ID == aiEditProgramID {
-		return "AI editing"
-	}
-	if p.Builtin {
-		return builtin.Title(p.ID)
-	}
-	return p.Name
 }
 
 // customCommand splits a custom AI command and finds its program. A page's

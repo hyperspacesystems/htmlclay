@@ -18,7 +18,6 @@ func appTestHost(t *testing.T, home string, opened *[]string) *app {
 	t.Helper()
 	t.Setenv("XDG_DATA_HOME", filepath.Join(home, ".local", "share"))
 	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, ".cache"))
-	t.Cleanup(htmlfileapps.SetAvailableForTest(true))
 	savedCan, savedOpen, savedUnregister := appWindowsCanOpen, openAppWith, unregisterLauncher
 	savedBookmark, savedResolve := bookmarkFor, resolveBookmark
 	appWindowsCanOpen = func() bool { return true }

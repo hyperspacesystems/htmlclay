@@ -71,22 +71,43 @@ func (d *Driver) newView(s winapi.Spec) error {
 }
 
 // bridgeScript gives the top frame window.webkit.messageHandlers.clay, which
-// ClayJS calls as it does in the Mac window. A frame can see the raw handler
-// by name (WebKitGTK keeps it however it is deleted), but only this closure
-// holds the token, and the driver refuses a message without it.
+// ClayJS calls as it does in the Mac window. Replacing window.webkit with a
+// frozen JS object on window keeps JavaScriptCore's garbage collector from
+// reclaiming WebKitGTK's transient messageHandlers wrapper (which drops JS
+// properties added to it) and hides the raw handler name from page scripts.
 func bridgeScript(handler, token string) string {
 	return fmt.Sprintf(`(() => {
   if (window !== window.top) return;
-  const h = window.webkit && window.webkit.messageHandlers;
+  const w = window.webkit;
+  const h = w && w.messageHandlers;
   const raw = h && h[%q];
   if (!raw || typeof raw.postMessage !== "function") return;
   const post = raw.postMessage.bind(raw);
   try { delete h[%q]; } catch (_) {}
   const token = %q;
-  Object.defineProperty(h, "clay", {
-    value: Object.freeze({ postMessage(message) { return post({ token, message }); } }),
-    configurable: false, enumerable: true, writable: false,
+  const keep = [w, h, raw];
+  const clay = Object.freeze({
+    postMessage(message) {
+      void keep;
+      return post({ token, message });
+    },
   });
+  const messageHandlers = Object.freeze({ clay });
+  try {
+    Object.defineProperty(window, "webkit", {
+      value: Object.freeze({ messageHandlers }),
+      configurable: false, enumerable: true, writable: false,
+    });
+  } catch (_) {
+    Object.defineProperty(window, Symbol("clay"), {
+      value: keep,
+      configurable: false, enumerable: false, writable: false,
+    });
+    Object.defineProperty(h, "clay", {
+      value: clay,
+      configurable: false, enumerable: true, writable: false,
+    });
+  }
 })();`, handler, handler, token)
 }
 

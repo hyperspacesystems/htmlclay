@@ -45,9 +45,6 @@ func answerInstallWindows(t *testing.T, a *app) {
 // "windows" out of the availability gate, so programs keep running there, or the
 // dismissal not reaching the saved config.
 func TestWindowsProgramsRetiredAndBannerMigration(t *testing.T) {
-	restore := htmlfileapps.SetAvailableForTest(true)
-	t.Cleanup(restore)
-
 	home := evalTempHome(t)
 	cfgBase := t.TempDir()
 	a := newTestAppAs(t, home, cfgBase, true)
@@ -111,8 +108,6 @@ func TestWindowsInstallRenameUninstallShortcutLifecycle(t *testing.T) {
 	localAppData := t.TempDir()
 	t.Setenv("LOCALAPPDATA", localAppData)
 	t.Setenv("APPDATA", t.TempDir())
-	restore := htmlfileapps.SetAvailableForTest(true)
-	t.Cleanup(restore)
 
 	var opened, trashed []string
 	savedCanOpen, savedOpen, savedTrash := appWindowsCanOpen, openAppWith, trashPath

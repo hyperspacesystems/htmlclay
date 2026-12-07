@@ -96,8 +96,6 @@ func noOpenRequests(t *testing.T, c *dashboardNoService) {
 // page, the direct grant accepting a path the page sent, or a Mac host running
 // one of them.
 func TestDashboardAppDirectAndConfirmedGrants(t *testing.T) {
-	restore := htmlfileapps.SetAvailableForTest(true)
-	t.Cleanup(restore)
 	c, dir := grantDashboard(t)
 	old := filepath.Join(filepath.Dir(dir), "old.html")
 	writeTestFile(t, old, servedTestDocument)
@@ -262,8 +260,6 @@ func cancelOpenRequests(t *testing.T, a *app) {
 // for its code. Bugs that fail it: unknownDocumentAnswers keeping trust on a
 // platform with apps, or the dialog mapping Always to allow-for-this-file.
 func TestUnknownDocumentAnswersAndDialogClaim(t *testing.T) {
-	restore := htmlfileapps.SetAvailableForTest(true)
-	t.Cleanup(restore)
 	for _, goos := range []string{"darwin", "windows", "linux"} {
 		answers := unknownDocumentAnswers(goos)
 		if htmlfileapps.AvailableOn(goos) {
