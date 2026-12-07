@@ -10,6 +10,15 @@ import (
 	"regexp"
 
 	"github.com/panphora/htmlclay/internal/docapps"
+	"github.com/panphora/htmlclay/internal/macfs"
+)
+
+// appsForBundleID and trashPath are Launch Services and the Trash. Tests replace them.
+var (
+	appsForBundleID = macfs.AppsForBundleID
+	trashPath       = macfs.Trash
+	bookmarkFor     = macfs.Bookmark
+	resolveBookmark = macfs.ResolveBookmark
 )
 
 // docAppTemplateEnv names a launcher template outside the app bundle, for a host
@@ -29,18 +38,18 @@ func (a *app) startDocApps() {
 		template = filepath.Join(bundle, "Contents", "Helpers", docapps.ExecutableName)
 	}
 	if info, err := os.Stat(template); template == "" || err != nil || !info.Mode().IsRegular() {
-		a.rt.logger.Printf("Document apps: no launcher template (%s)", template)
+		a.rt.logger.Printf("HTML file apps: no launcher template (%s)", template)
 		return
 	}
 	store, err := docapps.OpenStore(a.rt.configDir)
 	if err != nil {
-		a.rt.logger.Printf("Document apps: %v", err)
+		a.rt.logger.Printf("HTML file apps: %v", err)
 		return
 	}
 	sock := docapps.SocketPath(a.rt.configDir)
 	ln, err := docapps.Listen(sock)
 	if err != nil {
-		a.rt.logger.Printf("Document apps: cannot listen on %s: %v", sock, err)
+		a.rt.logger.Printf("HTML file apps: cannot listen on %s: %v", sock, err)
 		return
 	}
 	a.docApps = &docAppsHost{store: store, appsFolder: docapps.MacAppsFolder(a.rt.home), template: template, hostApp: bundle, hostID: bundleIdentifier(bundle), socketPath: sock, listener: ln}
@@ -54,12 +63,16 @@ func (a *app) serveDocApps() {
 		return
 	}
 	srv := &docapps.Server{
-		Store:   d.store,
-		Verify:  docapps.VerifyPeer,
-		Resolve: a.resolveLaunch,
-		Logger:  a.rt.logger,
+		Store:     d.store,
+		Verify:    docapps.VerifyPeer,
+		Resolve:   a.resolveLaunch,
+		Logger:    a.rt.logger,
+		Locate:    a.locateDocApp,
+		Uninstall: func(r docapps.Record) error { return a.uninstallDocApp(r, true) },
 	}
+	d.server = srv
 	go srv.Serve(d.listener)
+	go a.sweepDocApps()
 }
 
 // openLauncher opens an installed app through Launch Services, which starts it or

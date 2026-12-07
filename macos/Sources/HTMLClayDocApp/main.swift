@@ -1,4 +1,5 @@
 import AppKit
+import UniformTypeIdentifiers
 import WebKit
 
 /// What HTML Clay wrote into this launcher's Info.plist when it installed it.
@@ -27,6 +28,29 @@ struct Launch: Decodable {
     let path: String?
     let title: String?
     let code: String?
+    let window: WindowSpec?
+}
+
+struct WindowSpec: Decodable {
+    let width: Int?
+    let height: Int?
+    let minWidth: Int?
+    let minHeight: Int?
+    let resizable: Bool?
+}
+
+/// A line the launcher sends after its hello.
+struct Outgoing: Encodable {
+    let type: String
+    var path: String? = nil
+    var ok: Bool? = nil
+}
+
+/// A line the host sends after its answer.
+struct Incoming: Decodable {
+    let type: String
+    let name: String?
+    let code: String?
 }
 
 enum LauncherError: Error {
@@ -43,6 +67,8 @@ final class HostLink: @unchecked Sendable {
     init(path: String) throws {
         let sock = socket(AF_UNIX, SOCK_STREAM, 0)
         guard sock >= 0 else { throw LauncherError.noHost }
+        var noSigPipe: Int32 = 1
+        setsockopt(sock, SOL_SOCKET, SO_NOSIGPIPE, &noSigPipe, socklen_t(MemoryLayout<Int32>.size))
         var addr = sockaddr_un()
         addr.sun_family = sa_family_t(AF_UNIX)
         let bytes = Array(path.utf8)
@@ -71,28 +97,58 @@ final class HostLink: @unchecked Sendable {
     deinit { close(fd) }
 
     func hello(id: String) throws -> Launch {
-        let line = Data(#"{"type":"hello","v":1,"id":"\#(id)"}"#.utf8) + Data([0x0A])
-        let sent = line.withUnsafeBytes { write(fd, $0.baseAddress, $0.count) }
-        guard sent == line.count else { throw LauncherError.protocolError }
-        var reply = Data()
-        var byte: UInt8 = 0
-        while reply.count < 65_536 {
-            guard read(fd, &byte, 1) == 1 else { throw LauncherError.protocolError }
-            if byte == 0x0A { break }
-            reply.append(byte)
-        }
+        guard send(#"{"type":"hello","v":1,"id":"\#(id)"}"#) else { throw LauncherError.protocolError }
+        let reply = try readLine()
         var forever = timeval(tv_sec: 0, tv_usec: 0)
         setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &forever, socklen_t(MemoryLayout<timeval>.size))
         return try JSONDecoder().decode(Launch.self, from: reply)
     }
 
-    /// Calls done on the main queue when the host closes the connection.
-    func watch(_ done: @escaping @Sendable () -> Void) {
+    /// Sends one line and reads the host's one answer.
+    func ask(_ message: Outgoing) throws -> Launch {
+        guard send(message) else { throw LauncherError.protocolError }
+        return try JSONDecoder().decode(Launch.self, from: readLine())
+    }
+
+    func send(_ message: Outgoing) -> Bool {
+        guard let data = try? JSONEncoder().encode(message), let text = String(data: data, encoding: .utf8) else { return false }
+        return send(text)
+    }
+
+    private func send(_ text: String) -> Bool {
+        let line = Data(text.utf8) + Data([0x0A])
+        return line.withUnsafeBytes { write(fd, $0.baseAddress, $0.count) } == line.count
+    }
+
+    private func readLine() throws -> Data {
+        var reply = Data()
+        var byte: UInt8 = 0
+        while reply.count < 65_536 {
+            guard read(fd, &byte, 1) == 1 else { throw LauncherError.protocolError }
+            if byte == 0x0A { return reply }
+            reply.append(byte)
+        }
+        throw LauncherError.protocolError
+    }
+
+    /// Calls onLine on the main queue with each line the host sends, then with
+    /// nil when the host closes the connection.
+    func listen(_ onLine: @escaping @Sendable (Data?) -> Void) {
         let fd = self.fd
         DispatchQueue.global(qos: .utility).async {
-            var buffer = [UInt8](repeating: 0, count: 256)
-            while read(fd, &buffer, buffer.count) > 0 {}
-            DispatchQueue.main.async(execute: done)
+            var pending = Data()
+            var buffer = [UInt8](repeating: 0, count: 4096)
+            while true {
+                let n = read(fd, &buffer, buffer.count)
+                if n <= 0 { break }
+                pending.append(contentsOf: buffer[0..<n])
+                while let end = pending.firstIndex(of: 0x0A) {
+                    let line = Data(pending[pending.startIndex..<end])
+                    pending.removeSubrange(pending.startIndex...end)
+                    DispatchQueue.main.async { onLine(line) }
+                }
+            }
+            DispatchQueue.main.async { onLine(nil) }
         }
     }
 }
@@ -104,7 +160,7 @@ enum Words {
     static func refusal(_ code: String, name: String, path: String) -> (String, String) {
         switch code {
         case "missing":
-            return ("\(name) can't find its HTML file", "It was at \(path). Move it back, or install the app again from the HTML file's menu.")
+            return ("\(name) can't find its HTML file", "It was at \(path). Choose Locate File… if it moved, or uninstall the app if the file is gone for good.")
         case "unknown", "untrusted":
             return ("\(name) isn't an app HTML Clay installed", "Install it again from the HTML file's menu.")
         case "noHost":
@@ -126,6 +182,29 @@ enum Words {
     static let crashedLead = "The page stopped twice in a minute. Reload it, or close the window."
     static let reload = "Reload"
     static let close = "Close"
+    static let print = "Print…"
+    static let findMenu = "Find"
+    static let findShow = "Find…"
+    static let findNext = "Find Next"
+    static let findPrevious = "Find Previous"
+    static let findUseSelection = "Use Selection for Find"
+    static let findPlaceholder = "Find"
+    static let findDone = "Done"
+    static let findNone = "No matches"
+    static let actualSize = "Actual Size"
+    static let zoomIn = "Zoom In"
+    static let zoomOut = "Zoom Out"
+    static let uninstallLead = "The app and its permissions go away. Your file and its versions stay where they are."
+    static let uninstallConfirm = "Uninstall"
+    static let uninstallCancel = "Cancel"
+    static let locateFile = "Locate File…"
+    static let uninstallApp = "Uninstall App"
+    static let quit = "Quit"
+    static let locateNotHTML = "HTML Clay can't open that file. Choose an HTML file."
+    static let locateFailed = "HTML Clay couldn't use that file for this app. Try again."
+    static let uninstallFailed = "HTML Clay couldn't uninstall this app. Try again."
+    static func uninstallMenu(_ name: String) -> String { "Uninstall \(name)…" }
+    static func uninstallTitle(_ name: String) -> String { "Uninstall \(name)?" }
 }
 
 @MainActor
@@ -141,6 +220,12 @@ final class DocApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
     private var closingChecked = false
     private var hostGone = false
     private var connecting = false
+    private var findBar: FindBar?
+    private var webAtTop: NSLayoutConstraint?
+    private var webBelowBar: NSLayoutConstraint?
+    private var frameWasSaved = false
+    private static let zoomSteps: [CGFloat] = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3]
+    private static let zoomKey = "PageZoom"
 
     init(info: LauncherInfo?) {
         self.info = info
@@ -175,16 +260,141 @@ final class DocApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
         }
         guard let link = reached else { return hostGone ? () : refuse("noHost", path: "") }
         guard let answer = await Self.hello(link, id: info.installID) else { return refuse("failed", path: "") }
+        if answer.type == "refuse", answer.code == "missing" {
+            return await missing(link, path: answer.path ?? "")
+        }
         guard answer.type == "launch", let target = answer.url.flatMap(URL.init(string:)) else {
             return refuse(answer.code ?? "failed", path: answer.path ?? "")
         }
+        started(link, answer, target)
+    }
+
+    private func started(_ link: HostLink, _ answer: Launch, _ target: URL) {
         self.link = link
         launch = answer
         origin = answer.origin ?? ""
         documentPath = target.path
         hostGone = false
-        link.watch { [weak self] in Task { @MainActor in self?.lostHost() } }
+        link.listen { [weak self] line in Task { @MainActor in self?.heard(line) } }
         show(target, title: answer.title ?? name)
+        applyWindowSpec(answer.window)
+    }
+
+    nonisolated private static func ask(_ link: HostLink, _ message: Outgoing) async -> Launch? {
+        await Task.detached { try? link.ask(message) }.value
+    }
+
+    /// The host's lines while the window is up: save now, close now, or the
+    /// answer to this app's own Uninstall.
+    private func heard(_ line: Data?) {
+        guard let line else { return lostHost() }
+        guard let message = try? JSONDecoder().decode(Incoming.self, from: line) else { return }
+        switch (message.type, message.name) {
+        case ("push", "flush"):
+            Task {
+                let ok = await flushed()
+                _ = link?.send(Outgoing(type: "flushed", ok: ok))
+            }
+        case ("push", "quit"):
+            NSApp.terminate(nil)
+        case ("done", _):
+            closingChecked = true
+            NSApp.terminate(nil)
+        case ("refuse", _):
+            notice(Words.uninstallFailed)
+        default:
+            break
+        }
+    }
+
+    private enum MissingChoice { case locate, uninstall, quit }
+
+    /// The app's HTML file is gone: say where it was, and let the person point
+    /// the app at the file, uninstall the app, or quit.
+    private func missing(_ link: HostLink, path: String) async {
+        var path = path
+        while true {
+            switch askMissing(path: path) {
+            case .locate:
+                guard let picked = pickHTMLFile(near: path) else { continue }
+                guard let answer = await Self.ask(link, Outgoing(type: "locate", path: picked.path)) else {
+                    return refuse("failed", path: "")
+                }
+                if answer.type == "launch", let target = answer.url.flatMap(URL.init(string:)) {
+                    return started(link, answer, target)
+                }
+                switch answer.code {
+                case "notHTML": notice(Words.locateNotHTML)
+                case "missing": path = answer.path ?? path
+                default: notice(Words.locateFailed)
+                }
+            case .uninstall:
+                guard confirmUninstall() else { continue }
+                if await Self.ask(link, Outgoing(type: "uninstall"))?.type == "done" {
+                    closingChecked = true
+                    NSApp.terminate(nil)
+                    return
+                }
+                notice(Words.uninstallFailed)
+            case .quit:
+                NSApp.terminate(nil)
+                return
+            }
+        }
+    }
+
+    private func askMissing(path: String) -> MissingChoice {
+        let (title, lead) = Words.refusal("missing", name: name, path: path)
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = lead
+        alert.addButton(withTitle: Words.locateFile)
+        alert.addButton(withTitle: Words.uninstallApp)
+        alert.addButton(withTitle: Words.quit)
+        NSApp.activate()
+        switch alert.runModal() {
+        case .alertFirstButtonReturn: return .locate
+        case .alertSecondButtonReturn: return .uninstall
+        default: return .quit
+        }
+    }
+
+    private func pickHTMLFile(near path: String) -> URL? {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.allowedContentTypes = [.html] + [UTType(filenameExtension: "htmlclay")].compactMap { $0 }
+        let folder = URL(fileURLWithPath: path).deletingLastPathComponent()
+        if FileManager.default.fileExists(atPath: folder.path) { panel.directoryURL = folder }
+        NSApp.activate()
+        return panel.runModal() == .OK ? panel.url : nil
+    }
+
+    private func confirmUninstall() -> Bool {
+        let alert = NSAlert()
+        alert.messageText = Words.uninstallTitle(name)
+        alert.informativeText = Words.uninstallLead
+        alert.addButton(withTitle: Words.uninstallConfirm)
+        alert.addButton(withTitle: Words.uninstallCancel)
+        alert.buttons[0].hasDestructiveAction = true
+        NSApp.activate()
+        return alert.runModal() == .alertFirstButtonReturn
+    }
+
+    private func notice(_ text: String) {
+        let alert = NSAlert()
+        alert.messageText = text
+        alert.runModal()
+    }
+
+    @objc private func uninstallApp(_ sender: Any?) {
+        guard confirmUninstall() else { return }
+        guard let link else { return notice(Words.uninstallFailed) }
+        Task {
+            guard await flushed() || askLoseChanges(lead: Words.unsavedLead, button: Words.closeAnyway) else { return }
+            if !link.send(Outgoing(type: "uninstall")) { notice(Words.uninstallFailed) }
+        }
     }
 
     nonisolated private static func reach(_ path: String) async -> HostLink? {
@@ -238,6 +448,7 @@ final class DocApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
         window.delegate = self
         window.isReleasedWhenClosed = false
         window.center()
+        frameWasSaved = UserDefaults.standard.object(forKey: "NSWindow Frame DocumentWindow") != nil
         window.setFrameAutosaveName("DocumentWindow")
         self.window = window
         return window
@@ -275,11 +486,62 @@ final class DocApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
         web.allowsBackForwardNavigationGestures = false
         let window = documentWindow()
         window.title = title
-        window.contentView = web
+        let bar = FindBar()
+        bar.isHidden = true
+        bar.onFind = { [weak self] text, backwards in self?.find(text, backwards: backwards) }
+        bar.onClose = { [weak self] in self?.setFindBar(visible: false) }
+        let container = NSView()
+        for view in [bar, web] as [NSView] {
+            view.translatesAutoresizingMaskIntoConstraints = false
+            container.addSubview(view)
+        }
+        let atTop = web.topAnchor.constraint(equalTo: container.topAnchor)
+        let belowBar = web.topAnchor.constraint(equalTo: bar.bottomAnchor)
+        NSLayoutConstraint.activate([
+            bar.topAnchor.constraint(equalTo: container.topAnchor),
+            bar.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+            bar.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+            web.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+            web.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+            web.bottomAnchor.constraint(equalTo: container.bottomAnchor),
+            atTop,
+        ])
+        findBar = bar
+        webAtTop = atTop
+        webBelowBar = belowBar
+        window.contentView = container
+        let zoom = UserDefaults.standard.double(forKey: Self.zoomKey)
+        if zoom > 0 { web.pageZoom = zoom }
         webView = web
         web.load(URLRequest(url: url))
         window.makeKeyAndOrderFront(nil)
         NSApp.activate()
+    }
+
+    /// The size the HTML file's declaration asks for: the declared size applies
+    /// once, on the window's first launch, each side on its own, never larger
+    /// than the screen. The minimum and resizable rule always apply.
+    private func applyWindowSpec(_ spec: WindowSpec?) {
+        guard let spec, let window else { return }
+        let minWidth = CGFloat(spec.minWidth ?? 0), minHeight = CGFloat(spec.minHeight ?? 0)
+        if minWidth > 0 || minHeight > 0 {
+            window.contentMinSize = NSSize(width: max(minWidth, 200), height: max(minHeight, 200))
+        }
+        if spec.resizable == false { window.styleMask.remove(.resizable) }
+        guard !frameWasSaved, spec.width != nil || spec.height != nil else { return }
+        frameWasSaved = true
+        let current = window.contentRect(forFrameRect: window.frame).size
+        var size = NSSize(width: spec.width.map { CGFloat($0) } ?? current.width,
+                          height: spec.height.map { CGFloat($0) } ?? current.height)
+        if let visible = (window.screen ?? NSScreen.main)?.visibleFrame {
+            let chrome = window.frameRect(forContentRect: .zero).size
+            size.width = min(size.width, visible.width - chrome.width)
+            size.height = min(size.height, visible.height - chrome.height)
+        }
+        size.width = max(size.width, window.contentMinSize.width)
+        size.height = max(size.height, window.contentMinSize.height)
+        window.setContentSize(size)
+        window.center()
     }
 
     /// An open window keeps its page when a later reconnect fails or is refused: the page still holds the person's work, and the next time the app comes forward it asks again.
@@ -407,15 +669,16 @@ final class DocApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
     }
 
     /// Asks ClayJS to save what is pending before the window closes. A page
-    /// without ClayJS, or with nothing pending, closes at once.
+    /// without ClayJS, or with nothing pending, closes at once. A page WebKit
+    /// cannot reach counts as not saved, so the person is asked.
     private func flushed() async -> Bool {
-        guard let webView else { return true }
+        guard let webView, webView.url != nil else { return true }
         let script = """
         if (!window.clay || !window.clay.save || typeof window.clay.save.flush !== "function") return true;
         try { await window.clay.save.flush({ timeoutMs: 4000 }); return true; } catch (e) { return false; }
         """
-        let result = try? await webView.callAsyncJavaScript(script, contentWorld: .page)
-        return (result as? Bool) ?? true
+        guard let result = try? await webView.callAsyncJavaScript(script, contentWorld: .page) else { return false }
+        return (result as? Bool) ?? false
     }
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {
@@ -473,6 +736,70 @@ final class DocApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
         }
     }
 
+    @objc private func printPage(_ sender: Any?) {
+        guard let webView, let window else { return }
+        let info = (NSPrintInfo.shared.copy() as? NSPrintInfo) ?? NSPrintInfo.shared
+        info.horizontalPagination = .fit
+        info.verticalPagination = .automatic
+        let operation = webView.printOperation(with: info)
+        operation.view?.frame = webView.bounds
+        operation.runModal(for: window, delegate: nil, didRun: nil, contextInfo: nil)
+    }
+
+    private func setFindBar(visible: Bool) {
+        findBar?.isHidden = !visible
+        webAtTop?.isActive = !visible
+        webBelowBar?.isActive = visible
+        if visible {
+            if let field = findBar?.field { window?.makeFirstResponder(field) }
+        } else {
+            findBar?.show(found: nil)
+            window?.makeFirstResponder(webView)
+        }
+    }
+
+    @objc private func showFind(_ sender: Any?) { setFindBar(visible: true) }
+    @objc private func findNext(_ sender: Any?) { find(findBar?.field.stringValue ?? "", backwards: false) }
+    @objc private func findPrevious(_ sender: Any?) { find(findBar?.field.stringValue ?? "", backwards: true) }
+
+    @objc private func useSelectionForFind(_ sender: Any?) {
+        Task {
+            guard let text = try? await webView?.evaluateJavaScript("String(window.getSelection())") as? String,
+                  !text.isEmpty else { return }
+            findBar?.field.stringValue = text
+            setFindBar(visible: true)
+            find(text, backwards: false)
+        }
+    }
+
+    private func find(_ text: String, backwards: Bool) {
+        guard let webView, !text.isEmpty else { return findBar?.show(found: nil) ?? () }
+        let config = WKFindConfiguration()
+        config.backwards = backwards
+        config.wraps = true
+        config.caseSensitive = false
+        webView.find(text, configuration: config) { [weak self] result in
+            self?.findBar?.show(found: result.matchFound)
+        }
+    }
+
+    @objc private func zoomIn(_ sender: Any?) {
+        let now = webView?.pageZoom ?? 1
+        setZoom(Self.zoomSteps.first { $0 > now + 0.001 } ?? Self.zoomSteps.last!)
+    }
+
+    @objc private func zoomOut(_ sender: Any?) {
+        let now = webView?.pageZoom ?? 1
+        setZoom(Self.zoomSteps.last { $0 < now - 0.001 } ?? Self.zoomSteps.first!)
+    }
+
+    @objc private func actualSize(_ sender: Any?) { setZoom(1) }
+
+    private func setZoom(_ zoom: CGFloat) {
+        webView?.pageZoom = zoom
+        UserDefaults.standard.set(Double(zoom), forKey: Self.zoomKey)
+    }
+
     private func menu() -> NSMenu {
         let main = NSMenu()
         let app = NSMenu()
@@ -490,7 +817,11 @@ final class DocApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
         file.addItem(withTitle: Words.openInBrowser(), action: #selector(openInBrowser(_:)), keyEquivalent: "")
         file.addItem(withTitle: Words.showInFinder(), action: #selector(showInFinder(_:)), keyEquivalent: "")
         file.addItem(.separator())
+        file.addItem(withTitle: Words.print, action: #selector(printPage(_:)), keyEquivalent: "p")
+        file.addItem(.separator())
         file.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        file.addItem(.separator())
+        file.addItem(withTitle: Words.uninstallMenu(name), action: #selector(uninstallApp(_:)), keyEquivalent: "")
         main.addItem(submenu(file, title: "File"))
 
         let edit = NSMenu(title: "Edit")
@@ -502,9 +833,24 @@ final class DocApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
         edit.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
         edit.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
         edit.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        edit.addItem(.separator())
+        let find = NSMenu(title: Words.findMenu)
+        find.addItem(withTitle: Words.findShow, action: #selector(showFind(_:)), keyEquivalent: "f")
+        find.addItem(withTitle: Words.findNext, action: #selector(findNext(_:)), keyEquivalent: "g")
+        let previous = find.addItem(withTitle: Words.findPrevious, action: #selector(findPrevious(_:)), keyEquivalent: "g")
+        previous.keyEquivalentModifierMask = [.command, .shift]
+        find.addItem(withTitle: Words.findUseSelection, action: #selector(useSelectionForFind(_:)), keyEquivalent: "e")
+        edit.addItem(submenu(find, title: Words.findMenu))
         main.addItem(submenu(edit, title: "Edit"))
 
         let view = NSMenu(title: "View")
+        view.addItem(withTitle: Words.actualSize, action: #selector(actualSize(_:)), keyEquivalent: "0")
+        view.addItem(withTitle: Words.zoomIn, action: #selector(zoomIn(_:)), keyEquivalent: "+")
+        let zoomInPlain = view.addItem(withTitle: Words.zoomIn, action: #selector(zoomIn(_:)), keyEquivalent: "=")
+        zoomInPlain.isHidden = true
+        zoomInPlain.allowsKeyEquivalentWhenHidden = true
+        view.addItem(withTitle: Words.zoomOut, action: #selector(zoomOut(_:)), keyEquivalent: "-")
+        view.addItem(.separator())
         view.addItem(withTitle: "Reload", action: #selector(reload(_:)), keyEquivalent: "r")
         let full = view.addItem(withTitle: "Enter Full Screen", action: #selector(NSWindow.toggleFullScreen(_:)), keyEquivalent: "f")
         full.keyEquivalentModifierMask = [.command, .control]
@@ -523,6 +869,63 @@ final class DocApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
         menu.title = title
         item.submenu = menu
         return item
+    }
+}
+
+@MainActor
+final class FindBar: NSView, NSSearchFieldDelegate {
+    let field = NSSearchField()
+    private let status = NSTextField(labelWithString: "")
+    var onFind: (String, Bool) -> Void = { _, _ in }
+    var onClose: () -> Void = {}
+
+    init() {
+        super.init(frame: .zero)
+        field.placeholderString = Words.findPlaceholder
+        field.sendsWholeSearchString = false
+        field.target = self
+        field.action = #selector(search(_:))
+        field.delegate = self
+        let previous = NSButton(image: NSImage(systemSymbolName: "chevron.left", accessibilityDescription: Words.findPrevious) ?? NSImage(),
+                                target: self, action: #selector(findPrevious(_:)))
+        let next = NSButton(image: NSImage(systemSymbolName: "chevron.right", accessibilityDescription: Words.findNext) ?? NSImage(),
+                            target: self, action: #selector(findNext(_:)))
+        let done = NSButton(title: Words.findDone, target: self, action: #selector(close(_:)))
+        status.textColor = .secondaryLabelColor
+        let row = NSStackView(views: [field, previous, next, status, done])
+        row.orientation = .horizontal
+        row.spacing = 6
+        row.edgeInsets = NSEdgeInsets(top: 6, left: 10, bottom: 6, right: 10)
+        row.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(row)
+        NSLayoutConstraint.activate([
+            row.leadingAnchor.constraint(equalTo: leadingAnchor),
+            row.trailingAnchor.constraint(equalTo: trailingAnchor),
+            row.topAnchor.constraint(equalTo: topAnchor),
+            row.bottomAnchor.constraint(equalTo: bottomAnchor),
+            field.widthAnchor.constraint(greaterThanOrEqualToConstant: 220),
+        ])
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    func show(found: Bool?) { status.stringValue = found == false ? Words.findNone : "" }
+
+    @objc private func search(_ sender: Any?) { onFind(field.stringValue, false) }
+    @objc private func findNext(_ sender: Any?) { onFind(field.stringValue, false) }
+    @objc private func findPrevious(_ sender: Any?) { onFind(field.stringValue, true) }
+    @objc private func close(_ sender: Any?) { onClose() }
+
+    func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+        if selector == #selector(NSResponder.cancelOperation(_:)) {
+            onClose()
+            return true
+        }
+        if selector == #selector(NSResponder.insertNewline(_:)) {
+            onFind(field.stringValue, NSApp.currentEvent?.modifierFlags.contains(.shift) == true)
+            return true
+        }
+        return false
     }
 }
 

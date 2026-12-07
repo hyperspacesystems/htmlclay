@@ -20,6 +20,8 @@ var systemRoutes = map[string]bool{
 	"api":               true,
 	"meta":              true,
 	"upload":            true,
+	"install-app":       true,
+	"open-app":          true,
 	"uploads":           true,
 	"versions":          true,
 	"version":           true,

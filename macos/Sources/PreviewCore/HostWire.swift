@@ -60,9 +60,11 @@ public struct WireSnapshot: Codable, Equatable, Sendable {
     public var readAccess: [WireReadAccess]?
     /// Documents with a stored Don't allow answer. Nil or omitted when empty.
     public var deniedDocuments: [String]?
+    /// Every installed HTML file app. Nil from a host older than this round.
+    public var installedApps: [WireInstalledApp]?
 
     enum CodingKeys: String, CodingKey {
-        case v, rev, epoch, host, documents, folders, programs, requests, waiting, counts, sync, update, preferences, move, recoveredChanges, fileTypes, readAccess, deniedDocuments
+        case v, rev, epoch, host, documents, folders, programs, requests, waiting, counts, sync, update, preferences, move, recoveredChanges, fileTypes, readAccess, deniedDocuments, installedApps
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -85,6 +87,31 @@ public struct WireSnapshot: Codable, Equatable, Sendable {
         try container.encodeIfPresent(fileTypes, forKey: .fileTypes)
         try container.encodeIfPresent(readAccess, forKey: .readAccess)
         try container.encodeIfPresent(deniedDocuments, forKey: .deniedDocuments)
+        try container.encodeIfPresent(installedApps, forKey: .installedApps)
+    }
+}
+
+public struct WireInstalledApp: Codable, Equatable, Sendable {
+    public var id: String
+    public var name: String
+    public var path: String
+    public var missing: Bool
+    public var origin: String
+    public var launcher: String
+
+    public init(id: String, name: String, path: String, missing: Bool = false, origin: String = "", launcher: String = "") {
+        self.id = id; self.name = name; self.path = path; self.missing = missing; self.origin = origin
+        self.launcher = launcher
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(String.self, forKey: .id)
+        name = try container.decode(String.self, forKey: .name)
+        path = try container.decode(String.self, forKey: .path)
+        missing = try container.decode(Bool.self, forKey: .missing)
+        origin = try container.decode(String.self, forKey: .origin)
+        launcher = try container.decodeIfPresent(String.self, forKey: .launcher) ?? ""
     }
 }
 
@@ -262,9 +289,11 @@ public struct WireRequest: Codable, Equatable, Sendable {
     public var detail: String
     public var answers: [String]
     public var attention: Int?
+    public var origin: String?
+    public var mayAskFor: [String]?
 
     enum CodingKeys: String, CodingKey {
-        case id, kind, revision, documentID, document, program, folder, path, detail, answers, attention
+        case id, kind, revision, documentID, document, program, folder, path, detail, answers, attention, origin, mayAskFor
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -280,6 +309,8 @@ public struct WireRequest: Codable, Equatable, Sendable {
         try container.encode(detail, forKey: .detail)
         try container.encode(answers, forKey: .answers)
         try container.encodeIfPresent(attention, forKey: .attention)
+        try container.encodeIfPresent(origin, forKey: .origin)
+        try container.encodeIfPresent(mayAskFor, forKey: .mayAskFor)
     }
 }
 

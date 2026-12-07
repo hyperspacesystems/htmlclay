@@ -72,6 +72,7 @@ struct RequestBody: View {
         VStack(alignment: .leading, spacing: 0) {
             titleLine(Strings.Request.installTitle(request.detail))
             leadLine(Strings.Request.installLead(RequestControls.documentName(request)))
+            ForEach(AppsControls.installLines(request), id: \.self) { noteLine($0) }
             buttonsRow {
                 if let deny = choice(RequestAnswer.deny) { button(deny) }
                 if let install = choice(RequestAnswer.install) { button(install) }

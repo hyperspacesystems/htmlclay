@@ -53,7 +53,7 @@ func (p servedWirePolicy) NoteAIEditResult(document, elementHTML, tag, resultHTM
 }
 
 func (p servedWirePolicy) NoteDocumentSaved(document string, data []byte) {
-	p.a.noteDocumentSaved(document, data)
+	p.a.documentSaved(document, data)
 }
 
 func (p servedWirePolicy) AIEditModels() map[string]string {

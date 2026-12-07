@@ -232,7 +232,7 @@ func (s *Server) takeNewDocumentTurn(now time.Time) bool {
 // installAppFailed and openAppFailed are the page's sentences for an app action
 // that did not happen for a reason the person cannot act on.
 const (
-	installAppFailed = "Couldn't install this page as an app."
+	installAppFailed = "Couldn't install this HTML file as an app."
 	openAppFailed    = "Couldn't open the app."
 )
 

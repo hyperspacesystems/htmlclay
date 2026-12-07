@@ -203,12 +203,17 @@ var RefusalText = map[string]string{
 	RefuseRemovalGone:       "Those attachments aren't waiting for you anymore. Nothing was changed.",
 	RefuseConfirmNeeded:     "This folder already has files. Check what will sync, then confirm.",
 	RefuseConfirmSyncStop:   "Syncing with Hyperclay and local serving will stop. Your HTML files stay on this computer.",
-	RefuseNothingReady:      "No update is ready yet. Try again later.",                                                                                      // copy: refusal, max 140 chars
-	RefuseNeedsConfirmation: "This action needs your approval. Approve it in HTML Clay first.",                                                               // copy: refusal, max 140 chars
-	RefusePending:           "Answer the HTML Clay dialog to finish.",                                                                                        // copy: COPY:refusal.pending, shown on a dashboard button while the system dialog is open, max 140 chars
-	RefuseDialogOpen:        "Another HTML Clay dialog is already open. Answer it first.",                                                                    // copy: COPY:refusal.dialogOpen, max 140 chars
-	RefuseNoDialogs:         "HTML Clay cannot show dialogs on this computer yet. Install zenity or kdialog, then try again.",                                // copy: COPY:refusal.noDialogs, Linux only, max 140 chars
-	RefuseFailed:            "HTML Clay couldn't do that just now. Try again.",                                                                               // copy: refusal, max 140 chars
+	RefuseNothingReady:      "No update is ready yet. Try again later.",                                                       // copy: refusal, max 140 chars
+	RefuseNeedsConfirmation: "This action needs your approval. Approve it in HTML Clay first.",                                // copy: refusal, max 140 chars
+	RefusePending:           "Answer the HTML Clay dialog to finish.",                                                         // copy: COPY:refusal.pending, shown on a dashboard button while the system dialog is open, max 140 chars
+	RefuseDialogOpen:        "Another HTML Clay dialog is already open. Answer it first.",                                     // copy: COPY:refusal.dialogOpen, max 140 chars
+	RefuseNoDialogs:         "HTML Clay cannot show dialogs on this computer yet. Install zenity or kdialog, then try again.", // copy: COPY:refusal.noDialogs, Linux only, max 140 chars
+	RefuseFailed:            "HTML Clay couldn't do that just now. Try again.",
+	RefuseAppNameTaken:      "Another installed app already has this name.",
+	RefuseAppNameEmpty:      "Enter a name for this app.",
+	RefuseAppNotHTML:        "HTML Clay can't open that file. Choose an HTML file.",
+	RefuseAppStillOpen:      "This app is still open. Close it and try again.",
+	RefuseAppFailed:         "Something went wrong. Try again.",                                                                                              // copy: refusal, max 140 chars
 	RefuseCannotTrust:       "HTML Clay can't trust this folder. Pick a folder inside your home folder that isn't hidden.",                                   // copy: refusal, max 140 chars
 	RefuseStillRunning:      "Something is still running in HTML Clay. Wait a moment, then try again.",                                                       // copy: refusal, max 140 chars
 	RefuseNotYet:            "HTML Clay can't do that yet. Update HTML Clay and try again.",                                                                  // copy: refusal, max 140 chars

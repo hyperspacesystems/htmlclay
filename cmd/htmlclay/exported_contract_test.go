@@ -222,6 +222,11 @@ func TestM3ExportedContract(t *testing.T) {
 				case "update.check", "fileTypes.makeDefault", "fileTypes.stopOpening", "fileTypes.setHTMLOpenWith":
 					continue
 				}
+				// App actions are offered only where installed apps exist, and this
+				// host has none.
+				if strings.HasPrefix(action, "app.") && action != "app.openRecoveredChanges" && action != "app.openSettings" && action != "app.revealLog" {
+					continue
+				}
 				if !snapshot.Host.Can[action] {
 					t.Fatalf("revision %d says the host cannot run %s", snapshot.Rev, action)
 				}

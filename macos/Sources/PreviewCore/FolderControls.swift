@@ -18,6 +18,12 @@ public struct FolderToggle: Equatable, Sendable {
 public enum HostActionType {
     public static let appOpenRecoveredChanges = "app.openRecoveredChanges"
     public static let appRevealLog = "app.revealLog"
+    public static let appOpen = "app.open"
+    public static let appReveal = "app.reveal"
+    public static let appRevealFile = "app.revealFile"
+    public static let appRename = "app.rename"
+    public static let appUninstall = "app.uninstall"
+    public static let appLocate = "app.locate"
     public static let setPort = "host.setPort"
     public static let relinkFolder = "folder.relink"
     public static let setSynced = "folder.setSynced"

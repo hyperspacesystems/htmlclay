@@ -263,7 +263,7 @@ func (a *app) buildSite(anchor, key string, trusted bool) *site {
 		AITools:          a.aiToolsHost(),
 		Programs:         a.programsHost(),
 		NoteAIEditResult: a.noteAIEditResult,
-		Saved:            a.noteDocumentSaved,
+		Saved:            a.documentSaved,
 		Stranger:         a.stranger,
 		StrangerRead:     a.strangerRead,
 		AIEditEngines:    a.rt.cfg.AIEditEngines,
@@ -621,6 +621,7 @@ func (a *app) shutdownNow() {
 	parkedPorts := append([]*parked(nil), a.parked...)
 	a.parked = nil
 	a.mu.Unlock()
+	a.closeDocApps()
 
 	a.stopRequests()
 	a.closeAITools()

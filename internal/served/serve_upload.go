@@ -6,12 +6,14 @@ import (
 	"encoding/hex"
 	"errors"
 	"io"
+	"log"
 	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
+	"time"
 )
 
 // uploadsFolder is Local's UPLOADS_FOLDER: every document upload lands in this
@@ -359,6 +361,44 @@ func (s *rootServer) serveDocumentAction(w http.ResponseWriter, r *http.Request)
 		return refuse(http.StatusNotFound, "No document named.")
 	}
 	return refuse(http.StatusNotFound, "These actions are not available.")
+}
+
+// serveAppAction is the page menu's Install as app and Open in app on a served
+// document. HTML Clay asks the person in its own window before installing, so
+// that reply waits on them and gets its own write deadline.
+func (s *rootServer) serveAppAction(w http.ResponseWriter, r *http.Request, install bool) error {
+	answer := func(status int, message string) error {
+		body := orderedObject{{Key: "ok", Value: message == ""}}
+		if message != "" {
+			body = append(body, kv{Key: "message", Value: message})
+		}
+		return uploadAnswer(w, r, status, body)
+	}
+	hook, failed := s.openApp, "Couldn't open the app."
+	if install {
+		hook, failed = s.installApp, "Couldn't install this HTML file as an app."
+		http.NewResponseController(w).SetWriteDeadline(time.Now().Add(15 * time.Minute))
+	}
+	href := documentURLHeader(r)
+	if hook == nil || href == "" {
+		return answer(http.StatusNotFound, failed)
+	}
+	filePath, err := resolveWriteTarget(s.registry, resolveResourceFromHref(href))
+	if err != nil {
+		return answer(http.StatusNotFound, failed)
+	}
+	if info, err := os.Stat(filePath); err != nil || !info.Mode().IsRegular() {
+		return answer(http.StatusNotFound, failed)
+	}
+	refusal, err := hook(filePath)
+	switch {
+	case refusal != "":
+		return answer(http.StatusForbidden, refusal)
+	case err != nil:
+		log.Printf("App action for %s failed: %v", filePath, err)
+		return answer(http.StatusInternalServerError, failed)
+	}
+	return answer(http.StatusOK, "")
 }
 
 // serveUploadFile is Local's GET /_/uploads/<folder>/<name>: the host path every

@@ -218,6 +218,26 @@
         "allow-document",
         "allow-all-trusted"
       ]
+    },
+    {
+      "id": "req-install-timer",
+      "kind": "installApp",
+      "revision": 1,
+      "documentID": "timer",
+      "document": "/Users/sam/Notes/focus-timer.htmlclay",
+      "program": "",
+      "folder": "",
+      "path": "",
+      "detail": "Focus Timer",
+      "answers": [
+        "deny",
+        "install"
+      ],
+      "origin": "mine",
+      "mayAskFor": [
+        "notifications",
+        "files"
+      ]
     }
   ],
   "events": [],

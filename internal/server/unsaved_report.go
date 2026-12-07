@@ -2,6 +2,7 @@ package server
 
 import (
 	"net/http"
+	"strings"
 
 	"github.com/panphora/htmlclay/internal/unsavedreport"
 )
@@ -19,7 +20,7 @@ func (s *Server) handleUnsavedReport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if s.hooks.UnsavedReport != nil {
-		s.hooks.UnsavedReport(f.AbsPath, rep.Tab, rep.Seq, *rep.Unsaved, rep.Frozen)
+		s.hooks.UnsavedReport(f.AbsPath, rep.Tab, rep.Seq, *rep.Unsaved, rep.Frozen, strings.Contains(r.UserAgent(), AppWindowUserAgent))
 	}
 	w.WriteHeader(http.StatusNoContent)
 }

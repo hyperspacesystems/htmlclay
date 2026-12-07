@@ -29,8 +29,14 @@ var implementedActions = []string{
 	"aiEdit.setCustom",
 	"aiEdit.setEffort",
 	"aiEdit.setModel",
+	"app.locate",
+	"app.open",
 	"app.openRecoveredChanges",
 	"app.openSettings",
+	"app.rename",
+	"app.reveal",
+	"app.revealFile",
+	"app.uninstall",
 	"app.revealLog",
 	"dashboard.open",
 	"document.export",
@@ -98,6 +104,9 @@ func (a *app) implemented() []string {
 			continue
 		}
 		if typ == "app.openSettings" && !a.shell {
+			continue
+		}
+		if (typ == "app.open" || typ == "app.reveal" || typ == "app.revealFile" || typ == "app.rename" || typ == "app.uninstall" || typ == "app.locate") && a.docApps == nil {
 			continue
 		}
 		// The Mac app checks for updates through Sparkle; only it reports what
@@ -288,6 +297,8 @@ func (a *app) runEffect(ctx context.Context, e appcore.Effect) *appcore.Refusal 
 		}
 		a.launchBrowser(entry)
 		return nil
+	case "app.open", "app.reveal", "app.revealFile", "app.rename", "app.uninstall", "app.locate":
+		return a.runAppEffect(e)
 	case "document.open":
 		for _, doc := range a.facts().Documents {
 			if doc.ID != e.DocumentID {
@@ -355,6 +366,9 @@ func (a *app) runEffect(ctx context.Context, e appcore.Effect) *appcore.Refusal 
 		}
 		return &appcore.Refusal{Code: appcore.RefuseNoSuchDocument, SubjectID: e.DocumentID}
 	case "file.open":
+		if a.openInstalledApp(e.Path) {
+			return nil
+		}
 		return a.openPath(e.Path)
 	case "request.answer":
 		return a.answerRequest(e)
@@ -1010,4 +1024,43 @@ func (a *app) setLoginItem(on bool) error {
 		return err
 	}
 	return nil
+}
+
+// runAppEffect runs one of Settings' app actions against the install store.
+func (a *app) runAppEffect(e appcore.Effect) *appcore.Refusal {
+	d := a.docApps
+	if d == nil {
+		return &appcore.Refusal{Code: appcore.RefuseAppFailed}
+	}
+	r, ok := d.store.Get(e.DocumentID)
+	if !ok {
+		return &appcore.Refusal{Code: appcore.RefuseAppFailed, SubjectID: e.DocumentID}
+	}
+	switch e.Type {
+	case "app.open":
+		if err := openLauncher(r.LauncherPath); err != nil {
+			a.rt.logger.Printf("Could not open %s: %v", r.LauncherPath, err)
+			return &appcore.Refusal{Code: appcore.RefuseAppFailed}
+		}
+		return nil
+	case "app.reveal":
+		if err := a.revealPath(r.LauncherPath); err != nil {
+			a.rt.logger.Printf("Could not show %s: %v", r.LauncherPath, err)
+			return &appcore.Refusal{Code: appcore.RefuseAppFailed}
+		}
+		return nil
+	case "app.revealFile":
+		if err := a.revealPath(r.DocumentPath); err != nil {
+			a.rt.logger.Printf("Could not show %s: %v", r.DocumentPath, err)
+			return &appcore.Refusal{Code: appcore.RefuseAppFailed}
+		}
+		return nil
+	case "app.rename":
+		return appRefusal(a.renameDocApp(r.ID, e.Name))
+	case "app.uninstall":
+		return appRefusal(a.uninstallDocAppByID(r.ID))
+	case "app.locate":
+		return appRefusal(a.locateDocAppAt(r.ID, e.Path))
+	}
+	return &appcore.Refusal{Code: appcore.RefuseAppFailed}
 }

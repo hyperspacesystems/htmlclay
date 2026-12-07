@@ -35,6 +35,8 @@ func (a *app) requestFacts() []appcore.RequestFact {
 			Path:       p.Ask.Path,
 			Detail:     p.Ask.Detail,
 			Answers:    p.Ask.Answers,
+			Origin:     p.Ask.Origin,
+			MayAskFor:  p.Ask.MayAskFor,
 		})
 	}
 	return facts

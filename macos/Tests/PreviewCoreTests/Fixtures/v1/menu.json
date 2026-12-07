@@ -158,6 +158,10 @@
             {
               "id": "w-req-todo",
               "enabled": true
+            },
+            {
+              "id": "w-req-install-timer",
+              "enabled": true
             }
           ]
         },

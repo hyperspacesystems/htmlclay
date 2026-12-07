@@ -53,6 +53,18 @@ public enum HostActionWire {
             return WireActionRequest(type: "folder.reveal", args: ["id": .string(id)])
         case let .copyAddress(folderID):
             return WireActionRequest(type: "folder.copyAddress", args: ["id": .string(folderID)])
+        case let .openApp(id):
+            return WireActionRequest(type: HostActionType.appOpen, args: ["id": .string(id)])
+        case let .revealApp(id):
+            return WireActionRequest(type: HostActionType.appReveal, args: ["id": .string(id)])
+        case let .revealAppFile(id):
+            return WireActionRequest(type: HostActionType.appRevealFile, args: ["id": .string(id)])
+        case let .renameApp(id, name):
+            return WireActionRequest(type: HostActionType.appRename, args: ["id": .string(id), "name": .string(name)])
+        case let .uninstallApp(id):
+            return WireActionRequest(type: HostActionType.appUninstall, args: ["id": .string(id)])
+        case let .locateApp(id, path):
+            return WireActionRequest(type: HostActionType.appLocate, args: ["id": .string(id), "path": .string(path)])
         case let .openDocument(id):
             return WireActionRequest(type: "document.open", args: ["id": .string(id)])
         case let .revealDocument(id):

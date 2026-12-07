@@ -24,6 +24,10 @@ public struct PanelView: View {
                                      downloading: model.updater?.downloading), id: \.self) {
                 section(for: $0)
             }
+            if !model.snapshot.installedApps.isEmpty {
+                KilnGroupTitle(Strings.Panel.appsTitle)
+                appsCard
+            }
             if model.snapshot.documents.isEmpty {
                 KilnCard {
                     KilnRow(title: Strings.Panel.noDocumentsTitle, subtitle: Strings.Panel.noDocumentsSub) { EmptyView() }
@@ -226,6 +230,36 @@ public struct PanelView: View {
             Text(Strings.Panel.syncLine(model.snapshot.sync))
                 .font(.system(size: 12.5))
                 .foregroundStyle(kiln.muted)
+        }
+    }
+
+    private var appsCard: some View {
+        let apps = model.snapshot.installedApps
+        let shown = Array(apps.prefix(5))
+        return KilnCard {
+            ForEach(Array(shown.enumerated()), id: \.element.id) { index, app in
+                if index > 0 { KilnRowDivider() }
+                Button {
+                    if model.snapshot.isSample {
+                        model.say(Strings.Preview.wouldOpen(app.name))
+                    } else {
+                        model.send(.openApp(id: app.id))
+                    }
+                } label: {
+                    KilnRow(title: app.name, subtitle: app.missing ? Strings.Apps.missingBadge : nil) {
+                        Image(systemName: "app.badge")
+                            .font(.system(size: 15))
+                            .foregroundStyle(app.missing ? kiln.warnFg : kiln.muted)
+                    } trailing: { EmptyView() }
+                }
+                .buttonStyle(.plain)
+            }
+            if apps.count > shown.count {
+                KilnRowDivider()
+                Button(Strings.Panel.moreApps(apps.count - shown.count)) { actions.openSettings(.apps) }
+                    .buttonStyle(KilnButtonStyle(.plain))
+                    .padding(.vertical, 6)
+            }
         }
     }
 

@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/panphora/htmlclay/internal/unsavedreport"
 )
@@ -38,7 +39,7 @@ func (s *rootServer) serveUnsavedReport(w http.ResponseWriter, r *http.Request) 
 	}
 	if s.onUnsavedReport != nil {
 		// The path as the system writes it, as the app keys every document.
-		s.onUnsavedReport(filepath.FromSlash(filePath), rep.Tab, rep.Seq, *rep.Unsaved, rep.Frozen)
+		s.onUnsavedReport(filepath.FromSlash(filePath), rep.Tab, rep.Seq, *rep.Unsaved, rep.Frozen, strings.Contains(r.UserAgent(), appWindowUserAgent))
 	}
 	w.WriteHeader(http.StatusNoContent)
 	return nil

@@ -255,6 +255,7 @@ public enum SettingsControls {
     public static func showsPane(_ pane: SettingsPane, in snapshot: HostSnapshot) -> Bool {
         switch pane {
         case .programs: return snapshot.isSample || any(programActions, snapshot)
+        case .apps: return snapshot.isSample || snapshot.hostCan(HostActionType.appOpen)
         case .sync: return snapshot.isSample || any(syncActions, snapshot)
         default: return true
         }

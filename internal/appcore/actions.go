@@ -12,7 +12,7 @@ import (
 // strictVersion is X.Y.Z, the only version form an updater reports.
 var strictVersion = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+$`)
 
-var validSettingsPanes = []string{"general", "ai", "folders", "programs", "sync", "updates", "advanced"}
+var validSettingsPanes = []string{"general", "ai", "folders", "apps", "programs", "sync", "updates", "advanced"}
 
 // Class is how an action changes what documents and programs may do. It decides
 // who may send it: the Mac app and the tray may send every class; the dashboard,
@@ -52,6 +52,9 @@ var ActionClasses = map[string]Class{
 	"app.openRecoveredChanges":  ClassSafe,
 	"app.openSettings":          ClassSafe,
 	"document.open":             ClassSafe,
+	"app.open":                  ClassSafe,
+	"app.reveal":                ClassSafe,
+	"app.revealFile":            ClassSafe,
 	"document.reveal":           ClassSafe,
 	"document.forget":           ClassSafe,
 	"document.export":           ClassSafe,
@@ -88,6 +91,9 @@ var ActionClasses = map[string]Class{
 	"program.removeAllAccess": ClassRevoke,
 	"program.remove":          ClassRevoke,
 	"readAccess.remove":       ClassRevoke,
+	"app.rename":              ClassRevoke,
+	"app.uninstall":           ClassRevoke,
+	"app.locate":              ClassRevoke,
 	"sync.disconnect":         ClassRevoke,
 
 	"folder.trust":        ClassGrant,
@@ -296,6 +302,24 @@ func Plan(f Facts, a Action) ([]Effect, *Refusal) {
 			return nil, &Refusal{Code: RefuseNoSuchDocument, SubjectID: args.ID}
 		}
 		return one(Effect{Type: a.Type, DocumentID: args.ID})
+	case "app.open", "app.reveal", "app.revealFile", "app.rename", "app.uninstall", "app.locate":
+		if args.ID == "" {
+			return bad("id")
+		}
+		if !hasInstalledApp(f, args.ID) {
+			return nil, &Refusal{Code: RefuseAppFailed, SubjectID: args.ID}
+		}
+		e := Effect{Type: a.Type, DocumentID: args.ID}
+		switch a.Type {
+		case "app.rename":
+			e.Name = args.Name
+		case "app.locate":
+			if args.Path == "" {
+				return bad("path")
+			}
+			e.Path = args.Path
+		}
+		return one(e)
 	case "file.open":
 		if args.Path == "" {
 			return bad("path")
@@ -735,6 +759,15 @@ func refusedBecause(why *Reason, subject string) *Refusal {
 		return &Refusal{Code: RefuseNotAllowedNow, SubjectID: subject}
 	}
 	return &Refusal{Code: why.Code, SubjectID: subject, Text: why.Text}
+}
+
+func hasInstalledApp(f Facts, id string) bool {
+	for _, a := range f.InstalledApps {
+		if a.ID == id {
+			return true
+		}
+	}
+	return false
 }
 
 func hasDocument(f Facts, id string) bool {

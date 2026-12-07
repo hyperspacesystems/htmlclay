@@ -282,19 +282,19 @@ func TestQuitAsksAboutTabsWithUnsavedEdits(t *testing.T) {
 	doc := filepath.Join(home, "notes", "index.html")
 	writeTestFile(t, doc, "<html><body>notes</body></html>")
 
-	a.noteUnsavedReport(doc, "t1", 1, true, false)
+	a.noteUnsavedReport(doc, "t1", 1, true, false, false)
 	lines, saved := a.unsavedBeforeQuit()
 	if saved || len(lines) != 1 || lines[0] != "notes/index.html" {
 		t.Fatalf("unsavedBeforeQuit = %v %v, want notes/index.html unsaved", lines, saved)
 	}
 
-	a.noteUnsavedReport(doc, "t2", 1, true, false)
+	a.noteUnsavedReport(doc, "t2", 1, true, false, false)
 	if lines, saved = a.unsavedBeforeQuit(); saved || len(lines) != 1 || lines[0] != "notes/index.html" {
 		t.Fatalf("a second unsaved tab changed the list: %v %v", lines, saved)
 	}
 
-	a.noteUnsavedReport(doc, "t1", 2, false, false)
-	a.noteUnsavedReport(doc, "t2", 2, false, false)
+	a.noteUnsavedReport(doc, "t1", 2, false, false, false)
+	a.noteUnsavedReport(doc, "t2", 2, false, false, false)
 	if lines, saved = a.unsavedBeforeQuit(); !saved || len(lines) != 0 {
 		t.Fatalf("after both tabs saved: %v %v, want saved with no lines", lines, saved)
 	}
@@ -332,12 +332,12 @@ func TestStopServingWaitsForUnsavedTabs(t *testing.T) {
 		t.Fatalf("serveFolder: refusal=%+v err=%v", refusal, err)
 	}
 
-	a.noteUnsavedReport(doc, "t1", 1, true, false)
+	a.noteUnsavedReport(doc, "t1", 1, true, false, false)
 	var unsaved errUnsavedEdits
 	if err := a.stopServing(entry.ID); !errors.As(err, &unsaved) || len(unsaved.Names) != 1 || unsaved.Names[0] != "notes/index.html" {
 		t.Fatalf("stopServing with an unsaved tab = %v (%+v), want notes/index.html unsaved", err, unsaved)
 	}
-	a.noteUnsavedReport(doc, "t1", 2, false, false)
+	a.noteUnsavedReport(doc, "t1", 2, false, false, false)
 	if err := a.stopServing(entry.ID); err != nil {
 		t.Fatalf("stopServing after the tab saved: %v", err)
 	}
@@ -356,7 +356,7 @@ func TestUntrustForgetsItsTabsReports(t *testing.T) {
 		t.Fatalf("trustFolder(%s): %v", dir, err)
 	}
 	a.openForTest(t, doc)
-	a.noteUnsavedReport(doc, "t1", 1, true, false)
+	a.noteUnsavedReport(doc, "t1", 1, true, false, false)
 	if _, saved := a.unsavedBeforeQuit(); saved {
 		t.Fatal("the tab's report did not count before untrusting")
 	}
@@ -365,5 +365,24 @@ func TestUntrustForgetsItsTabsReports(t *testing.T) {
 	}
 	if lines, saved := a.unsavedBeforeQuit(); !saved {
 		t.Fatalf("after untrusting: %v, want nothing unsaved", lines)
+	}
+}
+
+// Quitting HTML Clay saves open app windows first and forgets what they
+// reported, but a browser tab of the same file keeps its unsaved report, so
+// Quit still asks about it. Bug that fails it: forgetting every tab's report
+// for the file.
+func TestAnAppWindowsFlushKeepsABrowserTabsReport(t *testing.T) {
+	var u unsavedReports
+	now := time.Now()
+	u.report("/doc.htmlclay", "window", 1, true, false, true, now)
+	u.report("/doc.htmlclay", "tab", 1, true, false, false, now)
+	u.forgetAppWindows("/doc.htmlclay")
+	if got := u.unsavedPaths(now); !slices.Equal(got, []string{"/doc.htmlclay"}) {
+		t.Fatalf("after the window saved = %v, want the tab's file", got)
+	}
+	u.report("/doc.htmlclay", "tab", 2, false, false, false, now)
+	if got := u.unsavedPaths(now); len(got) != 0 {
+		t.Fatalf("after the tab saved = %v, want none", got)
 	}
 }

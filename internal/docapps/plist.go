@@ -4,6 +4,9 @@ import (
 	"bytes"
 	"encoding/xml"
 	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
 	"sort"
 )
 
@@ -77,4 +80,40 @@ func escape(s string) string {
 	var b bytes.Buffer
 	xml.EscapeText(&b, []byte(s))
 	return b.String()
+}
+
+var installIDKey = regexp.MustCompile(`<key>HTMLClayInstallID</key>\s*<string>([0-9a-f]{16})</string>`)
+
+// InstallIDOf reads the install id HTML Clay wrote into a launcher's Info.plist,
+// or empty.
+func InstallIDOf(bundle string) string {
+	data, err := os.ReadFile(filepath.Join(bundle, "Contents", "Info.plist"))
+	if err != nil {
+		return ""
+	}
+	if m := installIDKey.FindSubmatch(data); m != nil {
+		return string(m[1])
+	}
+	return ""
+}
+
+var appBundleID = regexp.MustCompile(`^` + regexp.QuoteMeta(BundleIDPrefix) + `[0-9a-f]{16}$`)
+
+// AppDataPaths are where macOS keeps a launcher's own data under its bundle ID:
+// web storage, caches, cookies, its saved window and zoom, and saved state. It
+// is nil for anything but a launcher's bundle ID, so an empty or foreign ID can
+// never name a shared folder.
+func AppDataPaths(home, bundleID string) []string {
+	if !appBundleID.MatchString(bundleID) {
+		return nil
+	}
+	lib := filepath.Join(home, "Library")
+	return []string{
+		filepath.Join(lib, "WebKit", bundleID),
+		filepath.Join(lib, "Caches", bundleID),
+		filepath.Join(lib, "HTTPStorages", bundleID),
+		filepath.Join(lib, "HTTPStorages", bundleID+".binarycookies"),
+		filepath.Join(lib, "Preferences", bundleID+".plist"),
+		filepath.Join(lib, "Saved Application State", bundleID+".savedState"),
+	}
 }

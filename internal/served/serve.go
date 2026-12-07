@@ -25,8 +25,16 @@ type rootServer struct {
 	// (Options.OnPageLoad). Nil hears nothing.
 	onPageLoad func(rootID, rel string)
 	// onUnsavedReport hears an open tab say whether its document holds unsaved
-	// edits (Options.OnUnsavedReport). Nil hears nothing.
-	onUnsavedReport func(absPath, tab string, seq int64, unsaved, frozen bool)
+	// edits (Options.OnUnsavedReport). inApp is a tab inside an HTML Clay app
+	// window. Nil hears nothing.
+	onUnsavedReport func(absPath, tab string, seq int64, unsaved, frozen, inApp bool)
+	// documentApp is what the page menu offers for running a document as its
+	// own app (Options.DocumentApp).
+	documentApp func(absPath string, inApp bool) string
+	// installApp and openApp install and open a document's app
+	// (Options.InstallApp and Options.OpenApp).
+	installApp func(absPath string) (string, error)
+	openApp    func(absPath string) (string, error)
 	// heldCopy finds a held conflict's kept server copy (Options.HeldCopy).
 	heldCopy func(rootID, rel string) (string, bool)
 	// beforePage hears about a top-level page load before any of the page is
@@ -138,6 +146,9 @@ func newRootServer(root rootSpec, cfg config) (*rootServer, error) {
 		onPageLoad:      cfg.onPageLoad,
 		onUnsavedReport: cfg.onUnsavedReport,
 		heldCopy:        cfg.heldCopy,
+		documentApp:     cfg.documentApp,
+		installApp:      cfg.installApp,
+		openApp:         cfg.openApp,
 		beforePage:      cfg.beforePage,
 		baseDir:         baseDir,
 		publicHost:      root.publicHost,
@@ -250,6 +261,8 @@ func (s *rootServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		err = s.serveAPIGet(w, r, "index.html")
 	case marked && r.Method == http.MethodPost && systemPath == "/upload":
 		err = s.serveUpload(w, r)
+	case marked && r.Method == http.MethodPost && (systemPath == "/install-app" || systemPath == "/open-app"):
+		err = s.serveAppAction(w, r, systemPath == "/install-app")
 	case marked && r.Method == http.MethodPost && documentActionSegments[systemPath]:
 		err = s.serveDocumentAction(w, r)
 	case marked && getOrHead && strings.HasPrefix(rawPath, theirsPrefix) && len(rawPath) > len(theirsPrefix):

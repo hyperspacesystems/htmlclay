@@ -30,6 +30,7 @@ type tabReport struct {
 	seq     int64
 	unsaved bool
 	frozen  bool
+	inApp   bool
 	at      time.Time
 }
 
@@ -48,7 +49,7 @@ type unsavedReports struct {
 
 // report records one tab's state. A report no newer than the tab's last one is
 // ignored, so a late "unsaved" cannot override a later "saved".
-func (u *unsavedReports) report(path, tab string, seq int64, unsaved, frozen bool, now time.Time) {
+func (u *unsavedReports) report(path, tab string, seq int64, unsaved, frozen, inApp bool, now time.Time) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	if u.docs == nil {
@@ -62,7 +63,7 @@ func (u *unsavedReports) report(path, tab string, seq int64, unsaved, frozen boo
 	if prev, ok := tabs[tab]; ok && prev.seq >= seq && !prev.expired(now) {
 		return
 	}
-	tabs[tab] = tabReport{seq: seq, unsaved: unsaved, frozen: frozen, at: now}
+	tabs[tab] = tabReport{seq: seq, unsaved: unsaved, frozen: frozen, inApp: inApp, at: now}
 	for len(tabs) > unsavedTabsPerDoc {
 		oldest := ""
 		for id, r := range tabs {
@@ -109,6 +110,22 @@ func (u *unsavedReports) forget(path string) {
 	delete(u.docs, path)
 }
 
+// forgetAppWindows drops what app windows said about a document after each one
+// saved before quit. A browser tab of the same file keeps its report.
+func (u *unsavedReports) forgetAppWindows(path string) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	tabs := u.docs[path]
+	for id, r := range tabs {
+		if r.inApp {
+			delete(tabs, id)
+		}
+	}
+	if len(tabs) == 0 {
+		delete(u.docs, path)
+	}
+}
+
 // forgetUnder drops every report about documents inside dir.
 func (u *unsavedReports) forgetUnder(dir string) {
 	u.mu.Lock()
@@ -133,6 +150,6 @@ func (a *app) unsavedTabsUnder(dir string) []string {
 }
 
 // noteUnsavedReport is both hosts' report hook.
-func (a *app) noteUnsavedReport(path, tab string, seq int64, unsaved, frozen bool) {
-	a.unsaved.report(path, tab, seq, unsaved, frozen, time.Now())
+func (a *app) noteUnsavedReport(path, tab string, seq int64, unsaved, frozen, inApp bool) {
+	a.unsaved.report(path, tab, seq, unsaved, frozen, inApp, time.Now())
 }

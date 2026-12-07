@@ -139,6 +139,12 @@ const (
 	// RefuseFailed is an effect the app tried to run and could not; the cause goes
 	// to the log, never to the sentence.
 	RefuseFailed = "failed"
+	// App management refusals, for Settings' Apps pane.
+	RefuseAppNameEmpty = "app-name-empty"
+	RefuseAppNameTaken = "app-name-taken"
+	RefuseAppStillOpen = "app-still-open"
+	RefuseAppNotHTML   = "app-not-html"
+	RefuseAppFailed    = "app-failed"
 	// RefuseStillRunning is an action that is already running; the answer comes
 	// when its effects finish.
 	RefuseStillRunning = "still-running"

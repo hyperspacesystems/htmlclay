@@ -28,7 +28,8 @@ public enum HostSnapshotAdapter {
             moveBlockers: MoveBlockers(localRunning: wire.move?.localRunning ?? false, needsKey: wire.move?.needsKey ?? false),
             recoveredChanges: wire.recoveredChanges ?? 0,
             readAccess: (wire.readAccess ?? []).map { ReadAccess(id: $0.id, place: $0.place, pages: $0.pages) },
-            deniedDocuments: wire.deniedDocuments ?? []
+            deniedDocuments: wire.deniedDocuments ?? [],
+            installedApps: (wire.installedApps ?? []).map { InstalledApp(id: $0.id, name: $0.name, path: $0.path, missing: $0.missing, origin: $0.origin, launcher: $0.launcher) }
         )
     }
 
@@ -142,7 +143,9 @@ public enum HostSnapshotAdapter {
             revision: wire.revision,
             answers: wire.answers,
             documentID: wire.documentID,
-            attention: wire.attention
+            attention: wire.attention,
+            origin: wire.origin,
+            mayAskFor: wire.mayAskFor
         )
     }
 

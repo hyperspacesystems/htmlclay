@@ -16,6 +16,7 @@ import (
 
 type socketFixture struct {
 	path     string
+	srv      *Server
 	record   Record
 	verified []string
 	verifyOK bool
@@ -60,6 +61,7 @@ func startSocket(t *testing.T) *socketFixture {
 		},
 		Logger: log.New(io.Discard, "", 0),
 	}
+	f.srv = srv
 	go srv.Serve(ln)
 	return f
 }
@@ -141,5 +143,176 @@ func TestSocketPathFallsBackWhenTooLong(t *testing.T) {
 	long := SocketPath("/Users/" + strings.Repeat("n", 80) + "/Library/Application Support/htmlclay")
 	if len(long) >= 104 || !strings.HasPrefix(long, os.TempDir()) {
 		t.Fatalf("long = %s (%d bytes)", long, len(long))
+	}
+}
+
+// readMessage reads one line the host sent and decodes it.
+func readMessage(t *testing.T, conn net.Conn) Message {
+	t.Helper()
+	conn.SetReadDeadline(time.Now().Add(3 * time.Second))
+	line, err := bufio.NewReader(conn).ReadString('\n')
+	if err != nil {
+		t.Fatalf("no line: %v", err)
+	}
+	var m Message
+	if err := json.Unmarshal([]byte(line), &m); err != nil {
+		t.Fatal(err)
+	}
+	return m
+}
+
+// HTML Clay's quit asks a running app to save first. Bug that fails it: Flush
+// returning before the app answers.
+func TestFlushReachesARunningLauncher(t *testing.T) {
+	f := startSocket(t)
+	_, conn := f.ask(t, hello(f.record.ID))
+	type answer struct{ ok, ran bool }
+	done := make(chan answer, 1)
+	go func() {
+		ok, ran := f.srv.Flush(f.record.ID, 2*time.Second)
+		done <- answer{ok, ran}
+	}()
+	if m := readMessage(t, conn); m.Type != "push" || m.Name != "flush" {
+		t.Fatalf("push = %+v", m)
+	}
+	if _, err := io.WriteString(conn, `{"type":"flushed","ok":true}`+"\n"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case got := <-done:
+		if !got.ok || !got.ran {
+			t.Fatalf("Flush = %+v", got)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("Flush did not return")
+	}
+}
+
+// An app that never answers the flush did not save. Bug that fails it: treating
+// a timeout as saved.
+func TestFlushThatGetsNoAnswerIsNotSaved(t *testing.T) {
+	f := startSocket(t)
+	_, conn := f.ask(t, hello(f.record.ID))
+	done := make(chan bool, 1)
+	go func() {
+		results := f.srv.FlushAll(200 * time.Millisecond)
+		saved, has := results[f.record.ID]
+		done <- has && !saved
+	}()
+	readMessage(t, conn)
+	select {
+	case named := <-done:
+		if !named {
+			t.Fatal("FlushAll did not name the app that never answered as not saved")
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("Flush did not return")
+	}
+}
+
+// An app that is not running needs nothing saved. Bug that fails it: reporting
+// a failure for a closed app.
+func TestFlushOfAnAppNotRunning(t *testing.T) {
+	f := startSocket(t)
+	if ok, ran := f.srv.Flush("0123456789abcdef", time.Second); !ok || ran {
+		t.Fatalf("Flush = %v, %v", ok, ran)
+	}
+}
+
+// Quit waits for the window to close. Bug that fails it: Quit returning while
+// the app is still connected.
+func TestQuitWaitsForTheWindowToGo(t *testing.T) {
+	f := startSocket(t)
+	_, conn := f.ask(t, hello(f.record.ID))
+	done := make(chan bool, 1)
+	go func() { done <- f.srv.Quit(f.record.ID, 2*time.Second) }()
+	if m := readMessage(t, conn); m.Type != "push" || m.Name != "quit" {
+		t.Fatalf("push = %+v", m)
+	}
+	conn.Close()
+	select {
+	case ok := <-done:
+		if !ok {
+			t.Fatal("Quit reported the app still running")
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("Quit did not return")
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for f.srv.Running(f.record.ID) && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if f.srv.Running(f.record.ID) {
+		t.Fatal("the app is still running after its connection closed")
+	}
+}
+
+// A missing file's alert can still point the app at the file the person picks.
+// Bug that fails it: answering locate once and closing the connection.
+func TestLocateAfterAMissingFile(t *testing.T) {
+	f := startSocket(t)
+	f.srv.Resolve = func(Record) Launch {
+		return Launch{Type: "refuse", Code: RefuseMissing, Path: "/x.htmlclay"}
+	}
+	gotPath := ""
+	f.srv.Locate = func(r Record, path string) Launch {
+		gotPath = path
+		return Launch{Type: "launch", URL: "http://htmlclay1.localhost:1212/x.htmlclay", Path: path, Title: r.Name}
+	}
+	launch, conn := f.ask(t, hello(f.record.ID))
+	if launch.Code != RefuseMissing {
+		t.Fatalf("hello = %+v", launch)
+	}
+	if _, err := io.WriteString(conn, `{"type":"locate","path":"/x.htmlclay"}`+"\n"); err != nil {
+		t.Fatal(err)
+	}
+	conn.SetReadDeadline(time.Now().Add(3 * time.Second))
+	line, err := bufio.NewReader(conn).ReadString('\n')
+	if err != nil {
+		t.Fatal(err)
+	}
+	var answer Launch
+	if err := json.Unmarshal([]byte(line), &answer); err != nil {
+		t.Fatal(err)
+	}
+	if answer.Type != "launch" || gotPath != "/x.htmlclay" {
+		t.Fatalf("locate answered %+v, got path %q", answer, gotPath)
+	}
+	if !f.srv.Running(f.record.ID) {
+		t.Fatal("the app is not running after locating its file")
+	}
+}
+
+// The app's own Uninstall menu asks the host to uninstall it. Bug that fails
+// it: answering uninstall without running the hook.
+func TestUninstallAtTheLaunchersRequest(t *testing.T) {
+	f := startSocket(t)
+	var uninstalled Record
+	f.srv.Uninstall = func(r Record) error { uninstalled = r; return nil }
+	_, conn := f.ask(t, hello(f.record.ID))
+	if _, err := io.WriteString(conn, `{"type":"uninstall"}`+"\n"); err != nil {
+		t.Fatal(err)
+	}
+	if m := readMessage(t, conn); m.Type != "done" {
+		t.Fatalf("answer = %+v", m)
+	}
+	if uninstalled.ID != f.record.ID {
+		t.Fatalf("uninstalled %+v", uninstalled)
+	}
+}
+
+// Every other refusal closes the connection, so a launcher that was told no
+// cannot ask again on it. Bug that fails it: keeping the connection after a
+// failed hello.
+func TestOtherRefusalsCloseTheConnection(t *testing.T) {
+	f := startSocket(t)
+	f.srv.Resolve = func(Record) Launch { return Refuse(RefuseFailed) }
+	launch, conn := f.ask(t, hello(f.record.ID))
+	if launch.Code != RefuseFailed {
+		t.Fatalf("hello = %+v", launch)
+	}
+	conn.SetReadDeadline(time.Now().Add(2 * time.Second))
+	if _, err := conn.Read(make([]byte, 1)); err != io.EOF {
+		t.Fatalf("read after refusal = %v, want EOF", err)
 	}
 }

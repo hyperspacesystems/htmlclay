@@ -41,8 +41,9 @@ type Options struct {
 	OnPageLoad func(rootID, rel string)
 	// OnUnsavedReport hears an open tab of a served document say whether it
 	// holds edits not saved yet (unsaved-report-v1), with the document's
-	// absolute path. Nil hears nothing.
-	OnUnsavedReport func(absPath, tab string, seq int64, unsaved, frozen bool)
+	// absolute path. inApp is a tab inside an HTML Clay app window. Nil hears
+	// nothing.
+	OnUnsavedReport func(absPath, tab string, seq int64, unsaved, frozen, inApp bool)
 	// BeforePage hears about a top-level page load of a served document before
 	// any of the page is written, with the document's absolute path, so the app
 	// can bind the document's programs before the page's first request. Nil
@@ -70,6 +71,15 @@ type Options struct {
 	// InternalDir is the app's own data folder. Nothing under it, and nothing
 	// under a dot-prefixed folder of a root, is a wire target.
 	InternalDir string
+	// DocumentApp says what the page menu offers for running a document as its
+	// own app: "install", "open" or "". inApp is a request from the app's own
+	// window, which gets neither.
+	DocumentApp func(absPath string, inApp bool) string
+	// InstallApp asks the person, installs the document as its own app and
+	// opens it; OpenApp opens the app already installed. A non-empty refusal is
+	// a sentence the page shows as written.
+	InstallApp func(absPath string) (refusal string, err error)
+	OpenApp    func(absPath string) (refusal string, err error)
 	// HeldCopy answers where sync kept the server's version of rel while a
 	// conflict over it is held: the record's remoteCopy, relative to the root.
 	// GET /_/sync/theirs/<rel> serves it. Nil serves nothing there.
@@ -123,6 +133,9 @@ func NewHost(o Options) *Host {
 		onRetire:        o.OnRetire,
 		internalDir:     o.InternalDir,
 		heldCopy:        o.HeldCopy,
+		documentApp:     o.DocumentApp,
+		installApp:      o.InstallApp,
+		openApp:         o.OpenApp,
 		events:          newEventRing(),
 	}
 	if o.Service {

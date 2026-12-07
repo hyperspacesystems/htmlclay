@@ -6,6 +6,7 @@ public enum Strings {
     }
     public enum Panel {
         public static let openDashboard = "Open dashboard"
+        public static let appsTitle = "Installed apps"
         public static let recentDocuments = "Recent HTML files"
         public static let noDocumentsTitle = "No HTML files yet"
         public static let noDocumentsSub = "Double-click any .htmlclay file in Finder."
@@ -22,6 +23,7 @@ public enum Strings {
             count == 1 ? "\(folder): 1 HTML file changed in both places" : "\(folder): \(count) HTML files changed in both places"
         }
         public static func wantsProgram(document: String) -> String { "\(document) wants to run a program" }
+        public static func moreApps(_ n: Int) -> String { "Show \(n) More in Settings" }
         public static func fileMissing(versions: Int) -> String { "File moved or deleted · \(versions) versions kept" }
         public static func documentSubtitle(place: String, opened: String) -> String { "\(droppingHome(place)) · \(opened)" }
         public static func syncing(_ count: Int, username: String) -> String { "Syncing \(count) \(count == 1 ? "file" : "files")… · @\(username)" }
@@ -84,7 +86,48 @@ public enum Strings {
             case .programs: return "Programs"
             case .sync: return "Sync"
             case .updates: return "Updates"
+            case .apps: return "Apps"
             case .advanced: return "Advanced"
+            }
+        }
+    }
+    public enum Apps {
+        public static let showInstall = "Show Install as app in each HTML file's menu"
+        public static let showInstallSub = "Installed apps keep opening when this is off."
+        public static let installedTitle = "Installed apps"
+        public static let empty = "Open an HTML file and choose Install as app… in its menu to add it here."
+        public static let missingBadge = "HTML file missing"
+        public static let open = "Open"
+        public static let showInFinder = "Show in Finder"
+        public static let showHTMLFile = "Show HTML File"
+        public static let rename = "Rename…"
+        public static let uninstall = "Uninstall…"
+        public static let locate = "Locate File…"
+        public static let originMine = "Trusted by you"
+        public static let originEcosystem = "Signed by HTML Clay"
+        public static let originTeam = "From a shared folder"
+        public static let originUnknown = "Not trusted"
+        public static let spotlightDescription = "HTML file app"
+        public static let renameField = "App name"
+        public static let renameConfirm = "Rename"
+        public static let renameCancel = "Cancel"
+        public static let renameNote = "If the app is open, renaming quits and reopens it."
+        public static let uninstallLead = "The app and its permissions go away. Your file and its versions stay where they are."
+        public static let uninstallConfirm = "Uninstall"
+        public static let uninstallCancel = "Cancel"
+        public static let mayAskNote = "Installing grants none of these yet, and the app asks the first time it needs one."
+        public static func renameTitle(_ name: String) -> String { "Rename \(name)" }
+        public static func uninstallTitle(_ name: String) -> String { "Uninstall \(name)?" }
+        public static func mayAskLine(_ power: String) -> String? {
+            switch power {
+            case "full-access": return "May ask for: run commands and change files"
+            case "files": return "May ask for: read and change files and folders you choose"
+            case "menu-bar": return "May ask for: add a menu bar item and keep running when closed"
+            case "shortcuts": return "May ask for: use global keyboard shortcuts"
+            case "clipboard": return "May ask for: use the clipboard"
+            case "notifications": return "May ask for: show notifications"
+            case "always-on-top": return "May ask for: stay on top of other windows"
+            default: return nil
             }
         }
     }
@@ -511,10 +554,6 @@ public enum Strings {
         public static let appLogSub = "Errors from trusting folders, running programs, and opening or saving files."
         public static let syncLog = "Sync log"
         public static let syncLogSub = "Uploads, downloads, and connection details for Hyperclay."
-        // COPY: the experiment switch, placeholders until Carbon writes them.
-        public static let experiments = "Apps"
-        public static let documentApps = "Show Install as app in each HTML file's menu"
-        public static let documentAppsSub = "Installed apps keep opening when this is off."
         public static func portCurrent(_ port: Int) -> String { "Currently \(port)" }
         public static func portMoveBody(_ port: Int) -> String {
             "Every HTML Clay address on this Mac will use the new port, so you will need to update your bookmarks. Anything a page saved in your browser stays with the old address and starts fresh at the new one. Visits to port \(port) will keep forwarding to the new port."
@@ -739,6 +778,7 @@ public enum Strings {
             public static let primaryButton = "Primary"
             public static let dangerButton = "Delete folder"
             public static let openDashboard = "Open dashboard"
+        public static let appsTitle = "Installed apps"
             public static let withSymbol = "Add folder"
             public static let pills = "Pills"
             public static let squircles = "Squircles"

@@ -33,7 +33,7 @@ func postUnsavedThroughMux(t *testing.T, srv *Server, target, body string, heade
 func TestUnsavedReportRoute(t *testing.T) {
 	srv, f, _ := setupHandlerTest(t)
 	var got []unsavedReportCall
-	srv.SetHooks(Hooks{UnsavedReport: func(absPath, tab string, seq int64, unsaved, frozen bool) {
+	srv.SetHooks(Hooks{UnsavedReport: func(absPath, tab string, seq int64, unsaved, frozen, inApp bool) {
 		got = append(got, unsavedReportCall{path: absPath, tab: tab, seq: seq, unsaved: unsaved})
 	}})
 

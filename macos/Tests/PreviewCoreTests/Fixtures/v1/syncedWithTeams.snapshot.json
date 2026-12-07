@@ -13,9 +13,15 @@
       "aiEdit.setCustom": false,
       "aiEdit.setEffort": false,
       "aiEdit.setModel": false,
+      "app.locate": false,
+      "app.open": false,
       "app.openRecoveredChanges": false,
       "app.openSettings": false,
+      "app.rename": false,
+      "app.reveal": false,
+      "app.revealFile": false,
       "app.revealLog": false,
+      "app.uninstall": false,
       "conflict.resolve": false,
       "dashboard.open": true,
       "document.export": true,
@@ -490,5 +496,6 @@
     "default": "",
     "htmlOpenWith": false,
     "stopped": false
-  }
+  },
+  "installedApps": []
 }

@@ -25,9 +25,10 @@ type Facts struct {
 	Preferences Preferences    `json:"preferences"`
 	Move        *Move          `json:"move"`
 
-	RecoveredChanges int       `json:"recoveredChanges"`
-	FileTypes        FileTypes `json:"fileTypes"`
-	DeniedDocuments  []string  `json:"deniedDocuments,omitempty"`
+	RecoveredChanges int            `json:"recoveredChanges"`
+	FileTypes        FileTypes      `json:"fileTypes"`
+	DeniedDocuments  []string       `json:"deniedDocuments,omitempty"`
+	InstalledApps    []InstalledApp `json:"installedApps"`
 }
 
 type HostFacts struct {
@@ -98,6 +99,8 @@ type RequestFact struct {
 	Path       string   `json:"path"`
 	Detail     string   `json:"detail"`
 	Answers    []string `json:"answers"`
+	Origin     string   `json:"origin,omitempty"`
+	MayAskFor  []string `json:"mayAskFor,omitempty"`
 }
 
 // EventFact is something that happened and waits for the person, other than what

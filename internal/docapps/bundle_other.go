@@ -17,5 +17,8 @@ func Register(bundle string) error {
 	return errors.New("docapps: launchers are registered only on a Mac for now")
 }
 
+// Unregister has nothing to unregister where no launcher can be built.
+func Unregister(string) error { return nil }
+
 // VerifyPeer refuses every peer where no launcher can be sealed.
 func VerifyPeer(conn net.Conn, want string) error { return ErrPeerRefused }

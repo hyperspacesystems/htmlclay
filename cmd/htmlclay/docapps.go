@@ -2,7 +2,9 @@ package main
 
 import (
 	"context"
+	"errors"
 	"html"
+	"image"
 	"net"
 	"net/url"
 	"os"
@@ -14,10 +16,13 @@ import (
 	"time"
 
 	"github.com/panphora/htmlclay/internal/appcore"
+	"github.com/panphora/htmlclay/internal/codeset"
 	"github.com/panphora/htmlclay/internal/confirm"
 	"github.com/panphora/htmlclay/internal/docapps"
 	"github.com/panphora/htmlclay/internal/htmlutil"
 	"github.com/panphora/htmlclay/internal/server"
+	"github.com/panphora/htmlclay/internal/session"
+	"github.com/panphora/htmlclay/internal/tier"
 )
 
 // Answers the install question offers, in button order.
@@ -40,16 +45,20 @@ const (
 // share one question make one app. declinedAt holds when the person last said
 // Don't install, per document.
 type docAppsHost struct {
-	store      *docapps.Store
-	appsFolder string
-	template   string
-	hostApp    string
-	hostID     string
-	socketPath string
-	listener   net.Listener
-	building   sync.Mutex
-	quiet      sync.Mutex
-	declinedAt map[string]time.Time
+	store        *docapps.Store
+	appsFolder   string
+	template     string
+	hostApp      string
+	hostID       string
+	socketPath   string
+	listener     net.Listener
+	building     sync.Mutex
+	quiet        sync.Mutex
+	declinedAt   map[string]time.Time
+	server       *docapps.Server
+	sweepMu      sync.Mutex
+	sweepPending bool
+	sweptAt      time.Time
 }
 
 // documentAppOffer is the server hook behind the page menu's app item.
@@ -58,7 +67,7 @@ func (a *app) documentAppOffer(absPath string, inApp bool) server.AppOffer {
 	if d == nil || inApp || !a.rt.cfg.DocumentAppsEnabled() {
 		return server.AppOfferNone
 	}
-	if _, ok := d.store.ForDocument(absPath); ok {
+	if _, ok := a.findDocApp(absPath, false); ok {
 		return server.AppOfferOpen
 	}
 	return server.AppOfferInstall
@@ -74,7 +83,7 @@ func (a *app) installDocumentApp(absPath string) error {
 	if !a.rt.cfg.DocumentAppsEnabled() {
 		return server.ActionRefusal{Message: textInstallHidden}
 	}
-	if record, ok := d.store.ForDocument(absPath); ok {
+	if record, ok := a.findDocApp(absPath, true); ok {
 		return openLauncher(record.LauncherPath)
 	}
 	if d.recentlyDeclined(absPath) {
@@ -84,14 +93,21 @@ func (a *app) installDocumentApp(absPath string) error {
 	if err != nil {
 		return err
 	}
+	verdict, _ := a.readTier(absPath)
+	declaration, _ := docapps.ParseDeclaration(data)
+	if len(declaration.Ignored) > 0 {
+		a.rt.logger.Printf("HTML file apps: %s lists powers HTML Clay does not know: %s", filepath.Base(absPath), strings.Join(declaration.Ignored, ", "))
+	}
 	name := docapps.SafeName(documentTitle(data), strings.TrimSuffix(filepath.Base(absPath), filepath.Ext(absPath)))
 	presenter := a.registry()
 	reply, err := presenter.Ask(context.Background(), confirm.Ask{
-		Kind:     appcore.RequestInstallApp,
-		Document: absPath,
-		Detail:   name,
-		Answers:  []string{installAnswerDeny, installAnswerInstall},
-		Raise:    true,
+		Kind:      appcore.RequestInstallApp,
+		Document:  absPath,
+		Detail:    name,
+		Origin:    originOf(verdict),
+		MayAskFor: declaration.Powers(),
+		Answers:   []string{installAnswerDeny, installAnswerInstall},
+		Raise:     true,
 	})
 	if err != nil {
 		return err
@@ -103,45 +119,36 @@ func (a *app) installDocumentApp(absPath string) error {
 	}
 	d.building.Lock()
 	defer d.building.Unlock()
-	if record, ok := d.store.ForDocument(absPath); ok {
+	if record, ok := a.findDocApp(absPath, true); ok {
 		return openLauncher(record.LauncherPath)
 	}
-	icon, err := docapps.Monogram(name)
-	if err != nil {
-		return err
-	}
-	icns, err := docapps.ICNS(icon)
+	icns, err := launcherIcon(absPath, name)
 	if err != nil {
 		return err
 	}
 	id := docapps.NewID()
-	seal, err := docapps.BuildLauncher(d.appsFolder, d.template, docapps.LauncherInfo{
-		ID:           id,
-		Name:         name,
-		HostBundleID: d.hostID,
-		HostAppPath:  d.hostApp,
-		SocketPath:   d.socketPath,
-		OwnerUID:     strconv.Itoa(os.Getuid()),
-	}, icns)
+	seal, err := docapps.BuildLauncher(d.appsFolder, d.template, d.launcherInfo(id, name), icns)
 	if err != nil {
 		return err
 	}
 	record := docapps.Record{
 		ID:           id,
 		Name:         name,
-		DocumentPath: absPath,
+		DocumentPath: canonicalPath(absPath),
 		DocumentID:   htmlutil.ReadHTMLClayID(data),
 		LauncherPath: seal.LauncherPath,
 		BundleID:     seal.BundleID,
 		CDHash:       seal.CDHash,
 		InstalledAt:  time.Now().UTC(),
+		Origin:       originOf(verdict),
 	}
+	record.Bookmark, _ = bookmarkFor(record.DocumentPath)
 	if err := d.store.Put(record); err != nil {
 		os.RemoveAll(seal.LauncherPath)
 		return err
 	}
 	if err := registerLauncher(seal.LauncherPath); err != nil {
-		a.rt.logger.Printf("Document apps: Spotlight may not list %s yet: %v", seal.LauncherPath, err)
+		a.rt.logger.Printf("HTML file apps: Spotlight may not list %s yet: %v", seal.LauncherPath, err)
 	}
 	a.rt.logger.Printf("Installed %s as an app at %s", filepath.Base(absPath), seal.LauncherPath)
 	return openLauncher(seal.LauncherPath)
@@ -153,17 +160,609 @@ func (a *app) openDocumentApp(absPath string) error {
 	if d == nil {
 		return server.ActionRefusal{Message: textAppGone}
 	}
-	record, ok := d.store.ForDocument(absPath)
+	record, ok := a.findDocApp(absPath, true)
 	if !ok {
 		return server.ActionRefusal{Message: textAppGone}
 	}
 	return openLauncher(record.LauncherPath)
 }
 
+// documentSaved is both servers' save hook.
+func (a *app) documentSaved(document string, data []byte) {
+	a.noteDocAppSaved(document)
+	a.noteDocumentSaved(document, data)
+}
+
+// noteDocAppSaved gives an app a fresh bookmark after its HTML file is saved.
+// A save writes a new file over the old one, and a bookmark made before it
+// cannot find the file once Finder moves it.
+func (a *app) noteDocAppSaved(document string) {
+	d := a.docApps
+	if d == nil {
+		return
+	}
+	abs := canonicalPath(document)
+	for _, r := range d.store.List() {
+		if canonicalPath(r.DocumentPath) != abs {
+			continue
+		}
+		bookmark, err := bookmarkFor(abs)
+		if err != nil || len(bookmark) == 0 {
+			return
+		}
+		if _, err := d.store.Update(r.ID, func(x *docapps.Record) { x.Bookmark = bookmark }); err != nil {
+			a.rt.logger.Printf("HTML file apps: could not refresh where %s finds its file: %v", r.Name, err)
+		}
+		return
+	}
+}
+
+// unregisterLauncher removes a launcher from Launch Services. Tests replace it.
+var unregisterLauncher = docapps.Unregister
+
+// canonicalPath is how app records spell a path: absolute, symlinks resolved.
+func canonicalPath(p string) string {
+	abs, err := filepath.Abs(p)
+	if err != nil {
+		return p
+	}
+	if real, err := resolveSymlinks(abs); err == nil {
+		return real
+	}
+	return abs
+}
+
+func inTrash(p string) bool { return strings.Contains(filepath.ToSlash(p), "/.Trash/") }
+
+// documentIDAt is the documentid of the HTML file at path, or empty.
+func documentIDAt(path string) string {
+	info, err := os.Stat(path)
+	if err != nil || !info.Mode().IsRegular() || info.Size() > codeset.MaxDocument {
+		return ""
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return ""
+	}
+	return htmlutil.ReadHTMLClayID(data)
+}
+
+// findDocApp is the installed app for the HTML file at path: by its path, or,
+// when an app's file is gone from where it was, by its bookmark and then by the
+// file's documentid. follow records a documentid match as the app's file; only
+// a deliberate open passes it, so a menu that only shows Open in app never
+// moves an app onto a copy. A file in the Trash, outside the home folder, or
+// inside HTML Clay's own data never matches by documentid. A launcher renamed
+// or moved in Finder is found again by its bundle ID.
+func (a *app) findDocApp(path string, follow bool) (docapps.Record, bool) {
+	d := a.docApps
+	if d == nil {
+		return docapps.Record{}, false
+	}
+	abs := canonicalPath(path)
+	records := d.store.List()
+	for _, r := range records {
+		if canonicalPath(r.DocumentPath) != abs {
+			continue
+		}
+		if r, ok := a.healLauncher(r); ok {
+			return r, true
+		}
+	}
+	if inTrash(abs) || session.EqualOrUnder(abs, a.rt.configDir) {
+		return docapps.Record{}, false
+	}
+	if _, ok := session.ContainWithinHome(a.rt.home, abs); !ok {
+		return docapps.Record{}, false
+	}
+	id := ""
+	for _, r := range records {
+		if r.DocumentID == "" || fileExists(r.DocumentPath) {
+			continue
+		}
+		if id == "" {
+			if id = documentIDAt(abs); id == "" {
+				return docapps.Record{}, false
+			}
+		}
+		if r.DocumentID != id {
+			continue
+		}
+		r, ok := a.healLauncher(r)
+		if !ok {
+			continue
+		}
+		if moved := a.relocateByBookmark(r); fileExists(moved.DocumentPath) {
+			if canonicalPath(moved.DocumentPath) == abs {
+				return moved, true
+			}
+			continue
+		}
+		if follow {
+			r = a.followDocument(r, abs)
+		}
+		return r, true
+	}
+	return docapps.Record{}, false
+}
+
+// healLauncher finds r's launcher when it is no longer at its recorded path,
+// because the person renamed or moved it in Finder. A launcher in the Trash is
+// never found.
+func (a *app) healLauncher(r docapps.Record) (docapps.Record, bool) {
+	if docapps.LauncherOf(r.LauncherPath, r.ID) {
+		return r, true
+	}
+	for _, p := range appsForBundleID(r.BundleID) {
+		if !docapps.LauncherOf(p, r.ID) {
+			continue
+		}
+		updated, err := a.docApps.store.Update(r.ID, func(x *docapps.Record) { x.LauncherPath = p })
+		if err != nil {
+			r.LauncherPath = p
+			return r, true
+		}
+		a.rt.logger.Printf("HTML file apps: %s is now at %s", r.Name, p)
+		a.changed()
+		return updated, true
+	}
+	return r, false
+}
+
+// followDocument records that r's HTML file now lives at path, with a fresh
+// bookmark and the file's documentid.
+func (a *app) followDocument(r docapps.Record, path string) docapps.Record {
+	bookmark, _ := bookmarkFor(path)
+	documentID := documentIDAt(path)
+	updated, err := a.docApps.store.Update(r.ID, func(x *docapps.Record) {
+		x.DocumentPath = path
+		x.DocumentID = documentID
+		if bookmark != nil {
+			x.Bookmark = bookmark
+		}
+	})
+	if err != nil {
+		a.rt.logger.Printf("HTML file apps: could not record that %s moved to %s: %v", r.Name, path, err)
+		r.DocumentPath = path
+		return r
+	}
+	a.rt.logger.Printf("HTML file apps: %s now opens %s", r.Name, path)
+	a.changed()
+	return updated
+}
+
+// relocateByBookmark follows an app's HTML file that was moved or renamed in
+// Finder. A file in the Trash is never followed, and when the app recorded a
+// documentid the file found must still carry it.
+func (a *app) relocateByBookmark(r docapps.Record) docapps.Record {
+	if len(r.Bookmark) == 0 {
+		return r
+	}
+	path, _, err := resolveBookmark(r.Bookmark)
+	if err != nil || !fileExists(path) || inTrash(path) {
+		return r
+	}
+	path = canonicalPath(path)
+	if r.DocumentID != "" && documentIDAt(path) != r.DocumentID {
+		return r
+	}
+	return a.followDocument(r, path)
+}
+
+// sweepDocApps forgets apps whose launcher the person threw away: it is in the
+// Trash or gone, and Launch Services knows no other copy. Dragging an app to
+// the Trash counts as uninstalling it. An apps folder that is itself gone
+// (moved, or on a disk not mounted) forgets nothing.
+func (a *app) sweepDocApps() {
+	d := a.docApps
+	if d == nil {
+		return
+	}
+	d.building.Lock()
+	defer d.building.Unlock()
+	for _, listed := range d.store.List() {
+		r, ok := d.store.Get(listed.ID)
+		if !ok {
+			continue
+		}
+		if _, ok := a.healLauncher(r); ok {
+			continue
+		}
+		if _, err := os.Stat(filepath.Dir(r.LauncherPath)); err != nil {
+			continue
+		}
+		a.forgetDocApp(r)
+	}
+}
+
+// forgetDocApp drops an app's record, its Launch Services entry and the data
+// macOS keeps under its bundle ID. The launcher is already in the Trash or gone.
+// The HTML file and its versions are never touched.
+func (a *app) forgetDocApp(r docapps.Record) {
+	if err := a.docApps.store.Remove(r.ID); err != nil {
+		a.rt.logger.Printf("HTML file apps: could not forget %s: %v", r.Name, err)
+		return
+	}
+	if p := r.LauncherPath; p != "" && (!docapps.LauncherPresent(p) || docapps.InstallIDOf(p) == r.ID) {
+		_ = unregisterLauncher(p)
+	}
+	for _, p := range docapps.AppDataPaths(a.rt.home, r.BundleID) {
+		_ = os.RemoveAll(p)
+	}
+	a.rt.logger.Printf("Uninstalled %s", r.Name)
+	a.changed()
+}
+
+// openInstalledApp opens the app installed for the HTML file at path, the way a
+// double-click in Finder should. It reports false when there is none or it
+// would not open, so the file opens in the browser as before.
+func (a *app) openInstalledApp(path string) bool {
+	r, ok := a.findDocApp(path, true)
+	if !ok {
+		return false
+	}
+	if err := openLauncher(r.LauncherPath); err != nil {
+		a.rt.logger.Printf("HTML file apps: could not open %s: %v", r.LauncherPath, err)
+		return false
+	}
+	return true
+}
+
+// How long HTML Clay waits on an open app window: to save before HTML Clay
+// quits, and to close before a rename or uninstall.
+const (
+	appFlushWait = 5 * time.Second
+	appQuitWait  = 60 * time.Second
+)
+
+var (
+	errNoSuchApp    = errors.New("no such app")
+	errAppNameEmpty = errors.New("empty app name")
+	errAppNameTaken = errors.New("app name taken")
+	errAppStillOpen = errors.New("app still open")
+	errNotHTMLFile  = errors.New("not an HTML file")
+)
+
+// originOf is where an HTML file came from, as its tier says.
+func originOf(v tier.Verdict) string {
+	switch v.Tier {
+	case tier.Mine:
+		return docapps.OriginMine
+	case tier.Ecosystem:
+		return docapps.OriginEcosystem
+	case tier.Team:
+		return docapps.OriginTeam
+	}
+	return docapps.OriginUnknown
+}
+
+// isHTMLFile reports whether path is a file HTML Clay opens as an HTML file.
+func isHTMLFile(path string) bool {
+	switch strings.ToLower(filepath.Ext(path)) {
+	case ".htmlclay", ".html", ".htm":
+		return fileExists(path)
+	}
+	return false
+}
+
+func (d *docAppsHost) launcherInfo(id, name string) docapps.LauncherInfo {
+	return docapps.LauncherInfo{
+		ID:           id,
+		Name:         name,
+		HostBundleID: d.hostID,
+		HostAppPath:  d.hostApp,
+		SocketPath:   d.socketPath,
+		OwnerUID:     strconv.Itoa(os.Getuid()),
+	}
+}
+
+// launcherIcon is the icon a launcher for the HTML file at docPath gets: the
+// file's own icon when it names one, otherwise a monogram of the app's name.
+func launcherIcon(docPath, name string) ([]byte, error) {
+	var icon *image.NRGBA
+	if data, err := os.ReadFile(docPath); err == nil {
+		icon = docapps.DocumentIcon(docPath, data)
+	}
+	if icon == nil {
+		var err error
+		if icon, err = docapps.Monogram(name); err != nil {
+			return nil, err
+		}
+	}
+	return docapps.ICNS(icon)
+}
+
+// locateDocApp points an app whose HTML file went missing at the file the
+// person picked in its Locate File… panel, then answers the launcher as a
+// launch would. Nothing is recorded until HTML Clay can open the file, so a
+// refused pick leaves Locate File… on offer.
+func (a *app) locateDocApp(r docapps.Record, picked string) docapps.Launch {
+	path := canonicalPath(picked)
+	if !isHTMLFile(picked) || inTrash(path) {
+		return docapps.Launch{Type: "refuse", Code: docapps.RefuseNotHTML, Path: picked, Title: r.Name}
+	}
+	trial := r
+	trial.DocumentPath = path
+	launch := a.resolveLaunch(trial)
+	if launch.Type == "launch" {
+		a.followDocument(r, path)
+	}
+	return launch
+}
+
+// locateDocAppAt is Settings' Locate File… for an app whose file is missing.
+func (a *app) locateDocAppAt(id, picked string) error {
+	d := a.docApps
+	if d == nil {
+		return errNoSuchApp
+	}
+	r, ok := d.store.Get(id)
+	if !ok {
+		return errNoSuchApp
+	}
+	path := canonicalPath(picked)
+	if !isHTMLFile(picked) || inTrash(path) {
+		return errNotHTMLFile
+	}
+	if _, refusal := a.documentURL(path); refusal != nil {
+		return refusalError{refusal}
+	}
+	a.followDocument(r, path)
+	return nil
+}
+
+// refusalError carries a refusal HTML Clay already words for the person.
+type refusalError struct{ refusal *appcore.Refusal }
+
+func (e refusalError) Error() string { return e.refusal.Code }
+
+// uninstallDocApp closes the app, moves it to the Trash and forgets it with
+// its saved window, zoom and web storage. The HTML file and its versions stay.
+// fromLauncher is the app's own File menu, which has already saved and closes
+// itself once HTML Clay answers.
+func (a *app) uninstallDocApp(r docapps.Record, fromLauncher bool) error {
+	d := a.docApps
+	if d == nil {
+		return errNoSuchApp
+	}
+	if !fromLauncher && d.server != nil && !d.server.Quit(r.ID, appQuitWait) {
+		return errAppStillOpen
+	}
+	if healed, ok := a.healLauncher(r); ok {
+		_ = unregisterLauncher(healed.LauncherPath)
+		if err := trashPath(healed.LauncherPath); err != nil {
+			return err
+		}
+		r = healed
+	}
+	a.forgetDocApp(r)
+	return nil
+}
+
+// uninstallDocAppByID is Settings' Uninstall….
+func (a *app) uninstallDocAppByID(id string) error {
+	d := a.docApps
+	if d == nil {
+		return errNoSuchApp
+	}
+	r, ok := d.store.Get(id)
+	if !ok {
+		return errNoSuchApp
+	}
+	return a.uninstallDocApp(r, false)
+}
+
+// renameDocApp gives an app a new name: a new launcher under that name with the
+// same install id and bundle ID, so the app keeps its web storage, window and
+// record. An open app closes first (saving, or asking the person) and opens
+// again after.
+func (a *app) renameDocApp(id, newName string) error {
+	d := a.docApps
+	if d == nil {
+		return errNoSuchApp
+	}
+	r, ok := d.store.Get(id)
+	if !ok {
+		return errNoSuchApp
+	}
+	if healed, ok := a.healLauncher(r); ok {
+		r = healed
+	}
+	if !docapps.NameOK(newName) {
+		return errAppNameEmpty
+	}
+	name := docapps.SafeName(newName, r.Name)
+	if name == r.Name {
+		return nil
+	}
+	if d.store.NameTaken(name, id) {
+		return errAppNameTaken
+	}
+	d.building.Lock()
+	defer d.building.Unlock()
+	running := d.server != nil && d.server.Running(id)
+	if running && !d.server.Quit(id, appQuitWait) {
+		return errAppStillOpen
+	}
+	icns, err := launcherIcon(r.DocumentPath, name)
+	if err != nil {
+		return err
+	}
+	seal, err := docapps.BuildLauncher(d.appsFolder, d.template, d.launcherInfo(id, name), icns)
+	if err != nil {
+		return err
+	}
+	old := r.LauncherPath
+	updated, err := d.store.Update(id, func(x *docapps.Record) {
+		x.Name = name
+		x.LauncherPath = seal.LauncherPath
+		x.CDHash = seal.CDHash
+	})
+	if err != nil {
+		os.RemoveAll(seal.LauncherPath)
+		return err
+	}
+	if err := registerLauncher(updated.LauncherPath); err != nil {
+		a.rt.logger.Printf("HTML file apps: Spotlight may not list %s yet: %v", updated.LauncherPath, err)
+	}
+	if docapps.LauncherOf(old, id) && old != updated.LauncherPath {
+		_ = unregisterLauncher(old)
+		if err := trashPath(old); err != nil {
+			a.rt.logger.Printf("HTML file apps: could not move the old %s to the Trash: %v", old, err)
+		}
+	}
+	updated = a.placeLauncher(updated)
+	a.changed()
+	if running {
+		return openLauncher(updated.LauncherPath)
+	}
+	return nil
+}
+
+// placeLauncher moves a launcher that a rename built as "Name 2.app", because
+// the old launcher still held the name (a rename that changes only letter
+// case), to "Name.app" once the old one is in the Trash.
+func (a *app) placeLauncher(r docapps.Record) docapps.Record {
+	want := filepath.Join(filepath.Dir(r.LauncherPath), r.Name+".app")
+	if r.LauncherPath == want {
+		return r
+	}
+	if _, err := os.Lstat(want); !errors.Is(err, os.ErrNotExist) {
+		return r
+	}
+	if err := os.Rename(r.LauncherPath, want); err != nil {
+		return r
+	}
+	placed, err := a.docApps.store.Update(r.ID, func(x *docapps.Record) { x.LauncherPath = want })
+	if err != nil {
+		_ = os.Rename(want, r.LauncherPath)
+		return r
+	}
+	_ = unregisterLauncher(r.LauncherPath)
+	if err := registerLauncher(want); err != nil {
+		a.rt.logger.Printf("HTML file apps: Spotlight may not list %s yet: %v", want, err)
+	}
+	return placed
+}
+
+// flushDocApps asks every open app window to save before HTML Clay quits, so an
+// edit typed a moment ago reaches its file instead of being named unsaved. A
+// window that saved has its own report cleared, because its page may not have
+// sent its new state yet; a browser tab of the same file keeps its report. It
+// answers the files of windows that could not save.
+func (a *app) flushDocApps() []string {
+	d := a.docApps
+	if d == nil || d.server == nil {
+		return nil
+	}
+	results := d.server.FlushAll(appFlushWait)
+	var failed []string
+	for _, r := range d.store.List() {
+		saved, ran := results[r.ID]
+		switch {
+		case !ran:
+		case saved:
+			a.unsaved.forgetAppWindows(r.DocumentPath)
+		default:
+			failed = append(failed, r.DocumentPath)
+		}
+	}
+	return failed
+}
+
+// closeDocApps stops answering launchers as HTML Clay shuts down, so an app
+// opened now waits for the next HTML Clay instead of being refused.
+func (a *app) closeDocApps() {
+	if d := a.docApps; d != nil && d.listener != nil {
+		_ = d.listener.Close()
+	}
+}
+
+// installedAppFacts lists the installed apps for Settings and the panel. An app
+// whose launcher is gone starts a sweep, at most every ten seconds, which finds
+// it again by its bundle ID or forgets it.
+func (a *app) installedAppFacts() []appcore.InstalledApp {
+	d := a.docApps
+	if d == nil {
+		return nil
+	}
+	var out []appcore.InstalledApp
+	stale := false
+	for _, r := range d.store.List() {
+		if !docapps.LauncherOf(r.LauncherPath, r.ID) {
+			stale = true
+			continue
+		}
+		out = append(out, appcore.InstalledApp{ID: r.ID, Name: r.Name, Path: r.DocumentPath, Missing: !fileExists(r.DocumentPath), Origin: r.Origin, Launcher: r.LauncherPath})
+	}
+	if stale {
+		d.sweepSoon(a)
+	}
+	return out
+}
+
+// sweepSoon runs one sweep now, or once the last one is ten seconds old. A call
+// while one is waiting adds nothing, so a launcher renamed during a sweep is
+// still found.
+func (d *docAppsHost) sweepSoon(a *app) {
+	d.sweepMu.Lock()
+	defer d.sweepMu.Unlock()
+	if d.sweepPending {
+		return
+	}
+	d.sweepPending = true
+	wait := max(time.Until(d.sweptAt.Add(10*time.Second)), 0)
+	time.AfterFunc(wait, func() {
+		d.sweepMu.Lock()
+		d.sweepPending = false
+		d.sweepMu.Unlock()
+		a.sweepDocApps()
+		d.sweepMu.Lock()
+		d.sweptAt = time.Now()
+		d.sweepMu.Unlock()
+	})
+}
+
+// appRefusal is the refusal Settings shows for an app action that did not happen.
+func appRefusal(err error) *appcore.Refusal {
+	var refused refusalError
+	switch {
+	case err == nil:
+		return nil
+	case errors.As(err, &refused):
+		return refused.refusal
+	case errors.Is(err, errAppNameEmpty):
+		return &appcore.Refusal{Code: appcore.RefuseAppNameEmpty}
+	case errors.Is(err, errAppNameTaken):
+		return &appcore.Refusal{Code: appcore.RefuseAppNameTaken}
+	case errors.Is(err, errAppStillOpen):
+		return &appcore.Refusal{Code: appcore.RefuseAppStillOpen}
+	case errors.Is(err, errNotHTMLFile):
+		return &appcore.Refusal{Code: appcore.RefuseAppNotHTML}
+	}
+	return &appcore.Refusal{Code: appcore.RefuseAppFailed}
+}
+
+// servedAppAction adapts an app action to the served host's hook, which takes a
+// refusal sentence rather than an error type.
+func (a *app) servedAppAction(do func(string) error) func(string) (string, error) {
+	return func(absPath string) (string, error) {
+		err := do(absPath)
+		var refusal server.ActionRefusal
+		if errors.As(err, &refusal) {
+			return refusal.Message, nil
+		}
+		return "", err
+	}
+}
+
 // resolveLaunch answers a verified launcher with where its document serves now.
 // The launcher keeps no address, so a port change or a newly trusted folder
 // never breaks an installed app.
 func (a *app) resolveLaunch(record docapps.Record) docapps.Launch {
+	if !fileExists(record.DocumentPath) {
+		record = a.relocateByBookmark(record)
+	}
 	if _, err := os.Stat(record.DocumentPath); err != nil {
 		return docapps.Launch{Type: "refuse", Code: docapps.RefuseMissing, Path: record.DocumentPath, Title: record.Name}
 	}
@@ -179,12 +778,24 @@ func (a *app) resolveLaunch(record docapps.Record) docapps.Launch {
 	if err != nil {
 		return docapps.Refuse(docapps.RefuseFailed)
 	}
+	verdict, _ := a.readTier(record.DocumentPath)
+	data, _ := os.ReadFile(record.DocumentPath)
+	if origin := originOf(verdict); origin != record.Origin && data != nil {
+		if _, err := a.docApps.store.Update(record.ID, func(x *docapps.Record) { x.Origin = origin }); err == nil {
+			a.changed()
+		}
+	}
+	var window *docapps.WindowSpec
+	if declaration, ok := docapps.ParseDeclaration(data); ok && declaration.Window.Set() {
+		window = &declaration.Window
+	}
 	return docapps.Launch{
 		Type:   "launch",
 		URL:    target,
 		Origin: u.Scheme + "://" + u.Host,
 		Path:   record.DocumentPath,
 		Title:  record.Name,
+		Window: window,
 	}
 }
 

@@ -61,8 +61,9 @@ type Hooks struct {
 	MayTrustFolder func(dir string) bool
 
 	// UnsavedReport hears an open tab say whether its document holds edits not
-	// saved yet (unsaved-report-v1). Nil hears nothing.
-	UnsavedReport func(absPath, tab string, seq int64, unsaved, frozen bool)
+	// saved yet (unsaved-report-v1). inApp is a tab inside an HTML Clay app
+	// window. Nil hears nothing.
+	UnsavedReport func(absPath, tab string, seq int64, unsaved, frozen, inApp bool)
 
 	// MainFolder reports whether a candidate folder is one of the main personal
 	// folders. Nil leaves the question without that detail.

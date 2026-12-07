@@ -87,6 +87,7 @@ public struct SettingsView: View {
                         }
                     default: ProgramsPane(actions: actions)
                     }
+                case .apps: AppsPane()
                 case .sync: SyncPane(actions: actions)
                 case .updates: UpdatesPane()
                 case .advanced: AdvancedPane()

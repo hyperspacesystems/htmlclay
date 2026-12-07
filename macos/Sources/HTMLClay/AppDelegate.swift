@@ -33,6 +33,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var seedStarted = false
     private var seeded = false
     private var seedError: String?
+    private var spotlight: SpotlightApps?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         if Self.identity.usesCandidateHome {
@@ -57,6 +58,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         relay = RelayHostClient()
         model = AppModel(host: relay, initial: relay.last)
+        spotlight = SpotlightApps { [weak self] id in self?.model.send(.openApp(id: id)) }
         model.folderChooser = OpenPanelFolderChooser()
         model.fileTypes = MacFileTypes()
         alerts = AppAlerts(model: model)
@@ -102,6 +104,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.mainMenu = MainMenu.build(settingsTarget: self, settingsAction: #selector(openSettings(_:)),
                                         openTarget: self, openAction: #selector(openAFile(_:)))
         _ = relay.subscribe { [weak self] snapshot in
+            self?.spotlight?.update(snapshot.installedApps)
             self?.writeState()
             if self?.hostReadyOnce == true { self?.loginItems?.update(wanted: snapshot.preferences.openAtLogin) }
         }
@@ -234,6 +237,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         opener.open(paths)
+    }
+
+    func application(_ application: NSApplication, continue userActivity: NSUserActivity,
+                     restorationHandler: @escaping ([any NSUserActivityRestoring]) -> Void) -> Bool {
+        spotlight?.continueActivity(userActivity) ?? false
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {

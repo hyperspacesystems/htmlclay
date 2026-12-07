@@ -25,7 +25,7 @@ func TestServedUnsavedReport(t *testing.T) {
 	host := NewHost(Options{
 		Assets:          assets.ProductFS(),
 		CompileTailwind: func(string) (string, error) { return "", nil },
-		OnUnsavedReport: func(absPath, tab string, seq int64, unsaved, frozen bool) {
+		OnUnsavedReport: func(absPath, tab string, seq int64, unsaved, frozen, inApp bool) {
 			calls = append(calls, unsavedReportCall{path: absPath, tab: tab, seq: seq, unsaved: unsaved})
 		},
 	})

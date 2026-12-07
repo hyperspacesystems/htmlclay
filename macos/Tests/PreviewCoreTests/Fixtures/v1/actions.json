@@ -14,6 +14,14 @@
       "class": "safe"
     },
     {
+      "type": "app.locate",
+      "class": "revoke"
+    },
+    {
+      "type": "app.open",
+      "class": "safe"
+    },
+    {
       "type": "app.openRecoveredChanges",
       "class": "safe"
     },
@@ -22,8 +30,24 @@
       "class": "safe"
     },
     {
+      "type": "app.rename",
+      "class": "revoke"
+    },
+    {
+      "type": "app.reveal",
+      "class": "safe"
+    },
+    {
+      "type": "app.revealFile",
+      "class": "safe"
+    },
+    {
       "type": "app.revealLog",
       "class": "safe"
+    },
+    {
+      "type": "app.uninstall",
+      "class": "revoke"
     },
     {
       "type": "conflict.resolve",

@@ -36,7 +36,8 @@ type config struct {
 	// onPageLoad hears about a document that answered a top-level page load.
 	onPageLoad func(rootID, rel string)
 	// onUnsavedReport hears a tab say whether its document holds unsaved edits.
-	onUnsavedReport func(absPath, tab string, seq int64, unsaved, frozen bool)
+	// inApp is a tab inside an HTML Clay app window.
+	onUnsavedReport func(absPath, tab string, seq int64, unsaved, frozen, inApp bool)
 	// heldCopy is Options.HeldCopy.
 	heldCopy func(rootID, rel string) (string, bool)
 	// beforePage hears about a top-level page load before the page is written.
@@ -51,6 +52,11 @@ type config struct {
 	stranger func(absPath string) bool
 	// onRetire hears about a completed structure step that retired a name.
 	onRetire func(rootID, name string, isDir bool)
+	// documentApp says what the page menu offers for running a document as its
+	// own app: "install", "open" or "". installApp and openApp do what it says.
+	documentApp func(absPath string, inApp bool) string
+	installApp  func(absPath string) (string, error)
+	openApp     func(absPath string) (string, error)
 	// internalDir is the app's own data folder (Options.InternalDir).
 	internalDir string
 	// events is the process's one frame stream: every root's commits and

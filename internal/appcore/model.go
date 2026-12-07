@@ -33,6 +33,19 @@ type Snapshot struct {
 	// the unknown-document warning. Omitted when empty so existing snapshots do
 	// not change.
 	DeniedDocuments []string `json:"deniedDocuments,omitempty"`
+	// InstalledApps is every installed HTML file app, always an array on the wire.
+	InstalledApps []InstalledApp `json:"installedApps"`
+}
+
+// InstalledApp is one installed HTML file app, for Settings, Apps and the panel.
+type InstalledApp struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Path    string `json:"path"`
+	Missing bool   `json:"missing"`
+	Origin  string `json:"origin"`
+	// Launcher is the app bundle's path, for its icon.
+	Launcher string `json:"launcher"`
 }
 
 // Service states.
@@ -240,6 +253,8 @@ type Request struct {
 	Path       string   `json:"path"`
 	Detail     string   `json:"detail"`
 	Answers    []string `json:"answers"`
+	Origin     string   `json:"origin,omitempty"`
+	MayAskFor  []string `json:"mayAskFor,omitempty"`
 }
 
 // Waiting kinds: the preview's eight, and a removal sync holds (08-sync.md 8.34).
@@ -261,6 +276,7 @@ const (
 const (
 	PaneGeneral  = "general"
 	PaneFolders  = "folders"
+	PaneApps     = "apps"
 	PanePrograms = "programs"
 	PaneSync     = "sync"
 	PaneYourName = "yourName"

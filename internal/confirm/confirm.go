@@ -62,7 +62,11 @@ type Ask struct {
 	Identity string
 	Scope    string
 	Detail   string
-	Answers  []string
+	// Origin is where an HTML file came from and MayAskFor the powers its
+	// declaration lists, for the install question's lines.
+	Origin    string
+	MayAskFor []string
+	Answers   []string
 	// Raise brings the request window to the front for this question: a new
 	// request starts raised, and asking an open one again raises it again.
 	Raise bool

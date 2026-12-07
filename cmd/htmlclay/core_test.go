@@ -201,7 +201,7 @@ func TestCoreRefusals(t *testing.T) {
 		if err != nil || refusal != nil {
 			t.Fatalf("serveFolder: refusal=%+v err=%v", refusal, err)
 		}
-		a.noteUnsavedReport(docPath, "tab-1", 1, true, false)
+		a.noteUnsavedReport(docPath, "tab-1", 1, true, false, false)
 
 		_, refused := a.do(context.Background(), coreAction(t, "stop-trust-dirty", "folder.stopTrusting", map[string]any{"id": entry.ID}), ChannelTray)
 		if refused == nil || refused.Code != appcore.RefuseUnsavedEdits {

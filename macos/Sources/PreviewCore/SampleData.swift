@@ -73,7 +73,13 @@ public enum SampleData {
             Program(id: "bluesky-studio", name: "bluesky-studio", path: "~/Applications/bluesky-studio", allowedDocuments: ["posts.htmlclay", "drafts.htmlclay"], allTrustedFolders: true),
             Program(id: "clay-search", name: "clay-search", path: "~/bin/clay-search", fileMissing: true, allowedDocuments: ["index.html"]),
         ],
-        waiting: [WaitingItem(id: "w-clay-search", kind: .programFileMissing, title: "clay-search can't be found", detail: "~/bin/clay-search", subjectID: "clay-search")])
+        waiting: [WaitingItem(id: "w-clay-search", kind: .programFileMissing, title: "clay-search can't be found", detail: "~/bin/clay-search", subjectID: "clay-search")],
+        installedApps: [
+            InstalledApp(id: "focus-timer", name: "Focus Timer", path: "~/htmlclay/workspace/focus-timer.htmlclay", origin: "mine",
+                         launcher: "~/Applications/HTML Clay Apps/Focus Timer.app"),
+            InstalledApp(id: "daily-journal", name: "Daily Journal", path: "~/Notes/journal.htmlclay", missing: true, origin: "mine",
+                         launcher: "~/Applications/HTML Clay Apps/Daily Journal.app"),
+        ])
 
     static let syncedWithTeams = HostSnapshot(
         documents: [

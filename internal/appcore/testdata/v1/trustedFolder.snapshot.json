@@ -13,9 +13,15 @@
       "aiEdit.setCustom": false,
       "aiEdit.setEffort": false,
       "aiEdit.setModel": false,
+      "app.locate": false,
+      "app.open": false,
       "app.openRecoveredChanges": false,
       "app.openSettings": false,
+      "app.rename": false,
+      "app.reveal": false,
+      "app.revealFile": false,
       "app.revealLog": false,
+      "app.uninstall": false,
       "conflict.resolve": false,
       "dashboard.open": true,
       "document.export": true,
@@ -295,6 +301,27 @@
         "allow-document",
         "allow-all-trusted"
       ]
+    },
+    {
+      "id": "req-install-timer",
+      "kind": "installApp",
+      "revision": 1,
+      "attention": 0,
+      "documentID": "timer",
+      "document": "/Users/sam/Notes/focus-timer.htmlclay",
+      "program": "",
+      "folder": "",
+      "path": "",
+      "detail": "Focus Timer",
+      "answers": [
+        "deny",
+        "install"
+      ],
+      "origin": "mine",
+      "mayAskFor": [
+        "notifications",
+        "files"
+      ]
     }
   ],
   "waiting": [
@@ -307,14 +334,24 @@
       "title": "todo.htmlclay wants “todo-search”",
       "detail": "Notes",
       "subjectID": "req-todo"
+    },
+    {
+      "id": "w-req-install-timer",
+      "kind": "programRequest",
+      "pane": "programs",
+      "earnsDot": true,
+      "seen": false,
+      "title": "Install Focus Timer as an app?",
+      "detail": "",
+      "subjectID": "req-install-timer"
     }
   ],
   "counts": {
-    "total": 1,
+    "total": 2,
     "byPane": {
       "advanced": 0,
       "folders": 0,
-      "programs": 1,
+      "programs": 2,
       "sync": 0
     },
     "dot": true
@@ -361,5 +398,6 @@
     "default": "",
     "htmlOpenWith": false,
     "stopped": false
-  }
+  },
+  "installedApps": []
 }

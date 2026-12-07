@@ -13,7 +13,7 @@ import (
 // Records survive a reopen, and a record whose launcher was thrown away no longer
 // counts as installed, whether it is gone or still sits in the Trash. Bugs that
 // fail it: Put not writing the file, ForDocument trusting the record without
-// looking at the launcher, or launcherPresent no longer refusing /.Trash/ paths.
+// looking at the launcher, or LauncherPresent no longer refusing /.Trash/ paths.
 func TestStoreRoundTripAndThrownAwayLauncher(t *testing.T) {
 	config := t.TempDir()
 	launcher := filepath.Join(t.TempDir(), "Notes.app")
@@ -136,4 +136,98 @@ func TestICNSHoldsThreePNGs(t *testing.T) {
 
 func be32(b []byte) uint32 {
 	return uint32(b[0])<<24 | uint32(b[1])<<16 | uint32(b[2])<<8 | uint32(b[3])
+}
+
+// An app list reads back sorted, an update is written, a missing id is ErrNoApp
+// and names compare ignoring case. Bugs that fail it: Update not writing the
+// file, List not sorting, or NameTaken counting the record being renamed.
+func TestStoreListUpdateAndNameTaken(t *testing.T) {
+	config := t.TempDir()
+	s, err := OpenStore(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := map[string]string{}
+	for _, name := range []string{"b", "A", "c"} {
+		id := NewID()
+		ids[name] = id
+		launcher := filepath.Join(t.TempDir(), name+".app")
+		if err := os.MkdirAll(launcher, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		r := Record{ID: id, Name: name, DocumentPath: "/Users/x/" + name + ".htmlclay", LauncherPath: launcher, InstalledAt: time.Now().UTC()}
+		if err := s.Put(r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var names []string
+	for _, r := range s.List() {
+		names = append(names, r.Name)
+	}
+	if strings.Join(names, ",") != "A,b,c" {
+		t.Fatalf("List = %v", names)
+	}
+	if !s.NameTaken("B", ids["A"]) {
+		t.Fatal("NameTaken should be case-insensitive")
+	}
+	if s.NameTaken("B", ids["b"]) {
+		t.Fatal("NameTaken should exclude the record being renamed")
+	}
+	if _, err := s.Update(ids["b"], func(r *Record) { r.Name = "B2" }); err != nil {
+		t.Fatal(err)
+	}
+	again, err := OpenStore(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, ok := again.Get(ids["b"])
+	if !ok || got.Name != "B2" {
+		t.Fatalf("after reopen = %+v, %v", got, ok)
+	}
+	if _, err := s.Update("0000000000000000", func(r *Record) {}); err != ErrNoApp {
+		t.Fatalf("Update unknown = %v", err)
+	}
+}
+
+// Only a launcher's own bundle ID names launcher data folders. Bugs that fail
+// it: AppDataPaths without the prefix check, which could delete a shared folder
+// such as ~/Library/WebKit.
+func TestAppDataPathsOnlyForLauncherIDs(t *testing.T) {
+	home := t.TempDir()
+	for _, id := range []string{"", "com.apple.Safari", BundleIDPrefix + "zz"} {
+		if got := AppDataPaths(home, id); got != nil {
+			t.Fatalf("AppDataPaths(%q) = %v", id, got)
+		}
+	}
+	paths := AppDataPaths(home, BundleIDPrefix+"0123456789abcdef")
+	if len(paths) != 6 {
+		t.Fatalf("paths = %v", paths)
+	}
+	lib := filepath.Join(home, "Library")
+	for _, p := range paths {
+		if !strings.HasPrefix(p, lib+string(filepath.Separator)) {
+			t.Fatalf("%s not under %s", p, lib)
+		}
+	}
+}
+
+// InstallIDOf reads the id back out of a launcher's Info.plist. Bugs that fail
+// it: reading the wrong key, or the plist writing a different spelling.
+func TestInstallIDOf(t *testing.T) {
+	bundle := filepath.Join(t.TempDir(), "Notes.app")
+	contents := filepath.Join(bundle, "Contents")
+	if err := os.MkdirAll(contents, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	id := "0123456789abcdef"
+	info := LauncherInfo{ID: id, Name: "Notes", HostBundleID: "com.htmlclay.dev", HostAppPath: "/Applications/HTML Clay.app", SocketPath: "/tmp/s.sock", OwnerUID: "501"}
+	if err := os.WriteFile(filepath.Join(contents, "Info.plist"), InfoPlist(info), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := InstallIDOf(bundle); got != id {
+		t.Fatalf("InstallIDOf = %q", got)
+	}
+	if got := InstallIDOf(filepath.Join(t.TempDir(), "Gone.app")); got != "" {
+		t.Fatalf("InstallIDOf missing = %q", got)
+	}
 }

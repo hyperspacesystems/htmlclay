@@ -244,6 +244,9 @@ func (s *rootServer) serveMeta(w http.ResponseWriter, r *http.Request) error {
 	if href := documentURLHeader(r); href != "" {
 		document := s.metaDocument(href)
 		if document != nil {
+			if actions := s.appActions(r, href); actions != nil {
+				*document = append(*document, kv{Key: "actions", Value: actions})
+			}
 			if sameOriginDiscovery(r) {
 				*document = append(*document, kv{Key: "people", Value: orderedObject{{Key: "me", Value: nil}}})
 				w.Header().Set("Cache-Control", "private, no-store")
@@ -312,4 +315,27 @@ func (s *rootServer) metaDocument(href string) *orderedObject {
 		}
 	}
 	return &document
+}
+
+// appWindowUserAgent is the token an HTML Clay app window adds to its user agent.
+const appWindowUserAgent = "HTMLClayApp/"
+
+// appActions is the page menu's app item for a served document: Install as app,
+// or Open in app once installed.
+func (s *rootServer) appActions(r *http.Request, href string) orderedObject {
+	hook := s.documentApp
+	if hook == nil {
+		return nil
+	}
+	filePath, err := resolveWriteTarget(s.registry, resolveResourceFromHref(href))
+	if err != nil {
+		return nil
+	}
+	switch hook(filePath, strings.Contains(r.UserAgent(), appWindowUserAgent)) {
+	case "install":
+		return orderedObject{{Key: "installApp", Value: orderedObject{{Key: "post", Value: "/_/install-app"}}}}
+	case "open":
+		return orderedObject{{Key: "openApp", Value: orderedObject{{Key: "post", Value: "/_/open-app"}}}}
+	}
+	return nil
 }

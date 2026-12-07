@@ -42,6 +42,14 @@ func Register(bundle string) error {
 	return nil
 }
 
+// Unregister removes a launcher from the Launch Services database.
+func Unregister(bundle string) error {
+	if out, err := exec.Command(lsregister, "-u", bundle).CombinedOutput(); err != nil {
+		return fmt.Errorf("lsregister -u: %v: %s", err, strings.TrimSpace(string(out)))
+	}
+	return nil
+}
+
 // BuildLauncher writes <folder>/<info.Name>.app from the launcher template binary,
 // signs it ad hoc on this Mac and returns its code hash. It builds in a private
 // staging folder beside the destination, refuses anything but plain files and

@@ -164,6 +164,24 @@ func TestM3ExportedContract(t *testing.T) {
 		}
 	})
 
+	t.Run("installed apps reach the Mac app", func(t *testing.T) {
+		for _, event := range written {
+			snapshot, _ := event["snapshot"].(map[string]any)
+			apps, sent := snapshot["installedApps"].([]any)
+			if !sent {
+				t.Fatalf("rev %v: the snapshot reaches the Mac app without installedApps", event["rev"])
+			}
+			for _, row := range apps {
+				fields, _ := row.(map[string]any)
+				for _, key := range []string{"id", "name", "path", "missing", "origin", "launcher"} {
+					if _, sent := fields[key]; !sent {
+						t.Fatalf("rev %v: an installed app reaches the Mac app without %q", event["rev"], key)
+					}
+				}
+			}
+		}
+	})
+
 	t.Run("folder ids, frames and the folder around a folder reach the Mac app", func(t *testing.T) {
 		ids := map[string]string{}
 		var framed, inside int

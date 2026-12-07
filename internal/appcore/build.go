@@ -44,6 +44,7 @@ func Build(f Facts) Snapshot {
 
 		RecoveredChanges: f.RecoveredChanges,
 		FileTypes:        f.FileTypes,
+		InstalledApps:    append([]InstalledApp{}, f.InstalledApps...),
 	}
 	if len(f.DeniedDocuments) > 0 {
 		s.DeniedDocuments = slices.Clone(f.DeniedDocuments)
@@ -143,6 +144,8 @@ func Build(f Facts) Snapshot {
 			Path:       r.Path,
 			Detail:     r.Detail,
 			Answers:    answers,
+			Origin:     r.Origin,
+			MayAskFor:  r.MayAskFor,
 		})
 	}
 	s.Counts = counts(s.Waiting)

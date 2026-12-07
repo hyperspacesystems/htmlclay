@@ -7,10 +7,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net"
 	"os"
 	"path/filepath"
+	"sync"
 	"time"
 )
 
@@ -23,6 +23,9 @@ const (
 	RefuseUntrusted = "untrusted"
 	RefuseMissing   = "missing"
 	RefuseFailed    = "failed"
+	// RefuseNotHTML is a file picked in Locate File… that is not an HTML file
+	// HTML Clay opens.
+	RefuseNotHTML = "notHTML"
 )
 
 // Hello is the first line a launcher sends.
@@ -41,6 +44,30 @@ type Launch struct {
 	Path   string `json:"path,omitempty"`
 	Title  string `json:"title,omitempty"`
 	Code   string `json:"code,omitempty"`
+	// Window is the declared window size, nil when the declaration sets none.
+	Window *WindowSpec `json:"window,omitempty"`
+}
+
+// Message is every line after the hello and its answer, either way.
+// Launcher to host: "locate" (Path), "uninstall", "flushed" (OK).
+// Host to launcher: "push" (Name "flush" or "quit") and "done".
+type Message struct {
+	Type string `json:"type"`
+	Name string `json:"name,omitempty"`
+	Path string `json:"path,omitempty"`
+	OK   bool   `json:"ok,omitempty"`
+}
+
+// missingWait is how long a launcher whose file is missing may take to answer:
+// the person is reading its alert or picking a file.
+const missingWait = 15 * time.Minute
+
+type launcherConn struct {
+	conn     net.Conn
+	write    sync.Mutex
+	flushing sync.Mutex
+	flushed  chan bool
+	done     chan struct{}
 }
 
 // ErrPeerRefused is a connection whose process is not the launcher that was sealed.
@@ -68,6 +95,14 @@ type Server struct {
 	Verify  func(conn net.Conn, cdhash string) error
 	Resolve func(Record) Launch
 	Logger  interface{ Printf(format string, v ...any) }
+
+	// Locate points the app at the file the person picked after its file went
+	// missing, and answers like Resolve. Uninstall uninstalls the app at its
+	// launcher's own request.
+	Locate    func(Record, string) Launch
+	Uninstall func(Record) error
+
+	conns sync.Map // install id → *launcherConn
 }
 
 // Listen makes the socket's folder private, replaces a stale socket and listens.
@@ -116,24 +151,195 @@ func (s *Server) handle(conn net.Conn) {
 		s.reply(conn, Refuse(RefuseFailed))
 		return
 	}
-	launch := s.answer(conn, hello.ID)
-	if !s.reply(conn, launch) || launch.Type != "launch" {
+	record, launch := s.answer(conn, hello.ID)
+	if !s.reply(conn, launch) || (launch.Type != "launch" && launch.Code != RefuseMissing) {
 		return
 	}
-	conn.SetReadDeadline(time.Time{})
-	io.Copy(io.Discard, reader)
+	lc := &launcherConn{conn: conn, flushed: make(chan bool, 1), done: make(chan struct{})}
+	defer close(lc.done)
+	tracked := false
+	start := func() {
+		if tracked {
+			return
+		}
+		tracked = true
+		s.conns.Store(record.ID, lc)
+		conn.SetReadDeadline(time.Time{})
+	}
+	defer func() {
+		if tracked {
+			s.conns.CompareAndDelete(record.ID, lc)
+		}
+	}()
+	if launch.Type == "launch" {
+		start()
+	} else {
+		conn.SetReadDeadline(time.Now().Add(missingWait))
+	}
+	for {
+		line, err := reader.ReadSlice('\n')
+		if err != nil {
+			return
+		}
+		var m Message
+		if json.Unmarshal(line, &m) != nil {
+			continue
+		}
+		switch m.Type {
+		case "flushed":
+			select {
+			case lc.flushed <- m.OK:
+			default:
+			}
+		case "locate":
+			current, ok := s.Store.Get(record.ID)
+			if !ok || s.Locate == nil {
+				s.send(lc, Refuse(RefuseUnknown))
+				return
+			}
+			answer := s.Locate(current, m.Path)
+			if !s.send(lc, answer) {
+				return
+			}
+			if answer.Type == "launch" {
+				record = current
+				start()
+			}
+		case "uninstall":
+			current, ok := s.Store.Get(record.ID)
+			if !ok {
+				s.send(lc, Message{Type: "done"})
+				return
+			}
+			if s.Uninstall == nil {
+				s.send(lc, Refuse(RefuseFailed))
+				continue
+			}
+			if err := s.Uninstall(current); err != nil {
+				s.Logger.Printf("Could not uninstall %s: %v", current.Name, err)
+				s.send(lc, Refuse(RefuseFailed))
+				continue
+			}
+			s.send(lc, Message{Type: "done"})
+			return
+		}
+	}
 }
 
-func (s *Server) answer(conn net.Conn, id string) Launch {
+func (s *Server) answer(conn net.Conn, id string) (Record, Launch) {
 	record, ok := s.Store.Get(id)
 	if !ValidID(id) || !ok {
-		return Refuse(RefuseUnknown)
+		return Record{}, Refuse(RefuseUnknown)
 	}
 	if err := s.Verify(conn, record.CDHash); err != nil {
 		s.Logger.Printf("Refused a launcher for %s: %v", record.Name, err)
-		return Refuse(RefuseUntrusted)
+		return Record{}, Refuse(RefuseUntrusted)
 	}
-	return s.Resolve(record)
+	return record, s.Resolve(record)
+}
+
+func (s *Server) send(lc *launcherConn, v any) bool {
+	data, err := json.Marshal(v)
+	if err != nil {
+		return false
+	}
+	lc.write.Lock()
+	defer lc.write.Unlock()
+	lc.conn.SetWriteDeadline(time.Now().Add(5 * time.Second))
+	_, err = fmt.Fprintf(lc.conn, "%s\n", data)
+	lc.conn.SetWriteDeadline(time.Time{})
+	return err == nil
+}
+
+func (s *Server) running(id string) (*launcherConn, bool) {
+	v, ok := s.conns.Load(id)
+	if !ok {
+		return nil, false
+	}
+	return v.(*launcherConn), true
+}
+
+// Running reports whether the app with id has its window connected now.
+func (s *Server) Running(id string) bool {
+	_, ok := s.running(id)
+	return ok
+}
+
+// Flush asks a running app to save what its page holds and waits up to wait.
+// ok is false when it could not save or did not answer in time; ran is false
+// when the app is not running, or closed while asked (it saved or asked the
+// person as it closed), which needs nothing saved.
+func (s *Server) Flush(id string, wait time.Duration) (ok, ran bool) {
+	lc, found := s.running(id)
+	if !found {
+		return true, false
+	}
+	lc.flushing.Lock()
+	defer lc.flushing.Unlock()
+	select {
+	case <-lc.flushed:
+	default:
+	}
+	if !s.send(lc, Message{Type: "push", Name: "flush"}) {
+		return false, true
+	}
+	timer := time.NewTimer(wait)
+	defer timer.Stop()
+	select {
+	case ok := <-lc.flushed:
+		return ok, true
+	case <-lc.done:
+		return true, false
+	case <-timer.C:
+		return false, true
+	}
+}
+
+// FlushAll flushes every running app at once. It answers, for each app that
+// was running, whether it saved.
+func (s *Server) FlushAll(wait time.Duration) map[string]bool {
+	var ids []string
+	s.conns.Range(func(k, _ any) bool {
+		ids = append(ids, k.(string))
+		return true
+	})
+	var mu sync.Mutex
+	var wg sync.WaitGroup
+	results := map[string]bool{}
+	for _, id := range ids {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if ok, ran := s.Flush(id, wait); ran {
+				mu.Lock()
+				results[id] = ok
+				mu.Unlock()
+			}
+		}()
+	}
+	wg.Wait()
+	return results
+}
+
+// Quit asks a running app to close the way its Quit menu does (it saves, or
+// asks the person) and waits up to wait for its window to go. It reports
+// whether the app is no longer running.
+func (s *Server) Quit(id string, wait time.Duration) bool {
+	lc, found := s.running(id)
+	if !found {
+		return true
+	}
+	if !s.send(lc, Message{Type: "push", Name: "quit"}) {
+		return false
+	}
+	timer := time.NewTimer(wait)
+	defer timer.Stop()
+	select {
+	case <-lc.done:
+		return true
+	case <-timer.C:
+		return false
+	}
 }
 
 func (s *Server) reply(conn net.Conn, launch Launch) bool {

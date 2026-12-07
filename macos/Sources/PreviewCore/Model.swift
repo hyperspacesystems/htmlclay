@@ -28,6 +28,7 @@ public enum SettingsPane: String, CaseIterable, Codable, Sendable {
     case general
     case folders
     case programs
+    case apps
     case sync
     case aiEditing = "ai"
     case updates
@@ -293,14 +294,19 @@ public struct ProgramRequest: Codable, Equatable, Identifiable, Sendable {
     public var revision: Int
     public var answers: [String]
     public var documentID: String?
+    /// The install question's lines: where the HTML file came from, and the
+    /// powers its declaration lists.
+    public var origin: String?
+    public var mayAskFor: [String]?
     /// How many times somebody asked for this question to be shown. The Mac app
     /// raises its window when the count goes up; nothing else about the
     /// question changes. Older hosts send none, which reads as never raised.
     public var attention: Int?
-    public init(id: String, kind: Kind, document: String, program: String, folder: String = "", path: String = "", detail: String = "", revision: Int = 0, answers: [String] = [], documentID: String? = nil, attention: Int? = nil) {
+    public init(id: String, kind: Kind, document: String, program: String, folder: String = "", path: String = "", detail: String = "", revision: Int = 0, answers: [String] = [], documentID: String? = nil, attention: Int? = nil, origin: String? = nil, mayAskFor: [String]? = nil) {
         self.id = id; self.kind = kind; self.document = document; self.program = program; self.folder = folder
         self.path = path; self.detail = detail; self.revision = revision; self.answers = answers
         self.documentID = documentID; self.attention = attention
+        self.origin = origin; self.mayAskFor = mayAskFor
     }
 }
 
@@ -460,6 +466,20 @@ public struct WaitCounts: Codable, Equatable, Sendable {
     }
 }
 
+/// One installed HTML file app, for Settings, Apps and the panel.
+public struct InstalledApp: Codable, Equatable, Identifiable, Sendable {
+    public var id: String
+    public var name: String
+    public var path: String
+    public var missing: Bool
+    public var origin: String
+    public var launcher: String
+    public init(id: String, name: String, path: String, missing: Bool = false, origin: String = "", launcher: String = "") {
+        self.id = id; self.name = name; self.path = path; self.missing = missing; self.origin = origin
+        self.launcher = launcher
+    }
+}
+
 public struct HostSnapshot: Codable, Equatable, Sendable {
     public var documents: [RecentDocument]
     public var folders: [Folder]
@@ -485,14 +505,16 @@ public struct HostSnapshot: Codable, Equatable, Sendable {
     public var readAccess: [ReadAccess]
     /// Documents with a stored Don't allow answer, offered Ask again on Programs.
     public var deniedDocuments: [String]
+    /// Every installed HTML file app, for Settings, Apps and the panel.
+    public var installedApps: [InstalledApp]
 
     private enum CodingKeys: String, CodingKey {
         case documents, folders, programs, requests, waiting, sync, update, preferences,
              localMoveOffer, hostStopped, rev, epoch, host, hostCounts, moveFolders, moveBlockers,
-             recoveredChanges, readAccess, deniedDocuments
+             recoveredChanges, readAccess, deniedDocuments, installedApps
     }
 
-    public init(documents: [RecentDocument] = [], folders: [Folder] = [], programs: [Program] = [], requests: [ProgramRequest] = [], waiting: [WaitingItem] = [], sync: SyncState = SyncState(), update: UpdateState = UpdateState(), preferences: PreferenceState = PreferenceState(), localMoveOffer: Bool = false, hostStopped: Bool = false, rev: Int = 0, epoch: String = "", host: HostInfo = HostInfo(), hostCounts: WaitCounts? = nil, moveFolders: [MoveFolderInfo] = [], moveBlockers: MoveBlockers = MoveBlockers(), isSample: Bool = false, recoveredChanges: Int = 0, readAccess: [ReadAccess] = [], deniedDocuments: [String] = []) {
+    public init(documents: [RecentDocument] = [], folders: [Folder] = [], programs: [Program] = [], requests: [ProgramRequest] = [], waiting: [WaitingItem] = [], sync: SyncState = SyncState(), update: UpdateState = UpdateState(), preferences: PreferenceState = PreferenceState(), localMoveOffer: Bool = false, hostStopped: Bool = false, rev: Int = 0, epoch: String = "", host: HostInfo = HostInfo(), hostCounts: WaitCounts? = nil, moveFolders: [MoveFolderInfo] = [], moveBlockers: MoveBlockers = MoveBlockers(), isSample: Bool = false, recoveredChanges: Int = 0, readAccess: [ReadAccess] = [], deniedDocuments: [String] = [], installedApps: [InstalledApp] = []) {
         self.documents = documents; self.folders = folders; self.programs = programs; self.requests = requests
         self.waiting = waiting; self.sync = sync; self.update = update; self.preferences = preferences
         self.localMoveOffer = localMoveOffer
@@ -504,6 +526,7 @@ public struct HostSnapshot: Codable, Equatable, Sendable {
         self.recoveredChanges = recoveredChanges
         self.readAccess = readAccess
         self.deniedDocuments = deniedDocuments
+        self.installedApps = installedApps
     }
 
     /// A decoded snapshot is never sample data: isSample stays out of the JSON.
@@ -528,6 +551,7 @@ public struct HostSnapshot: Codable, Equatable, Sendable {
         recoveredChanges = try container.decodeIfPresent(Int.self, forKey: .recoveredChanges) ?? 0
         readAccess = try container.decodeIfPresent([ReadAccess].self, forKey: .readAccess) ?? []
         deniedDocuments = try container.decodeIfPresent([String].self, forKey: .deniedDocuments) ?? []
+        installedApps = try container.decodeIfPresent([InstalledApp].self, forKey: .installedApps) ?? []
         isSample = false
     }
 
@@ -592,6 +616,12 @@ public enum HostAction: Equatable, Sendable {
     case moveFromLocal(folderIDs: [String])
     case quitLocal
     case markSeen(waitingIDs: [String])
+    case openApp(id: String)
+    case revealApp(id: String)
+    case revealAppFile(id: String)
+    case renameApp(id: String, name: String)
+    case uninstallApp(id: String)
+    case locateApp(id: String, path: String)
     case openDocument(id: String)
     case revealDocument(id: String)
     case forgetDocument(id: String)

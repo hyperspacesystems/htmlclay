@@ -195,6 +195,18 @@ public enum SampleReducer {
         case let .forgetDocument(id):
             guard next.documents.contains(where: { $0.id == id }) else { return snapshot }
             next.documents.removeAll { $0.id == id }
+        case let .renameApp(id, name):
+            guard let i = next.installedApps.firstIndex(where: { $0.id == id }) else { return snapshot }
+            next.installedApps[i].name = name
+        case let .uninstallApp(id):
+            guard next.installedApps.contains(where: { $0.id == id }) else { return snapshot }
+            next.installedApps.removeAll { $0.id == id }
+        case let .locateApp(id, path):
+            guard let i = next.installedApps.firstIndex(where: { $0.id == id }) else { return snapshot }
+            next.installedApps[i].path = path
+            next.installedApps[i].missing = false
+        case .openApp, .revealApp, .revealAppFile:
+            return snapshot
         case .openDocument, .revealDocument, .openFile, .createFromTemplate, .openDashboard, .openSettings,
              .revealFolder, .copyAddress, .connect, .quit, .revealProgram,
              .exportDocument, .recoverDocument, .openVersions, .openRecoveredChanges, .showRequest, .revealSyncLog,

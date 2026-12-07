@@ -5,10 +5,15 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+
+	"github.com/panphora/htmlclay/internal/served/assets"
 )
 
 const uploadGoldenBoundary = "----htmlclay-upload-golden"
@@ -187,4 +192,123 @@ func uploadReaderFieldBody(boundary, name, value string) []byte {
 	var body bytes.Buffer
 	fmt.Fprintf(&body, "--%s\r\nContent-Disposition: form-data; name=\"%s\"\r\n\r\n%s\r\n--%s--\r\n", boundary, name, value, boundary)
 	return body.Bytes()
+}
+
+// A served document offers its app in the page menu, and the menu's POST reaches
+// the host's install and open hooks. Bug that fails it: serveMeta leaving the
+// actions out.
+func TestServedDocumentOffersItsApp(t *testing.T) {
+	var gotPath string
+	var gotInApp bool
+	var installed, opened string
+	installRefusal := ""
+	offer := "install"
+	host := NewHost(Options{
+		Assets:          assets.ProductFS(),
+		CompileTailwind: func(string) (string, error) { return "", nil },
+		DocumentApp: func(absPath string, inApp bool) string {
+			gotPath, gotInApp = absPath, inApp
+			return offer
+		},
+		InstallApp: func(absPath string) (string, error) {
+			installed = absPath
+			return installRefusal, nil
+		},
+		OpenApp: func(absPath string) (string, error) {
+			opened = absPath
+			return "", nil
+		},
+	})
+	t.Cleanup(host.Close)
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler, err := host.AddRoot(RootSpec{ID: "root-apps", Path: dir, PublicHost: guardV2Host})
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(handler)
+	t.Cleanup(server.Close)
+	docPath := filepath.Join(dir, "app.htmlclay")
+	if err := os.WriteFile(docPath, []byte("<title>App</title>"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	send := func(path string, headers map[string]string) (int, map[string]any) {
+		t.Helper()
+		request, err := http.NewRequest(http.MethodPost, server.URL+path, strings.NewReader(""))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if path == "/_/meta" {
+			request.Method = http.MethodGet
+		}
+		request.Host = guardV2Host
+		request.Header.Set("Origin", "http://"+guardV2Host)
+		request.Header.Set("Sec-Fetch-Site", "same-origin")
+		for name, value := range headers {
+			request.Header.Set(name, value)
+		}
+		response, err := http.DefaultClient.Do(request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer response.Body.Close()
+		raw, err := io.ReadAll(response.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var body map[string]any
+		_ = json.Unmarshal(raw, &body)
+		return response.StatusCode, body
+	}
+
+	status, body := send("/_/meta", map[string]string{"Document-URL": "http://" + guardV2Host + "/app.htmlclay"})
+	if status != http.StatusOK {
+		t.Fatalf("GET /_/meta = %d", status)
+	}
+	document, _ := body["document"].(map[string]any)
+	actions, _ := document["actions"].(map[string]any)
+	install, _ := actions["installApp"].(map[string]any)
+	if install["post"] != "/_/install-app" {
+		t.Fatalf("actions = %v", actions)
+	}
+	if gotPath != docPath || gotInApp {
+		t.Fatalf("DocumentApp got %q inApp %v", gotPath, gotInApp)
+	}
+
+	offer = ""
+	send("/_/meta", map[string]string{"Document-URL": "http://" + guardV2Host + "/app.htmlclay", "User-Agent": "HTMLClayApp/1"})
+	if !gotInApp {
+		t.Fatal("the app window's user agent was not reported")
+	}
+	_, body = send("/_/meta", map[string]string{"Document-URL": "http://" + guardV2Host + "/app.htmlclay", "User-Agent": "HTMLClayApp/1"})
+	document, _ = body["document"].(map[string]any)
+	if _, ok := document["actions"]; ok {
+		t.Fatalf("the app window got actions: %v", document)
+	}
+
+	offer = "install"
+	status, body = send("/_/install-app", map[string]string{"Document-URL": "http://" + guardV2Host + "/app.htmlclay"})
+	if status != http.StatusOK || body["ok"] != true || installed != docPath {
+		t.Fatalf("POST /_/install-app = %d %v, installed %q", status, body, installed)
+	}
+
+	installRefusal = "Not installed."
+	status, body = send("/_/install-app", map[string]string{"Document-URL": "http://" + guardV2Host + "/app.htmlclay"})
+	if status != http.StatusForbidden || body["message"] != "Not installed." {
+		t.Fatalf("refused POST /_/install-app = %d %v", status, body)
+	}
+	installRefusal = ""
+
+	offer = "open"
+	status, body = send("/_/open-app", map[string]string{"Document-URL": "http://" + guardV2Host + "/app.htmlclay"})
+	if status != http.StatusOK || body["ok"] != true || opened != docPath {
+		t.Fatalf("POST /_/open-app = %d %v, opened %q", status, body, opened)
+	}
+
+	status, body = send("/_/open-app", nil)
+	if status != http.StatusNotFound {
+		t.Fatalf("POST /_/open-app with no document = %d %v", status, body)
+	}
 }

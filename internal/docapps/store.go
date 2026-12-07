@@ -32,12 +32,29 @@ type Record struct {
 	BundleID     string    `json:"bundleId,omitempty"`
 	CDHash       string    `json:"cdhash,omitempty"`
 	InstalledAt  time.Time `json:"installedAt"`
+	// Origin is where the HTML file came from when HTML Clay last looked: one of
+	// the Origin constants. Refreshed at install and at every launch.
+	Origin string `json:"origin,omitempty"`
+	// Bookmark is macOS bookmark data for the HTML file, which keeps finding it
+	// after a move or rename in Finder.
+	Bookmark []byte `json:"bookmark,omitempty"`
 }
 
 type storeFile struct {
 	Version int      `json:"version"`
 	Apps    []Record `json:"apps"`
 }
+
+// Where an app's HTML file came from, as the install question and Settings name it.
+const (
+	OriginMine      = "mine"
+	OriginEcosystem = "ecosystem"
+	OriginTeam      = "team"
+	OriginUnknown   = "unknown"
+)
+
+// ErrNoApp is an install id the store does not hold.
+var ErrNoApp = errors.New("docapps: no such app")
 
 // Store is <configDir>/apps/installed.json. Every method is safe for concurrent use.
 type Store struct {
@@ -123,7 +140,7 @@ func (s *Store) ForDocument(absPath string) (Record, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, r := range s.apps {
-		if r.DocumentPath == absPath && launcherPresent(r.LauncherPath) {
+		if r.DocumentPath == absPath && LauncherPresent(r.LauncherPath) {
 			return r, true
 		}
 	}
@@ -160,6 +177,45 @@ func (s *Store) Remove(id string) error {
 	}
 	s.apps = next
 	return nil
+}
+
+// List returns every record, sorted by name.
+func (s *Store) List() []Record {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := slices.Clone(s.apps)
+	slices.SortFunc(out, func(a, b Record) int {
+		return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))
+	})
+	return out
+}
+
+// Update changes the record with id under the store's lock and writes the file.
+func (s *Store) Update(id string, change func(*Record)) (Record, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	i := slices.IndexFunc(s.apps, func(x Record) bool { return x.ID == id })
+	if i < 0 {
+		return Record{}, ErrNoApp
+	}
+	next := slices.Clone(s.apps)
+	change(&next[i])
+	next[i].ID = id
+	if err := s.writeLocked(next); err != nil {
+		return Record{}, err
+	}
+	s.apps = next
+	return next[i], nil
+}
+
+// NameTaken reports whether a record other than exceptID already has name,
+// ignoring case, as Finder does.
+func (s *Store) NameTaken(name, exceptID string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.ContainsFunc(s.apps, func(r Record) bool {
+		return r.ID != exceptID && strings.EqualFold(r.Name, name)
+	})
 }
 
 func (s *Store) writeLocked(apps []Record) error {
@@ -202,12 +258,21 @@ func writeFileAtomic(path string, data []byte, mode os.FileMode) error {
 	return os.Rename(name, path)
 }
 
-func launcherPresent(path string) bool {
+// LauncherPresent reports whether a launcher bundle is at path and not in the Trash.
+func LauncherPresent(path string) bool {
 	if path == "" || strings.Contains(filepath.ToSlash(path), "/.Trash/") {
 		return false
 	}
 	info, err := os.Stat(path)
 	return err == nil && info.IsDir()
+}
+
+// LauncherOf reports whether the app bundle at path is the launcher installed
+// with id: a folder outside the Trash whose Info.plist carries that install id.
+// A recorded path can come to hold another app after the person renames
+// launchers in Finder, and nothing may trash or adopt that app.
+func LauncherOf(path, id string) bool {
+	return id != "" && LauncherPresent(path) && InstallIDOf(path) == id
 }
 
 // SafeName turns a document title into a launcher name: no path separators, no
@@ -221,6 +286,9 @@ func SafeName(title, fallback string) string {
 	}
 	return "Untitled"
 }
+
+// NameOK reports whether title leaves a usable launcher name once cleaned.
+func NameOK(title string) bool { return cleanName(title) != "" }
 
 func cleanName(s string) string {
 	clean := strings.Map(func(r rune) rune {
