@@ -248,6 +248,24 @@ func originAllowed(rawURL, allowedHost string) (allowed bool, suppressSync bool)
 	return true, false
 }
 
+// Warm starts the hidden browser ahead of the first recalculation, so the caller's first write
+// does not spend its whole wait on a cold browser start. The browser then stays warm for
+// idleTimeout. It returns ErrNoBrowser when no browser is available.
+func (r *Runner) Warm(ctx context.Context) error {
+	select {
+	case r.sem <- struct{}{}:
+		defer func() { <-r.sem }()
+	case <-ctx.Done():
+		return ErrTimeout
+	}
+	sess, err := r.acquireSession(ctx)
+	if err != nil {
+		return err
+	}
+	r.armIdleTimer(sess)
+	return nil
+}
+
 // Recalculate loads docURL?editmode=true in the hidden browser and asks ClayJS to save the
 // recalculated bytes against expectedEtag.
 func (r *Runner) Recalculate(ctx context.Context, docURL, expectedEtag string) error {

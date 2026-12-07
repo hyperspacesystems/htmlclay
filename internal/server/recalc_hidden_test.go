@@ -479,7 +479,20 @@ func (e *recalcEnv) newRunner(t *testing.T) *recalc.Runner {
 	)
 	t.Cleanup(runner.Close)
 	e.srv.SetRecalcRunner(runner)
+	warmBrowser(t, runner)
 	return runner
+}
+
+// warmBrowser starts the hidden browser under its own generous deadline, so no timed write below
+// spends its wait on a cold browser start: on a loaded CI runner a cold start once took 15s and the
+// write answered stale.
+func warmBrowser(t *testing.T, runner *recalc.Runner) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
+	if err := runner.Warm(ctx); err != nil {
+		t.Fatalf("warming the hidden browser failed: %v", err)
+	}
 }
 
 func (e *recalcEnv) postWrite(t *testing.T, target, body string) *httptest.ResponseRecorder {
@@ -571,8 +584,8 @@ fetch("https://example.com/leak", {mode: "no-cors"}).catch(() => {});
 		env := setupRecalcEnv(t, plain)
 		runner := env.newRunner(t)
 
-		// Warm the browser first so the 15s wait below covers the hostile page, not cold browser
-		// startup on a loaded runner, which once took the whole wait (2026-11-25).
+		// The runner warmed the browser already, so this write proves the plain document
+		// recalculates and the 15s wait below covers the hostile page, not a cold start.
 		if warm := env.postWrite(t, "/_/api/invoice.htmlclay?recalculate=wait&meta&timeout=15000", `{"qty":"2"}`); warm.Code != 200 || !strings.Contains(warm.Body.String(), `"total":"20"`) {
 			t.Fatalf("warm write = %d %s", warm.Code, warm.Body.String())
 		}
@@ -756,6 +769,7 @@ clay.start(() => {
 		runner := recalc.New(recalc.WithBrowser(requireTestBrowser(t)), recalc.WithIdleTimeout(10*time.Second), recalc.WithLogger(t.Logf))
 		t.Cleanup(runner.Close)
 		srv.SetRecalcRunner(runner)
+		warmBrowser(t, runner)
 
 		req := httptest.NewRequest("POST", "/_/api/invoice.htmlclay?recalculate=wait&meta&timeout=15000", strings.NewReader(`{"qty":"7"}`))
 		req.Host = srv.Host()
@@ -867,6 +881,10 @@ clay.start(() => {
 </body></html>`
 		env := setupRecalcEnv(t, doc)
 		runner := env.newRunner(t)
+		warmPID := runner.LastPID()
+		if warmPID <= 0 || processGone(warmPID) {
+			t.Fatalf("the warmed browser PID %d is not running", warmPID)
+		}
 
 		w1 := env.postWrite(t, "/_/api/invoice.htmlclay?recalculate=wait&meta&timeout=15000", `{"qty":"7"}`)
 		if w1.Code != 200 || !strings.Contains(w1.Body.String(), `"total":"70"`) {
@@ -875,6 +893,9 @@ clay.start(() => {
 		pid1 := runner.LastPID()
 		if pid1 <= 0 || processGone(pid1) {
 			t.Fatalf("browser PID %d is not warm after write 1", pid1)
+		}
+		if pid1 != warmPID {
+			t.Errorf("write 1 started a second browser instead of reusing the warmed one: warmed PID=%d, write PID=%d", warmPID, pid1)
 		}
 
 		w2 := env.postWrite(t, "/_/api/invoice.htmlclay?recalculate=wait&meta", `{"qty":"9"}`)
