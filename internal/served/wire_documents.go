@@ -70,8 +70,14 @@ func (d *wireDocuments) At(p string) (wire.Document, bool) {
 	return wire.Document{Path: real, Name: filepath.ToSlash(rel)}, true
 }
 
+// MayUsePrograms admits a page of this folder. On a served folder the page
+// presents the save token served with the document it names, as a loose page
+// does (internal/server/wire_host.go).
 func (d *wireDocuments) MayUsePrograms(doc wire.Document, isBrowser bool, presented string) bool {
-	return isBrowser
+	if !isBrowser {
+		return false
+	}
+	return d.root.publicHost == "" || d.root.tokenMatchesRel(presented, doc.Name)
 }
 
 func (d *wireDocuments) OpenHistory(doc wire.Document) error {

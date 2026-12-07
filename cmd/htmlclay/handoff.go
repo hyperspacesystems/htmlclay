@@ -41,6 +41,9 @@ type updateHandoff struct {
 	TargetVersion string              `json:"targetVersion"`
 	Port          int                 `json:"port"`
 	Sites         []updateHandoffSite `json:"sites"`
+	// Folders is each served folder's page save tokens, in the kept record's
+	// shape (savetokens.go).
+	Folders []savedTokenFolder `json:"folders,omitempty"`
 }
 
 type updateHandoffSite struct {
@@ -112,6 +115,7 @@ func (a *app) writeUpdateHandoff(path, targetVersion string) error {
 		}
 		h.Sites = append(h.Sites, entry)
 	}
+	h.Folders = a.servedFolderTokens(session.UnixDay(time.Now()))
 
 	data, err := json.MarshalIndent(h, "", "  ")
 	if err != nil {
@@ -222,6 +226,9 @@ func (a *app) restoreUpdateHandoff(path string) (int, error) {
 	for _, entry := range h.Sites {
 		_, n := a.restoreHandoffSite(entry, "Update handoff")
 		restored += n
+	}
+	for _, entry := range h.Folders {
+		restored += a.restoreFolderPages(entry, "Update handoff")
 	}
 	a.rt.logger.Printf("Update handoff %s restored %d registration(s)", h.Transaction, restored)
 	return restored, nil

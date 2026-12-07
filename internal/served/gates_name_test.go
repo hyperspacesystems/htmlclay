@@ -61,6 +61,9 @@ func TestGateByName(t *testing.T) {
 		{"a script on data-loss: no Origin, no Sec-Fetch-Site", "POST", "/_/data-loss", map[string]string{"Host": own}, false, "cross"},
 		{"a script on install-app: no Origin, no Sec-Fetch-Site", "POST", "/_/install-app", map[string]string{"Host": own}, false, "cross"},
 		{"a script on document action: no Origin, no Sec-Fetch-Site", "POST", "/_/reveal", map[string]string{"Host": own}, false, "cross"},
+		{"a script on sync data: no Origin, no Sec-Fetch-Site", "POST", "/_/sync/data", map[string]string{"Host": own}, false, "cross-coded"},
+		{"a script on the live-sync relay: no Origin, no Sec-Fetch-Site", "POST", "/_/live-sync/save", map[string]string{"Host": own}, false, "cross"},
+		{"a script on presence: no Origin, no Sec-Fetch-Site", "POST", "/_/presence", map[string]string{"Host": own}, false, "cross"},
 		{"a script on data API: no Origin, no Sec-Fetch-Site", "POST", "/_/api/index.html", map[string]string{"Host": own}, true, ""},
 		{"a script on plain ?data=: no Origin, no Sec-Fetch-Site", "POST", "/index.html?data=%7Bt%3A%22title%22%7D", map[string]string{"Host": own}, true, ""},
 		{"same-site write with no Origin", "POST", "/_/save/index.html", map[string]string{"Host": own, "Sec-Fetch-Site": "same-site"}, false, "cross"},
@@ -88,8 +91,11 @@ func TestGateByName(t *testing.T) {
 				t.Errorf("status = %d, want 403", recorder.Code)
 			}
 			want := "Invalid Host header"
-			if testCase.body == "cross" {
+			switch testCase.body {
+			case "cross":
 				want = `{"msg":"Cross-origin requests are not allowed.","msgType":"error"}`
+			case "cross-coded":
+				want = `{"msg":"Cross-origin requests are not allowed.","msgType":"error","code":"forbidden"}`
 			}
 			if got := recorder.Body.String(); got != want {
 				t.Errorf("body = %q, want %q", got, want)
@@ -572,6 +578,48 @@ func TestWriteNamesAnotherPage(t *testing.T) {
 		"Document-URL": "http://" + folderHost + "/" + movedRel, "Content-Type": "text/html",
 	}, makeDoc("SavedMoved")); w.Code != http.StatusOK {
 		t.Fatalf("save to moved path after rename = %d (%s), want 200", w.Code, w.Body.String())
+	}
+
+	// Two dashboard renames while a tab stays open, each through the commit
+	// host's structure step: the tab still sends the address it was opened at,
+	// and its save lands in the renamed file. A trash then ends the token, so a
+	// new file at the trashed name never takes the tab's save.
+	if err := os.WriteFile(filepath.Join(dir, "c.html"), []byte(makeDoc("CV1")), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	tokC := extractSaveToken(t, do(root, folderHost, http.MethodGet, "/c.html", nav, "").Body.String())
+	structure := func(kind, from, to string) {
+		t.Helper()
+		result, err := rs.commit.restructure(kind, []structureEntry{{
+			FromPath: filepath.Join(dir, filepath.FromSlash(from)),
+			ToPath:   filepath.Join(dir, filepath.FromSlash(to)),
+			FromName: from,
+			ToName:   to,
+		}})
+		if err != nil || result.Outcome != "committed" {
+			t.Fatalf("%s %s to %s = %+v / %v, want committed", kind, from, to, result, err)
+		}
+	}
+	structure("move", "c.html", "c2.html")
+	structure("move", "c2.html", "c3.html")
+	if w := do(root, folderHost, http.MethodPost, "/_/save/"+tokC, map[string]string{
+		"Origin": "http://" + folderHost, "Sec-Fetch-Site": "same-origin",
+		"Document-URL": "http://" + folderHost + "/c.html", "Content-Type": "text/html",
+	}, makeDoc("AfterTwoRenames")); w.Code != http.StatusOK {
+		t.Fatalf("the open tab's save after two renames = %d (%s), want 200", w.Code, w.Body.String())
+	}
+	if got, err := os.ReadFile(filepath.Join(dir, "c3.html")); err != nil || !strings.Contains(string(got), "AfterTwoRenames") {
+		t.Fatalf("the save after two renames left c3.html %q (%v)", got, err)
+	}
+	structure("trash", "c3.html", ".trash/c3.html")
+	if err := os.WriteFile(filepath.Join(dir, "c3.html"), []byte(makeDoc("NewC3")), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if w := do(root, folderHost, http.MethodPost, "/_/save/"+tokC, map[string]string{
+		"Origin": "http://" + folderHost, "Sec-Fetch-Site": "same-origin",
+		"Document-URL": "http://" + folderHost + "/c3.html", "Content-Type": "text/html",
+	}, makeDoc("AfterTrash")); w.Code != http.StatusForbidden {
+		t.Fatalf("a trashed page's token saved into a new file at its name = %d (%s), want 403", w.Code, w.Body.String())
 	}
 
 	// Dashboard service bearer authenticates folder-host writes without a browser

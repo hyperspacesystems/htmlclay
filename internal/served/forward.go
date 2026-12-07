@@ -20,6 +20,10 @@ import (
 // request to the proxy's rewrite.
 type canonicalKey struct{}
 
+// framedPathKey carries a framed document load's public path from the proxy's
+// rewrite to its answer, whose own request names the service's /v1/route path.
+type framedPathKey struct{}
+
 // newServiceProxy forwards a room-owning public request to the service's
 // /v1/route/* (protocol v1). Every client header named X-Trial-* and the
 // client's Authorization are dropped; Go sets the bearer, both epochs, the
@@ -57,6 +61,14 @@ func newServiceProxy(link *serviceLink, rootID, dashboard string, tokenFor func(
 			if canonical, ok := pr.In.Context().Value(canonicalKey{}).(string); ok {
 				pr.Out.Header.Set("X-Trial-Canonical", canonical)
 			}
+			// A framed answer carries a save token, so the service answers it in
+			// full every time: a 304 would bring back a token the host no longer
+			// knows.
+			if dashboard != "" && workspaceFramed(pr.In) {
+				pr.Out.Header.Del("If-None-Match")
+				pr.Out.Header.Del("If-Modified-Since")
+				pr.Out = pr.Out.WithContext(context.WithValue(pr.Out.Context(), framedPathKey{}, pr.In.URL.EscapedPath()))
+			}
 		},
 		FlushInterval: -1,
 		ModifyResponse: func(res *http.Response) error {
@@ -65,15 +77,19 @@ func newServiceProxy(link *serviceLink, rootID, dashboard string, tokenFor func(
 			if dashboard != "" && workspaceFramed(res.Request) {
 				res.Header.Del("X-Frame-Options")
 				res.Header.Set("Content-Security-Policy", "frame-ancestors "+dashboard)
+				res.Header.Del("ETag")
+				res.Header.Del("Last-Modified")
+				res.Header.Set("Cache-Control", "no-store")
 				// Only the dashboard's cross-origin iframe (Sec-Fetch-Dest: iframe,
 				// Sec-Fetch-Site: same-site) receives the document's save token;
 				// a sibling page's fetch() or same-origin iframe never does.
-				if tokenFor != nil && res.StatusCode == http.StatusOK &&
+				publicPath, _ := res.Request.Context().Value(framedPathKey{}).(string)
+				if tokenFor != nil && res.StatusCode == http.StatusOK && publicPath != "" &&
 					res.Request.Header.Get("Clay-Source") != "1" &&
 					res.Request.Header.Get("Sec-Fetch-Dest") == "iframe" &&
 					res.Request.Header.Get("Sec-Fetch-Site") == "same-site" &&
 					strings.HasPrefix(strings.ToLower(res.Header.Get("Content-Type")), "text/html") {
-					rel := resolveResourceFromHref(res.Request.URL.Path)
+					rel := resolveResourceFromHref(publicPath)
 					if tok := tokenFor(rel); tok != "" {
 						raw, err := io.ReadAll(res.Body)
 						_ = res.Body.Close()

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/panphora/htmlclay/internal/platform"
+	"github.com/panphora/htmlclay/internal/served"
 	"github.com/panphora/htmlclay/internal/session"
 )
 
@@ -29,6 +30,11 @@ import (
 // The update handoff (handoff.go) is unchanged and still restores eagerly on
 // an update restart; both records hold the same tokens, so whichever restores
 // first wins and the other accumulates onto the same registrations.
+//
+// A served folder's pages hold save tokens too (served.PageToken), and both
+// records carry them per folder beside the sites, under the same age and size
+// bounds. They come back when the folder is mounted again under the same id,
+// name and path, except a page whose file is gone.
 
 const (
 	saveTokensFile   = "save-tokens.json"
@@ -46,9 +52,30 @@ const (
 )
 
 type savedTokens struct {
-	Schema int              `json:"schema"`
-	Port   int              `json:"port"`
-	Sites  []savedTokenSite `json:"sites"`
+	Schema  int                `json:"schema"`
+	Port    int                `json:"port"`
+	Sites   []savedTokenSite   `json:"sites"`
+	Folders []savedTokenFolder `json:"folders,omitempty"`
+}
+
+// savedTokenFolder is one served folder's page save tokens, under the folder's
+// config id, served name and path when they were kept: a folder served under
+// another name answers at an address no open tab is on.
+type savedTokenFolder struct {
+	ID    string           `json:"id"`
+	Name  string           `json:"name"`
+	Path  string           `json:"path"`
+	Pages []savedPageToken `json:"pages"`
+}
+
+// savedPageToken is one served page's token: its slash-separated path under the
+// folder, its earlier names newest first, and the UTC day a request last
+// carried it, as 2006-01-02.
+type savedPageToken struct {
+	Path  string   `json:"path"`
+	Token string   `json:"token"`
+	Prev  []string `json:"prev,omitempty"`
+	Used  string   `json:"used"`
 }
 
 // savedTokenSite is one site's kept save tokens and the read grants its pages
@@ -100,6 +127,97 @@ func freshFiles(files []savedTokenEntry, today int64) []savedTokenEntry {
 	return kept
 }
 
+// freshPages keeps the pages used within keptUnusedDays of today.
+func freshPages(pages []savedPageToken, today int64) []savedPageToken {
+	var kept []savedPageToken
+	for _, p := range pages {
+		if day, ok := parseDay(p.Used); ok && today-day <= keptUnusedDays {
+			kept = append(kept, p)
+		}
+	}
+	return kept
+}
+
+// servedFolderTokens is every mounted served folder's page tokens used within
+// keptUnusedDays of today, for both records.
+func (a *app) servedFolderTokens(today int64) []savedTokenFolder {
+	if a.served == nil {
+		return nil
+	}
+	a.servedMu.RLock()
+	folders := make([]savedTokenFolder, 0, len(a.servedByName))
+	for _, m := range a.servedByName {
+		folders = append(folders, savedTokenFolder{ID: m.folder.ID, Name: m.folder.Name, Path: m.folder.Path})
+	}
+	a.servedMu.RUnlock()
+	sort.Slice(folders, func(i, j int) bool { return folders[i].ID < folders[j].ID })
+	var kept []savedTokenFolder
+	for _, f := range folders {
+		for _, p := range a.served.PageTokens(f.ID) {
+			if today-p.Used <= keptUnusedDays {
+				f.Pages = append(f.Pages, savedPageToken{Path: p.Rel, Token: p.Token, Prev: p.Prev, Used: dayString(p.Used)})
+			}
+		}
+		if len(f.Pages) > 0 {
+			kept = append(kept, f)
+		}
+	}
+	return kept
+}
+
+// restoreFolderPages gives a mounted served folder back the page tokens an
+// update handoff or the kept record carried, and answers how many came back.
+// The folder must be served under the same id, name and path as when they were
+// kept. from names the record in the log, as restoreHandoffSite's does.
+func (a *app) restoreFolderPages(e savedTokenFolder, from string) int {
+	if a.served == nil {
+		return 0
+	}
+	a.servedMu.RLock()
+	m := a.servedByName[e.Name]
+	a.servedMu.RUnlock()
+	if m == nil || m.folder.ID != e.ID || !session.SamePath(m.folder.Path, e.Path) {
+		a.rt.logger.Printf("%s: %s is not served as %s now; skipping it", from, e.Path, e.Name)
+		return 0
+	}
+	pages := make([]served.PageToken, 0, len(e.Pages))
+	for _, p := range e.Pages {
+		if day, ok := parseDay(p.Used); ok {
+			pages = append(pages, served.PageToken{Rel: p.Path, Token: p.Token, Prev: p.Prev, Used: day})
+		}
+	}
+	n := a.served.RestorePageTokens(e.ID, pages)
+	a.rt.logger.Printf("%s: %d of %d page(s) restored for served folder %s", from, n, len(e.Pages), e.Path)
+	return n
+}
+
+// keptFolderStillServed reports whether config still serves a dormant folder
+// entry's folder under the same id, name and path.
+func (a *app) keptFolderStillServed(e savedTokenFolder) bool {
+	f, ok := a.rt.cfg.ServedFolderByID(e.ID)
+	return ok && f.Serving && f.Name == e.Name && session.SamePath(f.Path, e.Path)
+}
+
+// restoreKeptFolder gives the served folder id back the page tokens kept at the
+// last quit, once: startKeptTokens runs it for every folder startServed
+// mounted, and mountServedHeld for a folder served later.
+func (a *app) restoreKeptFolder(id string) {
+	t := a.tokens.Load()
+	if t == nil {
+		return
+	}
+	t.mu.Lock()
+	e, ok := t.keptFolders[id]
+	delete(t.keptFolders, id)
+	t.mu.Unlock()
+	if !ok {
+		return
+	}
+	a.restoreFolderPages(e, "Kept save permission")
+	// Pages refused here leave the record now.
+	a.keptTokensChanged(true)
+}
+
 // tokenStore owns save-tokens.json: the dormant entries a restart has not
 // restored yet, and the one goroutine that writes the file.
 type tokenStore struct {
@@ -117,6 +235,9 @@ type tokenStore struct {
 	// yet, by site key. Restoring takes an entry out; writing prunes the ones
 	// config no longer maps.
 	kept map[string]savedTokenSite
+	// keptFolders holds the served folders' entries no mount has restored yet,
+	// by folder id; writing prunes the ones config no longer serves.
+	keptFolders map[string]savedTokenFolder
 	// restoreMu makes two requests that reach one dormant ad-hoc address at
 	// once build its site once.
 	restoreMu sync.Mutex
@@ -128,16 +249,26 @@ type tokenStore struct {
 // tokens.
 func (a *app) startKeptTokens(path string) {
 	t := &tokenStore{
-		a:    a,
-		path: path,
-		soon: make(chan struct{}, 1),
-		now:  make(chan struct{}, 1),
-		stop: make(chan struct{}),
-		done: make(chan struct{}),
-		kept: map[string]savedTokenSite{},
+		a:           a,
+		path:        path,
+		soon:        make(chan struct{}, 1),
+		now:         make(chan struct{}, 1),
+		stop:        make(chan struct{}),
+		done:        make(chan struct{}),
+		kept:        map[string]savedTokenSite{},
+		keptFolders: map[string]savedTokenFolder{},
 	}
 	t.load()
 	a.tokens.Store(t)
+	a.servedMu.RLock()
+	mounted := make([]string, 0, len(a.servedByName))
+	for _, m := range a.servedByName {
+		mounted = append(mounted, m.folder.ID)
+	}
+	a.servedMu.RUnlock()
+	for _, id := range mounted {
+		a.restoreKeptFolder(id)
+	}
 	go t.run()
 	// One write at once: it drops what load refused and records what the update
 	// handoff restored.
@@ -209,8 +340,20 @@ func (t *tokenStore) load() {
 		t.kept[e.Key] = e
 		files += len(e.Files)
 	}
+	for _, f := range rec.Folders {
+		// Requests are still held, so a folder that holds tokens already got
+		// them from the update handoff, the newer record.
+		if a.served != nil && len(a.served.PageTokens(f.ID)) > 0 {
+			continue
+		}
+		if f.Pages = freshPages(f.Pages, today); len(f.Pages) == 0 {
+			continue
+		}
+		t.keptFolders[f.ID] = f
+		files += len(f.Pages)
+	}
 	if files > 0 {
-		a.rt.logger.Printf("Kept save permission: %d file(s) in %d site(s), restored on each site's first request", files, len(t.kept))
+		a.rt.logger.Printf("Kept save permission: %d file(s) in %d site(s) and %d served folder(s), restored on each site's first request and each folder's mount", files, len(t.kept), len(t.keptFolders))
 	}
 }
 
@@ -339,9 +482,26 @@ func (t *tokenStore) writeSites(sites []*site) error {
 		e.Files = freshFiles(e.Files, today)
 		t.kept[key] = e
 	}
+	dormantFolders := maps.Clone(t.keptFolders)
 	t.mu.Unlock()
 
-	rec.Sites = capKeptFiles(rec.Sites, keptMaxFiles)
+	rec.Folders = a.servedFolderTokens(today)
+	var goneFolders []string
+	for id, e := range dormantFolders {
+		e.Pages = freshPages(e.Pages, today)
+		if len(e.Pages) == 0 || !a.keptFolderStillServed(e) {
+			goneFolders = append(goneFolders, id)
+			continue
+		}
+		rec.Folders = append(rec.Folders, e)
+	}
+	t.mu.Lock()
+	for _, id := range goneFolders {
+		delete(t.keptFolders, id)
+	}
+	t.mu.Unlock()
+
+	rec.Sites, rec.Folders = capKeptFiles(rec.Sites, rec.Folders, keptMaxFiles)
 	data, err := json.Marshal(rec)
 	if err != nil {
 		return err
@@ -350,40 +510,60 @@ func (t *tokenStore) writeSites(sites []*site) error {
 }
 
 // capKeptFiles keeps the max most recently used files across every site and
-// drops a site left with none.
-func capKeptFiles(sites []savedTokenSite, max int) []savedTokenSite {
-	type ref struct{ site, file int }
+// served folder and drops a site or folder left with none.
+func capKeptFiles(sites []savedTokenSite, folders []savedTokenFolder, max int) ([]savedTokenSite, []savedTokenFolder) {
+	type ref struct {
+		folder     bool
+		owner, row int
+		used       string
+	}
 	var all []ref
 	for i, s := range sites {
-		for j := range s.Files {
-			all = append(all, ref{i, j})
+		for j, f := range s.Files {
+			all = append(all, ref{false, i, j, f.Used})
+		}
+	}
+	for i, d := range folders {
+		for j, p := range d.Pages {
+			all = append(all, ref{true, i, j, p.Used})
 		}
 	}
 	if len(all) <= max {
-		return sites
+		return sites, folders
 	}
 	// The dates are 2006-01-02, so they sort as strings.
-	sort.SliceStable(all, func(x, y int) bool {
-		return sites[all[x].site].Files[all[x].file].Used > sites[all[y].site].Files[all[y].file].Used
-	})
+	sort.SliceStable(all, func(x, y int) bool { return all[x].used > all[y].used })
 	keep := map[ref]bool{}
 	for _, r := range all[:max] {
 		keep[r] = true
 	}
-	var out []savedTokenSite
+	var outSites []savedTokenSite
 	for i, s := range sites {
 		var files []savedTokenEntry
 		for j, f := range s.Files {
-			if keep[ref{i, j}] {
+			if keep[ref{false, i, j, f.Used}] {
 				files = append(files, f)
 			}
 		}
 		if len(files) > 0 {
 			s.Files = files
-			out = append(out, s)
+			outSites = append(outSites, s)
 		}
 	}
-	return out
+	var outFolders []savedTokenFolder
+	for i, d := range folders {
+		var pages []savedPageToken
+		for j, p := range d.Pages {
+			if keep[ref{true, i, j, p.Used}] {
+				pages = append(pages, p)
+			}
+		}
+		if len(pages) > 0 {
+			d.Pages = pages
+			outFolders = append(outFolders, d)
+		}
+	}
+	return outSites, outFolders
 }
 
 // keptSiteStillMapped reports whether config still maps a dormant entry's

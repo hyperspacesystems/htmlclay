@@ -131,6 +131,7 @@ func newRootServer(root rootSpec, cfg config) (*rootServer, error) {
 	tailwind := newTailwindHost(baseDir, compile, registry)
 	hooks.tailwind = tailwind
 	tokens := newPageTokenStore(baseDir)
+	tokens.changed = cfg.onPageTokens
 	host := newCommitHost(baseDir, root.id, registry, hooks, runtime.Releases)
 	host.service = cfg.service
 	host.onStructure = func(rootID, from, to string, isDir bool) {

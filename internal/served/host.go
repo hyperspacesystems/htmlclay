@@ -109,6 +109,10 @@ type Options struct {
 	// OnExternalWrite hears the bytes a program or sync wrote into a served
 	// document. Nil ignores them.
 	OnExternalWrite func(absPath string, data []byte)
+	// OnPageTokens hears every change to what PageTokens returns for any root:
+	// removed is a token that ended. It is called with a lock held, so it must
+	// not block or take a lock. Nil hears nothing.
+	OnPageTokens func(removed bool)
 }
 
 // RootSpec is one served folder.
@@ -160,6 +164,7 @@ func NewHost(o Options) *Host {
 		heldCopy:        o.HeldCopy,
 		onBeforeWrite:   o.OnBeforeWrite,
 		onExternalWrite: o.OnExternalWrite,
+		onPageTokens:    o.OnPageTokens,
 		htmlFileApp:     o.HTMLFileApp,
 		appServed:       o.AppServed,
 		appScripts:      o.AppScripts,
@@ -322,6 +327,31 @@ func (h *Host) PageToken(rootID, rel string) string {
 		return ""
 	}
 	return server.tokens.peek(rel)
+}
+
+// PageTokens returns every page save token one served folder holds, for the
+// record that carries them across a restart or an update.
+func (h *Host) PageTokens(rootID string) []PageToken {
+	h.mu.Lock()
+	server, ok := h.byID[rootID]
+	h.mu.Unlock()
+	if !ok || server.tokens == nil {
+		return nil
+	}
+	return server.tokens.snapshot()
+}
+
+// RestorePageTokens gives one served folder back the page save tokens a
+// restart or an update carried, so a tab left open keeps saving, and answers
+// how many came back. A page whose file is gone is skipped.
+func (h *Host) RestorePageTokens(rootID string, pages []PageToken) int {
+	h.mu.Lock()
+	server, ok := h.byID[rootID]
+	h.mu.Unlock()
+	if !ok || server.publicHost == "" {
+		return 0
+	}
+	return server.tokenStore().restore(pages)
 }
 
 // TakePageToken retires and returns a served document's minted save token when

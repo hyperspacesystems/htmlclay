@@ -9,11 +9,31 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"sort"
 	"strings"
 	"sync"
+	"time"
 
+	"github.com/panphora/htmlclay/internal/session"
 	"github.com/panphora/htmlclay/internal/wire"
 )
+
+// maxPrevNames is how many earlier names a token keeps. A tab keeps sending the
+// address it was opened at, so a page renamed several times while open still
+// saves.
+const maxPrevNames = 8
+
+// PageToken is one served page's save token as a restart or an update carries
+// it.
+type PageToken struct {
+	// Rel is the page's slash-separated path under the folder.
+	Rel   string
+	Token string
+	// Prev is the page's earlier names, newest first.
+	Prev []string
+	// Used is the UTC day (session.UnixDay) a request last carried the token.
+	Used int64
+}
 
 // pageTokenStore mints and tracks one per-document save token per served page
 // in a served folder (s.publicHost != ""). The token is injected into
@@ -23,9 +43,13 @@ import (
 type pageTokenStore struct {
 	baseDir string
 	mu      sync.Mutex
-	byToken map[string]string // token -> clean slash-separated root-relative path
-	byRel   map[string]string // canonicalRelKey(rel) -> token
-	prevRel map[string]string // token -> pre-rename clean rel (admitted while old path is absent)
+	byToken map[string]string   // token -> clean slash-separated root-relative path
+	byRel   map[string]string   // canonicalRelKey(rel) -> token
+	prevRel map[string][]string // token -> earlier clean rels, newest first (each admitted while its path is absent)
+	used    map[string]int64    // token -> UTC day (session.UnixDay) a request last carried it
+	// changed hears every change to what snapshot returns; removed is a token
+	// that ended. It is called with mu held, so it must not block or take a lock.
+	changed func(removed bool)
 }
 
 func newPageTokenStore(baseDir string) *pageTokenStore {
@@ -33,8 +57,55 @@ func newPageTokenStore(baseDir string) *pageTokenStore {
 		baseDir: baseDir,
 		byToken: make(map[string]string),
 		byRel:   make(map[string]string),
-		prevRel: make(map[string]string),
+		prevRel: make(map[string][]string),
+		used:    make(map[string]int64),
 	}
+}
+
+func (p *pageTokenStore) notify(removed bool) {
+	if p.changed != nil {
+		p.changed(removed)
+	}
+}
+
+// touchLocked stamps today as token's last use, telling the change hook only
+// when the day moves. Caller holds mu.
+func (p *pageTokenStore) touchLocked(token string) {
+	if today := session.UnixDay(time.Now()); p.used[token] != today {
+		p.used[token] = today
+		p.notify(false)
+	}
+}
+
+// notePrevLocked records rel as an earlier name of token, newest first, keeping
+// maxPrevNames and never the token's current name. Caller holds mu.
+func (p *pageTokenStore) notePrevLocked(token, rel, current string) {
+	if rel == "" || sameDocRel(p.baseDir, rel, current) {
+		return
+	}
+	names := []string{rel}
+	for _, prev := range p.prevRel[token] {
+		if len(names) == maxPrevNames {
+			break
+		}
+		if prev != rel && !sameDocRel(p.baseDir, prev, current) {
+			names = append(names, prev)
+		}
+	}
+	p.prevRel[token] = names
+}
+
+// dropLocked forgets token entirely. Caller holds mu.
+func (p *pageTokenStore) dropLocked(token, rel string) {
+	delete(p.byRel, canonicalRelKey(rel))
+	delete(p.byToken, token)
+	delete(p.prevRel, token)
+	delete(p.used, token)
+}
+
+// isPageToken reports whether tok has the shape mint gives a token.
+func isPageToken(tok string) bool {
+	return len(tok) == 64 && strings.Trim(tok, "0123456789abcdef") == ""
 }
 
 func canonicalRelKey(rel string) string {
@@ -92,6 +163,7 @@ func (p *pageTokenStore) mint(rel string) string {
 	tok := hex.EncodeToString(raw[:])
 	p.byToken[tok] = clean
 	p.byRel[key] = tok
+	p.touchLocked(tok)
 	return tok
 }
 
@@ -102,6 +174,9 @@ func (p *pageTokenStore) lookup(token string) (string, bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	rel, ok := p.byToken[token]
+	if ok {
+		p.touchLocked(token)
+	}
 	return rel, ok
 }
 
@@ -113,25 +188,25 @@ func (p *pageTokenStore) matches(token, targetRel string) bool {
 	return sameDocRel(p.baseDir, bound, targetRel)
 }
 
-// matchesPrev reports whether targetRel names the pre-rename path of token and
-// no new file exists at that old path, so an open window's in-flight save
-// before a Moved frame arrives is still admitted without reopening the old path
-// once a replacement file exists there.
+// matchesPrev reports whether targetRel names one of token's earlier paths and
+// no new file exists at that old path, so an open window that still sends the
+// address it was opened at keeps saving after renames, without reopening an
+// old path once a replacement file exists there.
 func (p *pageTokenStore) matchesPrev(token, targetRel string) bool {
-	if token == "" || targetRel == "" {
+	if token == "" || targetRel == "" || p.baseDir == "" {
 		return false
 	}
 	p.mu.Lock()
-	prev := p.prevRel[token]
+	prevs := append([]string(nil), p.prevRel[token]...)
 	p.mu.Unlock()
-	if prev == "" || !sameDocRel(p.baseDir, prev, targetRel) {
-		return false
+	for _, prev := range prevs {
+		if !sameDocRel(p.baseDir, prev, targetRel) {
+			continue
+		}
+		_, err := os.Stat(filepath.Join(p.baseDir, filepath.FromSlash(prev)))
+		return os.IsNotExist(err)
 	}
-	if p.baseDir == "" {
-		return false
-	}
-	_, err := os.Stat(filepath.Join(p.baseDir, filepath.FromSlash(prev)))
-	return os.IsNotExist(err)
+	return false
 }
 
 // move rebinds any minted token(s) under from to to after a rename or move, so
@@ -145,35 +220,37 @@ func (p *pageTokenStore) move(from, to string, isDir bool) {
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	moved := false
 	if !isDir {
 		for tok, rel := range p.byToken {
 			if sameDocRel(p.baseDir, rel, cleanFrom) {
 				delete(p.byRel, canonicalRelKey(rel))
 				p.byToken[tok] = cleanTo
 				p.byRel[canonicalRelKey(cleanTo)] = tok
-				if !sameDocRel(p.baseDir, rel, cleanTo) {
-					p.prevRel[tok] = rel
-				}
+				p.notePrevLocked(tok, rel, cleanTo)
+				moved = true
 			}
 		}
-		return
+	} else {
+		prefix := cleanFrom + "/"
+		foldPrefix := strings.ToLower(prefix)
+		for tok, rel := range p.byToken {
+			matched := strings.HasPrefix(rel, prefix)
+			if !matched && (runtime.GOOS == "darwin" || runtime.GOOS == "windows") {
+				matched = strings.HasPrefix(strings.ToLower(rel), foldPrefix)
+			}
+			if matched {
+				newRel := cleanTo + "/" + rel[len(prefix):]
+				delete(p.byRel, canonicalRelKey(rel))
+				p.byToken[tok] = newRel
+				p.byRel[canonicalRelKey(newRel)] = tok
+				p.notePrevLocked(tok, rel, newRel)
+				moved = true
+			}
+		}
 	}
-	prefix := cleanFrom + "/"
-	foldPrefix := strings.ToLower(prefix)
-	for tok, rel := range p.byToken {
-		matched := strings.HasPrefix(rel, prefix)
-		if !matched && (runtime.GOOS == "darwin" || runtime.GOOS == "windows") {
-			matched = strings.HasPrefix(strings.ToLower(rel), foldPrefix)
-		}
-		if matched {
-			newRel := cleanTo + "/" + rel[len(prefix):]
-			delete(p.byRel, canonicalRelKey(rel))
-			p.byToken[tok] = newRel
-			p.byRel[canonicalRelKey(newRel)] = tok
-			if !sameDocRel(p.baseDir, rel, newRel) {
-				p.prevRel[tok] = rel
-			}
-		}
+	if moved {
+		p.notify(false)
 	}
 }
 
@@ -186,28 +263,30 @@ func (p *pageTokenStore) retire(name string, isDir bool) {
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	retired := false
 	if !isDir {
 		for tok, rel := range p.byToken {
 			if sameDocRel(p.baseDir, rel, clean) {
-				delete(p.byRel, canonicalRelKey(rel))
-				delete(p.byToken, tok)
-				delete(p.prevRel, tok)
+				p.dropLocked(tok, rel)
+				retired = true
 			}
 		}
-		return
+	} else {
+		prefix := clean + "/"
+		foldPrefix := strings.ToLower(prefix)
+		for tok, rel := range p.byToken {
+			matched := strings.HasPrefix(rel, prefix)
+			if !matched && (runtime.GOOS == "darwin" || runtime.GOOS == "windows") {
+				matched = strings.HasPrefix(strings.ToLower(rel), foldPrefix)
+			}
+			if matched {
+				p.dropLocked(tok, rel)
+				retired = true
+			}
+		}
 	}
-	prefix := clean + "/"
-	foldPrefix := strings.ToLower(prefix)
-	for tok, rel := range p.byToken {
-		matched := strings.HasPrefix(rel, prefix)
-		if !matched && (runtime.GOOS == "darwin" || runtime.GOOS == "windows") {
-			matched = strings.HasPrefix(strings.ToLower(rel), foldPrefix)
-		}
-		if matched {
-			delete(p.byRel, canonicalRelKey(rel))
-			delete(p.byToken, tok)
-			delete(p.prevRel, tok)
-		}
+	if retired {
+		p.notify(true)
 	}
 }
 
@@ -237,9 +316,8 @@ func (p *pageTokenStore) take(rel string) string {
 	defer p.mu.Unlock()
 	for tok, cur := range p.byToken {
 		if sameDocRel(p.baseDir, cur, clean) {
-			delete(p.byRel, canonicalRelKey(cur))
-			delete(p.byToken, tok)
-			delete(p.prevRel, tok)
+			p.dropLocked(tok, cur)
+			p.notify(true)
 			return tok
 		}
 	}
@@ -256,15 +334,71 @@ func (p *pageTokenStore) adopt(token, rel, prev string) {
 	key := canonicalRelKey(cleanTo)
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	replaced := false
 	if existing, ok := p.byRel[key]; ok && existing != token {
-		delete(p.byToken, existing)
-		delete(p.prevRel, existing)
+		p.dropLocked(existing, cleanTo)
+		replaced = true
 	}
 	p.byToken[token] = cleanTo
 	p.byRel[key] = token
-	if cleanPrev := cleanLensRel(prev); cleanPrev != "" && !sameDocRel(p.baseDir, cleanPrev, cleanTo) {
-		p.prevRel[token] = cleanPrev
+	p.notePrevLocked(token, cleanLensRel(prev), cleanTo)
+	p.used[token] = session.UnixDay(time.Now())
+	p.notify(replaced)
+}
+
+// snapshot is every page's token, by path, for the record that carries them
+// across a restart or an update.
+func (p *pageTokenStore) snapshot() []PageToken {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	pages := make([]PageToken, 0, len(p.byToken))
+	for tok, rel := range p.byToken {
+		pages = append(pages, PageToken{Rel: rel, Token: tok, Prev: append([]string(nil), p.prevRel[tok]...), Used: p.used[tok]})
 	}
+	sort.Slice(pages, func(i, j int) bool { return pages[i].Rel < pages[j].Rel })
+	return pages
+}
+
+// restore binds kept tokens back to their pages after a restart or an update,
+// and answers how many came back. A page whose file is gone, or whose path or
+// token is already bound, is skipped, so a later file at a deleted page's path
+// never inherits the old tab's token.
+func (p *pageTokenStore) restore(pages []PageToken) int {
+	if p.baseDir == "" {
+		return 0
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	n := 0
+	for _, page := range pages {
+		clean := cleanLensRel(page.Rel)
+		if !isPageToken(page.Token) || clean == "" || clean != page.Rel || hasDotDotSegment(page.Rel) {
+			continue
+		}
+		if info, err := os.Stat(filepath.Join(p.baseDir, filepath.FromSlash(clean))); err != nil || !info.Mode().IsRegular() {
+			continue
+		}
+		key := canonicalRelKey(clean)
+		if _, taken := p.byRel[key]; taken {
+			continue
+		}
+		if _, taken := p.byToken[page.Token]; taken {
+			continue
+		}
+		p.byToken[page.Token] = clean
+		p.byRel[key] = page.Token
+		p.used[page.Token] = page.Used
+		for i := len(page.Prev) - 1; i >= 0; i-- {
+			if prev := cleanLensRel(page.Prev[i]); prev == page.Prev[i] && !hasDotDotSegment(prev) {
+				p.notePrevLocked(page.Token, prev, clean)
+			}
+		}
+		n++
+	}
+	if n > 0 {
+		p.notify(false)
+	}
+	return n
 }
 
 func (s *rootServer) tokenStore() *pageTokenStore {
@@ -344,13 +478,15 @@ func hasDotDotSegment(href string) bool {
 }
 
 // singleSegmentTail extracts one non-empty path segment immediately after
-// prefix (such as "/save/<token>" or "/meta/<token>").
+// prefix (such as "/save/<token>" or "/meta/<token>"). A token is hex and never
+// holds a dot, so a tail that names a file ("/save/list.html") keeps the route
+// it had before tokens.
 func singleSegmentTail(urlPath, prefix string) (string, bool) {
 	if !strings.HasPrefix(urlPath, prefix) {
 		return "", false
 	}
 	tail := strings.TrimSuffix(urlPath[len(prefix):], "/")
-	if tail == "" || strings.Contains(tail, "/") {
+	if tail == "" || strings.ContainsAny(tail, "/.") {
 		return "", false
 	}
 	return tail, true

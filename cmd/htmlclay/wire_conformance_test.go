@@ -219,6 +219,7 @@ func conformanceServedHost(t *testing.T, c conformanceCase) *conformanceHost {
 		host:        stand.host,
 		origin:      "http://" + stand.host,
 		otherOrigin: other,
+		token:       stand.pageToken(t, servedWireDocumentName),
 		baseURL:     stand.server.URL,
 		streams:     map[string]*conformanceStream{},
 		streamAs:    map[string]string{},
@@ -281,7 +282,7 @@ func (h *conformanceHost) subscribe(as, stream string) int {
 		query.Set("file", h.document)
 	default:
 		query.Set("document-url", h.documentURL())
-		if h.kind == "loose" && h.token != "" {
+		if h.token != "" {
 			query.Set("token", h.token)
 		}
 	}
@@ -342,7 +343,7 @@ func (h *conformanceHost) resubscribe(stream string) {
 		query.Set("file", h.document)
 	default:
 		query.Set("document-url", h.documentURL())
-		if h.kind == "loose" && h.token != "" {
+		if h.token != "" {
 			query.Set("token", h.token)
 		}
 	}

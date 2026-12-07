@@ -1,9 +1,12 @@
 package served
 
 import (
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -75,8 +78,92 @@ func TestFrameForward(t *testing.T) {
 		t.Fatal("a file that is not a document was sent to the frame route")
 	}
 	mu.Lock()
-	defer mu.Unlock()
 	if len(forwarded) != 1 {
 		t.Fatalf("a load with no id, or not of a document, reached the service: %v", forwarded)
+	}
+	mu.Unlock()
+
+	// In a served folder the framed page carries the save token of the document
+	// it shows, so its own save lands; the answer is never kept by the browser,
+	// and the service is never asked for a 304 that would bring back an old token.
+	const folderHost = "projects.htmlclay.localhost:1212"
+	dir := t.TempDir()
+	doc := filepath.Join(dir, "page.html")
+	if err := os.WriteFile(doc, []byte("<!doctype html><html><body><p>v1</p></body></html>"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var conditional []string
+	folderStub := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasPrefix(r.URL.Path, "/v1/route/") {
+			// The save's consults: admit what the page sent, confirm the rest.
+			var consult struct {
+				Incoming any `json:"incoming"`
+			}
+			_ = json.NewDecoder(r.Body).Decode(&consult)
+			answer := map[string]any{"ok": true}
+			if r.URL.Path == "/v1/admit" {
+				answer = map[string]any{"decision": "proceed", "logical": consult.Incoming, "file": consult.Incoming}
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(answer)
+			return
+		}
+		mu.Lock()
+		conditional = append(conditional, r.Header.Get("If-None-Match")+r.Header.Get("If-Modified-Since"))
+		mu.Unlock()
+		w.Header().Set("Content-Type", "text/html")
+		w.Header().Set("ETag", `W/"framed-1"`)
+		w.Header().Set("Last-Modified", "Wed, 02 Dec 2026 10:00:00 GMT")
+		w.Write([]byte("<!doctype html><html><body><p>bridged</p></body></html>"))
+	}))
+	t.Cleanup(folderStub.Close)
+	folders := NewHost(Options{
+		Assets:          assets.ProductFS(),
+		CompileTailwind: func(string) (string, error) { return "", nil },
+		Service:         true,
+		Dashboard:       "http://htmlclay.localhost:1212",
+	})
+	t.Cleanup(folders.Close)
+	root, err := folders.AddRoot(RootSpec{ID: "framed-folder", Path: dir, PublicHost: folderHost})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := folders.SetServicePeer(folderStub.URL, strings.Repeat("ab", 32), "0123456789abcdef"); err != nil {
+		t.Fatal(err)
+	}
+	load := httptest.NewRequest(http.MethodGet, "http://"+folderHost+"/page.html?workspace-frame=3", nil)
+	load.Header.Set("Sec-Fetch-Dest", "iframe")
+	load.Header.Set("Sec-Fetch-Site", "same-site")
+	load.Header.Set("Sec-Fetch-Mode", "navigate")
+	load.Header.Set("If-None-Match", `W/"framed-1"`)
+	load.Header.Set("If-Modified-Since", "Wed, 02 Dec 2026 10:00:00 GMT")
+	framed := httptest.NewRecorder()
+	root.ServeHTTP(framed, load)
+	token := testSaveTokenPattern.FindStringSubmatch(framed.Body.String())
+	if framed.Code != http.StatusOK || token == nil {
+		t.Fatalf("a served folder's framed load = %d %q, want 200 with a save token", framed.Code, framed.Body.String())
+	}
+	if framed.Header().Get("ETag") != "" || framed.Header().Get("Last-Modified") != "" || framed.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("a framed answer with a save token can be cached: ETag %q, Last-Modified %q, Cache-Control %q",
+			framed.Header().Get("ETag"), framed.Header().Get("Last-Modified"), framed.Header().Get("Cache-Control"))
+	}
+	mu.Lock()
+	if len(conditional) != 1 || conditional[0] != "" {
+		t.Fatalf("the service was asked for a conditional answer: %q", conditional)
+	}
+	mu.Unlock()
+	save := httptest.NewRequest(http.MethodPost, "http://"+folderHost+"/_/save/"+token[1],
+		strings.NewReader("<!doctype html><html><body><p>v2 from the frame</p></body></html>"))
+	save.Header.Set("Origin", "http://"+folderHost)
+	save.Header.Set("Sec-Fetch-Site", "same-origin")
+	save.Header.Set("Document-URL", "http://"+folderHost+"/page.html?workspace-frame=3")
+	save.Header.Set("Content-Type", "text/html")
+	saved := httptest.NewRecorder()
+	root.ServeHTTP(saved, save)
+	if saved.Code != http.StatusOK {
+		t.Fatalf("the framed page's own save = %d %s, want 200", saved.Code, saved.Body.String())
+	}
+	if got, err := os.ReadFile(doc); err != nil || !strings.Contains(string(got), "v2 from the frame") {
+		t.Fatalf("the framed page's save left %q (%v)", got, err)
 	}
 }

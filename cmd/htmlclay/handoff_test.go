@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"maps"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -804,5 +805,91 @@ func TestHandoffKeepsAStrangersSiteAndToken(t *testing.T) {
 	}
 	if saved, _ := os.ReadFile(stranger); !strings.Contains(string(saved), "after the update") {
 		t.Fatal("the stranger's save did not reach disk")
+	}
+}
+
+// A served folder's open tabs keep saving across a crash and an update: each
+// page's save token is kept per folder beside the loose sites' and comes back
+// when the folder is served again. A page whose file was deleted before the
+// restart does not come back, so a new file at its path never takes the old
+// tab's token.
+func TestServedPageTokensSurviveARestart(t *testing.T) {
+	for _, update := range []bool{false, true} {
+		name := "crash"
+		if update {
+			name = "update"
+		}
+		t.Run(name, func(t *testing.T) {
+			home := evalTempHome(t)
+			cfgBase := t.TempDir()
+			dir := filepath.Join(home, "notes")
+			day, gone := filepath.Join(dir, "day.html"), filepath.Join(dir, "gone.html")
+			writeTestFile(t, day, servedTestDocument)
+			writeTestFile(t, gone, servedTestDocument)
+			kept := filepath.Join(t.TempDir(), saveTokensFile)
+			handoff := filepath.Join(t.TempDir(), updateHandoffFile)
+
+			first := newServedTestApp(t, home, cfgBase)
+			if !update {
+				// The update case writes no kept record, so the handoff alone must
+				// carry the tokens.
+				first.startKeptTokens(kept)
+			}
+			if _, refusal, err := first.serveFolder(dir, "notes"); err != nil || refusal != nil {
+				t.Fatalf("serveFolder: refusal=%+v err=%v", refusal, err)
+			}
+			host := servedHostName("notes", first.rt.port)
+			dayTok := servedSaveToken(t, first, host, "day.html")
+			goneTok := servedSaveToken(t, first, host, "gone.html")
+			if update {
+				if err := first.writeUpdateHandoff(handoff, version); err != nil {
+					t.Fatalf("write handoff: %v", err)
+				}
+			} else {
+				waitFor(t, "the record to keep both pages' tokens", func() bool {
+					rec, err := readKept(kept)
+					got := map[string]string{}
+					for _, f := range rec.Folders {
+						for _, p := range f.Pages {
+							got[p.Token] = p.Path
+						}
+					}
+					return err == nil && maps.Equal(got, map[string]string{dayTok: "day.html", goneTok: "gone.html"})
+				})
+			}
+			// The process ends with no last write, as a crash or the updater's stop does.
+			first.tokens.Swap(nil).halt()
+			if err := os.Remove(gone); err != nil {
+				t.Fatal(err)
+			}
+
+			second := newServedTestApp(t, home, cfgBase)
+			if _, err := second.restoreUpdateHandoff(handoff); err != nil {
+				t.Fatalf("restore: %v", err)
+			}
+			second.startKeptTokens(kept)
+			writeTestFile(t, gone, servedTestDocument)
+
+			save := func(token, rel string) *httptest.ResponseRecorder {
+				return servedRequest(t, second, http.MethodPost, host, "/_/save/"+token, "<!doctype html>\n<html><head><title>Notes</title></head><body><p>after the restart</p></body></html>\n", map[string]string{
+					"Origin":         "http://" + host,
+					"Sec-Fetch-Site": "same-origin",
+					"Document-URL":   "http://" + host + "/" + rel,
+					"Content-Type":   "text/html",
+				})
+			}
+			if rec := save(dayTok, "day.html"); rec.Code != http.StatusOK {
+				t.Fatalf("an open tab's save after the %s = %d %s, want 200", name, rec.Code, rec.Body.String())
+			}
+			if got, _ := os.ReadFile(day); !strings.Contains(string(got), "after the restart") {
+				t.Fatalf("the open tab's save did not reach disk: %q", got)
+			}
+			if rec := save(goneTok, "gone.html"); rec.Code != http.StatusForbidden {
+				t.Fatalf("a deleted page's token saved into a new file at its path after the %s: %d %s", name, rec.Code, rec.Body.String())
+			}
+			if got, _ := os.ReadFile(gone); string(got) != servedTestDocument {
+				t.Fatalf("the new file at the deleted page's path changed: %q", got)
+			}
+		})
 	}
 }

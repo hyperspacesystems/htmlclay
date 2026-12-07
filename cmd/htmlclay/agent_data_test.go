@@ -175,6 +175,10 @@ func ownDataRoute(t *testing.T, a *app, absPath, body string, page bool) *httpte
 	host, target := "", ""
 	if owner.Kind == OwnerServed {
 		host, target = strings.TrimPrefix(owner.PublicOrigin, "http://"), "/_/api/"+owner.RelativePath
+		if page {
+			// A served page sends the token its own load carried, as ClayJS does.
+			headers[wire.TokenHeader] = servedSaveToken(t, a, host, owner.RelativePath)
+		}
 	} else {
 		s, ok := siteOf(a, absPath)
 		if !ok {

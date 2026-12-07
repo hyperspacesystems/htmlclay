@@ -57,6 +57,8 @@ type config struct {
 	offlineBoot func(html []byte) []byte
 	// onRetire hears about a completed structure step that retired a name.
 	onRetire func(rootID, name string, isDir bool)
+	// onPageTokens hears every change to a root's page save tokens.
+	onPageTokens func(removed bool)
 	// htmlFileApp says what the page menu offers for running a document as its
 	// own app: "install", "open" or "". installApp and openApp do what it says.
 	htmlFileApp func(absPath string, inApp bool) string

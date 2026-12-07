@@ -319,6 +319,17 @@ func TestOwnSaveAcceptedList(t *testing.T) {
 			t.Fatal(err)
 		}
 
+		// The page loads first and sends the token its load carried, as ClayJS does.
+		load := httptest.NewRequest("GET", "/doc.html", nil)
+		load.Host = pubHost
+		loaded := httptest.NewRecorder()
+		handler.ServeHTTP(loaded, load)
+		_, rest, found := strings.Cut(loaded.Body.String(), `savetoken="`)
+		pageToken, _, _ := strings.Cut(rest, `"`)
+		if loaded.Code != http.StatusOK || !found || pageToken == "" {
+			t.Fatalf("served page load = %d, want 200 with a savetoken: %s", loaded.Code, loaded.Body.String())
+		}
+
 		doServed := func(body string, asPage bool) *httptest.ResponseRecorder {
 			req := httptest.NewRequest("POST", "/_/api/doc.html", strings.NewReader(body))
 			req.Host = pubHost
@@ -326,6 +337,7 @@ func TestOwnSaveAcceptedList(t *testing.T) {
 			if asPage {
 				req.Header.Set("Origin", "http://"+pubHost)
 				req.Header.Set("Sec-Fetch-Site", "same-origin")
+				req.Header.Set(wire.TokenHeader, pageToken)
 			}
 			w := httptest.NewRecorder()
 			handler.ServeHTTP(w, req)

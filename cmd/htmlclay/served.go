@@ -77,6 +77,7 @@ func (a *app) newServedHost() *served.Host {
 		HeldCopy:        a.heldCopyFor,
 		OnBeforeWrite:   a.noteBeforeOwnWrite,
 		OnExternalWrite: a.documentOutsideEdited,
+		OnPageTokens:    a.keptTokensChanged,
 		HTMLFileApp: func(absPath string, inApp bool) string {
 			switch a.htmlFileAppOffer(absPath, inApp) {
 			case server.AppOfferInstall:
@@ -449,6 +450,7 @@ func (a *app) mountServedHeld(f config.ServedFolder, lock *folderlock.Lock) erro
 	a.servedMu.Unlock()
 	a.service.addRoot(mount)
 	a.service.want()
+	a.restoreKeptFolder(f.ID)
 	return nil
 }
 
@@ -773,6 +775,8 @@ func (a *app) teardownServedMount(id, name string) {
 		if mount.lock != nil {
 			mount.lock.Release()
 		}
+		// Its pages' kept tokens end with the mount.
+		a.keptTokensChanged(true)
 	}
 }
 

@@ -615,8 +615,10 @@ func TestM3ServedWire(t *testing.T) {
 // address, and another page in the same folder cannot.
 func TestServedRunFileReachesOnlyItsDocument(t *testing.T) {
 	stand := wireOpenStand(t)
-	if err := os.WriteFile(filepath.Join(stand.dir, "other.html"), []byte("<!doctype html><p>other</p>\n"), 0o644); err != nil {
-		t.Fatal(err)
+	for _, document := range []string{wireDocumentName, "other.html"} {
+		if err := os.WriteFile(filepath.Join(stand.dir, document), []byte("<!doctype html><html><body><p>"+document+"</p></body></html>\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
 	core, ok := stand.host.Wire(stand.rootID)
 	if !ok {
@@ -626,7 +628,20 @@ func TestServedRunFileReachesOnlyItsDocument(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	get := func(document string) *http.Response {
+	// Each page loads first and sends the save token its load carried, as
+	// ClayJS's fetchRunFile does.
+	pageToken := func(document string) string {
+		t.Helper()
+		request, err := http.NewRequest(http.MethodGet, stand.server.URL+"/"+document, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		request.Host = stand.publicHost
+		request.Header.Set("Sec-Fetch-Dest", "document")
+		return extractSaveToken(t, wireReadBody(t, stand.do(t, request)))
+	}
+	ownToken, otherToken := pageToken(wireDocumentName), pageToken("other.html")
+	get := func(document, token string) *http.Response {
 		t.Helper()
 		request, err := http.NewRequest(http.MethodGet, stand.server.URL+ref.URL, nil)
 		if err != nil {
@@ -635,14 +650,22 @@ func TestServedRunFileReachesOnlyItsDocument(t *testing.T) {
 		request.Host = stand.publicHost
 		request.Header.Set("Sec-Fetch-Site", "same-origin")
 		request.Header.Set("Document-URL", stand.documentURL(document))
+		if token != "" {
+			request.Header.Set(wire.TokenHeader, token)
+		}
 		return stand.do(t, request)
 	}
-	response := get(wireDocumentName)
+	response := get(wireDocumentName, ownToken)
 	body, _ := io.ReadAll(response.Body)
 	if response.StatusCode != http.StatusOK || string(body) != "-one\n+two\n" {
 		t.Fatalf("the run's own page: %d %q", response.StatusCode, body)
 	}
-	if response := get("other.html"); response.StatusCode != http.StatusNotFound {
+	if response := get("other.html", otherToken); response.StatusCode != http.StatusNotFound {
 		t.Errorf("another page in the folder read the run file: %d", response.StatusCode)
+	}
+	for _, token := range []string{"", otherToken} {
+		if response := get(wireDocumentName, token); response.StatusCode != http.StatusForbidden {
+			t.Errorf("a page naming the run's document with token %q read the run file: %d, want 403", token, response.StatusCode)
+		}
 	}
 }

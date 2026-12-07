@@ -156,11 +156,24 @@ func (s *servedWireStand) do(t *testing.T, request *http.Request) *http.Response
 	return response
 }
 
+// pageToken is the save token a top-level load of document carries, read as
+// ClayJS reads <html savetoken>, or "" when the page gets none.
+func (s *servedWireStand) pageToken(t *testing.T, document string) string {
+	t.Helper()
+	page := servedRequest(t, s.a, http.MethodGet, s.host, "/"+document, "", nil)
+	_, rest, _ := strings.Cut(page.Body.String(), `savetoken="`)
+	token, _, _ := strings.Cut(rest, `"`)
+	return token
+}
+
 // pageSubscribe subscribes the page of one document, the way a document's own
-// script does.
+// script does, with the save token its load carried.
 func (s *servedWireStand) pageSubscribe(t *testing.T, document string) (*http.Response, *servedWireFrames) {
 	t.Helper()
 	q := url.Values{"document-url": {s.documentURL(document)}}
+	if token := s.pageToken(t, document); token != "" {
+		q.Set(wire.TokenQuery, token)
+	}
 	request, err := http.NewRequest(http.MethodGet, s.server.URL+"/_/wire/subscribe?"+q.Encode(), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -185,7 +198,8 @@ func (s *servedWireStand) processSubscribe(t *testing.T, file string) (*http.Res
 	return response, servedWireReadFrames(t, response.Body)
 }
 
-// pageSend posts one frame as a page: same-origin, and the document it is about.
+// pageSend posts one frame as a page: same-origin, the document it is about,
+// and the save token its load carried.
 func (s *servedWireStand) pageSend(t *testing.T, body, document string) *http.Response {
 	t.Helper()
 	request, err := http.NewRequest(http.MethodPost, s.server.URL+"/_/wire/send", strings.NewReader(body))
@@ -196,6 +210,9 @@ func (s *servedWireStand) pageSend(t *testing.T, body, document string) *http.Re
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("Sec-Fetch-Site", "same-origin")
 	request.Header.Set("Document-URL", s.documentURL(document))
+	if token := s.pageToken(t, document); token != "" {
+		request.Header.Set(wire.TokenHeader, token)
+	}
 	return s.do(t, request)
 }
 
