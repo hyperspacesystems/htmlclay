@@ -19,7 +19,16 @@ var codeListJSON []byte
 // version's list never changes: a changed list is a new version.
 var codeListPins = map[string]string{
 	Version2: "53aaf1cfdf31d1dc4a7241d197c68ba3adb55933d31b1334c9aa082ad8da7e20",
+	Version3: "75f50fe5443218d2ca47e7ce7f8acf23c48f623d729f9481f5cfa91adef9833a",
 }
+
+// Version3 names the third code list: version 2's, plus SapJS's use, bind:,
+// with:, from: and mount:, whose values run code or steer it. The hash keeps
+// version 2's tag (v2.go), so a document that uses none of them hashes exactly
+// as it did under version 2 and every app trusted then stays trusted with no
+// question; a document that uses one hashes differently, and HTML Clay asks
+// again.
+const Version3 = "clay-codeset-v3"
 
 type codeList struct {
 	Version             string   `json:"version"`
@@ -41,8 +50,8 @@ func mustCodeList(data []byte) *codeList {
 	if err := json.Unmarshal(data, &l); err != nil {
 		panic(fmt.Sprintf("codeset: codelist.json: %v", err))
 	}
-	if l.Version != Version2 {
-		panic(fmt.Sprintf("codeset: codelist.json defines %q, want %q", l.Version, Version2))
+	if l.Version != Version3 {
+		panic(fmt.Sprintf("codeset: codelist.json defines %q, want %q", l.Version, Version3))
 	}
 	l.excused = regexp.MustCompile(l.ExcusedScriptSource)
 	return &l

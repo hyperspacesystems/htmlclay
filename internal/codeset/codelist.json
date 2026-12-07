@@ -1,9 +1,9 @@
 {
-  "version": "clay-codeset-v2",
-  "attrPrefixes": ["on", "inert-on", "editmode:on", "hx-", "data-hx-", "x-", "@", ":", "v-", "data-on-", "data-on:", "data-init", "data-effect", "calc:", "text:", "attr:", "class:", "css:", "set:", "move:", "sort:", "trigger-"],
+  "version": "clay-codeset-v3",
+  "attrPrefixes": ["on", "inert-on", "editmode:on", "hx-", "data-hx-", "x-", "@", ":", "v-", "data-on-", "data-on:", "data-init", "data-effect", "calc:", "text:", "attr:", "class:", "css:", "set:", "move:", "sort:", "trigger-", "from:", "mount:", "with:", "bind:"],
   "attrExact": ["srcdoc", "editmode:resource"],
   "sapRoot": "sap",
-  "sapAttrs": ["sap", "text", "show", "effect", "invalid", "confirm", "detail", "each", "key", "bind", "scope", "state", "items", "plugins"],
+  "sapAttrs": ["sap", "text", "show", "effect", "invalid", "confirm", "detail", "each", "key", "bind", "scope", "state", "items", "plugins", "use"],
   "activeTags": ["iframe", "frame", "object", "embed", "base", "link"],
   "dataScriptTypes": ["application/json", "application/ld+json"],
   "toolArtifactKeys": ["javascript", "html", "fallbackHtml"],
