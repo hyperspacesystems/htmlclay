@@ -52,13 +52,13 @@ final class ProblemStateTests: XCTestCase {
         XCTAssertTrue(missing.missingOnDisk)
         XCTAssertFalse(missing.synced)
         XCTAssertEqual(FolderPage.problem(for: missing), .missing)
-        XCTAssertEqual(host.current.count(in: .folders), 3)
+        XCTAssertEqual(host.current.count(in: .folders), 4)
         _ = await host.perform(.setSynced(folderID: SampleData.overlayTeamID, on: true))
         XCTAssertFalse(try XCTUnwrap(host.current.folder(SampleData.overlayTeamID)).synced)
 
         host.toggle(.teamFolderMissing)
         XCTAssertTrue(try XCTUnwrap(host.current.folder(SampleData.overlayTeamID)).synced)
-        XCTAssertEqual(host.current.count(in: .folders), 2)
+        XCTAssertEqual(host.current.count(in: .folders), 3)
 
         host.toggle(.teamViewer)
         XCTAssertEqual(FolderPage.problem(for: try XCTUnwrap(host.current.folder(SampleData.overlayTeamID))), .viewer)

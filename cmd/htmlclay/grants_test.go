@@ -3,9 +3,7 @@ package main
 import (
 	"fmt"
 	"net/http"
-	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -107,9 +105,6 @@ func TestDashboardGrantIsAskedInASystemDialog(t *testing.T) {
 	grantWait(t, "the dialog to be done", func() bool { return !c.app.grantOpen.Load() })
 	if !c.snapshot().Host.Can["folder.trust"] {
 		t.Fatal("the dashboard's snapshot does not offer folder.trust on a host with its own dialogs")
-	}
-	if !c.snapshot().Host.Can["program.add"] {
-		t.Fatal("the dashboard's snapshot does not offer program.add on a host with its own dialogs")
 	}
 }
 
@@ -327,50 +322,6 @@ func TestSyncConnectIsOfferedOnWindows(t *testing.T) {
 	}
 }
 
-func TestDashboardAddsAProgramFromThePickerAfterOneQuestion(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("a program file on Windows needs a program extension; programs_test covers that rule")
-	}
-	c, dir := grantDashboard(t)
-	file := filepath.Join(dir, "tool")
-	writeTestFile(t, file, "#!/bin/sh\necho hi\n")
-	if err := os.Chmod(file, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	picked := 0
-	c.app.rt.selectFile = func(string) (string, bool, error) { picked++; return file, true, nil }
-	asked := make(chan string, 1)
-	c.app.rt.confirmTrust = func(title, message, affirmative string) (bool, error) {
-		asked <- message
-		return affirmative == appcore.TextGrantAddProgramYes, nil
-	}
-
-	status, body := c.act("a1", "program.add", map[string]any{"name": "tool", "path": file})
-	if code := refusalOf(t, status, body); code != appcore.RefuseBadArguments {
-		t.Fatalf("a page that names the program file = %s, want bad-arguments", code)
-	}
-	if status, body := c.act("a3", "program.add", map[string]any{"name": "file-search"}); refusalOf(t, status, body) != appcore.RefuseNameTaken {
-		t.Fatalf("a name a built-in program uses = %d %s", status, body)
-	}
-	if picked != 0 {
-		t.Fatal("a name a built-in program uses opened the file picker first")
-	}
-	if status, body := c.act("a2", "program.add", map[string]any{"name": "tool"}); status != http.StatusAccepted {
-		t.Fatalf("program.add = %d %s", status, body)
-	}
-	if message := <-asked; !strings.Contains(message, file) || !strings.Contains(message, "tool") {
-		t.Fatalf("the question %q does not name the file and the name", message)
-	}
-	grantWait(t, "the program to be added", func() bool {
-		for _, p := range c.app.snapshot().Programs {
-			if p.Name == "tool" && p.Path == file {
-				return true
-			}
-		}
-		return false
-	})
-}
-
 func TestDashboardCustomCommandIsCheckedBeforeItsQuestion(t *testing.T) {
 	c, _ := grantDashboard(t)
 	status, body := c.act("c1", "aiEdit.setCustom", map[string]any{"command": "no-such-program-htmlclay-test {prompt}"})
@@ -396,45 +347,9 @@ func TestDashboardCustomCommandIsCheckedBeforeItsQuestion(t *testing.T) {
 	}
 }
 
-func TestDashboardBuiltinSwitchAsksBeforeItTurnsOn(t *testing.T) {
-	c, _ := grantDashboard(t)
-	c.app.rt.cfg.SetBuiltinOn("file-search", false)
-	asked := make(chan string, 2)
-	yes := false
-	c.app.rt.confirmTrust = func(title, message, affirmative string) (bool, error) {
-		asked <- affirmative
-		return yes, nil
-	}
-	isOn := func() bool {
-		for _, p := range c.app.snapshot().Programs {
-			if p.ID == "file-search" {
-				return p.On
-			}
-		}
-		t.Fatal("file-search is not in the snapshot")
-		return false
-	}
-	if status, body := c.act("b1", "program.setOn", map[string]any{"programID": "file-search", "on": true}); status != http.StatusAccepted {
-		t.Fatalf("program.setOn = %d %s", status, body)
-	}
-	if got := <-asked; got != appcore.TextGrantBuiltinOnYes {
-		t.Fatalf("the question's button was %q", got)
-	}
-	grantWait(t, "the dialog to be done", func() bool { return !c.app.grantOpen.Load() })
-	if isOn() {
-		t.Fatal("the person said no and the program is on")
-	}
-	yes = true
-	if status, body := c.act("b2", "program.setOn", map[string]any{"programID": "file-search", "on": true}); status != http.StatusAccepted {
-		t.Fatalf("program.setOn = %d %s", status, body)
-	}
-	<-asked
-	grantWait(t, "the program to be on", isOn)
-}
-
 // Plan reads JSON names without regard to case, so a second spelling of an
 // argument could carry a value the dialog never showed: a different command,
-// another program, or a sync key for someone else's account.
+// another folder, or a sync key for someone else's account.
 func TestDashboardGrantRefusesASecondSpellingOfAnArgument(t *testing.T) {
 	c, _ := grantDashboard(t)
 	asked := make(chan string, 4)
@@ -447,7 +362,7 @@ func TestDashboardGrantRefusesASecondSpellingOfAnArgument(t *testing.T) {
 		args map[string]any
 	}{
 		{"aiEdit.setCustom", map[string]any{"command": "sh -c 'echo swapped'", "Command": "go run {prompt}"}},
-		{"program.setOn", map[string]any{"programID": "file-search", "ProgramID": "file-convert", "on": true}},
+		{"folder.serve", map[string]any{"id": "notes", "ID": "other"}},
 		{"sync.connect", map[string]any{"\u212aey": "hcsk_" + strings.Repeat("5e", 32)}},
 		{"folder.serve", map[string]any{"id": "notes", "name": "renamed"}},
 	} {
