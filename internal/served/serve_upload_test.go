@@ -219,7 +219,7 @@ func TestServedDocumentOffersItsApp(t *testing.T) {
 			return installRefusal, nil
 		},
 		OpenApp: func(absPath string) (string, error) {
-			opened = absPath
+			opened = filepath.Clean(absPath)
 			return "", nil
 		},
 	})
