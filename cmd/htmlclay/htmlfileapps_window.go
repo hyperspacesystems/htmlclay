@@ -134,6 +134,42 @@ func (a *app) openAppWindow(r htmlfileapps.Record, token string) error {
 	return nil
 }
 
+// appReopenWait is how long a claimed app's window may take to save and close
+// before HTML Clay gives up opening it again; the person may be answering its
+// unsaved-changes question.
+const appReopenWait = time.Minute
+
+// refreshClaimedWindow puts an open window of an app the person just claimed
+// under its new owner. A window process takes the owner, its reach and its
+// WebRTC removal when it starts, so it closes (saving first, as Quit does) and
+// opens again: in the Windows VM pass a reloaded window kept them, and its
+// fetches to a local service hung until the person reopened it. A Mac window
+// is its own launcher, so it reloads, which drops the page's network limit.
+func (a *app) refreshClaimedWindow(rec htmlfileapps.Record) {
+	d := a.htmlFileApps
+	v, ok := d.sessions.Load(rec.ID)
+	if !ok {
+		return
+	}
+	s := v.(*appSession)
+	done := a.htmlFileAppChildDone(rec.ID)
+	if done == nil {
+		s.pushReload()
+		return
+	}
+	go func() {
+		s.send(htmlfileapps.Frame{Type: "push", Name: "quit"})
+		select {
+		case <-done:
+		case <-time.After(appReopenWait):
+			return
+		}
+		if err := a.openApp(rec); err != nil {
+			a.rt.logger.Printf("HTML file apps: could not open %s again after it became yours: %v", rec.Name, err)
+		}
+	}()
+}
+
 // startAppChild starts htmlclay --app-window <id> with its standard input and
 // output on two pipes, hands it a secret, and serves it.
 func (a *app) startAppChild(id, token string) (*appChild, error) {

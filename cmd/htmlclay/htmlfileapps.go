@@ -393,6 +393,7 @@ func (a *app) claimInstalledApps(path string) {
 			a.rt.logger.Printf("HTML file apps: could not record that %s is yours: %v", r.Name, err)
 		} else if updated, ok := d.store.Get(r.ID); ok {
 			a.syncClaimedAppSite(updated)
+			a.refreshClaimedWindow(updated)
 		}
 	}
 }

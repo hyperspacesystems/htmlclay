@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -231,5 +232,70 @@ func TestRestartEndsEachAppWindowOnce(t *testing.T) {
 	}
 	if !slices.Contains(ids, rec.ID) || !slices.Contains(ids, "opened-during-restart") {
 		t.Fatalf("reopen list = %v, want both %s and opened-during-restart", ids, rec.ID)
+	}
+}
+
+// A claimed app's window starts again under its new owner. A window process
+// takes the owner, its reach and its WebRTC removal when it starts, so on
+// Windows and Linux the claim closes it (it saves first) and opens the app
+// again; a Mac window, its own launcher, reloads. Bugs that fail it: a claim
+// that reloads a window process in place, so it keeps its old owner (in the
+// Windows VM pass its fetches to a local service hung until it was reopened),
+// or one that opens the app again before the old window has closed.
+func TestAClaimedAppsWindowStartsAgainUnderItsNewOwner(t *testing.T) {
+	a, _ := updateTestApp(t)
+	rec := appWindowsHost(t, a)
+	d := a.htmlFileApps
+	var mu sync.Mutex
+	var frames []string
+	sent := func() []string { mu.Lock(); defer mu.Unlock(); return slices.Clone(frames) }
+	d.sessions.Store(rec.ID, &appSession{a: a, id: rec.ID, send: func(f htmlfileapps.Frame) bool {
+		mu.Lock()
+		frames = append(frames, f.Type+":"+f.Name)
+		mu.Unlock()
+		return true
+	}})
+
+	a.refreshClaimedWindow(rec)
+	if got := sent(); !slices.Equal(got, []string{"push:reload"}) {
+		t.Fatalf("a Mac window was sent %v, want one reload", got)
+	}
+
+	mu.Lock()
+	frames = nil
+	mu.Unlock()
+	child := &appChild{id: rec.ID, done: make(chan struct{})}
+	d.childMu.Lock()
+	d.children[rec.ID] = child
+	d.childMu.Unlock()
+	opened := make(chan bool, 1)
+	prev := openAppWith
+	openAppWith = func(a *app, r htmlfileapps.Record) error {
+		d.childMu.Lock()
+		closed := d.children[r.ID] == nil
+		d.childMu.Unlock()
+		opened <- closed
+		return nil
+	}
+	t.Cleanup(func() { openAppWith = prev })
+
+	a.refreshClaimedWindow(rec)
+	waitFor(t, "Quit to reach the window process", func() bool { return slices.Equal(sent(), []string{"push:quit"}) })
+	select {
+	case <-opened:
+		t.Fatal("the app opened again while its window was still open")
+	case <-time.After(100 * time.Millisecond):
+	}
+	d.childMu.Lock()
+	delete(d.children, rec.ID)
+	d.childMu.Unlock()
+	close(child.done)
+	select {
+	case closed := <-opened:
+		if !closed {
+			t.Fatal("the app opened again while its window was still listed")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the app did not open again after its window closed")
 	}
 }

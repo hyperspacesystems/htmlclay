@@ -208,14 +208,7 @@ func (a *app) serveBlockedReport(w http.ResponseWriter, r *http.Request, rec htm
 	if _, asked := d.localAsked.LoadOrStore(rec.ID, true); asked {
 		return true
 	}
-	go func() {
-		if !a.askClaimFor(context.Background(), canonicalPath(rec.DocumentPath), fmt.Sprintf(localServiceWhy, rec.Name, address)) {
-			return
-		}
-		if v, ok := d.sessions.Load(rec.ID); ok {
-			v.(*appSession).pushReload()
-		}
-	}()
+	go a.askClaimFor(context.Background(), canonicalPath(rec.DocumentPath), fmt.Sprintf(localServiceWhy, rec.Name, address))
 	return true
 }
 
