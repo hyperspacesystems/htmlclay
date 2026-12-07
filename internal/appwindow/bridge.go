@@ -179,6 +179,7 @@ func (b *bridge) response(url, served string) { b.last = &response{url, served} 
 // Clay, at most once every 10 seconds.
 func (b *bridge) committed(url string) {
 	b.powers.dropAll()
+	b.w.lastGesture = time.Time{}
 	for key := range b.pending {
 		b.finish(key, denied("stopped"))
 	}
@@ -342,9 +343,11 @@ func (b *bridge) native(key, message string) {
 		}
 		b.w.d.SetBadge(text)
 	default:
-		// focus never takes the keyboard from another app: a page on a timer
-		// could catch what the person types elsewhere.
-		if b.w.d.Active() {
+		// focus never takes the keyboard from another app on a timer; right
+		// after a shortcut or menu bar item of this app, it brings the window forward.
+		if b.w.consumeGesture() {
+			b.w.showWindow("")
+		} else if b.w.d.Active() {
 			b.w.d.Show("")
 		} else {
 			b.w.d.RequestAttention()

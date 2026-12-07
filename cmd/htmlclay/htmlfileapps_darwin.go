@@ -23,7 +23,11 @@ var (
 	resolveBookmark = macfs.ResolveBookmark
 )
 
-func init() { workerTrash = macfs.Trash }
+func init() {
+	workerTrash = macfs.Trash
+	workerBookmark = macfs.Bookmark
+	workerResolveBookmark = macfs.ResolveBookmark
+}
 
 // workerPath is the binary a launcher starts to touch files for its app: this
 // host, so macOS judges the file access as the app's own.

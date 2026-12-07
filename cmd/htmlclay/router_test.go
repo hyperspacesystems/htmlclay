@@ -1,8 +1,10 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -639,5 +641,91 @@ func TestOfflineBootFollowsTheSwitch(t *testing.T) {
 	a.rt.mirror = nil
 	if got := string(a.offlineBoot([]byte(document))); strings.Contains(got, "/_/offline/boot.js") {
 		t.Fatalf("no mirror: the document still has a boot script: %q", got)
+	}
+}
+
+// On macOS 14 and 15, mDNSResponder does not synthesize *.localhost, so
+// HTMLFileApp's WKWebView routes its own .localhost hostname to HTML Clay's
+// loopback port over HTTP CONNECT. Bugs that fail it: serveHost treats CONNECT
+// like GET and returns the recovery or document page before establishing the
+// tunnel, or accepts CONNECT for non-.localhost hosts or other ports.
+func TestConnectTunnelServesLocalhostSubdomainsAndRefusesOtherHosts(t *testing.T) {
+	home, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := filepath.Join(home, "app", "index.html")
+	writeTestFile(t, page, "<!doctype html><html><body>TUNNEL_PAGE_OK</body></html>")
+
+	a := newTestApp(t, home)
+	s, rel := a.openForTest(t, page)
+	addr := fmt.Sprintf("127.0.0.1:%d", a.rt.port)
+
+	conn, err := net.DialTimeout("tcp", addr, 5*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	_ = conn.SetDeadline(time.Now().Add(5 * time.Second))
+
+	if _, err := fmt.Fprintf(conn, "CONNECT %s HTTP/1.1\r\nHost: %s\r\n\r\n", s.host, s.host); err != nil {
+		t.Fatal(err)
+	}
+	br := bufio.NewReader(conn)
+	connectResp, err := http.ReadResponse(br, &http.Request{Method: http.MethodConnect})
+	if err != nil {
+		t.Fatalf("read CONNECT reply: %v", err)
+	}
+	if connectResp.StatusCode != http.StatusOK {
+		t.Fatalf("CONNECT %s status = %d, want 200", s.host, connectResp.StatusCode)
+	}
+
+	if _, err := fmt.Fprintf(conn, "GET /%s HTTP/1.1\r\nHost: %s\r\n\r\n", rel, s.host); err != nil {
+		t.Fatal(err)
+	}
+	pageResp, err := http.ReadResponse(br, nil)
+	if err != nil {
+		t.Fatalf("read tunneled GET reply: %v", err)
+	}
+	body, err := io.ReadAll(pageResp.Body)
+	pageResp.Body.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pageResp.StatusCode != http.StatusOK || !strings.Contains(string(body), "TUNNEL_PAGE_OK") {
+		t.Fatalf("tunneled GET = %d %q, want 200 containing TUNNEL_PAGE_OK", pageResp.StatusCode, string(body))
+	}
+
+	if _, err := fmt.Fprintf(conn, "CONNECT %s HTTP/1.1\r\nHost: %s\r\n\r\n", s.host, s.host); err != nil {
+		t.Fatal(err)
+	}
+	nestedResp, err := http.ReadResponse(br, &http.Request{Method: http.MethodConnect})
+	if err != nil {
+		t.Fatalf("read nested CONNECT reply: %v", err)
+	}
+	if nestedResp.StatusCode != http.StatusForbidden {
+		t.Fatalf("nested CONNECT status = %d, want 403", nestedResp.StatusCode)
+	}
+
+	for _, bad := range []string{
+		fmt.Sprintf("localhost:%d", a.rt.port),
+		fmt.Sprintf("127.0.0.1:%d", a.rt.port),
+		fmt.Sprintf("evil.example:%d", a.rt.port),
+		fmt.Sprintf("%s.localhost:%d", s.slug, a.rt.port+1),
+	} {
+		c2, err := net.DialTimeout("tcp", addr, 5*time.Second)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = c2.SetDeadline(time.Now().Add(5 * time.Second))
+		_, _ = fmt.Fprintf(c2, "CONNECT %s HTTP/1.1\r\nHost: %s\r\n\r\n", bad, bad)
+		resp, err := http.ReadResponse(bufio.NewReader(c2), &http.Request{Method: http.MethodConnect})
+		c2.Close()
+		if err != nil {
+			t.Fatalf("CONNECT %s read: %v", bad, err)
+		}
+		if resp.StatusCode != http.StatusForbidden {
+			t.Fatalf("CONNECT %s status = %d, want 403", bad, resp.StatusCode)
+		}
 	}
 }

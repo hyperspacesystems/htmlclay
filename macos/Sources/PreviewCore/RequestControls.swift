@@ -139,6 +139,7 @@ public enum RequestControls {
         switch (request.kind, answer) {
         case (.appFullAccess, RequestAnswer.deny):
             return needsPhrase(request) ? Strings.Request.keepLimited : Strings.Request.notNow
+        case (.appFullAccess, RequestAnswer.never): return Strings.Request.neverForThisApp
         case (.appFullAccess, RequestAnswer.allow): return Strings.Request.allowFullAccess
         case (.appUnpinned, RequestAnswer.deny):
             return RequestControls.offersFixScripts(request) ? Strings.Request.notNowUnpinned : Strings.Request.ok

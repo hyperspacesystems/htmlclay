@@ -230,10 +230,11 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
             NSApp.dockTile.badgeLabel = text.map { String($0.prefix(8)) }
             finish(key, ["ok": true, "value": NSNull()])
         default:
-            // focus never takes the keyboard from another app: a page on a
-            // timer could catch what the person types elsewhere. In front, it
-            // raises the window; behind, it bounces the Dock icon.
-            if NSApp.isActive {
+            // focus never takes the keyboard from another app on a timer; right
+            // after a shortcut or menu bar item of this app, it brings the window forward.
+            if powers.consumeUserGesture() {
+                powers.open()
+            } else if NSApp.isActive {
                 window.makeKeyAndOrderFront(nil)
             } else {
                 NSApp.requestUserAttention(.informationalRequest)

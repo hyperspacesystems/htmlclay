@@ -213,7 +213,7 @@ func (s *appSession) keep(ctx context.Context, root htmlfileapps.Root) {
 		if verdict.Code != out.in.Loaded.Hash {
 			return // the file's code changed while the question was open
 		}
-		root.Bookmark, _ = bookmarkFor(root.Path)
+		root.Bookmark = s.bookmarkRoot(ctx, root.Path)
 		row := htmlfileapps.Grant{AppID: out.rec.ID, Power: "files", Scope: root.ID, Answer: htmlfileapps.AnswerAllow,
 			Code: verdict.Code, Tier: verdict.Tier.String(), Root: &root, At: at}
 		follow := choice == "allow-follow" && out.decision.Checkbox || htmlfileapps.Following(d.grants.Rows(out.rec.ID))
@@ -274,7 +274,7 @@ func (s *appSession) kept(ctx context.Context, c *appCall) {
 		if r.Power != "files" || r.Answer != htmlfileapps.AnswerAllow || r.Root == nil || (r.Code != hash && r.Follow != htmlfileapps.FollowMine) {
 			continue
 		}
-		if root, ok := s.a.followRoot(rec.ID, r); ok {
+		if root, ok := s.followRoot(ctx, rec.ID, r); ok {
 			list = append(list, handle{ID: root.ID, Name: filepath.Base(root.Path), Kind: root.Kind})
 		}
 	}
@@ -282,14 +282,14 @@ func (s *appSession) kept(ctx context.Context, c *appCall) {
 }
 
 // followRoot finds a kept folder or file where it is now (its bookmark
-// follows a move in Finder), checks the new place like a fresh pick, and
-// records it. A root that is gone, or moved somewhere no pick may name, is
-// skipped and stays in Settings until the person removes it.
-func (a *app) followRoot(appID string, r htmlfileapps.Grant) (htmlfileapps.Root, bool) {
+// follows a move in Finder inside the app's worker), checks the new place like
+// a fresh pick, and records it. A root that is gone, or moved somewhere no pick
+// may name, is skipped and stays in Settings until the person removes it.
+func (s *appSession) followRoot(ctx context.Context, appID string, r htmlfileapps.Grant) (htmlfileapps.Root, bool) {
 	root := *r.Root
 	path := root.Path
 	if len(root.Bookmark) > 0 {
-		if moved, _, err := resolveBookmark(root.Bookmark); err == nil {
+		if moved := s.resolveRootBookmark(ctx, root.Bookmark); moved != "" {
 			path = moved
 		}
 	}
@@ -297,7 +297,7 @@ func (a *app) followRoot(appID string, r htmlfileapps.Grant) (htmlfileapps.Root,
 	if root.Kind == "file" {
 		kind = htmlfileapps.PickFile
 	}
-	real, err := htmlfileapps.RootAllowed(path, kind, a.rt.configDir)
+	real, err := htmlfileapps.RootAllowed(path, kind, s.a.rt.configDir)
 	if err != nil {
 		return htmlfileapps.Root{}, false
 	}
@@ -305,9 +305,37 @@ func (a *app) followRoot(appID string, r htmlfileapps.Grant) (htmlfileapps.Root,
 		root.Path = real
 		row := r
 		row.Root = &root
-		a.htmlFileApps.grants.Put(row)
+		s.a.htmlFileApps.grants.Put(row)
 	}
 	return root, true
+}
+
+// bookmarkRoot makes a Mac bookmark for a picked root inside the app's worker,
+// so macOS attributes any privacy check to the app rather than HTML Clay.
+func (s *appSession) bookmarkRoot(ctx context.Context, path string) []byte {
+	res, code := s.workerOp(ctx, appworker.Op{Op: "fs", FS: &appworker.FSOp{Call: "bookmark", Path: path, Deny: s.a.rt.configDir}})
+	if code != "" || res.Code != "" {
+		return nil
+	}
+	var data []byte
+	if json.Unmarshal(res.Value, &data) != nil {
+		return nil
+	}
+	return data
+}
+
+// resolveRootBookmark resolves a kept root's Mac bookmark inside the app's
+// worker, so macOS attributes any privacy check to the app rather than HTML Clay.
+func (s *appSession) resolveRootBookmark(ctx context.Context, bookmark []byte) string {
+	res, code := s.workerOp(ctx, appworker.Op{Op: "fs", FS: &appworker.FSOp{Call: "resolve-bookmark", Data: bookmark, Deny: s.a.rt.configDir}})
+	if code != "" || res.Code != "" {
+		return ""
+	}
+	var path string
+	if json.Unmarshal(res.Value, &path) != nil {
+		return ""
+	}
+	return path
 }
 
 // fileOp runs one operation on a handle through the worker.
@@ -317,7 +345,7 @@ func (s *appSession) fileOp(ctx context.Context, c *appCall, f htmlfileapps.Fram
 		s.fail(c.id, "invalid")
 		return
 	}
-	root, scope, ok := s.handleRoot(args.Handle)
+	root, scope, ok := s.handleRoot(ctx, args.Handle)
 	if !ok {
 		if len(args.Handle) == 32 {
 			// A handle the host minted, whose kept row Settings removed: the
@@ -402,7 +430,7 @@ func (s *appSession) fileOp(ctx context.Context, c *appCall, f htmlfileapps.Fram
 
 // handleRoot finds a handle: a pick in this load (scope "") or a root the app
 // keeps (scope: the root's id), which check then requires a row for.
-func (s *appSession) handleRoot(id string) (htmlfileapps.Root, string, bool) {
+func (s *appSession) handleRoot(ctx context.Context, id string) (htmlfileapps.Root, string, bool) {
 	s.mu.Lock()
 	root, ok := s.picks[id]
 	s.mu.Unlock()
@@ -414,7 +442,7 @@ func (s *appSession) handleRoot(id string) (htmlfileapps.Root, string, bool) {
 	}
 	for _, r := range s.a.htmlFileApps.grants.Rows(s.id) {
 		if r.Power == "files" && r.Answer == htmlfileapps.AnswerAllow && r.Scope == id && r.Root != nil {
-			if root, ok := s.a.followRoot(s.id, r); ok {
+			if root, ok := s.followRoot(ctx, s.id, r); ok {
 				return root, id, true
 			}
 			return htmlfileapps.Root{}, "", false

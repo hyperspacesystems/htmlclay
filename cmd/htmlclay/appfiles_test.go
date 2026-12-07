@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/panphora/htmlclay/internal/appcore"
+	"github.com/panphora/htmlclay/internal/appworker"
 	"github.com/panphora/htmlclay/internal/htmlfileapps"
 )
 
@@ -172,14 +173,46 @@ func TestFileHandlesIgnoreThePagePath(t *testing.T) {
 }
 
 // TestKeepAsksOnceAndComesBackNextLaunch: keeping a picked folder asks once,
+// makes and follows its Mac bookmark inside the app's worker rather than HTML
+// Clay's host process (so macOS attributes any privacy prompt to the app),
 // writes the row for the code the window loaded, and a new window for the same
-// code lists it again without asking. Bug that fails it: the kept list minting
-// new handles instead of the row's root.
+// code lists the folder again after a Finder move without asking. Bugs that
+// fail it: the kept list minting new handles instead of the row's root, or
+// keep/followRoot calling bookmarkFor/resolveBookmark in the host process.
 func TestKeepAsksOnceAndComesBackNextLaunch(t *testing.T) {
 	r := newBridgeRig(t, appBridgeHTML)
+	savedHostBM, savedHostResolve := bookmarkFor, resolveBookmark
+	savedWorkerBM, savedWorkerResolve := appworker.Bookmark, appworker.ResolveBookmark
+	t.Cleanup(func() {
+		bookmarkFor, resolveBookmark = savedHostBM, savedHostResolve
+		appworker.Bookmark, appworker.ResolveBookmark = savedWorkerBM, savedWorkerResolve
+	})
+	bookmarkFor = func(path string) ([]byte, error) {
+		t.Fatalf("host created bookmark for %s instead of app worker", path)
+		return nil, nil
+	}
+	resolveBookmark = func([]byte) (string, bool, error) {
+		t.Fatal("host resolved kept-folder bookmark instead of app worker")
+		return "", false, nil
+	}
+	var currentPath string
+	appworker.Bookmark = func(path string) ([]byte, error) {
+		return []byte("worker-bm:" + path), nil
+	}
+	appworker.ResolveBookmark = func(data []byte) (string, bool, error) {
+		if !strings.HasPrefix(string(data), "worker-bm:") {
+			return "", false, os.ErrNotExist
+		}
+		return currentPath, false, nil
+	}
 	r.startWorker()
 	r.freshLoad()
-	folder := t.TempDir()
+	base := t.TempDir()
+	folder := filepath.Join(base, "m3-notes")
+	if err := os.MkdirAll(folder, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	currentPath = folder
 	r.call("1.1", "files", "chooseFolder", map[string]any{"keep": true})
 	r.answerPick("1.1", folder)
 	ask := r.answer(appcore.RequestAppPower, "allow")
@@ -193,9 +226,14 @@ func TestKeepAsksOnceAndComesBackNextLaunch(t *testing.T) {
 			row = candidate
 		}
 	}
-	if row.Answer != htmlfileapps.AnswerAllow || row.Code != r.loadedCode() || row.Root == nil || len(row.Root.Bookmark) == 0 {
+	if row.Answer != htmlfileapps.AnswerAllow || row.Code != r.loadedCode() || row.Root == nil || !strings.HasPrefix(string(row.Root.Bookmark), "worker-bm:") {
 		t.Fatalf("the kept row = %+v", row)
 	}
+	moved := filepath.Join(base, "m3-notes-moved")
+	if err := os.Rename(folder, moved); err != nil {
+		t.Fatal(err)
+	}
+	currentPath = moved
 	next := r.newSession(1)
 	data := mustReadFile(t, r.doc)
 	nonce, _ := r.a.appServed(r.doc, data, data, "http://127.0.0.1:1212/"+filepath.Base(r.doc))
@@ -209,7 +247,7 @@ func TestKeepAsksOnceAndComesBackNextLaunch(t *testing.T) {
 	for _, f := range r.sent() {
 		if f.Type == "reply" && f.ID == "7.1" {
 			var list []handle
-			if !f.OK || json.Unmarshal(f.Value, &list) != nil || len(list) != 1 || list[0].ID != h.ID {
+			if !f.OK || json.Unmarshal(f.Value, &list) != nil || len(list) != 1 || list[0].ID != h.ID || list[0].Name != "m3-notes-moved" {
 				t.Fatalf("kept = %+v (%v)", f, list)
 			}
 			if n := len(r.a.registry().Pending()); n != 0 {

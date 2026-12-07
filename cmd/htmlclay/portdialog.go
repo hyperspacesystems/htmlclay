@@ -1,13 +1,16 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"io"
 	"math/rand/v2"
 	"net"
 	"net/http"
 	"path/filepath"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/panphora/htmlclay/internal/platform"
@@ -26,11 +29,13 @@ var defaultPorts = []int{1212, 4545, 9797, 3434, 1111}
 var oldDefaultPorts = []int{24190, 24390, 24590, 24790, 24990, 25190, 25390, 25590, 25790, 25990}
 
 // boundPort is the one port held on both loopback stacks. v6 is nil on a machine with no
-// IPv6 loopback.
+// IPv6 loopback. tunnel feeds hijacked *.localhost HTTP CONNECT connections back into the
+// same http.Server so WebKit on macOS 14 and 15 reaches *.localhost without mDNSResponder.
 type boundPort struct {
-	port int
-	v4   net.Listener
-	v6   net.Listener
+	port   int
+	v4     net.Listener
+	v6     net.Listener
+	tunnel *tunnelListener
 }
 
 func (b *boundPort) close() {
@@ -42,6 +47,65 @@ func (b *boundPort) close() {
 	}
 	if b.v6 != nil {
 		b.v6.Close()
+	}
+	if b.tunnel != nil {
+		b.tunnel.Close()
+	}
+}
+
+type tunneledConnKey struct{}
+
+type tunneledConn struct {
+	net.Conn
+	r io.Reader
+}
+
+func (c *tunneledConn) Read(p []byte) (int, error) {
+	return c.r.Read(p)
+}
+
+type tunnelListener struct {
+	addr net.Addr
+	ch   chan net.Conn
+	done chan struct{}
+	once sync.Once
+}
+
+func newTunnelListener(addr net.Addr) *tunnelListener {
+	return &tunnelListener{
+		addr: addr,
+		ch:   make(chan net.Conn, 16),
+		done: make(chan struct{}),
+	}
+}
+
+func (l *tunnelListener) Accept() (net.Conn, error) {
+	select {
+	case c := <-l.ch:
+		return c, nil
+	case <-l.done:
+		return nil, net.ErrClosed
+	}
+}
+
+func (l *tunnelListener) Close() error {
+	l.once.Do(func() { close(l.done) })
+	return nil
+}
+
+func (l *tunnelListener) Addr() net.Addr { return l.addr }
+
+func (l *tunnelListener) hand(c *tunneledConn) bool {
+	select {
+	case <-l.done:
+		return false
+	default:
+	}
+	select {
+	case l.ch <- c:
+		return true
+	case <-l.done:
+		return false
 	}
 }
 
@@ -56,15 +120,17 @@ func bindLoopback(port int) (*boundPort, error) {
 		return nil, err
 	}
 	chosen := v4.Addr().(*net.TCPAddr).Port
+	tunnel := newTunnelListener(v4.Addr())
 	v6, err := net.Listen("tcp6", fmt.Sprintf("[::1]:%d", chosen))
 	if err != nil {
 		if port == 0 || ipv6Unavailable(err) {
-			return &boundPort{port: chosen, v4: v4}, nil
+			return &boundPort{port: chosen, v4: v4, tunnel: tunnel}, nil
 		}
 		v4.Close()
+		tunnel.Close()
 		return nil, err
 	}
-	return &boundPort{port: chosen, v4: v4, v6: v6}, nil
+	return &boundPort{port: chosen, v4: v4, v6: v6, tunnel: tunnel}, nil
 }
 
 type portDecision int
@@ -259,8 +325,14 @@ func (a *app) adoptPort(b *boundPort) {
 		ReadTimeout:       60 * time.Second,
 		WriteTimeout:      60 * time.Second,
 		IdleTimeout:       120 * time.Second,
+		ConnContext: func(ctx context.Context, c net.Conn) context.Context {
+			if _, ok := c.(*tunneledConn); ok {
+				return context.WithValue(ctx, tunneledConnKey{}, true)
+			}
+			return ctx
+		},
 	}
-	for _, ln := range []net.Listener{b.v4, b.v6} {
+	for _, ln := range []net.Listener{b.v4, b.v6, b.tunnel} {
 		if ln == nil {
 			continue
 		}

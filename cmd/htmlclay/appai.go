@@ -230,7 +230,7 @@ func (s *appSession) resolveRead(ctx context.Context, rec htmlfileapps.Record, r
 // app keeps for its loaded code. A kept root whose row Settings removed
 // answers revoked, as a file call on it does.
 func (s *appSession) readRoot(ctx context.Context, id string) (htmlfileapps.Root, gateOut, bool) {
-	root, scope, ok := s.handleRoot(id)
+	root, scope, ok := s.handleRoot(ctx, id)
 	if !ok {
 		if len(id) == 32 {
 			return htmlfileapps.Root{}, askRefusal("revoked"), false
@@ -350,6 +350,30 @@ func withFiles(prompt string, files []askFile) string {
 	return b.String()
 }
 
+// notSignedIn reports whether an engine failure message says the person is
+// signed out or their token was rejected, which Ask AI reports as no_engine.
+func notSignedIn(msg string) bool {
+	s := strings.ToLower(msg)
+	for _, m := range []string{
+		"not signed in",
+		"sign-in has expired",
+		"not logged in",
+		"codex login",
+		"run /login",
+		"invalid bearer",
+		"missing bearer",
+		"invalid api key",
+		"401 unauthorized",
+		"status 401",
+		"unauthenticated",
+	} {
+		if strings.Contains(s, m) {
+			return true
+		}
+	}
+	return false
+}
+
 // askErrorCode is the page's code for an ask that failed, from aiedit's
 // engines or, for a folder ask, from aitools.
 func askErrorCode(err error, asJSON bool) string {
@@ -361,26 +385,26 @@ func askErrorCode(err error, asJSON bool) string {
 		switch {
 		case coded.Code == "too_large", coded.Code == "engine_failed" && (coded.Message == "reply too large" || aitools.TooLong(coded.Message)):
 			return "too_large"
-		case coded.Code == "engine_unavailable", coded.Code == "unknown_engine", coded.Code == "engine_unsupported":
+		case coded.Code == "engine_unavailable", coded.Code == "unknown_engine", coded.Code == "engine_unsupported",
+			coded.Code == "engine_failed" && notSignedIn(coded.Message):
 			return "no_engine"
 		}
 		return "unavailable"
 	}
 	var tools *aitools.Error
 	if errors.As(err, &tools) {
-		switch tools.Code {
-		case aitools.CodeTooLarge:
+		switch {
+		case tools.Code == aitools.CodeTooLarge:
 			return "too_large"
-		case aitools.CodeEngineUnsupported, aitools.CodeLevelUnavailable:
+		case tools.Code == aitools.CodeEngineUnsupported, tools.Code == aitools.CodeLevelUnavailable,
+			tools.Code == aitools.CodeEngineFailed && notSignedIn(tools.Message):
 			return "no_engine"
-		case aitools.CodeFolderMissing:
+		case tools.Code == aitools.CodeFolderMissing:
 			return "io_error"
-		case aitools.CodeBusy:
+		case tools.Code == aitools.CodeBusy:
 			return "busy"
-		case aitools.CodeResultInvalid:
-			if asJSON {
-				return "bad_json"
-			}
+		case tools.Code == aitools.CodeResultInvalid && asJSON:
+			return "bad_json"
 		}
 	}
 	return "unavailable"
@@ -544,6 +568,9 @@ func (s *appSession) askAI(ctx context.Context, c *appCall, f htmlfileapps.Frame
 		code := askErrorCode(err, args.JSON)
 		if code == "too_large" {
 			end = "too_large"
+		}
+		if code == "no_engine" {
+			s.a.setNotice("ask-ai-no-engine")
 		}
 		s.fail(c.id, code)
 	default:

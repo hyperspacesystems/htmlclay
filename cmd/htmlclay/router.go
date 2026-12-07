@@ -3,12 +3,14 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/panphora/htmlclay/internal/agentlane"
 	"github.com/panphora/htmlclay/internal/appcore"
@@ -31,6 +33,10 @@ func (a *app) serveHost(w http.ResponseWriter, r *http.Request) {
 	name, port, err := net.SplitHostPort(r.Host)
 	if err != nil || port != strconv.Itoa(a.rt.port) {
 		http.Error(w, "Forbidden", http.StatusForbidden)
+		return
+	}
+	if r.Method == http.MethodConnect {
+		a.serveConnect(w, r, name)
 		return
 	}
 	if name == "127.0.0.1" || name == "localhost" || name == "::1" {
@@ -126,6 +132,32 @@ func (a *app) serveHost(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	a.dispatch(w, r, s, slug)
+}
+
+func (a *app) serveConnect(w http.ResponseWriter, r *http.Request, name string) {
+	if r.Context().Value(tunneledConnKey{}) != nil ||
+		!strings.HasSuffix(strings.ToLower(name), ".localhost") ||
+		a.rt.bound == nil || a.rt.bound.tunnel == nil {
+		http.Error(w, "Forbidden", http.StatusForbidden)
+		return
+	}
+	conn, buf, err := http.NewResponseController(w).Hijack()
+	if err != nil {
+		http.Error(w, "Bad Gateway", http.StatusBadGateway)
+		return
+	}
+	_ = conn.SetDeadline(time.Time{})
+	if _, err := conn.Write([]byte("HTTP/1.1 200 Connection Established\r\n\r\n")); err != nil {
+		conn.Close()
+		return
+	}
+	var rdr io.Reader = conn
+	if buf != nil && buf.Reader.Buffered() > 0 {
+		rdr = io.MultiReader(io.LimitReader(buf.Reader, int64(buf.Reader.Buffered())), conn)
+	}
+	if !a.rt.bound.tunnel.hand(&tunneledConn{Conn: conn, r: rdr}) {
+		conn.Close()
+	}
 }
 
 // dispatch hands r to a live site: it arms the site on its first request, ties the

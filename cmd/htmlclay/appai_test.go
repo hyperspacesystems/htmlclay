@@ -473,6 +473,22 @@ func TestEngineTooLongReachesThePageAsTooLarge(t *testing.T) {
 	if reply := r.reply("1.4"); reply.Code != "no_engine" {
 		t.Fatalf("an engine that cannot run = %+v, want no_engine", reply)
 	}
+
+	fakeAsk(t, func(context.Context, aiedit.AskRequest, aiedit.AskOptions, func(string)) (aiedit.AskResult, error) {
+		return aiedit.AskResult{}, &aiedit.Error{Code: "engine_failed", Message: "codex exited (1): Error: Not logged in. Run codex login"}
+	})
+	r.call("1.6", "ai", "ask", map[string]string{"prompt": "hello"})
+	if reply := r.reply("1.6"); reply.Code != "no_engine" {
+		t.Fatalf("a signed-out engine on aiedit = %+v, want no_engine", reply)
+	}
+
+	askFolderWith = func(context.Context, *app, aitools.AskJob) (aitools.AskResult, error) {
+		return aitools.AskResult{}, &aitools.Error{Code: aitools.CodeEngineFailed, Message: "Codex is not signed in on this computer. Run codex in Terminal once to sign in, then try again."}
+	}
+	r.call("1.7", "ai", "ask", map[string]any{"prompt": "What is here?", "read": map[string]any{"folder": folder.ID}})
+	if reply := r.reply("1.7"); reply.Code != "no_engine" {
+		t.Fatalf("a signed-out engine on aitools = %+v, want no_engine", reply)
+	}
 }
 
 // TestAskSendsUpToFourMiB: a 3 MiB prompt, a 900 KiB picked file and the app's

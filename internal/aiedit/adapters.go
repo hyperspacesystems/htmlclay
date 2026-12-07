@@ -407,6 +407,11 @@ func runCodex(ctx context.Context, e engine, bin, prompt string, env []string) (
 		if tail := stderr.String(); tail != "" {
 			message += ": " + tail
 		}
+		if home := envValue(env, "HOME"); home != "" {
+			if _, err := os.Stat(filepath.Join(home, ".codex", "auth.json")); err != nil {
+				message += " (not signed in)"
+			}
+		}
 		return Result{}, &Error{Code: "engine_failed", Message: message}
 	}
 	text, err := readCapped(outFile)

@@ -1,4 +1,5 @@
 import AppKit
+import Network
 import UniformTypeIdentifiers
 import WebKit
 
@@ -301,7 +302,7 @@ final class LauncherApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         origin = answer.origin ?? ""
         documentPath = target.path
         hostGone = false
-        link.listen { [weak self] line in Task { @MainActor in self?.heard(line) } }
+        link.listen { [weak self] line in MainActor.assumeIsolated { self?.heard(line) } }
         bridge.origin = origin
         bridge.appName = name
         bridge.workerPath = answer.worker
@@ -315,7 +316,7 @@ final class LauncherApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         bridge.keepMessage = Words.keepPanel
         bridge.powers.appName = name
         bridge.powers.signal = { [weak bridge] name, id in bridge?.signal(name, id) }
-        bridge.powers.quit = { NSApp.terminate(nil) }
+        bridge.powers.quit = { [weak self] in self?.requestQuit() }
         bridge.powers.open = { [weak self] in self?.showWindow() }
         show(target, title: answer.title ?? name)
         applyWindowSpec(answer.window)
@@ -340,11 +341,11 @@ final class LauncherApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         case ("push", "quit"):
             // Stop in Running now: save first, as Quit does; the worker stops
             // only once the app really quits.
-            NSApp.terminate(nil)
+            requestQuit()
         case ("done", _):
             closingChecked = true
             bridge.stopWorker()
-            NSApp.terminate(nil)
+            DispatchQueue.main.async { NSApp.terminate(nil) }
         case ("refuse", _):
             notice(Words.uninstallFailed)
         default:
@@ -523,12 +524,25 @@ final class LauncherApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         NSApp.activate()
     }
 
+    private static func configureLocalhostProxy(_ store: WKWebsiteDataStore, for url: URL) {
+        guard let host = url.host?.lowercased(), host.hasSuffix(".localhost"),
+              let rawPort = url.port, rawPort > 0, rawPort <= Int(UInt16.max),
+              let port = NWEndpoint.Port(rawValue: UInt16(rawPort))
+        else { return }
+        var proxy = ProxyConfiguration(httpCONNECTProxy: .hostPort(host: .ipv4(.loopback), port: port), tlsOptions: nil)
+        proxy.matchDomains = [host]
+        proxy.allowFailover = false
+        store.proxyConfigurations = [proxy]
+    }
+
     private func show(_ url: URL, title: String) {
-        if webView != nil {
+        if let webView {
+            Self.configureLocalhostProxy(webView.configuration.websiteDataStore, for: url)
             window?.makeKeyAndOrderFront(nil)
             return
         }
         let config = WKWebViewConfiguration()
+        Self.configureLocalhostProxy(config.websiteDataStore, for: url)
         config.applicationNameForUserAgent = "HTMLClayApp/2"
         config.preferences.isElementFullscreenEnabled = true
         config.userContentController.addScriptMessageHandler(bridge, contentWorld: .page, name: "clay")
@@ -792,6 +806,23 @@ final class LauncherApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     /// A menu bar app hides its window instead of closing it, so an alert or
     /// panel closing while it is hidden must not quit it.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { !bridge.powers.keepRunning }
+
+    /// Flushes pending edits on the normal run loop before calling terminate,
+    /// so socket pushes never spin AppKit's modal termination loop inside a Task.
+    private func requestQuit() {
+        guard webView != nil, !closingChecked else {
+            bridge.stopWorker()
+            DispatchQueue.main.async { NSApp.terminate(nil) }
+            return
+        }
+        Task {
+            if await flushed() || askLoseChanges(lead: Words.unsavedLead, button: Words.closeAnyway) {
+                closingChecked = true
+                bridge.stopWorker()
+                DispatchQueue.main.async { NSApp.terminate(nil) }
+            }
+        }
+    }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard webView != nil, !closingChecked else {

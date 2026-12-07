@@ -58,20 +58,25 @@ if [ "$OUT" = "$INSTALLED" ] || [ "$OUT" = "$(dirname "$INSTALLED")" ]; then
   exit 1
 fi
 
-xcrun swift build -c release --package-path "$ROOT/macos" --scratch-path "$BUILD" --product HTMLClay
-xcrun swift build -c release --package-path "$ROOT/macos" --scratch-path "$BUILD" --product HTMLFileApp
-BIN="$(swift build -c release --package-path "$ROOT/macos" --scratch-path "$BUILD" --show-bin-path)/HTMLClay"
+GOARCH_HOST="$(go env GOARCH)"
+SWIFTARCH="$GOARCH_HOST"
+[ "$SWIFTARCH" = amd64 ] && SWIFTARCH=x86_64
+xcrun swift build -c release --package-path "$ROOT/macos" --scratch-path "$BUILD" --triple "$SWIFTARCH-apple-macosx14.0" --product HTMLClay
+xcrun swift build -c release --package-path "$ROOT/macos" --scratch-path "$BUILD" --triple "$SWIFTARCH-apple-macosx14.0" --product HTMLFileApp
+BIN="$(xcrun swift build -c release --package-path "$ROOT/macos" --scratch-path "$BUILD" --triple "$SWIFTARCH-apple-macosx14.0" --show-bin-path)/HTMLClay"
 
 STAGE="$(mktemp -d)/$NAME.app"
 mkdir -p "$STAGE/Contents/MacOS" "$STAGE/Contents/Resources" "$STAGE/Contents/Helpers"
 cp "$BIN" "$STAGE/Contents/MacOS/htmlclay"
 cp "$(dirname "$BIN")/HTMLFileApp" "$STAGE/Contents/Helpers/HTMLFileApp"
-# The release's bundles (packaging/macos/build.sh): without the service the dashboard has no folders, so Start from a template and version history do nothing.
-GOARCH_HOST="$(go env GOARCH)"
+# The release's bundles and 14.0 deployment target (packaging/macos/build.sh): without the service the dashboard has no folders, and without -mmacosx-version-min=14.0 a build on macOS 26 stamps minos 26.0 onto htmlclay-host and refuses to run on macOS 14 and 15.
 (cd "$ROOT" && node service/build.mjs --goos darwin --goarch "$GOARCH_HOST")
 (cd "$ROOT" && GOOS= GOARCH= go run ./cmd/fetchtailwind -goos darwin -goarch "$GOARCH_HOST")
-(cd "$ROOT" && go build -tags "tailwind_bundle service_bundle" -ldflags "-X main.version=$VERSION" -o "$STAGE/Contents/MacOS/htmlclay-host" ./cmd/htmlclay)
+(cd "$ROOT" && MACOSX_DEPLOYMENT_TARGET=14.0 CGO_CFLAGS="-O2 -g -mmacosx-version-min=14.0" CGO_LDFLAGS="-mmacosx-version-min=14.0" CGO_ENABLED=1 GOOS=darwin GOARCH="$GOARCH_HOST" go build -tags "tailwind_bundle service_bundle" -trimpath -ldflags "-X main.version=$VERSION" -o "$STAGE/Contents/MacOS/htmlclay-host" ./cmd/htmlclay)
 go version -m "$STAGE/Contents/MacOS/htmlclay-host" | grep -q -- '-tags=tailwind_bundle,service_bundle' || { echo "BUILD FAILED: the host was built without the Tailwind and service bundles" >&2; exit 1; }
+for bin in "$STAGE/Contents/MacOS/htmlclay" "$STAGE/Contents/MacOS/htmlclay-host" "$STAGE/Contents/Helpers/HTMLFileApp"; do
+  otool -l "$bin" | grep -A4 LC_BUILD_VERSION | grep -q 'minos 14.0' || { echo "BUILD FAILED: $bin does not target macOS 14.0" >&2; exit 1; }
+done
 cp "$ROOT/macos/Resources/Candidate/Info.plist" "$STAGE/Contents/Info.plist"
 plutil -replace CFBundleIdentifier -string "$ID" "$STAGE/Contents/Info.plist"
 plutil -replace CFBundleVersion -string "$VERSION" "$STAGE/Contents/Info.plist"
