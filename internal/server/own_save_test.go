@@ -48,11 +48,14 @@ func (p recordingWirePolicy) NoteDocumentSaved(doc string, data []byte) {
 //     and a restore the person starts (the page's route or the dashboard's) is
 //     treated as an own save, never as a program write, while a program's
 //     POST /_/api without fetch headers is an outside edit.
+//  4. The ExternalWrite hook may take the file's lock, as HTML Clay's does.
 //
 // Bugs that make it fail: comparing OwnSave only against the newest hash on
 // disk ("keep mine" asks), failing to suppress the watcher's echo of a server
-// write (it is heard as an outside edit), or omitting Hooks.Saved / NoteDocumentSaved on a
-// page's data API or restore write (page code enters Accepted without asking).
+// write (it is heard as an outside edit), omitting Hooks.Saved / NoteDocumentSaved on a
+// page's data API or restore write (page code enters Accepted without asking),
+// or calling ExternalWrite with the file still locked (the watcher deadlocks
+// and every request for the file hangs).
 func TestOwnSaveAcceptedList(t *testing.T) {
 	hashOf := func(html string) string {
 		t.Helper()
@@ -102,6 +105,9 @@ func TestOwnSaveAcceptedList(t *testing.T) {
 			ExternalWrite: func(absPath string, data []byte) {
 				if absPath == f.AbsPath {
 					echoes.Add(1)
+					f.Lock()
+					f.NoteExternalWrite(hashOf(string(data)))
+					f.Unlock()
 					if err := store.OutsideEdit(appID, hashOf(string(data)), "m1", nil, false); err != nil {
 						t.Errorf("OutsideEdit: %v", err)
 					}
@@ -129,8 +135,17 @@ func TestOwnSaveAcceptedList(t *testing.T) {
 		wt := srv.watcher
 		wt.quiet = 0
 		entry := &watchEntry{file: f, refs: 1}
-		wt.check(entry)
-		wt.check(entry)
+		checked := make(chan struct{})
+		go func() {
+			wt.check(entry)
+			wt.check(entry)
+			close(checked)
+		}()
+		select {
+		case <-checked:
+		case <-time.After(5 * time.Second):
+			t.Fatal("the watcher hung publishing an outside edit to a hook that takes the file's lock")
+		}
 
 		got, _ := store.Get(appID)
 		if htmlfileapps.NeedsAnswer(got) || !slices.Equal(got.Code.Accepted, []string{hashOf(docX), hashOf(docY)}) {

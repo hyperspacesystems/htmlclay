@@ -232,6 +232,7 @@ func newServer(sessions *session.Manager, logger *logging.Logger, store *version
 	// The watcher is shared by every site, so an external change is offered to each
 	// site's guard and judged by the one that owns the document's key.
 	s.watcher.onExternalWrite(s.observeExternalChange)
+	s.watcher.afterExternalWrite(s.tellExternalChange)
 	// Not fatal: a server with no home directory still serves every document, it
 	// just cannot store or answer an upload.
 	s.uploadsDir, _ = ResolvedUploadsLibraryDir()

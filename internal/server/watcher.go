@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"slices"
 	"sync"
 	"time"
 
@@ -122,6 +123,9 @@ type watcher struct {
 	// own guard. They are called with the file locked, so they may only enqueue.
 	guardHooksMu sync.Mutex
 	guardHooks   []func(f *session.File, key string, data []byte)
+	// afterHooks are told about the same change once the file's lock is
+	// released, in the same order, so they may take that lock themselves.
+	afterHooks []func(f *session.File, absPath string, data []byte)
 
 	appScriptsMu sync.Mutex
 	appScripts   func(ctx context.Context, absPath string, served []byte, documentURL string) []byte
@@ -150,6 +154,25 @@ func (wt *watcher) onExternalWrite(fn func(f *session.File, key string, data []b
 	wt.guardHooksMu.Lock()
 	wt.guardHooks = append(wt.guardHooks, fn)
 	wt.guardHooksMu.Unlock()
+}
+
+// afterExternalWrite registers fn to be told about every confirmed external
+// change after the file's lock is released.
+func (wt *watcher) afterExternalWrite(fn func(f *session.File, absPath string, data []byte)) {
+	wt.guardHooksMu.Lock()
+	wt.afterHooks = append(wt.afterHooks, fn)
+	wt.guardHooksMu.Unlock()
+}
+
+// notifyAfterExternalWrites hands one confirmed change to every observer that
+// runs outside the file's lock.
+func (wt *watcher) notifyAfterExternalWrites(f *session.File, absPath string, data []byte) {
+	wt.guardHooksMu.Lock()
+	hooks := slices.Clone(wt.afterHooks)
+	wt.guardHooksMu.Unlock()
+	for _, fn := range hooks {
+		fn(f, absPath, data)
+	}
 }
 
 // notifyExternalWrites hands one confirmed change to every registered observer.
@@ -541,7 +564,12 @@ func (wt *watcher) publishConfirmed(e *watchEntry, hash string, data []byte) str
 	f := e.file
 
 	f.Lock()
-	defer f.Unlock()
+	locked := true
+	defer func() {
+		if locked {
+			f.Unlock()
+		}
+	}()
 
 	wt.mu.Lock()
 	removed := e.removed
@@ -601,7 +629,14 @@ func (wt *watcher) publishConfirmed(e *watchEntry, hash string, data []byte) str
 		wt.logger.Printf("External change detected in %s", f.Rel())
 	}
 	// The bytes are on disk either way, so the guard judges them whatever the
-	// broadcast reached. Only enqueuing here: f is locked by the defer above.
+	// broadcast reached. Only enqueuing here: f is still locked.
 	wt.notifyExternalWrites(f, key, data)
+	absPath := f.AbsPath
+	locked = false
+	f.Unlock()
+	// The host's hooks take the file's lock (HTML file apps record the outside
+	// write on it), and Go's mutex is not reentrant: called under the lock they
+	// hung every request for the file (Ubuntu VM pass, 2026-12-04).
+	wt.notifyAfterExternalWrites(f, absPath, data)
 	return key
 }

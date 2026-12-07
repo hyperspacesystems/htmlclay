@@ -430,7 +430,17 @@ func (s *Server) observeExternalChange(f *session.File, key string, data []byte)
 		return
 	}
 	s.observeWrite(f, key, nil, data, dataguard.External)
-	if s.hooks.ExternalWrite != nil {
-		s.hooks.ExternalWrite(f.AbsPath, data)
+}
+
+// tellExternalChange hands the same change to the host's ExternalWrite hook.
+// The watcher calls it after releasing the file's lock, because the hook takes
+// that lock.
+func (s *Server) tellExternalChange(f *session.File, absPath string, data []byte) {
+	if s.hooks.ExternalWrite == nil {
+		return
 	}
+	if owner, ok := s.sessions.LookupByPath(absPath); !ok || owner != f {
+		return
+	}
+	s.hooks.ExternalWrite(absPath, data)
 }
