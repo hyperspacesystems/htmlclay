@@ -106,6 +106,9 @@ func (w *window) heard(f *hostLine) {
 	case f.Type == "push" && f.Name == "focus":
 		w.showWindow(f.Message)
 	case f.Type == "moved" && f.Path != "":
+		if f.File != "" {
+			w.filePath = f.File
+		}
 		w.moved(f.Path)
 	case f.Type == "done":
 		w.uninstalled = true

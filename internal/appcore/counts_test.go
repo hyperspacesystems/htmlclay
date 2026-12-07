@@ -140,6 +140,7 @@ func TestCountsInstallAppTitleNamesTheApp(t *testing.T) {
 		{ID: "c", Kind: RequestAppPower, Document: "/Users/me/journal.htmlclay", Detail: "Notes", Target: "Journal"},
 		{ID: "d", Kind: RequestAppPower, Document: "/Users/me/timer.htmlclay", Detail: "Focus Timer", Power: "notifications"},
 		{ID: "e", Kind: RequestAppPower, Document: "/Users/me/timer.htmlclay", Detail: "Focus Timer", Power: "shortcuts", Target: "⇧⌘J"},
+		{ID: "f", Kind: RequestAppPower, Document: "/Users/me/timer.htmlclay", Detail: "Focus Timer", Power: "ai"},
 	}})
 	if want := fmt.Sprintf(TextWaitingInstallApp, "Focus Timer"); s.Waiting[0].Title != want {
 		t.Errorf("install title = %q, want %q", s.Waiting[0].Title, want)
@@ -147,7 +148,7 @@ func TestCountsInstallAppTitleNamesTheApp(t *testing.T) {
 	if want := fmt.Sprintf(TextWaitingInstallApp, "untitled.htmlclay"); s.Waiting[1].Title != want {
 		t.Errorf("unnamed install title = %q, want %q", s.Waiting[1].Title, want)
 	}
-	for _, want := range []string{"Let Notes keep using Journal?", "Let Focus Timer show notifications?", "Let Focus Timer use the shortcut ⇧⌘J?"} {
+	for _, want := range []string{"Let Notes keep using Journal?", "Let Focus Timer show notifications?", "Let Focus Timer use the shortcut ⇧⌘J?", fmt.Sprintf(TextWaitingAppAI, "Focus Timer")} {
 		found := false
 		for _, item := range s.Waiting {
 			if item.Title == want {

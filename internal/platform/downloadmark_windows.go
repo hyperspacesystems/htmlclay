@@ -10,6 +10,10 @@ const zoneStream = ":Zone.Identifier"
 // is the whole mark.
 func carrySeen(from, to string, move bool) {}
 
+// CarryAppDownloadMark is a no-op on Windows, where Zone.Identifier travels on
+// the file's own stream rather than an inode table.
+func CarryAppDownloadMark(path, recordMark string) bool { return false }
+
 // keepDownloadMark copies the Zone.Identifier stream. A file with no stream,
 // or on a drive with no streams at all (FAT32), has no mark to keep.
 func keepDownloadMark(from, to string) error {

@@ -3,6 +3,7 @@ package served
 import (
 	"errors"
 	"io"
+	"io/fs"
 	"net/http"
 	"os"
 	"strings"
@@ -226,15 +227,26 @@ func (s *rootServer) serveSave(w http.ResponseWriter, r *http.Request) error {
 	// stood under this lock, and keeps those bytes as the copy Revert restores.
 	// Without them it falls back to the newest version, which by then is the
 	// backup of the save that destroyed the data.
+	var unheardPrior []byte
+	var fileMissing bool
 	if data, readErr := os.ReadFile(filePath); readErr == nil {
 		if logical, logicalErr := logicalBytes(s.commit.baseDir, name, data); logicalErr == nil {
+			if s.commit != nil && s.commit.store != nil {
+				if lastEtag, seen := s.commit.store.lastObserved(filePath); seen && lastEtag != specwire.Etag(logical) {
+					unheardPrior = data
+				}
+			}
 			prev := string(logical)
 			request.DataLossPrev = &prev
 		}
+	} else if errors.Is(readErr, fs.ErrNotExist) && s.commit != nil && s.commit.store != nil {
+		if _, seen := s.commit.store.lastObserved(filePath); seen {
+			fileMissing = true
+		}
 	}
 
-	// Judged before the stamp, which would otherwise call a deleted folder a
-	// conflicting edit.
+	// Judged before the stamp, which would otherwise call a deleted folder or
+	// moved file a conflicting edit.
 	if gone := s.commit.folderGone(); gone != nil {
 		var coded *codedWriteError
 		errors.As(gone, &coded)
@@ -242,6 +254,13 @@ func (s *rootServer) serveSave(w http.ResponseWriter, r *http.Request) error {
 			{Key: "msg", Value: coded.message},
 			{Key: "msgType", Value: "error"},
 			{Key: "code", Value: coded.code},
+		})
+	}
+	if fileMissing {
+		return saveAnswer(w, r, http.StatusConflict, orderedObject{
+			{Key: "msg", Value: "This file has been moved or deleted. Please refresh the page."},
+			{Key: "msgType", Value: "error"},
+			{Key: "code", Value: "moved-or-deleted"},
 		})
 	}
 
@@ -286,6 +305,9 @@ func (s *rootServer) serveSave(w http.ResponseWriter, r *http.Request) error {
 			{Key: "msgType", Value: "error"},
 			{Key: "code", Value: result.Reason},
 		})
+	}
+	if len(unheardPrior) > 0 && s.onExternalWrite != nil {
+		s.onExternalWrite(realOrSame(filePath), unheardPrior)
 	}
 	if s.wirePolicy != nil {
 		savedBytes := []byte(content)

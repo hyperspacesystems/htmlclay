@@ -4,19 +4,47 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
 	"testing"
 
+	"github.com/panphora/htmlclay/internal/served/assets"
 	"github.com/panphora/htmlclay/internal/specwire"
 )
+
+// observeServer builds a root server with a service attached, using
+// MANAGED_TRIAL_LOCAL_SOURCE when set and falling back to embedded ProductFS so
+// observe tests execute identically on macOS and Linux.
+func observeServer(t *testing.T, peer servicePeer) (*httptest.Server, *rootServer, string) {
+	t.Helper()
+	if os.Getenv("MANAGED_TRIAL_LOCAL_SOURCE") != "" {
+		return consultSaveServer(t, peer)
+	}
+	dir := consultTestRoot(t)
+	events := newEventRing()
+	link := newServiceLink(events, peer)
+	handler, err := newRootHandler(rootSpec{id: "root-consult", path: dir}, config{
+		assets:          assets.ProductFS(),
+		compileTailwind: func(string) (string, error) { return "", nil },
+		events:          events,
+		service:         link,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(handler)
+	t.Cleanup(server.Close)
+	return server, handler, dir
+}
 
 // observeHost is one served root with a service attached, the control root its
 // watcher reports to, and what that root told HTML Clay it heard.
 func observeHost(t *testing.T, script *consultScript) (*controlRoot, string, *heardWrites) {
 	t.Helper()
-	_, handler, dir := consultSaveServer(t, consultSavePeer(t, script))
+	_, handler, dir := observeServer(t, consultSavePeer(t, script))
 	return handler.control, dir, hearWrites(handler.control)
 }
 
@@ -60,24 +88,42 @@ func observePageDocument(t *testing.T) (string, string) {
 	return pageGoldenInput(t, golden.Cases[0].Input), pageGoldenText(t, golden.Cases[0].Split.File)
 }
 
-// TestObserveOutsideNone is an outside edit the service judges its own or
-// already handled: the snapshot the watcher sends, and nothing written.
+// TestObserveOutsideNone is an outside edit where the service answers `none`:
+// HTML Clay hears the unheard outside edit once, a second observe of the same
+// bytes is not heard again, and a write HTML Clay made itself is never heard as
+// outside.
 func TestObserveOutsideNone(t *testing.T) {
 	consultShortAborts(t)
+	ownSave := consultSavePage[:len(consultSavePage)-len("</html>\n")] + "  <p>own</p>\n</html>\n"
 	script := newConsultScript(func(path string, body map[string]any, call int) any {
-		if path == "/v1/observe" {
+		switch path {
+		case "/v1/observe":
 			return map[string]any{"action": "none"}
+		case "/v1/admit":
+			return map[string]any{
+				"decision": "proceed",
+				"logical":  map[string]any{"encoding": "utf8", "data": ownSave},
+				"file":     map[string]any{"encoding": "utf8", "data": ownSave},
+			}
+		case "/v1/settle":
+			return map[string]any{"ok": true}
 		}
 		return nil
 	})
-	host, dir, heard := observeHost(t, script)
+	srv, handler, dir := observeServer(t, consultSavePeer(t, script))
+	host := handler.control
+	heard := hearWrites(host)
+	handler.wirePolicy = heard
+	handler.onExternalWrite = host.onExternalWrite
+
 	consultWriteFile(t, dir, "page.html", []byte(consultSavePage))
 	outside := consultSavePage[:len(consultSavePage)-len("</html>\n")] + "  <p>outside</p>\n</html>\n"
 	consultWriteFile(t, dir, "page.html", []byte(outside))
 
 	host.observeOutside("change", "page.html")
-	if len(heard.saved)+len(heard.outside) != 0 {
-		t.Fatalf("an observe that wrote nothing told HTML Clay of writes: %+v", heard)
+	wantOutside := []string{realOrSame(filepath.Join(dir, "page.html")) + "\x00" + outside}
+	if !slices.Equal(heard.outside, wantOutside) || len(heard.saved) != 0 {
+		t.Fatalf("first observeOutside heard = %+v, want one outside edit of outside bytes", heard)
 	}
 
 	observe := script.only(t, "/v1/observe").Body
@@ -102,6 +148,25 @@ func TestObserveOutsideNone(t *testing.T) {
 	}
 	if disk := consultTestDisk(t, filepath.Join(dir, "page.html")); disk != outside {
 		t.Fatalf("the document on disk is %q, want the outside bytes", disk)
+	}
+
+	// A second observe of the same bytes is not heard again.
+	host.observeOutside("change", "page.html")
+	if len(heard.outside) != 1 {
+		t.Fatalf("second observeOutside of same bytes heard %d outside writes, want 1", len(heard.outside))
+	}
+
+	// A write HTML Clay made itself is never heard as an outside edit.
+	status, _, respBody := consultSavePost(t, srv, "page.html", ownSave, map[string]string{
+		"Origin":         srv.URL,
+		"Sec-Fetch-Site": "same-origin",
+	})
+	if status != http.StatusOK {
+		t.Fatalf("own POST /_/save = %d (%s), want 200", status, respBody)
+	}
+	host.observeOutside("change", "page.html")
+	if len(heard.outside) != 1 {
+		t.Fatalf("observeOutside after own save heard %d outside writes, want 1 (own write must never be heard as outside)", len(heard.outside))
 	}
 }
 
@@ -290,7 +355,7 @@ func TestWatcherPublishesToObserve(t *testing.T) {
 		}
 		return nil
 	})
-	_, handler, dir := consultSaveServer(t, consultSavePeer(t, script))
+	_, handler, dir := observeServer(t, consultSavePeer(t, script))
 	consultWriteFile(t, dir, "page.html", []byte(consultSavePage))
 	consultWriteFile(t, dir, "sub/kept.txt", []byte("kept"))
 	watcher := handler.control.watcher

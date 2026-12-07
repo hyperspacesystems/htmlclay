@@ -18,6 +18,7 @@ const (
 	noticeKeyStopped            = "keyStopped"
 	noticeAddedToTeam           = "addedToTeam"
 	noticeFirstCommandAfterEdit = "appFirstCommandAfterEdit"
+	noticeOutsideScriptChanged  = "appOutsideScriptChanged"
 )
 
 // notifiedKept is how many shown notice ids sync.json keeps.
@@ -145,6 +146,8 @@ func noticeText(n shellapi.Notice) (title, body string) {
 		return appcore.TextWaitingSyncKeyRefused, appcore.TextNoticeKeyStoppedBody
 	case noticeFirstCommandAfterEdit:
 		return n.Name, fmt.Sprintf(appcore.TextNoticeFirstCommandBody, n.Detail)
+	case noticeOutsideScriptChanged:
+		return n.Name, fmt.Sprintf(appcore.TextNoticeOutsideScriptChangedBody, n.Detail)
 	default:
 		// Linux sets a team up from the command line; its dashboard cannot.
 		if serveOS == "linux" {

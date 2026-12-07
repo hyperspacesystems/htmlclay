@@ -260,6 +260,7 @@ func (a *app) buildSite(anchor, key string, trusted bool) *site {
 		AskAIEdit:        a.askAIEdit,
 		AIEditFiles:      a.aiEditFiles,
 		NoteAIEditResult: a.noteAIEditResult,
+		BeforeWrite:      a.noteBeforeOwnWrite,
 		Saved:            a.documentSaved,
 		ExternalWrite:    a.documentOutsideEdited,
 		Stranger:         a.stranger,
@@ -277,6 +278,7 @@ func (a *app) buildSite(anchor, key string, trusted bool) *site {
 		InstallApp:       a.installHTMLFileApp,
 		OpenApp:          a.openHTMLFileApp,
 		AppServed:        a.appServed,
+		AppScripts:       a.projectAppScripts,
 		UnsavedReport:    a.noteUnsavedReport,
 		OfflineBoot:      a.offlineBoot,
 	})
@@ -332,7 +334,7 @@ func (a *app) discardPendingLocked(s *site) {
 func (a *app) lookupLocked(absPath string) (*site, string, bool) {
 	for _, s := range a.sites {
 		if f, ok := s.sessions.LookupByPath(absPath); ok {
-			return s, f.RelPath, true
+			return s, f.Rel(), true
 		}
 	}
 	return nil, "", false

@@ -235,6 +235,8 @@ func counts(items []WaitingItem, panes []string) Counts {
 // for a smaller power, else the keep question's.
 func appPowerTitle(name, power, target string) string {
 	switch power {
+	case "ai":
+		return fmt.Sprintf(TextWaitingAppAI, name)
 	case "ai-hourly":
 		return fmt.Sprintf(TextWaitingAppAIHourly, name)
 	case "notifications":

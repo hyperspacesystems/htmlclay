@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net"
@@ -12,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/panphora/htmlclay/internal/htmlfileapps"
 	"github.com/panphora/htmlclay/internal/htmlutil"
 	"github.com/panphora/htmlclay/internal/logging"
 	"github.com/panphora/htmlclay/internal/session"
@@ -1005,5 +1007,86 @@ func TestSaveIsNotRefusedWhenNothingIsWatching(t *testing.T) {
 	}
 	if code := postSave(t, srv, f, truncationDoc); code != http.StatusOK {
 		t.Fatalf("a save with no watcher = %d, want 200: the guard must not be able to wedge a file", code)
+	}
+}
+
+// TestMoveRegistrationRacesWatcherPollAndUnlease guards C4 fix 13: concurrent
+// MoveRegistration and watcher polling must have no data race under -race, and
+// unleasing a moved file must remove its watch entry instead of leaking it
+// under the old path. Bugs that fail it: reading f.AbsPath without the guarded
+// accessor, or unwatch looking up only f.Path() after a move.
+func TestMoveRegistrationRacesWatcherPollAndUnlease(t *testing.T) {
+	home, _ := filepath.EvalSymlinks(t.TempDir())
+	dir := filepath.Join(home, "notes")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	oldPath := filepath.Join(dir, "a.htmlclay")
+	if err := os.WriteFile(oldPath, []byte("<html><body>x</body></html>"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	m := session.NewManagerWithHome(home)
+	f, err := m.Register(oldPath, session.ViaOsOpen)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := versions.New(t.TempDir())
+	ls := NewLiveSync(store, logging.NewStdout())
+	t.Cleanup(ls.Shutdown)
+	ls.watcher.poll = time.Millisecond
+	ls.coord.lease(f)
+	cur := oldPath
+	for i := 0; i < 20; i++ {
+		next := filepath.Join(dir, fmt.Sprintf("b%c.htmlclay", 'a'+i))
+		if err := os.Rename(cur, next); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := m.MoveRegistration(cur, next); err != nil {
+			t.Fatal(err)
+		}
+		cur = next
+		time.Sleep(3 * time.Millisecond)
+	}
+	ls.coord.unlease(f)
+	ls.watcher.mu.Lock()
+	left := len(ls.watcher.entries)
+	ls.watcher.mu.Unlock()
+	if left != 0 {
+		t.Fatalf("watch entries left after unlease = %d, want 0", left)
+	}
+}
+
+// TestWatcherLiveSyncProjectsAppScripts guards C4 fix 6: live-sync frames carry
+// projected /_/appscript/ addresses (passing a live-projection context so no
+// upstream fetch occurs) while keeping the frame etag stamped on raw disk bytes.
+func TestWatcherLiveSyncProjectsAppScripts(t *testing.T) {
+	h := setupWatchTest(t, "<!DOCTYPE html>\n<html><head></head><body>v1</body></html>")
+	var sawLiveCtx bool
+	h.srv.SetHooks(Hooks{
+		AppScripts: func(ctx context.Context, _ string, html []byte, _ string) []byte {
+			sawLiveCtx = htmlfileapps.IsLiveScriptProjection(ctx)
+			return []byte(strings.ReplaceAll(string(html), "https://cdn.example/widget.js", "/_/appscript/deadbeef.js"))
+		},
+	})
+	h.file.Lock()
+	orig, _ := os.ReadFile(h.file.AbsPath)
+	h.file.RecordServerWrite(versions.Hash(orig))
+	h.file.Unlock()
+
+	updated := "<!DOCTYPE html>\n<html><head><script src=\"https://cdn.example/widget.js\"></script></head><body>v2</body></html>"
+	if err := os.WriteFile(h.file.AbsPath, []byte(updated), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	notice := waitFrame(t, h.live, 2*time.Second)
+	payload, _ := notice["data"].(map[string]interface{})
+	served, _ := payload["html"].(string)
+	if !sawLiveCtx {
+		t.Fatal("live-sync AppScripts hook did not receive WithLiveScriptProjection context")
+	}
+	if !strings.Contains(served, "/_/appscript/deadbeef.js") || strings.Contains(served, "https://cdn.example/widget.js") {
+		t.Fatalf("live-sync frame html was not projected:\n%s", served)
+	}
+	if payload["etag"] != specwire.Etag([]byte(updated)) {
+		t.Fatalf("live-sync frame etag = %v, want raw disk etag %s", payload["etag"], specwire.Etag([]byte(updated)))
 	}
 }

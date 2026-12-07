@@ -232,7 +232,7 @@ func (s *Server) restoreVersion(f *session.File, host, name string) ([]byte, err
 	data = htmlutil.StripHTMLClayID(data)
 	// A version's bytes are whatever a save once wrote, which may predate the save
 	// lane's canonicalization and carry this host's runtime URLs.
-	data = canonicalForWrite(host, data)
+	data = s.canonicalForWrite(host, data)
 	data = []byte(pageadmission.WithPageFormatFloor(string(data),
 		max(pageadmission.PageFormatFloor(string(current)), pageadmission.PageFormatFloor(string(data)))))
 
@@ -240,6 +240,7 @@ func (s *Server) restoreVersion(f *session.File, host, name string) ([]byte, err
 		data = s.foldRecord(f, data, current)
 	}
 
+	s.noteBeforeWrite(f.AbsPath, data)
 	if wErr := atomicWriteFile(f.AbsPath, data); wErr != nil {
 		f.Unlock()
 		s.Logger.Printf("Error restoring %s: %v", f.AbsPath, wErr)
@@ -271,8 +272,8 @@ func (s *Server) restoreVersion(f *session.File, host, name string) ([]byte, err
 	driven := true
 	s.observeWrite(f, key, current, data, dataguard.UIProvenanceOf(&driven))
 
-	s.versions.MaybePrune(key, f.AbsPath)
+	s.versions.MaybePrune(key, f.Path())
 
-	s.Logger.Printf("Restored %s from version %s", f.RelPath, name)
+	s.Logger.Printf("Restored %s from version %s", f.Rel(), name)
 	return data, nil
 }

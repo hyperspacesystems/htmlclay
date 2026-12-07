@@ -46,3 +46,11 @@ func (ls *LiveSync) Shutdown() {
 func (ls *LiveSync) DropSubscribers(path string) {
 	ls.hub.dropSubscribers(path)
 }
+
+// Poke hints to the live-sync watcher that path finished changing on disk so
+// subscribed tabs need not wait out the full quiet interval.
+func (ls *LiveSync) Poke(path string) {
+	ls.coord.mu.Lock()
+	defer ls.coord.mu.Unlock()
+	ls.watcher.poke(path)
+}

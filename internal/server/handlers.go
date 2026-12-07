@@ -647,6 +647,9 @@ func (s *Server) serveRegistered(w http.ResponseWriter, r *http.Request, f *sess
 	// loop. Absent means a legacy browser without Sec-Fetch support, which keeps
 	// the document behavior; every current browser sends the header.
 	if dest := r.Header.Get("Sec-Fetch-Dest"); dest == "" || dest == "document" {
+		if r.Header.Get("Clay-Source") != "1" && s.hooks.AppScripts != nil {
+			served = s.hooks.AppScripts(r.Context(), f.AbsPath, served, "http://"+r.Host+r.URL.RequestURI())
+		}
 		served = htmlutil.InjectToken(served, f.Token)
 		served = s.offlineBoot(r, served)
 		// The notice a ClayJS page draws needs a runtime that carries the module,
@@ -1342,7 +1345,7 @@ func (s *Server) saveDocument(f *session.File, in documentSave) (documentSaved, 
 	// only here. ClayJS turns its own snapshot back first; a host cannot rely on
 	// every client doing it (an older ClayJS, a hand-written save, a restored
 	// copy), so the bytes that become the document are canonicalized here.
-	body = canonicalForWrite(in.host, body)
+	body = s.canonicalForWrite(in.host, body)
 
 	// A valid save is always a full document (the browser serializes
 	// documentElement.outerHTML). Reject anything without an <html> tag so a
@@ -1366,15 +1369,32 @@ func (s *Server) saveDocument(f *session.File, in documentSave) (documentSaved, 
 		f.Unlock()
 		return refuseWith(ErrNotOwned, http.StatusNotFound, "not found")
 	}
+	if f.Moved() {
+		f.Unlock()
+		if in.program {
+			return refuseWith(fs.ErrNotExist, http.StatusInternalServerError, "cannot read the stored document")
+		}
+		s.Logger.Printf("Refusing to save %s: the file moved to another folder", f.Rel())
+		return refuse(fs.ErrNotExist, writeMovedOrDeletedRefusal)
+	}
 	current, readErr := s.readRegisteredFile(f.AbsPath)
 	// A registered path that now resolves into protected state (a swapped-in symlink
 	// to the config/versions tree, or out of home) must not be read into a backup or
-	// written over; refuse the whole save rather than proceed. A plain not-found is
-	// left to the normal first-save path below.
+	// written over; refuse the whole save rather than proceed.
 	if errors.Is(readErr, errRefusedInternal) {
 		f.Unlock()
 		s.Logger.Printf("Refusing to save %s: resolves to a protected location", f.AbsPath)
 		return refuseWith(fs.ErrNotExist, http.StatusNotFound, "not found")
+	}
+	// A registered file that is gone on disk was moved or deleted since it was
+	// opened; refuse rather than recreating the old file with the user's typing.
+	if errors.Is(readErr, os.ErrNotExist) {
+		f.Unlock()
+		if in.program {
+			return refuseWith(readErr, http.StatusInternalServerError, "cannot read the stored document")
+		}
+		s.Logger.Printf("Refusing to save %s: the file moved or was deleted", f.Rel())
+		return refuse(fs.ErrNotExist, writeMovedOrDeletedRefusal)
 	}
 	// A program saves over the version it read, so there is no first save for it
 	// to make: a document that is not there is not created.
@@ -1496,8 +1516,10 @@ func (s *Server) saveDocument(f *session.File, in documentSave) (documentSaved, 
 	// The notice cannot tell two tabs apart, because lastServerWrite advanced on
 	// the first tab's write. Backups are the actual safety net.
 	stale := false
+	unheardPrior := false
 	if readErr == nil {
 		currentHash := versions.Hash(current)
+		unheardPrior = !in.program && f.Observed() && currentHash != f.LastStableObservation()
 		if !f.NoteFirstObservation(currentHash) && f.LastServerWrite() != currentHash {
 			stale = true
 		}
@@ -1571,6 +1593,7 @@ func (s *Server) saveDocument(f *session.File, in documentSave) (documentSaved, 
 		s.Logger.Printf("Backup failed for %s: %v", f.RelPath, bErr)
 	}
 
+	s.noteBeforeWrite(f.AbsPath, body)
 	err := atomicWriteFile(f.AbsPath, body)
 	if err == nil {
 		if sErr := s.versions.SettlePageState(key, f.AbsPath, body); sErr != nil {
@@ -1596,11 +1619,11 @@ func (s *Server) saveDocument(f *session.File, in documentSave) (documentSaved, 
 		if in.program {
 			// No tab relays this save to the others, so tabs that are editing the
 			// document hear of it on the live lane, as they do of a data API write.
-			s.coord.publishExternalChange(f, f.Name+" was updated through the data API", forBrowser(body, key, s.documentURLFor(f)), specwire.Etag(body))
+			s.coord.publishExternalChange(f, f.Name+" was updated through the data API", s.forBrowserFile(f, body, key, s.documentURLFor(f)), specwire.Etag(body))
 		} else if in.fromHidden {
 			// Publish every hidden-browser save to open edit tabs too (even if the wait timed out
 			// moments earlier), so an open edit tab never hits a 412 conflict on its next save.
-			s.coord.publishExternalChange(f, f.Name+" was recalculated", forBrowser(body, key, s.documentURLFor(f)), specwire.Etag(body))
+			s.coord.publishExternalChange(f, f.Name+" was recalculated", s.forBrowserFile(f, body, key, s.documentURLFor(f)), specwire.Etag(body))
 		} else {
 			s.broadcastDiskHTML(f, body, key)
 		}
@@ -1616,17 +1639,22 @@ func (s *Server) saveDocument(f *session.File, in documentSave) (documentSaved, 
 	}
 
 	if err != nil {
-		s.Logger.Printf("Error saving %s: %v", f.AbsPath, err)
+		s.Logger.Printf("Error saving %s: %v", f.Path(), err)
 		return refuseWith(err, http.StatusInternalServerError, "write error")
 	}
-	if !in.program && s.hooks.Saved != nil {
-		s.hooks.Saved(f.AbsPath, body)
-	} else if in.program && s.hooks.ExternalWrite != nil {
-		s.hooks.ExternalWrite(f.AbsPath, body)
+	if !in.program {
+		if unheardPrior && s.hooks.ExternalWrite != nil {
+			s.hooks.ExternalWrite(f.Path(), current)
+		}
+		if s.hooks.Saved != nil {
+			s.hooks.Saved(f.Path(), body)
+		}
+	} else if s.hooks.ExternalWrite != nil {
+		s.hooks.ExternalWrite(f.Path(), body)
 	}
 
 	// Bulk pruning runs on the store lock only, never inside f.Lock().
-	s.versions.MaybePrune(key, f.AbsPath)
+	s.versions.MaybePrune(key, f.Path())
 
 	s.Logger.Printf("Saved %s (%d bytes)", f.RelPath, len(body))
 	if stale {
@@ -1694,6 +1722,17 @@ func replaceFile(tmpPath, targetPath string) error {
 // not staged, so it is the instant a test wants to hold. Tests only; nil
 // everywhere else.
 var beforeAtomicReplace func()
+
+func writeMovedOrDeletedRefusal(w http.ResponseWriter) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusConflict)
+	_ = json.NewEncoder(w).Encode(map[string]string{
+		"msg":     "This file has been moved or deleted. Please refresh the page.",
+		"msgType": "error",
+		"code":    "moved-or-deleted",
+	})
+}
 
 func atomicWriteFile(targetPath string, data []byte) error {
 	dir := filepath.Dir(targetPath)

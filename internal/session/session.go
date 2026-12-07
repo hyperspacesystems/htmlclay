@@ -51,11 +51,26 @@ const (
 
 func (p Provenance) Has(flag Provenance) bool { return p&flag != 0 }
 
+type filePaths struct {
+	abs  string
+	rel  string
+	name string
+}
+
 type File struct {
 	Token   string
 	AbsPath string
 	RelPath string
 	Name    string
+
+	// paths holds the current canonical path triple for lock-free concurrent
+	// reads while MoveRegistration updates the registration under Lock().
+	paths atomic.Pointer[filePaths]
+
+	// moved marks a registration whose file moved to another origin (such as
+	// into a served folder) and could not be rebound in place, so later saves
+	// from the old window answer moved-or-deleted instead of recreating it.
+	moved atomic.Bool
 
 	// via accumulates how this registration came to exist. Guarded by the
 	// owning Manager's mu, not the file lock: it is registration state, written
@@ -141,6 +156,41 @@ type File struct {
 	lastSaveID   string
 	lastSaveEtag string
 }
+
+func (f *File) setPaths(abs, rel, name string) {
+	f.paths.Store(&filePaths{abs: abs, rel: rel, name: name})
+}
+
+// Path returns the file's current absolute path safely without holding Lock().
+func (f *File) Path() string {
+	if p := f.paths.Load(); p != nil {
+		return p.abs
+	}
+	return f.AbsPath
+}
+
+// Rel returns the file's current home-relative path safely without holding Lock().
+func (f *File) Rel() string {
+	if p := f.paths.Load(); p != nil {
+		return p.rel
+	}
+	return f.RelPath
+}
+
+// BaseName returns the file's current base name safely without holding Lock().
+func (f *File) BaseName() string {
+	if p := f.paths.Load(); p != nil {
+		return p.name
+	}
+	return f.Name
+}
+
+// MarkMoved marks this registration as moved to another origin so saves from
+// the open window answer moved-or-deleted rather than recreating the old path.
+func (f *File) MarkMoved() { f.moved.Store(true) }
+
+// Moved reports whether MarkMoved has been called on this registration.
+func (f *File) Moved() bool { return f.moved.Load() }
 
 // Lock and Unlock serialize read-modify-write operations on this file (saves,
 // restores, and on-serve htmlclayid injection) so concurrent handlers cannot
@@ -271,6 +321,16 @@ func (f *File) RecordStableObservation(hash string) {
 		f.changed(false)
 	}
 	f.lastStableObservation = hash
+}
+
+// NoteExternalWrite records that an external write whose hash differs from this
+// host's last server write was observed on disk, without advancing
+// lastStableObservation so the live-sync watcher still publishes the change to
+// open tabs. Caller must hold Lock().
+func (f *File) NoteExternalWrite(hash string) {
+	if hash != f.lastServerWrite {
+		f.externalSinceOwnWrite = true
+	}
 }
 
 // ExternalWriteSinceOwnWrite reports whether the watcher has confirmed bytes on
@@ -696,6 +756,7 @@ func (m *Manager) register(absPath string, via Provenance, token string) (*File,
 		via:     via,
 		changed: m.onChange,
 	}
+	f.setPaths(cleaned, relPath, filepath.Base(cleaned))
 	f.used.Store(UnixDay(time.Now()))
 	defer m.changed(false)
 
@@ -762,6 +823,90 @@ func (m *Manager) RestoreRegistration(absPath string, via Provenance, token stri
 		return nil, fmt.Errorf("path %q is not a regular file", cleaned)
 	}
 	return m.register(cleaned, via, token)
+}
+
+// MoveRegistration updates an existing file registration in place from oldPath
+// to newPath while keeping its Save-Token, so an open window whose file was
+// renamed on disk keeps saving to the renamed file without reloading.
+func (m *Manager) MoveRegistration(oldPath, newPath string) (*File, error) {
+	newCleaned, err := resolveAndValidate(newPath, m.homeDir)
+	if err != nil {
+		return nil, err
+	}
+	if m.hasHiddenComponent(newCleaned) {
+		return nil, fmt.Errorf("path %q contains a hidden component", newCleaned)
+	}
+	oldKey := filepath.Clean(oldPath)
+	if c, ok := ContainWithinHome(m.homeDir, oldKey); ok {
+		oldKey = c
+	}
+
+	m.mu.RLock()
+	if m.revoked {
+		m.mu.RUnlock()
+		return nil, ErrRevoked
+	}
+	token, ok := m.byPath[oldKey]
+	if !ok {
+		for k, tok := range m.byPath {
+			if SamePath(k, oldKey) {
+				oldKey = k
+				token = tok
+				ok = true
+				break
+			}
+		}
+	}
+	var f *File
+	if ok {
+		f = m.byToken[token]
+	}
+	m.mu.RUnlock()
+	if f == nil {
+		return nil, os.ErrNotExist
+	}
+
+	relPath, err := filepath.Rel(m.homeDir, newCleaned)
+	if err != nil {
+		return nil, fmt.Errorf("cannot compute relative path: %w", err)
+	}
+
+	f.Lock()
+	defer f.Unlock()
+
+	m.mu.Lock()
+	if m.revoked {
+		m.mu.Unlock()
+		return nil, ErrRevoked
+	}
+	if m.servedOwner != nil && m.servedOwner(newCleaned) {
+		m.mu.Unlock()
+		return nil, ErrServedPath
+	}
+	if m.guard != nil && m.guard(newCleaned) {
+		m.mu.Unlock()
+		return nil, fmt.Errorf("path %q is in a forbidden location", newCleaned)
+	}
+	if curTok, stillThere := m.byPath[oldKey]; !stillThere || curTok != token {
+		m.mu.Unlock()
+		return nil, os.ErrNotExist
+	}
+	if existing, taken := m.byPath[newCleaned]; taken && existing != token {
+		m.mu.Unlock()
+		return nil, fmt.Errorf("path %q is already registered under another token", newCleaned)
+	}
+	delete(m.byPath, oldKey)
+	m.byPath[newCleaned] = token
+	f.AbsPath = newCleaned
+	f.RelPath = relPath
+	f.Name = filepath.Base(newCleaned)
+	f.setPaths(newCleaned, relPath, filepath.Base(newCleaned))
+	if f.via.Has(ViaOsOpen) && !m.holdsStranger(newCleaned) {
+		_ = m.installReadRoot(filepath.Dir(newCleaned), rootOpened)
+	}
+	m.changed(false)
+	m.mu.Unlock()
+	return f, nil
 }
 
 // RestorableRegistration is one registration as an update handoff carries it,

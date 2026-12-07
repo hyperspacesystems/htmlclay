@@ -125,6 +125,9 @@ func (h *commitHost) commitExact(request *commitRequest, filePath string) (commi
 	if text, ok := stored.(string); ok {
 		checksum = specwire.Etag([]byte(text))
 	}
+	if isDocument && h.store != nil {
+		h.store.noteObserved(filePath, specwire.Etag(request.Bytes))
+	}
 	return commitResult{
 		Outcome:     "committed",
 		Checksum:    checksum,
@@ -338,10 +341,11 @@ func (h *commitHost) commitSave(request *commitRequest, policy commitLane, fileP
 		// observer is attached yet and the classifier answers false here. The
 		// full-host stage adds it.
 		adopt := false
+		liveHTML := h.projectLiveHTML(request.Name, filePath, fileContent)
 		if policy.origin == "api" && !adopt {
 			change := externalChange{Kind: "external-change", Sender: "data-api"}
-			if len(fileContent) <= maxExternalHTML {
-				change.HTML = fileContent
+			if len(liveHTML) <= maxExternalHTML {
+				change.HTML = liveHTML
 				change.Etag = specwire.Etag([]byte(content))
 				change.HasHTML = true
 			}
@@ -352,7 +356,7 @@ func (h *commitHost) commitSave(request *commitRequest, policy commitLane, fileP
 				Data:    change,
 			})
 		}
-		h.hooks.Broadcast(request.Name, liveMessage{HTML: fileContent, Sender: sender}, broadcastOptions{Lane: "saved"})
+		h.hooks.Broadcast(request.Name, liveMessage{HTML: liveHTML, Sender: sender}, broadcastOptions{Lane: "saved"})
 	}
 
 	// The API data sidecar before the fallible Tailwind compile, and non-fatal:

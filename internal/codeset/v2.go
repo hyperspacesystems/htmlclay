@@ -34,6 +34,7 @@ type attrRef struct {
 
 type walkerV2 struct {
 	sap        sapScope
+	depth      int
 	parts      map[string]bool
 	keepFields bool
 	fields     [][]string
@@ -164,6 +165,9 @@ func (w *walkerV2) element(n *html.Node, tag string, inSap bool) {
 		} else {
 			w.rest = append(w.rest, attrRef{tag: tag, name: name, value: value})
 		}
+		if name == "srcdoc" {
+			w.embeddedHTMLSources(value)
+		}
 	}
 }
 
@@ -275,6 +279,11 @@ func (w *walkerV2) tools(text string) {
 					w.codeText = append(w.codeText, s)
 				}
 				w.add(fields...)
+				for _, k := range []string{"html", "fallbackHtml"} {
+					if s, ok := art[k].(string); ok && s != "" {
+						w.embeddedHTMLSources(s)
+					}
+				}
 			}
 			for _, c := range t {
 				visit(c)
@@ -308,6 +317,9 @@ func (w *walkerV2) scriptSources(n *html.Node) {
 		if !excusedSource(src) {
 			w.unpinned = append(w.unpinned, src)
 		}
+	}
+	if len(sources) == 0 {
+		w.inlineScriptSources(n)
 	}
 }
 

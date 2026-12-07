@@ -46,6 +46,7 @@ type seenFile struct {
 	Ino  uint64    `json:"ino"`
 	At   time.Time `json:"at"`
 	Mark string    `json:"mark"`
+	Path string    `json:"path,omitempty"`
 }
 
 func (f seenFile) is(st dirStat) bool { return f.Dev == st.dev && f.Ino == st.ino }
@@ -109,15 +110,20 @@ func (t *downloadsTable) mark(path string) (string, error) {
 	if !ok {
 		return "", fmt.Errorf("platform: cannot read %s", path)
 	}
+	realPath := canonicalSeenPath(path)
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if f, ok := t.find(st); ok {
-		return f.Mark, nil
+	if i := t.findIndex(st); i >= 0 {
+		if realPath != "" && t.files[i].Path != realPath {
+			t.files[i].Path = realPath
+			_ = t.saveLocked()
+		}
+		return t.files[i].Mark, nil
 	}
 	if !t.holds(path) || !isHTMLName(path) {
 		return "", nil
 	}
-	return t.addLocked(st)
+	return t.addLocked(st, realPath)
 }
 
 // note records path's first sight, once.
@@ -126,11 +132,17 @@ func (t *downloadsTable) note(path string) {
 	if !ok {
 		return
 	}
+	realPath := canonicalSeenPath(path)
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if _, ok := t.find(st); !ok {
-		_, _ = t.addLocked(st)
+	if i := t.findIndex(st); i >= 0 {
+		if realPath != "" && t.files[i].Path == "" {
+			t.files[i].Path = realPath
+			_ = t.saveLocked()
+		}
+		return
 	}
+	_, _ = t.addLocked(st, realPath)
 }
 
 // noteTree records every HTML file in dir, a folder depth folders below
@@ -176,7 +188,7 @@ func (t *downloadsTable) carry(from, to string, move bool) {
 		return
 	}
 	t.files = slices.DeleteFunc(t.files, func(x seenFile) bool { return x.is(dst) || move && x.is(src) })
-	f.Dev, f.Ino = dst.dev, dst.ino
+	f.Dev, f.Ino, f.Path = dst.dev, dst.ino, canonicalSeenPath(to)
 	t.files = append(t.files, f)
 	_ = t.saveLocked()
 }
@@ -187,8 +199,120 @@ func carrySeen(from, to string, move bool) {
 	}
 }
 
+// CarryAppDownloadMark moves the Downloads first-sight row matching recordMark
+// onto path's current inode when an external tool saves an installed app
+// through a temp file and rename (in Downloads or after moving out of
+// Downloads). It carries only a row whose replaced file belonged to the same
+// app file (same path, same folder, or same file name once the old path no
+// longer holds that inode) and never deletes another live file's mark.
+func CarryAppDownloadMark(path, recordMark string) bool {
+	if recordMark == "" {
+		return false
+	}
+	t := openedDownloads()
+	if t == nil {
+		return false
+	}
+	return t.carryByMark(path, recordMark)
+}
+
+func (t *downloadsTable) carryByMark(path, recordMark string) bool {
+	if !isHTMLName(path) {
+		return false
+	}
+	dst, ok := statPath(path)
+	if !ok {
+		return false
+	}
+	realPath := canonicalSeenPath(path)
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if i := t.findIndex(dst); i >= 0 && t.files[i].Mark == recordMark {
+		if realPath != "" && t.files[i].Path != realPath {
+			t.files[i].Path = realPath
+			_ = t.saveLocked()
+		}
+		return true
+	}
+	idx := t.findReplaceableMarkLocked(realPath, recordMark)
+	if idx < 0 {
+		return false
+	}
+	old := t.files[idx]
+	old.Dev, old.Ino, old.Path = dst.dev, dst.ino, realPath
+	t.files[idx] = old
+	// Drop any freshly noted row for dst at this same path (e.g. WatchDownloads
+	// noticing the temp-file rename before CarryAppDownloadMark ran), never
+	// touching rows belonging to other files.
+	next := t.files[:0]
+	for i, x := range t.files {
+		if i != idx && x.is(dst) && (x.Path == "" || x.Path == realPath) {
+			continue
+		}
+		next = append(next, x)
+	}
+	t.files = next
+	_ = t.saveLocked()
+	return true
+}
+
+func (t *downloadsTable) findReplaceableMarkLocked(realPath, recordMark string) int {
+	// 1. Exact path match (same folder and same file name).
+	for i, f := range t.files {
+		if f.Mark == recordMark && f.Path != "" && f.Path == realPath {
+			return i
+		}
+	}
+	// 2. Replaced row whose old path no longer holds that inode, in the same
+	// folder (rename within folder) or with the same file name (moved out of
+	// Downloads before a temp-file save).
+	dir := filepath.Dir(realPath)
+	base := filepath.Base(realPath)
+	for i, f := range t.files {
+		if f.Mark != recordMark || f.Path == "" {
+			continue
+		}
+		if statMatchesPath(f.Path, f.Dev, f.Ino) {
+			continue
+		}
+		if filepath.Dir(f.Path) == dir || filepath.Base(f.Path) == base {
+			return i
+		}
+	}
+	// 3. Legacy row written before Path was stored (no other live row touched).
+	for i, f := range t.files {
+		if f.Mark == recordMark && f.Path == "" {
+			return i
+		}
+	}
+	return -1
+}
+
+func canonicalSeenPath(path string) string {
+	if path == "" {
+		return ""
+	}
+	if real, err := filepath.EvalSymlinks(path); err == nil {
+		return filepath.Clean(real)
+	}
+	dir := filepath.Dir(path)
+	if realDir, err := filepath.EvalSymlinks(dir); err == nil {
+		return filepath.Clean(filepath.Join(realDir, filepath.Base(path)))
+	}
+	return filepath.Clean(path)
+}
+
+func statMatchesPath(path string, dev, ino uint64) bool {
+	st, ok := statPath(path)
+	return ok && st.dev == dev && st.ino == ino
+}
+
+func (t *downloadsTable) findIndex(st dirStat) int {
+	return slices.IndexFunc(t.files, func(f seenFile) bool { return f.is(st) })
+}
+
 func (t *downloadsTable) find(st dirStat) (seenFile, bool) {
-	i := slices.IndexFunc(t.files, func(f seenFile) bool { return f.is(st) })
+	i := t.findIndex(st)
 	if i < 0 {
 		return seenFile{}, false
 	}
@@ -204,9 +328,9 @@ func (t *downloadsTable) holds(path string) bool {
 	return strings.HasPrefix(filepath.Clean(path), t.dir+string(filepath.Separator))
 }
 
-func (t *downloadsTable) addLocked(st dirStat) (string, error) {
+func (t *downloadsTable) addLocked(st dirStat, path string) (string, error) {
 	at := t.now().UTC()
-	f := seenFile{Dev: st.dev, Ino: st.ino, At: at, Mark: seenDigest(st.dev, st.ino, at)}
+	f := seenFile{Dev: st.dev, Ino: st.ino, At: at, Mark: seenDigest(st.dev, st.ino, at), Path: path}
 	t.files = append(t.files, f)
 	return f.Mark, t.saveLocked()
 }

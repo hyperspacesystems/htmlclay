@@ -185,18 +185,25 @@ enum Navigation {
     }
 
     static func replacePathScript(from oldDocPath: String, to newDocPath: String) -> String {
-        var oldParts = URLComponents()
-        oldParts.path = cleanDocumentPath(oldDocPath)
+        let oldClean = cleanDocumentPath(oldDocPath)
         var newParts = URLComponents()
         newParts.path = cleanDocumentPath(newDocPath)
-        let oldEsc = jsonStringLiteral(oldParts.percentEncodedPath)
+        let oldLit = jsonStringLiteral(oldClean)
         let newEsc = jsonStringLiteral(newParts.percentEncodedPath)
         return """
         (() => {
           if (window !== window.top) return;
-          const prev = \(oldEsc), next = \(newEsc);
+          const prev = \(oldLit), next = \(newEsc);
           const cur = window.location.pathname;
-          const suffix = cur === prev ? "" : (prev !== "/" && cur.startsWith(prev + "/") ? cur.slice(prev.length) : "");
+          const dec = (s) => { try { return decodeURIComponent(s); } catch (_) { return s; } };
+          let suffix = "";
+          if (prev !== "/" && cur.startsWith("/")) {
+            const prevSegs = prev.slice(1).split("/");
+            const curSegs = cur.slice(1).split("/");
+            if (curSegs.length > prevSegs.length && prevSegs.every((seg, i) => dec(curSegs[i]) === seg)) {
+              suffix = "/" + curSegs.slice(prevSegs.length).join("/");
+            }
+          }
           window.history.replaceState(window.history.state, "", next + suffix + window.location.search + window.location.hash);
         })();
         """

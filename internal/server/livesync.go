@@ -2,6 +2,7 @@ package server
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"github.com/panphora/htmlclay/internal/sse"
@@ -15,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/panphora/htmlclay/internal/htmlfileapps"
 	"github.com/panphora/htmlclay/internal/htmlutil"
 	"github.com/panphora/htmlclay/internal/pageadmission"
 	"github.com/panphora/htmlclay/internal/platform"
@@ -1320,7 +1322,7 @@ func (s *Server) handleLiveSyncStream(w http.ResponseWriter, r *http.Request) {
 
 	resumeID := parseResumeID(r)
 	if resumeID == "" {
-		s.Logger.Printf("live-sync stream for %s has no resume-id; Last-Event-ID recovery only", f.RelPath)
+		s.Logger.Printf("live-sync stream for %s has no resume-id; Last-Event-ID recovery only", f.Rel())
 	}
 
 	rc := http.NewResponseController(w)
@@ -1333,7 +1335,7 @@ func (s *Server) handleLiveSyncStream(w http.ResponseWriter, r *http.Request) {
 	}
 
 	sub := &subscriber{
-		key:         f.AbsPath,
+		key:         f.Path(),
 		lane:        lane,
 		ch:          make(chan queued, subQueueSize),
 		end:         newStreamEnd(),
@@ -1468,7 +1470,7 @@ func (s *Server) handleSharedSyncStream(w http.ResponseWriter, r *http.Request, 
 			continue
 		}
 		sub := &subscriber{
-			key:         f.AbsPath,
+			key:         f.Path(),
 			lane:        e.lane,
 			ch:          ch,
 			end:         end,
@@ -1594,7 +1596,7 @@ func (s *Server) handleLiveSyncSave(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, http.StatusNotFound, "unknown page")
 		return
 	}
-	if s.RelayBlocked(f.AbsPath) {
+	if s.RelayBlocked(f.Path()) {
 		s.writeError(w, http.StatusForbidden, wire.RelayBlockedText)
 		return
 	}
@@ -1734,8 +1736,8 @@ func (s *Server) handleLiveSyncSave(w http.ResponseWriter, r *http.Request) {
 	// The relay is a write path a hostile or out-of-date client reaches, so the
 	// bytes it hands on are canonicalized before anything else sees them: what the
 	// relay holds, and what a receiving tab saves, must not name this host.
-	relayHTML = string(canonicalForWrite(r.Host, htmlutil.StripOfflineBoot([]byte(relayHTML))))
-	relayHTML = forBrowser([]byte(relayHTML), key, s.documentURLFor(f))
+	relayHTML = string(s.canonicalForWrite(r.Host, htmlutil.StripOfflineBoot([]byte(relayHTML))))
+	relayHTML = s.forBrowserFile(f, []byte(relayHTML), key, s.documentURLFor(f))
 
 	identityMap := payload.IdentityMap
 	if len(identityMap) > 0 {
@@ -1747,7 +1749,7 @@ func (s *Server) handleLiveSyncSave(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	if !s.WhileRelayAllowed(f.AbsPath, func() {
+	if !s.WhileRelayAllowed(f.Path(), func() {
 
 		if lane == laneSaved {
 			// Viewers, on the same lane a save publishes to. Nothing is written: §10 is
@@ -1800,8 +1802,18 @@ func forBrowser(data []byte, key, documentURL string) string {
 	return string(projectRuntimeHTML(stripped, documentURL))
 }
 
+// forBrowserFile is forBrowser plus installed-app outside-script projection so
+// live-sync frames carry HTML Clay's local cached script addresses.
+func (s *Server) forBrowserFile(f *session.File, data []byte, key, documentURL string) string {
+	out := []byte(forBrowser(data, key, documentURL))
+	if s.hooks.AppScripts != nil {
+		out = s.hooks.AppScripts(htmlfileapps.WithLiveScriptProjection(context.Background()), f.Path(), out, documentURL)
+	}
+	return string(out)
+}
+
 // broadcastDiskHTML publishes bytes that just landed on disk to the saved lane.
 // Caller holds f.Lock() and passes the history key it resolved there.
 func (s *Server) broadcastDiskHTML(f *session.File, data []byte, key string) {
-	s.coord.broadcastStored(f, forBrowser(data, key, s.documentURLFor(f)), storedEtag(data))
+	s.coord.broadcastStored(f, s.forBrowserFile(f, data, key, s.documentURLFor(f)), storedEtag(data))
 }

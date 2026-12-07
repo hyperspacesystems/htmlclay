@@ -3,9 +3,11 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"crypto/sha512"
 	"crypto/tls"
 	"encoding/base64"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	htmlesc "html"
@@ -23,6 +25,8 @@ import (
 	"golang.org/x/net/html"
 
 	"github.com/panphora/htmlclay/internal/appcore"
+	"github.com/panphora/htmlclay/internal/appwindow/winapi"
+	"github.com/panphora/htmlclay/internal/clayruntime"
 	"github.com/panphora/htmlclay/internal/codeset"
 	"github.com/panphora/htmlclay/internal/confirm"
 	"github.com/panphora/htmlclay/internal/egress"
@@ -458,4 +462,187 @@ func (a *app) appOrigin(rec htmlfileapps.Record) string {
 		return ""
 	}
 	return u.Scheme + "://" + u.Host
+}
+
+// projectAppScripts pins classic outside scripts by content for installed apps:
+// each eligible <script src="..."> is fetched once into <configDir>/apps/scripts/
+// and served from /_/appscript/<key>.js without modifying the saved HTML file.
+// Module scripts are left at their original addresses so relative imports keep
+// working. When a later check finds different bytes at the remote address, HTML
+// Clay keeps serving its original copy and raises a one-time notice.
+func (a *app) projectAppScripts(ctx context.Context, absPath string, served []byte, documentURL string) []byte {
+	d := a.htmlFileApps
+	if d == nil || d.closing.Load() {
+		return served
+	}
+	rec, ok := d.store.ForDocument(canonicalPath(absPath))
+	if !ok || htmlfileapps.NeedsAnswer(rec) {
+		return served
+	}
+	allowURL := func(u *url.URL) bool {
+		if u == nil || u.Scheme != "https" || u.Host == "" || u.User != nil {
+			return false
+		}
+		if rec.Owner == htmlfileapps.OwnerYours {
+			return true
+		}
+		return originInReach(u, rec.Code.Reach)
+	}
+	origin := ""
+	if base, err := url.Parse(documentURL); err == nil && base.Scheme != "" && base.Host != "" {
+		origin = base.Scheme + "://" + base.Host
+	}
+	return htmlfileapps.ProjectOutsideScripts(served, func(rawURL string) (string, bool) {
+		if clayruntime.ParseRuntimeURL(rawURL, clayruntime.Options{
+			Releases:        clayruntime.Releases,
+			SelectedVersion: clayruntime.Selected,
+			DocumentURL:     documentURL,
+		}) != nil {
+			return "", false
+		}
+		fetchURL, ok := parsePinnedScriptURL(rawURL)
+		if !ok || !allowURL(fetchURL) {
+			return "", false
+		}
+		key := htmlfileapps.ScriptCacheKey(rawURL)
+		localPath := htmlfileapps.AppScriptPrefix + key + ".js"
+		liveOnly := htmlfileapps.IsLiveScriptProjection(ctx)
+		if _, meta, cached := htmlfileapps.ReadCachedScript(a.rt.configDir, key); cached {
+			if !liveOnly {
+				a.schedulePinnedScriptCheck(rec, key, fetchURL, origin, meta, allowURL)
+			}
+			return localPath, true
+		}
+		if liveOnly {
+			return "", false
+		}
+		fetchCtx, cancel := context.WithTimeout(ctx, fixFetchWait)
+		body, err := fetchPinnedScript(fetchCtx, fetchURL, origin, allowURL)
+		cancel()
+		if err != nil {
+			return "", false
+		}
+		if _, err := htmlfileapps.WriteCachedScriptOnce(a.rt.configDir, key, rawURL, body); err != nil {
+			return "", false
+		}
+		return localPath, true
+	})
+}
+
+func originInReach(u *url.URL, reach []string) bool {
+	target := winapi.NormalizedOrigin(u)
+	if target == "" {
+		return false
+	}
+	for _, entry := range reach {
+		if winapi.NormalizedOriginString(entry) == target {
+			return true
+		}
+	}
+	return false
+}
+
+func parsePinnedScriptURL(raw string) (*url.URL, bool) {
+	s := strings.TrimSpace(raw)
+	u, err := url.Parse(s)
+	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil {
+		return nil, false
+	}
+	return u, true
+}
+
+func fetchPinnedScript(ctx context.Context, u *url.URL, origin string, allowURL func(*url.URL) bool) ([]byte, error) {
+	client := &http.Client{
+		Timeout:   fixFetchWait,
+		Transport: &http.Transport{DialContext: fixDial, TLSClientConfig: fixTLS, DisableKeepAlives: true},
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			if len(via) >= 5 || req.URL.Scheme != "https" {
+				return errors.New("redirect refused")
+			}
+			if allowURL != nil && !allowURL(req.URL) {
+				return errors.New("redirect refused")
+			}
+			return nil
+		},
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+	if origin != "" {
+		req.Header.Set("Origin", origin)
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("status %d", resp.StatusCode)
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxFixBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(body) > maxFixBytes {
+		return nil, errTooLarge
+	}
+	return body, nil
+}
+
+// pinnedScriptCheckInterval throttles background upstream drift checks per
+// (appID, scriptKey) so reloads do not hammer remote hosts. Tests may set 0.
+var pinnedScriptCheckInterval = time.Hour
+
+func (a *app) schedulePinnedScriptCheck(rec htmlfileapps.Record, key string, fetchURL *url.URL, origin string, meta htmlfileapps.CachedScriptMeta, allowURL func(*url.URL) bool) {
+	d := a.htmlFileApps
+	if d == nil || d.closing.Load() {
+		return
+	}
+	checkKey := rec.ID + "\x00" + key
+	now := time.Now()
+	d.watchMu.Lock()
+	if d.closing.Load() {
+		d.watchMu.Unlock()
+		return
+	}
+	if d.scriptChecked == nil {
+		d.scriptChecked = map[string]time.Time{}
+	}
+	if last, ok := d.scriptChecked[checkKey]; ok && pinnedScriptCheckInterval > 0 && now.Sub(last) < pinnedScriptCheckInterval {
+		d.watchMu.Unlock()
+		return
+	}
+	d.scriptChecked[checkKey] = now
+	if d.scriptCheckCtx == nil {
+		d.scriptCheckCtx, d.scriptCheckCancel = context.WithCancel(context.Background())
+	}
+	baseCtx := d.scriptCheckCtx
+	d.scriptChecks.Add(1)
+	d.watchMu.Unlock()
+
+	go func() {
+		defer d.scriptChecks.Done()
+		cur, ok := d.store.Get(rec.ID)
+		if !ok || htmlfileapps.NeedsAnswer(cur) {
+			return
+		}
+		checkCtx, cancel := context.WithTimeout(baseCtx, fixFetchWait)
+		body, err := fetchPinnedScript(checkCtx, fetchURL, origin, allowURL)
+		cancel()
+		if err != nil || d.closing.Load() {
+			return
+		}
+		sum := sha256.Sum256(body)
+		newSHA := hex.EncodeToString(sum[:])
+		if newSHA == meta.SHA256 {
+			return
+		}
+		a.notice(shellapi.Notice{
+			ID:     "app-script-changed:" + rec.ID + ":" + key + ":" + newSHA,
+			Kind:   noticeOutsideScriptChanged,
+			Name:   rec.Name,
+			Detail: meta.URL,
+		})
+	}()
 }

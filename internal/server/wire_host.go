@@ -120,7 +120,7 @@ func (s *Server) openHistoryForHandler(f *session.File) error {
 	// store lock, so it runs only once the seeding has released f.Lock.
 	key, err := s.seedHandlerHistory(f)
 	if key != "" {
-		s.versions.MaybePrune(key, f.AbsPath)
+		s.versions.MaybePrune(key, f.Path())
 	}
 	return err
 }
@@ -171,7 +171,7 @@ func (l looseWire) Target(r *http.Request, isBrowser bool, supplied string) (wir
 	if !ok {
 		return wire.Document{}, false
 	}
-	return wire.Document{Path: f.AbsPath, Name: f.RelPath, Ref: f}, true
+	return wire.Document{Path: f.Path(), Name: f.Rel(), Ref: f}, true
 }
 
 func (l looseWire) At(path string) (wire.Document, bool) {
@@ -179,7 +179,7 @@ func (l looseWire) At(path string) (wire.Document, bool) {
 	if !ok {
 		return wire.Document{}, false
 	}
-	return wire.Document{Path: f.AbsPath, Name: f.RelPath, Ref: f}, true
+	return wire.Document{Path: f.Path(), Name: f.Rel(), Ref: f}, true
 }
 
 func (l looseWire) MayUsePrograms(doc wire.Document, isBrowser bool, presented string) bool {

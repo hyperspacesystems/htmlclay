@@ -694,3 +694,104 @@ func TestAnOldFullBundleIsResealedAfterItCloses(t *testing.T) {
 		})
 	}
 }
+
+// TestMovedFrameAndRevealOpenUseCurrentRecord: a launched connection is tracked
+// before its launch reply arrives on the wire, Moved sends both the address
+// path and the file path on disk, and reveal / open look up the current record
+// in the store rather than the stale launch copy. Bugs that fail it: replying
+// before storing the connection in conns, omitting file from Moved, or passing
+// the launch-time record to Reveal and OpenURL after a rename.
+func TestMovedFrameAndRevealOpenUseCurrentRecord(t *testing.T) {
+	store, err := OpenStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := NewID()
+	rec := Record{ID: id, Name: "Notes", DocumentPath: "/Users/x/old.htmlclay", InstalledAt: time.Now().UTC()}
+	if err := store.Put(rec); err != nil {
+		t.Fatal(err)
+	}
+	revealed := make(chan Record, 1)
+	opened := make(chan Record, 1)
+	srv := &Server{
+		Store: store,
+		Resolve: func(r Record) Launch {
+			return Launch{Type: "launch", URL: "http://127.0.0.1:1212/old.htmlclay", Origin: "http://127.0.0.1:1212", Path: r.DocumentPath, Title: r.Name}
+		},
+		Logger:  log.New(io.Discard, "", 0),
+		Reveal:  func(r Record) { revealed <- r },
+		OpenURL: func(r Record, _ string) { opened <- r },
+	}
+	clientConn, serverConn := net.Pipe()
+	t.Cleanup(func() { clientConn.Close() })
+	go srv.ServeChild(serverConn, id, "secret-1")
+
+	go func() {
+		_, _ = io.WriteString(clientConn, `{"type":"hello","v":3,"id":"`+id+`","pid":77,"secret":"secret-1"}`+"\n")
+	}()
+	reader := bufio.NewReader(clientConn)
+	line, err := reader.ReadString('\n')
+	if err != nil {
+		t.Fatal(err)
+	}
+	var launch Launch
+	if err := json.Unmarshal([]byte(line), &launch); err != nil || launch.Type != "launch" {
+		t.Fatalf("hello = %s (%v)", line, err)
+	}
+	// Immediately after reading launch, the connection must already be tracked.
+	if !srv.Running(id) {
+		t.Fatal("connection was not tracked in conns when launch arrived")
+	}
+
+	frames := make(chan Frame, 4)
+	go func() {
+		for {
+			text, rerr := reader.ReadString('\n')
+			if rerr != nil {
+				return
+			}
+			var f Frame
+			if json.Unmarshal([]byte(text), &f) == nil {
+				frames <- f
+			}
+		}
+	}()
+
+	if _, err := store.Update(id, func(r *Record) {
+		r.DocumentPath = "/Users/x/renamed.htmlclay"
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if !srv.Moved(id, "/renamed.htmlclay", "/Users/x/renamed.htmlclay") {
+		t.Fatal("Moved reported the window was not running")
+	}
+	var gotMoved Frame
+	select {
+	case gotMoved = <-frames:
+	case <-time.After(3 * time.Second):
+		t.Fatal("Moved frame never arrived")
+	}
+	if gotMoved.Type != "moved" || gotMoved.Path != "/renamed.htmlclay" || gotMoved.File != "/Users/x/renamed.htmlclay" {
+		t.Fatalf("moved frame = %+v", gotMoved)
+	}
+
+	if _, err := io.WriteString(clientConn, `{"type":"reveal"}`+"\n"+`{"type":"open","url":"https://example.com"}`+"\n"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case r := <-revealed:
+		if r.DocumentPath != "/Users/x/renamed.htmlclay" {
+			t.Fatalf("Reveal got path %q, want /Users/x/renamed.htmlclay", r.DocumentPath)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("Reveal did not run")
+	}
+	select {
+	case r := <-opened:
+		if r.DocumentPath != "/Users/x/renamed.htmlclay" {
+			t.Fatalf("OpenURL got path %q, want /Users/x/renamed.htmlclay", r.DocumentPath)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("OpenURL did not run")
+	}
+}

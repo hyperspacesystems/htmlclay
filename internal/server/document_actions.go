@@ -189,7 +189,7 @@ func (s *Server) handleNewDocument(w http.ResponseWriter, r *http.Request) {
 	}
 	// The copy is written as a save writes a document: no session token, no
 	// banner, no host runtime addresses, and not the source's document id.
-	body = htmlutil.StripHTMLClayID(canonicalForWrite(r.Host, htmlutil.StripBanner(htmlutil.StripToken(body))))
+	body = htmlutil.StripHTMLClayID(s.canonicalForWrite(r.Host, htmlutil.StripBanner(htmlutil.StripToken(body))))
 	if !htmlutil.HasHTMLTag(body) {
 		writeActionReply(w, http.StatusBadRequest, newDocumentFailed)
 		return
@@ -198,7 +198,8 @@ func (s *Server) handleNewDocument(w http.ResponseWriter, r *http.Request) {
 		writeActionReply(w, http.StatusTooManyRequests, "Wait a few seconds, then try again.")
 		return
 	}
-	url, err := hook(f.AbsPath, s.sessions.Via(f.AbsPath), body)
+	absPath := f.Path()
+	url, err := hook(absPath, s.sessions.Via(absPath), body)
 	var refusal ActionRefusal
 	if errors.As(err, &refusal) {
 		writeActionReply(w, http.StatusForbidden, refusal.Message)

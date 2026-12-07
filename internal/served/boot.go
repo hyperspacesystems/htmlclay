@@ -1,6 +1,7 @@
 package served
 
 import (
+	"context"
 	"io/fs"
 	"regexp"
 	"strings"
@@ -40,6 +41,7 @@ type config struct {
 	onUnsavedReport func(absPath, tab string, seq int64, unsaved, frozen, inApp bool)
 	// heldCopy is Options.HeldCopy.
 	heldCopy        func(rootID, rel string) (string, bool)
+	onBeforeWrite   func(absPath string, data []byte)
 	onExternalWrite func(absPath string, data []byte)
 	// beforePage hears about a top-level page load before the page is written.
 	beforePage func(rootID, absPath string)
@@ -61,6 +63,7 @@ type config struct {
 	// appServed names the code an app window's document response carries
 	// (Options.AppServed). Nil names nothing.
 	appServed  func(absPath string, stored, served []byte, documentURL string) (nonce, policy string)
+	appScripts func(ctx context.Context, absPath string, served []byte, documentURL string) []byte
 	installApp func(absPath string) (string, error)
 	openApp    func(absPath string) (string, error)
 	// internalDir is the app's own data folder (Options.InternalDir).

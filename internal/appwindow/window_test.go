@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -530,7 +531,7 @@ func TestAskOpenInBrowserPromptsBeforeOpeningUnlistedAddress(t *testing.T) {
 func TestMovedAndPushStateKeepTheWindowDocument(t *testing.T) {
 	r := newRig(t)
 	wire := `{"type":"launch","url":"` + docURL + `","origin":"http://htmlclay1.localhost:1212","path":"/home/sam/notes.htmlclay","title":"Notes","owner":"yours"}` + "\n" +
-		`{"type":"moved","path":"/folder/renamed.htmlclay"}` + "\n"
+		`{"type":"moved","path":"/folder/renamed.htmlclay","file":"/home/sam/folder/renamed.htmlclay"}` + "\n"
 	lines := strings.Split(strings.TrimSpace(wire), "\n")
 
 	var launchLine hostLine
@@ -558,6 +559,9 @@ func TestMovedAndPushStateKeepTheWindowDocument(t *testing.T) {
 	}
 	r.w.heard(&movedLine)
 
+	if r.w.filePath != "/home/sam/folder/renamed.htmlclay" {
+		t.Fatalf("filePath after moved = %q, want /home/sam/folder/renamed.htmlclay", r.w.filePath)
+	}
 	if r.d.URL() != "http://htmlclay1.localhost:1212/folder/renamed.htmlclay/today?tab=1#top" {
 		t.Fatalf("URL after moved = %q", r.d.URL())
 	}
@@ -588,6 +592,29 @@ func TestMovedAndPushStateKeepTheWindowDocument(t *testing.T) {
 	r.w.reload()
 	if r.d.reloads != reloads+1 {
 		t.Fatalf("reload on the document: reloads %d, want %d", r.d.reloads, reloads+1)
+	}
+
+	// ReplacePathScript preserves pushState sub-routes when the filename contains
+	// characters like (, ) and ' that Go's EscapedPath encodes (%28, %29, %27)
+	// while browser location.pathname leaves unescaped.
+	if nodePath, err := exec.LookPath("node"); err == nil {
+		script := winapi.ReplacePathScript("/notes (1)'s.htmlclay", "/renamed (2)'s.htmlclay")
+		harness := `let replaced = "";
+const win = {
+  location: { pathname: "/notes%20(1)'s.htmlclay/today/a%2Fb", search: "?tab=1", hash: "#top" },
+  history: { state: { k: 1 }, replaceState(_s, _t, u) { replaced = u; } },
+};
+win.top = win;
+globalThis.window = win;
+` + script + "\nprocess.stdout.write(replaced);"
+		out, err := exec.Command(nodePath, "-e", harness).CombinedOutput()
+		if err != nil {
+			t.Fatalf("node ReplacePathScript failed: %v (%s)", err, out)
+		}
+		wantReplaced := "/renamed%20%282%29%27s.htmlclay/today/a%2Fb?tab=1#top"
+		if string(out) != wantReplaced {
+			t.Fatalf("ReplacePathScript produced %q, want %q", out, wantReplaced)
+		}
 	}
 }
 

@@ -6,10 +6,13 @@ import (
 	"fmt"
 	"io/fs"
 	"net/http"
+	"path/filepath"
 	"regexp"
+	"strings"
 	"sync"
 
 	"github.com/panphora/htmlclay/internal/logging"
+	"github.com/panphora/htmlclay/internal/specwire"
 	"github.com/panphora/htmlclay/internal/wire"
 )
 
@@ -83,6 +86,9 @@ type Options struct {
 	// X-Clay-Served and, when the document declares full-access, the window's
 	// script policy. Both are "" when no installed app opens absPath.
 	AppServed func(absPath string, stored, served []byte, documentURL string) (nonce, policy string)
+	// AppScripts rewrites classic outside scripts in an installed app's
+	// served HTML onto HTML Clay's local cached copies before AppServed reads it.
+	AppScripts func(ctx context.Context, absPath string, served []byte, documentURL string) []byte
 	// InstallApp asks the person, installs the document as its own app and
 	// opens it; OpenApp opens the app already installed. A non-empty refusal is
 	// a sentence the page shows as written.
@@ -92,6 +98,10 @@ type Options struct {
 	// conflict over it is held: the record's remoteCopy, relative to the root.
 	// GET /_/sync/theirs/<rel> serves it. Nil serves nothing there.
 	HeldCopy func(rootID, rel string) (string, bool)
+	// OnBeforeWrite hears the bytes this host is about to place on disk
+	// immediately before the atomic rename lands, so direct file watchers
+	// recognize the write as HTML Clay's own before any disk event arrives.
+	OnBeforeWrite func(absPath string, data []byte)
 	// OnExternalWrite hears the bytes a program or sync wrote into a served
 	// document. Nil ignores them.
 	OnExternalWrite func(absPath string, data []byte)
@@ -144,9 +154,11 @@ func NewHost(o Options) *Host {
 		onRetire:        o.OnRetire,
 		internalDir:     o.InternalDir,
 		heldCopy:        o.HeldCopy,
+		onBeforeWrite:   o.OnBeforeWrite,
 		onExternalWrite: o.OnExternalWrite,
 		htmlFileApp:     o.HTMLFileApp,
 		appServed:       o.AppServed,
+		appScripts:      o.AppScripts,
 		installApp:      o.InstallApp,
 		openApp:         o.OpenApp,
 		events:          newEventRing(),
@@ -406,4 +418,61 @@ func (h *Host) UnconfirmedCount() int {
 		return 0
 	}
 	return len(h.cfg.service.unconfirmed.list())
+}
+
+// PublishExternalChange pushes a disk edit noticed by a direct file watcher
+// straight into live sync for the served root holding absPath, without waiting
+// for the root's 15-second scan. It reports whether absPath belonged to a
+// served root document.
+func (h *Host) PublishExternalChange(absPath string, data []byte) bool {
+	if h == nil || absPath == "" {
+		return false
+	}
+	target := realOrSame(absPath)
+	h.mu.Lock()
+	roots := append([]*rootServer(nil), h.roots...)
+	h.mu.Unlock()
+	for _, root := range roots {
+		rel, err := filepath.Rel(root.baseDir, target)
+		if err != nil || rel == "." || strings.HasPrefix(rel, "..") {
+			continue
+		}
+		rel = filepath.ToSlash(rel)
+		if watcherIgnored(rel) || !isDocumentName(rel) {
+			return false
+		}
+		logical, lErr := logicalBytes(root.baseDir, rel, data)
+		if lErr != nil {
+			logical = data
+		}
+		etag := specwire.Etag(logical)
+		if root.commit != nil && root.commit.store != nil {
+			root.commit.store.noteObserved(target, etag)
+		}
+		fileContent := string(logical)
+		if root.commit != nil {
+			fileContent = root.commit.projectLiveHTML(rel, target, fileContent)
+		}
+		change := externalChange{Kind: "external-change", Sender: "file-system"}
+		if len(fileContent) <= maxExternalHTML {
+			change.HTML = fileContent
+			change.Etag = etag
+			change.HasHTML = true
+		}
+		root.hooks.Notify(rel, liveNotification{
+			MsgType: "warning",
+			Msg:     upathBase(rel) + " was updated on disk",
+			Action:  "reload",
+			Data:    change,
+		})
+		root.hooks.Broadcast(rel, liveMessage{HTML: fileContent, Sender: "file-system"}, broadcastOptions{Lane: "saved"})
+		if root.control != nil && root.control.events != nil {
+			root.control.events.changeFrame(root.id, "change", rel)
+		}
+		if root.service != nil && root.service.active() != nil {
+			go root.commit.observeOutside("change", rel)
+		}
+		return true
+	}
+	return false
 }

@@ -73,7 +73,8 @@ func TestStartPointsEachLauncherAtTheRunningProgram(t *testing.T) {
 	}
 	t.Setenv("APPIMAGE", appImage)
 	t.Setenv("APPDIR", runningFolder(t))
-	a.repairHTMLFileAppLaunchers()
+	a.serveHTMLFileApps()
+	<-a.htmlFileApps.startupDone
 	repaired, err := os.ReadFile(r.LauncherPath)
 	if err != nil {
 		t.Fatal(err)

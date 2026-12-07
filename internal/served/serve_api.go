@@ -551,6 +551,9 @@ func (s *rootServer) applySiteData(w http.ResponseWriter, r *http.Request, name,
 	}
 	if written.changed {
 		if admittedAsPage(r) {
+			if len(written.unheardPrior) > 0 && s.onExternalWrite != nil {
+				s.onExternalWrite(realOrSame(sourcePath), written.unheardPrior)
+			}
 			if s.wirePolicy != nil {
 				s.wirePolicy.NoteDocumentSaved(realOrSame(sourcePath), written.stored)
 			}
@@ -604,7 +607,8 @@ type siteDataWritten struct {
 	etag    string
 	changed bool
 	// replaced names the kept version that holds the bytes the write replaced.
-	replaced string
+	replaced     string
+	unheardPrior []byte
 }
 
 // siteDataRefusal is a data write the lane did not store. Nothing was written.
@@ -701,6 +705,12 @@ func (s *rootServer) writeSiteData(name, sourcePath string, in siteDataWrite) (s
 	if !result.Changed {
 		return siteDataWritten{stored: []byte(previous), etag: specwire.Etag(logical)}, nil
 	}
+	var unheardPrior []byte
+	if !in.program && s.commit != nil && s.commit.store != nil {
+		if lastEtag, seen := s.commit.store.lastObserved(sourcePath); seen && lastEtag != specwire.Etag(logical) {
+			unheardPrior = stored
+		}
+	}
 	committed, err := s.commitDataAPI(name, sourcePath, result.HTML, previous, in.ifMatch, in.program)
 	if err != nil {
 		var refused *refusalError
@@ -711,11 +721,16 @@ func (s *rootServer) writeSiteData(name, sourcePath string, in siteDataWrite) (s
 		}
 		return refuseWith(err, http.StatusInternalServerError, apiInternalErrorBody)
 	}
+	changed := committed.etag != specwire.Etag(logical)
+	if !changed {
+		unheardPrior = nil
+	}
 	return siteDataWritten{
-		stored:   []byte(committed.stored),
-		etag:     committed.etag,
-		changed:  committed.etag != specwire.Etag(logical),
-		replaced: committed.replaced,
+		stored:       []byte(committed.stored),
+		etag:         committed.etag,
+		changed:      changed,
+		replaced:     committed.replaced,
+		unheardPrior: unheardPrior,
 	}, nil
 }
 

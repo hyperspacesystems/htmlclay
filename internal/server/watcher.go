@@ -1,11 +1,13 @@
 package server
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"sync"
 	"time"
 
+	"github.com/panphora/htmlclay/internal/htmlfileapps"
 	"github.com/panphora/htmlclay/internal/logging"
 	"github.com/panphora/htmlclay/internal/session"
 	"github.com/panphora/htmlclay/internal/specwire"
@@ -121,7 +123,26 @@ type watcher struct {
 	guardHooksMu sync.Mutex
 	guardHooks   []func(f *session.File, key string, data []byte)
 
+	appScriptsMu sync.Mutex
+	appScripts   func(ctx context.Context, absPath string, served []byte, documentURL string) []byte
+
 	wg sync.WaitGroup
+}
+
+func (wt *watcher) setAppScripts(fn func(ctx context.Context, absPath string, served []byte, documentURL string) []byte) {
+	wt.appScriptsMu.Lock()
+	wt.appScripts = fn
+	wt.appScriptsMu.Unlock()
+}
+
+func (wt *watcher) projectAppScripts(absPath, html, documentURL string) string {
+	wt.appScriptsMu.Lock()
+	fn := wt.appScripts
+	wt.appScriptsMu.Unlock()
+	if fn == nil {
+		return html
+	}
+	return string(fn(htmlfileapps.WithLiveScriptProjection(context.Background()), absPath, []byte(html), documentURL))
 }
 
 // onExternalWrite registers fn to be told about every confirmed external change.
@@ -165,7 +186,8 @@ func (wt *watcher) watch(f *session.File) {
 		return
 	}
 
-	if e, ok := wt.entries[f.AbsPath]; ok {
+	curPath := f.Path()
+	if e, ok := wt.entries[curPath]; ok {
 		e.refs++
 		// An entry that already existed may have armed its read fingerprint while
 		// nobody was subscribed, which a wire handler's lease makes ordinary, and a
@@ -175,7 +197,16 @@ func (wt *watcher) watch(f *session.File) {
 		e.rearm = true
 		return
 	}
-	wt.entries[f.AbsPath] = &watchEntry{file: f, refs: 1}
+	for oldKey, e := range wt.entries {
+		if e.file == f {
+			delete(wt.entries, oldKey)
+			wt.entries[curPath] = e
+			e.refs++
+			e.rearm = true
+			return
+		}
+	}
+	wt.entries[curPath] = &watchEntry{file: f, refs: 1}
 
 	if !wt.running {
 		wt.running = true
@@ -188,7 +219,16 @@ func (wt *watcher) watch(f *session.File) {
 
 func (wt *watcher) unwatch(f *session.File) {
 	wt.mu.Lock()
-	e, ok := wt.entries[f.AbsPath]
+	key := f.Path()
+	e, ok := wt.entries[key]
+	if !ok {
+		for k, cand := range wt.entries {
+			if cand.file == f {
+				key, e, ok = k, cand, true
+				break
+			}
+		}
+	}
 	if !ok {
 		wt.mu.Unlock()
 		return
@@ -199,7 +239,35 @@ func (wt *watcher) unwatch(f *session.File) {
 		return
 	}
 	e.removed = true
-	delete(wt.entries, f.AbsPath)
+	delete(wt.entries, key)
+
+	var stop chan struct{}
+	if len(wt.entries) == 0 && wt.running {
+		wt.running = false
+		stop = wt.stopCh
+		wt.stopCh = nil
+	}
+	wt.mu.Unlock()
+
+	if stop != nil {
+		close(stop)
+	}
+}
+
+func (wt *watcher) unwatchPath(path string) {
+	wt.mu.Lock()
+	e, ok := wt.entries[path]
+	if !ok {
+		wt.mu.Unlock()
+		return
+	}
+	e.refs--
+	if e.refs > 0 {
+		wt.mu.Unlock()
+		return
+	}
+	e.removed = true
+	delete(wt.entries, path)
 
 	var stop chan struct{}
 	if len(wt.entries) == 0 && wt.running {
@@ -232,6 +300,13 @@ func (wt *watcher) poke(path string) {
 	defer wt.mu.Unlock()
 	if e, ok := wt.entries[path]; ok {
 		e.poke = true
+		return
+	}
+	for _, e := range wt.entries {
+		if e.file.Path() == path {
+			e.poke = true
+			return
+		}
 	}
 }
 
@@ -247,8 +322,15 @@ func (wt *watcher) poke(path string) {
 func (wt *watcher) emptyPending(path string) bool {
 	wt.mu.Lock()
 	defer wt.mu.Unlock()
-	e, ok := wt.entries[path]
-	return ok && e.pendingHash != "" && len(e.pendingData) == 0
+	if e, ok := wt.entries[path]; ok {
+		return e.pendingHash != "" && len(e.pendingData) == 0
+	}
+	for _, e := range wt.entries {
+		if e.file.Path() == path {
+			return e.pendingHash != "" && len(e.pendingData) == 0
+		}
+	}
+	return false
 }
 
 func (wt *watcher) shutdown() {
@@ -310,7 +392,7 @@ func (wt *watcher) check(e *watchEntry) {
 	if rearm {
 		e.haveStat = false
 	}
-	path := e.file.AbsPath
+	path := e.file.Path()
 
 	before, err := os.Lstat(path)
 	if err != nil || !before.Mode().IsRegular() {
@@ -421,7 +503,7 @@ func (wt *watcher) entryState(e *watchEntry) (removed, rearm, poke bool) {
 // the file lock it would stall that file's saves behind a directory sweep.
 func (wt *watcher) publish(e *watchEntry, hash string, data []byte) {
 	if key := wt.publishConfirmed(e, hash, data); key != "" {
-		wt.versions.MaybePrune(key, e.file.AbsPath)
+		wt.versions.MaybePrune(key, e.file.Path())
 	}
 }
 
@@ -508,13 +590,15 @@ func (wt *watcher) publishConfirmed(e *watchEntry, hash string, data []byte) str
 		}
 	}
 
-	msg := fmt.Sprintf("%s changed on disk outside this tab", f.Name)
+	msg := fmt.Sprintf("%s changed on disk outside this tab", f.BaseName())
 	// The stamp is taken from the STORED bytes, not from the browser-facing ones
 	// forBrowser is about to build: a client compares it against what the save
 	// route stamps, and that route stamps what it wrote to disk.
-	if wt.coord.publishExternalChange(f, msg, forBrowser(data, key, documentURLWithoutHost(f)), specwire.Etag(data)) {
+	docURL := documentURLWithoutHost(f)
+	browserHTML := wt.projectAppScripts(f.Path(), forBrowser(data, key, docURL), docURL)
+	if wt.coord.publishExternalChange(f, msg, browserHTML, specwire.Etag(data)) {
 		f.RecordStableObservation(hash)
-		wt.logger.Printf("External change detected in %s", f.RelPath)
+		wt.logger.Printf("External change detected in %s", f.Rel())
 	}
 	// The bytes are on disk either way, so the guard judges them whatever the
 	// broadcast reached. Only enqueuing here: f is locked by the defer above.

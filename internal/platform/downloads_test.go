@@ -230,3 +230,97 @@ func TestDownloadsWatchNotesSubfolders(t *testing.T) {
 		t.Errorf("watched %d folders, want Downloads and the 4 within three folders: %v", len(watched), watched)
 	}
 }
+
+// TestCarryAppDownloadMarkAcrossRenameSave: when an external AI tool saves an
+// installed app inside Downloads via temp-file + rename (replacing its inode
+// after the watch already noted the new inode), CarryAppDownloadMark moves the
+// app's recorded seen row onto the new inode and drops the fresh row so
+// seenMark keeps returning recordMark, while leaving unrelated marks alone.
+// Bug that fails it: treating the new inode as a fresh first sight.
+func TestCarryAppDownloadMarkAcrossRenameSave(t *testing.T) {
+	tab, dl, elsewhere := openTestDownloads(t)
+	appFile := filepath.Join(dl, "pomodoro.html")
+	if err := os.WriteFile(appFile, []byte("<html>v1</html>"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	tab.note(appFile)
+	origMark, err := seenMark(appFile)
+	if err != nil || origMark == "" {
+		t.Fatalf("initial seenMark = %q, %v", origMark, err)
+	}
+
+	// Copy the downloaded file elsewhere; saving the original must never delete the copy's mark.
+	copied := filepath.Join(elsewhere, "pomodoro copy.html")
+	if err := os.WriteFile(copied, []byte("<html>v1</html>"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := KeepDownloadMark(appFile, copied); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := seenMark(copied); got != origMark {
+		t.Fatalf("copied mark before save = %q, want %q", got, origMark)
+	}
+
+	// Simulate an AI tool writing a temp file and renaming over appFile, and the
+	// Downloads watch noting the new inode before C4.2 runs.
+	tmp := filepath.Join(dl, ".pomodoro.html.ai-tmp")
+	if err := os.WriteFile(tmp, []byte("<html>v2</html>"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(tmp, appFile); err != nil {
+		t.Fatal(err)
+	}
+	tab.note(appFile)
+	if freshMark, _ := seenMark(appFile); freshMark == origMark {
+		t.Fatal("rename-save did not mint a new inode mark before CarryAppDownloadMark")
+	}
+
+	if CarryAppDownloadMark(appFile, "non-existent-mark") {
+		t.Fatal("CarryAppDownloadMark matched an unknown mark")
+	}
+	// An unrelated file in another folder must not receive the mark while appFile is alive.
+	unrelated := filepath.Join(elsewhere, "unrelated.html")
+	if err := os.WriteFile(unrelated, []byte("<html>other</html>"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if CarryAppDownloadMark(unrelated, origMark) {
+		t.Fatal("CarryAppDownloadMark carried mark onto an unrelated file")
+	}
+	if !CarryAppDownloadMark(appFile, origMark) {
+		t.Fatal("CarryAppDownloadMark did not carry the recorded mark")
+	}
+	if got, err := seenMark(appFile); err != nil || got != origMark {
+		t.Fatalf("seenMark after CarryAppDownloadMark = %q, %v, want %q", got, err, origMark)
+	}
+	if got, err := seenMark(copied); err != nil || got != origMark {
+		t.Fatalf("copied mark after saving original = %q, %v, want %q (must not wipe other file's mark)", got, err, origMark)
+	}
+	if len(tab.files) != 2 {
+		t.Fatalf("table holds %d rows after carry, want 2 (original + copy)", len(tab.files))
+	}
+
+	// A downloaded app moved out of ~/Downloads and saved via temp-file+rename keeps its mark.
+	dl2 := filepath.Join(dl, "second.htmlclay")
+	if err := os.WriteFile(dl2, []byte("<script>v=1</script>"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	tab.note(dl2)
+	mark2, _ := seenMark(dl2)
+	movedOut := filepath.Join(elsewhere, "second.htmlclay")
+	if err := os.Rename(dl2, movedOut); err != nil {
+		t.Fatal(err)
+	}
+	tmp2 := filepath.Join(elsewhere, ".second.tmp")
+	if err := os.WriteFile(tmp2, []byte("<script>v=2</script>"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(tmp2, movedOut); err != nil {
+		t.Fatal(err)
+	}
+	if !CarryAppDownloadMark(movedOut, mark2) {
+		t.Fatal("CarryAppDownloadMark refused a downloaded app moved out of Downloads")
+	}
+	if got, _ := seenMark(movedOut); got != mark2 {
+		t.Fatalf("seenMark on movedOut after rename-save = %q, want %q", got, mark2)
+	}
+}

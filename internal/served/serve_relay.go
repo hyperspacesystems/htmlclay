@@ -269,12 +269,13 @@ func (s *rootServer) serveRelay(w http.ResponseWriter, r *http.Request, urlPath 
 	}
 
 	sender, _ := body.string("sender")
+	broadcastHTML := s.commit.projectLiveHTML(name, filePath, relayed)
 	broadcast := func() {
 		if lane == "document" {
 			// Viewers only, and nothing else happens: this artifact is not a
 			// snapshot, so it must not reach the platform-sync cache, which exists to
 			// upload the unstripped working state.
-			s.live.broadcast(name, livePayload{HTML: relayed, Sender: sender}, "saved")
+			s.live.broadcast(name, livePayload{HTML: broadcastHTML, Sender: sender}, "saved")
 			return
 		}
 
@@ -293,7 +294,7 @@ func (s *rootServer) serveRelay(w http.ResponseWriter, r *http.Request, urlPath 
 		// identityMap and etag ride this lane and only this one: an editor pairs
 		// elements across a morph by stable id, and a stamp tells a receiver the
 		// version its next save is answering. A viewer has neither.
-		payload := livePayload{HTML: relayed, Sender: sender, Etag: etag}
+		payload := livePayload{HTML: broadcastHTML, Sender: sender, Etag: etag}
 		if len(identityMap) > 0 {
 			payload.IdentityMap = identityMap
 		}

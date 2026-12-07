@@ -32,6 +32,7 @@ type snapshotEntry struct {
 type snapshotStore struct {
 	mu        sync.Mutex
 	etags     map[string]etagRecord
+	observed  map[string]string
 	snapshots map[string]snapshotEntry
 }
 
@@ -46,7 +47,7 @@ func snapshotStoreFor(rootID string) *snapshotStore {
 	defer rootStoresMu.Unlock()
 	store, ok := rootStores[rootID]
 	if !ok {
-		store = &snapshotStore{etags: map[string]etagRecord{}, snapshots: map[string]snapshotEntry{}}
+		store = &snapshotStore{etags: map[string]etagRecord{}, observed: map[string]string{}, snapshots: map[string]snapshotEntry{}}
 		rootStores[rootID] = store
 	}
 	return store
@@ -57,6 +58,40 @@ func (s *snapshotStore) setEtag(filePath string, record etagRecord) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.etags[filePath] = record
+	if s.observed == nil {
+		s.observed = map[string]string{}
+	}
+	s.observed[filePath] = record.Etag
+}
+
+// seedObserved records the first served stamp of filePath without touching etags.
+func (s *snapshotStore) seedObserved(filePath, etag string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.observed == nil {
+		s.observed = map[string]string{}
+	}
+	if _, ok := s.observed[filePath]; !ok {
+		s.observed[filePath] = etag
+	}
+}
+
+// noteObserved updates the stamp this host has observed on disk for filePath.
+func (s *snapshotStore) noteObserved(filePath, etag string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.observed == nil {
+		s.observed = map[string]string{}
+	}
+	s.observed[filePath] = etag
+}
+
+// lastObserved returns the stamp last served, written, or observed for filePath.
+func (s *snapshotStore) lastObserved(filePath string) (string, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	etag, ok := s.observed[filePath]
+	return etag, ok
 }
 
 // etag is the record for one canonical path, if this host wrote it.

@@ -62,8 +62,10 @@ type Record struct {
 	CDHash       string    `json:"cdhash,omitempty"`
 	InstalledAt  time.Time `json:"installedAt"`
 	// Bookmark is macOS bookmark data for the HTML file, which keeps finding it
-	// after a move or rename in Finder.
-	Bookmark []byte `json:"bookmark,omitempty"`
+	// after a move or rename in Finder. FolderBookmark is bookmark data for the
+	// file's parent folder, used as a fallback after a rename-save + rename.
+	Bookmark       []byte `json:"bookmark,omitempty"`
+	FolderBookmark []byte `json:"folderBookmark,omitempty"`
 	// Address is the app's own address label, which it keeps for good.
 	Address string `json:"address,omitempty"`
 	// Owner is set at install and changed only by Claim and by Locate on a
@@ -395,12 +397,13 @@ func (s *Store) Claim(id string) error {
 // its documentid, its version 2 hash, a fresh bookmark, and whose app it would
 // be, with its mark.
 type Pick struct {
-	Path       string
-	DocumentID string
-	Code       string
-	Bookmark   []byte
-	Owner      Owner
-	Mark       string
+	Path           string
+	DocumentID     string
+	Code           string
+	Bookmark       []byte
+	FolderBookmark []byte
+	Owner          Owner
+	Mark           string
 }
 
 // LocateResult is what Locate did: Same is the app's own file at a new place,
@@ -452,6 +455,9 @@ func (s *Store) Locate(id string, pick Pick, drop func() ([]string, error)) (Loc
 	r.DocumentPath, r.DocumentID = pick.Path, pick.DocumentID
 	if pick.Bookmark != nil {
 		r.Bookmark = pick.Bookmark
+	}
+	if pick.FolderBookmark != nil {
+		r.FolderBookmark = pick.FolderBookmark
 	}
 	if err := s.writeLocked(next); err != nil {
 		return LocateResult{}, err

@@ -146,15 +146,23 @@ func RewriteDocumentURL(rawURL, appOrigin, oldDocPath, newDocPath string) (strin
 // ReplacePathScript returns a top-frame script that updates window.location in
 // place via history.replaceState when an open HTML file moves.
 func ReplacePathScript(oldDocPath, newDocPath string) string {
-	oldEsc := (&url.URL{Path: CleanDocumentPath(oldDocPath)}).EscapedPath()
+	oldClean := CleanDocumentPath(oldDocPath)
 	newEsc := (&url.URL{Path: CleanDocumentPath(newDocPath)}).EscapedPath()
-	oldJSON, _ := json.Marshal(oldEsc)
+	oldJSON, _ := json.Marshal(oldClean)
 	newJSON, _ := json.Marshal(newEsc)
 	return fmt.Sprintf(`(() => {
   if (window !== window.top) return;
   const prev = %s, next = %s;
   const cur = window.location.pathname;
-  const suffix = cur === prev ? "" : (prev !== "/" && cur.startsWith(prev + "/") ? cur.slice(prev.length) : "");
+  const dec = (s) => { try { return decodeURIComponent(s); } catch (_) { return s; } };
+  let suffix = "";
+  if (prev !== "/" && cur.startsWith("/")) {
+    const prevSegs = prev.slice(1).split("/");
+    const curSegs = cur.slice(1).split("/");
+    if (curSegs.length > prevSegs.length && prevSegs.every((seg, i) => dec(curSegs[i]) === seg)) {
+      suffix = "/" + curSegs.slice(prevSegs.length).join("/");
+    }
+  }
   window.history.replaceState(window.history.state, "", next + suffix + window.location.search + window.location.hash);
 })();`, oldJSON, newJSON)
 }

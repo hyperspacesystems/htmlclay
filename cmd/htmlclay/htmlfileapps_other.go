@@ -40,11 +40,16 @@ func (a *app) serveHTMLFileApps() {
 		return
 	}
 	d.server = a.appWindowServer()
+	a.startAppFileWatches()
 	if runtime.GOOS == "windows" {
 		a.sweepWindowsWebViewProfiles()
 	}
-	go a.repairHTMLFileAppLaunchers()
-	go a.reopenAppWindows()
+	d.startupDone = make(chan struct{})
+	go func() {
+		defer close(d.startupDone)
+		a.repairHTMLFileAppLaunchers()
+		a.reopenAppWindows()
+	}()
 }
 
 // repairLauncher points one app's launcher at the program running now. Tests

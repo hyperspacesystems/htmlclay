@@ -38,10 +38,17 @@ func (s *rootServer) serveHtml(w http.ResponseWriter, r *http.Request, filePath,
 		return err
 	}
 	stamp := specwire.Etag(html)
+	if s.commit != nil && s.commit.store != nil {
+		s.commit.store.seedObserved(filePath, stamp)
+	}
 	served := html
 	if r.Header.Get("Clay-Source") != "1" {
 		served = s.projectServed(w, r, html)
-		if dest := r.Header.Get("Sec-Fetch-Dest"); s.offlineBoot != nil && dest == "document" {
+		dest := r.Header.Get("Sec-Fetch-Dest")
+		if s.appScripts != nil && (dest == "" || dest == "document") {
+			served = s.appScripts(r.Context(), realOrSame(filePath), served, "http://"+r.Host+r.RequestURI)
+		}
+		if s.offlineBoot != nil && dest == "document" {
 			served = s.offlineBoot(served)
 		}
 	}

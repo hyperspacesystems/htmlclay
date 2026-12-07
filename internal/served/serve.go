@@ -1,6 +1,7 @@
 package served
 
 import (
+	"context"
 	"errors"
 	"io/fs"
 	"net/http"
@@ -12,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/panphora/htmlclay/internal/clayruntime"
+	"github.com/panphora/htmlclay/internal/htmlfileapps"
 	"github.com/panphora/htmlclay/internal/wire"
 )
 
@@ -33,7 +35,8 @@ type rootServer struct {
 	htmlFileApp func(absPath string, inApp bool) string
 	// appServed names the code an app window's document response carries
 	// (Options.AppServed). Nil names nothing.
-	appServed func(absPath string, stored, served []byte, documentURL string) (nonce, policy string)
+	appServed  func(absPath string, stored, served []byte, documentURL string) (nonce, policy string)
+	appScripts func(ctx context.Context, absPath string, served []byte, documentURL string) []byte
 	// installApp and openApp install and open a document's app
 	// (Options.InstallApp and Options.OpenApp).
 	installApp func(absPath string) (string, error)
@@ -130,6 +133,10 @@ func newRootServer(root rootSpec, cfg config) (*rootServer, error) {
 	host.onCreate = cfg.onCreate
 	host.stranger = cfg.stranger
 	host.onCopy = cfg.onCopy
+	host.onBeforeWrite = cfg.onBeforeWrite
+	host.appScripts = cfg.appScripts
+	host.publicHost = root.publicHost
+	host.internalDir = cfg.internalDir
 	if cfg.service != nil {
 		cfg.service.setRoot(root.id, baseDir)
 	}
@@ -159,6 +166,7 @@ func newRootServer(root rootSpec, cfg config) (*rootServer, error) {
 		onExternalWrite: cfg.onExternalWrite,
 		htmlFileApp:     cfg.htmlFileApp,
 		appServed:       cfg.appServed,
+		appScripts:      cfg.appScripts,
 		installApp:      cfg.installApp,
 		openApp:         cfg.openApp,
 		beforePage:      cfg.beforePage,
@@ -294,6 +302,8 @@ func (s *rootServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		err = s.serveTemplate(w, r, rawPath)
 	case marked && getOrHead && strings.HasPrefix(rawPath, "/_/clayjs/"):
 		err = s.serveRuntimeAsset(w, r)
+	case marked && getOrHead && strings.HasPrefix(rawPath, htmlfileapps.AppScriptPrefix):
+		htmlfileapps.ServeCachedScript(w, r, s.internalDir)
 	case getOrHead && tailwindRoutePattern.MatchString(rawPath):
 		err = s.serveTailwind(w, r, rawPath)
 	case r.Method == http.MethodPost && !marked && plainQuery.present && plainDocument:

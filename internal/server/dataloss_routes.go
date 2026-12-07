@@ -119,7 +119,7 @@ func (s *Server) handleDataLossResolve(w http.ResponseWriter, r *http.Request) {
 	if err == nil && written != nil {
 		f.NoteWriteFromOutsideTabs()
 		s.coord.acceptServerReplacement(f)
-		s.coord.publishExternalChange(f, f.Name+" was restored", forBrowser(written, key, s.documentURLFor(f)), specwire.Etag(written))
+		s.coord.publishExternalChange(f, f.Name+" was restored", s.forBrowserFile(f, written, key, s.documentURLFor(f)), specwire.Etag(written))
 	}
 	f.Unlock()
 
@@ -134,15 +134,15 @@ func (s *Server) handleDataLossResolve(w http.ResponseWriter, r *http.Request) {
 		case errors.Is(err, dataguard.ErrNotRestorable), errors.Is(err, dataguard.ErrNoRecoverCopy):
 			writeDataLossError(w, http.StatusUnprocessableEntity, "The data cannot be restored onto the current page. Revert instead.")
 		default:
-			s.Logger.Printf("Data guard resolve of %s failed: %v", f.RelPath, err)
+			s.Logger.Printf("Data guard resolve of %s failed: %v", f.Rel(), err)
 			writeDataLossError(w, http.StatusInternalServerError, "The data guard could not resolve this event.")
 		}
 		return
 	}
 
 	if written != nil && s.hooks.Saved != nil {
-		s.hooks.Saved(f.AbsPath, written)
+		s.hooks.Saved(f.Path(), written)
 	}
-	s.coord.evict(f, s.hub.notifyGuard(f.AbsPath, "resolved", "Data guard resolved", map[string]string{"id": res.ID}))
+	s.coord.evict(f, s.hub.notifyGuard(f.Path(), "resolved", "Data guard resolved", map[string]string{"id": res.ID}))
 	writeDataLossJSON(w, http.StatusOK, map[string]interface{}{"ok": true, "choice": res.Choice, "status": res.Status})
 }

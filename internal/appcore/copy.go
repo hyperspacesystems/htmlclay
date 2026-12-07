@@ -105,6 +105,7 @@ const (
 	TextWaitingAppShortcut         = "Let %s use the shortcut %s?"                                          // copy: Carbon, milestone 5 question title: the app's name and the key combination
 	TextWaitingAppMenuBar          = "Let %s add an item to the menu bar?"                                  // copy: Carbon, milestone 5 question title: the app's name
 	TextWaitingAppAlwaysOnTop      = "Let %s stay on top of other windows?"                                 // copy: Carbon, milestone 5 question title: the app's name
+	TextWaitingAppAI               = "COPY: Let %s ask AI?"                                                 // copy: COPY placeholder, waiting item title for Ask AI question: the app's name
 	TextWaitingAppAIHourly         = "%s has asked AI 60 times in the last hour. Let it keep asking today?" // copy: Carbon, milestone 7b hourly Ask AI question title: the app's name
 	TextWaitingClaimDocument       = "Treat %s as an HTML file you made?"                                   // copy: Carbon, milestone 7b This File Is Mine question title: the HTML file's name
 	TextWaitingAppCodeChange       = "The code in %s changed since you last allowed it. Keep its access?"   // copy: Carbon, milestone 3 code-change question title: the app's name
@@ -127,11 +128,12 @@ const (
 	TextNoticeAddedToTeamBody      = "Set up its folder in HTML Clay."
 	TextNoticeAddedToTeamBodyCLI   = "Run htmlclay sync setup to set up its folder." // copy: Linux system notification body, names the command, max 120 chars
 	// COPY: placeholder until Carbon's copy pass
-	TextNoticeFirstCommandBody = "Started %s after an outside edit. Open HTML Clay to stop it."
-	TextTrayPauseSyncing       = "Pause syncing"  // copy: tray item, Windows and Linux, max 30 chars
-	TextTrayResumeSyncing      = "Resume syncing" // copy: tray item, Windows and Linux, max 30 chars
-	TextTrayOneConflict        = "1 conflict…"    // copy: tray item opening Needs you, max 30 chars
-	TextTrayConflicts          = "%d conflicts…"  // copy: tray item opening Needs you, the count, max 30 chars
+	TextNoticeFirstCommandBody         = "Started %s after an outside edit. Open HTML Clay to stop it."
+	TextNoticeOutsideScriptChangedBody = "COPY: %s served different bytes; HTML Clay kept its original copy."
+	TextTrayPauseSyncing               = "Pause syncing"  // copy: tray item, Windows and Linux, max 30 chars
+	TextTrayResumeSyncing              = "Resume syncing" // copy: tray item, Windows and Linux, max 30 chars
+	TextTrayOneConflict                = "1 conflict…"    // copy: tray item opening Needs you, max 30 chars
+	TextTrayConflicts                  = "%d conflicts…"  // copy: tray item opening Needs you, the count, max 30 chars
 
 	TextMenuVersion              = "HTML Clay %s"                                                                                                         // copy: one menu, status row, %s is the version, max 32 chars
 	TextMenuChecking             = "Checking for updates…"                                                                                                // copy: one menu, status row while checking

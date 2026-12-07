@@ -2,6 +2,7 @@ package htmlfileapps
 
 import (
 	"net/url"
+	"path"
 	"slices"
 	"strings"
 
@@ -38,20 +39,76 @@ func AppUnpinned(set codeset.Set, documentURL string) []string {
 
 // AppUnpinnedV2 lists the scripts a full-access app window would load that
 // version 2 cannot cover: UnpinnedV2 plus any ClayJS release address the host
-// did not rewrite to its own local copy, excluding the host's copy and offline
-// boot script.
+// did not rewrite to its own local copy, excluding the host's copy, offline
+// boot script and HTML Clay's local outside-script copies.
 func AppUnpinnedV2(set codeset.Set, documentURL string) []string {
+	unpinned, _ := FilterAppScripts(set, documentURL, "")
+	return unpinned
+}
+
+// FilterAppScripts filters a window's version 2 script list for Decide row 4
+// and ScriptPolicy: it removes the host's ClayJS copy, the offline boot script,
+// HTML Clay's local outside-script copies (/_/appscript/<key>.js), and, when
+// reachPrefix is non-empty, same-origin sibling scripts under reachPrefix.
+// allowedLocal lists the exact /_/appscript/ and sibling script addresses to
+// include in ScriptPolicy so the window's Content-Security-Policy lets them run.
+func FilterAppScripts(set codeset.Set, documentURL, reachPrefix string) (unpinned, allowedLocal []string) {
 	base, err := url.Parse(documentURL)
-	var out []string
 	for _, src := range slices.Concat(set.UnpinnedV2, set.Excused) {
-		if err == nil && (ownRuntime(base, src) || offlineBoot(base, src)) {
-			continue
+		if err == nil {
+			if ownRuntime(base, src) || offlineBoot(base, src) {
+				continue
+			}
+			if ownAppScript(base, src) || (reachPrefix != "" && reachableSibling(base, reachPrefix, src)) {
+				if !slices.Contains(allowedLocal, src) {
+					allowedLocal = append(allowedLocal, src)
+				}
+				continue
+			}
 		}
-		if !slices.Contains(out, src) {
-			out = append(out, src)
+		if !slices.Contains(unpinned, src) {
+			unpinned = append(unpinned, src)
 		}
 	}
-	return out
+	return unpinned, allowedLocal
+}
+
+func ownAppScript(base *url.URL, src string) bool {
+	src = strings.TrimSpace(src)
+	if strings.Contains(src, `\`) || strings.Contains(src, "%") {
+		return false
+	}
+	u, err := base.Parse(src)
+	if err != nil || u.User != nil || u.Scheme != base.Scheme || u.Host != base.Host ||
+		u.RawQuery != "" || u.Fragment != "" || !strings.HasPrefix(u.Path, AppScriptPrefix) {
+		return false
+	}
+	name := strings.TrimPrefix(u.Path, AppScriptPrefix)
+	key, ok := strings.CutSuffix(name, ".js")
+	return ok && validScriptKey(key)
+}
+
+func reachableSibling(base *url.URL, reachPrefix, src string) bool {
+	src = strings.TrimSpace(src)
+	lower := strings.ToLower(src)
+	if strings.Contains(src, `\`) || strings.Contains(lower, "%2e") || strings.Contains(lower, "%2f") || strings.Contains(lower, "%5c") {
+		return false
+	}
+	if !strings.HasPrefix(reachPrefix, "/") || !strings.HasSuffix(reachPrefix, "/") {
+		return false
+	}
+	u, err := base.Parse(src)
+	if err != nil || u.User != nil || u.Scheme != base.Scheme || u.Host != base.Host ||
+		u.Path == "" || strings.HasSuffix(u.Path, "/") {
+		return false
+	}
+	if path.Clean("/"+u.Path) != u.Path {
+		return false
+	}
+	if strings.HasPrefix(u.Path, "/_/") || strings.Contains(u.Path, "/_/") {
+		return false
+	}
+	return strings.HasPrefix(u.Path, reachPrefix)
 }
 
 // ownRuntime reports whether src, resolved against the window's address, is a
@@ -83,14 +140,21 @@ func offlineBoot(base *url.URL, src string) bool {
 // ScriptPolicy is the Content-Security-Policy of a full-access app window:
 // inline code runs, ClayJS runs from the host's copy, live sync's workers run,
 // and an outside script runs only from the exact address of a tag that pins its
-// hash, so the browser enforces each tag's integrity.
-func ScriptPolicy(documentURL string, pinned []string) string {
+// hash, so the browser enforces each tag's integrity. When reachPrefix is
+// non-empty, the app's sibling reach folder (origin + reachPrefix) is also
+// allowed so a sibling ES module's own relative imports load under CSP.
+func ScriptPolicy(documentURL string, pinned []string, reachPrefix ...string) string {
 	base, err := url.Parse(documentURL)
 	if err != nil || (base.Scheme != "http" && base.Scheme != "https") || base.Host == "" {
 		return "script-src 'none'; object-src 'none'; base-uri 'none'"
 	}
 	origin := base.Scheme + "://" + base.Host
 	sources := []string{"'unsafe-inline'", "'unsafe-eval'", "'wasm-unsafe-eval'", origin + RuntimePrefix, origin + OfflineBootPath}
+	for _, rp := range reachPrefix {
+		if folder, ok := policyReachSource(base, rp); ok && !slices.Contains(sources, folder) {
+			sources = append(sources, folder)
+		}
+	}
 	for _, src := range pinned {
 		if exact, ok := policySource(base, src); ok && !slices.Contains(sources, exact) {
 			sources = append(sources, exact)
@@ -99,6 +163,31 @@ func ScriptPolicy(documentURL string, pinned []string) string {
 	return "script-src " + strings.Join(sources, " ") +
 		"; worker-src " + origin + "/_/sync/worker.js " + origin + "/_/sync/data-worker.js " + origin + OfflineWorkerPath +
 		"; object-src 'none'; base-uri 'self'"
+}
+
+func policyReachSource(base *url.URL, reachPrefix string) (string, bool) {
+	if !strings.HasPrefix(reachPrefix, "/") || !strings.HasSuffix(reachPrefix, "/") {
+		return "", false
+	}
+	if strings.Contains(reachPrefix, `\`) {
+		return "", false
+	}
+	cleaned := path.Clean(reachPrefix)
+	if cleaned != "/" {
+		cleaned += "/"
+	}
+	if cleaned != reachPrefix {
+		return "", false
+	}
+	if strings.HasPrefix(reachPrefix, "/_/") || strings.Contains(reachPrefix, "/_/") {
+		return "", false
+	}
+	u := &url.URL{Scheme: base.Scheme, Host: base.Host, Path: reachPrefix}
+	s := u.String()
+	if strings.ContainsAny(s, " \t\r\n\f,;'\"") {
+		return "", false
+	}
+	return s, true
 }
 
 // policySource is a pinned script's address as one source expression: absolute

@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/panphora/htmlclay/internal/clayruntime"
+	"github.com/panphora/htmlclay/internal/htmlfileapps"
 	"github.com/panphora/htmlclay/internal/session"
 )
 
@@ -65,9 +66,18 @@ var loopbackRuntime = regexp.MustCompile(`(?i)\bhttp://((?:localhost|127\.0\.0\.
 // request Host, such as an export, reads the document URL off the first loopback origin the
 // text names before /_/clayjs/, any port.
 func canonicalForWrite(host string, data []byte) []byte {
+	return canonicalForWriteWithDir(host, "", data)
+}
+
+func (s *Server) canonicalForWrite(host string, data []byte) []byte {
+	return canonicalForWriteWithDir(host, s.internalDir, data)
+}
+
+func canonicalForWriteWithDir(host, internalDir string, data []byte) []byte {
 	if !utf8.Valid(data) {
 		return data
 	}
+	data = htmlfileapps.RestoreOutsideScripts(data, internalDir)
 	if host == "" {
 		host = "localhost"
 		if m := loopbackRuntime.FindSubmatch(data); m != nil {
@@ -109,7 +119,7 @@ func (s *Server) documentURLFor(f *session.File) string {
 
 // servedPathOf is a file's path on the server that registered it.
 func servedPathOf(f *session.File) string {
-	return "/" + filepath.ToSlash(f.RelPath)
+	return "/" + filepath.ToSlash(f.Rel())
 }
 
 // documentURLWithoutHost is a file's served address when no one Host names it, as for the live

@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/url"
 	"os"
+	stdpath "path"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -108,6 +109,16 @@ type htmlFileAppsHost struct {
 
 	// stopDownloads ends the Linux watch of the Downloads folder; nil on a Mac.
 	stopDownloads func()
+
+	watchMu           sync.Mutex
+	watching          bool
+	watches           map[string]*appWatch
+	ownWrites         map[string]ownWriteEcho
+	startupDone       chan struct{}
+	scriptCheckCtx    context.Context
+	scriptCheckCancel context.CancelFunc
+	scriptChecks      sync.WaitGroup
+	scriptChecked     map[string]time.Time
 }
 
 // htmlFileAppOffer is the server hook behind the page menu's app item.
@@ -189,11 +200,13 @@ func (a *app) installHTMLFileApp(absPath string) error {
 		record.Owner, record.Claimed = htmlfileapps.OwnerYours, true
 	}
 	record.Code.Accept(facts.code)
-	record.Bookmark, _ = bookmarkFor(record.DocumentPath)
+	record.Bookmark, record.FolderBookmark = a.bookmarksFor(record.DocumentPath)
 	if err := d.store.Put(record); err != nil {
 		os.RemoveAll(seal.LauncherPath)
 		return err
 	}
+	d.recordOwnWrite(record.DocumentPath, data)
+	d.syncAppWatch(a, record)
 	if record.Claimed {
 		if err := a.claimDocument(absPath); err != nil {
 			a.rt.logger.Printf("Could not record %s as the person's own: %v", absPath, err)
@@ -369,11 +382,23 @@ func (a *app) openHTMLFileApp(absPath string) error {
 	return a.openApp(record)
 }
 
+// noteBeforeOwnWrite records bytes HTML Clay is about to place on disk before
+// the atomic rename lands, so direct file watches never misread an own save or
+// full-access app write as an outside edit.
+func (a *app) noteBeforeOwnWrite(document string, data []byte) {
+	if a.htmlFileApps == nil || document == "" {
+		return
+	}
+	a.htmlFileApps.recordOwnWrite(canonicalPath(document), data)
+}
+
 // documentSaved is both servers' save hook.
 func (a *app) documentSaved(document string, data []byte) {
 	a.noteHTMLFileAppSaved(document, data)
 	a.noteDocumentSaved(document, data)
 }
+
+var appMarkDigest = platform.MarkDigest
 
 // documentOutsideEdited is both servers' outside-edit hook.
 func (a *app) documentOutsideEdited(document string, data []byte) {
@@ -382,24 +407,36 @@ func (a *app) documentOutsideEdited(document string, data []byte) {
 		return
 	}
 	abs := canonicalPath(document)
+	d.clearOwnWrite(abs)
+	a.recordServerOutsideObservation(abs, data)
 	code := ""
 	if set, err := codeset.Of(data); err == nil {
 		code = set.HashV2
 	}
-	mark, _ := platform.MarkDigest(abs)
-	bookmark, bmErr := bookmarkFor(abs)
+	bookmark, folderBookmark := a.bookmarksFor(abs)
 	changed := false
 	for _, r := range d.store.List() {
 		if canonicalPath(r.DocumentPath) != abs {
 			continue
 		}
+		if r.Mark != "" {
+			platform.CarryAppDownloadMark(abs, r.Mark)
+		}
+		mark, _ := appMarkDigest(abs)
 		if err := d.store.OutsideEdit(r.ID, code, mark, r.Code.Reach, false); err != nil {
 			a.rt.logger.Printf("HTML file apps: could not record outside edit on %s: %v", r.Name, err)
 		} else {
 			changed = true
 		}
-		if bmErr == nil && len(bookmark) > 0 {
-			if _, err := d.store.Update(r.ID, func(x *htmlfileapps.Record) { x.Bookmark = bookmark }); err != nil {
+		if len(bookmark) > 0 || len(folderBookmark) > 0 {
+			if _, err := d.store.Update(r.ID, func(x *htmlfileapps.Record) {
+				if len(bookmark) > 0 {
+					x.Bookmark = bookmark
+				}
+				if len(folderBookmark) > 0 {
+					x.FolderBookmark = folderBookmark
+				}
+			}); err != nil {
 				a.rt.logger.Printf("HTML file apps: could not refresh where %s finds its file: %v", r.Name, err)
 			}
 		}
@@ -410,18 +447,19 @@ func (a *app) documentOutsideEdited(document string, data []byte) {
 }
 
 // noteHTMLFileAppSaved records a page own save on every installed app for
-// document and refreshes its file bookmark.
+// document and refreshes its file and folder bookmarks.
 func (a *app) noteHTMLFileAppSaved(document string, data []byte) {
 	d := a.htmlFileApps
 	if d == nil {
 		return
 	}
 	abs := canonicalPath(document)
+	d.recordOwnWrite(abs, data)
 	code := ""
 	if set, err := codeset.Of(data); err == nil {
 		code = set.HashV2
 	}
-	bookmark, bmErr := bookmarkFor(abs)
+	bookmark, folderBookmark := a.bookmarksFor(abs)
 	changed := false
 	for _, r := range d.store.List() {
 		if canonicalPath(r.DocumentPath) != abs {
@@ -434,8 +472,15 @@ func (a *app) noteHTMLFileAppSaved(document string, data []byte) {
 				changed = true
 			}
 		}
-		if bmErr == nil && len(bookmark) > 0 {
-			if _, err := d.store.Update(r.ID, func(x *htmlfileapps.Record) { x.Bookmark = bookmark }); err != nil {
+		if len(bookmark) > 0 || len(folderBookmark) > 0 {
+			if _, err := d.store.Update(r.ID, func(x *htmlfileapps.Record) {
+				if len(bookmark) > 0 {
+					x.Bookmark = bookmark
+				}
+				if len(folderBookmark) > 0 {
+					x.FolderBookmark = folderBookmark
+				}
+			}); err != nil {
 				a.rt.logger.Printf("HTML file apps: could not refresh where %s finds its file: %v", r.Name, err)
 			}
 		}
@@ -464,7 +509,8 @@ func (a *app) appServed(absPath string, stored, served []byte, documentURL strin
 		return "", ""
 	}
 	path := canonicalPath(absPath)
-	if _, ok := d.store.ForDocument(path); !ok {
+	rec, ok := d.store.ForDocument(path)
+	if !ok {
 		return "", ""
 	}
 	set, ok := a.codeSetOfData(path, stored)
@@ -478,10 +524,55 @@ func (a *app) appServed(absPath string, stored, served []byte, documentURL strin
 		if err != nil {
 			return "", htmlfileapps.ScriptPolicy(documentURL, nil)
 		}
-		loaded.Unpinned = htmlfileapps.AppUnpinnedV2(window, documentURL)
-		policy = htmlfileapps.ScriptPolicy(documentURL, window.Pinned)
+		reach := a.appReachPrefix(rec, path, documentURL)
+		unpinned, allowedLocal := htmlfileapps.FilterAppScripts(window, documentURL, reach)
+		loaded.Unpinned = unpinned
+		policy = htmlfileapps.ScriptPolicy(documentURL, slices.Concat(window.Pinned, allowedLocal), reach)
 	}
 	return d.served.Mint(loaded), policy
+}
+
+// appReachPrefix returns the URL path prefix (beginning and ending with "/")
+// under which an installed app at absPath may load same-origin sibling scripts,
+// or "" when the app reaches only its own HTML file.
+func (a *app) appReachPrefix(rec htmlfileapps.Record, absPath, documentURL string) string {
+	base, err := url.Parse(documentURL)
+	if err != nil || base.Path == "" {
+		return ""
+	}
+	if f, ok := a.rt.cfg.ServedFolderForPath(absPath); ok && f.Serving {
+		if a.stranger(absPath) {
+			return ""
+		}
+		return "/"
+	}
+	if anchor, ok := a.trustedAnchor(absPath); ok {
+		if a.stranger(absPath) {
+			return ""
+		}
+		homeCanon := canonicalPath(a.rt.home)
+		anchorCanon := canonicalPath(anchor)
+		if anchorCanon == homeCanon {
+			return "/"
+		}
+		if _, ok := session.ContainWithinHome(homeCanon, anchorCanon); ok {
+			if rel, err := filepath.Rel(homeCanon, anchorCanon); err == nil && rel != "" && rel != "." && !strings.HasPrefix(rel, "..") {
+				return "/" + filepath.ToSlash(rel) + "/"
+			}
+		}
+		return ""
+	}
+	if rec.Owner != htmlfileapps.OwnerYours || a.tierOf(absPath).Warn() {
+		return ""
+	}
+	if canonicalPath(filepath.Dir(absPath)) == canonicalPath(a.rt.home) {
+		return ""
+	}
+	dir := stdpath.Dir(base.Path)
+	if dir == "." || dir == "/" {
+		return "/"
+	}
+	return strings.TrimSuffix(dir, "/") + "/"
 }
 
 // canonicalPath is how app records spell a path: absolute, symlinks resolved.
@@ -600,10 +691,12 @@ func (a *app) healLauncher(r htmlfileapps.Record) (htmlfileapps.Record, bool) {
 	return r, false
 }
 
-// followDocument records that r's HTML file now lives at path, with a fresh
-// bookmark and the file's documentid.
+// followDocument records that r's HTML file now lives at path, with fresh file
+// and folder bookmarks and the file's documentid, and notifies any open window.
 func (a *app) followDocument(r htmlfileapps.Record, path string) htmlfileapps.Record {
-	bookmark, _ := bookmarkFor(path)
+	oldPath := canonicalPath(r.DocumentPath)
+	path = canonicalPath(path)
+	bookmark, folderBookmark := a.bookmarksFor(path)
 	documentID := documentIDAt(path)
 	updated, err := a.htmlFileApps.store.Update(r.ID, func(x *htmlfileapps.Record) {
 		x.DocumentPath = path
@@ -611,33 +704,71 @@ func (a *app) followDocument(r htmlfileapps.Record, path string) htmlfileapps.Re
 		if bookmark != nil {
 			x.Bookmark = bookmark
 		}
+		if folderBookmark != nil {
+			x.FolderBookmark = folderBookmark
+		}
 	})
 	if err != nil {
 		a.rt.logger.Printf("HTML file apps: could not record that %s moved to %s: %v", r.Name, path, err)
 		r.DocumentPath = path
 		return r
 	}
+	a.afterDocumentMoved(updated, oldPath, path)
+	if data, rErr := os.ReadFile(path); rErr == nil && !a.htmlFileApps.isOwnWrite(path, data) && !a.isServerOwnWrite(path, data) {
+		a.documentOutsideEdited(path, data)
+	}
 	a.rt.logger.Printf("HTML file apps: %s now opens %s", r.Name, path)
 	a.changed()
 	return updated
 }
 
-// relocateByBookmark follows an app's HTML file that was moved or renamed in
-// Finder. A file in the Trash is never followed, and when the app recorded a
-// documentid the file found must still carry it.
-func (a *app) relocateByBookmark(r htmlfileapps.Record) htmlfileapps.Record {
+// relocateByFileBookmark resolves only the file's own bookmark. handled is true
+// when the bookmark resolved (either followed to a live path or stopped because
+// the file is in the Trash, which must never fall back to a folder scan).
+func (a *app) relocateByFileBookmark(r htmlfileapps.Record) (htmlfileapps.Record, bool) {
 	if len(r.Bookmark) == 0 {
-		return r
+		return r, false
 	}
 	path, _, err := resolveBookmark(r.Bookmark)
-	if err != nil || !fileExists(path) || inTrash(path) {
-		return r
+	if err != nil || !fileExists(path) {
+		return r, false
+	}
+	if inTrash(path) {
+		return r, true
 	}
 	path = canonicalPath(path)
-	if r.DocumentID != "" && documentIDAt(path) != r.DocumentID {
-		return r
+	if r.DocumentID == "" || documentIDAt(path) == r.DocumentID {
+		return a.followDocument(r, path), true
 	}
-	return a.followDocument(r, path)
+	return r, false
+}
+
+// relocateByBookmark follows an app's HTML file that was moved or renamed in
+// Finder, falling back to the parent folder bookmark when an external tool
+// replaced the file's inode before the rename. A file in the Trash is never
+// followed and never falls back to a folder scan.
+func (a *app) relocateByBookmark(r htmlfileapps.Record) htmlfileapps.Record {
+	if moved, handled := a.relocateByFileBookmark(r); handled {
+		return moved
+	}
+	return a.relocateByFolderBookmark(r)
+}
+
+// healHTMLFileAppLaunchers updates recorded launcher paths on macOS when a
+// bundle moved in Finder, without ever forgetting an app or deleting its
+// window data folder at startup.
+func (a *app) healHTMLFileAppLaunchers() {
+	d := a.htmlFileApps
+	if d == nil {
+		return
+	}
+	d.building.Lock()
+	defer d.building.Unlock()
+	for _, listed := range d.store.List() {
+		if r, ok := d.store.Get(listed.ID); ok {
+			_, _ = a.healLauncher(r)
+		}
+	}
 }
 
 // sweepHTMLFileApps forgets apps whose launcher the person threw away: it is in the
@@ -670,6 +801,7 @@ func (a *app) sweepHTMLFileApps() {
 // macOS keeps under its bundle ID. The launcher is already in the Trash or gone.
 // The HTML file and its versions are never touched.
 func (a *app) forgetHTMLFileApp(r htmlfileapps.Record) {
+	a.htmlFileApps.stopAppWatch(r.ID)
 	if err := a.htmlFileApps.store.Remove(r.ID); err != nil {
 		a.rt.logger.Printf("HTML file apps: could not forget %s: %v", r.Name, err)
 		return
@@ -897,6 +1029,9 @@ func (a *app) locateFile(r htmlfileapps.Record, path string) (htmlfileapps.Locat
 		}
 	}
 	a.rt.logger.Printf("HTML file apps: %s now opens %s", r.Name, path)
+	if updated, ok := d.store.Get(r.ID); ok {
+		a.afterDocumentMoved(updated, canonicalPath(r.DocumentPath), canonicalPath(path))
+	}
 	a.changed()
 	return res, nil
 }
@@ -918,7 +1053,7 @@ func (a *app) pickFor(path string) (htmlfileapps.Pick, error) {
 	if set, err := codeset.Of(data); err == nil && data != nil {
 		pick.Code = set.HashV2
 	}
-	pick.Bookmark, _ = bookmarkFor(path)
+	pick.Bookmark, pick.FolderBookmark = a.bookmarksFor(path)
 	return pick, nil
 }
 
@@ -1130,6 +1265,14 @@ func (a *app) closeHTMLFileApps() {
 		return
 	}
 	d.closing.Store(true)
+	d.watchMu.Lock()
+	cancelScripts := d.scriptCheckCancel
+	d.watchMu.Unlock()
+	if cancelScripts != nil {
+		cancelScripts()
+	}
+	d.scriptChecks.Wait()
+	d.stopAllAppWatches()
 	if d.listener != nil {
 		_ = d.listener.Close()
 	}
@@ -1320,8 +1463,16 @@ func (a *app) servedAppAction(do func(string) error) func(string) (string, error
 // The launcher keeps no address, so a port change or a newly trusted folder
 // never breaks an installed app.
 func (a *app) resolveLaunch(record htmlfileapps.Record) htmlfileapps.Launch {
-	if !fileExists(record.DocumentPath) {
+	if a.htmlFileApps != nil {
+		if healed, ok := a.healLauncher(record); ok {
+			record = healed
+		}
+	}
+	if inTrash(record.DocumentPath) || !fileExists(record.DocumentPath) {
 		record = a.relocateByBookmark(record)
+	}
+	if inTrash(record.DocumentPath) {
+		return htmlfileapps.Launch{Type: "refuse", Code: htmlfileapps.RefuseMissing, Path: record.DocumentPath, Title: record.Name}
 	}
 	if _, err := os.Stat(record.DocumentPath); err != nil {
 		return htmlfileapps.Launch{Type: "refuse", Code: htmlfileapps.RefuseMissing, Path: record.DocumentPath, Title: record.Name}

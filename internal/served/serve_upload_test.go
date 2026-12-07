@@ -8,11 +8,13 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/panphora/htmlclay/internal/htmlfileapps"
 	"github.com/panphora/htmlclay/internal/served/assets"
 )
 
@@ -404,5 +406,133 @@ func TestServedFolderAppWindowGetsNoStoreAndANonce(t *testing.T) {
 	}
 	if len(asked) != 3 {
 		t.Fatalf("AppServed ran %d times, want 3", len(asked))
+	}
+}
+
+// TestServedUnheardOutsideEditAndPageDataMerge guards C4's two served-folder
+// outside-edit fixes (C3 review Opus 3 and C3 fix-round unheard observe):
+//  1. When no JS service room is attached (observeOutside returns empty), an
+//     unheard disk edit observed by the watcher still calls OnExternalWrite once.
+//  2. When a browser page posts a data merge (?data=...) onto unheard disk
+//     bytes before any watcher fires, OnExternalWrite runs on the unheard disk
+//     bytes before the own-save commit records the merged result.
+//
+// Bugs that fail it: observeOutside returning without calling onExternalWrite,
+// or writeSiteData omitting the unheardPrior check.
+func TestServedUnheardOutsideEditAndPageDataMerge(t *testing.T) {
+	internalDir := t.TempDir()
+	var external []string
+	host := NewHost(Options{
+		Assets:          assets.ProductFS(),
+		InternalDir:     internalDir,
+		CompileTailwind: func(string) (string, error) { return "", nil },
+		OnExternalWrite: func(_ string, data []byte) {
+			external = append(external, string(data))
+		},
+	})
+	t.Cleanup(host.Close)
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler, err := host.AddRoot(RootSpec{ID: "root-c4", Path: dir, PublicHost: guardV2Host})
+	if err != nil {
+		t.Fatal(err)
+	}
+	docPath := filepath.Join(dir, "app.htmlclay")
+	v1 := "<!DOCTYPE html><html><head><script>var v = 1;</script></head><body><p id=\"note\">one</p></body></html>"
+	if err := os.WriteFile(docPath, []byte(v1), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "http://"+guardV2Host+"/app.htmlclay", nil)
+	req.Host = guardV2Host
+	w := httptest.NewRecorder()
+	handler.ServeHTTP(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("GET = %d, want 200", w.Code)
+	}
+
+	// 1. Watcher observes an unheard disk edit when no JS service is running.
+	v2 := "<!DOCTYPE html><html><head><script>var v = 2;</script></head><body><p id=\"note\">one</p></body></html>"
+	if err := os.WriteFile(docPath, []byte(v2), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	host.byID["root-c4"].control.observeOutside("change", "app.htmlclay")
+	if len(external) != 1 || external[0] != v2 {
+		t.Fatalf("after observeOutside, external = %q, want [%q]", external, v2)
+	}
+	host.byID["root-c4"].control.observeOutside("change", "app.htmlclay")
+	if len(external) != 1 {
+		t.Fatalf("duplicate observeOutside reported %d times, want 1", len(external))
+	}
+
+	// 2. Unheard disk edit followed immediately by a page ?data= merge reports
+	// the unheard disk bytes to OnExternalWrite before merging.
+	v3 := "<!DOCTYPE html><html><head><script>var v = 3;</script></head><body><p id=\"note\">one</p></body></html>"
+	if err := os.WriteFile(docPath, []byte(v3), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	q := url.QueryEscape(`{"note":"#note"}`)
+	post := httptest.NewRequest(http.MethodPost, "http://"+guardV2Host+"/app.htmlclay?data="+q, strings.NewReader(`{"note":"merged"}`))
+	post.Host = guardV2Host
+	post.Header.Set("Content-Type", "application/json")
+	post.Header.Set("Origin", "http://"+guardV2Host)
+	post.Header.Set("Sec-Fetch-Site", "same-origin")
+	pw := httptest.NewRecorder()
+	handler.ServeHTTP(pw, post)
+	if pw.Code != http.StatusOK {
+		t.Fatalf("POST ?data= = %d (%s), want 200", pw.Code, pw.Body.String())
+	}
+	if len(external) != 2 || external[1] != v3 {
+		t.Fatalf("after page ?data= merge, external = %q, want v3 reported second", external)
+	}
+
+	// 3. Regular page save (POST /_/save) over an unheard outside edit reports
+	// the unheard disk bytes to OnExternalWrite before saving.
+	v4 := "<!DOCTYPE html><html><head><script>var v = 4;</script></head><body><p id=\"note\">four</p></body></html>"
+	if err := os.WriteFile(docPath, []byte(v4), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	v5 := "<!DOCTYPE html><html><head><script>var v = 5;</script></head><body><p id=\"note\">five</p></body></html>"
+	saveReq := httptest.NewRequest(http.MethodPost, "http://"+guardV2Host+"/_/save", strings.NewReader(v5))
+	saveReq.Host = guardV2Host
+	saveReq.Header.Set("Origin", "http://"+guardV2Host)
+	saveReq.Header.Set("Sec-Fetch-Site", "same-origin")
+	saveReq.Header.Set("Document-URL", "http://"+guardV2Host+"/app.htmlclay")
+	sw := httptest.NewRecorder()
+	handler.ServeHTTP(sw, saveReq)
+	if sw.Code != http.StatusOK {
+		t.Fatalf("POST /_/save = %d (%s), want 200", sw.Code, sw.Body.String())
+	}
+	if len(external) != 3 || external[2] != v4 {
+		t.Fatalf("after page save over unheard edit, external = %q, want v4 reported third", external)
+	}
+
+	// 4. PublishExternalChange updates observed state so observeOutside does not double-fire.
+	v6 := "<!DOCTYPE html><html><head><script>var v = 6;</script></head><body><p id=\"note\">six</p></body></html>"
+	if err := os.WriteFile(docPath, []byte(v6), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if !host.PublishExternalChange(docPath, []byte(v6)) {
+		t.Fatal("PublishExternalChange returned false for a served document")
+	}
+	host.byID["root-c4"].control.observeOutside("change", "app.htmlclay")
+	if len(external) != 3 {
+		t.Fatalf("observeOutside double-fired after PublishExternalChange: %d calls", len(external))
+	}
+
+	// 5. /_/appscript/<key>.js passes systemRoutes gate and serves cached JS in served folders.
+	key := htmlfileapps.ScriptCacheKey("https://cdn.example/served-widget.js")
+	if _, err := htmlfileapps.WriteCachedScriptOnce(internalDir, key, "https://cdn.example/served-widget.js", []byte("window.SERVED_WIDGET = 1;")); err != nil {
+		t.Fatal(err)
+	}
+	scriptReq := httptest.NewRequest(http.MethodGet, "http://"+guardV2Host+htmlfileapps.AppScriptPrefix+key+".js", nil)
+	scriptReq.Host = guardV2Host
+	scriptReq.Header.Set("Sec-Fetch-Site", "same-origin")
+	scriptW := httptest.NewRecorder()
+	handler.ServeHTTP(scriptW, scriptReq)
+	if scriptW.Code != http.StatusOK || scriptW.Body.String() != "window.SERVED_WIDGET = 1;" {
+		t.Fatalf("GET /_/appscript in served folder = %d %q, want 200 cached JS", scriptW.Code, scriptW.Body.String())
 	}
 }

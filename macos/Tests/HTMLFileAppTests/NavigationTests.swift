@@ -1,4 +1,5 @@
 import Foundation
+import JavaScriptCore
 import WebKit
 import XCTest
 @testable import HTMLFileApp
@@ -160,6 +161,27 @@ final class NavigationTests: XCTestCase {
             to: "/folder/renamed.html"
         )
         XCTAssertEqual(rewritten, "http://htmlclay-fig.localhost:1212/folder/renamed.html/today?tab=1#top")
+
+        // replacePathScript preserves pushState sub-routes even when pathname
+        // escapes (, ) or ' differently from URLComponents.percentEncodedPath.
+        for pathname in ["/notes%20(1)'s.html/today/a%2Fb", "/notes%20%281%29%27s.html/today/a%2Fb"] {
+            let ctx = try XCTUnwrap(JSContext())
+            let script = Navigation.replacePathScript(from: "/notes (1)'s.html", to: "/renamed (2)'s.html")
+            let result = ctx.evaluateScript("""
+            (() => {
+              let replaced = "";
+              const win = {
+                location: { pathname: \(String(reflecting: pathname)), search: "?tab=1", hash: "#top" },
+                history: { state: null, replaceState(_s, _t, u) { replaced = u; } }
+              };
+              win.top = win;
+              globalThis.window = win;
+              \(script)
+              return replaced;
+            })()
+            """)?.toString()
+            XCTAssertEqual(result, "/renamed%20(2)'s.html/today/a%2Fb?tab=1#top", "pathname \(pathname)")
+        }
 
         // A new launch line (HTML Clay started again) wins over an older moved file.
         app.applyLaunch(launch, target: target)

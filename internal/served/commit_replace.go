@@ -103,7 +103,7 @@ func (h *commitHost) commitReplace(request *commitRequest, filePath string) (com
 		_ = consult.settle(settleArgs{Outcome: "committed", Logical: &content, File: &fileContent, Etag: &etag, Sender: "server-save"})
 	} else {
 		// Morph view-mode tabs with the persisted on-disk HTML.
-		h.hooks.Broadcast(request.Name, liveMessage{HTML: fileContent, Sender: "server-save"}, broadcastOptions{Lane: "saved"})
+		h.hooks.Broadcast(request.Name, liveMessage{HTML: h.projectLiveHTML(request.Name, filePath, fileContent), Sender: "server-save"}, broadcastOptions{Lane: "saved"})
 	}
 
 	// The API data sidecar, then the Tailwind compile: both non-fatal, because
@@ -113,9 +113,13 @@ func (h *commitHost) commitReplace(request *commitRequest, filePath string) (com
 		_ = h.hooks.RefreshTailwind(content)
 	}
 
+	etag := specwire.Etag([]byte(content))
+	if h.store != nil {
+		h.store.noteObserved(filePath, etag)
+	}
 	return commitResult{
 		Outcome: "committed",
-		Etag:    specwire.Etag([]byte(content)),
+		Etag:    etag,
 		Stored:  stored,
 		Content: content,
 	}, nil
@@ -162,6 +166,9 @@ func (h *commitHost) commitRebase(request *commitRequest, filePath string) (comm
 	stored, err := storePageState(h.baseDir, request.Name, html, false)
 	if err == nil {
 		h.hooks.MarkPending(h.baseDir, request.Name, stored)
+		if h.onBeforeWrite != nil {
+			h.onBeforeWrite(realOrSame(filePath), []byte(stored))
+		}
 		err = atomicWriteFile(filePath, []byte(stored), nil, false)
 	}
 	if err != nil {

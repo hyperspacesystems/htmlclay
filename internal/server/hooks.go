@@ -104,6 +104,11 @@ type Hooks struct {
 	// NoteAIEditResult hears an AI edit that finished on a document, so a save
 	// after Keep can trust exactly the code that edit produces. Nil ignores it.
 	NoteAIEditResult func(document, elementHTML, tag, resultHTML string)
+	// BeforeWrite hears the bytes this server is about to write to absPath
+	// immediately before the atomic rename lands on disk, so direct file
+	// watchers recognize the write as this host's own before any disk event
+	// can arrive. Nil ignores it.
+	BeforeWrite func(absPath string, data []byte)
 	// Saved hears the bytes a page saved into a document. Nil ignores them.
 	Saved func(absPath string, data []byte)
 	// ExternalWrite hears the bytes an outside editor or a local program wrote
@@ -173,6 +178,10 @@ type Hooks struct {
 	// for X-Clay-Served and, when the document declares full-access, the
 	// window's script policy. Both are "" when no installed app opens absPath.
 	AppServed func(absPath string, stored, served []byte, documentURL string) (nonce, policy string)
+
+	// AppScripts rewrites classic outside scripts in an installed app's
+	// served HTML onto HTML Clay's local cached copies before AppServed reads it.
+	AppScripts func(ctx context.Context, absPath string, served []byte, documentURL string) []byte
 }
 
 // AppOffer is what the page menu offers for a document's own app.
@@ -210,4 +219,13 @@ func (s *Server) SetHooks(h Hooks) {
 	s.broker.mayTrust = h.MayTrustFolder
 	s.broker.mainFolder = h.MainFolder
 	s.broker.trust = h.TrustFolder
+	if h.AppScripts != nil && s.watcher != nil {
+		s.watcher.setAppScripts(h.AppScripts)
+	}
+}
+
+func (s *Server) noteBeforeWrite(absPath string, data []byte) {
+	if s.hooks.BeforeWrite != nil {
+		s.hooks.BeforeWrite(absPath, data)
+	}
 }

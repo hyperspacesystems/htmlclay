@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/panphora/htmlclay/internal/dataguard"
+	"github.com/panphora/htmlclay/internal/htmlfileapps"
 	"github.com/panphora/htmlclay/internal/logging"
 	"github.com/panphora/htmlclay/internal/session"
 	"github.com/panphora/htmlclay/internal/versions"
@@ -342,6 +343,9 @@ func newServer(sessions *session.Manager, logger *logging.Logger, store *version
 	// no network. Public bytes: outside sameOrigin, since <script> and <link> fetch them.
 	// Registered ahead of the catch-all, which would otherwise read the path as a file.
 	mux.HandleFunc("GET /_/clayjs/{rest...}", s.handleRuntimeAsset)
+	mux.HandleFunc("GET /_/appscript/{rest...}", func(w http.ResponseWriter, r *http.Request) {
+		htmlfileapps.ServeCachedScript(w, r, s.internalDir)
+	})
 
 	// A document that links /tailwindcss/<name>.css gets a stylesheet compiled from
 	// that document's own HTML. Registered ahead of the catch-all, which would

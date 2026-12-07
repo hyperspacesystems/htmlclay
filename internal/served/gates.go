@@ -26,6 +26,7 @@ var systemRoutes = map[string]bool{
 	"version":           true,
 	"restore":           true,
 	"clayjs":            true,
+	"appscript":         true,
 	"presence":          true,
 	"blockeditor-state": true,
 	"reveal":            true,

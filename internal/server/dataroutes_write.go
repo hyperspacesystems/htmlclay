@@ -261,11 +261,14 @@ func (s *Server) writeApplied(w http.ResponseWriter, r *http.Request, f *session
 			return
 		}
 		if isBrowser {
+			if len(written.unheardPrior) > 0 && s.hooks.ExternalWrite != nil {
+				s.hooks.ExternalWrite(f.Path(), written.unheardPrior)
+			}
 			if s.hooks.Saved != nil {
-				s.hooks.Saved(f.AbsPath, stored)
+				s.hooks.Saved(f.Path(), stored)
 			}
 		} else if s.hooks.ExternalWrite != nil {
-			s.hooks.ExternalWrite(f.AbsPath, stored)
+			s.hooks.ExternalWrite(f.Path(), stored)
 		}
 	}
 	if written.patch == nil {
@@ -368,6 +371,9 @@ type dataWritten struct {
 	// patch is the engine's answer when a sheet patch was applied.
 	patch  *dataapi.PatchResult
 	parked *recalcWait
+	// unheardPrior holds the on-disk bytes replaced by a page data write when
+	// those bytes had changed outside this host without being observed yet.
+	unheardPrior []byte
 }
 
 // dataRefusal is a data write the lane did not store. Nothing was written. answer
@@ -492,6 +498,10 @@ func (s *Server) writeData(f *session.File, in dataWrite) (dataWritten, *dataRef
 	}
 
 	exact := dataguard.NamesExactVersion(in.ifMatch)
+	var unheardPrior []byte
+	if !in.program && f.Observed() && versions.Hash(current) != f.LastStableObservation() {
+		unheardPrior = current
+	}
 	var parked *recalcWait
 	written, key, replaced := current, "", ""
 	if html != nil {
@@ -521,7 +531,7 @@ func (s *Server) writeData(f *session.File, in dataWrite) (dataWritten, *dataRef
 				parked, frame = p, &recalcFrame{ID: p.id, Etag: etag}
 			}
 		}
-		live := s.coord.publishExternalChangeRecalc(f, f.Name+" was updated through the data API", forBrowser(written, key, s.documentURLFor(f)), etag, frame)
+		live := s.coord.publishExternalChangeRecalc(f, f.Name+" was updated through the data API", s.forBrowserFile(f, written, key, s.documentURLFor(f)), etag, frame)
 		if parked != nil {
 			parked.expectTabs(live)
 		}
@@ -530,18 +540,19 @@ func (s *Server) writeData(f *session.File, in dataWrite) (dataWritten, *dataRef
 
 	if html != nil {
 		s.observeWrite(f, key, current, written, dataguard.External, writeProof{IfMatched: exact, ProvenReader: exact && in.program, FromPage: !in.program})
-		s.versions.MaybePrune(key, f.AbsPath)
+		s.versions.MaybePrune(key, f.Path())
 		if patched != nil {
-			s.Logger.Printf("Patched sheet cells in %s (%d cells, %d rows)", f.RelPath, patched.Changed.Cells, patched.Changed.Rows)
+			s.Logger.Printf("Patched sheet cells in %s (%d cells, %d rows)", f.Rel(), patched.Changed.Cells, patched.Changed.Rows)
 		} else {
-			s.Logger.Printf("Wrote data into %s (%d bytes, spliced=%v)", f.RelPath, len(written), spliced)
+			s.Logger.Printf("Wrote data into %s (%d bytes, spliced=%v)", f.Rel(), len(written), spliced)
 		}
 	}
 	changed := !bytes.Equal(written, current)
 	if !changed {
 		replaced = ""
+		unheardPrior = nil
 	}
-	return dataWritten{stored: written, mode: mode, changed: changed, stale: stale, replaced: replaced, patch: patched, parked: parked}, nil
+	return dataWritten{stored: written, mode: mode, changed: changed, stale: stale, replaced: replaced, patch: patched, parked: parked, unheardPrior: unheardPrior}, nil
 }
 
 // staleWhy is the sentence on a write that left computed values old and did not wait.
@@ -648,7 +659,7 @@ func (e *dataEditError) told() error {
 // carry a runtime URL only if disk already held one. Canonicalizing before the
 // admission check means what is judged is what would be written.
 func (s *Server) commitDataEdit(f *session.File, current, html []byte, host string, keep, readFirst bool) ([]byte, string, string, error) {
-	html = canonicalForWrite(host, html)
+	html = s.canonicalForWrite(host, html)
 	html = []byte(pageadmission.WithPageFormatFloor(string(html),
 		pageadmission.PageFormatFloor(string(current))))
 
@@ -709,6 +720,7 @@ func (s *Server) commitDataEdit(f *session.File, current, html []byte, host stri
 	if bErr := s.backupVersion(key, f.AbsPath, written); bErr != nil {
 		s.Logger.Printf("Backup failed for %s: %v", f.RelPath, bErr)
 	}
+	s.noteBeforeWrite(f.AbsPath, written)
 	if err := atomicWriteFile(f.AbsPath, written); err != nil {
 		s.Logger.Printf("Error writing %s: %v", f.AbsPath, err)
 		return nil, "", "", err

@@ -65,20 +65,20 @@ func (co *streamCoordinator) unlease(f *session.File) {
 func (co *streamCoordinator) pokeWatcher(f *session.File) {
 	co.mu.Lock()
 	defer co.mu.Unlock()
-	co.watcher.poke(f.AbsPath)
+	co.watcher.poke(f.Path())
 }
 
 // remove drops the watcher reference first, then the hub membership, then stops
 // the writer. It is idempotent for one subscriber, so an eviction and the
 // handler's own defer cannot double-count the watcher reference.
-func (co *streamCoordinator) remove(sub *subscriber, f *session.File) {
+func (co *streamCoordinator) remove(sub *subscriber, _ *session.File) {
 	co.mu.Lock()
 	defer co.mu.Unlock()
 	if sub.removed {
 		return
 	}
 	sub.removed = true
-	co.watcher.unwatch(f)
+	co.watcher.unwatchPath(sub.key)
 	co.hub.remove(sub)
 	sub.stop()
 }
@@ -92,19 +92,19 @@ func (co *streamCoordinator) evict(f *session.File, evicted []*subscriber) {
 }
 
 func (co *streamCoordinator) relay(f *session.File, html, sender, etag string, identityMap json.RawMessage) {
-	co.evict(f, co.hub.relay(f.AbsPath, html, sender, etag, identityMap))
+	co.evict(f, co.hub.relay(f.Path(), html, sender, etag, identityMap))
 }
 
 func (co *streamCoordinator) broadcastSaved(f *session.File, html, sender string) {
-	co.evict(f, co.hub.broadcastSaved(f.AbsPath, html, sender))
+	co.evict(f, co.hub.broadcastSaved(f.Path(), html, sender))
 }
 
 func (co *streamCoordinator) broadcastStored(f *session.File, html, etag string) {
-	co.evict(f, co.hub.broadcastStored(f.AbsPath, html, "file-system", etag))
+	co.evict(f, co.hub.broadcastStored(f.Path(), html, "file-system", etag))
 }
 
 func (co *streamCoordinator) notifyWarning(f *session.File, msg string) {
-	co.evict(f, co.hub.notifyWarning(f.AbsPath, msg))
+	co.evict(f, co.hub.notifyWarning(f.Path(), msg))
 }
 
 // publishExternalChange retains and delivers a watcher-detected change and reports
@@ -117,7 +117,7 @@ func (co *streamCoordinator) notifyWarning(f *session.File, msg string) {
 // receipt there would record the hash of a change nobody received, leaving it
 // suppressed forever once the retained frame aged out. Caller holds f.Lock.
 func (co *streamCoordinator) publishExternalChange(f *session.File, msg, html, etag string) bool {
-	delivered, evicted := co.hub.publishExternalChange(f.AbsPath, msg, html, etag)
+	delivered, evicted := co.hub.publishExternalChange(f.Path(), msg, html, etag)
 	co.evict(f, evicted)
 	return delivered
 }
@@ -126,7 +126,7 @@ func (co *streamCoordinator) publishExternalChange(f *session.File, msg, html, e
 // recalc when the write waits, and it answers how many edit tabs took that frame. Caller holds
 // f.Lock.
 func (co *streamCoordinator) publishExternalChangeRecalc(f *session.File, msg, html, etag string, recalc *recalcFrame) int {
-	live, _, evicted := co.hub.publishExternalChangeWith(f.AbsPath, msg, html, etag, recalc)
+	live, _, evicted := co.hub.publishExternalChangeWith(f.Path(), msg, html, etag, recalc)
 	co.evict(f, evicted)
 	return live
 }
@@ -134,7 +134,7 @@ func (co *streamCoordinator) publishExternalChangeRecalc(f *session.File, msg, h
 // acceptServerReplacement re-anchors the incarnation after a server-authorized
 // atomic write without rolling the generation. Caller holds f.Lock.
 func (co *streamCoordinator) acceptServerReplacement(f *session.File) {
-	co.hub.acceptServerReplacement(f.AbsPath)
+	co.hub.acceptServerReplacement(f.Path())
 }
 
 // markAbsent clears an incarnation's buffers when the watcher sees the file gone.

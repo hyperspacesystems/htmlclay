@@ -17,6 +17,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/panphora/htmlclay/internal/specwire"
 	"github.com/panphora/htmlclay/internal/wire"
 )
 
@@ -70,6 +71,34 @@ func newControlRoot(id, baseDir string, registry *consentRegistry, host *commitH
 func (r *controlRoot) observeOutside(event, rel string) {
 	if filePath, stored := r.commit.observeOutside(event, rel); filePath != "" {
 		r.heard("external-rebase", filePath, stored)
+		return
+	}
+	if (event == "change" || event == "add") && r.onExternalWrite != nil && r.commit != nil && isDocumentName(rel) {
+		filePath, err := r.commit.resolveWrite(rel)
+		if err != nil {
+			return
+		}
+		unlock := r.commit.locks.lock(filePath)
+		stored, readErr := os.ReadFile(filePath)
+		if readErr != nil {
+			unlock()
+			return
+		}
+		logical, logErr := logicalBytes(r.baseDir, rel, stored)
+		if logErr != nil {
+			unlock()
+			return
+		}
+		curEtag := specwire.Etag(logical)
+		if r.commit.store != nil {
+			if lastEtag, seen := r.commit.store.lastObserved(filePath); seen && lastEtag == curEtag {
+				unlock()
+				return
+			}
+			r.commit.store.noteObserved(filePath, curEtag)
+		}
+		unlock()
+		r.onExternalWrite(realOrSame(filePath), stored)
 	}
 }
 

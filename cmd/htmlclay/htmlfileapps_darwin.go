@@ -110,11 +110,16 @@ func (a *app) serveHTMLFileApps() {
 		Uninstall: func(r htmlfileapps.Record) error { return a.uninstallHTMLFileApp(r, true) },
 		Bridge:    a.openAppSession,
 		Reseal:    a.resealHTMLFileApp,
+		OpenURL:   a.openAppURL,
+		Reveal:    func(r htmlfileapps.Record) { a.revealAppFile(r) },
 	}
 	d.server = srv
+	a.startAppFileWatches()
 	go srv.Serve(d.listener)
+	d.startupDone = make(chan struct{})
 	go func() {
-		a.sweepHTMLFileApps()
+		defer close(d.startupDone)
+		a.healHTMLFileAppLaunchers()
 		a.repairHTMLFileAppLaunchers()
 	}()
 }

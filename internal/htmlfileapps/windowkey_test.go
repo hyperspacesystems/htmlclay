@@ -36,8 +36,11 @@ func TestLaunchFieldsAndWindowKey(t *testing.T) {
 	if string(bare) != `{"type":"launch"}` {
 		t.Fatalf("a launch with none of them = %s", bare)
 	}
-	if moved, _ := json.Marshal(Moved("/x/new.html")); string(moved) != `{"type":"moved","path":"/x/new.html"}` {
+	if moved, _ := json.Marshal(Moved("/new.html", "/x/new.html")); string(moved) != `{"type":"moved","path":"/new.html","file":"/x/new.html"}` {
 		t.Fatalf("moved frame = %s", moved)
+	}
+	if movedNoFile, _ := json.Marshal(Moved("/new.html", "")); string(movedNoFile) != `{"type":"moved","path":"/new.html"}` {
+		t.Fatalf("moved frame without file = %s", movedNoFile)
 	}
 
 	config := t.TempDir()

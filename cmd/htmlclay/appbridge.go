@@ -360,7 +360,10 @@ func (s *appSession) input(rec htmlfileapps.Record, key, scope string) (in htmlf
 		Code:     loaded.Hash,
 	}
 	current, diskCan, _ := s.diskCode(rec.DocumentPath)
-	if current != "" && current != loaded.Hash && (!in.Checked() || slices.Contains(rec.Code.Accepted, current)) {
+	if current != "" && (!in.Checked() || slices.Contains(rec.Code.Accepted, current)) {
+		if !slices.Contains(loaded.Can, "full-access") {
+			diskCan = slices.DeleteFunc(slices.Clone(diskCan), func(p string) bool { return p == "full-access" })
+		}
 		in.Declared = diskCan
 	}
 	return in, current
@@ -718,13 +721,8 @@ func (s *appSession) use(c *appCall, power string) {
 		s.fail(c.id, "code_changed")
 		return
 	}
-	v := htmlfileapps.Decide(htmlfileapps.Input{
-		Rec:      rec,
-		Power:    power,
-		Rows:     s.a.htmlFileApps.grants.Rows(rec.ID),
-		Declared: loaded.Can,
-		Unpinned: loaded.Unpinned,
-	})
+	in, _ := s.input(rec, power, "")
+	v := htmlfileapps.Decide(in)
 	if v.Kind == htmlfileapps.Refused {
 		s.fail(c.id, v.Code)
 		return

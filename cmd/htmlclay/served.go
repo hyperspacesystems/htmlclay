@@ -75,6 +75,7 @@ func (a *app) newServedHost() *served.Host {
 		OnRetire:        a.noteServedRetire,
 		InternalDir:     a.rt.configDir,
 		HeldCopy:        a.heldCopyFor,
+		OnBeforeWrite:   a.noteBeforeOwnWrite,
 		OnExternalWrite: a.documentOutsideEdited,
 		HTMLFileApp: func(absPath string, inApp bool) string {
 			switch a.htmlFileAppOffer(absPath, inApp) {
@@ -88,6 +89,7 @@ func (a *app) newServedHost() *served.Host {
 		InstallApp: a.servedAppAction(a.installHTMLFileApp),
 		OpenApp:    a.servedAppAction(a.openHTMLFileApp),
 		AppServed:  a.appServed,
+		AppScripts: a.projectAppScripts,
 	})
 }
 
@@ -133,6 +135,7 @@ func (a *app) noteServedStructure(rootID, from, to string, isDir bool) {
 			a.rt.logger.Printf("Could not move the trust records of %s to %s: %v", fromPath, toPath, err)
 		}
 	}
+	a.noteAppStructureMove(fromPath, toPath, isDir)
 }
 
 // noteServedCopy records that a duplicate at to is a copy of from: it carries

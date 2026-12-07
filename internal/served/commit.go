@@ -1,6 +1,7 @@
 package served
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/panphora/htmlclay/internal/clayruntime"
 	"github.com/panphora/htmlclay/internal/dataguard"
+	"github.com/panphora/htmlclay/internal/htmlfileapps"
 	"github.com/panphora/htmlclay/internal/specwire"
 )
 
@@ -206,7 +208,11 @@ type commitHost struct {
 	// nothing.
 	onCopy func(rootID, from, to string)
 	// stranger reports a document served with its scripts off here.
-	stranger func(absPath string) bool
+	stranger      func(absPath string) bool
+	onBeforeWrite func(absPath string, data []byte)
+	appScripts    func(ctx context.Context, absPath string, served []byte, documentURL string) []byte
+	publicHost    string
+	internalDir   string
 }
 
 // newCommitHost builds the commit core for one served folder.
@@ -405,6 +411,7 @@ func (h *commitHost) splitWrite(name, html string, keepState bool) (string, stri
 // the public one and the descriptor it was projected with is dropped, so bytes
 // written here stay portable. AD1: no formatHtml, and no scopeTailwindLink.
 func (h *commitHost) canonicalForWrite(html string) string {
+	html = string(htmlfileapps.RestoreOutsideScripts([]byte(html), h.internalDir))
 	documentURL := "http://localhost/"
 	if origin := loopbackRuntime.FindString(html); origin != "" {
 		documentURL = strings.ToLower(strings.TrimSuffix(origin, "/_/clayjs/")) + "/"
@@ -416,6 +423,20 @@ func (h *commitHost) canonicalForWrite(html string) string {
 	return result.HTML
 }
 
+// projectLiveHTML rewrites classic outside scripts in a live-sync HTML frame
+// onto HTML Clay's local cached script addresses for installed apps.
+func (h *commitHost) projectLiveHTML(name, filePath, html string) string {
+	if h == nil || h.appScripts == nil {
+		return html
+	}
+	host := h.publicHost
+	if host == "" {
+		host = "localhost"
+	}
+	docURL := "http://" + host + "/" + strings.TrimPrefix(name, "/")
+	return string(h.appScripts(htmlfileapps.WithLiveScriptProjection(context.Background()), realOrSame(filePath), []byte(html), docURL))
+}
+
 // placeBytes is Local's placeBytes: the sidecar lands before the file, and only
 // the file part reaches disk.
 func (h *commitHost) placeBytes(name, filePath, logical string, beforeRename func() error) (string, error) {
@@ -424,7 +445,18 @@ func (h *commitHost) placeBytes(name, filePath, logical string, beforeRename fun
 		return "", err
 	}
 	h.hooks.MarkPending(h.baseDir, name, stored)
-	if err := atomicWriteFile(filePath, []byte(stored), beforeRename, true); err != nil {
+	preRename := func() error {
+		if beforeRename != nil {
+			if err := beforeRename(); err != nil {
+				return err
+			}
+		}
+		if h.onBeforeWrite != nil {
+			h.onBeforeWrite(realOrSame(filePath), []byte(stored))
+		}
+		return nil
+	}
+	if err := atomicWriteFile(filePath, []byte(stored), preRename, true); err != nil {
 		return "", err
 	}
 	h.hooks.MarkBrowserSave(name)

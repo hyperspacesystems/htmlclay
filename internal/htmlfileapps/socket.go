@@ -194,19 +194,27 @@ func (s *Server) serve(conn net.Conn, helloWait time.Duration, check func(Hello,
 		return
 	}
 	record, launch := s.answer(hello, check)
-	if !s.reply(conn, launch) || (launch.Type != "launch" && launch.Code != RefuseMissing) {
+	if launch.Type != "launch" && launch.Code != RefuseMissing {
+		s.reply(conn, launch)
 		return
 	}
 	lc := &launcherConn{conn: conn, flushed: make(chan bool, 1), done: make(chan struct{})}
 	defer close(lc.done)
 	var sess Session
 	tracked := false
-	start := func() {
+	start := func(answer Launch) bool {
 		if tracked {
-			return
+			return s.send(lc, answer)
 		}
 		tracked = true
-		if prev, loaded := s.conns.Swap(record.ID, lc); loaded && prev.(*launcherConn) != lc {
+		lc.write.Lock()
+		prev, loaded := s.conns.Swap(record.ID, lc)
+		ok := s.writeLocked(lc, answer)
+		lc.write.Unlock()
+		if !ok {
+			return false
+		}
+		if loaded && prev.(*launcherConn) != lc {
 			// One live session per app: Revoke All, Ask AI off and quit reach
 			// only the session the map names, so the older one must end first.
 			old := prev.(*launcherConn)
@@ -220,6 +228,7 @@ func (s *Server) serve(conn net.Conn, helloWait time.Duration, check func(Hello,
 		if hello.V == ProtocolVersion && s.Bridge != nil {
 			sess = s.Bridge(record, hello.PID, func(f Frame) bool { return s.send(lc, f) })
 		}
+		return true
 	}
 	defer func() {
 		if sess != nil {
@@ -235,8 +244,13 @@ func (s *Server) serve(conn net.Conn, helloWait time.Duration, check func(Hello,
 		}
 	}()
 	if launch.Type == "launch" {
-		start()
+		if !start(launch) {
+			return
+		}
 	} else {
+		if !s.reply(conn, launch) {
+			return
+		}
 		conn.SetReadDeadline(time.Now().Add(missingWait))
 	}
 	for {
@@ -265,14 +279,15 @@ func (s *Server) serve(conn net.Conn, helloWait time.Duration, check func(Hello,
 				return
 			}
 			answer := s.Locate(current, m.Path)
-			if !s.send(lc, answer) {
-				return
-			}
 			if answer.Type == "launch" {
 				if located, ok := s.Store.Get(record.ID); ok {
 					record = located
 				}
-				start()
+				if !start(answer) {
+					return
+				}
+			} else if !s.send(lc, answer) {
+				return
 			}
 		case "uninstall":
 			current, ok := s.Store.Get(record.ID)
@@ -293,11 +308,19 @@ func (s *Server) serve(conn net.Conn, helloWait time.Duration, check func(Hello,
 			return
 		case "open":
 			if tracked && s.OpenURL != nil {
-				s.OpenURL(record, m.URL)
+				current := record
+				if fresh, ok := s.Store.Get(record.ID); ok {
+					current = fresh
+				}
+				s.OpenURL(current, m.URL)
 			}
 		case "reveal":
 			if tracked && s.Reveal != nil {
-				s.Reveal(record)
+				current := record
+				if fresh, ok := s.Store.Get(record.ID); ok {
+					current = fresh
+				}
+				s.Reveal(current)
 			}
 		}
 	}
@@ -326,13 +349,28 @@ func (s *Server) Focus(id, token string) bool {
 	return s.send(lc, Message{Type: "push", Name: "focus", Message: token})
 }
 
+// Moved tells a running app's window that its HTML file now serves at address
+// path and lives at file on disk. It reports whether the app was running and
+// the line went out.
+func (s *Server) Moved(id, path, file string) bool {
+	lc, ok := s.running(id)
+	if !ok {
+		return false
+	}
+	return s.send(lc, Moved(path, file))
+}
+
 func (s *Server) send(lc *launcherConn, v any) bool {
+	lc.write.Lock()
+	defer lc.write.Unlock()
+	return s.writeLocked(lc, v)
+}
+
+func (s *Server) writeLocked(lc *launcherConn, v any) bool {
 	data, err := json.Marshal(v)
 	if err != nil {
 		return false
 	}
-	lc.write.Lock()
-	defer lc.write.Unlock()
 	lc.conn.SetWriteDeadline(time.Now().Add(5 * time.Second))
 	_, err = fmt.Fprintf(lc.conn, "%s\n", data)
 	lc.conn.SetWriteDeadline(time.Time{})

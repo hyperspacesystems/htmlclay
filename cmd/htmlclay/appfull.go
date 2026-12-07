@@ -450,11 +450,17 @@ func (s *appSession) execute(ctx context.Context, c *appCall, out gateOut, run s
 
 // fullFile runs one full-access file operation through the worker.
 func (s *appSession) fullFile(ctx context.Context, c *appCall, out gateOut, method string, op *appworker.FSOp) {
+	if op.Call == "write" {
+		s.a.noteBeforeOwnWrite(op.Path, op.Data)
+	}
 	res, code := s.workerOp(ctx, appworker.Op{Op: "fs", FS: op})
 	if code == "" {
 		code = res.Code
 	}
 	if code != "" {
+		if op.Call == "write" {
+			s.a.htmlFileApps.clearOwnWriteIf(canonicalPath(op.Path), op.Data)
+		}
 		if ctx.Err() != nil {
 			s.stopped(c)
 			return
@@ -486,6 +492,7 @@ func (s *appSession) fullFile(ctx context.Context, c *appCall, out gateOut, meth
 // on that app, so code an app wrote waits on an app from elsewhere.
 func (a *app) noteAppWrite(path string, data []byte) {
 	d := a.htmlFileApps
+	d.recordOwnWrite(canonicalPath(path), data)
 	apps := d.installedAppsAt(path, true)
 	if len(apps) == 0 {
 		return

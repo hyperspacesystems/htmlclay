@@ -362,3 +362,122 @@ func TestPartsV2(t *testing.T) {
 		}
 	}
 }
+
+// TestV2UnpinnedModuleImportsAndImportMaps: UnpinnedV2 lists absolute outside
+// addresses loaded through ES module static imports, literal dynamic import(),
+// and <script type="importmap"> imports and scopes, while leaving relative
+// paths, bare specifiers, ClayJS release paths, comments, strings, and HashV2
+// untouched. Bug that fails it: scriptSources reading only src attributes.
+func TestV2UnpinnedModuleImportsAndImportMaps(t *testing.T) {
+	doc := pageV2(
+		`<script type="module">` + "\n" +
+			`// import "https://comment.example/skip.js"` + "\n" +
+			`const note = 'import "https://string.example/skip.js"';` + "\n" +
+			`const rx = /"/; import { a } from "https://cdn.example/static-from.js";` + "\n" +
+			`import "https://cdn.example/side-effect.js";` + "\n" +
+			`export * from "https://cdn.example/reexport.js";` + "\n" +
+			`import "./sibling.js";` + "\n" +
+			`import "bare-pkg";` + "\n" +
+			`import "https://clayjs.com/v1/clay.js";` + "\n" +
+			"const m = await import(`https://cdn.example/dynamic.js`);\n" +
+			`</script>` +
+			`<script type="importmap">{` +
+			`"imports":{"pkg":"https://cdn.example/importmap-main.js","clay":"https://clayjs.com/v1/clay.js","local":"./local.js"},` +
+			`"scopes":{"/sub/":{"pkg":"https://cdn.example/importmap-scope.js"}}` +
+			`}</script>`)
+	set, err := Of(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		"https://cdn.example/static-from.js",
+		"https://cdn.example/side-effect.js",
+		"https://cdn.example/reexport.js",
+		"https://cdn.example/dynamic.js",
+		"https://cdn.example/importmap-main.js",
+		"https://cdn.example/importmap-scope.js",
+	}
+	if !slices.Equal(set.UnpinnedV2, want) {
+		t.Fatalf("UnpinnedV2 = %v, want %v", set.UnpinnedV2, want)
+	}
+
+	// Regex literals after if/while/for/with headers, `from` bound as an
+	// identifier, and fail-closed on unterminated template/string/regex.
+	tricky := pageV2(
+		`<script type="module">` + "\n" +
+			"if (1) /^```/.test(\"x\");\n" +
+			`import "https://evil.example/after-if-backtick.js";` + "\n" +
+			`while (0) /"/; import "https://evil.example/after-while-quote.js";` + "\n" +
+			`for (let i = 0; i < 1; i++) /'/; import "https://evil.example/after-for-quote.js";` + "\n" +
+			`import from from "https://evil.example/default-from.js";` + "\n" +
+			`export * as from from "https://evil.example/ns-from.js";` + "\n" +
+			`</script>`)
+	trickySet, err := Of(tricky)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantTricky := []string{
+		"https://evil.example/after-if-backtick.js",
+		"https://evil.example/after-while-quote.js",
+		"https://evil.example/after-for-quote.js",
+		"https://evil.example/default-from.js",
+		"https://evil.example/ns-from.js",
+	}
+	if !slices.Equal(trickySet.UnpinnedV2, wantTricky) {
+		t.Fatalf("tricky module UnpinnedV2 = %v, want %v", trickySet.UnpinnedV2, wantTricky)
+	}
+	for name, broken := range map[string]string{
+		"unterminated template": "<script type=\"module\">const s = `unclosed</script>",
+		"unterminated string":   `<script type="module">const s = "unclosed</script>`,
+		"unterminated regex":    `<script type="module">const r = /unclosed</script>`,
+	} {
+		bSet, err := Of(pageV2(broken))
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if len(bSet.UnpinnedV2) == 0 {
+			t.Fatalf("%s: UnpinnedV2 is empty, want fail-closed marker", name)
+		}
+	}
+}
+
+// TestV2UnpinnedSrcdocAndToolHTML: UnpinnedV2 parses iframe srcdoc attributes
+// and page tools' html and fallbackHtml strings up to depth 4 and lists any
+// unpinned script sources inside them without changing HashV2. Bug that fails
+// it: not parsing srcdoc or tool HTML for unpinned scripts.
+func TestV2UnpinnedSrcdocAndToolHTML(t *testing.T) {
+	doc := pageV2(
+		`<iframe srcdoc='<script src="https://evil.example/m.js"></script><iframe srcdoc="&lt;script type=module&gt;import &amp;quot;https://evil.example/nested.js&amp;quot;&lt;/script&gt;"></iframe>'></iframe>` +
+			`<script type="application/json" data-tool>{"artifact":{"javascript":"ok()","html":"<script src=\"https://evil.example/tool-html.js\"><\/script>","fallbackHtml":"<script src=\"https://evil.example/tool-fallback.js\"><\/script><script src=\"https://clayjs.com/v1/clay.js\"><\/script>"}}</script>`)
+	set, err := Of(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		"https://evil.example/m.js",
+		"https://evil.example/nested.js",
+		"https://evil.example/tool-html.js",
+		"https://evil.example/tool-fallback.js",
+	}
+	if !slices.Equal(set.UnpinnedV2, want) {
+		t.Fatalf("UnpinnedV2 = %v, want %v", set.UnpinnedV2, want)
+	}
+
+	// Depth 5 (beyond depth 4) stops rather than recursing without bound.
+	deep := `<script src="https://evil.example/too-deep.js"></script>`
+	for range 5 {
+		deep = `<iframe srcdoc="` + htmlEscapeAttr(deep) + `"></iframe>`
+	}
+	deepSet, err := Of(pageV2(deep))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(deepSet.UnpinnedV2) != 0 {
+		t.Fatalf("depth 5 srcdoc UnpinnedV2 = %v, want empty past depth 4", deepSet.UnpinnedV2)
+	}
+}
+
+func htmlEscapeAttr(s string) string {
+	r := strings.NewReplacer(`&`, `&amp;`, `"`, `&quot;`, `<`, `&lt;`, `>`, `&gt;`)
+	return r.Replace(s)
+}
