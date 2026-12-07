@@ -250,6 +250,7 @@ func TestACallBeforeAnyLoadedCodeIsCodeChangedAndReloads(t *testing.T) {
 // ignores frames that carry the old load's number. Bug that fails it: page not
 // cancelling the old load's calls.
 func TestAnOldLoadsCallsStopAtTheNextPage(t *testing.T) {
+	t.Setenv("MOCK_MODEL", "1")
 	r := newBridgeRig(t, appBridgeHTML)
 	r.freshLoad()
 	r.call("1.1", "ai", "ask", map[string]string{"prompt": "hello [mock:hang]"})

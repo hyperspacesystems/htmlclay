@@ -321,6 +321,7 @@ func TestAskReadRefusesWhatTheAppDoesNotHold(t *testing.T) {
 // the folder's real path, not through aiedit. Bug that fails it: folder asks
 // sent through aiedit with no read tools, or with the handle id as the folder.
 func TestAskReadsAPickedFolderThroughAITools(t *testing.T) {
+	t.Setenv("MOCK_MODEL", "1")
 	r := newBridgeRig(t, appBridgeHTML)
 	r.startWorker()
 	r.freshLoad()
@@ -401,6 +402,7 @@ func TestAFolderAskNeverCoversHTMLClaysConfig(t *testing.T) {
 // reading a picked folder, as it stops file calls. Bug that fails it: an ask
 // that keeps reading and answers after the person took the folder back.
 func TestRevokeStopsAnAskReadingAFolder(t *testing.T) {
+	t.Setenv("MOCK_MODEL", "1")
 	r := newBridgeRig(t, appBridgeHTML)
 	r.startWorker()
 	r.freshLoad()
@@ -781,6 +783,7 @@ func TestAskPastTheHourlyLimitAsksThePerson(t *testing.T) {
 // own worker as its starter, so the agent never runs in HTML Clay's process.
 // Guards: the app path. Bug that fails it: the job built without Start.
 func TestAFolderAskPassesTheWorkerStarter(t *testing.T) {
+	t.Setenv("MOCK_MODEL", "1")
 	r := newBridgeRig(t, appBridgeHTML)
 	r.startWorker()
 	r.freshLoad()
