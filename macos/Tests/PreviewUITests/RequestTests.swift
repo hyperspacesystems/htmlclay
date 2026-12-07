@@ -23,6 +23,21 @@ final class RequestTests: XCTestCase {
         XCTAssertEqual(RequestQueue.items(host.current).count, 2)
     }
 
+    /// Closing the window on the install question answers Don't install, so the
+    /// page's request ends at once; closing any other question sends nothing, so
+    /// it stays waiting. Bugs that fail it: a close that sends nothing for the
+    /// install question (the tab waits 15 minutes), or a close that answers every
+    /// question.
+    func testClosingTheInstallQuestionAnswersDeny() {
+        let install = SampleData.request(.installApp)
+        let other = SampleData.request(.builtinProgram)
+        let snapshot = HostSnapshot(requests: [install.request, other.request], waiting: [install.item, other.item])
+        XCTAssertEqual(RequestFlow.closeAction(itemID: install.item.id, in: snapshot),
+                       .answer(requestID: install.request.id, revision: install.request.revision, answer: RequestAnswer.deny, path: ""))
+        XCTAssertNil(RequestFlow.closeAction(itemID: other.item.id, in: snapshot))
+        XCTAssertNil(RequestFlow.closeAction(itemID: "w-gone", in: snapshot))
+    }
+
     func testTrustIsHiddenForMainFolders() {
         var download = SampleData.request(.folderRead).request
         download.path = "~/Downloads"

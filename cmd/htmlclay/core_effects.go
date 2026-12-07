@@ -916,6 +916,14 @@ func (a *app) setPreference(e appcore.Effect) *appcore.Refusal {
 			a.cancelAIEdits()
 		}
 		return nil
+	case "documentApps":
+		var on bool
+		if json.Unmarshal(e.Value, &on) != nil {
+			return &appcore.Refusal{Code: appcore.RefuseBadArguments, Field: "value"}
+		}
+		a.rt.cfg.SetDocumentAppsEnabled(on)
+		a.saveConfig("preference documentApps")
+		return nil
 	case "appearance":
 		var v string
 		if json.Unmarshal(e.Value, &v) != nil {

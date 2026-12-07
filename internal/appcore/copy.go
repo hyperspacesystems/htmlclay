@@ -93,6 +93,7 @@ const (
 	TextWaitingAIToolsChange       = "%s wants your AI agent to read and change a folder"          // copy: waiting item title for the ai-tools change folder question, document, max 70 chars
 	TextWaitingProgramFolderChange = "%s wants its program %s to read and change a folder"         // copy: waiting item title for a carried program's change folder question, document then program, max 70 chars
 	TextWaitingUnknownDocument     = "%s wants to use files in %s"                                 // copy: waiting item title for the unknown document warning, document then folder, max 70 chars
+	TextWaitingInstallApp          = "Install %s as an app?"                                       // copy: COPY placeholder, waiting item title for the install question, the app's name (the document's when unnamed), max 70 chars
 	TextWaitingProgramMissing      = "%s can't be found"                                           // copy: waiting item title, the program's name, max 70 chars
 	TextWaitingFolderMissing       = "%s can't be found"                                           // copy: waiting item title, the folder's name, max 70 chars
 	TextWaitingServiceFailed       = "HTML Clay's live features stopped"                           // copy: waiting item title when the service failed, max 70 chars

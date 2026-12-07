@@ -117,6 +117,22 @@ func TestCountsAIEditTitles(t *testing.T) {
 	}
 }
 
+// The install question's waiting row names the app the person is installing, the
+// same name the Request panel and the launcher show, and falls back to the file
+// name. Bug that fails it: formatting the title with the document's file name.
+func TestCountsInstallAppTitleNamesTheApp(t *testing.T) {
+	s := Build(Facts{Requests: []RequestFact{
+		{ID: "a", Kind: RequestInstallApp, Document: "/Users/me/focus-timer.htmlclay", Detail: "Focus Timer"},
+		{ID: "b", Kind: RequestInstallApp, Document: "/Users/me/untitled.htmlclay"},
+	}})
+	if want := fmt.Sprintf(TextWaitingInstallApp, "Focus Timer"); s.Waiting[0].Title != want {
+		t.Errorf("install title = %q, want %q", s.Waiting[0].Title, want)
+	}
+	if want := fmt.Sprintf(TextWaitingInstallApp, "untitled.htmlclay"); s.Waiting[1].Title != want {
+		t.Errorf("unnamed install title = %q, want %q", s.Waiting[1].Title, want)
+	}
+}
+
 func TestCountsUnknownDocumentTitleNamesTheFolder(t *testing.T) {
 	s := Build(Facts{Requests: []RequestFact{
 		{ID: "a", Kind: RequestUnknownDocument, Document: "/Users/me/Downloads/invoice.html", Folder: "Downloads"},

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/panphora/htmlclay/internal/htmlutil"
@@ -20,11 +21,22 @@ import (
 
 // documentActions names the actions this host offers for one document, or nil
 // when the app wired no hook that could serve any of them.
-func (s *Server) documentActions(token string) *documentActions {
-	if s.hooks.Reveal == nil && s.hooks.OpenFolder == nil && s.hooks.ExportDocument == nil && s.hooks.NewDocument == nil {
+func (s *Server) documentActions(r *http.Request, absPath string) *documentActions {
+	token := r.PathValue("token")
+	offer := AppOfferNone
+	if s.hooks.DocumentApp != nil {
+		offer = s.hooks.DocumentApp(absPath, strings.Contains(r.UserAgent(), AppWindowUserAgent))
+	}
+	if s.hooks.Reveal == nil && s.hooks.OpenFolder == nil && s.hooks.ExportDocument == nil && s.hooks.NewDocument == nil && offer == AppOfferNone {
 		return nil
 	}
 	var actions documentActions
+	switch {
+	case offer == AppOfferInstall && s.hooks.InstallApp != nil:
+		actions.InstallApp = &postAction{Post: "/_/install-app/" + token}
+	case offer == AppOfferOpen && s.hooks.OpenApp != nil:
+		actions.OpenApp = &postAction{Post: "/_/open-app/" + token}
+	}
 	if s.hooks.Reveal != nil {
 		actions.Reveal = &postAction{Post: "/_/reveal/" + token}
 	}
@@ -215,4 +227,51 @@ func (s *Server) takeNewDocumentTurn(now time.Time) bool {
 	}
 	s.newDocumentAt = now
 	return true
+}
+
+// installAppFailed and openAppFailed are the page's sentences for an app action
+// that did not happen for a reason the person cannot act on.
+const (
+	installAppFailed = "Couldn't install this page as an app."
+	openAppFailed    = "Couldn't open the app."
+)
+
+// handleInstallApp is the page menu's "Install as app". The host asks the person
+// in its own window first, so a page's script cannot install itself: the answer
+// arrives when they have chosen, which may take longer than the server's write
+// timeout allows any other request, so this one reply gets its own deadline.
+func (s *Server) handleInstallApp(w http.ResponseWriter, r *http.Request) {
+	http.NewResponseController(w).SetWriteDeadline(time.Now().Add(installAnswerWait))
+	s.runAppAction(w, r, s.hooks.InstallApp, installAppFailed)
+}
+
+// installAnswerWait is how long an install reply waits for the person's answer.
+const installAnswerWait = 15 * time.Minute
+
+// handleOpenApp is the page menu's "Open in app".
+func (s *Server) handleOpenApp(w http.ResponseWriter, r *http.Request) {
+	s.runAppAction(w, r, s.hooks.OpenApp, openAppFailed)
+}
+
+func (s *Server) runAppAction(w http.ResponseWriter, r *http.Request, hook func(string) error, failed string) {
+	f, ok := s.actionDocument(w, r)
+	if !ok {
+		return
+	}
+	if hook == nil {
+		writeActionReply(w, http.StatusNotFound, failed)
+		return
+	}
+	err := hook(f.AbsPath)
+	var refusal ActionRefusal
+	if errors.As(err, &refusal) {
+		writeActionReply(w, http.StatusForbidden, refusal.Message)
+		return
+	}
+	if err != nil {
+		s.Logger.Printf("App action for %s failed: %v", f.AbsPath, err)
+		writeActionReply(w, http.StatusInternalServerError, failed)
+		return
+	}
+	writeActionReply(w, http.StatusOK, "")
 }

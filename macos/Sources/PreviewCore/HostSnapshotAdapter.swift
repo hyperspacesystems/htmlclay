@@ -203,7 +203,8 @@ public enum HostSnapshotAdapter {
                            defaultEffort: $0.defaultEffort ?? "", efforts: $0.efforts ?? [],
                            modelEfforts: $0.modelEfforts,
                            command: $0.command ?? "")
-            }
+            },
+            documentApps: wire.documentApps ?? true
         )
     }
 

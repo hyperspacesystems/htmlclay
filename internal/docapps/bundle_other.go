@@ -1,0 +1,21 @@
+//go:build !darwin
+
+package docapps
+
+import (
+	"errors"
+	"net"
+)
+
+// BuildLauncher builds launchers only on a Mac for now.
+func BuildLauncher(folder, template string, info LauncherInfo, icns []byte) (Seal, error) {
+	return Seal{}, errors.New("docapps: launchers are built only on a Mac for now")
+}
+
+// Register has nothing to register where no launcher can be built.
+func Register(bundle string) error {
+	return errors.New("docapps: launchers are registered only on a Mac for now")
+}
+
+// VerifyPeer refuses every peer where no launcher can be sealed.
+func VerifyPeer(conn net.Conn, want string) error { return ErrPeerRefused }

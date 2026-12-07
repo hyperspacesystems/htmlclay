@@ -14,6 +14,7 @@ public final class WindowManager: NSObject, NSWindowDelegate {
     private var settings: NSWindow?
     private(set) var welcome: NSWindow?
     private var request: RequestPanel?
+    private var shownItemID: String?
     private var notice: NSPanel?
     private var pendingOpenDashboard = false
 
@@ -181,6 +182,7 @@ public final class WindowManager: NSObject, NSWindowDelegate {
     public func showRequest(_ item: WaitingItem) {
         guard PanelControls.showsAnswer(can: model.can(HostActionType.requestAnswer)) else { return }
         welcome?.close()
+        shownItemID = item.id
         let hosting = NSHostingView(rootView: KilnRoot {
             RequestView(itemID: item.id, actions: RequestActions(
                 answer: { [weak self] answered, request, answer, path in
@@ -219,7 +221,7 @@ public final class WindowManager: NSObject, NSWindowDelegate {
             case .stay:
                 return
             case let .next(next):
-                if let next { showRequest(next) } else { request?.close() }
+                if let next { showRequest(next) } else { shownItemID = nil; request?.close() }
             }
         }
     }
@@ -305,6 +307,10 @@ public final class WindowManager: NSObject, NSWindowDelegate {
         let closing = notification.object as? NSWindow
         if closing === welcome {
             UserDefaults.standard.set(true, forKey: Self.welcomeDoneKey)
+        }
+        if closing === request, let id = shownItemID {
+            shownItemID = nil
+            if let action = RequestFlow.closeAction(itemID: id, in: model.snapshot) { model.send(action) }
         }
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }

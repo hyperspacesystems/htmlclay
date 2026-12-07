@@ -45,11 +45,13 @@ if [ "$OUT" = "$INSTALLED" ] || [ "$OUT" = "$(dirname "$INSTALLED")" ]; then
 fi
 
 xcrun swift build -c release --package-path "$ROOT/macos" --scratch-path "$BUILD" --product HTMLClay
+xcrun swift build -c release --package-path "$ROOT/macos" --scratch-path "$BUILD" --product HTMLClayDocApp
 BIN="$(swift build -c release --package-path "$ROOT/macos" --scratch-path "$BUILD" --show-bin-path)/HTMLClay"
 
 STAGE="$(mktemp -d)/HTML Clay Candidate.app"
-mkdir -p "$STAGE/Contents/MacOS" "$STAGE/Contents/Resources"
+mkdir -p "$STAGE/Contents/MacOS" "$STAGE/Contents/Resources" "$STAGE/Contents/Helpers"
 cp "$BIN" "$STAGE/Contents/MacOS/htmlclay"
+cp "$(dirname "$BIN")/HTMLClayDocApp" "$STAGE/Contents/Helpers/HTMLClayDocApp"
 (cd "$ROOT" && go build -ldflags "-X main.version=$VERSION" -o "$STAGE/Contents/MacOS/htmlclay-host" ./cmd/htmlclay)
 cp "$ROOT/macos/Resources/Candidate/Info.plist" "$STAGE/Contents/Info.plist"
 plutil -replace CFBundleIdentifier -string "$ID" "$STAGE/Contents/Info.plist"
@@ -65,6 +67,7 @@ for key in CFBundleDocumentTypes CFBundleURLTypes UTExportedTypeDeclarations; do
 done
 [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$STAGE/Contents/Info.plist")" = "$ID" ] || { echo "BUILD FAILED: wrong bundle id" >&2; exit 1; }
 
+codesign --force --sign - "$STAGE/Contents/Helpers/HTMLClayDocApp"
 codesign --force --sign - "$STAGE"
 codesign --verify --strict "$STAGE"
 

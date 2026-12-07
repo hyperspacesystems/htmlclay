@@ -296,6 +296,10 @@ type documentActions struct {
 	Export   *postAction `json:"export,omitempty"`
 	// NewDocument takes a blank copy the page built and answers {ok, href}.
 	NewDocument *postAction `json:"newDocument,omitempty"`
+	// InstallApp installs the document as its own app; OpenApp opens the app
+	// already installed. At most one is present, and neither in the app's window.
+	InstallApp *postAction `json:"installApp,omitempty"`
+	OpenApp    *postAction `json:"openApp,omitempty"`
 }
 
 // postAction names a same-origin URL the page POSTs to, rather than one it
@@ -1840,7 +1844,7 @@ func (s *Server) handleMeta(w http.ResponseWriter, r *http.Request) {
 			LegacyDocumentID: htmlclayID,
 			Awareness:        awarenessMeta{Transport: "broadcast", Scope: awarenessScope(htmlclayID, f.RelPath), Label: "This computer"},
 			PageState:        &pageStateMeta{Href: "/_/blockeditor-state/" + r.PathValue("token")},
-			Actions:          s.documentActions(r.PathValue("token")),
+			Actions:          s.documentActions(r, f.AbsPath),
 		},
 	}
 	meta.Document.WireMode, meta.Document.Helpers = s.HelperDiscovery(f.AbsPath)

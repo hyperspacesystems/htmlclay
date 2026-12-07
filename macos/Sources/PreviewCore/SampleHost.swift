@@ -51,6 +51,7 @@ public enum SampleReducer {
             next.sync.paused = paused
         case let .setOpenAtLogin(on): next.preferences.openAtLogin = on
         case let .setAIEditing(on): next.preferences.aiEditing = on
+        case let .setDocumentApps(on): next.preferences.documentApps = on
         case let .setAppearance(appearance): next.preferences.appearance = appearance
         case let .setYourName(name): next.preferences.yourName = name
         case let .removeProgramAccess(programID, document):

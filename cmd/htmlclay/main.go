@@ -229,7 +229,10 @@ type appRuntime struct {
 }
 
 type app struct {
-	rt       *appRuntime
+	rt *appRuntime
+	// docApps is set once at startup, before any site starts, on a Mac host the
+	// app runs; nil everywhere else.
+	docApps  *docAppsHost
 	mu       sync.Mutex
 	helperMu sync.Mutex
 	sites    []*site
@@ -597,6 +600,7 @@ func main() {
 		}
 		return
 	}
+	a.startDocApps()
 	a.startSites()
 	a.startServed()
 	a.seedDefaultPlayground()
@@ -615,6 +619,7 @@ func main() {
 	// restart keeps saving too. Each site takes its own back on its first request.
 	a.startKeptTokens(filepath.Join(a.rt.configDir, saveTokensFile))
 	a.releaseRequests()
+	a.serveDocApps()
 	if *openDashboard != "" {
 		go a.trayDo("dashboard.open", map[string]any{"route": *openDashboard})
 	} else if !a.shell && !a.noTray && a.loaded.FreshInstall && len(flag.Args()) == 0 && !*autostart {

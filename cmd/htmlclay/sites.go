@@ -279,6 +279,9 @@ func (a *app) buildSite(anchor, key string, trusted bool) *site {
 		OpenFolder:       browser.OpenURL,
 		ExportDocument:   a.exportForPage,
 		NewDocument:      a.newDocumentForPage,
+		DocumentApp:      a.documentAppOffer,
+		InstallApp:       a.installDocumentApp,
+		OpenApp:          a.openDocumentApp,
 		UnsavedReport:    a.noteUnsavedReport,
 	})
 	s.srv = srv

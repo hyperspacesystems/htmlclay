@@ -53,6 +53,18 @@ struct AdvancedPane: View {
                     }
                 }
             }
+            KilnGroupTitle(Strings.Advanced.experiments)
+            KilnCard {
+                KilnRow(title: Strings.Advanced.documentApps, subtitle: Strings.Advanced.documentAppsSub) {
+                    Toggle(isOn: Binding(
+                        get: { model.snapshot.preferences.documentApps },
+                        set: { model.send(.setDocumentApps($0)) }
+                    )) {
+                        Text(Strings.Advanced.documentApps)
+                    }
+                    .toggleStyle(KilnSwitchStyle())
+                }
+            }
             KilnGroupTitle(Strings.Advanced.troubleshooting)
             KilnCard {
                 KilnRow(title: Strings.Advanced.appLog, subtitle: Strings.Advanced.appLogSub) {

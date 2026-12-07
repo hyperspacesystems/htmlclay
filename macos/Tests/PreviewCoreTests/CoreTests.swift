@@ -52,6 +52,12 @@ final class CoreTests: XCTestCase {
         }
     }
 
+    func testDocumentAppsSwitchInTheSampleHost() {
+        let s = SampleData.snapshot(for: .newPerson)
+        XCTAssertTrue(s.preferences.documentApps)
+        XCTAssertFalse(SampleReducer.apply(.setDocumentApps(false), to: s).preferences.documentApps)
+    }
+
     func testStopServingAlsoStopsSync() {
         let before = SampleData.snapshot(for: .syncedWithTeams)
         let after = SampleReducer.apply(.setServed(folderID: "panphora", on: false), to: before)

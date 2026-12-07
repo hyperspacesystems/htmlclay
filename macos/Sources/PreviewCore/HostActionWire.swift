@@ -117,6 +117,8 @@ public enum HostActionWire {
             return WireActionRequest(type: "prefs.set", args: ["key": .string("openAtLogin"), "value": .bool(on)])
         case let .setAIEditing(on):
             return WireActionRequest(type: "prefs.set", args: ["key": .string("aiEditing"), "value": .bool(on)])
+        case let .setDocumentApps(on):
+            return WireActionRequest(type: "prefs.set", args: ["key": .string("documentApps"), "value": .bool(on)])
         case let .setUseName(on):
             return WireActionRequest(type: "prefs.set", args: ["key": .string("useName"), "value": .bool(on)])
         case let .setAutoUpdate(on):

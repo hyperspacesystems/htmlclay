@@ -232,6 +232,7 @@ func (a *app) facts() appcore.Facts {
 		UseName:           profile.Enabled,
 		AIEditTool:        a.aiEditTool(),
 		AIEditTools:       a.aiEditTools(),
+		DocumentApps:      a.rt.cfg.DocumentAppsEnabled(),
 	}
 	f.FileTypes = a.fileTypeFacts()
 	f.Move = a.moveFacts()

@@ -62,6 +62,20 @@ struct RequestBody: View {
         case .builtinProgram: builtinProgramContent
         case .unknownDocument: unknownDocumentContent
         case .aiTools: aiToolsContent
+        case .installApp: installAppContent
+        }
+    }
+
+    /// A page asks to install itself as an app. HTML Clay asks here, never the
+    /// page, so a page cannot install itself.
+    private var installAppContent: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            titleLine(Strings.Request.installTitle(request.detail))
+            leadLine(Strings.Request.installLead(RequestControls.documentName(request)))
+            buttonsRow {
+                if let deny = choice(RequestAnswer.deny) { button(deny) }
+                if let install = choice(RequestAnswer.install) { button(install) }
+            }
         }
     }
 

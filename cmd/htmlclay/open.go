@@ -32,28 +32,40 @@ func (a *app) openFile(filePath string) {
 // openPath opens one file the way an OS open does and says why not. The Mac app
 // shows the refusal itself (file.open), so this sends no notification.
 func (a *app) openPath(filePath string) *appcore.Refusal {
+	target, refusal := a.documentURL(filePath)
+	if refusal != nil {
+		return refusal
+	}
+	a.launchBrowser(target)
+	return nil
+}
+
+// documentURL serves the file at filePath the way an OS open does and returns the
+// address it serves at. It is all of opening except showing the page, which the
+// browser or a document app's window does.
+func (a *app) documentURL(filePath string) (string, *appcore.Refusal) {
 	absPath, err := filepath.Abs(filePath)
 	if err != nil {
 		a.rt.logger.Printf("Error resolving path: %v", err)
-		return &appcore.Refusal{Code: appcore.RefuseFailed}
+		return "", &appcore.Refusal{Code: appcore.RefuseFailed}
 	}
 
 	if _, err := os.Stat(absPath); os.IsNotExist(err) {
 		a.rt.logger.Printf("File not found: %s", absPath)
-		return &appcore.Refusal{Code: appcore.RefuseFileMissing}
+		return "", &appcore.Refusal{Code: appcore.RefuseFileMissing}
 	}
 
 	absPath, err = resolveSymlinks(absPath)
 	if err != nil {
 		a.rt.logger.Printf("Error resolving symlinks: %v", err)
-		return &appcore.Refusal{Code: appcore.RefuseFailed}
+		return "", &appcore.Refusal{Code: appcore.RefuseFailed}
 	}
 
 	// Refuse an out-of-home file before any site exists. Registration would
 	// reject it anyway, but by then a port was bound and a server started.
 	if _, ok := session.ContainWithinHome(a.rt.home, absPath); !ok {
 		a.rt.logger.Printf("Refusing file outside home: %s", absPath)
-		return &appcore.Refusal{Code: appcore.RefuseFileOutsideHome}
+		return "", &appcore.Refusal{Code: appcore.RefuseFileOutsideHome}
 	}
 	// A file inside a served folder is opened where it is served, not by a site of
 	// its own: the served host is its only writer.
@@ -70,17 +82,15 @@ func (a *app) openPath(filePath string) *appcore.Refusal {
 		if core, ok := a.served.Wire(owner.FolderID); ok {
 			a.applyHelperPlan(core, document, a.helpersForOpen(document, true))
 		}
-		a.launchBrowser(owner.URL())
-		return nil
+		return owner.URL(), nil
 	}
 
 	target, ok := a.serveFile(absPath, session.ViaOsOpen, a.helpersForOpen(absPath, true))
 	if !ok {
-		return &appcore.Refusal{Code: appcore.RefuseFailed}
+		return "", &appcore.Refusal{Code: appcore.RefuseFailed}
 	}
 	a.rt.logger.Printf("Serving %s at %s", filepath.Base(absPath), target)
-	a.launchBrowser(target)
-	return nil
+	return target, nil
 }
 
 // serveFile registers absPath in its site with the provenance via, applies the

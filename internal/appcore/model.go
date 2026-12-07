@@ -214,6 +214,9 @@ const (
 	// or, when Program is not AIToolsProgram, the folder one of the page's own
 	// carried programs reads.
 	RequestAITools = "aiTools"
+	// RequestInstallApp asks before a page's "Install as app" makes a launcher, so
+	// a page's script can never install itself.
+	RequestInstallApp = "installApp"
 )
 
 const (
@@ -347,6 +350,9 @@ type Preferences struct {
 	// "codex", or a custom command's name.
 	AIEditTool  string       `json:"aiEditTool"`
 	AIEditTools []AIEditTool `json:"aiEditTools"`
+	// DocumentApps shows "Install as app" in document menus. Off only hides the
+	// item; installed apps keep opening.
+	DocumentApps bool `json:"documentApps"`
 }
 
 // Move is the offer, and later the progress, of moving from Hyperclay Local.

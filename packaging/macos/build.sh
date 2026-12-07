@@ -90,6 +90,7 @@ mkdir -p "$MACOS" "$RESOURCES" "$FRAMEWORKS"
 LDFLAGS="-s -w -X main.version=${VERSION} -X main.updateChannel=${UPDATE_CHANNEL:-}"
 HOSTS=()
 APPS=()
+DOCAPPS=()
 for goarch in "${GOARCHES[@]}"; do
   swiftarch="$goarch"
   [ "$goarch" = amd64 ] && swiftarch=x86_64
@@ -102,11 +103,17 @@ for goarch in "${GOARCHES[@]}"; do
   xcrun swift build -c release --package-path macos --scratch-path "$SWIFT_CACHE/$swiftarch" --triple "$swiftarch-apple-macosx14.0" --product HTMLClay
   bin="$(xcrun swift build -c release --package-path macos --scratch-path "$SWIFT_CACHE/$swiftarch" --triple "$swiftarch-apple-macosx14.0" --show-bin-path)/HTMLClay"
   cp "$bin" "$WORK/htmlclay-app-$goarch"
+  # The launcher template every installed document app is a copy of (internal/docapps).
+  xcrun swift build -c release --package-path macos --scratch-path "$SWIFT_CACHE/$swiftarch" --triple "$swiftarch-apple-macosx14.0" --product HTMLClayDocApp
+  cp "$(dirname "$bin")/HTMLClayDocApp" "$WORK/htmlclay-docapp-$goarch"
   HOSTS+=("$WORK/htmlclay-host-$goarch")
   APPS+=("$WORK/htmlclay-app-$goarch")
+  DOCAPPS+=("$WORK/htmlclay-docapp-$goarch")
 done
 lipo -create -output "$MACOS/htmlclay-host" "${HOSTS[@]}"
 lipo -create -output "$MACOS/htmlclay" "${APPS[@]}"
+mkdir -p "$CONTENTS/Helpers"
+lipo -create -output "$CONTENTS/Helpers/HTMLClayDocApp" "${DOCAPPS[@]}"
 
 PLIST="$CONTENTS/Info.plist"
 cp macos/Resources/Product/Info.plist "$PLIST"
@@ -154,6 +161,7 @@ fi
 "${SIGN[@]}" "$SPARKLE_FW/Versions/B/Updater.app"
 "${SIGN[@]}" "$SPARKLE_FW"
 "${SIGN_PROGRAM[@]}" "$MACOS/htmlclay-host"
+"${SIGN[@]}" "$CONTENTS/Helpers/HTMLClayDocApp"
 "${SIGN_PROGRAM[@]}" "$APP"
 codesign -v --deep --strict "$APP"
 echo "Signed $APP"

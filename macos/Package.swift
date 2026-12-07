@@ -11,6 +11,7 @@ let package = Package(
         .target(name: "SparkleBridge", path: "Sources/SparkleBridge", publicHeadersPath: "include", linkerSettings: [.linkedFramework("AppKit")]),
         .executableTarget(name: "HTMLClayPreview", dependencies: ["PreviewCore", "PreviewUI", "AppShell"]),
         .executableTarget(name: "HTMLClay", dependencies: ["PreviewCore", "PreviewUI", "AppShell", "SparkleBridge"]),
+        .executableTarget(name: "HTMLClayDocApp"),
         .testTarget(name: "PreviewCoreTests", dependencies: ["PreviewCore"]),
         .testTarget(name: "PreviewUITests", dependencies: ["PreviewCore", "PreviewUI"]),
         .testTarget(name: "SparkleBridgeTests", dependencies: ["SparkleBridge"]),

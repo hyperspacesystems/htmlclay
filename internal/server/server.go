@@ -274,6 +274,8 @@ func newServer(sessions *session.Manager, logger *logging.Logger, store *version
 	mux.HandleFunc("POST /_/versions-folder/{token}", sameOrigin(s.handleVersionsFolder))
 	mux.HandleFunc("POST /_/export/{token}", sameOrigin(s.handleExport))
 	mux.HandleFunc("POST /_/new-document/{token}", sameOrigin(s.handleNewDocument))
+	mux.HandleFunc("POST /_/install-app/{token}", sameOrigin(s.handleInstallApp))
+	mux.HandleFunc("POST /_/open-app/{token}", sameOrigin(s.handleOpenApp))
 	// Registered ahead of the catch-all. The stream is a read, but it joins the
 	// gate: live-sync authorizes by registered path rather than by token, so
 	// without the gate it is reachable by any page the user's browser has open.
@@ -473,6 +475,7 @@ func redactPath(p string) string {
 		"/_/blockeditor-state/", "/_/data-loss/",
 		"/_/versions/", "/_/version/", "/_/restore/",
 		"/_/reveal/", "/_/versions-folder/", "/_/export/", "/_/new-document/",
+		"/_/install-app/", "/_/open-app/",
 		"/_/workspace-request/", "/_/helper-setup/",
 		"/_/copies/",
 	} {

@@ -139,17 +139,19 @@ func ClassOf(a Action) Class {
 
 // Preferences prefs.set accepts, with the JSON type of each value.
 var preferenceKeys = map[string]string{
-	"openAtLogin": "bool",
-	"aiEditing":   "bool",
-	"appearance":  "appearance",
-	"yourName":    "string",
-	"useName":     "bool",
-	"autoUpdate":  "bool",
-	"aiEditTool":  "string",
+	"openAtLogin":  "bool",
+	"aiEditing":    "bool",
+	"appearance":   "appearance",
+	"yourName":     "string",
+	"useName":      "bool",
+	"autoUpdate":   "bool",
+	"aiEditTool":   "string",
+	"documentApps": "bool",
 }
 
 // requestAnswers is what each request kind offers, the preview's request window
-// (macos/Sources/PreviewUI/Screens/Request/RequestBody.swift).
+// (macos/Sources/PreviewUI/Screens/Request/RequestBody.swift). The apps folder
+// question's plain deny draws no button: it is what closing its window answers.
 var requestAnswers = map[string][]string{
 	RequestFound:           {"deny", "allow-document", "allow-all-trusted", "choose-file"},
 	RequestNoFile:          {"deny", "choose-file"},
@@ -160,6 +162,7 @@ var requestAnswers = map[string][]string{
 	RequestBuiltinProgram:  {"deny", "allow-document"},
 	RequestUnknownDocument: {"deny-document", "allow-document", "trust-document"},
 	RequestAITools:         {"deny", "choose-folder"},
+	RequestInstallApp:      {"deny", "install"},
 }
 
 // AnswersFor is the answers a request of kind offers, in button order.

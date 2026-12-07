@@ -24,6 +24,7 @@ final class HostActionWireTests: XCTestCase {
         .setSyncPaused(true),
         .setOpenAtLogin(true),
         .setAIEditing(false),
+        .setDocumentApps(true),
         .setAppearance(.dark),
         .setYourName("Sam"),
         .removeProgramAccess(programID: "p1", document: "d1"),
@@ -118,6 +119,9 @@ final class HostActionWireTests: XCTestCase {
         let appearance = try XCTUnwrap(HostActionWire.wire(.setAppearance(.dark)))
         XCTAssertEqual(String(decoding: try HostActionWire.body(id: "a1", appearance), as: UTF8.self),
                        #"{"args":{"key":"appearance","value":"dark"},"id":"a1","type":"prefs.set"}"#)
+        let documentApps = try XCTUnwrap(HostActionWire.wire(.setDocumentApps(true)))
+        XCTAssertEqual(String(decoding: try HostActionWire.body(id: "a1", documentApps), as: UTF8.self),
+                       #"{"args":{"key":"documentApps","value":true},"id":"a1","type":"prefs.set"}"#)
         let update = try XCTUnwrap(HostActionWire.wire(.startUpdate))
         XCTAssertEqual(String(decoding: try HostActionWire.body(id: "a1", update), as: UTF8.self),
                        #"{"id":"a1","type":"update.start"}"#)

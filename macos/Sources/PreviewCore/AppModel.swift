@@ -50,6 +50,7 @@ public final class AppModel {
         switch action {
         case .setOpenAtLogin: return "prefs.openAtLogin"
         case .setAIEditing: return "prefs.aiEditing"
+        case .setDocumentApps: return "prefs.documentApps"
         case .setAppearance: return "prefs.appearance"
         case .setYourName: return "prefs.yourName"
         case .setUseName: return "prefs.useName"

@@ -344,3 +344,89 @@ func TestNewDocumentHandsTheCopyToTheHostAndAnswersWhereItServes(t *testing.T) {
 		t.Fatalf("a refused copy: got %d %q, want 403 with the host's sentence", w.Code, w.Body.String())
 	}
 }
+
+// The menu offers Install, or Open in app once installed, from the host's hook,
+// and nothing inside the app's own window. Bugs that fail it: ignoring the hook's
+// answer, offering both, or not passing inApp from the user agent.
+func TestDocumentAppActionInMeta(t *testing.T) {
+	srv, f, _ := setupHandlerTest(t)
+	offer := AppOfferInstall
+	var sawInApp []bool
+	srv.SetHooks(Hooks{
+		DocumentApp: func(absPath string, inApp bool) AppOffer {
+			if absPath != f.AbsPath {
+				t.Errorf("DocumentApp asked about %s, want %s", absPath, f.AbsPath)
+			}
+			sawInApp = append(sawInApp, inApp)
+			if inApp {
+				return AppOfferNone
+			}
+			return offer
+		},
+		InstallApp: func(string) error { return nil },
+		OpenApp:    func(string) error { return nil },
+	})
+	actions := documentActionsFromMeta(t, getThroughMux(t, srv, "/_/meta/"+f.Token).Body.Bytes())
+	if actions["installApp"] != "/_/install-app/"+f.Token || actions["openApp"] != "" {
+		t.Fatalf("not installed: actions %v", actions)
+	}
+	offer = AppOfferOpen
+	actions = documentActionsFromMeta(t, getThroughMux(t, srv, "/_/meta/"+f.Token).Body.Bytes())
+	if actions["openApp"] != "/_/open-app/"+f.Token || actions["installApp"] != "" {
+		t.Fatalf("installed: actions %v", actions)
+	}
+	req := httptest.NewRequest("GET", "/_/meta/"+f.Token, nil)
+	req.Host = fmt.Sprintf("127.0.0.1:%d", srv.port)
+	req.Header.Set("User-Agent", "Mozilla/5.0 AppleWebKit/605.1.15 "+AppWindowUserAgent+"1")
+	w := httptest.NewRecorder()
+	srv.httpServer.Handler.ServeHTTP(w, req)
+	var body struct {
+		Document struct {
+			Actions json.RawMessage `json:"actions"`
+		} `json:"document"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if len(body.Document.Actions) != 0 && string(body.Document.Actions) != "null" {
+		t.Fatalf("app window was offered %s", body.Document.Actions)
+	}
+	if len(sawInApp) != 3 || sawInApp[0] || sawInApp[1] || !sawInApp[2] {
+		t.Fatalf("inApp seen as %v, want false, false, true", sawInApp)
+	}
+}
+
+// Install and Open in app run the host's hook for THIS document, refuse a
+// cross-site page, and show a refusal as written. Bugs that fail it: a route
+// without sameOrigin, or the wrong path passed to the hook.
+func TestInstallAndOpenAppPosts(t *testing.T) {
+	srv, f, _ := setupHandlerTest(t)
+	var installed, opened []string
+	srv.SetHooks(Hooks{
+		DocumentApp: func(string, bool) AppOffer { return AppOfferInstall },
+		InstallApp: func(p string) error {
+			installed = append(installed, p)
+			if len(installed) == 2 {
+				return ActionRefusal{Message: "You chose not to install it."}
+			}
+			return nil
+		},
+		OpenApp: func(p string) error { opened = append(opened, p); return nil },
+	})
+	if w := postActionThroughMux(t, srv, "/_/install-app/"+f.Token, false); w.Code != 403 || len(installed) != 0 {
+		t.Fatalf("cross-site install: %d, hook ran %d times", w.Code, len(installed))
+	}
+	if w := postActionThroughMux(t, srv, "/_/install-app/"+f.Token, true); w.Code != 200 || !strings.Contains(w.Body.String(), `"ok":true`) {
+		t.Fatalf("install: %d %s", w.Code, w.Body.String())
+	}
+	w := postActionThroughMux(t, srv, "/_/install-app/"+f.Token, true)
+	if w.Code != 403 || !strings.Contains(w.Body.String(), "You chose not to install it.") {
+		t.Fatalf("refused install: %d %s", w.Code, w.Body.String())
+	}
+	if w := postActionThroughMux(t, srv, "/_/open-app/"+f.Token, true); w.Code != 200 {
+		t.Fatalf("open: %d %s", w.Code, w.Body.String())
+	}
+	if len(installed) != 2 || installed[0] != f.AbsPath || len(opened) != 1 || opened[0] != f.AbsPath {
+		t.Fatalf("installed %v opened %v, want %s", installed, opened, f.AbsPath)
+	}
+}

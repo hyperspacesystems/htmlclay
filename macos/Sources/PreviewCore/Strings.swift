@@ -511,6 +511,10 @@ public enum Strings {
         public static let appLogSub = "Errors from trusting folders, running programs, and opening or saving files."
         public static let syncLog = "Sync log"
         public static let syncLogSub = "Uploads, downloads, and connection details for Hyperclay."
+        // COPY: the experiment switch, placeholders until Carbon writes them.
+        public static let experiments = "Apps"
+        public static let documentApps = "Show Install as app in document menus"
+        public static let documentAppsSub = "Installed apps keep opening when this is off."
         public static func portCurrent(_ port: Int) -> String { "Currently \(port)" }
         public static func portMoveBody(_ port: Int) -> String {
             "Every HTML Clay address on this Mac will use the new port, so you will need to update your bookmarks. Anything a page saved in your browser stays with the old address and starts fresh at the new one. Visits to port \(port) will keep forwarding to the new port."
@@ -544,6 +548,10 @@ public enum Strings {
         public static func title(_ document: String) -> String { "Let \(document) run a program?" }
         public static let dontAllow = "Don't allow"
         public static let allow = "Allow"
+        // COPY: the install question, placeholders until Carbon writes them.
+        public static func installTitle(_ name: String) -> String { "Install \(name) as an app?" }
+        public static func installLead(_ document: String) -> String { "It opens in its own window and saves to \(document). It goes in HTML Clay Apps, in the Applications folder in your home folder." }
+        public static let installApp = "Install"
         public static let windowTitle = "HTML Clay"
         public static func counter(_ position: Int, _ total: Int) -> String { "\(position) of \(total)" }
         public static let ended = "This request ended"
@@ -697,6 +705,7 @@ public enum Strings {
             case .builtinProgram: return "A page asks to use a built-in program"
             case .unknownDocument: return "An HTML file nobody vouches for"
             case .aiTools: return "A page asks your AI agent to read a folder"
+            case .installApp: return "A page asks to install as an app"
             }
         }
         public static func wouldOpen(_ name: String) -> String { "Build 1: this would open \(name) in your browser." }

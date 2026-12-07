@@ -15,6 +15,8 @@ public enum RequestAnswer {
     public static let chooseFolder = "choose-folder"
     public static let allowAnyway = "allow-anyway"
     public static let trustDocument = "trust-document"
+    /// Installs the document as its own app.
+    public static let install = "install"
 }
 
 /// One button the request window shows: the answer it sends and what it says.
@@ -107,6 +109,7 @@ public enum RequestControls {
         case RequestAnswer.chooseFolder: return Strings.Request.chooseAFolder
         case RequestAnswer.allowAnyway: return Strings.Request.allowAnyway
         case RequestAnswer.trustDocument: return Strings.Request.trustLikeMine
+        case RequestAnswer.install: return Strings.Request.installApp
         default: return answer
         }
     }
@@ -133,6 +136,8 @@ public enum RequestControls {
             return [RequestAnswer.denyDocument, RequestAnswer.allowDocument, RequestAnswer.trustDocument]
         case .aiTools:
             return [RequestAnswer.deny, RequestAnswer.chooseFolder]
+        case .installApp:
+            return [RequestAnswer.deny, RequestAnswer.install]
         }
     }
 
@@ -179,5 +184,17 @@ public enum RequestFlow {
                               item: WaitingItem, model: AppModel) async -> RequestMove {
         guard case .done = await model.submit(action(answer, path: path, request: request)) else { return .stay }
         return .next(RequestQueue.next(after: item.id, in: model.snapshot))
+    }
+
+    /// What closing the window sends for the question it showed. The install
+    /// question settles as Don't install, so the tab hears "Not installed." at once
+    /// instead of waiting; every other question stays in the waiting list, as it
+    /// always has.
+    public static func closeAction(itemID: String, in snapshot: HostSnapshot) -> HostAction? {
+        guard let item = snapshot.waiting.first(where: { $0.id == itemID }),
+              let request = snapshot.requests.first(where: { $0.id == item.subjectID }),
+              request.kind == .installApp
+        else { return nil }
+        return action(RequestAnswer.deny, request: request)
     }
 }

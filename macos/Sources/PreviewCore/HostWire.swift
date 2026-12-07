@@ -401,6 +401,8 @@ public struct WirePreferences: Codable, Equatable, Sendable {
     public var aiEditTool: String?
     /// The AI tools this Mac has. Nil from a host older than this round.
     public var aiEditTools: [WireAIEditTool]?
+    /// Whether a document's menu offers to install it as an app. Nil from an older host.
+    public var documentApps: Bool?
 }
 
 public struct WireAIEditTool: Codable, Equatable, Sendable {

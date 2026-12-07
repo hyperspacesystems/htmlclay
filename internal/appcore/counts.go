@@ -110,6 +110,12 @@ func waiting(f Facts) []WaitingItem {
 			title = fmt.Sprintf(TextWaitingFolderReadAgain, document, r.Folder)
 		case RequestUnknownDocument:
 			title = fmt.Sprintf(TextWaitingUnknownDocument, document, r.Folder)
+		case RequestInstallApp:
+			name := r.Detail
+			if name == "" {
+				name = document
+			}
+			title = fmt.Sprintf(TextWaitingInstallApp, name)
 		case RequestAITools:
 			if r.Program == AIToolsProgram {
 				if r.Detail == "change" {

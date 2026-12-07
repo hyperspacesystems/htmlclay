@@ -281,7 +281,7 @@ public struct Program: Codable, Equatable, Identifiable, Sendable {
 
 public struct ProgramRequest: Codable, Equatable, Identifiable, Sendable {
     public enum Kind: String, Codable, CaseIterable, Sendable {
-        case found, noFile, teamDocument, riskyFile, folderRead, folderReadAgain, builtinProgram, unknownDocument, aiTools
+        case found, noFile, teamDocument, riskyFile, folderRead, folderReadAgain, builtinProgram, unknownDocument, aiTools, installApp
     }
     public var id: String
     public var kind: Kind
@@ -427,11 +427,14 @@ public struct PreferenceState: Codable, Equatable, Sendable {
     public var aiEditTool: String
     /// The AI tools this Mac has, as the host found them.
     public var aiEditTools: [AIEditTool]
-    public init(openAtLogin: Bool = true, aiEditing: Bool = true, appearance: Appearance = .system, yourName: String = "", useName: Bool = false, openAtLoginChosen: Bool = true, aiEditTool: String = "", aiEditTools: [AIEditTool] = []) {
+    /// Shows Install as app in document menus. On by default; off only hides the item.
+    public var documentApps: Bool
+    public init(openAtLogin: Bool = true, aiEditing: Bool = true, appearance: Appearance = .system, yourName: String = "", useName: Bool = false, openAtLoginChosen: Bool = true, aiEditTool: String = "", aiEditTools: [AIEditTool] = [], documentApps: Bool = true) {
         self.useName = useName
         self.openAtLogin = openAtLogin; self.aiEditing = aiEditing; self.appearance = appearance; self.yourName = yourName
         self.openAtLoginChosen = openAtLoginChosen
         self.aiEditTool = aiEditTool; self.aiEditTools = aiEditTools
+        self.documentApps = documentApps
     }
 }
 
@@ -550,6 +553,7 @@ public enum HostAction: Equatable, Sendable {
     case setSyncPaused(Bool)
     case setOpenAtLogin(Bool)
     case setAIEditing(Bool)
+    case setDocumentApps(Bool)
     case setAppearance(Appearance)
     case setYourName(String)
     case removeProgramAccess(programID: String, document: String)

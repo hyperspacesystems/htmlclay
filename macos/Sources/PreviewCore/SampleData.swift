@@ -175,6 +175,9 @@ public enum SampleData {
         case .aiTools:
             request = ProgramRequest(id: "req-sample-aiTools", kind: kind, document: "whatthefunc.htmlclay", program: "ai-tools", folder: "Reviews", path: "~/Documents/Reviews")
             title = "whatthefunc.htmlclay wants your AI agent to read a folder"
+        case .installApp:
+            request = ProgramRequest(id: "req-sample-installApp", kind: kind, document: "~/htmlclay/workspace/focus-timer.htmlclay", program: "", detail: "Focus Timer")
+            title = "Install Focus Timer as an app?"
         }
         let item = WaitingItem(id: "w-" + request.id, kind: .programRequest, title: title, detail: request.folder, subjectID: request.id)
         return (request, item)

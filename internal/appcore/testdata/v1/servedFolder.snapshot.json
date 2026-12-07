@@ -280,7 +280,8 @@
     "yourName": "",
     "useName": false,
     "aiEditTool": "",
-    "aiEditTools": []
+    "aiEditTools": [],
+    "documentApps": true
   },
   "move": null,
   "recoveredChanges": 0,
