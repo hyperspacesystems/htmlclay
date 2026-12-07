@@ -642,6 +642,17 @@ func TestWriteNamesAnotherPage(t *testing.T) {
 	if w := doPost("/_/save/"+fA.Token, "text/html", makeDoc("SavedAfterRename"), map[string]string{"Document-URL": "http://" + host + "/test.htmlclay"}); w.Code != http.StatusOK {
 		t.Fatalf("save after rename with stale Document-URL = %d (%s), want 200", w.Code, w.Body.String())
 	}
+	// A second rename: the tab still open at the first name keeps saving.
+	renamedTwiceAbs := filepath.Join(srv.sessions.HomeDir(), "renamed-twice.htmlclay")
+	if err := os.Rename(renamedAbs, renamedTwiceAbs); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := srv.sessions.MoveRegistration(renamedAbs, renamedTwiceAbs); err != nil {
+		t.Fatalf("second MoveRegistration: %v", err)
+	}
+	if w := doPost("/_/save/"+fA.Token, "text/html", makeDoc("SavedAfterTwoRenames"), map[string]string{"Document-URL": "http://" + host + "/test.htmlclay"}); w.Code != http.StatusOK {
+		t.Fatalf("save after two renames with the first Document-URL = %d (%s), want 200", w.Code, w.Body.String())
+	}
 	oldPath := filepath.Join(srv.sessions.HomeDir(), "test.htmlclay")
 	if err := os.WriteFile(oldPath, []byte(makeDoc("NewOccupant")), 0o644); err != nil {
 		t.Fatal(err)

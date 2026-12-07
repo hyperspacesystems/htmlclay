@@ -532,6 +532,34 @@ func TestResolvePageURLStripsSPASuffix(t *testing.T) {
 	}
 }
 
+// A tab left open at a file's old name after a rename still reaches the file,
+// so its stream reconnects and it keeps hearing saves; once another file takes
+// the old name, the old name means that file. Bug that fails it: the stream
+// answering 404 for a moved file's old name.
+func TestResolvePageURLFollowsARename(t *testing.T) {
+	srv, f := setupLiveSyncTest(t)
+	req := httptest.NewRequest("GET", "/", nil)
+	req.Host = fmt.Sprintf("127.0.0.1:%d", srv.port)
+	oldAbs := f.Path()
+	newAbs := filepath.Join(filepath.Dir(oldAbs), "moved.htmlclay")
+	if err := os.Rename(oldAbs, newAbs); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := srv.sessions.MoveRegistration(oldAbs, newAbs); err != nil {
+		t.Fatalf("MoveRegistration: %v", err)
+	}
+	oldURL := fmt.Sprintf("http://127.0.0.1:%d/page.htmlclay", srv.port)
+	if got, ok := srv.resolvePageURL(req, oldURL); !ok || got != f {
+		t.Fatalf("old name after a rename resolved to %v %v, want the moved file", got, ok)
+	}
+	if err := os.WriteFile(oldAbs, []byte("<!DOCTYPE html><html><body>new</body></html>"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got, ok := srv.resolvePageURL(req, oldURL); ok && got == f {
+		t.Fatal("old name resolved to the moved file after another file took it")
+	}
+}
+
 // The pre-spec addresses are permanent aliases, not a grace period: a saved document
 // is a frozen client. The Collection dashboard opens /_/live-sync/stream from inline
 // page script, so every dashboard ever minted names that path and no library update

@@ -5,7 +5,6 @@ import (
 	"net"
 	"net/http"
 	"net/url"
-	"os"
 	"path"
 	"path/filepath"
 	"regexp"
@@ -111,7 +110,7 @@ func sameOrigin(h http.HandlerFunc) http.HandlerFunc {
 // tokenMatchesDocumentURL enforces C6.2 on token-addressed routes in
 // internal/server: when Document-URL or Page-URL is present, every supplied
 // header must name this http origin and resolve to the same file the token is
-// bound to (or its pre-rename path while no new file exists at that old path).
+// bound to (or one of its earlier names while nothing exists at that name).
 // An absent header passes so callers that identify solely by token keep working.
 func (s *Server) tokenMatchesDocumentURL(w http.ResponseWriter, r *http.Request, f *session.File) bool {
 	wantRel := filepath.ToSlash(f.Rel())
@@ -139,15 +138,7 @@ func (s *Server) tokenMatchesDocumentURL(w http.ResponseWriter, r *http.Request,
 		matched := false
 		if namedRel != "" {
 			if absNamed, err := ValidatePath(namedRel, s.sessions.HomeDir()); err == nil {
-				if session.SamePath(absNamed, f.Path()) {
-					matched = true
-				} else if prevRel, prevAbs := f.PrevPaths(); prevRel != "" && prevAbs != "" {
-					if namedRel == filepath.ToSlash(prevRel) || session.SamePath(absNamed, prevAbs) {
-						if _, statErr := os.Stat(prevAbs); os.IsNotExist(statErr) {
-							matched = true
-						}
-					}
-				}
+				matched = session.SamePath(absNamed, f.Path()) || f.AnsweredByEarlier(absNamed)
 			}
 		}
 		if !matched {

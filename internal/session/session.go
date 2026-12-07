@@ -55,9 +55,20 @@ type filePaths struct {
 	abs     string
 	rel     string
 	name    string
-	prevAbs string
-	prevRel string
+	earlier []EarlierPath
 }
+
+// EarlierPath is one name a moved file had before, home-relative and
+// absolute. A page still open at that name keeps saving to the file and
+// hearing it, the way the served-folder host keeps a token's earlier names.
+type EarlierPath struct {
+	Rel string
+	Abs string
+}
+
+// maxEarlierPaths bounds the earlier names a file remembers, as the served
+// host's maxPrevNames does.
+const maxEarlierPaths = 8
 
 type File struct {
 	Token   string
@@ -164,16 +175,40 @@ func (f *File) setPaths(abs, rel, name string) {
 }
 
 func (f *File) setMovedPaths(abs, rel, name, prevAbs, prevRel string) {
-	f.paths.Store(&filePaths{abs: abs, rel: rel, name: name, prevAbs: prevAbs, prevRel: prevRel})
+	earlier := []EarlierPath{{Rel: prevRel, Abs: prevAbs}}
+	if p := f.paths.Load(); p != nil {
+		for _, e := range p.earlier {
+			if len(earlier) == maxEarlierPaths {
+				break
+			}
+			if !SamePath(e.Abs, abs) && !SamePath(e.Abs, prevAbs) {
+				earlier = append(earlier, e)
+			}
+		}
+	}
+	f.paths.Store(&filePaths{abs: abs, rel: rel, name: name, earlier: earlier})
 }
 
-// PrevPaths returns the file's pre-rename home-relative and absolute paths
-// after MoveRegistration, or empty strings if it has not been moved.
-func (f *File) PrevPaths() (rel, abs string) {
+// EarlierPaths returns the names the file had before MoveRegistration moved
+// it, newest first, at most maxEarlierPaths; nil if it has not been moved.
+func (f *File) EarlierPaths() []EarlierPath {
 	if p := f.paths.Load(); p != nil {
-		return p.prevRel, p.prevAbs
+		return p.earlier
 	}
-	return "", ""
+	return nil
+}
+
+// AnsweredByEarlier reports whether absPath is one of the file's earlier
+// names and nothing exists there now, so a page still open at that name
+// still means this file.
+func (f *File) AnsweredByEarlier(absPath string) bool {
+	for _, e := range f.EarlierPaths() {
+		if e.Abs != "" && SamePath(absPath, e.Abs) {
+			_, err := os.Stat(e.Abs)
+			return os.IsNotExist(err)
+		}
+	}
+	return false
 }
 
 // Path returns the file's current absolute path safely without holding Lock().
@@ -1316,6 +1351,20 @@ func (m *Manager) LookupByPath(absPath string) (*File, bool) {
 		return nil, false
 	}
 	return m.byToken[token], true
+}
+
+// LookupByEarlierPath finds the registered file that was moved away from
+// absPath, while nothing exists at absPath. A page left open at a file's old
+// name reaches the file this way.
+func (m *Manager) LookupByEarlierPath(absPath string) (*File, bool) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	for _, f := range m.byToken {
+		if f.AnsweredByEarlier(absPath) {
+			return f, true
+		}
+	}
+	return nil, false
 }
 
 // AssetRoot returns the read root that authorizes absPath and absPath's path

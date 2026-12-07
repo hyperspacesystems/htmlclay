@@ -1302,7 +1302,8 @@ func (s *Server) resolvePageURL(r *http.Request, raw string) (*session.File, boo
 	}
 	resolved, err := filepath.EvalSymlinks(absPath)
 	if err != nil {
-		return nil, false
+		// A page left open at a file's old name after a rename.
+		return s.sessions.LookupByEarlierPath(filepath.Clean(absPath))
 	}
 	return s.sessions.LookupByPath(filepath.Clean(resolved))
 }
