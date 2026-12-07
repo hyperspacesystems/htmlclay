@@ -19,6 +19,7 @@ struct SettingsSheetView: View {
             case let .merge(childID): MergeSheet(childID: childID, model: model)
             case .moveFromLocal: MoveSheet()
             case .movedFromLocal: MovedSheet(actions: actions)
+            case let .addFolder(path, service): AddFolderSheet(path: path, service: service, model: model)
             }
         }
         .onExitCommand { model.sheet = nil }

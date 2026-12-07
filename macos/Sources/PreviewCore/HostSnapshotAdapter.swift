@@ -51,7 +51,7 @@ public enum HostSnapshotAdapter {
     }
 
     private static func installedApp(_ wire: WireInstalledApp) -> InstalledApp {
-        InstalledApp(
+        var app = InstalledApp(
             id: wire.id,
             name: wire.name,
             path: wire.path,
@@ -74,6 +74,8 @@ public enum HostSnapshotAdapter {
             clipboardReads: wire.clipboardReads,
             allowed: wire.allowed?.map { AllowedPower(power: $0.power, scope: $0.scope) }
         )
+        app.shared = wire.shared.map { FolderShared(service: $0.service, on: $0.on) }
+        return app
     }
 
     private static func host(_ wire: WireHostState) -> HostInfo {
@@ -150,6 +152,7 @@ public enum HostSnapshotAdapter {
         folder.download = wire.sync.download
         folder.syncState = wire.sync.state
         folder.setUpFailed = wire.sync.setUpFailed
+        folder.shared = wire.shared.map { FolderShared(service: $0.service, on: $0.on) }
         return folder
     }
 

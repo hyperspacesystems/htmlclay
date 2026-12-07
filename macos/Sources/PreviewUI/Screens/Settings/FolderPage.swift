@@ -168,6 +168,7 @@ struct FolderPage: View {
                 KilnRowDivider()
                 syncSection(folder)
                 KilnRowDivider()
+                sharedRow(folder)
             }
             HStack(spacing: 10) {
                 Button(Strings.Folders.removeFolder) {
@@ -298,6 +299,17 @@ struct FolderPage: View {
             }
         case .none:
             EmptyView()
+        }
+    }
+
+    @ViewBuilder private func sharedRow(_ folder: Folder) -> some View {
+        if let shared = folder.shared,
+           let toggle = FolderControls.shared(shared, pending: model.pendingShared(folder.id),
+                                              hostCan: model.isSample || model.can(HostActionType.setShared)) {
+            SharedSwitchRow(shared: shared, toggle: toggle, subtitle: Strings.FolderPage.sharedSub) { on in
+                model.send(.setShared(folderID: folder.id, on: on))
+            }
+            KilnRowDivider()
         }
     }
 

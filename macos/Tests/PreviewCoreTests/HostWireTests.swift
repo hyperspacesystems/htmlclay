@@ -112,11 +112,28 @@ final class HostWireTests: XCTestCase {
     func testActionListDecodes() throws {
         let list = try HostWireCoding.decoder().decode(WireActionList.self, from: try data("actions.json"))
         XCTAssertEqual(list.v, 1)
-        XCTAssertEqual(list.actions.count, 68)
+        XCTAssertEqual(list.actions.count, 70)
         let classes: Set<String> = ["safe", "revoke", "grant"]
         for action in list.actions {
             XCTAssertTrue(classes.contains(action.class), action.type)
         }
+    }
+
+    func testSharedSwitchesDecodeAndKeepNull() throws {
+        var wire = try HostWireCoding.decoder().decode(WireSnapshot.self, from: try data("trustedFolder.snapshot.json"))
+        wire.folders[0].shared = WireFolderShared(service: "Dropbox", on: true)
+        wire.installedApps = [
+            WireInstalledApp(id: "a1", name: "Tiles", path: "/Users/sam/Dropbox/Tiles.html",
+                             shared: WireFolderShared(service: "Dropbox", on: true))
+        ]
+        let snapshot = HostSnapshotAdapter.snapshot(from: wire)
+        XCTAssertEqual(snapshot.folders[0].shared, FolderShared(service: "Dropbox", on: true))
+        XCTAssertEqual(snapshot.installedApps.first?.shared, FolderShared(service: "Dropbox", on: true))
+
+        let encoded = try HostWireCoding.encoder().encode(wire)
+        let raw = try XCTUnwrap(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        let folders = try XCTUnwrap(raw["folders"] as? [[String: Any]])
+        XCTAssertTrue(folders.contains { $0["shared"] is NSNull })
     }
 
     func testFractionalSecondsDecode() throws {

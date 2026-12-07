@@ -42,14 +42,16 @@ public struct MenuInput: Equatable, Sendable {
     public var waitingIDs: [String]
     public var documentIDs: [String]
     public var recoveredChanges: Int
+    public var canInstallApp: Bool
 
-    public init(syncConnected: Bool, canPause: Bool, waitingTotal: Int, waitingIDs: [String], documentIDs: [String], recoveredChanges: Int) {
+    public init(syncConnected: Bool, canPause: Bool, waitingTotal: Int, waitingIDs: [String], documentIDs: [String], recoveredChanges: Int, canInstallApp: Bool = false) {
         self.syncConnected = syncConnected
         self.canPause = canPause
         self.waitingTotal = waitingTotal
         self.waitingIDs = waitingIDs
         self.documentIDs = documentIDs
         self.recoveredChanges = recoveredChanges
+        self.canInstallApp = canInstallApp
     }
 }
 
@@ -78,6 +80,7 @@ public enum MenuModel {
         rows.append(MenuRow(id: separator))
         rows.append(MenuRow(id: "openDashboard", enabled: true))
         rows.append(MenuRow(id: "openFile", enabled: true))
+        if input.canInstallApp { rows.append(MenuRow(id: "installApp", enabled: true)) }
         let recent = input.documentIDs.prefix(listCap).map { MenuRow(id: $0, enabled: true) }
         rows.append(MenuRow(id: "recent", enabled: true, children: recent.isEmpty ? [MenuRow(id: "noRecent")] : Array(recent)))
         if input.recoveredChanges > 0 { rows.append(MenuRow(id: "recoveredChanges", enabled: true)) }
@@ -103,6 +106,7 @@ extension MenuInput {
                   waitingTotal: snapshot.totalCount,
                   waitingIDs: snapshot.waiting.map(\.id),
                   documentIDs: snapshot.documents.map(\.id),
-                  recoveredChanges: snapshot.recoveredChanges)
+                  recoveredChanges: snapshot.recoveredChanges,
+                  canInstallApp: snapshot.hostCan(HostActionType.appInstall) && snapshot.preferences.htmlFileApps)
     }
 }

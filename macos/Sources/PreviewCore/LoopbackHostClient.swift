@@ -29,6 +29,7 @@ private struct LoopbackPreviewBody: Decodable {
     var name: String?
     var path: String?
     var warnings: [LoopbackWarningBody]?
+    var sharedService: String?
 }
 
 private struct LoopbackReply: Decodable {
@@ -211,7 +212,8 @@ public final class LoopbackHostClient: HostClient, CustomStringConvertible, Cust
                 path: preview.path ?? "",
                 warnings: (preview.warnings ?? []).map {
                     HostWarning(code: $0.code, text: $0.text ?? String(), names: $0.names ?? [])
-                }
+                },
+                sharedService: preview.sharedService ?? ""
             ))
         case 409:
             guard let error = self.error(from: answer) else { return .failure(hostError()) }

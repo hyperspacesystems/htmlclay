@@ -20,6 +20,9 @@ public enum SampleReducer {
                 guard !(next.folders[i].becameViewer || next.folders[i].missingOnDisk) else { return snapshot }
             }
             next.folders[i].synced = on
+        case let .setShared(folderID, on):
+            guard let i = next.folders.firstIndex(where: { $0.id == folderID }), next.folders[i].shared != nil else { return snapshot }
+            next.folders[i].shared?.on = on
         case let .stopTrusting(folderID, _, _):
             guard next.folder(folderID) != nil else { return snapshot }
             next.folders.removeAll { $0.id == folderID }
@@ -92,15 +95,18 @@ public enum SampleReducer {
             let documents = SampleData.trustCandidates.first { $0.path == path }?.documents ?? 0
             next.folders.append(Folder(id: id, name: name, path: path, parentID: nearestParent(of: path, in: next), documentCount: documents, status: path))
             adopt(id, path: path, in: &next)
-        case let .serveFolder(path, name):
+        case let .serveFolder(path, name, shared):
             let wanted = name.isEmpty ? ServeRules.defaultName(for: path) : name
             if let i = next.folders.firstIndex(where: { $0.path == path }) {
                 next.folders[i].served = true
                 next.folders[i].address = wanted + addressSuffix
+                if shared, next.folders[i].shared != nil { next.folders[i].shared?.on = true }
             } else {
                 let folderName = (path as NSString).lastPathComponent
                 let id = newFolderID(folderName, in: next)
-                next.folders.append(Folder(id: id, name: folderName, path: path, parentID: nearestParent(of: path, in: next), served: true, address: wanted + addressSuffix, status: Strings.Folders.onlyOnThisMac, versionsSize: "0 MB"))
+                var folder = Folder(id: id, name: folderName, path: path, parentID: nearestParent(of: path, in: next), served: true, address: wanted + addressSuffix, status: Strings.Folders.onlyOnThisMac, versionsSize: "0 MB")
+                folder.shared = sharedService(for: path).map { FolderShared(service: $0, on: shared) }
+                next.folders.append(folder)
                 adopt(id, path: path, in: &next)
             }
         case .resolveConflict, .resolveRemoval:
@@ -197,6 +203,9 @@ public enum SampleReducer {
             } else if !next.installedApps[i].never.contains("ai") {
                 next.installedApps[i].never.append("ai")
             }
+        case let .setAppShared(id, on):
+            guard let i = next.installedApps.firstIndex(where: { $0.id == id }), next.installedApps[i].shared != nil else { return snapshot }
+            next.installedApps[i].shared?.on = on
         case let .allowAsking(id, power):
             guard let i = next.installedApps.firstIndex(where: { $0.id == id }) else { return snapshot }
             next.installedApps[i].never.removeAll { $0 == power }
@@ -229,6 +238,11 @@ public enum SampleReducer {
             return snapshot
         }
         return next
+    }
+
+    /// The sample's sharing service: any folder inside a Dropbox folder.
+    static func sharedService(for path: String) -> String? {
+        path.contains("/Dropbox/") || path.hasSuffix("/Dropbox") ? "Dropbox" : nil
     }
 
     static func newFolderID(_ name: String, in snapshot: HostSnapshot) -> String {
@@ -288,7 +302,7 @@ public final class SampleHost: HostClient {
 
     public func check(_ action: HostAction) async -> Result<HostCheckAnswer, HostRefusal> {
         switch action {
-        case let .serveFolder(path, name):
+        case let .serveFolder(path, name, _):
             if let problem = ServeRules.pathProblem(path, folderID: nil, in: current) {
                 return .failure(HostRefusal(code: "path", text: problem, field: "path"))
             }
@@ -296,7 +310,7 @@ public final class SampleHost: HostClient {
             if let problem = ServeRules.nameProblem(wanted, folderID: nil, in: current) {
                 return .failure(HostRefusal(code: "name-taken", text: problem, field: "name"))
             }
-            return .success(HostCheckAnswer(address: ServeRules.address(for: wanted), name: wanted))
+            return .success(HostCheckAnswer(address: ServeRules.address(for: wanted), name: wanted, sharedService: SampleReducer.sharedService(for: path) ?? ""))
         case let .setServed(folderID, on) where on:
             let name = ServeRules.startName(folderID: folderID, in: current)
             return .success(HostCheckAnswer(address: ServeRules.address(for: name), name: name))

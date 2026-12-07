@@ -190,3 +190,40 @@ struct FolderRelinkSheet: View {
         model.snapshot.folder(sheet.folderID)?.name ?? String()
     }
 }
+
+struct AddFolderSheet: View {
+    @Environment(AppModel.self) private var model
+    @State private var sheet: AddFolderSheetModel
+
+    init(path: String, service: String, model: AppModel) {
+        _sheet = State(initialValue: AddFolderSheetModel(path: path, service: service, model: model))
+    }
+
+    var body: some View {
+        KilnAlertBox(title: Strings.AddFolderSheet.title(sheet.name), message: Text(sheet.path).monospaced()) {
+            KilnRow(title: Strings.FolderPage.sharedTitle(sheet.serviceName), subtitle: Strings.FolderPage.sharedSub) {
+                Toggle(isOn: Bindable(sheet).shared) {
+                    Text(Strings.FolderPage.sharedTitle(sheet.serviceName))
+                }
+                .toggleStyle(KilnSwitchStyle())
+            }
+            .padding(.top, 14)
+            if let problem = sheet.problem {
+                KilnFieldNote(Text(problem), error: true)
+            }
+        } buttons: {
+            Button(Strings.Sheets.cancel) {
+                model.sheet = nil
+            }
+            .buttonStyle(KilnButtonStyle(.plain))
+            Button(Strings.AddFolderSheet.add) {
+                Task {
+                    if await sheet.add() { model.sheet = nil }
+                }
+            }
+            .buttonStyle(KilnButtonStyle(.primary))
+            .disabled(!sheet.ready)
+            .opacity(sheet.ready ? 1 : 0.42)
+        }
+    }
+}

@@ -102,6 +102,86 @@ final class FolderPageRelinkTests: XCTestCase {
         XCTAssertFalse(sheet.saving)
     }
 
+    private func waitForSheet(_ model: AppModel) async {
+        let deadline = Date().addingTimeInterval(2)
+        while model.sheet == nil && Date() < deadline {
+            try? await Task.sleep(nanoseconds: 10_000_000)
+        }
+    }
+
+    private func waitForPerformed(_ host: RelinkHost, _ count: Int) async {
+        let deadline = Date().addingTimeInterval(2)
+        while host.recorded.count < count && Date() < deadline {
+            try? await Task.sleep(nanoseconds: 10_000_000)
+        }
+    }
+
+    func testAddingAFolderInASharedPlaceAsksFirst() async {
+        let host = RelinkHost()
+        host.checkAnswer = .success(HostCheckAnswer(sharedService: "Dropbox"))
+        let model = model(host)
+        model.folderChooser = PickOnce(path: "/Users/sam/Dropbox/Notes")
+
+        FolderFlow.serveFolder(model: model)
+        await waitForSheet(model)
+
+        XCTAssertEqual(model.sheet, .addFolder(path: "/Users/sam/Dropbox/Notes", service: "Dropbox"))
+        XCTAssertTrue(host.recorded.isEmpty)
+    }
+
+    func testAddingAFolderWithNoServiceServesAtOnce() async {
+        let host = RelinkHost()
+        host.checkAnswer = .success(HostCheckAnswer())
+        let model = model(host)
+        model.folderChooser = PickOnce(path: "/Users/sam/Sites/notes")
+
+        FolderFlow.serveFolder(model: model)
+        await waitForPerformed(host, 1)
+
+        XCTAssertEqual(host.recorded, [.serveFolder(path: "/Users/sam/Sites/notes", name: "", shared: false)])
+        XCTAssertNil(model.sheet)
+    }
+
+    func testARefusedCheckStillServesAtOnce() async {
+        let host = RelinkHost()
+        host.checkAnswer = .failure(HostRefusal(code: "path", text: "No."))
+        let model = model(host)
+        model.folderChooser = PickOnce(path: "/Users/sam/Sites/notes")
+
+        FolderFlow.serveFolder(model: model)
+        await waitForPerformed(host, 1)
+
+        XCTAssertEqual(host.recorded, [.serveFolder(path: "/Users/sam/Sites/notes", name: "", shared: false)])
+        XCTAssertNil(model.sheet)
+    }
+
+    func testAddFolderSheetStartsOffAndSendsTheSwitch() async {
+        let host = RelinkHost()
+        let model = model(host)
+        let sheet = AddFolderSheetModel(path: "/Users/sam/Dropbox/Notes", service: "Dropbox", model: model)
+        XCTAssertFalse(sheet.shared)
+        let first = await sheet.add()
+        XCTAssertTrue(first)
+        XCTAssertEqual(host.recorded, [.serveFolder(path: "/Users/sam/Dropbox/Notes", name: "", shared: false)])
+
+        sheet.shared = true
+        let second = await sheet.add()
+        XCTAssertTrue(second)
+        XCTAssertEqual(host.recorded.last, .serveFolder(path: "/Users/sam/Dropbox/Notes", name: "", shared: true))
+    }
+
+    func testAddFolderSheetKeepsOpenOnARefusal() async {
+        let host = RelinkHost()
+        host.outcome = .refused(HostRefusal(code: "path", text: "No."))
+        let model = model(host)
+        let sheet = AddFolderSheetModel(path: "/Users/sam/Dropbox/Notes", service: "Dropbox", model: model)
+        let done = await sheet.add()
+        XCTAssertFalse(done)
+        XCTAssertEqual(sheet.problem, "No.")
+        XCTAssertFalse(sheet.adding)
+        XCTAssertTrue(sheet.ready)
+    }
+
     func testFindItPicksWhereTheFolderWent() async {
         let host = RelinkHost()
         let model = model(host)

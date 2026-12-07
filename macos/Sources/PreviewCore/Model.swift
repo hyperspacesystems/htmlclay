@@ -63,6 +63,7 @@ public enum PreviewSheet: Equatable, Identifiable, Sendable {
     case merge(childID: String)
     case moveFromLocal
     case movedFromLocal
+    case addFolder(path: String, service: String)
 
     public var id: String {
         switch self {
@@ -76,6 +77,7 @@ public enum PreviewSheet: Equatable, Identifiable, Sendable {
         case let .merge(childID): return "merge." + childID
         case .moveFromLocal: return "move"
         case .movedFromLocal: return "moved"
+        case let .addFolder(path, _): return "add-folder." + path
         }
     }
 }
@@ -160,6 +162,14 @@ public enum FolderSyncState {
     public static let paused = "paused"
 }
 
+/// A shared switch: the service that shares the folder, as the switch names it,
+/// and whether the switch is on there now (its own, or the nearest one above).
+public struct FolderShared: Codable, Equatable, Sendable {
+    public var service: String
+    public var on: Bool
+    public init(service: String, on: Bool) { self.service = service; self.on = on }
+}
+
 public struct Folder: Codable, Equatable, Identifiable, Sendable {
     public var id: String
     public var name: String
@@ -190,6 +200,7 @@ public struct Folder: Codable, Equatable, Identifiable, Sendable {
     public var syncState: String
     /// Why the last first download here failed, for a folder not on this Mac.
     public var setUpFailed: String? = nil
+    public var shared: FolderShared? = nil
 
     public init(id: String, name: String, path: String, origin: FolderOrigin = .local, parentID: String? = nil, served: Bool = false, synced: Bool = false, address: String = "", documentCount: Int = 0, status: String = "", onThisMac: Bool = true, missingOnDisk: Bool = false, versionsSize: String = "", lastSync: String = "", historySummary: String = "", becameViewer: Bool = false, fullPath: String = "", url: String = "", state: String = "ok", can: FolderCan? = nil, why: FolderWhy = FolderWhy(), storageBytes: Int = 0, syncState: String = FolderSyncState.off) {
         self.id = id; self.name = name; self.path = path; self.origin = origin; self.parentID = parentID
@@ -727,6 +738,8 @@ public struct InstalledApp: Codable, Equatable, Identifiable, Sendable {
     public var codeState: String?
     public var clipboardReads: Int?
     public var allowed: [AllowedPower]?
+    /// The switch for the folder that holds the app's file, when something shares it.
+    public var shared: FolderShared? = nil
     public init(id: String, name: String, path: String, missing: Bool = false, origin: String = "", launcher: String = "", kept: [KeptRoot] = [], never: [String] = [], activity: [AppActivity] = [], fullAccess: String? = nil, fullAccessTyped: Bool? = nil, follows: Bool? = nil, claimable: Bool? = nil, owner: String? = nil, codeState: String? = nil, clipboardReads: Int? = nil, allowed: [AllowedPower]? = nil) {
         self.id = id; self.name = name; self.path = path; self.missing = missing; self.origin = origin
         self.launcher = launcher; self.kept = kept; self.never = never; self.activity = activity
@@ -849,6 +862,7 @@ public struct HostSnapshot: Codable, Equatable, Sendable {
 public enum HostAction: Equatable, Sendable {
     case setServed(folderID: String, on: Bool)
     case setSynced(folderID: String, on: Bool)
+    case setShared(folderID: String, on: Bool)
     case stopTrusting(folderID: String, confirmed: Bool = false, force: Bool = false)
     case mergeIntoParent(folderID: String)
     case setSyncPaused(Bool)
@@ -879,7 +893,7 @@ public enum HostAction: Equatable, Sendable {
     case setUseName(Bool)
     case setAutoUpdate(Bool)
     case trustFolder(name: String, path: String, acknowledged: [String] = [String]())
-    case serveFolder(path: String, name: String)
+    case serveFolder(path: String, name: String, shared: Bool = false)
     case relinkFolder(folderID: String, path: String, acknowledged: [String] = [String]())
     case askProgramAgain(programID: String, documentID: String)
     case startUpdate
@@ -900,6 +914,7 @@ public enum HostAction: Equatable, Sendable {
     case locateApp(id: String, path: String)
     case removeFolder(id: String, root: String)
     case setAskAI(id: String, on: Bool)
+    case setAppShared(id: String, on: Bool)
     case allowAsking(id: String, power: String)
     case revokeAll(id: String)
     /// Takes one power back, and turns the follow checkbox off, from Settings.

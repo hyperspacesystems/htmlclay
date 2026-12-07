@@ -51,6 +51,22 @@ final class AppModelPendingTests: XCTestCase {
         XCTAssertNil(model.pending("prefs.yourName"))
     }
 
+    func testSharedSwitchKeepsTheNewestValue() async {
+        let host = GateHost()
+        let model = AppModel(host: host, initial: HostSnapshot())
+        model.send(.setShared(folderID: "f", on: true))
+        await waitUntil({ host.recorded.count == 1 }, "host never saw the switch")
+        model.send(.setShared(folderID: "f", on: false))
+        await settle()
+        XCTAssertEqual(model.pendingShared("f"), .setShared(folderID: "f", on: false))
+        XCTAssertEqual(host.recorded, [.setShared(folderID: "f", on: true)])
+        await host.resume(at: 0, with: .done(HostSnapshot()))
+        await waitUntil({ host.recorded.count == 2 }, "the newer value never sent")
+        XCTAssertEqual(host.recorded[1], .setShared(folderID: "f", on: false))
+        await host.resume(at: 1, with: .done(HostSnapshot()))
+        await waitUntil({ model.pendingShared("f") == nil }, "pending value never cleared")
+    }
+
     func testSameValueNotResent() async {
         let host = GateHost()
         let model = AppModel(host: host, initial: HostSnapshot())

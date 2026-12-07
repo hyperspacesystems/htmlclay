@@ -219,6 +219,7 @@ final class M3ExportedContractTests: XCTestCase {
                 "clipboardReads": 5,
                 "claimable": true,
                 "launcher": "/Users/sam/Applications/HTML Clay Apps/Budget Tracker.app",
+                "shared": NSNull(),
             ],
             [
                 "id": "1122334455667788",
@@ -229,6 +230,7 @@ final class M3ExportedContractTests: XCTestCase {
                 "owner": "yours",
                 "codeState": "accepted",
                 "launcher": "/Users/sam/Applications/HTML Clay Apps/Daily Notes.app",
+                "shared": NSNull(),
             ],
         ]
         snap["runningNow"] = [

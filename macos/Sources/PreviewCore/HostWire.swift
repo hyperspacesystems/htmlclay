@@ -130,21 +130,22 @@ public struct WireInstalledApp: Codable, Equatable, Sendable {
     public var codeState: String?
     public var clipboardReads: Int?
     public var allowed: [WireAllowedPower]?
+    public var shared: WireFolderShared?
 
     public init(id: String, name: String, path: String, missing: Bool = false, origin: String = "", launcher: String = "",
                 kept: [WireKeptRoot]? = nil, never: [String]? = nil, activity: [WireAppActivity]? = nil,
                 fullAccess: String? = nil, fullAccessTyped: Bool? = nil, follows: Bool? = nil, claimable: Bool? = nil,
                 owner: String? = nil, codeState: String? = nil, clipboardReads: Int? = nil,
-                allowed: [WireAllowedPower]? = nil) {
+                allowed: [WireAllowedPower]? = nil, shared: WireFolderShared? = nil) {
         self.id = id; self.name = name; self.path = path; self.missing = missing; self.origin = origin
         self.launcher = launcher; self.kept = kept; self.never = never; self.activity = activity
         self.fullAccess = fullAccess; self.fullAccessTyped = fullAccessTyped; self.allowed = allowed
         self.follows = follows; self.claimable = claimable
-        self.owner = owner; self.codeState = codeState; self.clipboardReads = clipboardReads
+        self.owner = owner; self.codeState = codeState; self.clipboardReads = clipboardReads; self.shared = shared
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, name, path, missing, origin, launcher, kept, never, activity, fullAccess, fullAccessTyped, follows, claimable, owner, codeState, clipboardReads, allowed
+        case id, name, path, missing, origin, launcher, kept, never, activity, fullAccess, fullAccessTyped, follows, claimable, owner, codeState, clipboardReads, allowed, shared
     }
 
     public init(from decoder: Decoder) throws {
@@ -166,6 +167,7 @@ public struct WireInstalledApp: Codable, Equatable, Sendable {
         codeState = try container.decodeIfPresent(String.self, forKey: .codeState)
         clipboardReads = try container.decodeIfPresent(Int.self, forKey: .clipboardReads)
         allowed = try container.decodeIfPresent([WireAllowedPower].self, forKey: .allowed)
+        shared = try container.decodeIfPresent(WireFolderShared.self, forKey: .shared)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -187,6 +189,7 @@ public struct WireInstalledApp: Codable, Equatable, Sendable {
         try container.encodeIfPresent(codeState, forKey: .codeState)
         try container.encodeIfPresent(clipboardReads, forKey: .clipboardReads)
         try container.encodeIfPresent(allowed, forKey: .allowed)
+        try container.encode(shared, forKey: .shared)
     }
 }
 
@@ -313,9 +316,10 @@ public struct WireFolder: Codable, Equatable, Sendable {
     public var sync: WireFolderSync
     public var can: WireFolderCan
     public var why: WireFolderWhy
+    public var shared: WireFolderShared? = nil
 
     enum CodingKeys: String, CodingKey {
-        case id, name, path, displayPath, origin, parentID, trusted, served, synced, address, url, state, documentCount, storageBytes, sync, can, why
+        case id, name, path, displayPath, origin, parentID, trusted, served, synced, address, url, state, documentCount, storageBytes, sync, can, why, shared
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -337,7 +341,13 @@ public struct WireFolder: Codable, Equatable, Sendable {
         try container.encode(sync, forKey: .sync)
         try container.encode(can, forKey: .can)
         try container.encode(why, forKey: .why)
+        try container.encode(shared, forKey: .shared)
     }
+}
+
+public struct WireFolderShared: Codable, Equatable, Sendable {
+    public var service: String
+    public var on: Bool
 }
 
 public struct WireFolderSync: Codable, Equatable, Sendable {

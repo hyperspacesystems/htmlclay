@@ -65,6 +65,8 @@ public final class AppModel {
         case .connect: return "sync.connect"
         case let .setServed(id, _): return "folder.served." + id
         case let .setSynced(id, _): return "folder.synced." + id
+        case let .setShared(id, _): return "folder.shared." + id
+        case let .setAppShared(id, _): return "app.shared." + id
         default: return nil
         }
     }
@@ -81,6 +83,12 @@ public final class AppModel {
 
     /// The newest synced value a folder's switch is waiting on, if any.
     public func pendingSynced(_ folderID: String) -> HostAction? { pending("folder.synced." + folderID) }
+
+    /// The newest shared value a folder's switch is waiting on, if any.
+    public func pendingShared(_ folderID: String) -> HostAction? { pending("folder.shared." + folderID) }
+
+    /// The newest shared value an app's switch is waiting on, if any.
+    public func pendingAppShared(_ appID: String) -> HostAction? { pending("app.shared." + appID) }
 
     /// The newest frames value a folder's switch is waiting on, if any.
 

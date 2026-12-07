@@ -134,6 +134,7 @@ struct AppsPane: View {
             claimSection(app)
             keptSection(app)
             askAISection(app)
+            sharedSection(app)
             fullAccessSection(app)
             allowedSection(app)
             neverSection(app)
@@ -202,6 +203,16 @@ struct AppsPane: View {
                 Text(Strings.Apps.askAITitle)
             }
             .toggleStyle(KilnSwitchStyle())
+        }
+    }
+
+    @ViewBuilder private func sharedSection(_ app: InstalledApp) -> some View {
+        if let shared = app.shared,
+           let toggle = FolderControls.shared(shared, pending: model.pendingAppShared(app.id),
+                                              hostCan: model.isSample || model.can(HostActionType.appSetShared)) {
+            SharedSwitchRow(shared: shared, toggle: toggle, subtitle: Strings.FolderPage.sharedAppSub) { on in
+                model.send(.setAppShared(id: app.id, on: on))
+            }
         }
     }
 

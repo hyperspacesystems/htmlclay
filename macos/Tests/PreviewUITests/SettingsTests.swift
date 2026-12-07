@@ -200,7 +200,27 @@ final class SettingsTests: XCTestCase {
                 XCTAssertGreaterThanOrEqual(hosting.fittingSize.width, 410, persona.rawValue + " " + sheet.id)
                 XCTAssertGreaterThan(hosting.fittingSize.height, 120, persona.rawValue + " " + sheet.id)
             }
+            let addFolder = PreviewSheet.addFolder(path: "/Users/sam/Dropbox/Notes", service: "Dropbox")
+            let addHosting = NSHostingView(rootView: KilnRoot { SettingsSheetView(sheet: addFolder, actions: SettingsActions()) }.environment(model))
+            addHosting.layoutSubtreeIfNeeded()
+            XCTAssertGreaterThanOrEqual(addHosting.fittingSize.width, 410, persona.rawValue + " " + addFolder.id)
+            XCTAssertGreaterThan(addHosting.fittingSize.height, 120, persona.rawValue + " " + addFolder.id)
         }
+    }
+
+    func testASharedFolderPageIsTallerThanAPlainOne() {
+        _ = NSApplication.shared
+        func pageHeight(shared: FolderShared?) -> CGFloat {
+            var folder = Folder(id: "f1", name: "notes", path: "/tmp/notes",
+                                served: true, address: "notes.htmlclay.localhost:1212")
+            folder.shared = shared
+            let model = AppModel(host: SampleHost(persona: .localUser), initial: HostSnapshot(folders: [folder]))
+            let hosting = NSHostingView(rootView: KilnRoot { FolderPage(folderID: "f1", actions: SettingsActions()) }.environment(model))
+            hosting.layoutSubtreeIfNeeded()
+            return hosting.fittingSize.height
+        }
+        XCTAssertGreaterThan(pageHeight(shared: FolderShared(service: "Dropbox", on: true)),
+                             pageHeight(shared: nil))
     }
 
     func testSyncSheetsLayOut() throws {

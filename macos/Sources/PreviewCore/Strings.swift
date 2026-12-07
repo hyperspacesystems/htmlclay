@@ -63,6 +63,7 @@ public enum Strings {
         public static let quit = "Quit HTML Clay"
         public static let rowOpen = "Open"
         public static let versionHistory = "Version history…"
+        public static let installApp = "COPY: Install an HTML file as an app…"
         public static let showInFinder = "Show in Finder"
         public static let exportZip = "Export as zip…"
         public static let recoverMissing = "Recover missing file…"
@@ -426,6 +427,9 @@ public enum Strings {
         public static let onlyOnThisMacSub = "Connect your Hyperclay account to sync folders."
         public static let connect = "Connect…"
         public static let folderHistory = "Folder history"
+        public static func sharedTitle(_ service: String) -> String { "COPY: Ask before new code from \(service) runs" }
+        public static let sharedSub = "COPY: Apps in this folder ask you before running code that changed somewhere other than this computer."
+        public static let sharedAppSub = "COPY: For every app in the folder that holds this app's file."
         public static let cancel = "Cancel"
         public static let disconnect = "Disconnect"
         public static func pathLine(path: String, documents: Int) -> String { "\(path) · \(documents) HTML files" }
@@ -789,7 +793,11 @@ public enum Strings {
         public static let installOwnerYours = "COPY: Yours"
         public static let installOwnerElsewhere = "COPY: From elsewhere"
         public static func installAddresses(_ addresses: [String]) -> String {
-            "COPY: May connect to: \(addresses.joined(separator: ", "))"
+            "COPY: It can reach only these sites: \(addresses.joined(separator: ", "))"
+        }
+        public static let installNoAddresses = "COPY: It can't reach any other site."
+        public static func codeChangeAddresses(_ addresses: [String]) -> String {
+            "COPY: The new code also reaches: \(addresses.joined(separator: ", "))"
         }
         public static let installClipboardBackground = "COPY: Can read your clipboard in the background while open."
         public static func keepTitle(_ app: String, _ folder: String) -> String { "Let \(app) keep using \(folder)?" }
@@ -1030,6 +1038,10 @@ public enum Strings {
         public static let localStillServing = "Hyperclay Local is still serving this folder. Use Add Hyperclay Local folders first."
         public static func insideServed(_ parent: String) -> String { "This is inside \(parent), which is already served." }
         public static func alreadyServed(_ name: String) -> String { "\(name) is already served." }
+    }
+    public enum AddFolderSheet {
+        public static func title(_ name: String) -> String { "COPY: Add \(name)?" }
+        public static let add = "COPY: Add Folder"
     }
     public enum TrustSheet {
         public static let htmlclay = ".htmlclay"

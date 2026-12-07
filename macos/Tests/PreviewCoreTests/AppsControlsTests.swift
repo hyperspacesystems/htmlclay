@@ -208,7 +208,7 @@ final class AppsControlsTests: XCTestCase {
         )
         XCTAssertEqual(AppsControls.installLines(elsewhere), [
             Strings.Request.installOwnerElsewhere,
-            Strings.Request.installAddresses(["https://tiles.example.com", "https://api.example.com"]),
+            "COPY: It can reach only these sites: https://tiles.example.com, https://api.example.com",
             "May ask for: read and change files and folders you choose",
             Strings.Apps.mayAskNoteElsewhere,
         ])
@@ -238,6 +238,30 @@ final class AppsControlsTests: XCTestCase {
     /// title of zero-width characters showing as a blank row, a Stop card
     /// saying "started  for the first time", or a command argument with a line
     /// break or bidi override reaching the activity line.
+    func testInstallReachLineOnlyForElsewhere() {
+        let noSites = ProgramRequest(
+            id: "r3", kind: .installApp, document: "/tmp/map.htmlclay", program: "",
+            origin: "unknown", owner: "elsewhere", addresses: []
+        )
+        XCTAssertEqual(AppsControls.installReachLine(noSites), "COPY: It can't reach any other site.")
+        let yoursSites = ProgramRequest(
+            id: "r4", kind: .installApp, document: "/tmp/clip.htmlclay", program: "",
+            origin: "mine", owner: "yours", addresses: ["https://api.example.com"]
+        )
+        XCTAssertNil(AppsControls.installReachLine(yoursSites))
+    }
+
+    func testCodeChangeReachLine() {
+        let base = ProgramRequest(id: "r5", kind: .appCodeChange, document: "/tmp/map.htmlclay", program: "")
+        XCTAssertNil(AppsControls.codeChangeReachLine(base))
+        var none = base
+        none.addresses = []
+        XCTAssertNil(AppsControls.codeChangeReachLine(none))
+        var added = base
+        added.addresses = ["https://new.example\u{202E}"]
+        XCTAssertEqual(AppsControls.codeChangeReachLine(added), "COPY: The new code also reaches: https://new.example")
+    }
+
     func testSettingsNamesAreNeverEmptyAndActivityIsCleaned() {
         let hidden = InstalledApp(id: "a1", name: "\u{200B}\u{202E}", path: "/Users/me/budget.htmlclay")
         XCTAssertEqual(AppsControls.appName(hidden), "budget.htmlclay")

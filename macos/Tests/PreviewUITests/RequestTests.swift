@@ -339,6 +339,23 @@ final class RequestTests: XCTestCase {
                              "addresses, clipboardBackground, and mayAskFor lines must render in installAppContent")
     }
 
+    func testCodeChangeReachLineAddsHeight() {
+        _ = NSApplication.shared
+        let host = SampleHost(persona: .localUser)
+        let model = AppModel(host: host, initial: host.current)
+        func height(addresses: [String]?) -> CGFloat {
+            let request = ProgramRequest(id: "r-code", kind: .appCodeChange, document: "/tmp/map.htmlclay", program: "",
+                                         addresses: addresses, codeChange: CodeChange(scripts: 1))
+            let item = WaitingItem(id: "w-code", kind: .programRequest, title: "Code changed", subjectID: request.id)
+            let hosting = NSHostingView(rootView: KilnRoot {
+                RequestBody(request: request, item: item, position: 1, total: 1, actions: RequestActions())
+            }.environment(model))
+            hosting.layoutSubtreeIfNeeded()
+            return hosting.fittingSize.height
+        }
+        XCTAssertGreaterThan(height(addresses: ["https://new.example"]), height(addresses: nil))
+    }
+
     /// Return on the install sheet, as the view binds it, answers Cancel, even
     /// once Install and "I made this" are armed. Bugs that fail it: the default
     /// button shortcut moved onto Install or "I made this", or dropped, so a

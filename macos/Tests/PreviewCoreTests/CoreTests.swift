@@ -161,6 +161,23 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(added.folders.first?.served, true)
     }
 
+    func testSharedSwitchMovesOnlyWhereSomethingSharesTheFolder() {
+        var snapshot = SampleData.snapshot(for: .trustedFolder)
+        snapshot.folders[0].shared = FolderShared(service: "Dropbox", on: false)
+        let id = snapshot.folders[0].id
+        let flipped = SampleReducer.apply(.setShared(folderID: id, on: true), to: snapshot)
+        XCTAssertEqual(flipped.folders[0].shared, FolderShared(service: "Dropbox", on: true))
+        let plain = SampleData.snapshot(for: .trustedFolder)
+        XCTAssertEqual(SampleReducer.apply(.setShared(folderID: plain.folders[0].id, on: true), to: plain), plain)
+    }
+
+    func testServingASharedFolderTurnsItsSwitchOn() {
+        let added = SampleReducer.apply(.serveFolder(path: "/Users/sam/Dropbox/Notes", name: "", shared: true), to: HostSnapshot())
+        XCTAssertEqual(added.folders.first?.shared, FolderShared(service: "Dropbox", on: true))
+        let elsewhere = SampleReducer.apply(.serveFolder(path: "/Users/sam/Sites/blog", name: "", shared: true), to: HostSnapshot())
+        XCTAssertNil(elsewhere.folders.first?.shared)
+    }
+
     func testServeAndTrustRules() {
         let teams = SampleData.snapshot(for: .syncedWithTeams)
         XCTAssertEqual(ServeRules.pathProblem("~/hyperclay/panphora/apps", folderID: nil, in: teams), "This is inside panphora, which is already served.")

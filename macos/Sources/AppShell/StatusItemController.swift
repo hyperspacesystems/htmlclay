@@ -111,6 +111,7 @@ public final class StatusItemController: NSObject, NSWindowDelegate {
         case "pauseSync": return #selector(toggleSync)
         case "openDashboard": return #selector(openDashboard)
         case "openFile": return #selector(openAFile)
+        case "installApp": return #selector(installAnApp)
         case "recoveredChanges": return #selector(openRecoveredChanges)
         case "settings": return #selector(openSettings)
         case "checkForUpdates": return #selector(checkForUpdates)
@@ -147,6 +148,7 @@ public final class StatusItemController: NSObject, NSWindowDelegate {
         case "needsYou": return Strings.Menu.needsYou(model.snapshot.totalCount)
         case "openDashboard": return Strings.Panel.openDashboard
         case "openFile": return Strings.Panel.openAFile
+        case "installApp": return Strings.Menu.installApp
         case "recent": return Strings.Panel.recentDocuments
         case "noRecent": return Strings.Menu.noRecent
         case "recoveredChanges": return Strings.Menu.recoveredChanges
@@ -169,6 +171,11 @@ public final class StatusItemController: NSObject, NSWindowDelegate {
     @objc private func openAFile() {
         closePanel()
         model.chooseAFile()
+    }
+
+    @objc private func installAnApp() {
+        closePanel()
+        model.chooseAppToInstall()
     }
 
     @objc private func openMenuChild(_ sender: NSMenuItem) {

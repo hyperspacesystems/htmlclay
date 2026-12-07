@@ -26,6 +26,7 @@ public enum HostActionType {
     public static let appLocate = "app.locate"
     public static let appRemoveFolder = "app.removeFolder"
     public static let appSetAskAI = "app.setAskAI"
+    public static let appSetShared = "app.setShared"
     public static let appAllowAsking = "app.allowAsking"
     public static let appRevokeAll = "app.revokeAll"
     public static let appRevokePower = "app.revokePower"
@@ -39,6 +40,7 @@ public enum HostActionType {
     public static let setPort = "host.setPort"
     public static let relinkFolder = "folder.relink"
     public static let setSynced = "folder.setSynced"
+    public static let setShared = "folder.setShared"
     public static let merge = "folder.merge"
     public static let reveal = "folder.reveal"
     public static let documentOpen = "document.open"
@@ -102,6 +104,19 @@ public enum FolderControls {
         return FolderToggle(value: value,
                             enabled: enabled && hostCan,
                             note: enabled ? nil : reason(folder.why.sync))
+    }
+
+    /// A shared switch, or nil when nothing shares the folder. A pending move
+    /// shows until the next snapshot; the switch moves only when the host offers it.
+    public static func shared(_ shared: FolderShared?, pending: HostAction?, hostCan: Bool) -> FolderToggle? {
+        guard let shared else { return nil }
+        var value = shared.on
+        switch pending {
+        case let .setShared(_, on)?: value = on
+        case let .setAppShared(_, on)?: value = on
+        default: break
+        }
+        return FolderToggle(value: value, enabled: hostCan)
     }
 
     public static func showsMerge(child: Folder, hostCan: Bool) -> Bool {

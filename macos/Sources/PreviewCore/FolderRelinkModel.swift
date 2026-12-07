@@ -96,7 +96,11 @@ public enum FolderFlow {
                 picked = await model.folderChooser?.choose(after: nil, in: model.snapshot)
             }
             guard let path = picked, !path.isEmpty else { return }
-            model.send(.serveFolder(path: path, name: ""))
+            if case let .success(answer) = await model.check(.serveFolder(path: path, name: "")), !answer.sharedService.isEmpty {
+                model.sheet = .addFolder(path: path, service: answer.sharedService)
+            } else {
+                model.send(.serveFolder(path: path, name: ""))
+            }
         }
     }
 

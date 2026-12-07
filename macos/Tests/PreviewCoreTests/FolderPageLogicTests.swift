@@ -75,6 +75,21 @@ final class FolderPageLogicTests: XCTestCase {
         XCTAssertTrue(FolderControls.showsMerge(child: folder(can: FolderCan(merge: true)), hostCan: true))
     }
 
+    func testASharedSwitchOnlyShowsWhenSomethingSharesTheFolder() {
+        XCTAssertNil(FolderControls.shared(nil, pending: nil, hostCan: true))
+        let shared = FolderShared(service: "Dropbox", on: false)
+        XCTAssertEqual(FolderControls.shared(shared, pending: nil, hostCan: true),
+                       FolderToggle(value: false, enabled: true))
+        XCTAssertEqual(FolderControls.shared(FolderShared(service: "Dropbox", on: true), pending: nil, hostCan: false),
+                       FolderToggle(value: true, enabled: false))
+    }
+
+    func testAPendingSharedValueWinsOverTheFoldersOwn() {
+        let shared = FolderShared(service: "Dropbox", on: false)
+        XCTAssertEqual(FolderControls.shared(shared, pending: .setShared(folderID: "f", on: true), hostCan: true)?.value, true)
+        XCTAssertEqual(FolderControls.shared(shared, pending: .setAppShared(id: "a1", on: true), hostCan: true)?.value, true)
+    }
+
     func testCascadingStopTrustingRequiresConfirmOnlyWhenSynced() {
         XCTAssertEqual(FolderControls.stopTrustingDecision(for: folder(served: false, synced: false)), .immediate)
         XCTAssertEqual(FolderControls.stopTrustingDecision(for: folder(served: true, synced: false)), .immediate)

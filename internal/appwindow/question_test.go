@@ -432,3 +432,52 @@ func TestWindowQuestionFlowQueueRevisionCloseAndFallback(t *testing.T) {
 		t.Fatalf("Hello with native questions = %+v (err %v), want Questions:true", hOK, err)
 	}
 }
+
+// TestCodeChangeShowsTheSitesTheNewCodeReaches guards the Windows and Linux
+// code-change question: it lists each site the new code reaches, cleaned of
+// bidi and zero-width characters, whether or not the host sent a code change.
+// Bugs that fail it: the window not reading q.Addresses, not cleaning it, or
+// leaving the line out when CodeChange is nil.
+func TestCodeChangeShowsTheSitesTheNewCodeReaches(t *testing.T) {
+	q := htmlfileapps.Question{
+		Kind:      "appCodeChange",
+		AppName:   "Budget Tracker",
+		Addresses: []string{"https://api.example.com\u202e", "https://cdn.example.com"},
+		CodeChange: &htmlfileapps.Change{
+			Scripts: 1,
+		},
+	}
+	out := BuildQuestion(q, "windows", 1, 1)
+	want := "COPY: The new code also reaches: https://api.example.com, https://cdn.example.com"
+	found := 0
+	for _, line := range out.Lines {
+		if line == want {
+			found++
+		}
+	}
+	if found != 1 {
+		t.Fatalf("code-change lines = %q, want exactly one %q", out.Lines, want)
+	}
+
+	q.Addresses = nil
+	out = BuildQuestion(q, "windows", 1, 1)
+	for _, line := range out.Lines {
+		if strings.HasPrefix(line, "COPY: The new code also reaches") {
+			t.Fatalf("no addresses, but the question says %q", line)
+		}
+	}
+
+	q.Addresses = []string{"https://api.example.com"}
+	q.CodeChange = nil
+	out = BuildQuestion(q, "windows", 1, 1)
+	want = "COPY: The new code also reaches: https://api.example.com"
+	found = 0
+	for _, line := range out.Lines {
+		if line == want {
+			found++
+		}
+	}
+	if found != 1 {
+		t.Fatalf("no code change, but the reach line is missing from %q", out.Lines)
+	}
+}

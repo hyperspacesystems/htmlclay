@@ -239,6 +239,26 @@ final class LoopbackHostClientTests: XCTestCase {
         }
     }
 
+    func testCheckPassesAlongTheSharingService() async throws {
+        StubHost.script("POST", "/shell/v1/check", [
+            .answer(200, Data("{\"ok\":true,\"preview\":{\"name\":\"blog\",\"sharedService\":\"Dropbox\"}}".utf8)),
+            .answer(200, Data("{\"ok\":true,\"preview\":{\"name\":\"blog\"}}".utf8)),
+        ])
+        let client = makeClient()
+        let shared = await client.check(.serveFolder(path: "/tmp/x", name: ""))
+        guard case let .success(answer) = shared else {
+            XCTFail("the check did not answer")
+            return
+        }
+        XCTAssertEqual(answer.sharedService, "Dropbox")
+        let plain = await client.check(.serveFolder(path: "/tmp/x", name: ""))
+        guard case let .success(plainAnswer) = plain else {
+            XCTFail("the check did not answer")
+            return
+        }
+        XCTAssertEqual(plainAnswer.sharedService, "")
+    }
+
     func testCookiesAreNeverStoredOrSent() async throws {
         StubHost.script("GET", "/shell/v1/snapshot", [
             .answer(200, try snapshotData(rev: 1), headers: ["Set-Cookie": "a=b; Path=/"]),

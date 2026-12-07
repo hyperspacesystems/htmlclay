@@ -32,6 +32,16 @@ final class MenuModelTests: XCTestCase {
         }
     }
 
+    func testInstallAppRowOnlyWhenOffered() {
+        let offered = MenuInput(syncConnected: false, canPause: false, waitingTotal: 0,
+                                waitingIDs: [], documentIDs: ["d1"], recoveredChanges: 0, canInstallApp: true)
+        XCTAssertEqual(MenuModel.rows(offered, phase: MenuUpdatePhase()).map(\.id),
+                       ["status", "-", "openDashboard", "openFile", "installApp", "recent", "-", "settings", "checkForUpdates", "-", "quit"])
+        let closed = MenuInput(syncConnected: false, canPause: false, waitingTotal: 0,
+                               waitingIDs: [], documentIDs: ["d1"], recoveredChanges: 0, canInstallApp: false)
+        XCTAssertFalse(MenuModel.rows(closed, phase: MenuUpdatePhase()).contains { $0.id == "installApp" })
+    }
+
     func testRecentIsAlwaysThere() {
         let input = MenuInput(syncConnected: false, canPause: false, waitingTotal: 0,
                               waitingIDs: [], documentIDs: [], recoveredChanges: 0)

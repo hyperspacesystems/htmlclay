@@ -47,8 +47,10 @@ public struct HostCheckAnswer: Equatable, Sendable {
     public var name: String
     public var path: String
     public var warnings: [HostWarning]
-    public init(address: String = "", name: String = "", path: String = "", warnings: [HostWarning] = []) {
+    public var sharedService: String
+    public init(address: String = "", name: String = "", path: String = "", warnings: [HostWarning] = [], sharedService: String = "") {
         self.address = address; self.name = name; self.path = path; self.warnings = warnings
+        self.sharedService = sharedService
     }
 }
 

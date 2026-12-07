@@ -342,15 +342,7 @@ func BuildQuestion(q htmlfileapps.Question, goos string, position, total int) wi
 		}
 	}
 	addLoads := func(hosts []string) {
-		if len(hosts) == 0 {
-			return
-		}
-		cleaned := make([]string, 0, len(hosts))
-		for _, h := range hosts {
-			if c := cleanQuestionText(h, 120); c != "" {
-				cleaned = append(cleaned, c)
-			}
-		}
+		cleaned := cleanQuestionHosts(hosts)
 		if len(cleaned) == 1 {
 			addLine(fmt.Sprintf("COPY: This HTML file app runs code from an outside site that would get the same access: %s.", cleaned[0]))
 		} else if len(cleaned) > 1 {
@@ -434,6 +426,9 @@ func BuildQuestion(q htmlfileapps.Question, goos string, position, total int) wi
 			}
 		} else {
 			addLoads(q.Loads)
+		}
+		if sites := cleanQuestionHosts(q.Addresses); len(sites) > 0 {
+			addLine("COPY: The new code also reaches: " + strings.Join(sites, ", "))
 		}
 		if q.Typed {
 			addLine(fmt.Sprintf("COPY: This HTML file wasn't made on %s, so its updated code needs I UNDERSTAND again to keep full access.", thisPC))
@@ -524,6 +519,18 @@ func BuildQuestion(q htmlfileapps.Question, goos string, position, total int) wi
 		}
 	}
 	return out
+}
+
+// cleanQuestionHosts cleans each site an app's code loads from or reaches,
+// dropping any that clean to nothing.
+func cleanQuestionHosts(hosts []string) []string {
+	cleaned := make([]string, 0, len(hosts))
+	for _, h := range hosts {
+		if c := cleanQuestionText(h, 120); c != "" {
+			cleaned = append(cleaned, c)
+		}
+	}
+	return cleaned
 }
 
 func buildQuestionButtons(q htmlfileapps.Question) []winapi.QuestionButton {

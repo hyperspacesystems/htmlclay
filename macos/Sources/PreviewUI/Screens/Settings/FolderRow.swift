@@ -126,6 +126,7 @@ struct FolderRow: View {
                 syncRow
                 KilnRowDivider()
             }
+            sharedRow
             let children = model.snapshot.children(of: folder.id)
             if !children.isEmpty {
                 childrenSection(children)
@@ -178,6 +179,17 @@ struct FolderRow: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
+    }
+
+    @ViewBuilder private var sharedRow: some View {
+        if let shared = folder.shared,
+           let toggle = FolderControls.shared(shared, pending: model.pendingShared(folder.id),
+                                              hostCan: model.isSample || model.can(HostActionType.setShared)) {
+            SharedSwitchRow(shared: shared, toggle: toggle, subtitle: Strings.FolderPage.sharedSub) { on in
+                model.send(.setShared(folderID: folder.id, on: on))
+            }
+            KilnRowDivider()
+        }
     }
 
     @ViewBuilder private var syncRow: some View {

@@ -122,6 +122,7 @@ struct RequestBody: View {
             }
             if change?.diffCut == true { noteLine(Strings.Request.diffCutNote) }
             if change?.noBefore == true { noteLine(Strings.Request.noBeforeNote) }
+            if let reach = AppsControls.codeChangeReachLine(request) { noteLine(reach) }
             if RequestControls.needsPhrase(request) {
                 noteLine(Strings.Request.codeChangeNeedsPhrase)
                 phraseField

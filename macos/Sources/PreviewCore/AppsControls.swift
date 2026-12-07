@@ -261,13 +261,27 @@ public enum AppsControls {
     public static func installLines(_ request: ProgramRequest) -> [String] {
         var lines: [String] = []
         if let who = installOwnerLine(request) { lines.append(who) }
-        let addresses = RequestControls.cleanList(request.addresses)
-        if !addresses.isEmpty { lines.append(Strings.Request.installAddresses(addresses)) }
+        if let reach = installReachLine(request) { lines.append(reach) }
         if request.clipboardBackground == true { lines.append(Strings.Request.installClipboardBackground) }
         let asks = (request.mayAskFor ?? []).compactMap(Strings.Apps.mayAskLine)
         lines.append(contentsOf: asks)
         if !asks.isEmpty { lines.append(installFromElsewhere(request) ? Strings.Apps.mayAskNoteElsewhere : Strings.Apps.mayAskNoteYours) }
         return lines
+    }
+
+    /// The install question's reach line, only for an app from elsewhere, the
+    /// web sheet's rule (request-model.ts): the sites it can reach, or none.
+    public static func installReachLine(_ request: ProgramRequest) -> String? {
+        guard request.owner == "elsewhere" else { return nil }
+        let addresses = RequestControls.cleanList(request.addresses)
+        return addresses.isEmpty ? Strings.Request.installNoAddresses : Strings.Request.installAddresses(addresses)
+    }
+
+    /// The code-change sheet's reach line: the sites the new code adds, or nil
+    /// when it adds none.
+    public static func codeChangeReachLine(_ request: ProgramRequest) -> String? {
+        let added = RequestControls.cleanList(request.addresses)
+        return added.isEmpty ? nil : Strings.Request.codeChangeAddresses(added)
     }
 
     /// The install question's buttons, left to right as the dashboard shows

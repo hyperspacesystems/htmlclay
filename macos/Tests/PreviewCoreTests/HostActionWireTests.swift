@@ -10,13 +10,14 @@ final class HostActionWireTests: XCTestCase {
         "id", "ids", "path", "name", "route", "key", "value", "on", "allow", "paused", "force",
         "programID", "documentID", "revision", "answer", "username", "folderIDs", "acknowledged",
         "destination", "keep", "choice", "port", "tool", "model", "command", "confirmed", "effort",
-        "version", "pane", "root", "power", "run", "text", "prompt",
+        "version", "pane", "root", "power", "run", "text", "prompt", "shared",
     ]
 
     private static let everyAction: [HostAction] = [
         .setServed(folderID: "f1", on: true),
         .setServed(folderID: "f1", on: false),
         .setSynced(folderID: "f1", on: true),
+        .setShared(folderID: "f1", on: false),
         .stopTrusting(folderID: "f1"),
         .mergeIntoParent(folderID: "f1"),
         .answer(requestID: "r1", revision: 3, answer: "choose-file", path: "/tmp/resize"),
@@ -40,6 +41,7 @@ final class HostActionWireTests: XCTestCase {
         .setAutoUpdate(false),
         .trustFolder(name: "Folder", path: "/tmp/folder"),
         .serveFolder(path: "/tmp/folder", name: "folder"),
+        .serveFolder(path: "/tmp/x", name: "", shared: true),
         .relinkFolder(folderID: "f1", path: "/tmp/Moved", acknowledged: ["different-folder"]),
         .askProgramAgain(programID: "p1", documentID: "/tmp/todo.htmlclay"),
         .startUpdate,
@@ -58,6 +60,7 @@ final class HostActionWireTests: XCTestCase {
         .locateApp(id: "a1", path: "/tmp/picked.htmlclay"),
         .removeFolder(id: "a1", root: "r1"),
         .setAskAI(id: "a1", on: false),
+        .setAppShared(id: "a1", on: true),
         .allowAsking(id: "a1", power: "files"),
         .revokeAll(id: "a1"),
         .revokePower(id: "a1", key: "full-access"),
@@ -187,6 +190,20 @@ final class HostActionWireTests: XCTestCase {
             String(decoding: try HostActionWire.body(id: "a1", wire), as: UTF8.self),
             #"{"args":{"key":"offlinePolicy","value":{"audio":false,"images":false,"limitMB":5000,"limited":true,"mode":"full","space":"2gb","video":true}},"id":"a1","type":"prefs.set"}"#
         )
+    }
+
+    func testServeSendsSharedOnlyWhenOn() throws {
+        let on = try XCTUnwrap(HostActionWire.wire(.serveFolder(path: "/tmp/x", name: "", shared: true)))
+        XCTAssertEqual(on.type, "folder.serve")
+        XCTAssertEqual(on.args["shared"], .bool(true))
+        let off = try XCTUnwrap(HostActionWire.wire(.serveFolder(path: "/tmp/x", name: "", shared: false)))
+        XCTAssertNil(off.args["shared"])
+        let shared = try XCTUnwrap(HostActionWire.wire(.setShared(folderID: "f1", on: false)))
+        XCTAssertEqual(shared.type, "folder.setShared")
+        XCTAssertEqual(shared.args, ["id": .string("f1"), "on": .bool(false)])
+        let app = try XCTUnwrap(HostActionWire.wire(.setAppShared(id: "a1", on: true)))
+        XCTAssertEqual(app.type, "app.setShared")
+        XCTAssertEqual(app.args, ["id": .string("a1"), "on": .bool(true)])
     }
 
     func testSampleOnlyActionsDoNotMap() {

@@ -25,8 +25,12 @@ public enum HostActionWire {
         switch action {
         case let .setServed(folderID, on):
             return WireActionRequest(type: on ? "folder.serve" : "folder.stopServing", args: ["id": .string(folderID)])
-        case let .serveFolder(path, name):
-            return WireActionRequest(type: "folder.serve", args: ["path": .string(path), "name": .string(name)])
+        case let .serveFolder(path, name, shared):
+            var args: [String: WireValue] = ["path": .string(path), "name": .string(name)]
+            if shared { args["shared"] = .bool(true) }
+            return WireActionRequest(type: "folder.serve", args: args)
+        case let .setShared(folderID, on):
+            return WireActionRequest(type: HostActionType.setShared, args: ["id": .string(folderID), "on": .bool(on)])
         case let .setSynced(folderID, on):
             return WireActionRequest(type: "folder.setSynced", args: ["id": .string(folderID), "on": .bool(on)])
         case let .stopTrusting(folderID, confirmed, force):
@@ -68,6 +72,8 @@ public enum HostActionWire {
             return WireActionRequest(type: HostActionType.appRemoveFolder, args: ["id": .string(id), "root": .string(root)])
         case let .setAskAI(id, on):
             return WireActionRequest(type: HostActionType.appSetAskAI, args: ["id": .string(id), "on": .bool(on)])
+        case let .setAppShared(id, on):
+            return WireActionRequest(type: HostActionType.appSetShared, args: ["id": .string(id), "on": .bool(on)])
         case let .allowAsking(id, power):
             return WireActionRequest(type: HostActionType.appAllowAsking, args: ["id": .string(id), "power": .string(power)])
         case let .revokeAll(id):
