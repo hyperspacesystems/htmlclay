@@ -1007,6 +1007,23 @@ func waitForTrusted(t *testing.T, a *app, dir string) {
 	})
 }
 
+// waitForServed waits for dir to be served at an address of its own. Serving is
+// the step after the durable half of "Trust this folder", so a read that landed
+// before it proves nothing about what serving did to the grant.
+func waitForServed(t *testing.T, a *app, dir string) {
+	t.Helper()
+	testutil.Eventually(t, 10*time.Second, testutil.Lazy(func() string {
+		return fmt.Sprintf("the folder trusted from the prompt to be served; served list = %+v", a.rt.cfg.ServedFolderList())
+	}), func() bool {
+		for _, f := range a.rt.cfg.ServedFolderList() {
+			if f.Path == dir && f.Serving {
+				return true
+			}
+		}
+		return false
+	})
+}
+
 // The same flow aimed at one of the main personal folders. The page picked the
 // folder, by asking for an asset that sits directly in ~/Documents, so the
 // durable choice is never offered at all: the read is allowed for this session
@@ -1095,6 +1112,59 @@ func TestUntrustingAPromptTrustedFolderEndsTheRead(t *testing.T) {
 	}
 	if code, _ := fetch(t, s.url(relAsset)); code == 200 {
 		t.Error("removing a folder from Trusted Folders must end the read access that same click granted")
+	}
+}
+
+// The mirror of the case above: the same click that trusts the folder must keep
+// the read it allowed. Trusting from the read prompt installs the read grant and
+// then serves the folder, and serving it used to take that grant back from every
+// other site, so the page's held request answered 404 and the next load asked
+// again for the file the person had just allowed.
+func TestTrustingFromThePromptKeepsTheReadItAllowed(t *testing.T) {
+	home, _ := filepath.EvalSymlinks(t.TempDir())
+	page := filepath.Join(home, "work", "review", "fable", "index.html")
+	shared := filepath.Join(home, "work", "review", "shared")
+	writeTestFile(t, page, "<html><body>fable</body></html>")
+	writeTestFile(t, filepath.Join(shared, "redpen.js"), "console.log('redpen')")
+
+	a := buildTestApp(t, home, t.TempDir())
+	if !a.startListener() {
+		t.Fatal("test app could not bind a port")
+	}
+	a.startServed()
+	t.Cleanup(func() {
+		if a.served != nil {
+			a.served.Close()
+		}
+	})
+
+	var confirmMu sync.Mutex
+	prompts := 0
+	a.rt.confirm = func(_, _ string, allowTrust bool) (platform.ConfirmChoice, error) {
+		if !allowTrust {
+			return platform.ConfirmDeny, nil
+		}
+		confirmMu.Lock()
+		prompts++
+		confirmMu.Unlock()
+		return platform.ConfirmAllowAlways, nil
+	}
+	s, _ := a.openForTest(t, page)
+
+	relAsset := filepath.Join("work", "review", "shared", "redpen.js")
+	if code, body := fetch(t, s.url(relAsset)); code != 200 || !strings.Contains(body, "redpen") {
+		t.Fatalf("the request held for Trust this folder must resume with 200: got %d, %q", code, body)
+	}
+	waitForTrusted(t, a, shared)
+	waitForServed(t, a, shared)
+
+	if code, body := fetch(t, s.url(relAsset)); code != 200 || !strings.Contains(body, "redpen") {
+		t.Fatalf("a folder trusted from the prompt must stay readable: got %d, %q", code, body)
+	}
+	confirmMu.Lock()
+	defer confirmMu.Unlock()
+	if prompts != 1 {
+		t.Fatalf("one answer, but the page was asked %d times", prompts)
 	}
 }
 

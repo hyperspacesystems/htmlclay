@@ -772,7 +772,7 @@ func (a *app) closeSitesForServed(p string) {
 	}
 
 	a.mu.Lock()
-	dropped := a.closeSitesLocked(older, p)
+	dropped := a.closeSitesLocked(older, p, false)
 	a.mu.Unlock()
 	for _, d := range dropped {
 		a.rt.ls.DropSubscribers(d)

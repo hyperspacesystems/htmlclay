@@ -263,7 +263,7 @@ func (a *app) untrustFolder(dir string) error {
 			}
 		}
 	}
-	dropped := a.closeSitesLocked(closing, dir)
+	dropped := a.closeSitesLocked(closing, dir, true)
 	a.mu.Unlock()
 
 	for _, p := range dropped {
@@ -344,7 +344,7 @@ func (a *app) mergeFolder(e appcore.Effect) *appcore.Refusal {
 		reopen = s.sessions.Registrations()
 		closing = append(closing, s)
 	}
-	dropped := a.closeSitesLocked(closing, childPath)
+	dropped := a.closeSitesLocked(closing, childPath, true)
 	a.mu.Unlock()
 
 	for _, p := range dropped {
@@ -502,11 +502,18 @@ func (a *app) trustedEntry(path string) (config.TrustedFolder, bool) {
 }
 
 // closeSitesLocked closes every site in closing, records the registration paths they
-// held, and takes folder's roots back from every site still live. Caller holds a.mu
-// and has already marked each of them closed if the router must stop dispatching to
-// it. The returned paths are the ones whose live-sync subscribers the caller must
+// held, and takes folder's write root back from every site still live. Caller holds
+// a.mu and has already marked each of them closed if the router must stop dispatching
+// to it. The returned paths are the ones whose live-sync subscribers the caller must
 // drop once it has let go of a.mu.
-func (a *app) closeSitesLocked(closing []*site, folder string) []string {
+//
+// takeBackRead takes folder's read grant too, live and kept, for a caller giving the
+// folder up. A caller that serves the folder leaves it false: serving takes away only
+// writes, and a grant is read-only, so it can never give a file a second writer. One
+// "Trust this folder" answer against the read prompt installs that grant and then
+// serves the folder, and taking the grant back here answered the request that same
+// answer was holding with 404, then asked again for the file on the next load.
+func (a *app) closeSitesLocked(closing []*site, folder string, takeBackRead bool) []string {
 	var dropped []string
 	for _, s := range closing {
 		for _, reg := range s.sessions.Registrations() {
@@ -523,9 +530,13 @@ func (a *app) closeSitesLocked(closing []*site, folder string) []string {
 	// from.
 	for _, other := range a.sites {
 		other.sessions.RevokeTrustedRoot(folder)
-		other.sessions.RevokeReadRoot(folder)
+		if takeBackRead {
+			other.sessions.RevokeReadRoot(folder)
+		}
 	}
-	a.tokens.Load().forgetKeptGrants(folder)
+	if takeBackRead {
+		a.tokens.Load().forgetKeptGrants(folder)
+	}
 	return dropped
 }
 
