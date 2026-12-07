@@ -9,6 +9,6 @@ func (a *app) startDocApps() {}
 
 func (a *app) serveDocApps() {}
 
-func openLauncher(string) error { return errors.New("document apps run only on a Mac for now") }
+func openLauncher(string) error { return errors.New("apps made from HTML files run only on a Mac for now") }
 
 func registerLauncher(string) error { return nil }

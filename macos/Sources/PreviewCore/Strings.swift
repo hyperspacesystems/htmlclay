@@ -513,7 +513,7 @@ public enum Strings {
         public static let syncLogSub = "Uploads, downloads, and connection details for Hyperclay."
         // COPY: the experiment switch, placeholders until Carbon writes them.
         public static let experiments = "Apps"
-        public static let documentApps = "Show Install as app in document menus"
+        public static let documentApps = "Show Install as app in each HTML file's menu"
         public static let documentAppsSub = "Installed apps keep opening when this is off."
         public static func portCurrent(_ port: Int) -> String { "Currently \(port)" }
         public static func portMoveBody(_ port: Int) -> String {

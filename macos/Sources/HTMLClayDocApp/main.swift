@@ -104,15 +104,15 @@ enum Words {
     static func refusal(_ code: String, name: String, path: String) -> (String, String) {
         switch code {
         case "missing":
-            return ("\(name) can't find its document", "It was at \(path). Move it back, or install the app again from the document's menu.")
+            return ("\(name) can't find its HTML file", "It was at \(path). Move it back, or install the app again from the HTML file's menu.")
         case "unknown", "untrusted":
-            return ("\(name) isn't an app HTML Clay installed", "Install it again from the document's menu.")
+            return ("\(name) isn't an app HTML Clay installed", "Install it again from the HTML file's menu.")
         case "noHost":
             return ("\(name) can't open", "HTML Clay didn't start. Open HTML Clay, then try again.")
         case "otherAccount":
-            return ("\(name) belongs to another account on this Mac", "Only the account that installed it can open it. To use it here, open the document in HTML Clay and install it from your own account.")
+            return ("\(name) belongs to another account on this Mac", "Only the account that installed it can open it. To use it here, open the HTML file in HTML Clay and install it from your own account.")
         default:
-            return ("\(name) can't open", "HTML Clay couldn't open the document. Try again, or open it from HTML Clay.")
+            return ("\(name) can't open", "HTML Clay couldn't open the HTML file. Try again, or open it from HTML Clay.")
         }
     }
     static let unsavedTitle = "Your last changes aren't saved"
