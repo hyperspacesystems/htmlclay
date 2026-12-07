@@ -63,6 +63,11 @@ const c7ElsewhereHTML = `<!DOCTYPE html><html><head><title>Ext</title></head><bo
 func TestElsewhereAppTabAndNetworkLimit(t *testing.T) {
 	a, _, opened := htmlFileAppsTestApp(t)
 	t.Cleanup(a.closeHTMLFileApps)
+	offline, err := mirror.Open(t.TempDir(), mirror.DefaultLimits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.rt.mirror = &mirror.Handler{Store: offline}
 
 	servedDir := filepath.Join(a.rt.home, "studio")
 	looseDir := filepath.Join(a.rt.home, "keep")
@@ -157,6 +162,15 @@ func TestElsewhereAppTabAndNetworkLimit(t *testing.T) {
 				if want := netlimit.Policy(origin+"/", wantReach); !slices.Contains(res.Header.Values("Content-Security-Policy"), want) {
 					t.Fatalf("%s = %d with policies %q, want the network limit %q", other, res.StatusCode, res.Header.Values("Content-Security-Policy"), want)
 				}
+			}
+			// Except the offline worker: a worker keeps the policy it was
+			// installed with, so a limit on it outlives "This File Is Mine".
+			worker := doHostReq(t, a, http.MethodGet, origin+htmlfileapps.OfflineWorkerPath, nil, func(r *http.Request) {
+				r.Header.Set("Sec-Fetch-Dest", "serviceworker")
+				r.Header.Set("Sec-Fetch-Site", "same-origin")
+			})
+			if worker.Code != http.StatusOK || len(worker.Result().Header.Values("Content-Security-Policy")) != 0 {
+				t.Fatalf("the offline worker = %d with policies %q, want 200 and none", worker.Code, worker.Result().Header.Values("Content-Security-Policy"))
 			}
 
 			before := len(*opened)

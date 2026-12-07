@@ -262,16 +262,17 @@ func (a *app) offlineFetchAllowed(origin, rawURL string) bool {
 	return netlimit.Allows(rec.Code.Reach, strings.ToLower(u.Scheme+"://"+u.Host))
 }
 
-// limitWriter adds an app's network limit to every response at its word
-// address, whatever the handler there set, so no answer at that address (a
-// ?data= reply, an error page, an upload) runs as a page without it.
-type limitWriter struct {
+// policyWriter adds one Content-Security-Policy to every response, whatever
+// the handler set: an app's network limit at its word address, so no answer
+// there (a ?data= reply, an error page, an upload) runs as a page without it,
+// and the dashboard-only frame-ancestors on a dashboard frame let in cross-site.
+type policyWriter struct {
 	http.ResponseWriter
 	policy string
 	added  bool
 }
 
-func (l *limitWriter) addPolicy() {
+func (l *policyWriter) addPolicy() {
 	if l.added {
 		return
 	}
@@ -282,30 +283,34 @@ func (l *limitWriter) addPolicy() {
 	}
 }
 
-func (l *limitWriter) WriteHeader(code int) {
+func (l *policyWriter) WriteHeader(code int) {
 	l.addPolicy()
 	l.ResponseWriter.WriteHeader(code)
 }
 
-func (l *limitWriter) Write(b []byte) (int, error) {
+func (l *policyWriter) Write(b []byte) (int, error) {
 	l.addPolicy()
 	return l.ResponseWriter.Write(b)
 }
 
-func (l *limitWriter) Flush() {
+func (l *policyWriter) Flush() {
 	l.addPolicy()
 	_ = http.NewResponseController(l.ResponseWriter).Flush()
 }
 
 // Unwrap lets http.NewResponseController reach the connection, for live
 // sync's socket.
-func (l *limitWriter) Unwrap() http.ResponseWriter { return l.ResponseWriter }
+func (l *policyWriter) Unwrap() http.ResponseWriter { return l.ResponseWriter }
 
 // limitAppResponses wraps w so every response for an app that is not yours
-// carries its network limit.
+// carries its network limit. The offline worker is HTML Clay's own code and
+// goes without: a worker keeps the policy it was installed with until its
+// script's bytes change, so a limit on it would outlive "This File Is Mine" or
+// a wider reach, and the page's own limit stops a request before the worker
+// sees it.
 func limitAppResponses(w http.ResponseWriter, r *http.Request, rec htmlfileapps.Record) http.ResponseWriter {
-	if rec.Owner == htmlfileapps.OwnerYours {
+	if rec.Owner == htmlfileapps.OwnerYours || r.URL.Path == htmlfileapps.OfflineWorkerPath {
 		return w
 	}
-	return &limitWriter{ResponseWriter: w, policy: netlimit.Policy("http://"+r.Host+"/", rec.Code.Reach)}
+	return &policyWriter{ResponseWriter: w, policy: netlimit.Policy("http://"+r.Host+"/", rec.Code.Reach)}
 }

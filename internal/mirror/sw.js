@@ -1,4 +1,5 @@
 // /_/offline/sw.js, served by the HTML Clay host. Version: {{VERSION}}
+// It carries no app's network limit: the page's limit stops a request first.
 const FIRST_WAIT_MS = 4000;
 const SHORT_WAIT_MS = 800;
 const DOWN_MS = 30000;
