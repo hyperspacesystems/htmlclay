@@ -82,17 +82,10 @@ struct RequestBody: View {
     /// An installed app asks for a smaller power, or to keep using a folder or file the person just picked.
     private var appPowerContent: some View {
         VStack(alignment: .leading, spacing: 0) {
-            let target = request.target ?? ""
-            let app = request.detail
-            let power = request.power ?? ""
-            if power.isEmpty || power == "files-keep" {
-                titleLine(Strings.Request.keepTitle(app, target))
-                leadLine(Strings.Request.keepBody(app, target))
-            } else {
-                titleLine(Strings.Request.smallPowerTitle(power, app: app, target: target))
-                leadLine(Strings.Request.smallPowerBody(power, app: app, target: target, keepRunning: request.action == "keep-running"))
-            }
-            if let loads = request.loads, !loads.isEmpty {
+            titleLine(Self.powerTitle(request))
+            leadLine(Self.powerBody(request))
+            let loads = RequestControls.cleanList(request.loads)
+            if !loads.isEmpty {
                 noteLine(Strings.Request.loadsCodeFrom(loads))
             }
             if showsFollowCheckbox { followRow }
@@ -113,7 +106,7 @@ struct RequestBody: View {
     private var appCodeChangeContent: some View {
         VStack(alignment: .leading, spacing: 0) {
             let change = request.codeChange
-            let app = request.detail
+            let app = RequestControls.appName(request)
             titleLine(Strings.Request.codeChangeTitle(app))
             if let counts = change.map({ Strings.Request.codeChangeCounts(scripts: $0.scripts, handlers: $0.handlers, other: $0.other) }), !counts.isEmpty {
                 leadLine(counts)
@@ -122,7 +115,8 @@ struct RequestBody: View {
             if let removed = change.map({ Strings.Request.codeChangeRemoved($0.removed) }), !removed.isEmpty { noteLine(removed) }
             if change?.valuesOnly == true { noteLine(Strings.Request.codeChangeValuesOnly) }
             if let covers = change.map({ Strings.Request.codeChangeCovers($0.held) }), !covers.isEmpty { noteLine(covers) }
-            if let loads = request.loads, !loads.isEmpty { noteLine(Strings.Request.loadsCodeFrom(loads)) }
+            let loads = RequestControls.cleanList(request.loads)
+            if !loads.isEmpty { noteLine(Strings.Request.loadsCodeFrom(loads)) }
             if let change, !change.diff.isEmpty {
                 diffDisclosure(change)
             }
@@ -150,12 +144,11 @@ struct RequestBody: View {
     /// file, with David's checkbox, or the typed warning for anyone else's.
     private var appFullAccessContent: some View {
         VStack(alignment: .leading, spacing: 0) {
-            let app = request.detail
             titleLine(RequestControls.fullAccessTitle(request))
-            let origin = Strings.Request.fullAccessOrigin(request.origin ?? "")
+            let origin = AppsControls.ownerLabel(owner: request.owner, origin: request.origin) ?? String()
             if !origin.isEmpty { noteLine(origin) }
             if needsPhrase {
-                leadLine(Strings.Request.fullAccessWarning(app))
+                leadLine(RequestControls.fullAccessWarning(request))
                 noteLine(Strings.Request.fullAccessLimit)
                 phraseField
             } else if showsFollowCheckbox {
@@ -182,12 +175,10 @@ struct RequestBody: View {
     /// own file, one row per script with what fixing it would do.
     private var appUnpinnedContent: some View {
         VStack(alignment: .leading, spacing: 0) {
-            let app = request.detail
-            let canFix = RequestControls.offersFixScripts(request)
-            titleLine(request.origin == "mine" ? Strings.Request.unpinnedMineLead(app, canFix: canFix) : Strings.Request.unpinnedOtherLead(app))
+            titleLine(RequestControls.unpinnedTitle(request))
             ForEach(RequestControls.fixes(request), id: \.src) { fix in
                 noteLine(fix.src)
-                noteLine(Strings.Request.scriptFixStatus(action: fix.action, why: fix.why ?? ""))
+                noteLine(Strings.Request.scriptFixStatus(action: fix.action, why: RequestControls.cleanText(fix.why ?? String())))
                 if fix.noVersion == true { noteLine(Strings.Request.unpinnedNoVersionWarning) }
             }
             buttonsRow {
@@ -256,9 +247,10 @@ struct RequestBody: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
                         ForEach(Array(change.diff.enumerated()), id: \.offset) { _, line in
-                            Text(line)
+                            let cleaned = RequestControls.cleanDiffLine(line)
+                            Text(cleaned)
                                 .font(.system(size: 11.5, design: .monospaced))
-                                .foregroundStyle(diffColor(line))
+                                .foregroundStyle(diffColor(cleaned))
                                 .textSelection(.enabled)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
@@ -283,11 +275,17 @@ struct RequestBody: View {
     /// page, so a page cannot install itself.
     private var installAppContent: some View {
         VStack(alignment: .leading, spacing: 0) {
-            titleLine(Strings.Request.installTitle(request.detail))
+            titleLine(Self.installTitle(request))
             leadLine(Strings.Request.installLead(RequestControls.documentName(request)))
             ForEach(AppsControls.installLines(request), id: \.self) { noteLine($0) }
             buttonsRow {
-                ForEach(AppsControls.installChoices(request, isSample: isSample), id: \.answer) { button($0) }
+                ForEach(AppsControls.installChoices(request, isSample: isSample), id: \.answer) { item in
+                    if Self.isInstallDefaultAction(item) {
+                        button(item).keyboardShortcut(.defaultAction)
+                    } else {
+                        button(item)
+                    }
+                }
             }
         }
     }
@@ -308,7 +306,8 @@ struct RequestBody: View {
                 canRow(Symbols.globe) { Text(Strings.Request.unknownCanInternet) }
             }
             .padding(.top, 8)
-            if !request.program.isEmpty { noteLine(Strings.Request.unknownProgram(request.program)) }
+            let program = RequestControls.cleanText(request.program)
+            if !program.isEmpty { noteLine(Strings.Request.unknownProgram(program)) }
             noteLine(Strings.Request.unknownHolds)
             stackedButtons {
                 if let allow = choice(RequestAnswer.allowDocument) { wideButton(allow) }
@@ -359,10 +358,11 @@ struct RequestBody: View {
     /// file row to show and no file to choose.
     private var builtinProgramContent: some View {
         VStack(alignment: .leading, spacing: 0) {
+            let program = RequestControls.cleanText(ProgramControls.programTitle(request.program))
             titleLine(Strings.Request.builtinTitle(document: RequestControls.documentName(request),
-                                                   program: ProgramControls.programTitle(request.program)))
-            leadLine(Strings.Request.builtinLead(program: ProgramControls.programTitle(request.program),
-                                                 folder: request.folder))
+                                                   program: program))
+            leadLine(Strings.Request.builtinLead(program: program,
+                                                 folder: RequestControls.cleanText(request.folder)))
             buttonsRow {
                 if let deny = choice(RequestAnswer.deny) { button(deny) }
                 if let allow = choice(RequestAnswer.allowDocument) { button(allow) }
@@ -373,9 +373,9 @@ struct RequestBody: View {
     private var foundContent: some View {
         VStack(alignment: .leading, spacing: 0) {
             titleLine(Strings.Request.title(RequestControls.documentName(request)))
-            leadLine(Strings.Request.callsIt(request.program))
+            leadLine(Strings.Request.callsIt(RequestControls.cleanText(request.program)))
             card(warn: false) {
-                RequestFileRow(color: .amber, symbol: Symbols.program, title: fileName, path: request.path, extra: Strings.Request.foundHere, warn: false)
+                RequestFileRow(color: .amber, symbol: Symbols.program, title: fileName, path: RequestControls.cleanText(request.path), extra: Strings.Request.foundHere, warn: false)
             }
             noteLine(Strings.Request.runsAsYou)
             moreOptions
@@ -389,7 +389,7 @@ struct RequestBody: View {
 
     private var noFileContent: some View {
         VStack(alignment: .leading, spacing: 0) {
-            titleLine(Strings.Request.runNamed(document: RequestControls.documentName(request), program: request.program))
+            titleLine(Strings.Request.runNamed(document: RequestControls.documentName(request), program: RequestControls.cleanText(request.program)))
             leadLine(Strings.Request.noFileLead)
             buttonsRow {
                 if let deny = choice(RequestAnswer.deny) { button(deny) }
@@ -404,7 +404,7 @@ struct RequestBody: View {
             leadLine(Self.teamLead(request))
             if Self.showsTeamFileCard(request) {
                 card(warn: false) {
-                    RequestFileRow(color: .amber, symbol: Symbols.program, title: fileName, path: request.path, extra: nil, warn: false)
+                    RequestFileRow(color: .amber, symbol: Symbols.program, title: fileName, path: RequestControls.cleanText(request.path), extra: nil, warn: false)
                 }
             }
             noteLine(RequestControls.teamNote(request))
@@ -419,8 +419,8 @@ struct RequestBody: View {
         VStack(alignment: .leading, spacing: 0) {
             titleLine(Strings.Request.useThisFile)
             card(warn: true) {
-                RequestFileRow(color: .amber, symbol: Symbols.program, title: fileName, path: request.path,
-                              extra: Strings.Request.detailText(request.detail), warn: true)
+                RequestFileRow(color: .amber, symbol: Symbols.program, title: fileName, path: RequestControls.cleanText(request.path),
+                              extra: Strings.Request.detailText(RequestControls.cleanText(request.detail)), warn: true)
             }
             noteLine(Strings.Request.riskyNote)
             buttonsRow {
@@ -432,11 +432,12 @@ struct RequestBody: View {
 
     private var folderReadContent: some View {
         VStack(alignment: .leading, spacing: 0) {
+            let folder = RequestControls.cleanText(request.folder)
             titleLine(Strings.Request.readFolder(RequestControls.documentName(request)))
             card(warn: false) {
-                RequestFileRow(color: .sky, symbol: Symbols.folder, title: request.folder, path: request.path, extra: nil, warn: false)
+                RequestFileRow(color: .sky, symbol: Symbols.folder, title: folder, path: RequestControls.cleanText(request.path), extra: nil, warn: false)
             }
-            noteLine(Strings.Request.readNote(request.folder))
+            noteLine(Strings.Request.readNote(folder))
             buttonsRow {
                 if let deny = choice(RequestAnswer.deny) { button(deny) }
                 if let once = choice(RequestAnswer.allowOnce) { button(once) }
@@ -447,10 +448,11 @@ struct RequestBody: View {
 
     private var folderReadAgainContent: some View {
         VStack(alignment: .leading, spacing: 0) {
+            let folder = RequestControls.cleanText(request.folder)
             titleLine(Strings.Request.trustOwnFolder(RequestControls.documentName(request)))
             card(warn: false) {
-                RequestFileRow(color: .sky, symbol: Symbols.folder, title: request.folder,
-                              path: Strings.Request.folderLine(path: request.path, detail: request.detail),
+                RequestFileRow(color: .sky, symbol: Symbols.folder, title: folder,
+                              path: Strings.Request.folderLine(path: RequestControls.cleanText(request.path), detail: RequestControls.cleanText(request.detail)),
                               extra: nil, warn: false)
             }
             noteLine(Strings.Request.ownFolderNote)
@@ -673,23 +675,50 @@ struct RequestBody: View {
     static func teamTitle(_ request: ProgramRequest) -> String {
         isAIEditing(request)
             ? Strings.Request.useAIEditing(document: RequestControls.documentName(request))
-            : Strings.Request.runNamed(document: RequestControls.documentName(request), program: ProgramControls.programTitle(request.program))
+            : Strings.Request.runNamed(document: RequestControls.documentName(request), program: RequestControls.cleanText(ProgramControls.programTitle(request.program)))
     }
 
     static func teamLead(_ request: ProgramRequest) -> String {
-        isAIEditing(request) ? Strings.Request.aiEditTeamLead(request.folder) : Strings.Request.fromTeam(request.folder)
+        let folder = RequestControls.cleanText(request.folder)
+        return isAIEditing(request) ? Strings.Request.aiEditTeamLead(folder) : Strings.Request.fromTeam(folder)
     }
 
     static func folderTitle(_ request: ProgramRequest) -> String {
         request.program == ProgramControls.aiToolsID
             ? Strings.Request.aiToolsTitle(RequestControls.documentName(request), level: request.detail)
-            : Strings.Request.programFolderTitle(program: request.program, document: RequestControls.documentName(request), level: request.detail)
+            : Strings.Request.programFolderTitle(program: RequestControls.cleanText(request.program), document: RequestControls.documentName(request), level: request.detail)
     }
 
     static func folderLead(_ request: ProgramRequest) -> String {
         request.program == ProgramControls.aiToolsID
             ? Strings.Request.aiToolsLead(level: request.detail)
             : Strings.Request.programFolderLead(level: request.detail)
+    }
+
+    static func installTitle(_ request: ProgramRequest) -> String {
+        Strings.Request.installTitle(RequestControls.appName(request))
+    }
+
+    static func isInstallDefaultAction(_ choice: RequestChoice) -> Bool {
+        choice.answer == RequestAnswer.deny
+    }
+
+    static func powerTitle(_ request: ProgramRequest) -> String {
+        let target = RequestControls.cleanText(request.target ?? String())
+        let app = RequestControls.appName(request)
+        let power = request.power ?? String()
+        return RequestControls.showsKeptTargetPower(power)
+            ? Strings.Request.keepTitle(app, target)
+            : Strings.Request.smallPowerTitle(power, app: app, target: target)
+    }
+
+    static func powerBody(_ request: ProgramRequest) -> String {
+        let target = RequestControls.cleanText(request.target ?? String())
+        let app = RequestControls.appName(request)
+        let power = request.power ?? String()
+        return RequestControls.showsKeptTargetPower(power)
+            ? Strings.Request.keepBody(app, target)
+            : Strings.Request.smallPowerBody(power, app: app, target: target, keepRunning: RequestControls.isKeepRunning(request))
     }
 }
 

@@ -212,6 +212,8 @@ public enum SampleReducer {
         case let .claimFile(id):
             guard let i = next.installedApps.firstIndex(where: { $0.id == id }) else { return snapshot }
             next.installedApps[i].claimable = false
+            next.installedApps[i].owner = "yours"
+            next.installedApps[i].origin = "mine"
         case let .clearActivity(id):
             guard let i = next.installedApps.firstIndex(where: { $0.id == id }) else { return snapshot }
             next.installedApps[i].activity = []

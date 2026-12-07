@@ -13,7 +13,7 @@ public enum HostSnapshotAdapter {
         let preferences: PreferenceState = preferences(wire.preferences)
         let apps: [InstalledApp] = (wire.installedApps ?? []).map { installedApp($0) }
         let running: [RunningItem] = (wire.runningNow ?? []).map { item in
-            RunningItem(id: item.id, appID: item.appID, appName: item.appName, kind: item.kind, engine: item.engine ?? "", started: item.started, label: item.label)
+            RunningItem(id: item.id, appID: item.appID, appName: item.appName, kind: item.kind, engine: item.engine ?? "", started: item.started, label: item.label, stopNotice: item.stopNotice)
         }
         return HostSnapshot(
             documents: documents,
@@ -69,6 +69,9 @@ public enum HostSnapshotAdapter {
             fullAccessTyped: wire.fullAccessTyped,
             follows: wire.follows,
             claimable: wire.claimable,
+            owner: wire.owner,
+            codeState: wire.codeState,
+            clipboardReads: wire.clipboardReads,
             allowed: wire.allowed?.map { AllowedPower(power: $0.power, scope: $0.scope) }
         )
     }
@@ -184,7 +187,10 @@ public enum HostSnapshotAdapter {
             documentID: wire.documentID,
             attention: wire.attention,
             origin: wire.origin,
+            owner: wire.owner,
             mayAskFor: wire.mayAskFor,
+            addresses: wire.addresses,
+            clipboardBackground: wire.clipboardBackground,
             power: wire.power,
             target: wire.target,
             loads: wire.loads,

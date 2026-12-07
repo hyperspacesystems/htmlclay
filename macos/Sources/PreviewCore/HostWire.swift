@@ -126,20 +126,25 @@ public struct WireInstalledApp: Codable, Equatable, Sendable {
     public var fullAccessTyped: Bool?
     public var follows: Bool?
     public var claimable: Bool?
+    public var owner: String?
+    public var codeState: String?
+    public var clipboardReads: Int?
     public var allowed: [WireAllowedPower]?
 
     public init(id: String, name: String, path: String, missing: Bool = false, origin: String = "", launcher: String = "",
                 kept: [WireKeptRoot]? = nil, never: [String]? = nil, activity: [WireAppActivity]? = nil,
                 fullAccess: String? = nil, fullAccessTyped: Bool? = nil, follows: Bool? = nil, claimable: Bool? = nil,
+                owner: String? = nil, codeState: String? = nil, clipboardReads: Int? = nil,
                 allowed: [WireAllowedPower]? = nil) {
         self.id = id; self.name = name; self.path = path; self.missing = missing; self.origin = origin
         self.launcher = launcher; self.kept = kept; self.never = never; self.activity = activity
         self.fullAccess = fullAccess; self.fullAccessTyped = fullAccessTyped; self.allowed = allowed
         self.follows = follows; self.claimable = claimable
+        self.owner = owner; self.codeState = codeState; self.clipboardReads = clipboardReads
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, name, path, missing, origin, launcher, kept, never, activity, fullAccess, fullAccessTyped, follows, claimable, allowed
+        case id, name, path, missing, origin, launcher, kept, never, activity, fullAccess, fullAccessTyped, follows, claimable, owner, codeState, clipboardReads, allowed
     }
 
     public init(from decoder: Decoder) throws {
@@ -157,6 +162,9 @@ public struct WireInstalledApp: Codable, Equatable, Sendable {
         fullAccessTyped = try container.decodeIfPresent(Bool.self, forKey: .fullAccessTyped)
         follows = try container.decodeIfPresent(Bool.self, forKey: .follows)
         claimable = try container.decodeIfPresent(Bool.self, forKey: .claimable)
+        owner = try container.decodeIfPresent(String.self, forKey: .owner)
+        codeState = try container.decodeIfPresent(String.self, forKey: .codeState)
+        clipboardReads = try container.decodeIfPresent(Int.self, forKey: .clipboardReads)
         allowed = try container.decodeIfPresent([WireAllowedPower].self, forKey: .allowed)
     }
 
@@ -175,6 +183,9 @@ public struct WireInstalledApp: Codable, Equatable, Sendable {
         try container.encodeIfPresent(fullAccessTyped, forKey: .fullAccessTyped)
         try container.encodeIfPresent(follows, forKey: .follows)
         try container.encodeIfPresent(claimable, forKey: .claimable)
+        try container.encodeIfPresent(owner, forKey: .owner)
+        try container.encodeIfPresent(codeState, forKey: .codeState)
+        try container.encodeIfPresent(clipboardReads, forKey: .clipboardReads)
         try container.encodeIfPresent(allowed, forKey: .allowed)
     }
 }
@@ -224,9 +235,10 @@ public struct WireRunningItem: Codable, Equatable, Sendable {
     public var engine: String?
     public var label: String?
     public var started: String
+    public var stopNotice: Bool? = nil
 
     enum CodingKeys: String, CodingKey {
-        case id, appID = "appId", appName, kind, engine, label, started
+        case id, appID = "appId", appName, kind, engine, label, started, stopNotice
     }
 }
 
@@ -403,7 +415,10 @@ public struct WireRequest: Codable, Equatable, Sendable {
     public var answers: [String]
     public var attention: Int?
     public var origin: String?
+    public var owner: String? = nil
     public var mayAskFor: [String]?
+    public var addresses: [String]? = nil
+    public var clipboardBackground: Bool? = nil
     public var power: String?
     public var target: String?
     public var loads: [String]?
@@ -413,8 +428,8 @@ public struct WireRequest: Codable, Equatable, Sendable {
     public var fixes: [ScriptFix]?
 
     enum CodingKeys: String, CodingKey {
-        case id, kind, revision, documentID, document, program, folder, path, detail, answers, attention, origin, mayAskFor,
-             power, target, loads, codeChange, typed, action, fixes
+        case id, kind, revision, documentID, document, program, folder, path, detail, answers, attention, origin, owner,
+             mayAskFor, addresses, clipboardBackground, power, target, loads, codeChange, typed, action, fixes
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -431,7 +446,10 @@ public struct WireRequest: Codable, Equatable, Sendable {
         try container.encode(answers, forKey: .answers)
         try container.encodeIfPresent(attention, forKey: .attention)
         try container.encodeIfPresent(origin, forKey: .origin)
+        try container.encodeIfPresent(owner, forKey: .owner)
         try container.encodeIfPresent(mayAskFor, forKey: .mayAskFor)
+        try container.encodeIfPresent(addresses, forKey: .addresses)
+        try container.encodeIfPresent(clipboardBackground, forKey: .clipboardBackground)
         try container.encodeIfPresent(power, forKey: .power)
         try container.encodeIfPresent(target, forKey: .target)
         try container.encodeIfPresent(loads, forKey: .loads)

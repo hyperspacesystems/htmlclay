@@ -123,6 +123,26 @@ public enum Strings {
         public static let originEcosystem = "Signed by HTML Clay"
         public static let originTeam = "From a shared folder"
         public static let originUnknown = "From outside this Mac"
+        public static let unnamedApp = "COPY: HTML file app"
+        public static let ownerYours = "COPY: Yours"
+        public static let ownerElsewhere = "COPY: From elsewhere"
+        public static let codeStateTitle = "COPY: Code"
+        public static let codeStateAccepted = "COPY: Accepted"
+        public static let codeStatePending = "COPY: Waiting for approval"
+        public static let codeStatePendingSub = "COPY: Full access and kept folders wait until you review the updated code."
+        public static let clipboardReadsTitle = "COPY: Clipboard reads"
+        public static func clipboardReadsValue(_ count: Int) -> String {
+            count == 1 ? "COPY: 1 background read" : "COPY: \(count) background reads"
+        }
+        public static func activityClipboardReads(_ reads: Int) -> String {
+            reads == 1 ? "COPY: 1 clipboard read" : "COPY: \(reads) clipboard reads"
+        }
+        public static let claimTitle = "COPY: Ownership"
+        public static let claimSub = "COPY: Confirm this HTML file is yours with a typed phrase so it runs as your own app."
+        public static let claimButton = "COPY: I made this…"
+        public static func stopNoticeBanner(name: String, command: String) -> String {
+            "COPY: \(name) started \(command) for the first time after an outside edit."
+        }
         public static let spotlightDescription = "HTML file app"
         public static let renameField = "App name"
         public static let renameConfirm = "Rename"
@@ -131,7 +151,8 @@ public enum Strings {
         public static let uninstallLead = "The app and its permissions go away. Your file and its versions stay where they are."
         public static let uninstallConfirm = "Uninstall"
         public static let uninstallCancel = "Cancel"
-        public static let mayAskNote = "Installing grants none of these yet, and the app asks the first time it needs one."
+        public static let mayAskNoteYours = "COPY: Your app can use these as soon as it is installed, except full access, which it asks for first."
+        public static let mayAskNoteElsewhere = "COPY: Notifications, copying to the clipboard, the menu bar and staying on top work as soon as it is installed. Keyboard shortcuts, reading the clipboard, Ask AI and full access ask first."
         public static func renameTitle(_ name: String) -> String { "Rename \(name)" }
         public static func uninstallTitle(_ name: String) -> String { "Uninstall \(name)?" }
         public static let runningNowTitle = "Running now"
@@ -157,6 +178,7 @@ public enum Strings {
         public static let keptEmpty = "No folders or files kept for next time."
         public static let askAITitle = "Ask AI"
         public static let askAISub = "When on, this HTML file app can send questions to your AI Editing engine without asking."
+        public static let askAISubElsewhere = "COPY: When on, this HTML file app may ask once before it sends questions to your AI Editing engine. When off, it never can."
         public static func neverLine(_ power: String) -> String { "You chose Never for \(powerName(power))" }
         public static let allowAsking = "Allow Asking"
         public static let revokeAll = "Revoke All"
@@ -187,8 +209,6 @@ public enum Strings {
             typed ? Strings.Apps.fullAccessAllowed + " (typed I UNDERSTAND)" : Strings.Apps.fullAccessAllowed
         }
         public static let askAgainOnCodeChanges = "Ask Again on Code Changes"
-        public static let thisFileIsMine = "This File Is Mine"
-        public static let thisFileIsMineSub = "Opens a prompt where you type I UNDERSTAND to treat this HTML file as yours."
         public static let revoke = "Revoke"
         public static func activityCommandStart(_ command: String) -> String { "Started \(command)" }
         public static func activityCommandEnd(_ end: String, exitCode: Int? = nil, duration: String = "", command: String = "") -> String {
@@ -265,6 +285,7 @@ public enum Strings {
             case "clipboard": return "May ask for: use the clipboard"
             case "notifications": return "May ask for: show notifications"
             case "always-on-top": return "May ask for: stay on top of other windows"
+            case "ai": return "COPY: May ask for: use Ask AI"
             default: return nil
             }
         }
@@ -764,9 +785,17 @@ public enum Strings {
         public static func installLead(_ document: String) -> String { "It opens in its own window and saves to \(document). It goes in HTML Clay Apps, in the Applications folder in your home folder." }
         public static let installApp = "Install"
         public static let installMine = "COPY: I made this"
+        public static let installCancel = "COPY: Cancel"
+        public static let installOwnerYours = "COPY: Yours"
+        public static let installOwnerElsewhere = "COPY: From elsewhere"
+        public static func installAddresses(_ addresses: [String]) -> String {
+            "COPY: May connect to: \(addresses.joined(separator: ", "))"
+        }
+        public static let installClipboardBackground = "COPY: Can read your clipboard in the background while open."
         public static func keepTitle(_ app: String, _ folder: String) -> String { "Let \(app) keep using \(folder)?" }
         public static func smallPowerTitle(_ power: String, app: String, target: String) -> String {
             switch power {
+            case "ai": return "COPY: Let \(app) use Ask AI?"
             case "ai-hourly": return "\(app) has asked AI 60 times in the last hour. Let it keep asking today?"
             case "notifications": return "Let \(app) show notifications?"
             case "clipboard": return "Let \(app) copy to the clipboard?"
@@ -779,6 +808,7 @@ public enum Strings {
         }
         public static func smallPowerBody(_ power: String, app: String, target: String, keepRunning: Bool) -> String {
             switch power {
+            case "ai": return "COPY: Ask AI runs your AI Editing agent and uses your AI plan. You can turn this off anytime in Settings › Apps."
             case "ai-hourly": return "Each Ask AI request runs your AI agent and uses your AI plan. Keep Asking Today removes the hourly limit for this HTML file app until midnight. Not Now makes the app wait until it is under 60 in an hour again. Never for This App keeps the 60 an hour limit for good and never asks about it again, while Ask AI stays on."
             case "notifications": return "\(app) can show alerts on this Mac while it runs. You can turn this off anytime in Settings › Apps."
             case "clipboard": return "\(app) can copy text to your clipboard, replacing what you copied last, without reading what is there now. You can remove this anytime in Settings › Apps."
@@ -838,15 +868,6 @@ public enum Strings {
             default: return "It's trying to use: \(path)"
             }
         }
-        public static func fullAccessOrigin(_ tier: String) -> String {
-            switch tier {
-            case "mine": return Apps.originMine
-            case "ecosystem": return Apps.originEcosystem
-            case "team": return Apps.originTeam
-            case "unknown": return Apps.originUnknown
-            default: return ""
-            }
-        }
         public static let allowFullAccess = "Allow Full Access"
         public static let followMineCheckbox = "Don't ask again while this file stays mine"
         public static let showCode = "Show Code"
@@ -855,6 +876,9 @@ public enum Strings {
         /// The typed warning for a file that was not made on this Mac.
         public static func fullAccessWarning(_ app: String) -> String {
             "\(app) wasn't made on this Mac. Full access lets it run any command and read, change or delete any file you can reach."
+        }
+        public static func fullAccessClaimedWarning(_ app: String) -> String {
+            "COPY: Full access lets \(app) run any command and read, change or delete any file you can reach."
         }
         public static let fullAccessLimit = "A command can also make changes on your Mac that stay after the app stops, and can change HTML Clay's own settings."
         public static let typeToConfirm = "Type I UNDERSTAND to confirm"
@@ -1303,6 +1327,10 @@ public enum Strings {
             case .addedToTeam: return "You were added to \(notice.name)"
             case .scriptsNotFixed: return "Couldn't update the scripts in \(notice.name)"
             case .newAppFailed: return "Couldn\u{2019}t create app: \u{201C}\(notice.name)\u{201D}"
+            case .appFirstCommandAfterEdit:
+                let name = RequestControls.cleanText(notice.name)
+                let command = RequestControls.cleanText(notice.detail)
+                return "COPY: \(name.isEmpty ? Apps.unnamedApp : name) started \(command.isEmpty ? "a program" : command)"
             }
         }
         public static func body(_ notice: HostNotice) -> String {
@@ -1312,6 +1340,7 @@ public enum Strings {
             case .addedToTeam: return "Set it up on this Mac in Settings › Folders."
             case .scriptsNotFixed: return "Its HTML file changed or couldn't be saved, so the file was left untouched. Try again in the app."
             case .newAppFailed: return "Your AI engine stopped or didn\u{2019}t return a usable HTML file, so HTML Clay saved nothing. Try again from the menu bar, or check AI Editing settings."
+            case .appFirstCommandAfterEdit: return "COPY: First time after an outside edit to its HTML file. Open Settings › Apps to stop it if you didn't expect this."
             }
         }
         // copy: live notification card button, max 16 chars
@@ -1322,6 +1351,7 @@ public enum Strings {
             case .addedToTeam: return "Set up"
             case .scriptsNotFixed: return "App settings"
             case .newAppFailed: return "Open AI Settings"
+            case .appFirstCommandAfterEdit: return "COPY: App settings"
             }
         }
         // copy: live notification card, why it shows in the corner instead of Notification Center, max 80 chars

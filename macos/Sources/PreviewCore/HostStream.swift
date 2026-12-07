@@ -55,7 +55,7 @@ public enum HostStreamChange: Equatable, Sendable {
 /// A conflict, a key the server stopped accepting, or a team the person was
 /// added to. The host sends each once; id is stable across restarts.
 public struct HostNotice: Equatable, Sendable {
-    public enum Kind: String, Sendable { case conflict, keyStopped, addedToTeam, scriptsNotFixed, newAppFailed }
+    public enum Kind: String, Sendable { case conflict, keyStopped, addedToTeam, scriptsNotFixed, newAppFailed, appFirstCommandAfterEdit }
     public var id: String
     public var kind: Kind
     public var folderID: String?
@@ -77,6 +77,7 @@ public struct HostNotice: Equatable, Sendable {
         case .addedToTeam: return .settings(.folders)
         case .scriptsNotFixed: return .settings(.apps)
         case .newAppFailed: return .settings(.aiEditing)
+        case .appFirstCommandAfterEdit: return .settings(.apps)
         }
     }
 }

@@ -52,6 +52,82 @@ public struct RequestChoice: Equatable, Sendable {
 /// folder. A host snapshot carries the list; sample data has none, so its kind
 /// decides.
 public enum RequestControls {
+    private static func isSpaceBreakScalar(_ scalar: Unicode.Scalar) -> Bool {
+        switch scalar.value {
+        case 0x0009, 0x000A, 0x000B, 0x000C, 0x000D, 0x0085, 0x2028, 0x2029:
+            return true
+        default:
+            return false
+        }
+    }
+
+    private static func isHiddenScalar(_ scalar: Unicode.Scalar) -> Bool {
+        if scalar.properties.generalCategory == .control { return true }
+        switch scalar.value {
+        case 0x061C, 0x200B...0x200F, 0x202A...0x202E, 0x2060, 0x2066...0x2069, 0xFEFF:
+            return true
+        default:
+            return false
+        }
+    }
+
+    private static func sanitize(_ raw: String, trimEnds: Bool, expandTabs: Bool) -> String {
+        let scalars = Array(raw.unicodeScalars)
+        var out = String.UnicodeScalarView()
+        out.reserveCapacity(scalars.count)
+        var index = 0
+        while index < scalars.count {
+            let scalar = scalars[index]
+            if expandTabs && scalar.value == 0x0009 {
+                out.append(contentsOf: "    ".unicodeScalars)
+                index += 1
+                continue
+            }
+            if isSpaceBreakScalar(scalar) {
+                out.append(" ")
+                if scalar.value == 0x000D && index + 1 < scalars.count && scalars[index + 1].value == 0x000A {
+                    index += 2
+                } else {
+                    index += 1
+                }
+                continue
+            }
+            if !isHiddenScalar(scalar) {
+                out.append(scalar)
+            }
+            index += 1
+        }
+        let result = String(out)
+        return trimEnds ? result.trimmingCharacters(in: .whitespacesAndNewlines) : result
+    }
+
+    public static func cleanText(_ raw: String) -> String {
+        sanitize(raw, trimEnds: true, expandTabs: false)
+    }
+
+    public static func cleanDiffLine(_ raw: String) -> String {
+        sanitize(raw, trimEnds: false, expandTabs: true)
+    }
+
+    public static func cleanList(_ items: [String]?) -> [String] {
+        (items ?? []).map(cleanText).filter { !$0.isEmpty }
+    }
+
+    public static func appName(_ request: ProgramRequest) -> String {
+        let cleaned = cleanText(request.detail)
+        if !cleaned.isEmpty { return cleaned }
+        let doc = documentName(request)
+        return doc.isEmpty ? Strings.Apps.unnamedApp : doc
+    }
+
+    public static func showsKeptTargetPower(_ power: String) -> Bool {
+        power.isEmpty || power == "files-keep"
+    }
+
+    public static func isKeepRunning(_ request: ProgramRequest) -> Bool {
+        request.action == "keep-running"
+    }
+
     public static func answers(_ request: ProgramRequest, isSample: Bool) -> [String] {
         isSample ? sampleAnswers(request) : request.answers
     }
@@ -95,12 +171,12 @@ public enum RequestControls {
 
     /// The document that asks, shown by its file name: the host names it by its path.
     public static func documentName(_ request: ProgramRequest) -> String {
-        ProgramControls.documentLabel(request.document)
+        cleanText(ProgramControls.documentLabel(request.document))
     }
 
     public static func fileName(_ request: ProgramRequest) -> String {
-        let name = (request.path as NSString).lastPathComponent
-        return name.isEmpty ? request.program : name
+        let name = cleanText((request.path as NSString).lastPathComponent)
+        return name.isEmpty ? cleanText(request.program) : name
     }
 
     /// Whether the window shows the follow checkbox: only when the host offers
@@ -130,11 +206,29 @@ public enum RequestControls {
     /// The full-access question's title: what the app is trying to do, a command
     /// line, or a file call (action) on a path (target).
     public static func fullAccessTitle(_ request: ProgramRequest) -> String {
-        let target = request.target ?? ""
+        let app = appName(request)
+        let action = cleanText(request.action ?? "")
+        let target = cleanText(request.target ?? "")
         if !target.isEmpty {
-            return Strings.Request.fullAccessQuestion(request.detail, fileAction: Strings.Request.fullAccessFileAction(request.action ?? "", path: target))
+            return Strings.Request.fullAccessQuestion(app, fileAction: Strings.Request.fullAccessFileAction(action, path: target))
         }
-        return Strings.Request.fullAccessQuestion(request.detail, command: request.action ?? "")
+        return Strings.Request.fullAccessQuestion(app, command: action)
+    }
+
+    public static func fullAccessWarning(_ request: ProgramRequest) -> String {
+        let app = appName(request)
+        if request.owner == "yours" || request.origin == "mine" {
+            return Strings.Request.fullAccessClaimedWarning(app)
+        }
+        return Strings.Request.fullAccessWarning(app)
+    }
+
+    public static func unpinnedTitle(_ request: ProgramRequest) -> String {
+        let app = appName(request)
+        let canFix = offersFixScripts(request)
+        return request.origin == "mine"
+            ? Strings.Request.unpinnedMineLead(app, canFix: canFix)
+            : Strings.Request.unpinnedOtherLead(app)
     }
 
     private static func title(_ answer: String, _ request: ProgramRequest) -> String {
@@ -161,11 +255,12 @@ public enum RequestControls {
             }
         }
         switch answer {
+        case RequestAnswer.deny where request.kind == .installApp: return Strings.Request.installCancel
         case RequestAnswer.deny, RequestAnswer.denyDocument: return Strings.Request.dontAllow
         case RequestAnswer.allowOnce: return Strings.Request.allowOnce
         case RequestAnswer.trustFolder:
             return request.kind == .folderReadAgain
-                ? Strings.Request.trustNamed(request.folder)
+                ? Strings.Request.trustNamed(cleanText(request.folder))
                 : Strings.Request.trustThisFolder
         case RequestAnswer.allowDocument:
             switch request.kind {
@@ -211,7 +306,9 @@ public enum RequestControls {
         case .aiTools:
             return [RequestAnswer.deny, RequestAnswer.chooseFolder]
         case .installApp:
-            return [RequestAnswer.deny, RequestAnswer.install]
+            return request.owner == "elsewhere" || request.origin == "unknown"
+                ? [RequestAnswer.deny, RequestAnswer.install, RequestAnswer.installMine]
+                : [RequestAnswer.deny, RequestAnswer.install]
         case .appPower, .appCodeChange:
             return [RequestAnswer.deny, RequestAnswer.never, RequestAnswer.allow, RequestAnswer.allowFollow]
         case .appFullAccess:
@@ -223,7 +320,9 @@ public enum RequestControls {
 
     /// The fixes the refusal panel lists.
     public static func fixes(_ request: ProgramRequest) -> [ScriptFix] {
-        request.fixes ?? []
+        (request.fixes ?? []).map { fix in
+            ScriptFix(src: cleanText(fix.src), action: fix.action, why: fix.why, noVersion: fix.noVersion)
+        }
     }
 
     /// Whether the panel may offer to fix the scripts: every one of them can be
@@ -241,7 +340,8 @@ public enum RequestControls {
     /// The folder an unknown HTML file could reach, as a person reads it:
     /// the home folder written as ~, and the folder's name when no path came.
     public static func unknownFolder(_ request: ProgramRequest) -> String {
-        request.path.isEmpty ? request.folder : (request.path as NSString).abbreviatingWithTildeInPath
+        let raw = request.path.isEmpty ? request.folder : (request.path as NSString).abbreviatingWithTildeInPath
+        return cleanText(raw)
     }
 
     /// Why HTML Clay cannot vouch for an unknown document, from the reason the

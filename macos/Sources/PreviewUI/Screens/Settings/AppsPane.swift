@@ -48,12 +48,25 @@ struct AppsPane: View {
                     .toggleStyle(KilnSwitchStyle())
                 }
             }
+            ForEach(AppsControls.stopNoticeRuns(model.snapshot)) { run in
+                KilnCard(kind: .warn) {
+                    KilnRow(title: AppsControls.stopNoticeText(run)) {
+                        Image(systemName: Symbols.warning)
+                            .font(.system(size: 14))
+                            .foregroundStyle(kiln.warnFg)
+                    } trailing: {
+                        Button(Strings.Apps.stop) { model.send(.stopRun(id: run.appID, run: run.id)) }
+                            .buttonStyle(KilnButtonStyle(.plain))
+                    }
+                }
+                .padding(.top, 10)
+            }
             if !model.snapshot.runningNow.isEmpty {
                 KilnGroupTitle(Strings.Apps.runningNowTitle)
                 KilnCard {
                     ForEach(Array(model.snapshot.runningNow.enumerated()), id: \.element.id) { index, run in
                         if index > 0 { KilnRowDivider() }
-                        KilnRow(title: run.appName, subtitle: AppsControls.runningSubtitle(run)) {
+                        KilnRow(title: AppsControls.runName(run), subtitle: AppsControls.runningSubtitle(run)) {
                             Image(systemName: AppsControls.runningIcon(run))
                                 .font(.system(size: 14))
                                 .foregroundStyle(kiln.muted)
@@ -75,7 +88,7 @@ struct AppsPane: View {
                 }
             }
         }
-        .alert(Strings.Apps.renameTitle(renaming?.name ?? ""), isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
+        .alert(Strings.Apps.renameTitle(renaming.map(AppsControls.appName) ?? String()), isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
             TextField(Strings.Apps.renameField, text: $newName)
             Button(Strings.Apps.renameConfirm) {
                 if let app = renaming { model.send(.renameApp(id: app.id, name: newName)) }
@@ -85,7 +98,7 @@ struct AppsPane: View {
         } message: {
             Text(Strings.Apps.renameNote)
         }
-        .alert(Strings.Apps.uninstallTitle(uninstalling?.name ?? ""), isPresented: Binding(get: { uninstalling != nil }, set: { if !$0 { uninstalling = nil } })) {
+        .alert(Strings.Apps.uninstallTitle(uninstalling.map(AppsControls.appName) ?? String()), isPresented: Binding(get: { uninstalling != nil }, set: { if !$0 { uninstalling = nil } })) {
             Button(Strings.Apps.uninstallConfirm, role: .destructive) {
                 if let app = uninstalling { model.send(.uninstallApp(id: app.id)) }
                 uninstalling = nil
@@ -94,7 +107,7 @@ struct AppsPane: View {
         } message: {
             Text(Strings.Apps.uninstallLead)
         }
-        .alert(Strings.Apps.revokeAllTitle(revoking?.name ?? ""), isPresented: Binding(get: { revoking != nil }, set: { if !$0 { revoking = nil } })) {
+        .alert(Strings.Apps.revokeAllTitle(revoking.map(AppsControls.appName) ?? String()), isPresented: Binding(get: { revoking != nil }, set: { if !$0 { revoking = nil } })) {
             Button(Strings.Apps.revokeAllConfirm, role: .destructive) {
                 if let app = revoking { model.send(.revokeAll(id: app.id)) }
                 revoking = nil
@@ -115,6 +128,8 @@ struct AppsPane: View {
     private func row(_ app: InstalledApp) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             mainRow(app)
+            codeStateSection(app)
+            clipboardReadsSection(app)
             followSection(app)
             claimSection(app)
             keptSection(app)
@@ -126,11 +141,43 @@ struct AppsPane: View {
         }
     }
 
+    @ViewBuilder private func codeStateSection(_ app: InstalledApp) -> some View {
+        if let info = AppsControls.codeStateRow(app) {
+            KilnRow(title: info.title, subtitle: info.subtitle) {
+                Image(systemName: info.isPending ? Symbols.warning : Symbols.check)
+                    .font(.system(size: 13))
+                    .foregroundStyle(info.isPending ? kiln.warnFg : kiln.muted)
+            } trailing: {
+                if info.isPending {
+                    KilnPill(.warn, text: info.status)
+                } else {
+                    Text(info.status)
+                        .font(.system(size: 13))
+                        .foregroundStyle(kiln.muted)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func clipboardReadsSection(_ app: InstalledApp) -> some View {
+        if let reads = AppsControls.clipboardReadsRow(app) {
+            KilnRow(title: reads.title) {
+                Image(systemName: Symbols.copy)
+                    .font(.system(size: 13))
+                    .foregroundStyle(kiln.muted)
+            } trailing: {
+                Text(reads.value)
+                    .font(.system(size: 13))
+                    .foregroundStyle(kiln.muted)
+            }
+        }
+    }
+
     @ViewBuilder private func keptSection(_ app: InstalledApp) -> some View {
         if !app.kept.isEmpty {
             subHeader(Strings.Apps.keptTitle)
             ForEach(app.kept) { kept in
-                KilnRow(title: kept.name, subtitle: (kept.path as NSString).abbreviatingWithTildeInPath) {
+                KilnRow(title: RequestControls.cleanText(kept.name), subtitle: RequestControls.cleanText((kept.path as NSString).abbreviatingWithTildeInPath)) {
                     Image(systemName: kept.kind == "file" ? Symbols.doc : Symbols.folder)
                         .font(.system(size: 13))
                         .foregroundStyle(kiln.muted)
@@ -147,7 +194,7 @@ struct AppsPane: View {
     }
 
     private func askAISection(_ app: InstalledApp) -> some View {
-        KilnRow(title: Strings.Apps.askAITitle, subtitle: Strings.Apps.askAISub) {
+        KilnRow(title: Strings.Apps.askAITitle, subtitle: AppsControls.askAISub(app)) {
             Toggle(isOn: Binding(
                 get: { !app.never.contains("ai") },
                 set: { model.send(.setAskAI(id: app.id, on: $0)) }
@@ -172,16 +219,14 @@ struct AppsPane: View {
         }
     }
 
-    /// This File Is Mine, for an app whose HTML file is nobody's yet: it opens
-    /// the typed question rather than acting in one click.
     @ViewBuilder private func claimSection(_ app: InstalledApp) -> some View {
-        if app.claimable == true {
-            KilnRow(title: Strings.Apps.thisFileIsMine, subtitle: Strings.Apps.thisFileIsMineSub) {
-                Image(systemName: "questionmark.circle")
+        if AppsControls.showsClaim(app, in: model.snapshot) {
+            KilnRow(title: Strings.Apps.claimTitle, subtitle: Strings.Apps.claimSub) {
+                Image(systemName: Symbols.person)
                     .font(.system(size: 13))
                     .foregroundStyle(kiln.muted)
             } trailing: {
-                Button(Strings.Apps.thisFileIsMine) { model.send(.claimFile(id: app.id)) }
+                Button(Strings.Apps.claimButton) { model.send(.claimFile(id: app.id)) }
                     .buttonStyle(KilnButtonStyle(.plain))
             }
         }
@@ -204,7 +249,7 @@ struct AppsPane: View {
     /// The smaller powers the app may use, each with Revoke. Shortcuts share
     /// one row, because Revoke takes back every shortcut at once.
     @ViewBuilder private func allowedSection(_ app: InstalledApp) -> some View {
-        let allowed = app.allowed ?? []
+        let allowed = AppsControls.allowedRows(app)
         ForEach(allowed.filter { $0.power != "shortcuts" }, id: \.power) { item in
             KilnRow(title: Strings.Apps.smallPowerAllowedRow(item.power)) {
                 Button(Strings.Apps.revoke) { model.send(.revokePower(id: app.id, key: item.power)) }
@@ -277,7 +322,8 @@ struct AppsPane: View {
     }
 
     private func mainRow(_ app: InstalledApp) -> some View {
-        KilnRow(title: app.name, subtitle: AppsControls.subtitle(app)) {
+        let displayName = AppsControls.appName(app)
+        return KilnRow(title: displayName, subtitle: AppsControls.subtitle(app)) {
             Image(systemName: "app.badge")
                 .font(.system(size: 14))
                 .foregroundStyle(app.missing ? kiln.warnFg : kiln.muted)
@@ -289,13 +335,13 @@ struct AppsPane: View {
                         .foregroundStyle(kiln.warnFg)
                 }
                 Menu {
-                    Button(Strings.Apps.open) { send(.openApp(id: app.id), name: app.name) }
+                    Button(Strings.Apps.open) { send(.openApp(id: app.id), name: displayName) }
                     if app.missing {
                         Button(Strings.Apps.locate) { locating = app }
                     } else {
-                        Button(Strings.Apps.showHTMLFile) { send(.revealAppFile(id: app.id), sample: Strings.Preview.wouldShowInFinder(app.name)) }
+                        Button(Strings.Apps.showHTMLFile) { send(.revealAppFile(id: app.id), sample: Strings.Preview.wouldShowInFinder(displayName)) }
                     }
-                    Button(Strings.Apps.showInFinder) { send(.revealApp(id: app.id), sample: Strings.Preview.wouldShowInFinder(app.name)) }
+                    Button(Strings.Apps.showInFinder) { send(.revealApp(id: app.id), sample: Strings.Preview.wouldShowInFinder(displayName)) }
                     Divider()
                     Button(Strings.Apps.rename) { newName = app.name; renaming = app }
                     Button(Strings.Apps.uninstall) { uninstalling = app }
@@ -304,7 +350,7 @@ struct AppsPane: View {
                 }
                 .menuStyle(.borderlessButton)
                 .fixedSize()
-                .accessibilityLabel(Text(app.name))
+                .accessibilityLabel(Text(displayName))
             }
         }
     }

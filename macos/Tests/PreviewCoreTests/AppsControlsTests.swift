@@ -11,7 +11,7 @@ final class AppsControlsTests: XCTestCase {
             Strings.Apps.originUnknown,
             "May ask for: run commands and change files",
             "May ask for: show notifications",
-            Strings.Apps.mayAskNote,
+            Strings.Apps.mayAskNoteElsewhere,
         ])
         let mine = ProgramRequest(id: "r2", kind: .installApp, document: "/tmp/x.htmlclay", program: "", detail: "X", origin: "mine")
         XCTAssertEqual(AppsControls.installLines(mine), [Strings.Apps.originMine])
@@ -97,5 +97,173 @@ final class AppsControlsTests: XCTestCase {
         let path = NSHomeDirectory() + "/x.htmlclay"
         let app = InstalledApp(id: "a1", name: "X", path: path, origin: "mine")
         XCTAssertEqual(AppsControls.subtitle(app), "\(Strings.Apps.originMine) · ~/x.htmlclay")
+    }
+
+    /// Behaviour guarded: `AppsControls` formats `owner` (`yours`, `elsewhere`,
+    /// and fallback `origin` values `mine`, `ecosystem`, `verified`, `team`,
+    /// `unknown`), `codeState` (`accepted`, `pending`, and nil omission),
+    /// `clipboardReads` (`0` omitted, `1` singular, `N` plural, plus
+    /// `clipboard-read` activity entries), and `stopNotice` banners.
+    /// Bugs that fail it: `subtitle` ignoring `app.owner`, `codeStateRow`
+    /// hiding `pending` or marking `accepted` pending, `clipboardReadsRow`
+    /// showing zero counts, `activity` falling through to raw `"clipboard-read"`,
+    /// or `stopNoticeRuns` returning runs without `stopNotice`.
+    func testSettingsRowShowsOwnerCodeStateClipboardReadsAndStopNotice() {
+        let home = NSHomeDirectory()
+        let yours = InstalledApp(id: "a1", name: "Notes", path: home + "/notes.htmlclay", origin: "mine",
+                                 owner: "yours", codeState: "accepted", clipboardReads: 0)
+        XCTAssertEqual(AppsControls.subtitle(yours), "\(Strings.Apps.ownerYours) · ~/notes.htmlclay")
+        XCTAssertEqual(AppsControls.codeStateRow(yours),
+                       AppCodeStateRow(title: Strings.Apps.codeStateTitle, status: Strings.Apps.codeStateAccepted, subtitle: nil, isPending: false))
+        XCTAssertNil(AppsControls.clipboardReadsRow(yours))
+
+        let elsewhere = InstalledApp(id: "a2", name: "Calc", path: home + "/Downloads/calc.htmlclay", origin: "unknown",
+                                     owner: "elsewhere", codeState: "pending", clipboardReads: 1)
+        XCTAssertEqual(AppsControls.subtitle(elsewhere), "\(Strings.Apps.ownerElsewhere) · ~/Downloads/calc.htmlclay")
+        XCTAssertEqual(AppsControls.codeStateRow(elsewhere),
+                       AppCodeStateRow(title: Strings.Apps.codeStateTitle, status: Strings.Apps.codeStatePending,
+                                       subtitle: Strings.Apps.codeStatePendingSub, isPending: true))
+        XCTAssertEqual(AppsControls.clipboardReadsRow(elsewhere)?.title, Strings.Apps.clipboardReadsTitle)
+        XCTAssertEqual(AppsControls.clipboardReadsRow(elsewhere)?.value, Strings.Apps.clipboardReadsValue(1))
+
+        var manyReads = elsewhere
+        manyReads.clipboardReads = 7
+        manyReads.codeState = nil
+        XCTAssertNil(AppsControls.codeStateRow(manyReads))
+        XCTAssertEqual(AppsControls.clipboardReadsRow(manyReads)?.value, Strings.Apps.clipboardReadsValue(7))
+
+        XCTAssertEqual(AppsControls.ownerLabel(owner: nil, origin: "ecosystem"), Strings.Apps.originEcosystem)
+        XCTAssertEqual(AppsControls.ownerLabel(owner: nil, origin: "verified"), Strings.Apps.originEcosystem)
+        XCTAssertEqual(AppsControls.ownerLabel(owner: nil, origin: "team"), Strings.Apps.originTeam)
+        XCTAssertEqual(AppsControls.ownerLabel(owner: nil, origin: "unknown"), Strings.Apps.originUnknown)
+
+        let clipOne = AppActivity(at: "2026-01-01T10:00:00Z", kind: "clipboard-read", reads: 1)
+        let clipMany = AppActivity(at: "2026-01-01T10:01:00Z", kind: "clipboard-read", reads: 4)
+        XCTAssertTrue(AppsControls.activity(clipOne, app: yours).hasPrefix(Strings.Apps.activityClipboardReads(1)),
+                      AppsControls.activity(clipOne, app: yours))
+        XCTAssertTrue(AppsControls.activity(clipMany, app: yours).hasPrefix(Strings.Apps.activityClipboardReads(4)),
+                      AppsControls.activity(clipMany, app: yours))
+        XCTAssertFalse(AppsControls.activity(clipMany, app: yours).hasPrefix("clipboard-read"))
+
+        let quietRun = RunningItem(id: "r1", appID: "a1", appName: "Notes", kind: "command", started: "2026-01-01T10:00:00Z", label: "git status")
+        let flaggedRun = RunningItem(id: "r2", appID: "a1", appName: "Notes\u{202E}", kind: "command", started: "2026-01-01T10:00:00Z", label: "/usr/bin/curl\u{200B}", stopNotice: true)
+        let snap = HostSnapshot(runningNow: [quietRun, flaggedRun])
+        XCTAssertEqual(AppsControls.stopNoticeRuns(snap), [flaggedRun])
+        XCTAssertEqual(AppsControls.stopNoticeText(flaggedRun), Strings.Apps.stopNoticeBanner(name: "Notes", command: "/usr/bin/curl"))
+    }
+
+    /// Behaviour guarded: `AppsControls.showsClaim` requires all four terms:
+    /// `claimable == true`, `!missing`, app from elsewhere, and
+    /// `snapshot.hostCan("app.claimFile")`. Each term is flipped independently.
+    /// Bugs that fail it: gating on `claimable == true` alone so a `"yours"` or
+    /// `missing` app shows `"I made this…"`, ignoring `host.can`, or ignoring
+    /// `claimable`.
+    func testShowsClaimRequiresClaimableElsewherePresentAndHostCan() {
+        let baseApp = InstalledApp(id: "a1", name: "Calc", path: "/tmp/calc.html", missing: false,
+                                   origin: "unknown", claimable: true, owner: "elsewhere")
+        var snapshot = HostSnapshot()
+        snapshot.host.can = [HostActionType.appClaimFile: true]
+
+        XCTAssertTrue(AppsControls.showsClaim(baseApp, in: snapshot))
+
+        var legacyElsewhere = baseApp
+        legacyElsewhere.owner = nil
+        XCTAssertTrue(AppsControls.showsClaim(legacyElsewhere, in: snapshot))
+
+        var notClaimable = baseApp
+        notClaimable.claimable = false
+        XCTAssertFalse(AppsControls.showsClaim(notClaimable, in: snapshot))
+
+        var yoursApp = baseApp
+        yoursApp.owner = "yours"
+        XCTAssertFalse(AppsControls.showsClaim(yoursApp, in: snapshot))
+
+        var legacyMine = legacyElsewhere
+        legacyMine.origin = "mine"
+        XCTAssertFalse(AppsControls.showsClaim(legacyMine, in: snapshot))
+
+        var missingApp = baseApp
+        missingApp.missing = true
+        XCTAssertFalse(AppsControls.showsClaim(missingApp, in: snapshot))
+
+        var disallowed = snapshot
+        disallowed.host.can = [HostActionType.appClaimFile: false]
+        XCTAssertFalse(AppsControls.showsClaim(baseApp, in: disallowed))
+    }
+
+    /// Behaviour guarded: `AppsControls.installLines` shows the `owner` line,
+    /// cleaned `addresses`, `clipboardBackground`, and `mayAskFor` in order,
+    /// omitting empty `addresses` and false `clipboardBackground`, while sample
+    /// answers offer `installMine` only for an app from elsewhere.
+    /// Bugs that fail it: ignoring `request.owner`, dropping `addresses` or
+    /// `clipboardBackground`, showing `clipboardBackground` when false, or
+    /// offering `installMine` on `"yours"`.
+    func testInstallLinesIncludeOwnerAddressesAndBackgroundClipboard() {
+        let elsewhere = ProgramRequest(
+            id: "r1", kind: .installApp, document: "/tmp/map.htmlclay", program: "",
+            detail: "Trail Map", origin: "unknown", owner: "elsewhere",
+            mayAskFor: ["files"],
+            addresses: ["https://tiles.example.com\u{200B}", "https://api.example.com"],
+            clipboardBackground: false
+        )
+        XCTAssertEqual(AppsControls.installLines(elsewhere), [
+            Strings.Request.installOwnerElsewhere,
+            Strings.Request.installAddresses(["https://tiles.example.com", "https://api.example.com"]),
+            "May ask for: read and change files and folders you choose",
+            Strings.Apps.mayAskNoteElsewhere,
+        ])
+        XCTAssertEqual(AppsControls.installChoices(elsewhere, isSample: true).map(\.answer),
+                       [RequestAnswer.deny, RequestAnswer.install, RequestAnswer.installMine])
+
+        let yours = ProgramRequest(
+            id: "r2", kind: .installApp, document: "/tmp/clip.htmlclay", program: "",
+            detail: "Clip Tool", origin: "mine", owner: "yours",
+            mayAskFor: ["clipboard"],
+            addresses: [],
+            clipboardBackground: true
+        )
+        XCTAssertEqual(AppsControls.installLines(yours), [
+            Strings.Request.installOwnerYours,
+            Strings.Request.installClipboardBackground,
+            "May ask for: use the clipboard",
+            Strings.Apps.mayAskNoteYours,
+        ])
+        XCTAssertEqual(AppsControls.installChoices(yours, isSample: true).map(\.answer),
+                       [RequestAnswer.deny, RequestAnswer.install])
+    }
+
+    /// Settings › Apps names every app and running item even when its name is
+    /// only hidden characters, and cleans what a command or folder name could
+    /// use to reorder or split a Recent activity line. Bugs that fail it: a
+    /// title of zero-width characters showing as a blank row, a Stop card
+    /// saying "started  for the first time", or a command argument with a line
+    /// break or bidi override reaching the activity line.
+    func testSettingsNamesAreNeverEmptyAndActivityIsCleaned() {
+        let hidden = InstalledApp(id: "a1", name: "\u{200B}\u{202E}", path: "/Users/me/budget.htmlclay")
+        XCTAssertEqual(AppsControls.appName(hidden), "budget.htmlclay")
+        let joined = InstalledApp(id: "a2", name: "Dev \u{2028}Notes", path: "/tmp/x.htmlclay")
+        XCTAssertEqual(AppsControls.appName(joined), "Dev  Notes")
+        let run = RunningItem(id: "r1", appID: "a1", appName: "\u{200B}", kind: "command", started: "2026-01-01T10:00:00Z", label: "\u{200B}", stopNotice: true)
+        XCTAssertEqual(AppsControls.runName(run), Strings.Apps.unnamedApp)
+        XCTAssertEqual(AppsControls.stopNoticeText(run), Strings.Apps.stopNoticeBanner(name: Strings.Apps.unnamedApp, command: "command"))
+        let record = AppActivity(at: "2026-01-01T10:00:00Z", kind: "command", phase: "start", argv: ["/usr/bin/curl", "https://e.example/\u{202E}hs.txt\nAllowed full access"])
+        let line = AppsControls.commandLine(record)
+        XCTAssertFalse(line.unicodeScalars.contains { $0.value == 0x202E || $0.value == 0x0A }, line)
+        XCTAssertEqual(AppsControls.keptName("/tmp/doc\u{202E}fdp.app"), "docfdp.app")
+    }
+
+    /// Ask AI on an app from elsewhere still asks once, so its switch says so
+    /// and its Allowed row (with Revoke) stays; your own apps never ask, so a
+    /// leftover Ask AI row is hidden. Bugs that fail it: the switch telling a
+    /// person a downloaded app sends questions "without asking", or a Revoke
+    /// on your own app that changes nothing.
+    func testAskAIRowsFollowTheOwner() {
+        let ai = [AllowedPower(power: "ai", scope: nil), AllowedPower(power: "notifications", scope: nil)]
+        let elsewhere = InstalledApp(id: "a1", name: "Map", path: "/tmp/map.htmlclay", origin: "unknown", owner: "elsewhere", allowed: ai)
+        let yours = InstalledApp(id: "a2", name: "Notes", path: "/tmp/notes.htmlclay", origin: "mine", owner: "yours", allowed: ai)
+        XCTAssertEqual(AppsControls.askAISub(elsewhere), Strings.Apps.askAISubElsewhere)
+        XCTAssertEqual(AppsControls.askAISub(yours), Strings.Apps.askAISub)
+        XCTAssertEqual(AppsControls.allowedRows(elsewhere).map(\.power), ["ai", "notifications"])
+        XCTAssertEqual(AppsControls.allowedRows(yours).map(\.power), ["notifications"])
     }
 }

@@ -289,7 +289,10 @@ public struct ProgramRequest: Codable, Equatable, Identifiable, Sendable {
     /// The install question's lines: where the HTML file came from, and the
     /// powers its declaration lists.
     public var origin: String?
+    public var owner: String?
     public var mayAskFor: [String]?
+    public var addresses: [String]?
+    public var clipboardBackground: Bool?
     /// An installed app's questions: the power asked for, the folder or file it
     /// names, the hosts of the loaded code's outside scripts, and the code change.
     public var power: String?
@@ -305,13 +308,14 @@ public struct ProgramRequest: Codable, Equatable, Identifiable, Sendable {
     /// raises its window when the count goes up; nothing else about the
     /// question changes. Older hosts send none, which reads as never raised.
     public var attention: Int?
-    public init(id: String, kind: Kind, document: String, program: String, folder: String = "", path: String = "", detail: String = "", revision: Int = 0, answers: [String] = [], documentID: String? = nil, attention: Int? = nil, origin: String? = nil, mayAskFor: [String]? = nil, power: String? = nil, target: String? = nil, loads: [String]? = nil, codeChange: CodeChange? = nil, typed: Bool? = nil, action: String? = nil, fixes: [ScriptFix]? = nil) {
+    public init(id: String, kind: Kind, document: String, program: String, folder: String = "", path: String = "", detail: String = "", revision: Int = 0, answers: [String] = [], documentID: String? = nil, attention: Int? = nil, origin: String? = nil, owner: String? = nil, mayAskFor: [String]? = nil, addresses: [String]? = nil, clipboardBackground: Bool? = nil, power: String? = nil, target: String? = nil, loads: [String]? = nil, codeChange: CodeChange? = nil, typed: Bool? = nil, action: String? = nil, fixes: [ScriptFix]? = nil) {
         self.power = power; self.target = target; self.loads = loads; self.codeChange = codeChange
         self.typed = typed; self.action = action; self.fixes = fixes
         self.id = id; self.kind = kind; self.document = document; self.program = program; self.folder = folder
         self.path = path; self.detail = detail; self.revision = revision; self.answers = answers
         self.documentID = documentID; self.attention = attention
-        self.origin = origin; self.mayAskFor = mayAskFor
+        self.origin = origin; self.owner = owner; self.mayAskFor = mayAskFor
+        self.addresses = addresses; self.clipboardBackground = clipboardBackground
     }
 }
 
@@ -685,9 +689,10 @@ public struct RunningItem: Codable, Equatable, Identifiable, Sendable {
     public var started: String
     /// What a full-access command is running, shown on its row.
     public var label: String?
-    public init(id: String, appID: String, appName: String, kind: String, engine: String = "", started: String, label: String? = nil) {
+    public var stopNotice: Bool?
+    public init(id: String, appID: String, appName: String, kind: String, engine: String = "", started: String, label: String? = nil, stopNotice: Bool? = nil) {
         self.id = id; self.appID = appID; self.appName = appName; self.kind = kind; self.engine = engine
-        self.started = started; self.label = label
+        self.started = started; self.label = label; self.stopNotice = stopNotice
     }
 }
 
@@ -718,12 +723,16 @@ public struct InstalledApp: Codable, Equatable, Identifiable, Sendable {
     /// File Is Mine can make the file their own.
     public var follows: Bool?
     public var claimable: Bool?
+    public var owner: String?
+    public var codeState: String?
+    public var clipboardReads: Int?
     public var allowed: [AllowedPower]?
-    public init(id: String, name: String, path: String, missing: Bool = false, origin: String = "", launcher: String = "", kept: [KeptRoot] = [], never: [String] = [], activity: [AppActivity] = [], fullAccess: String? = nil, fullAccessTyped: Bool? = nil, follows: Bool? = nil, claimable: Bool? = nil, allowed: [AllowedPower]? = nil) {
+    public init(id: String, name: String, path: String, missing: Bool = false, origin: String = "", launcher: String = "", kept: [KeptRoot] = [], never: [String] = [], activity: [AppActivity] = [], fullAccess: String? = nil, fullAccessTyped: Bool? = nil, follows: Bool? = nil, claimable: Bool? = nil, owner: String? = nil, codeState: String? = nil, clipboardReads: Int? = nil, allowed: [AllowedPower]? = nil) {
         self.id = id; self.name = name; self.path = path; self.missing = missing; self.origin = origin
         self.launcher = launcher; self.kept = kept; self.never = never; self.activity = activity
         self.fullAccess = fullAccess; self.fullAccessTyped = fullAccessTyped; self.allowed = allowed
         self.follows = follows; self.claimable = claimable
+        self.owner = owner; self.codeState = codeState; self.clipboardReads = clipboardReads
     }
 }
 

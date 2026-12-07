@@ -404,4 +404,69 @@ final class RequestFlowTests: XCTestCase {
               let (data, response) = try? await URLSession.shared.data(from: url) else { return (0, String()) }
         return ((response as? HTTPURLResponse)?.statusCode ?? 0, String(decoding: data, as: UTF8.self))
     }
+
+    /// Behaviour guarded: `Strings.Request.smallPowerTitle` and `smallPowerBody`
+    /// have dedicated `COPY:` wording for `power == "ai"` (Ask AI asked once on
+    /// an app from elsewhere), and `RequestControls.fullAccessWarning` avoids
+    /// saying `"wasn't made on this Mac"` on a claimed `"yours"` app.
+    /// Bugs that fail it: missing `case "ai"` so `smallPowerTitle` falls through
+    /// to `keepTitle("Focus Timer", "")` (`"Let Focus Timer keep using ?"`), or
+    /// contradicting `"COPY: Yours"` with `"wasn't made on this Mac"`.
+    func testAskAIPowerQuestionUsesAskAIWordingAndClaimedFullAccessAvoidsContradiction() {
+        let title = Strings.Request.smallPowerTitle("ai", app: "Focus Timer", target: "")
+        let body = Strings.Request.smallPowerBody("ai", app: "Focus Timer", target: "", keepRunning: false)
+        XCTAssertNotEqual(title, Strings.Request.keepTitle("Focus Timer", ""))
+        XCTAssertNotEqual(body, Strings.Request.keepBody("Focus Timer", ""))
+        XCTAssertTrue(title.contains("Ask AI"), title)
+        XCTAssertTrue(body.contains("Ask AI"), body)
+
+        let claimed = ProgramRequest(id: "r-claimed", kind: .appFullAccess, document: "/tmp/focus.htmlclay",
+                                     program: "a1b2c3d4e5f60718", detail: "Focus Timer",
+                                     answers: ["deny", "never", "allow"], origin: "mine", owner: "yours", typed: true)
+        let claimedWarn = RequestControls.fullAccessWarning(claimed)
+        XCTAssertFalse(claimedWarn.contains("wasn't made"), claimedWarn)
+
+        let stranger = ProgramRequest(id: "r-else", kind: .appFullAccess, document: "/tmp/focus.htmlclay",
+                                      program: "a1b2c3d4e5f60718", detail: "Focus Timer",
+                                      answers: ["deny", "never", "allow"], origin: "unknown", owner: "elsewhere", typed: true)
+        XCTAssertTrue(RequestControls.fullAccessWarning(stranger).contains("wasn't made"))
+    }
+
+    /// Behaviour guarded: `RequestControls.cleanText`, `cleanDiffLine`,
+    /// `appName`, `documentName`, `fileName`, `fullAccessTitle`, and `fixes`
+    /// strip Unicode control characters, bidi overrides (`U+202A-202E`),
+    /// isolates (`U+2066-2069`), marks (`U+200E`, `U+200F`, `U+061C`), and
+    /// zero-width characters (`U+200B-200D`, `U+2060`, `U+FEFF`), turn line and
+    /// paragraph breaks (`U+2028`, `U+2029`, `\r\n`, `\n`, `\t`) into spaces,
+    /// and fall back to the file name when `<title>` holds only hidden scalars.
+    /// Bugs that fail it: leaving any bidi/zero-width/line-separator scalar in
+    /// `cleanText` or `cleanDiffLine`, trimming unified diff context indentation,
+    /// or returning an empty string from `appName`.
+    func testCleanTextAndCleanDiffLineStripControlBidiAndZeroWidthCharacters() {
+        let spoofed = "\u{FEFF}Safe\u{200B}\u{200C}\u{200D}\u{2060}App\u{202E}txt.exe\u{202C}\u{2066}iso\u{2069}\u{200E}\u{200F}\u{061C}\u{0007}\u{0085}Line1\u{2028}Line2\u{2029}Line3\r\nLine4\tEnd"
+        XCTAssertEqual(RequestControls.cleanText(spoofed),
+                       "SafeApptxt.exeiso Line1 Line2 Line3 Line4 End")
+
+        XCTAssertEqual(RequestControls.cleanDiffLine("  \tconst x = \"\u{202E}evil\u{2028}break\u{200B}\";\r"),
+                       "      const x = \"evil break\"; ")
+        XCTAssertEqual(RequestControls.cleanDiffLine("+ allow\u{2067}spoof\u{2069}"),
+                       "+ allowspoof")
+
+        let blankTitle = ProgramRequest(id: "r-blank", kind: .installApp,
+                                        document: "/Users/sam/Downloads/notes\u{202E}.htmlclay",
+                                        program: "", detail: "\u{200B}\u{202E}\u{FEFF}")
+        XCTAssertEqual(RequestControls.documentName(blankTitle), "notes.htmlclay")
+        XCTAssertEqual(RequestControls.appName(blankTitle), "notes.htmlclay")
+
+        let full = ProgramRequest(id: "r-full", kind: .appFullAccess,
+                                  document: "/tmp/tool.htmlclay", program: "",
+                                  detail: "Build\u{202E}Tool",
+                                  action: "rm\u{2028}-rf /tmp/x\u{200F}",
+                                  fixes: [ScriptFix(src: "https://cdn.example.com/\u{202E}a.js", action: "pin")])
+        let fullTitle = RequestControls.fullAccessTitle(full)
+        XCTAssertTrue(fullTitle.contains("BuildTool"), fullTitle)
+        XCTAssertTrue(fullTitle.contains("rm -rf /tmp/x"), fullTitle)
+        XCTAssertFalse(fullTitle.unicodeScalars.contains { $0.value == 0x202E || $0.value == 0x2028 || $0.value == 0x200F })
+        XCTAssertEqual(RequestControls.fixes(full).first?.src, "https://cdn.example.com/a.js")
+    }
 }

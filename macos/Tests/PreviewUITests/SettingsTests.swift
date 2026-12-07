@@ -254,4 +254,105 @@ final class SettingsTests: XCTestCase {
             XCTAssertGreaterThanOrEqual(hosting.fittingSize.height, 50, note.rawValue)
         }
     }
+
+    /// Behaviour guarded: `AppsPane` in `SettingsView(pane: .apps)` lays out at
+    /// `>= 840` pt width, renders `codeState`, `clipboardReads` (only when
+    /// `> 0`), the `stopNotice` warning card, and `claimSection` ONLY when
+    /// `AppsControls.showsClaim` is true (an `"elsewhere"` app with
+    /// `claimable: true` adds vertical height for the claim row, whereas a
+    /// `"yours"` app with `claimable: true` adds zero height), and submitting
+    /// `.claimFile` and `.stopRun` sends the exact `app.claimFile` and
+    /// `app.stop` wire actions.
+    /// Bugs that fail it: omitting `codeStateSection`, `clipboardReadsSection`,
+    /// or `stopNoticeRuns` in `AppsPane.swift`, rendering `clipboardReads` when
+    /// `0`, or gating `claimSection` on `app.claimable == true` alone so a
+    /// `"yours"` app renders `"I made this…"`.
+    func testAppsPaneRendersTrustFactsStopCardAndSendsClaimAction() async throws {
+        _ = NSApplication.shared
+        final class RecordingHost: HostClient {
+            var current: HostSnapshot
+            var actions: [HostAction] = []
+            init(_ snapshot: HostSnapshot) { self.current = snapshot }
+            func load() async throws -> HostSnapshot { current }
+            func perform(_ action: HostAction) async -> HostOutcome {
+                actions.append(action)
+                return .done(current)
+            }
+            func check(_ action: HostAction) async -> Result<HostCheckAnswer, HostRefusal> { .success(HostCheckAnswer()) }
+            func subscribe(_ onChange: @escaping @MainActor (HostSnapshot) -> Void) -> HostSubscription { HostSubscription {} }
+        }
+
+        func paneSize(_ snapshot: HostSnapshot) -> NSSize {
+            let model = AppModel(host: RecordingHost(snapshot), initial: snapshot)
+            let hosting = NSHostingView(rootView: KilnRoot { SettingsView(pane: .apps) }.environment(model))
+            hosting.layoutSubtreeIfNeeded()
+            return hosting.fittingSize
+        }
+
+        var base = SampleData.snapshot(for: .newPerson)
+        base.isSample = false
+        base.host.appsAvailable = true
+        base.host.can = [
+            HostActionType.appClaimFile: true,
+            HostActionType.appStop: true,
+            HostActionType.appOpen: true,
+        ]
+        base.installedApps = [
+            InstalledApp(id: "app-1", name: "Daily Notes", path: "~/Notes/daily.htmlclay",
+                         origin: "mine", launcher: "~/Applications/HTML Clay Apps/Daily Notes.app",
+                         owner: "yours"),
+        ]
+        let bareSize = paneSize(base)
+        XCTAssertGreaterThanOrEqual(bareSize.width, 840)
+
+        var withZeroReads = base
+        withZeroReads.installedApps[0].clipboardReads = 0
+        XCTAssertEqual(paneSize(withZeroReads).height, bareSize.height, accuracy: 1,
+                       "0 clipboard reads must not add a row")
+
+        var withReads = base
+        withReads.installedApps[0].clipboardReads = 4
+        XCTAssertGreaterThan(paneSize(withReads).height, bareSize.height + 25,
+                             "clipboardReads > 0 must render clipboardReadsSection")
+
+        var withPendingCode = base
+        withPendingCode.installedApps[0].codeState = "pending"
+        XCTAssertGreaterThan(paneSize(withPendingCode).height, bareSize.height + 35,
+                             "pending codeState must render codeStateSection with its subtitle")
+
+        var yoursMarkedClaimable = base
+        yoursMarkedClaimable.installedApps[0].claimable = true
+        XCTAssertEqual(paneSize(yoursMarkedClaimable).height, bareSize.height, accuracy: 1,
+                       "an app whose owner is yours must never render I made this")
+
+        var elsewhereUnclaimable = base
+        elsewhereUnclaimable.installedApps[0].owner = "elsewhere"
+        elsewhereUnclaimable.installedApps[0].origin = "unknown"
+        elsewhereUnclaimable.installedApps[0].claimable = false
+        let elsewhereBaseSize = paneSize(elsewhereUnclaimable)
+
+        var elsewhereClaimable = elsewhereUnclaimable
+        elsewhereClaimable.installedApps[0].claimable = true
+        XCTAssertGreaterThan(paneSize(elsewhereClaimable).height, elsewhereBaseSize.height + 35,
+                             "a claimable app from elsewhere must render claimSection")
+
+        var withPlainRun = base
+        withPlainRun.runningNow = [
+            RunningItem(id: "run-1", appID: "app-1", appName: "Daily Notes", kind: "command",
+                        started: "2026-12-03T09:00:00Z", label: "/usr/local/bin/sync-notes", stopNotice: false),
+        ]
+        let plainRunSize = paneSize(withPlainRun)
+
+        var withStopNotice = withPlainRun
+        withStopNotice.runningNow[0].stopNotice = true
+        XCTAssertGreaterThan(paneSize(withStopNotice).height, plainRunSize.height + 35,
+                             "stopNotice == true must render the warning card above Running now")
+
+        let host = RecordingHost(elsewhereClaimable)
+        let model = AppModel(host: host, initial: elsewhereClaimable)
+        _ = await model.submit(.claimFile(id: "app-1"))
+        _ = await model.submit(.stopRun(id: "app-1", run: "run-1"))
+        XCTAssertEqual(host.actions, [.claimFile(id: "app-1"), .stopRun(id: "app-1", run: "run-1")])
+        XCTAssertEqual(HostActionWire.wire(.claimFile(id: "app-1"))?.type, HostActionType.appClaimFile)
+    }
 }

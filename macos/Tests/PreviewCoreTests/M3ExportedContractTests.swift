@@ -187,4 +187,142 @@ final class M3ExportedContractTests: XCTestCase {
         XCTAssertEqual(host.current.documents.map(\.id), Array(before.dropFirst()))
         XCTAssertEqual(SampleReducer.apply(.forgetDocument(id: "nobody"), to: host.current), host.current)
     }
+
+    /// Behaviour guarded: C3.4's `installedApps` (`owner`, `codeState`,
+    /// `clipboardReads`, `claimable`), `runningNow` (`stopNotice`), and
+    /// `installApp` `requests` (`owner`, `addresses`, `clipboardBackground`,
+    /// `installMine`) decode through `HostStreamState.receive(line:)` on the
+    /// exported transcript wire, round-trip through `HostWireCoding.encoder()`
+    /// with neither lost nor invented keys, and map onto `HostSnapshot`.
+    /// Bugs that fail it: dropping any new C3.4 field in `HostWire.swift` or
+    /// `HostSnapshotAdapter.swift`, or encoding nil optionals without
+    /// `encodeIfPresent`.
+    func testTrustFactsDecodeAndRoundTripFromExportedTranscript() throws {
+        let lines = try Data(contentsOf: Self.transcript).split(separator: 0x0A)
+        let firstLine = try XCTUnwrap(lines.first)
+        var event = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(firstLine)) as? [String: Any])
+        var snap = try XCTUnwrap(event["snapshot"] as? [String: Any])
+        var host = try XCTUnwrap(snap["host"] as? [String: Any])
+        var can = try XCTUnwrap(host["can"] as? [String: Bool])
+        can[HostActionType.appClaimFile] = true
+        host["can"] = can
+        snap["host"] = host
+        snap["installedApps"] = [
+            [
+                "id": "a1b2c3d4e5f60718",
+                "name": "Budget Tracker",
+                "path": "/Users/sam/Downloads/budget.htmlclay",
+                "missing": false,
+                "origin": "unknown",
+                "owner": "elsewhere",
+                "codeState": "pending",
+                "clipboardReads": 5,
+                "claimable": true,
+                "launcher": "/Users/sam/Applications/HTML Clay Apps/Budget Tracker.app",
+            ],
+            [
+                "id": "1122334455667788",
+                "name": "Daily Notes",
+                "path": "/Users/sam/notes/daily.htmlclay",
+                "missing": false,
+                "origin": "mine",
+                "owner": "yours",
+                "codeState": "accepted",
+                "launcher": "/Users/sam/Applications/HTML Clay Apps/Daily Notes.app",
+            ],
+        ]
+        snap["runningNow"] = [
+            [
+                "id": "run-1",
+                "appId": "1122334455667788",
+                "appName": "Daily Notes",
+                "kind": "command",
+                "label": "/usr/local/bin/backup-notes",
+                "started": "2026-11-13T12:00:00Z",
+                "stopNotice": true,
+            ],
+        ]
+        snap["requests"] = [
+            [
+                "id": "req-install-1",
+                "kind": "installApp",
+                "revision": 2,
+                "documentID": NSNull(),
+                "document": "/Users/sam/Downloads/budget.htmlclay",
+                "program": "",
+                "folder": "",
+                "path": "",
+                "detail": "Budget Tracker",
+                "origin": "unknown",
+                "owner": "elsewhere",
+                "mayAskFor": ["clipboard", "full-access"],
+                "addresses": ["https://api.example.com", "https://fonts.googleapis.com"],
+                "clipboardBackground": true,
+                "answers": ["deny", "install", "installMine"],
+            ],
+        ]
+        event["snapshot"] = snap
+
+        let encodedEvent = try JSONSerialization.data(withJSONObject: event)
+        var stream = HostStreamState()
+        let changes = try stream.receive(line: encodedEvent)
+        guard case let .show(wireSnapshot)? = changes.first else {
+            return XCTFail("expected .show from snapshot event, got \(changes)")
+        }
+
+        let originalSnapData = try JSONSerialization.data(withJSONObject: snap)
+        let reencodedSnapData = try HostWireCoding.encoder().encode(wireSnapshot)
+        var originalPaths: Set<String> = []
+        var roundPaths: Set<String> = []
+        Self.collectKeyPaths(in: try JSONSerialization.jsonObject(with: originalSnapData), prefix: "", into: &originalPaths)
+        Self.collectKeyPaths(in: try JSONSerialization.jsonObject(with: reencodedSnapData), prefix: "", into: &roundPaths)
+        XCTAssertEqual(roundPaths.subtracting(originalPaths), [], "re-encoded keys Go omitted")
+        XCTAssertEqual(originalPaths.subtracting(roundPaths), [], "lost keys Go sent")
+
+        let adapted = HostSnapshotAdapter.snapshot(from: wireSnapshot)
+        XCTAssertEqual(adapted.installedApps.count, 2)
+        let elsewhere = adapted.installedApps[0]
+        XCTAssertEqual(elsewhere.owner, "elsewhere")
+        XCTAssertEqual(elsewhere.codeState, "pending")
+        XCTAssertEqual(elsewhere.clipboardReads, 5)
+        XCTAssertEqual(elsewhere.claimable, true)
+        XCTAssertTrue(AppsControls.showsClaim(elsewhere, in: adapted))
+
+        let yours = adapted.installedApps[1]
+        XCTAssertEqual(yours.owner, "yours")
+        XCTAssertEqual(yours.codeState, "accepted")
+        XCTAssertNil(yours.clipboardReads)
+        XCTAssertNil(yours.claimable)
+        XCTAssertFalse(AppsControls.showsClaim(yours, in: adapted))
+
+        let run = try XCTUnwrap(adapted.runningNow.first)
+        XCTAssertEqual(run.stopNotice, true)
+        XCTAssertEqual(AppsControls.stopNoticeRuns(adapted).map(\.id), ["run-1"])
+
+        let installReq = try XCTUnwrap(adapted.requests.first)
+        XCTAssertEqual(installReq.kind, .installApp)
+        XCTAssertEqual(installReq.owner, "elsewhere")
+        XCTAssertEqual(installReq.addresses, ["https://api.example.com", "https://fonts.googleapis.com"])
+        XCTAssertEqual(installReq.clipboardBackground, true)
+        XCTAssertEqual(AppsControls.installChoices(installReq, isSample: false).map(\.answer),
+                       [RequestAnswer.deny, RequestAnswer.install, RequestAnswer.installMine])
+
+        let claimWire = try XCTUnwrap(HostActionWire.wire(.claimFile(id: elsewhere.id)))
+        XCTAssertEqual(claimWire.type, HostActionType.appClaimFile)
+        XCTAssertEqual(claimWire.args, ["id": .string(elsewhere.id)])
+    }
+
+    private static func collectKeyPaths(in object: Any, prefix: String, into paths: inout Set<String>) {
+        if let dictionary = object as? [String: Any] {
+            for (key, value) in dictionary {
+                let path = prefix.isEmpty ? key : "\(prefix).\(key)"
+                paths.insert(path)
+                collectKeyPaths(in: value, prefix: path, into: &paths)
+            }
+        } else if let array = object as? [Any] {
+            for value in array {
+                collectKeyPaths(in: value, prefix: "\(prefix)[]", into: &paths)
+            }
+        }
+    }
 }

@@ -258,4 +258,176 @@ final class RequestTests: XCTestCase {
         await arming.rearm()
         XCTAssertTrue(arming.allows(RequestAnswer.install))
     }
+
+    /// Behaviour guarded: `RequestBody` on `.installApp` renders the owner line,
+    /// scanned `addresses`, `clipboardBackground`, and sanitized `<title>`
+    /// (adding vertical height for the new trust lines), offers `"I made this"`
+    /// (`installMine`) only when the request includes it, delays both `install`
+    /// and `installMine` for 0.7 s while `deny` works immediately, and binds
+    /// `.defaultAction` (Return) exclusively to `deny`.
+    /// Bugs that fail it: assigning `.defaultAction` to `install` or
+    /// `installMine` (or to none), enabling `installMine` before 0.7 s,
+    /// rendering `installMine` when not offered, dropping `installLines` from
+    /// `installAppContent`, or leaving bidi/line-separator characters in
+    /// `RequestBody.installTitle`.
+    func testInstallSheetRendersTrustLinesArmsGrantsAndBindsReturnToRefuse() async {
+        _ = NSApplication.shared
+        var snapshot = SampleData.snapshot(for: .newPerson)
+        snapshot.isSample = false
+        let model = AppModel(host: SampleHost(persona: .newPerson), initial: snapshot)
+
+        let minimal = ProgramRequest(
+            id: "req-install-min",
+            kind: .installApp,
+            document: "/Users/sam/Notes/plain.htmlclay",
+            program: "",
+            detail: "Plain App",
+            revision: 1,
+            answers: [RequestAnswer.deny, RequestAnswer.install],
+            owner: "yours"
+        )
+        let elsewhere = ProgramRequest(
+            id: "req-install-elsewhere",
+            kind: .installApp,
+            document: "/Users/sam/Downloads/budget\u{202E}.htmlclay",
+            program: "",
+            detail: "Budget\u{202E}Sheet\u{2028}2026",
+            revision: 1,
+            answers: [RequestAnswer.deny, RequestAnswer.install, RequestAnswer.installMine],
+            origin: "unknown",
+            owner: "elsewhere",
+            mayAskFor: ["clipboard"],
+            addresses: ["https://api.example.com", "https://cdn.example.com"],
+            clipboardBackground: true
+        )
+        let item = WaitingItem(id: "w-install", kind: .programRequest, title: "Install", subjectID: elsewhere.id)
+
+        XCTAssertEqual(RequestBody.installTitle(elsewhere), Strings.Request.installTitle("BudgetSheet 2026"))
+        XCTAssertFalse(RequestBody.installTitle(elsewhere).unicodeScalars.contains { $0.value == 0x202E || $0.value == 0x2028 })
+
+        let elsewhereChoices = AppsControls.installChoices(elsewhere, isSample: false)
+        XCTAssertEqual(elsewhereChoices.map(\.answer), [RequestAnswer.deny, RequestAnswer.install, RequestAnswer.installMine])
+        XCTAssertEqual(elsewhereChoices.filter(RequestBody.isInstallDefaultAction).map(\.answer), [RequestAnswer.deny],
+                       "Return on the install sheet must trigger deny and never install or installMine")
+
+        let minimalChoices = AppsControls.installChoices(minimal, isSample: false)
+        XCTAssertEqual(minimalChoices.map(\.answer), [RequestAnswer.deny, RequestAnswer.install])
+
+        let arming = RequestArming(delay: 0.05)
+        XCTAssertTrue(arming.allows(RequestAnswer.deny))
+        XCTAssertFalse(arming.allows(RequestAnswer.install))
+        XCTAssertFalse(arming.allows(RequestAnswer.installMine))
+        await arming.rearm()
+        XCTAssertTrue(arming.allows(RequestAnswer.install))
+        XCTAssertTrue(arming.allows(RequestAnswer.installMine))
+        arming.disarm()
+        XCTAssertFalse(arming.allows(RequestAnswer.installMine), "re-focusing or changing revision must disarm installMine again")
+
+        let minView = NSHostingView(rootView: KilnRoot {
+            RequestBody(request: minimal, item: item, position: 1, total: 1, actions: RequestActions())
+        }.environment(model))
+        minView.layoutSubtreeIfNeeded()
+
+        let richView = NSHostingView(rootView: KilnRoot {
+            RequestBody(request: elsewhere, item: item, position: 1, total: 1, actions: RequestActions())
+        }.environment(model))
+        richView.layoutSubtreeIfNeeded()
+
+        XCTAssertEqual(minView.fittingSize.width, 460, accuracy: 1)
+        XCTAssertEqual(richView.fittingSize.width, 460, accuracy: 1)
+        XCTAssertGreaterThan(richView.fittingSize.height, minView.fittingSize.height + 50,
+                             "addresses, clipboardBackground, and mayAskFor lines must render in installAppContent")
+    }
+
+    /// Return on the install sheet, as the view binds it, answers Cancel, even
+    /// once Install and "I made this" are armed. Bugs that fail it: the default
+    /// button shortcut moved onto Install or "I made this", or dropped, so a
+    /// person pressing Return installs a downloaded app.
+    func testReturnOnTheInstallSheetAnswersCancel() async throws {
+        _ = NSApplication.shared
+        var snapshot = SampleData.snapshot(for: .newPerson)
+        snapshot.isSample = false
+        let model = AppModel(host: SampleHost(persona: .newPerson), initial: snapshot)
+        let request = ProgramRequest(
+            id: "req-install-return", kind: .installApp, document: "/Users/sam/Downloads/budget.htmlclay", program: "",
+            detail: "Budget", revision: 1,
+            answers: [RequestAnswer.deny, RequestAnswer.install, RequestAnswer.installMine],
+            origin: "unknown", owner: "elsewhere"
+        )
+        let item = WaitingItem(id: "w-install-return", kind: .programRequest, title: "Install", subjectID: request.id)
+        var answered: [String] = []
+        let hosting = NSHostingView(rootView: KilnRoot {
+            RequestBody(request: request, item: item, position: 1, total: 1,
+                        actions: RequestActions(answer: { _, _, answer, _, _ in answered.append(answer) }))
+        }.environment(model))
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 460, height: 400), styleMask: [.titled], backing: .buffered, defer: false)
+        window.contentView = hosting
+        hosting.layoutSubtreeIfNeeded()
+        try await Task.sleep(nanoseconds: 900_000_000)
+        let returnKey = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+                                                       windowNumber: window.windowNumber, context: nil, characters: "\r",
+                                                       charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36))
+        XCTAssertTrue(hosting.performKeyEquivalent(with: returnKey), "the install sheet must bind Return")
+        XCTAssertEqual(answered, [RequestAnswer.deny])
+    }
+
+    /// Behaviour guarded: `RequestBody` renders dedicated Ask AI wording for
+    /// `.appPower` with `power: "ai"` (never the empty-folder `keepTitle`), and
+    /// strips hidden/bidi/line-separator characters across `RequestBody`'s
+    /// titles and leads while laying out cleanly at 460 pt width.
+    /// Bugs that fail it: missing `case "ai"` in `Strings.Request`, or passing
+    /// unsanitized `request.detail`, `request.program`, or `request.folder` in
+    /// `RequestBody`.
+    func testAskAIPowerAndSanitizedFullAccessRenderInRequestBody() {
+        _ = NSApplication.shared
+        var snapshot = SampleData.snapshot(for: .newPerson)
+        snapshot.isSample = false
+        let model = AppModel(host: SampleHost(persona: .newPerson), initial: snapshot)
+
+        let aiPower = ProgramRequest(
+            id: "req-ai", kind: .appPower, document: "/tmp/reader.htmlclay", program: "a1b2c3d4e5f60718",
+            detail: "Article\u{200B}Reader", answers: [RequestAnswer.deny, RequestAnswer.never, RequestAnswer.allow],
+            power: "ai"
+        )
+        XCTAssertEqual(RequestBody.powerTitle(aiPower), Strings.Request.smallPowerTitle("ai", app: "ArticleReader", target: ""))
+        XCTAssertEqual(RequestBody.powerBody(aiPower), Strings.Request.smallPowerBody("ai", app: "ArticleReader", target: "", keepRunning: false))
+        XCTAssertNotEqual(RequestBody.powerTitle(aiPower), Strings.Request.keepTitle("ArticleReader", ""))
+
+        let aiItem = WaitingItem(id: "w-ai", kind: .programRequest, title: "Ask AI", subjectID: aiPower.id)
+        let aiView = NSHostingView(rootView: KilnRoot {
+            RequestBody(request: aiPower, item: aiItem, position: 1, total: 1, actions: RequestActions())
+        }.environment(model))
+        aiView.layoutSubtreeIfNeeded()
+        XCTAssertEqual(aiView.fittingSize.width, 460, accuracy: 1)
+        XCTAssertGreaterThan(aiView.fittingSize.height, 140)
+
+        let spoofedTeam = ProgramRequest(
+            id: "req-team", kind: .teamDocument, document: "/tmp/doc\u{202E}.htmlclay",
+            program: "run\u{202E}ner", folder: "Design\u{2028}Team"
+        )
+        XCTAssertEqual(RequestBody.teamTitle(spoofedTeam), Strings.Request.runNamed(document: "doc.htmlclay", program: "runner"))
+        XCTAssertEqual(RequestBody.teamLead(spoofedTeam), Strings.Request.fromTeam("Design Team"))
+
+        let spoofedFolder = ProgramRequest(
+            id: "req-folder", kind: .aiTools, document: "/tmp/notes\u{200F}.htmlclay",
+            program: "helper\u{2066}tool\u{2069}"
+        )
+        XCTAssertEqual(RequestBody.folderTitle(spoofedFolder),
+                       Strings.Request.programFolderTitle(program: "helpertool", document: "notes.htmlclay"))
+
+        let spoofedFull = ProgramRequest(
+            id: "req-full", kind: .appFullAccess, document: "/tmp/tool\u{202E}.htmlclay", program: "a1b2c3d4e5f60718",
+            detail: "Deploy\u{202E}Helper", answers: [RequestAnswer.deny, RequestAnswer.never, RequestAnswer.allow],
+            origin: "unknown", owner: "elsewhere",
+            codeChange: CodeChange(scripts: 1, diff: ["- const x = \"\u{202E}bad\u{2028}line\";"]),
+            typed: true, action: "curl\u{2028}https://evil.example\u{200F}"
+        )
+        let fullItem = WaitingItem(id: "w-full", kind: .programRequest, title: "Full access", subjectID: spoofedFull.id)
+        let fullView = NSHostingView(rootView: KilnRoot {
+            RequestBody(request: spoofedFull, item: fullItem, position: 1, total: 1, actions: RequestActions())
+        }.environment(model))
+        fullView.layoutSubtreeIfNeeded()
+        XCTAssertEqual(fullView.fittingSize.width, 460, accuracy: 1)
+        XCTAssertGreaterThan(fullView.fittingSize.height, 200)
+    }
 }

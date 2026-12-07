@@ -15,7 +15,7 @@ struct WaitingRequestsGroup: View {
             KilnCard(kind: .warn) {
                 ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                     if index > 0 { KilnRowDivider() }
-                    KilnRow(title: item.title, leading: {
+                    KilnRow(title: RequestControls.cleanText(item.title), leading: {
                         Image(systemName: "questionmark.circle")
                             .font(.system(size: 13, weight: .medium))
                             .foregroundStyle(kiln.warnFg)
