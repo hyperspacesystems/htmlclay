@@ -110,6 +110,7 @@ public final class LoopbackHostClient: HostClient, CustomStringConvertible, Cust
     public var onNotice: (@MainActor (HostNotice) -> Void)?
     public var onRestartToUpdate: (@MainActor () -> Void)?
     public var onOpenSettings: (@MainActor (SettingsPane) -> Void)?
+    public var onOpenURL: (@MainActor (String) -> Void)?
 
     public init(port: Int, secret: String,
                 configuration: URLSessionConfiguration = .ephemeral,
@@ -352,6 +353,8 @@ public final class LoopbackHostClient: HostClient, CustomStringConvertible, Cust
                 onRestartToUpdate?()
             case let .openSettings(pane):
                 onOpenSettings?(pane)
+            case let .openURL(url):
+                onOpenURL?(url)
             }
         }
     }

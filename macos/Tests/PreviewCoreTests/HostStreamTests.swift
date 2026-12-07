@@ -221,6 +221,17 @@ final class HostStreamTests: XCTestCase {
                        [.openSettings(.general)])
     }
 
+    /// Behaviour guarded: `HostStreamState.receive(line:)` decodes `openURL`
+    /// frames into `.openURL(detail)` and ignores empty or missing details.
+    /// Bugs that fail it: dropping `"openURL"` in `default:`, or emitting `.openURL("")`.
+    func testOpenURLFrameParsesDetailAndSkipsEmpty() throws {
+        var state = HostStreamState()
+        XCTAssertEqual(try state.receive(line: Data(#"{"type":"openURL","detail":"http://htmlclay.localhost:1212/enter?ticket=abc"}"#.utf8)),
+                       [.openURL("http://htmlclay.localhost:1212/enter?ticket=abc")])
+        XCTAssertEqual(try state.receive(line: Data(#"{"type":"openURL","detail":""}"#.utf8)), [])
+        XCTAssertEqual(try state.receive(line: Data(#"{"type":"openURL"}"#.utf8)), [])
+    }
+
     func testBadLineThrows() throws {
         var state = HostStreamState()
         XCTAssertThrowsError(try state.receive(line: Data("not json".utf8)))

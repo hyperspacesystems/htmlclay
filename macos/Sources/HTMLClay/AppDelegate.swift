@@ -115,6 +115,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         relay.onNotice = { [notifier] notice in notifier?.show(notice) }
         relay.onRestartToUpdate = { [weak self] in self?.updates?.restartToUpdate() }
         relay.onOpenSettings = { [weak self] pane in self?.windows.showSettings(pane) }
+        relay.onOpenURL = { [weak self] url in self?.windows.openHostURL(url) }
 
         let welcomeDone = UserDefaults.standard.bool(forKey: WindowManager.welcomeDoneKey)
         let isLoginLaunch = LaunchArguments.isLoginItemLaunch(NSAppleEventManager.shared().currentAppleEvent)
@@ -260,6 +261,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard !quitting else { return .terminateCancel }
         quitting = true
         Task {
+            guard await windows.flushSafariWindowsBeforeQuit() else {
+                quitting = false
+                NSApp.reply(toApplicationShouldTerminate: false)
+                return
+            }
             let ok: Bool
             if let updates {
                 ok = await updates.terminate { force in await coordinator.quit(force: force) }

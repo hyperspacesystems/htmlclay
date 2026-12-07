@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/panphora/htmlclay/internal/appcore"
 	"github.com/panphora/htmlclay/internal/config"
@@ -25,8 +26,9 @@ const notifiedKept = 500
 // noticeHub is the attached Mac app streams. A stream that cannot keep up
 // misses a notice rather than holding the app.
 type noticeHub struct {
-	mu   sync.Mutex
-	subs map[chan shellapi.Notice]struct{}
+	mu    sync.Mutex
+	subs  map[chan shellapi.Notice]struct{}
+	ready chan struct{}
 }
 
 func (h *noticeHub) subscribe() (<-chan shellapi.Notice, func()) {
@@ -36,6 +38,10 @@ func (h *noticeHub) subscribe() (<-chan shellapi.Notice, func()) {
 		h.subs = map[chan shellapi.Notice]struct{}{}
 	}
 	h.subs[ch] = struct{}{}
+	if h.ready != nil {
+		close(h.ready)
+		h.ready = nil
+	}
 	h.mu.Unlock()
 	return ch, func() {
 		h.mu.Lock()
@@ -51,6 +57,10 @@ func (h *noticeHub) subscribe() (<-chan shellapi.Notice, func()) {
 func (h *noticeHub) deliver(n shellapi.Notice) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	return h.deliverLocked(n)
+}
+
+func (h *noticeHub) deliverLocked(n shellapi.Notice) bool {
 	for ch := range h.subs {
 		select {
 		case ch <- n:
@@ -58,6 +68,35 @@ func (h *noticeHub) deliver(n shellapi.Notice) bool {
 		}
 	}
 	return len(h.subs) > 0
+}
+
+// deliverOrWait delivers n immediately when a stream is attached, or waits up
+// to wait for the Mac app's event stream to attach (for example on a cold
+// Finder launch where file.open runs while GET /shell/v1/events is connecting).
+func (h *noticeHub) deliverOrWait(n shellapi.Notice, wait time.Duration) bool {
+	h.mu.Lock()
+	if h.deliverLocked(n) {
+		h.mu.Unlock()
+		return true
+	}
+	if wait <= 0 {
+		h.mu.Unlock()
+		return false
+	}
+	if h.ready == nil {
+		h.ready = make(chan struct{})
+	}
+	ready := h.ready
+	h.mu.Unlock()
+
+	timer := time.NewTimer(wait)
+	defer timer.Stop()
+	select {
+	case <-ready:
+		return h.deliver(n)
+	case <-timer.C:
+		return false
+	}
 }
 
 // notice tells the person once: the id is kept in sync.json first, so a restart

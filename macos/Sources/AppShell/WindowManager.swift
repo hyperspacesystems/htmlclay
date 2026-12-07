@@ -3,6 +3,7 @@ import SwiftUI
 import Observation
 import PreviewCore
 import PreviewUI
+import WebKit
 
 final class RequestPanel: NSPanel {
     override func cancelOperation(_ sender: Any?) { close() }
@@ -14,9 +15,27 @@ public final class WindowManager: NSObject, NSWindowDelegate {
     private var settings: NSWindow?
     private(set) var welcome: NSWindow?
     private(set) var request: RequestPanel?
+    private(set) var safariWindows: [SafariWebController] = []
     private var shownItemID: String?
     private var notice: NSPanel?
     private var pendingOpenDashboard = false
+    lazy var safariDataStore: WKWebsiteDataStore = .default()
+    lazy var safariDownloads = SafariDownloads(directory: { [weak self] in
+        self?.downloadsDirectory() ?? FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
+    })
+    var presentsSafariWindows = true
+    var loadsSafariPages = true
+    var defaultBrowserBundleID: () -> String? = SafariFallback.liveDefaultBrowserBundleID
+    var resolvesLocalhost: (String) async -> Bool = { await SafariFallback.resolvesToLoopback($0) }
+    var openExternalURL: (URL) -> Void = { NSWorkspace.shared.open($0) }
+    var downloadsDirectory: () -> URL = {
+        FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
+    }
+    var copyToPasteboard: (String) -> Void = { text in
+        let pb = NSPasteboard.general
+        pb.clearContents()
+        pb.setString(text, forType: .string)
+    }
     var askingWindowFrame: (String) -> NSRect? = RequestWindow.liveAskingWindowFrame
     var visibleScreenFrames: () -> (screens: [NSRect], fallback: NSRect) = {
         let screens = NSScreen.screens.map(\.visibleFrame)
@@ -30,6 +49,7 @@ public final class WindowManager: NSObject, NSWindowDelegate {
         observeAppearance()
         observeRequests()
         observeHostReady()
+        observeHostPort()
     }
 
     public static let welcomeDoneKey = "welcomeDone"
@@ -102,6 +122,28 @@ public final class WindowManager: NSObject, NSWindowDelegate {
         }
         settings?.backgroundColor = Self.windowBackgroundColor
         welcome?.backgroundColor = Self.windowBackgroundColor
+        for web in safariWindows {
+            web.updateBackgroundColor(Self.windowBackgroundColor)
+        }
+    }
+
+    private func observeHostPort() {
+        withObservationTracking {
+            _ = model.snapshot.host.port
+        } onChange: { [weak self] in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                let port = self.model.snapshot.host.port
+                if port > 0 {
+                    var dashboardMoved = false
+                    for web in self.safariWindows where web.updateHostPort(port) {
+                        dashboardMoved = true
+                    }
+                    if dashboardMoved { self.openBundledDashboard() }
+                }
+                self.observeHostPort()
+            }
+        }
     }
 
     private func observeAppearance() {
@@ -151,6 +193,10 @@ public final class WindowManager: NSObject, NSWindowDelegate {
                     showWelcome: { [weak self] in self?.showWelcome() },
                     answer: { [weak self] item in self?.showRequest(item) }
                 ))
+                .environment(\.openURL, OpenURLAction { [weak self] url in
+                    guard let self else { return .systemAction }
+                    return self.handleSwiftUIOpenURL(url)
+                })
             }.environment(model), settingsStyle: true)
         }
         if let window = settings, !window.styleMask.contains(.fullScreen), let content = window.contentView {
@@ -162,11 +208,150 @@ public final class WindowManager: NSObject, NSWindowDelegate {
     }
 
     public func handleReopen() {
-        if let settings, settings.isVisible {
+        if let web = safariWindows.last(where: { $0.window.isVisible }) {
+            present(web.window)
+        } else if let settings, settings.isVisible {
             present(settings)
+        } else if let minimized = safariWindows.last(where: { $0.window.isMiniaturized }) {
+            minimized.window.deminiaturize(nil)
+            present(minimized.window)
         } else {
             showWelcome()
         }
+    }
+
+    /// Routes a host `openURL` frame to the Safari fallback window when Safari
+    /// is the default browser and the system cannot resolve `*.localhost`, or
+    /// to the default browser otherwise.
+    public func openHostURL(_ rawURL: String) {
+        Task { [weak self] in
+            guard let self else { return }
+            await self.routeHostURL(rawURL, presentWindow: self.presentsSafariWindows)
+        }
+    }
+
+    @discardableResult
+    func routeHostURL(_ rawURL: String, presentWindow: Bool) async -> SafariWebController? {
+        guard let url = URL(string: rawURL) else { return nil }
+        // The host sends only its own current address, which can name a new
+        // port before the snapshot does.
+        let port = url.port ?? model.snapshot.host.port
+        let useWindow = await SafariFallback.shouldUseWindow(
+            for: url,
+            hostPort: port,
+            defaultBrowserBundleID: defaultBrowserBundleID,
+            resolvesHost: resolvesLocalhost
+        )
+        if useWindow {
+            return openSafariWindow(for: url, load: loadsSafariPages, presentWindow: presentWindow)
+        }
+        openExternalURL(url)
+        return nil
+    }
+
+    func interceptsSwiftUIOpenURL(_ url: URL) -> Bool {
+        guard !model.isSample, SafariNavigation.isHTMLClayLocalhost(url, port: model.snapshot.host.port) else {
+            return false
+        }
+        openHostURL(url.absoluteString)
+        return true
+    }
+
+    func handleSwiftUIOpenURL(_ url: URL) -> OpenURLAction.Result {
+        interceptsSwiftUIOpenURL(url) ? .handled : .systemAction
+    }
+
+    @discardableResult
+    func openSafariWindow(
+        for url: URL?,
+        configuration: WKWebViewConfiguration? = nil,
+        load: Bool = true,
+        initialLastInput: Date? = nil,
+        presentWindow: Bool = false
+    ) -> SafariWebController {
+        let port = url?.port ?? model.snapshot.host.port
+        if configuration == nil, let url {
+            if let existing = safariWindows.last(where: {
+                SafariNavigation.reusesDashboardWindow(target: url, current: $0.currentOrInitialURL, port: port)
+            }) {
+                existing.updateHostPort(port)
+                if load { existing.navigate(to: url) }
+                dismissWelcomeForActiveWork()
+                if presentWindow { present(existing.window) }
+                return existing
+            }
+            if let existing = safariWindows.last(where: {
+                SafariNavigation.matchesOpenDocument(target: url, current: $0.currentOrInitialURL, port: port)
+            }) {
+                existing.updateHostPort(port)
+                dismissWelcomeForActiveWork()
+                if presentWindow { present(existing.window) }
+                return existing
+            }
+        }
+
+        let previousWindow = safariWindows.last?.window
+        let controller = SafariWebController(
+            initialURL: url,
+            hostPort: port,
+            dataStore: safariDataStore,
+            configuration: configuration,
+            backgroundColor: Self.windowBackgroundColor,
+            initialLastInput: initialLastInput,
+            downloads: safariDownloads,
+            copyToPasteboard: copyToPasteboard,
+            openExternalURL: { [weak self] external in self?.openExternalURL(external) },
+            openChildWindow: { [weak self] childURL, childConfig, parentInput in
+                guard let self else { return nil }
+                let child = self.openSafariWindow(
+                    for: childURL,
+                    configuration: childConfig,
+                    load: false,
+                    initialLastInput: parentInput,
+                    presentWindow: presentWindow
+                )
+                return child.webView
+            },
+            onWillClose: { [weak self] closed in
+                self?.safariWindowWillClose(closed)
+            }
+        )
+        if let previous = previousWindow {
+            let cascaded = previous.cascadeTopLeft(from: NSPoint(x: previous.frame.minX, y: previous.frame.maxY))
+            controller.window.setFrameTopLeftPoint(cascaded)
+        }
+        safariWindows.append(controller)
+        dismissWelcomeForActiveWork()
+        if load, let url {
+            controller.load(url)
+        }
+        if presentWindow {
+            present(controller.window)
+        }
+        return controller
+    }
+
+    private func dismissWelcomeForActiveWork() {
+        guard welcome != nil else { return }
+        UserDefaults.standard.set(true, forKey: Self.welcomeDoneKey)
+        welcome?.close()
+    }
+
+    /// Saves pending ClayJS changes in every fallback window before HTML Clay
+    /// quits. Returns false when a window could not save and the person keeps it open.
+    public func flushSafariWindowsBeforeQuit() async -> Bool {
+        let open = safariWindows
+        for web in open where !(await web.flushed()) {
+            if !web.askLoseChanges(lead: Strings.SafariWindow.quitLead, button: Strings.SafariWindow.quitAnyway) {
+                return false
+            }
+        }
+        return true
+    }
+
+    private func safariWindowWillClose(_ closed: SafariWebController) {
+        safariWindows.removeAll { $0 === closed }
+        scheduleAccessoryPolicyUpdate()
     }
 
     public func showWelcome() {
@@ -333,8 +518,19 @@ public final class WindowManager: NSObject, NSWindowDelegate {
             guard let self else { return }
             if let closing, closing === self.welcome, !closing.isVisible { self.welcome = nil }
             if let closing, closing === self.request, !closing.isVisible { self.request = nil }
-            let open = [self.settings, self.welcome, self.request].compactMap { $0 }.contains { $0.isVisible }
-            if !open { NSApp.setActivationPolicy(.accessory) }
+            self.updateActivationPolicyIfIdle()
         }
+    }
+
+    private func scheduleAccessoryPolicyUpdate() {
+        DispatchQueue.main.async { [weak self] in
+            self?.updateActivationPolicyIfIdle()
+        }
+    }
+
+    private func updateActivationPolicyIfIdle() {
+        let windows = [settings, welcome, request].compactMap { $0 } + safariWindows.map(\.window)
+        let open = windows.contains { $0.isVisible || $0.isMiniaturized }
+        if !open { NSApp.setActivationPolicy(.accessory) }
     }
 }

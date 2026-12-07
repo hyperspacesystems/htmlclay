@@ -181,6 +181,10 @@ type appRuntime struct {
 	// browser, so a test can capture the address instead of opening a window.
 	// Production leaves it nil and uses the platform browser.
 	launchBrowser func(string) error
+	// shellForwardsOpenURL sends *.localhost HTTP opens over the shell stream as
+	// FrameOpenURL before falling back to launchBrowser / browser.OpenURL.
+	shellForwardsOpenURL bool
+	shellOpenWait        time.Duration
 	// reveal overrides how folder.reveal shows a folder in Finder, so no test
 	// opens a Finder window. Production leaves it nil and uses browser.Reveal.
 	reveal func(string) error
@@ -562,6 +566,7 @@ func main() {
 		a.rt.reveal = openLogLine(logPath, "reveal ")
 		a.rt.copyText = openLogLine(logPath, "copy ")
 	}
+	a.rt.shellForwardsOpenURL = *shellStdin && a.rt.launchBrowser == nil
 	a.initCore()
 	a.initConfig()
 	defer a.rt.si.Unlock()

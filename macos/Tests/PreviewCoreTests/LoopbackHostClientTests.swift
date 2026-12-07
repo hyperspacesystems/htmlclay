@@ -446,6 +446,29 @@ extension LoopbackHostClientTests {
         XCTAssertEqual(panes, [.aiEditing, .general])
     }
 
+    /// Behaviour guarded: `LoopbackHostClient` and `RelayHostClient` forward
+    /// `openURL` stream frames in order to `onOpenURL`.
+    /// Bugs that fail it: omitting `.openURL` in `LoopbackHostClient.apply` or
+    /// forgetting to wire `client.onOpenURL` in `RelayHostClient.attach`.
+    func testOpenURLFrameReachesOnOpenURLThroughRelay() async throws {
+        let first = Data(#"{"type":"openURL","detail":"http://htmlclay.localhost:1212/enter?ticket=t1"}"#.utf8) + Data([0x0A])
+        let second = Data(#"{"type":"openURL","detail":"http://notes.htmlclay.localhost:1212/todo.html"}"#.utf8) + Data([0x0A])
+        StubHost.script("GET", "/shell/v1/snapshot", [.answer(200, try snapshotData(rev: 0))])
+        StubHost.script("GET", "/shell/v1/events", [.stream([try eventLine(rev: 0), first, second, byeLine()])])
+        let client = makeClient()
+        let relay = RelayHostClient()
+        var urls: [String] = []
+        var endings: [String] = []
+        relay.onOpenURL = { urls.append($0) }
+        client.onEnded = { endings.append($0) }
+        await relay.attach(client)
+        await waitUntil("the stream never finished") { !endings.isEmpty }
+        XCTAssertEqual(urls, [
+            "http://htmlclay.localhost:1212/enter?ticket=t1",
+            "http://notes.htmlclay.localhost:1212/todo.html",
+        ])
+    }
+
     func testNoticesANoticeFrameReachesOnNotice() async throws {
         let notice = Data(#"{"type":"notice","id":"c-1","kind":"conflict","folderID":"0dd3adfe2b553e75","name":"board.html","detail":"both-edited"}"#.utf8) + Data([0x0A])
         let unknown = Data(#"{"type":"notice","id":"x-1","kind":"someday","folderID":null,"name":"","detail":""}"#.utf8) + Data([0x0A])

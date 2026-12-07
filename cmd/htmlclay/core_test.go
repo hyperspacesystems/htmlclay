@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -296,6 +297,113 @@ func TestCoreRefusals(t *testing.T) {
 			}
 		default:
 			t.Fatal("app.openSettings did not deliver a notice frame")
+		}
+	})
+
+	t.Run("shell host forwards *.localhost opens as FrameOpenURL and falls back otherwise", func(t *testing.T) {
+		home := evalTempHome(t)
+		doc := filepath.Join(home, "notes.htmlclay")
+		writeTestFile(t, doc, servedTestDocument)
+
+		shell := newTestAppAs(t, home, t.TempDir(), true)
+		shell.startServed()
+		t.Cleanup(shell.shutdown)
+		var fallback []string
+		shell.rt.launchBrowser = func(target string) error {
+			fallback = append(fallback, target)
+			return nil
+		}
+		shell.rt.shellForwardsOpenURL = true
+		shell.rt.shellOpenWait = 60 * time.Millisecond
+
+		frames, stop := shell.rt.notices.subscribe()
+		nextOpenURL := func(label string) string {
+			t.Helper()
+			select {
+			case frame := <-frames:
+				if frame.Type != shellapi.FrameOpenURL || frame.Detail == "" {
+					t.Fatalf("%s frame = %+v, want type=%q with URL detail", label, frame, shellapi.FrameOpenURL)
+				}
+				return frame.Detail
+			case <-time.After(time.Second):
+				t.Fatalf("%s did not deliver FrameOpenURL", label)
+				return ""
+			}
+		}
+
+		// Dashboard open (one-time ticket on htmlclay.localhost:<port>) streams FrameOpenURL.
+		if _, refusal := shell.do(context.Background(), coreAction(t, "dash-1", "dashboard.open", map[string]string{"route": "/needs-you"}), ChannelShell); refusal != nil {
+			t.Fatalf("dashboard.open refused: %+v", refusal)
+		}
+		if got := nextOpenURL("dashboard.open"); !strings.Contains(got, ".localhost:") || !strings.Contains(got, "/enter?ticket=") {
+			t.Fatalf("dashboard.open URL = %q, want htmlclay.localhost entry ticket", got)
+		}
+
+		// File open, Recent open, and Version history all stream FrameOpenURL.
+		snap, refusal := shell.do(context.Background(), coreAction(t, "file-1", "file.open", map[string]string{"path": doc}), ChannelShell)
+		if refusal != nil {
+			t.Fatalf("file.open refused: %+v", refusal)
+		}
+		if got := nextOpenURL("file.open"); !strings.Contains(got, ".localhost:") || !strings.HasSuffix(got, "/notes.htmlclay") {
+			t.Fatalf("file.open URL = %q, want *.localhost notes.htmlclay URL", got)
+		}
+		if len(snap.Documents) == 0 {
+			t.Fatal("expected recent document after file.open")
+		}
+		docID := snap.Documents[0].ID
+		if _, refusal := shell.do(context.Background(), coreAction(t, "doc-1", "document.open", map[string]string{"id": docID}), ChannelShell); refusal != nil {
+			t.Fatalf("document.open refused: %+v", refusal)
+		}
+		if got := nextOpenURL("document.open"); !strings.HasSuffix(got, "/notes.htmlclay") {
+			t.Fatalf("document.open URL = %q, want notes.htmlclay URL", got)
+		}
+		if _, refusal := shell.do(context.Background(), coreAction(t, "ver-1", "document.versions", map[string]string{"id": docID}), ChannelShell); refusal != nil {
+			t.Fatalf("document.versions refused: %+v", refusal)
+		}
+		if got := nextOpenURL("document.versions"); !strings.Contains(got, ".localhost:") {
+			t.Fatalf("document.versions URL = %q, want *.localhost URL", got)
+		}
+
+		// Bare 127.0.0.1, external https://, and another port bypass FrameOpenURL and use launchBrowser.
+		shell.launchBrowser(fmt.Sprintf("http://127.0.0.1:%d/recovered", shell.rt.port))
+		shell.launchBrowser("https://hyperclay.com/docs")
+		shell.launchBrowser(fmt.Sprintf("http://htmlclay.localhost:%d/", shell.rt.port+1))
+		if len(fallback) != 3 {
+			t.Fatalf("non-shell-localhost fallback = %v, want all 3 handed to launchBrowser", fallback)
+		}
+
+		// Cold-attach race: if the stream attaches shortly after launchBrowser starts, it still receives FrameOpenURL.
+		stop()
+		fallback = nil
+		doneCold := make(chan struct{})
+		var lateFrames <-chan shellapi.Notice
+		var stopLate func()
+		go func() {
+			time.Sleep(15 * time.Millisecond)
+			lateFrames, stopLate = shell.rt.notices.subscribe()
+			close(doneCold)
+		}()
+		coldTarget := fmt.Sprintf("http://htmlclay.localhost:%d/", shell.rt.port)
+		shell.launchBrowser(coldTarget)
+		<-doneCold
+		defer stopLate()
+		select {
+		case frame := <-lateFrames:
+			if frame.Type != shellapi.FrameOpenURL || frame.Detail != coldTarget {
+				t.Fatalf("cold-attach frame = %+v, want %q", frame, coldTarget)
+			}
+		default:
+			t.Fatalf("cold-attach did not deliver FrameOpenURL; fallback=%v", fallback)
+		}
+		if len(fallback) != 0 {
+			t.Fatalf("cold-attach fell back to browser: %v", fallback)
+		}
+
+		// When no stream attaches within shellOpenWait (or when !a.shell), launchBrowser falls back cleanly.
+		stopLate()
+		shell.launchBrowser(coldTarget)
+		if len(fallback) != 1 || fallback[0] != coldTarget {
+			t.Fatalf("unattached shell fallback = %v, want [%s]", fallback, coldTarget)
 		}
 	})
 

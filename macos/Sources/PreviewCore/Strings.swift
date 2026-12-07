@@ -1425,3 +1425,35 @@ extension Strings.Preview {
         }
     }
 }
+// COPY: Safari fallback window placeholders until Carbon's copy pass writes final words.
+extension Strings { public enum SafariWindow {
+    public static let copyAddress = "COPY: Copy Address"
+    public static let unsavedTitle = "COPY: Your last changes aren't saved"
+    public static let closeLead = "COPY: HTML Clay couldn't save them. Close anyway and lose them?"
+    public static let closeAnyway = "COPY: Close Anyway"
+    public static let keepOpen = "COPY: Keep Open"
+    public static let reloadLead = "COPY: HTML Clay couldn't save them. Reload anyway and lose them?"
+    public static let reloadAnyway = "COPY: Reload Anyway"
+    public static let quitLead = "COPY: HTML Clay couldn't save them. Quit anyway and lose them?"
+    public static let quitAnyway = "COPY: Quit Anyway"
+    public static let leaveLead = "COPY: HTML Clay couldn't save them. Leave this page anyway and lose them?"
+    public static let leaveAnyway = "COPY: Leave Page"
+    public static func crashedTitle(_ title: String) -> String { "COPY: \(title) stopped working" }
+    public static let crashedLead = "COPY: The page stopped twice in a minute. Reload it, or close the window."
+    public static let reload = "Reload"
+    public static let close = "Close"
+    public static let print = "Print…"
+    public static let findMenu = "Find"
+    public static let findShow = "Find…"
+    public static let findNext = "Find Next"
+    public static let findPrevious = "Find Previous"
+    public static let findUseSelection = "Use Selection for Find"
+    public static let findPlaceholder = "Find"
+    public static let findDone = "Done"
+    public static let findNone = "COPY: No matches"
+    public static let actualSize = "Actual Size"
+    public static let zoomIn = "Zoom In"
+    public static let zoomOut = "Zoom Out"
+    public static let back = "Back"
+    public static let forward = "Forward"
+} }

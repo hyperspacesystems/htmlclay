@@ -52,6 +52,11 @@ const FrameRestartToUpdate = "restartToUpdate"
 // Settings window to the front, optionally selecting the pane named in Detail.
 const FrameOpenSettings = "openSettings"
 
+// FrameOpenURL is the shell stream frame asking the Mac app to open an HTML
+// Clay *.localhost HTTP address (Detail), either in its Safari fallback window
+// on macOS 14 and 15 or in the person's default browser.
+const FrameOpenURL = "openURL"
+
 // NoticeSource is the backend's notices, for a stream to pass on (08-sync.md
 // 8.40). A backend counts a notice delivered when a stream is subscribed.
 type NoticeSource interface {

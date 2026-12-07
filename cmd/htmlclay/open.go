@@ -3,14 +3,22 @@ package main
 import (
 	"errors"
 	"fmt"
+	"net"
+	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
 
 	"github.com/panphora/htmlclay/internal/appcore"
 	"github.com/panphora/htmlclay/internal/browser"
 	"github.com/panphora/htmlclay/internal/recents"
 	"github.com/panphora/htmlclay/internal/session"
+	"github.com/panphora/htmlclay/internal/shellapi"
 )
+
+const defaultShellOpenWait = 2 * time.Second
 
 // openFile is the OS open: it logs, and tells the person with a notification when
 // a file outside home is refused.
@@ -137,7 +145,40 @@ func (a *app) openBackups() {
 	}
 }
 
+func isShellLocalhostURL(rawURL string, port int) bool {
+	if port <= 0 {
+		return false
+	}
+	u, err := url.Parse(rawURL)
+	if err != nil || u.Scheme != "http" || u.User != nil {
+		return false
+	}
+	host, portText, err := net.SplitHostPort(u.Host)
+	if err != nil || portText != strconv.Itoa(port) {
+		return false
+	}
+	host = strings.TrimSuffix(strings.ToLower(host), ".")
+	return strings.HasSuffix(host, ".localhost")
+}
+
+func (a *app) deliverShellOpenURL(targetURL string) bool {
+	if !a.shell || a.rt == nil || !a.rt.shellForwardsOpenURL || !isShellLocalhostURL(targetURL, a.rt.port) {
+		return false
+	}
+	wait := a.rt.shellOpenWait
+	if wait <= 0 {
+		wait = defaultShellOpenWait
+	}
+	return a.rt.notices.deliverOrWait(shellapi.Notice{Type: shellapi.FrameOpenURL, Detail: targetURL}, wait)
+}
+
 func (a *app) launchBrowser(targetURL string) {
+	if a.deliverShellOpenURL(targetURL) {
+		if u, err := url.Parse(targetURL); err == nil {
+			a.rt.logger.Printf("Sent openURL to Mac shell: %s://%s%s", u.Scheme, u.Host, u.Path)
+		}
+		return
+	}
 	a.rt.logger.Printf("Opening in default browser: %s", targetURL)
 	open := browser.OpenURL
 	if a.rt.launchBrowser != nil {
