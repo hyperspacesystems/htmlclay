@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -38,6 +39,7 @@ func TestControlCheckpointRender(t *testing.T) {
 	_, handler, dir := consultSaveServer(t, consultSavePeer(t, script))
 	consultWriteFile(t, dir, "page.html", []byte(consultSavePage))
 	control := controlTestServer(t, handler.control)
+	heard := hearWrites(handler.control)
 
 	opID := strings.Repeat("a", 32)
 	status, answer := controlJSON(t, control, controlSecret, http.MethodPost, "/v1/checkpoint", map[string]any{
@@ -89,6 +91,9 @@ func TestControlCheckpointRender(t *testing.T) {
 	}
 	if onDisk := consultTestDisk(t, filepath.Join(dir, "page.html")); onDisk != admitted {
 		t.Fatalf("page.html = %q, want the admitted file", onDisk)
+	}
+	if want := []string{realOrSame(filepath.Join(dir, "page.html")) + "\x00" + admitted}; !slices.Equal(heard.saved, want) || len(heard.outside) != 0 {
+		t.Fatalf("a committed checkpoint told HTML Clay %+v, want one own save of the admitted file", heard)
 	}
 }
 

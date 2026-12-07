@@ -4,9 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
-	"time"
 	"unicode/utf8"
 
 	"github.com/panphora/htmlclay/internal/appcore"
@@ -76,6 +76,10 @@ type smallCall struct {
 	key, scope, target string
 	keepRunning        *bool
 }
+
+// outsideWindowPowers are the powers whose use outlives the call: a Never
+// answer takes back what the load already holds of them.
+var outsideWindowPowers = []string{"shortcuts", "menu-bar", "always-on-top"}
 
 // keepRunningScope is the grant scope of a menu bar item that keeps its app
 // running after the window closes, which asks its own question: a plain
@@ -202,12 +206,6 @@ func (s *appSession) smallPowerCall(ctx context.Context, c *appCall, f htmlfilea
 	}
 	if call.key != "" {
 		out := s.check(ctx, call.key, call.scope)
-		if out.step == htmlfileapps.StepAskPower && call.key == "menu-bar" && call.scope == "" {
-			// An app allowed to keep running may show a plain item too.
-			if kept := s.check(ctx, call.key, keepRunningScope); kept.step == htmlfileapps.StepGo {
-				out = kept
-			}
-		}
 		if out.step == htmlfileapps.StepAskPower {
 			out = s.askSmallPower(ctx, out, call)
 		}
@@ -215,10 +213,16 @@ func (s *appSession) smallPowerCall(ctx context.Context, c *appCall, f htmlfilea
 			s.refuse(ctx, c, out)
 			return
 		}
-	}
-	// A reload, a revoke or the window closing while the question was open
-	// ends the call: the launcher must not act on it.
-	if ctx.Err() != nil {
+		// A reload, a revoke or the window closing while the question was open
+		// ends the call: the launcher must not act on it.
+		if ctx.Err() != nil {
+			s.stopped(c)
+			return
+		}
+		if call.key == htmlfileapps.KeyClipboardRead {
+			s.a.countClipboardRead(out.rec.ID)
+		}
+	} else if ctx.Err() != nil {
 		s.stopped(c)
 		return
 	}
@@ -233,8 +237,8 @@ func (s *appSession) smallPowerCall(ctx context.Context, c *appCall, f htmlfilea
 }
 
 // askSmallPower asks the power question and writes the answer: Allow keeps a
-// row for the loaded code and this scope, Never a row for the whole power
-// whatever the code, and Not Now nothing.
+// row for this power and scope, Never a row for the whole power, and Not Now
+// nothing.
 func (s *appSession) askSmallPower(ctx context.Context, out gateOut, call smallCall) gateOut {
 	unlock := s.lockSmallAsk(call.key, call.scope)
 	defer unlock()
@@ -242,48 +246,50 @@ func (s *appSession) askSmallPower(ctx context.Context, out gateOut, call smallC
 	if out = s.check(ctx, call.key, call.scope); out.step != htmlfileapps.StepAskPower {
 		return out
 	}
+	s.mu.Lock()
+	loadedHash := s.loaded.Hash
+	s.mu.Unlock()
 	q := confirm.Ask{
 		Kind:   appcore.RequestAppPower,
 		Scope:  call.key,
 		Power:  call.key,
+		Origin: ownerOrigin(out.rec.Owner),
+		Owner:  string(out.rec.Owner),
 		Target: call.target,
-		Loads:  scriptHosts(out.in.Loaded.Unpinned),
+		Loads:  scriptHosts(out.in.Unpinned),
 	}
 	if call.scope == keepRunningScope {
 		q.Action = "keep-running"
 	}
-	if out.decision.Checkbox {
-		q.Answers = []string{"deny", "never", "allow", "allow-follow"}
-	}
 	choice, _ := s.ask(ctx, out.rec, q)
 	d := s.a.htmlFileApps
-	at := time.Now().UTC()
-	verdict, data := s.a.readTier(out.rec.DocumentPath)
 	switch choice {
-	case "allow", "allow-follow":
-		if verdict.Code != out.in.Loaded.Hash {
+	case "allow":
+		diskHash, diskCan, data := s.diskCode(out.rec.DocumentPath)
+		if out.rec.Owner != htmlfileapps.OwnerYours && diskHash != "" && diskHash != loadedHash {
 			return gateOut{step: htmlfileapps.StepRefuse, code: "code_changed", reload: true}
 		}
-		d.grants.Delete(func(g htmlfileapps.Grant) bool {
-			return g.AppID == out.rec.ID && g.Power == call.key && g.Scope == call.scope && g.Answer == htmlfileapps.AnswerAllow
-		})
-		followed, err := d.putAllow(htmlfileapps.Grant{AppID: out.rec.ID, Power: call.key, Scope: call.scope, Answer: htmlfileapps.AnswerAllow,
-			Code: verdict.Code, Tier: verdict.Tier.String(), At: at}, verdict, choice == "allow-follow" && out.decision.Checkbox)
-		if err != nil {
+		if err := d.grants.Answer(out.rec, call.key, call.scope, htmlfileapps.AnswerAllow, false, loadedHash); err != nil {
 			return gateOut{step: htmlfileapps.StepRefuse, code: "io_error"}
 		}
-		decl, _ := htmlfileapps.ParseDeclaration(data)
-		if snap, err := htmlfileapps.TakeSnapshot(data, verdict.Code, decl.Powers()); err == nil {
-			s.a.saveSnapshot(out.rec.ID, snap)
+		if data != nil && diskHash != "" {
+			if snap, err := htmlfileapps.TakeSnapshot(data, diskHash, diskCan); err == nil {
+				s.a.saveSnapshot(out.rec.ID, snap)
+			}
 		}
-		s.a.logApp(out.rec.ID, htmlfileapps.Activity{Kind: "grant", Power: call.key, Code: verdict.Code, Tier: verdict.Tier.String(), Follow: followed})
+		s.a.logApp(out.rec.ID, htmlfileapps.Activity{Kind: "grant", Power: call.key, Code: loadedHash})
+		s.a.changed()
 		return gateOut{step: htmlfileapps.StepGo, rec: out.rec, in: out.in}
 	case "never":
-		d.grants.Put(htmlfileapps.Grant{AppID: out.rec.ID, Power: call.key, Answer: htmlfileapps.AnswerNever, Tier: verdict.Tier.String(), At: at})
-		s.a.logApp(out.rec.ID, htmlfileapps.Activity{Kind: "never", Power: call.key, Tier: verdict.Tier.String()})
+		_ = d.grants.Answer(out.rec, call.key, "", htmlfileapps.AnswerNever, false, "")
+		s.a.logApp(out.rec.ID, htmlfileapps.Activity{Kind: "never", Power: call.key})
 		// Never covers the whole power, so what this load already holds
-		// (shortcuts allowed earlier, a menu bar item) stops now.
-		s.revoke([]string{call.key}, false, nil)
+		// outside the window (shortcuts allowed earlier, a menu bar item)
+		// stops now.
+		if slices.Contains(outsideWindowPowers, call.key) {
+			s.revoke([]string{call.key}, false, nil)
+		}
+		s.a.changed()
 		return gateOut{step: htmlfileapps.StepRefuse, code: "never"}
 	}
 	return gateOut{step: htmlfileapps.StepRefuse, code: "dismissed"}

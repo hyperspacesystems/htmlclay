@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httputil"
 	"net/url"
+	"os"
 	"regexp"
 	"strings"
 	"unicode/utf8"
@@ -155,8 +156,10 @@ func (s *rootServer) forwardToService(w http.ResponseWriter, r *http.Request, na
 	if svc == nil {
 		return false
 	}
+	var filePath string
 	if name != "" {
-		filePath, err := s.commit.resolveWrite(name)
+		var err error
+		filePath, err = s.commit.resolveWrite(name)
 		if err != nil {
 			return false
 		}
@@ -176,8 +179,40 @@ func (s *rootServer) forwardToService(w http.ResponseWriter, r *http.Request, na
 	}
 	sent := append([]string(nil), w.Header().Values("Set-Cookie")...)
 	r = r.WithContext(context.WithValue(r.Context(), sentCookiesKey{}, sent))
+	if r.Method == http.MethodPost && filePath != "" {
+		rec := &proxyStatusWriter{ResponseWriter: w, status: http.StatusOK}
+		s.serviceProxy.ServeHTTP(rec, r)
+		if rec.status >= 200 && rec.status < 300 {
+			if data, err := os.ReadFile(filePath); err == nil {
+				if admittedAsPage(r) {
+					if s.wirePolicy != nil {
+						s.wirePolicy.NoteDocumentSaved(realOrSame(filePath), data)
+					}
+				} else if s.onExternalWrite != nil {
+					s.onExternalWrite(realOrSame(filePath), data)
+				}
+			}
+		}
+		return true
+	}
 	s.serviceProxy.ServeHTTP(w, r)
 	return true
+}
+
+type proxyStatusWriter struct {
+	http.ResponseWriter
+	status int
+}
+
+func (w *proxyStatusWriter) WriteHeader(code int) {
+	w.status = code
+	w.ResponseWriter.WriteHeader(code)
+}
+
+func (w *proxyStatusWriter) Flush() {
+	if f, ok := w.ResponseWriter.(http.Flusher); ok {
+		f.Flush()
+	}
 }
 
 // composedHasPageStore reads one document under its lock and tests its composed

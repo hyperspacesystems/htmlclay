@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/panphora/htmlclay/internal/appcore"
 	"github.com/panphora/htmlclay/internal/appworker"
+	"github.com/panphora/htmlclay/internal/codeset"
 	"github.com/panphora/htmlclay/internal/confirm"
 	"github.com/panphora/htmlclay/internal/htmlfileapps"
 )
@@ -48,6 +50,11 @@ const appBridgeFullHTML = `<!DOCTYPE html><html><head><title>Journal</title>` +
 func newBridgeRig(t *testing.T, html string) *bridgeRig {
 	t.Helper()
 	return newBridgeRigPrepared(t, html, nil)
+}
+
+func newElsewhereRig(t *testing.T, html string) *bridgeRig {
+	t.Helper()
+	return newBridgeRigPrepared(t, html, func(a *app, doc string) { downloadedHere(t, a, doc) })
 }
 
 // newBridgeRigPrepared is newBridgeRig with prepare run on the app and its
@@ -115,24 +122,38 @@ func (r *bridgeRig) drop() {
 	r.frames = nil
 }
 
-// rewrite writes new code to the app's HTML file and returns the hash it has now.
+// rewrite writes new code to the app's HTML file and returns its v2 hash.
 func (r *bridgeRig) rewrite(html string) string {
 	r.t.Helper()
 	if err := os.WriteFile(r.doc, []byte(html), 0o644); err != nil {
 		r.t.Fatal(err)
 	}
-	verdict, _ := r.a.readTier(r.doc)
-	if verdict.Code == "" {
-		r.t.Fatal("the rewritten file has no code hash")
-	}
-	return verdict.Code
+	return r.loadedCode()
 }
 
-// loadedCode is the code the file holds now.
+// ownSave writes html to the app's HTML file and runs the host's own-save hook,
+// returning its v2 hash.
+func (r *bridgeRig) ownSave(html string) string {
+	r.t.Helper()
+	if err := os.WriteFile(r.doc, []byte(html), 0o644); err != nil {
+		r.t.Fatal(err)
+	}
+	r.a.documentSaved(r.doc, []byte(html))
+	return r.loadedCode()
+}
+
+// loadedCode is the version 2 code hash the file holds now.
 func (r *bridgeRig) loadedCode() string {
 	r.t.Helper()
-	verdict, _ := r.a.readTier(r.doc)
-	return verdict.Code
+	data, err := os.ReadFile(r.doc)
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	set, err := codeset.Of(data)
+	if err != nil || set.HashV2 == "" {
+		r.t.Fatal("the file has no v2 code hash")
+	}
+	return set.HashV2
 }
 
 // load starts a load whose response carried the nonce for the file as it is now.
@@ -275,7 +296,7 @@ func TestAnOldLoadsCallsStopAtTheNextPage(t *testing.T) {
 // that holds a kept row, and answers never when the person said Never. Bug
 // that fails it: use going through check, which asks the code-change question.
 func TestUseNeverAsks(t *testing.T) {
-	r := newBridgeRig(t, appBridgeHTML)
+	r := newElsewhereRig(t, appBridgeHTML)
 	r.freshLoad()
 	r.call("1.1", "files", "use", nil)
 	if reply := r.reply("1.1"); !reply.OK {
@@ -289,7 +310,7 @@ func TestUseNeverAsks(t *testing.T) {
 		Code: r.loadedCode(), Root: &root, At: time.Now()}); err != nil {
 		t.Fatal(err)
 	}
-	r.rewrite(appBridgeHTML + "\n")
+	r.ownSave(appBridgeHTML2)
 	r.call("1.2", "files", "use", nil)
 	if reply := r.reply("1.2"); !reply.OK {
 		t.Fatalf("use in a drifted window = %+v, want an empty yes", reply)
@@ -368,21 +389,25 @@ func (r *bridgeRig) startWorker() {
 	}()
 }
 
-// TestCodeChangeQuestionOnAFreshLoadCopiesTheRows: editing an app's script asks
-// again, names the code it covers, shows the changed line, and Allow copies the
-// kept folder to the new code. Bug that fails it: Approve's versions swapped.
+// TestCodeChangeQuestionOnAFreshLoadCopiesTheRows: an own save of new code on
+// an app from elsewhere asks once in one click with no "Never", shows the
+// changed line, and Allow accepts the new code onto the record. Bug that fails
+// it: AcceptCode not called or "never" still offered on RequestAppCodeChange.
 func TestCodeChangeQuestionOnAFreshLoadCopiesTheRows(t *testing.T) {
-	r := newBridgeRig(t, appBridgeHTML)
+	r := newElsewhereRig(t, appBridgeHTML)
 	r.startWorker()
 	root := htmlfileapps.Root{ID: newHandleID(), Kind: "directory", Path: t.TempDir()}
 	if err := os.WriteFile(filepath.Join(root.Path, "note.txt"), []byte("kept"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	r.keepRoot(root, r.loadedCode())
-	r.rewrite(appBridgeHTML2)
+	code := r.ownSave(appBridgeHTML2)
 	r.freshLoad()
 	r.call("1.1", "files", "readText", map[string]any{"handle": root.ID, "path": "note.txt"})
 	ask := r.answer(appcore.RequestAppCodeChange, "allow")
+	if !slices.Equal(ask.Answers, []string{"deny", "allow"}) || ask.Typed {
+		t.Fatalf("the code-change question = %+v, want one-click deny/allow with no never", ask)
+	}
 	if ask.CodeChange == nil {
 		t.Fatal("the code-change question carried no change")
 	}
@@ -404,24 +429,17 @@ func TestCodeChangeQuestionOnAFreshLoadCopiesTheRows(t *testing.T) {
 	if n := r.count("push", "reload"); n != 0 {
 		t.Fatalf("%d reload pushes for a fresh load, want none", n)
 	}
-	code := r.loadedCode()
-	found = false
-	for _, row := range r.rows() {
-		if row.Code == code && row.Scope == root.ID && row.Answer == htmlfileapps.AnswerAllow {
-			found = true
-		}
-	}
-	if !found {
-		t.Fatalf("rows after Allow = %+v, want the kept folder for %s", r.rows(), code)
+	recNow, _ := r.a.htmlFileApps.store.Get(r.rec.ID)
+	if !slices.Contains(recNow.Code.Accepted, code) || recNow.Code.Pending != "" {
+		t.Fatalf("record code state after Allow = %+v, want %s accepted and Pending empty", recNow.Code, code)
 	}
 }
 
 // TestADriftedWindowWithARowIsAskedThenReloaded: a window that keeps running
 // older code asks the code-change question, and Allow then reloads the window
-// so the page never keeps running code the person approved by name. Bug that
-// fails it: g.Stale ignored.
+// onto the accepted version. Bug that fails it: g.Stale ignored.
 func TestADriftedWindowWithARowIsAskedThenReloaded(t *testing.T) {
-	r := newBridgeRig(t, appBridgeHTML)
+	r := newElsewhereRig(t, appBridgeHTML)
 	r.startWorker()
 	root := htmlfileapps.Root{ID: newHandleID(), Kind: "directory", Path: t.TempDir()}
 	if err := os.WriteFile(filepath.Join(root.Path, "note.txt"), []byte("kept"), 0o644); err != nil {
@@ -429,22 +447,49 @@ func TestADriftedWindowWithARowIsAskedThenReloaded(t *testing.T) {
 	}
 	r.keepRoot(root, r.loadedCode())
 	r.freshLoad()
-	r.rewrite(appBridgeHTML2)
+	code := r.ownSave(appBridgeHTML2)
 	r.call("1.1", "files", "readText", map[string]any{"handle": root.ID, "path": "note.txt"})
 	r.answer(appcore.RequestAppCodeChange, "allow")
 	if reply := r.reply("1.1"); reply.Code != "code_changed" {
 		t.Fatalf("the drifted call = %+v, want code_changed", reply)
 	}
 	r.waitPush("reload")
-	code := r.loadedCode()
-	found := false
-	for _, row := range r.rows() {
-		if row.Code == code && row.Scope == root.ID && row.Answer == htmlfileapps.AnswerAllow {
-			found = true
-		}
+	recNow, _ := r.a.htmlFileApps.store.Get(r.rec.ID)
+	if !slices.Contains(recNow.Code.Accepted, code) || recNow.Code.Pending != "" {
+		t.Fatalf("record code state after Allow = %+v, want %s accepted", recNow.Code, code)
 	}
-	if !found {
-		t.Fatalf("rows after Allow = %+v, want the kept folder for the new code %s", r.rows(), code)
+}
+
+// TestAnUnheardWriteIsAskedAboutOnAnAppFromElsewhere: code HTML Clay never
+// heard written (a write while it was not running) is asked about before a
+// kept folder works on an app from elsewhere, and Allow accepts exactly the
+// code the window loaded. A window still running accepted code reloads first,
+// so the question is asked about the code on disk. Bugs that fail it: Decide
+// judging only Pending, so code the person never accepted runs with the app's
+// powers, or Judge letting a window go on over unheard code on disk.
+func TestAnUnheardWriteIsAskedAboutOnAnAppFromElsewhere(t *testing.T) {
+	r := newElsewhereRig(t, appBridgeHTML)
+	r.startWorker()
+	root := htmlfileapps.Root{ID: newHandleID(), Kind: "directory", Path: t.TempDir()}
+	if err := os.WriteFile(filepath.Join(root.Path, "note.txt"), []byte("kept"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r.keepRoot(root, r.loadedCode())
+	r.freshLoad()
+	code := r.rewrite(appBridgeHTML2)
+	r.call("1.0", "files", "readText", map[string]any{"handle": root.ID, "path": "note.txt"})
+	if reply := r.reply("1.0"); reply.Code != "code_changed" {
+		t.Fatalf("a window over unheard code on disk = %+v, want code_changed", reply)
+	}
+	r.waitPush("reload")
+	r.freshLoad()
+	r.call("1.1", "files", "readText", map[string]any{"handle": root.ID, "path": "note.txt"})
+	r.answer(appcore.RequestAppCodeChange, "allow")
+	if reply := r.reply("1.1"); !reply.OK {
+		t.Fatalf("the call after Allow = %+v, want it to go on", reply)
+	}
+	if recNow, _ := r.a.htmlFileApps.store.Get(r.rec.ID); !slices.Contains(recNow.Code.Accepted, code) || recNow.Code.Pending != "" {
+		t.Fatalf("record code state after Allow = %+v, want %s accepted", recNow.Code, code)
 	}
 }
 
@@ -452,12 +497,12 @@ func TestADriftedWindowWithARowIsAskedThenReloaded(t *testing.T) {
 // question quiet for a minute. Bug that fails it: quietFor keyed on the wrong
 // scope.
 func TestNotNowIsQuietForAMinute(t *testing.T) {
-	r := newBridgeRig(t, appBridgeHTML)
+	r := newElsewhereRig(t, appBridgeHTML)
 	r.startWorker()
 	root := htmlfileapps.Root{ID: newHandleID(), Kind: "directory", Path: t.TempDir()}
 	r.keepRoot(root, r.loadedCode())
 	r.freshLoad()
-	r.rewrite(appBridgeHTML2)
+	r.ownSave(appBridgeHTML2)
 	r.call("1.1", "files", "readText", map[string]any{"handle": root.ID, "path": "x.txt"})
 	r.answer(appcore.RequestAppCodeChange, "deny")
 	if reply := r.reply("1.1"); reply.Code != "dismissed" {
@@ -477,17 +522,17 @@ func TestNotNowIsQuietForAMinute(t *testing.T) {
 // code it covers, so a file that changed while the question was open is asked
 // about again. Bug that fails it: the re-check after ask is dropped.
 func TestAnAnswerForCodeThatChangedMeanwhileIsAskedAgain(t *testing.T) {
-	r := newBridgeRig(t, appBridgeHTML)
+	r := newElsewhereRig(t, appBridgeHTML)
 	r.startWorker()
 	root := htmlfileapps.Root{ID: newHandleID(), Kind: "directory", Path: t.TempDir()}
 	r.keepRoot(root, r.loadedCode())
 	r.freshLoad()
-	second := r.rewrite(appBridgeHTML2)
+	second := r.ownSave(appBridgeHTML2)
 	asked := make(chan confirm.Ask, 2)
 	go func() {
 		first := r.waitPending(appcore.RequestAppCodeChange, 1)[0]
 		asked <- first.Ask
-		r.rewrite(appBridgeHTML3)
+		r.ownSave(appBridgeHTML3)
 		r.a.registry().Answer(first.ID, first.Revision, "allow", "", "")
 		next := r.waitForNewPending(appcore.RequestAppCodeChange, first.ID)
 		asked <- next.Ask
@@ -498,10 +543,9 @@ func TestAnAnswerForCodeThatChangedMeanwhileIsAskedAgain(t *testing.T) {
 	if n := len(asked); n != 2 {
 		t.Fatalf("%d questions, want a second one after the file changed", n)
 	}
-	for _, row := range r.rows() {
-		if row.Code == second {
-			t.Fatalf("a row covers %s, code that no person approved", second)
-		}
+	recNow, _ := r.a.htmlFileApps.store.Get(r.rec.ID)
+	if slices.Contains(recNow.Code.Accepted, second) {
+		t.Fatalf("Accepted holds %s, code that no person approved", second)
 	}
 }
 
@@ -545,14 +589,14 @@ func (r *bridgeRig) waitPending(kind string, n int) []confirm.Pending {
 // TestOneQuestionPerAppAtATime: two calls that both need an answer get one
 // question at a time. Bug that fails it: no semaphore.
 func TestOneQuestionPerAppAtATime(t *testing.T) {
-	r := newBridgeRig(t, appBridgeHTML)
+	r := newElsewhereRig(t, appBridgeHTML)
 	r.startWorker()
 	first := htmlfileapps.Root{ID: newHandleID(), Kind: "directory", Path: t.TempDir()}
 	second := htmlfileapps.Root{ID: newHandleID(), Kind: "directory", Path: t.TempDir()}
 	r.keepRoot(first, r.loadedCode())
 	r.keepRoot(second, r.loadedCode())
 	r.freshLoad()
-	r.rewrite(appBridgeHTML2)
+	r.ownSave(appBridgeHTML2)
 	r.call("1.1", "files", "readText", map[string]any{"handle": first.ID, "path": "x.txt"})
 	r.call("1.2", "files", "readText", map[string]any{"handle": second.ID, "path": "x.txt"})
 	deadline := time.Now().Add(5 * time.Second)
@@ -566,84 +610,103 @@ func TestOneQuestionPerAppAtATime(t *testing.T) {
 	r.answer(appcore.RequestAppCodeChange, "deny")
 }
 
-// TestAFileLeavingMineEndsTheFollow: a followed app holding full access and a
-// kept folder loses only full access when its file stops being the person's
-// own; the folder stays for the code it was answered for, and both lines are
-// logged. Guards: the follow ends for the whole app. Bug that fails it: the
-// unfollow done only for full access calls, as the old DropRow was.
-func TestAFileLeavingMineEndsTheFollow(t *testing.T) {
-	r := newBridgeRig(t, appBridgeFullHTML)
-	madeHere(t, r.a, r.doc)
-	r.startWorker()
-	r.freshLoad()
-	folder := t.TempDir()
-	r.call("1.1", "files", "chooseFolder", map[string]any{"keep": true})
-	r.answerPick("1.1", folder)
-	r.answer(appcore.RequestAppPower, "allow-follow")
-	h := r.handleOf("1.1")
-	r.call("1.2", "full-access", "stat", map[string]any{"path": folder})
-	r.answer(appcore.RequestAppFullAccess, "allow")
-	r.reply("1.2")
-	followed := 0
-	for _, row := range r.rows() {
-		if row.Follow == htmlfileapps.FollowMine {
-			followed++
+// TestAppBridge guards the rewired v2 bridge rules:
+//  1. Your app after an outside edit with new code runs kept folders and full
+//     access with no question and no reload, and records the new code as
+//     accepted and the app as edited.
+//  2. An app from elsewhere after an own save of new code keeps notifications
+//     working with no question or reload, while full access asks once in one
+//     click with no "Never".
+//
+// Bugs that fail it: Judge returning StepReload for OwnerYours, check not
+// recording disk edits on OwnerYours, Decide gating notifications on Pending,
+// or codeChange offering "never" or asking a typed phrase.
+func TestAppBridge(t *testing.T) {
+	t.Run("your app after outside edit has no question and no reload", func(t *testing.T) {
+		r := newBridgeRig(t, appBridgeFullHTML)
+		r.startWorker()
+		r.freshLoad()
+		folder := t.TempDir()
+		notePath := filepath.Join(folder, "note.txt")
+		if err := os.WriteFile(notePath, []byte("v1"), 0o644); err != nil {
+			t.Fatal(err)
 		}
-	}
-	if followed != 2 {
-		t.Fatalf("rows = %+v, want the kept folder and full access following", r.rows())
-	}
+		r.call("1.1", "files", "chooseFolder", map[string]any{"keep": true})
+		r.answerPick("1.1", folder)
+		h := r.handleOf("1.1")
+		r.call("1.2", "full-access", "stat", map[string]any{"path": notePath})
+		r.answer(appcore.RequestAppFullAccess, "allow")
+		if reply := r.reply("1.2"); !reply.OK {
+			t.Fatalf("initial full-access stat = %+v", reply)
+		}
 
-	// A new small power approved with the box at the new code must not hide the
-	// notice that full access ran on that code under its older follow row.
-	hash := r.rewrite(strings.Replace(appBridgeFullHTML, "mount()", "mount2()", 1))
-	r.freshLoad()
-	if err := r.a.htmlFileApps.grants.Put(htmlfileapps.Grant{AppID: r.rec.ID, Power: "notifications", Answer: htmlfileapps.AnswerAllow, Code: hash, Follow: htmlfileapps.FollowMine, Tier: "mine", At: time.Now().UTC()}); err != nil {
-		t.Fatal(err)
-	}
-	r.drop()
-	r.call("1.9", "full-access", "stat", map[string]any{"path": folder})
-	r.reply("1.9")
-	logged := 0
-	for _, act := range htmlfileapps.RecentActivity(r.a.rt.configDir, r.rec.ID, 20) {
-		if act.Kind == "code-change" && act.Follow && act.Code == hash {
-			logged++
+		// Outside edit while the window stays on load 1: no question, no reload.
+		r.drop()
+		editedHTML := strings.Replace(appBridgeFullHTML, "return 1;", "return 99;", 1)
+		newHash := r.rewrite(editedHTML)
+		r.call("1.3", "full-access", "stat", map[string]any{"path": notePath})
+		r.noQuestion(appcore.RequestAppCodeChange, 150*time.Millisecond)
+		r.noQuestion(appcore.RequestAppFullAccess, 50*time.Millisecond)
+		if reply := r.reply("1.3"); !reply.OK {
+			t.Fatalf("full-access after outside edit = %+v, want OK with no reload", reply)
 		}
-	}
-	if logged != 1 {
-		t.Fatalf("%d followed code-change lines for %s, want one", logged, hash)
-	}
-	r.rewrite(appBridgeFullHTML)
-	r.freshLoad()
+		r.call("1.4", "files", "readText", map[string]any{"handle": h.ID, "path": "note.txt"})
+		if reply := r.reply("1.4"); !reply.OK {
+			t.Fatalf("kept folder read after outside edit = %+v, want OK", reply)
+		}
+		if n := r.count("push", "reload"); n != 0 {
+			t.Fatalf("sent %d reload pushes on your app after outside edit, want 0", n)
+		}
+		recNow, _ := r.a.htmlFileApps.store.Get(r.rec.ID)
+		if !slices.Contains(recNow.Code.Accepted, newHash) || !recNow.Code.Edited {
+			t.Fatalf("record code state = %+v, want %s in Accepted and Edited true", recNow.Code, newHash)
+		}
+	})
 
-	// The file stops being the person's own: a download mark the person denied.
-	if err := r.a.tierStore().Deny(r.doc); err != nil {
-		t.Fatal(err)
-	}
-	r.drop()
-	r.call("1.3", "files", "kept", nil)
-	var list []handle
-	if reply := r.reply("1.3"); !reply.OK || json.Unmarshal(reply.Value, &list) != nil || len(list) != 1 || list[0].ID != h.ID {
-		t.Fatalf("kept after the file left = %+v (%v), want the folder for its answered code", reply, list)
-	}
-	for _, row := range r.rows() {
-		if row.Power == "full-access" {
-			t.Fatalf("full access survived the file leaving: %+v", row)
+	t.Run("elsewhere own save asks once on full access while notifications still work", func(t *testing.T) {
+		const elsewhereHTML = `<!DOCTYPE html><html><head><title>Elsewhere</title>` +
+			`<script type="text/x-clay-app">{"can":["notifications","full-access"]}</script>` +
+			`<script>function boot() { return 1; }</script></head><body></body></html>`
+		r := newElsewhereRig(t, elsewhereHTML)
+		r.startWorker()
+		r.freshLoad()
+		target := filepath.Join(t.TempDir(), "check.txt")
+		if err := os.WriteFile(target, []byte("ok"), 0o644); err != nil {
+			t.Fatal(err)
 		}
-		if row.Follow != "" {
-			t.Fatalf("row %+v still follows", row)
+		r.call("1.1", "full-access", "stat", map[string]any{"path": target})
+		r.typedAnswer(appcore.RequestAppFullAccess, "allow", confirm.TypedPhrase)
+		if reply := r.reply("1.1"); !reply.OK {
+			t.Fatalf("initial typed full-access = %+v", reply)
 		}
-	}
-	revoked, unfollowed := false, false
-	for _, act := range htmlfileapps.RecentActivity(r.a.rt.configDir, r.rec.ID, 20) {
-		if act.Kind == "revoke" && act.Power == "full-access" {
-			revoked = true
+
+		// Own save of new code sets Pending; reload brings the window onto it.
+		r.ownSave(strings.Replace(elsewhereHTML, "return 1;", "return 2;", 1))
+		r.freshLoad()
+		r.drop()
+
+		// Notifications keep working with Pending set: no question, no reload.
+		r.call("1.2", "notifications", "show", map[string]string{"title": "Saved"})
+		r.noQuestion(appcore.RequestAppCodeChange, 150*time.Millisecond)
+		if reply := r.reply("1.2"); !reply.OK || !reply.Native {
+			t.Fatalf("notifications with Pending code = %+v, want native yes", reply)
 		}
-		if act.Kind == "unfollow" && act.End == "not-mine" {
-			unfollowed = true
+
+		// Full access asks once in one click with no "Never".
+		r.call("1.3", "full-access", "stat", map[string]any{"path": target})
+		ask := r.answer(appcore.RequestAppCodeChange, "allow")
+		if ask.Typed || !slices.Equal(ask.Answers, []string{"deny", "allow"}) {
+			t.Fatalf("code-change question = %+v, want untyped [deny allow]", ask)
 		}
-	}
-	if !revoked || !unfollowed {
-		t.Fatalf("activity = %+v, want a revoke and an unfollow that ended not-mine", htmlfileapps.RecentActivity(r.a.rt.configDir, r.rec.ID, 20))
-	}
+		if reply := r.reply("1.3"); !reply.OK {
+			t.Fatalf("full-access after code-change allow = %+v", reply)
+		}
+
+		// Subsequent full-access call asks nothing.
+		r.call("1.4", "full-access", "stat", map[string]any{"path": target})
+		r.noQuestion(appcore.RequestAppCodeChange, 100*time.Millisecond)
+		if reply := r.reply("1.4"); !reply.OK {
+			t.Fatalf("second full-access call = %+v", reply)
+		}
+	})
 }

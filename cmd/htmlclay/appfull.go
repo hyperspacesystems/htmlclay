@@ -15,10 +15,12 @@ import (
 
 	"github.com/panphora/htmlclay/internal/appcore"
 	"github.com/panphora/htmlclay/internal/appworker"
+	"github.com/panphora/htmlclay/internal/codeset"
 	"github.com/panphora/htmlclay/internal/confirm"
 	"github.com/panphora/htmlclay/internal/htmlfileapps"
+	"github.com/panphora/htmlclay/internal/platform"
 	"github.com/panphora/htmlclay/internal/runner"
-	"github.com/panphora/htmlclay/internal/tier"
+	"github.com/panphora/htmlclay/internal/shellapi"
 )
 
 // commandEnv is a full-access command's whole environment: the person's login
@@ -238,53 +240,52 @@ func (s *appSession) fullAccessGate(ctx context.Context, action, target string) 
 	return gateOut{step: htmlfileapps.StepRefuse, code: "dismissed"}
 }
 
-// askFullAccess asks the one question Decide chose for the loaded code: one
-// click, with David's checkbox when the file is the person's, or the typed
-// warning for anyone else's file. action is the command line, or a file call's
+// askFullAccess asks the one question Decide chose: one click on your
+// unclaimed file, or the typed warning on an app from elsewhere or your claimed
+// file's first full-access call. action is the command line, or a file call's
 // name with its path in target. It writes the answer; again means check should
 // run once more.
 func (s *appSession) askFullAccess(ctx context.Context, out gateOut, action, target string) (gateOut, bool) {
 	d := s.a.htmlFileApps
-	rec, in, dec := out.rec, out.in, out.decision
-	typed := dec.Kind == htmlfileapps.AskTyped
+	rec := out.rec
+	typed := out.verdict.Kind == htmlfileapps.AskTyped
 	answers := []string{"deny", "never", "allow"}
-	if dec.Checkbox {
-		answers = append(answers, "allow-follow")
-	}
 	q := confirm.Ask{Kind: appcore.RequestAppFullAccess, Scope: "full-access", Power: "full-access",
-		Origin: in.Verdict.Tier.String(), Action: action, Target: target, Typed: typed, Answers: answers}
-	snap, have := s.loadedCode(rec, in.Loaded.Hash)
+		Origin: ownerOrigin(rec.Owner), Owner: string(rec.Owner), Action: action, Target: target, Typed: typed, Answers: answers}
+	s.mu.Lock()
+	loadedHash := s.loaded.Hash
+	s.mu.Unlock()
+	snap, have := s.loadedCode(rec, loadedHash)
 	if have {
 		whole := htmlfileapps.Compare(htmlfileapps.Snapshot{}, true, snap, nil)
 		q.CodeChange = &whole
 	}
 	choice, text := s.ask(ctx, rec, q)
-	now, _ := s.a.readTier(rec.DocumentPath)
-	if now.Tier != in.Verdict.Tier {
-		return gateOut{}, true // the file changed hands while the question was open: ask its new question
+	recNow, ok := s.record()
+	if !ok {
+		return gateOut{step: htmlfileapps.StepRefuse, code: "revoked"}, false
 	}
-	at := time.Now().UTC()
-	tierName := in.Verdict.Tier.String()
+	if recNow.Owner != rec.Owner || recNow.Claimed != rec.Claimed {
+		return gateOut{}, true // ownership changed while the question was open: ask its new question
+	}
 	switch choice {
-	case "allow", "allow-follow":
+	case "allow":
 		if typed && !confirm.PhraseOK(text) {
 			return gateOut{step: htmlfileapps.StepRefuse, code: "dismissed"}, false
 		}
-		row := htmlfileapps.Grant{AppID: rec.ID, Power: "full-access", Answer: htmlfileapps.AnswerAllow,
-			Code: in.Loaded.Hash, Tier: tierName, Typed: typed, At: at}
-		followed, err := d.putAllow(row, now, choice == "allow-follow" && dec.Checkbox && now.Code == in.Loaded.Hash)
-		if err != nil {
+		if err := d.grants.Answer(recNow, "full-access", "", htmlfileapps.AnswerAllow, typed, loadedHash); err != nil {
 			return gateOut{step: htmlfileapps.StepRefuse, code: "io_error"}, false
 		}
 		if have {
-			s.a.saveSnapshot(rec.ID, snap)
+			s.a.saveSnapshot(recNow.ID, snap)
 		}
-		s.a.logApp(rec.ID, htmlfileapps.Activity{Kind: "grant", Power: "full-access", Code: in.Loaded.Hash,
-			Tier: tierName, Typed: typed, Follow: followed})
+		s.a.logApp(recNow.ID, htmlfileapps.Activity{Kind: "grant", Power: "full-access", Code: loadedHash, Typed: typed})
+		s.a.changed()
 		return gateOut{}, true
 	case "never":
-		d.grants.Put(htmlfileapps.Grant{AppID: rec.ID, Power: "full-access", Answer: htmlfileapps.AnswerNever, Tier: tierName, At: at})
-		s.a.logApp(rec.ID, htmlfileapps.Activity{Kind: "never", Power: "full-access", Code: in.Loaded.Hash, Tier: tierName})
+		_ = d.grants.Answer(recNow, "full-access", "", htmlfileapps.AnswerNever, false, "")
+		s.a.logApp(recNow.ID, htmlfileapps.Activity{Kind: "never", Power: "full-access", Code: loadedHash})
+		s.a.changed()
 		return gateOut{step: htmlfileapps.StepRefuse, code: "never"}, false
 	}
 	return gateOut{step: htmlfileapps.StepRefuse, code: "dismissed"}, false
@@ -296,42 +297,12 @@ func (s *appSession) loadedCode(rec htmlfileapps.Record, hash string) (htmlfilea
 	if snap, ok := htmlfileapps.LoadSnapshot(s.a.rt.configDir, rec.ID, hash); ok {
 		return snap, true
 	}
-	verdict, data := s.a.readTier(rec.DocumentPath)
-	if data == nil || verdict.Code != hash {
+	diskHash, diskCan, data := s.diskCode(rec.DocumentPath)
+	if data == nil || diskHash != hash {
 		return htmlfileapps.Snapshot{}, false
 	}
-	decl, _ := htmlfileapps.ParseDeclaration(data)
-	snap, err := htmlfileapps.TakeSnapshot(data, hash, decl.Powers())
+	snap, err := htmlfileapps.TakeSnapshot(data, hash, diskCan)
 	return snap, err == nil
-}
-
-// noteFollowedCode logs, once per code version, that a call ran under code the
-// person did not approve one by one, because their checkbox follows the file
-// for every power (D13, D18).
-func (s *appSession) noteFollowedCode(appID string, in htmlfileapps.Input) {
-	hash := in.Loaded.Hash
-	if in.Verdict.Tier != tier.Mine {
-		return
-	}
-	if slices.ContainsFunc(in.Rows, func(r htmlfileapps.Grant) bool {
-		return r.Answer == htmlfileapps.AnswerAllow && r.Follow == htmlfileapps.FollowMine &&
-			r.Power == in.Key && r.Scope == in.Scope && r.Code == hash
-	}) {
-		return
-	}
-	d := s.a.htmlFileApps
-	d.followMu.Lock()
-	seen := d.followSeen[appID] == hash
-	if !seen {
-		if d.followSeen == nil {
-			d.followSeen = map[string]string{}
-		}
-		d.followSeen[appID] = hash
-	}
-	d.followMu.Unlock()
-	if !seen {
-		s.a.logApp(appID, htmlfileapps.Activity{Kind: "code-change", Code: hash, Tier: "mine", Follow: true})
-	}
 }
 
 type runReply struct {
@@ -342,10 +313,25 @@ type runReply struct {
 }
 
 // runCommand runs one approved command, retrying once with a fresh login PATH
-// when the command was not found, and answers the page with how it ended.
+// when the command was not found, and answers the page with how it ended. On
+// your edited app, the first start of each never-before-run program shows the
+// Stop notice once without clearing Edited (design.md 2.4).
 func (s *appSession) runCommand(ctx context.Context, c *appCall, out gateOut, r runCall) {
 	d, rec := s.a.htmlFileApps, out.rec
-	run := d.startRun(rec, c, "command", "", commandLine(r.argv()))
+	prog := r.args.Command
+	showStop, err := d.store.NoteRun(rec.ID, prog)
+	if err != nil {
+		s.a.rt.logger.Printf("HTML file apps: could not note what %s ran: %v", rec.Name, err)
+	}
+	if showStop {
+		s.a.notice(shellapi.Notice{
+			ID:     "app-stop:" + rec.ID + ":" + prog,
+			Kind:   noticeFirstCommandAfterEdit,
+			Name:   rec.Name,
+			Detail: prog,
+		})
+	}
+	run := d.startRunWithNotice(rec, c, "command", "", commandLine(r.argv()), showStop)
 	s.a.changed()
 	defer func() {
 		d.endRun(run)
@@ -413,11 +399,14 @@ func (s *appSession) execute(ctx context.Context, c *appCall, out gateOut, run s
 		return appworker.Result{}, false
 	}
 	logged := false
+	s.mu.Lock()
+	loadedHash := s.loaded.Hash
+	s.mu.Unlock()
 	start := func(pid int) {
 		if !logged {
 			logged = true
 			s.a.logApp(out.rec.ID, htmlfileapps.Activity{Kind: "command", Phase: "start", Run: run, Argv: cutArgv(e.Argv),
-				Dir: e.Dir, PID: pid, Code: out.in.Loaded.Hash, Tier: out.in.Verdict.Tier.String()})
+				Dir: e.Dir, PID: pid, Code: loadedHash})
 		}
 	}
 	done := ctx.Done()
@@ -474,6 +463,9 @@ func (s *appSession) fullFile(ctx context.Context, c *appCall, out gateOut, meth
 		return
 	}
 	s.a.countFiles(out.rec.ID, "full-access", op.Call)
+	if op.Call == "write" {
+		s.a.noteAppWrite(op.Path, op.Data)
+	}
 	switch method {
 	case "readText", "readBytes":
 		var data []byte
@@ -488,6 +480,27 @@ func (s *appSession) fullFile(ctx context.Context, c *appCall, out gateOut, meth
 	default:
 		s.ok(c.id, nil)
 	}
+}
+
+// noteAppWrite records a full-access write onto an installed app's HTML file
+// on that app, so code an app wrote waits on an app from elsewhere.
+func (a *app) noteAppWrite(path string, data []byte) {
+	d := a.htmlFileApps
+	apps := d.installedAppsAt(path, true)
+	if len(apps) == 0 {
+		return
+	}
+	code := ""
+	if set, err := codeset.Of(data); err == nil {
+		code = set.HashV2
+	}
+	for _, r := range apps {
+		mark, _ := platform.MarkDigest(r.DocumentPath)
+		if err := d.store.AppWrite(r.ID, code, mark); err != nil {
+			a.rt.logger.Printf("HTML file apps: could not record an app's write on %s: %v", r.Name, err)
+		}
+	}
+	a.changed()
 }
 
 func (s *appSession) sendWorker(op appworker.Op) bool {

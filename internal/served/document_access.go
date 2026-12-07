@@ -261,6 +261,11 @@ func (h *Host) programWrite(server *rootServer, rootID, rel string, save Documen
 		}
 		return DocumentSaved{}, fmt.Errorf("served: %s was not saved: %s", rel, reason)
 	}
+	if server.onExternalWrite != nil {
+		if stored, ok := result.Stored.(string); ok {
+			server.onExternalWrite(realOrSame(filePath), []byte(stored))
+		}
+	}
 	return DocumentSaved{
 		Etag:     result.Etag,
 		Changed:  result.Etag != specwire.Etag(logical),
@@ -389,6 +394,9 @@ func (h *Host) WriteData(rootID, rel string, write DataWrite) (DocumentSaved, er
 	})
 	if refusal != nil {
 		return DocumentSaved{}, refusal.err
+	}
+	if written.changed && server.onExternalWrite != nil {
+		server.onExternalWrite(realOrSame(filePath), written.stored)
 	}
 	return DocumentSaved{Etag: written.etag, Changed: written.changed, Replaced: written.replaced}, nil
 }

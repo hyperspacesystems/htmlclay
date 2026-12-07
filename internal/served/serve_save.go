@@ -288,7 +288,11 @@ func (s *rootServer) serveSave(w http.ResponseWriter, r *http.Request) error {
 		})
 	}
 	if s.wirePolicy != nil {
-		s.wirePolicy.NoteDocumentSaved(realOrSame(filePath), []byte(content))
+		savedBytes := []byte(content)
+		if stored, ok := result.Stored.(string); ok {
+			savedBytes = []byte(stored)
+		}
+		s.wirePolicy.NoteDocumentSaved(realOrSame(filePath), savedBytes)
 	}
 
 	// §6: a host advertising `conditional` returns the stamp with EVERY save, not

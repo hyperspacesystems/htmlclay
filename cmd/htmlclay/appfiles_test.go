@@ -4,6 +4,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -106,6 +107,63 @@ func TestPickReadWriteInAFolder(t *testing.T) {
 	}
 }
 
+// installBeside installs another app whose HTML file is name in the rig app's
+// folder, prepared (made here or downloaded) before the install reads it.
+func (r *bridgeRig) installBeside(name, html string, prepare func(*testing.T, *app, string)) htmlfileapps.Record {
+	r.t.Helper()
+	doc := filepath.Join(filepath.Dir(r.doc), name)
+	if err := os.WriteFile(doc, []byte(html), 0o644); err != nil {
+		r.t.Fatal(err)
+	}
+	prepare(r.t, r.a, doc)
+	go answerInstall(r.t, r.a, installAnswerInstall)
+	if err := r.a.installHTMLFileApp(doc); err != nil {
+		r.t.Fatal(err)
+	}
+	return installedFor(r.t, r.a, doc)
+}
+
+// TestAFilesCallNeverChangesAnInstalledApp: a folder an app picked may hold
+// installed apps' HTML files, its own among them, and a files call never
+// writes or removes one, even through a hard link, while the rest of the folder
+// works. Bug that fails it: fileOp writing any file in the root, so an app
+// from elsewhere rewrites its own code or a neighbour app's, and HTML Clay
+// hears it as an edit the person made.
+func TestAFilesCallNeverChangesAnInstalledApp(t *testing.T) {
+	r := newElsewhereRig(t, appBridgeHTML)
+	r.startWorker()
+	r.freshLoad()
+	neighbour := r.installBeside("neighbour.htmlclay", appBridgeHTML2, func(t *testing.T, a *app, doc string) { madeHere(t, a, doc) })
+	if err := os.Link(r.doc, filepath.Join(filepath.Dir(r.doc), "copy.htmlclay")); err != nil {
+		t.Fatal(err)
+	}
+	r.call("1.1", "files", "chooseFolder", map[string]any{"writable": true})
+	r.answerPick("1.1", filepath.Dir(r.doc))
+	h := r.handleOf("1.1")
+	for i, call := range []struct{ method, name string }{
+		{"writeText", filepath.Base(r.doc)},
+		{"writeText", filepath.Base(neighbour.DocumentPath)},
+		{"writeText", "copy.htmlclay"},
+		{"remove", filepath.Base(neighbour.DocumentPath)},
+	} {
+		id := fmt.Sprintf("1.%d", i+2)
+		r.call(id, "files", call.method, map[string]any{"handle": h.ID, "path": call.name, "text": appBridgeHTML3})
+		if f := r.reply(id); f.Code != "permission_denied" {
+			t.Fatalf("%s on %s answered %+v, want permission_denied", call.method, call.name, f)
+		}
+	}
+	if data, _ := os.ReadFile(r.doc); string(data) != appBridgeHTML {
+		t.Fatalf("the app's own file changed: %q", data)
+	}
+	if data, _ := os.ReadFile(neighbour.DocumentPath); string(data) != appBridgeHTML2 {
+		t.Fatalf("the neighbour app's file changed: %q", data)
+	}
+	r.call("1.9", "files", "writeText", map[string]any{"handle": h.ID, "path": "notes.txt", "text": "hello"})
+	if f := r.reply("1.9"); !f.OK {
+		t.Fatalf("a write beside the apps = %+v, want it to go on", f)
+	}
+}
+
 // TestAPickThatNamesAForbiddenPlaceIsRefused: a panel that names the config
 // folder or a dot folder gets no handle, and the panel opens again with the
 // reason; cancelling then answers permission_denied. Bug that fails it: pick
@@ -172,14 +230,14 @@ func TestFileHandlesIgnoreThePagePath(t *testing.T) {
 	}
 }
 
-// TestKeepAsksOnceAndComesBackNextLaunch: keeping a picked folder asks once,
-// makes and follows its Mac bookmark inside the app's worker rather than HTML
-// Clay's host process (so macOS attributes any privacy prompt to the app),
-// writes the row for the code the window loaded, and a new window for the same
-// code lists the folder again after a Finder move without asking. Bugs that
+// TestKeepComesBackNextLaunch: keeping a picked folder asks nothing beyond the
+// system picker, makes and follows its Mac bookmark inside the app's worker
+// rather than HTML Clay's host process (so macOS attributes any privacy prompt
+// to the app), writes the row, and a new window lists the folder again after a
+// Finder move without asking. Bugs that
 // fail it: the kept list minting new handles instead of the row's root, or
 // keep/followRoot calling bookmarkFor/resolveBookmark in the host process.
-func TestKeepAsksOnceAndComesBackNextLaunch(t *testing.T) {
+func TestKeepComesBackNextLaunch(t *testing.T) {
 	r := newBridgeRig(t, appBridgeHTML)
 	savedHostBM, savedHostResolve := bookmarkFor, resolveBookmark
 	savedWorkerBM, savedWorkerResolve := appworker.Bookmark, appworker.ResolveBookmark
@@ -215,10 +273,7 @@ func TestKeepAsksOnceAndComesBackNextLaunch(t *testing.T) {
 	currentPath = folder
 	r.call("1.1", "files", "chooseFolder", map[string]any{"keep": true})
 	r.answerPick("1.1", folder)
-	ask := r.answer(appcore.RequestAppPower, "allow")
-	if ask.Power != htmlfileapps.KeyFilesKeep || ask.Target != filepath.Base(folder) {
-		t.Fatalf("the keep question = %+v", ask)
-	}
+	r.noQuestion(appcore.RequestAppPower, 100*time.Millisecond)
 	h := r.handleOf("1.1")
 	var row htmlfileapps.Grant
 	for _, candidate := range r.rows() {
@@ -269,10 +324,10 @@ func mustReadFile(t *testing.T, path string) []byte {
 	return data
 }
 
-// TestNeverKeepingLeavesPicksWorking: Never on the keep question stores a
-// files-keep row, the pick still works, and the next keep asks nothing. Bug
-// that fails it: Never writing a plain files row, which would block every use.
-func TestNeverKeepingLeavesPicksWorking(t *testing.T) {
+// TestAPickWithoutKeepWritesNoRow: a never row for files blocks picks and
+// use, while picking without keep works for this load without writing a grant
+// row. Bug that fails it: keep writing a row when args.Keep is false.
+func TestAPickWithoutKeepWritesNoRow(t *testing.T) {
 	r := newBridgeRig(t, appBridgeHTML)
 	r.startWorker()
 	r.freshLoad()
@@ -280,36 +335,23 @@ func TestNeverKeepingLeavesPicksWorking(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(folder, "a.txt"), []byte("plain"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	r.call("1.1", "files", "chooseFolder", map[string]any{"keep": true})
+	r.call("1.1", "files", "chooseFolder", nil)
 	r.answerPick("1.1", folder)
-	r.answer(appcore.RequestAppPower, "never")
 	h := r.handleOf("1.1")
-	kept := false
-	for _, row := range r.rows() {
-		if row.Power == htmlfileapps.KeyFilesKeep && row.Answer == htmlfileapps.AnswerNever {
-			kept = true
-		}
-		if row.Power == "files" {
-			t.Fatalf("Never wrote a files row: %+v", row)
-		}
-	}
-	if !kept {
-		t.Fatalf("rows = %+v, want a files-keep never row", r.rows())
+	if len(r.rows()) != 0 {
+		t.Fatalf("a non-kept pick wrote rows %+v", r.rows())
 	}
 	r.call("1.2", "files", "readText", map[string]any{"handle": h.ID, "path": "a.txt"})
 	var text string
 	if f := r.reply("1.2"); !f.OK || json.Unmarshal(f.Value, &text) != nil || text != "plain" {
-		t.Fatalf("read after Never = %+v (%q)", f, text)
+		t.Fatalf("read on picked folder = %+v (%q)", f, text)
 	}
-	r.call("1.3", "files", "chooseFolder", map[string]any{"keep": true})
-	r.answerPick("1.3", t.TempDir())
-	r.handleOf("1.3")
-	if n := len(r.a.registry().Pending()); n != 0 {
-		t.Fatalf("%d questions for a second keep after Never", n)
+	if err := r.a.htmlFileApps.grants.Answer(r.rec, "files", "", htmlfileapps.AnswerNever, false, ""); err != nil {
+		t.Fatal(err)
 	}
-	r.call("1.4", "files", "use", nil)
-	if f := r.reply("1.4"); !f.OK {
-		t.Fatalf("files.use after Never = %+v", f)
+	r.call("1.3", "files", "use", nil)
+	if f := r.reply("1.3"); f.Code != "never" {
+		t.Fatalf("files.use under Never = %+v, want never", f)
 	}
 }
 
@@ -327,7 +369,6 @@ func TestRemovedFolderStopsAtTheNextCall(t *testing.T) {
 	}
 	r.call("1.1", "files", "chooseFolder", map[string]any{"keep": true})
 	r.answerPick("1.1", folder)
-	r.answer(appcore.RequestAppPower, "allow")
 	kept := r.handleOf("1.1")
 	// A new window for the same code gets the kept folder by its row, not by a
 	// pick, so what Settings removes stops it.
@@ -350,7 +391,6 @@ func TestRemovedFolderStopsAtTheNextCall(t *testing.T) {
 	// The window that picked and kept a folder in this same load stops too.
 	r.call("7.3", "files", "chooseFolder", map[string]any{"keep": true})
 	r.answerPick("7.3", folder)
-	r.answer(appcore.RequestAppPower, "allow")
 	picked := r.handleOf("7.3")
 	if err := r.a.revokeGrants(r.rec.ID, func(g htmlfileapps.Grant) bool { return g.Power == "files" && g.Scope == picked.ID }, false); err != nil {
 		t.Fatal(err)
@@ -480,27 +520,22 @@ func TestARefusedPickShowsThePanelAgain(t *testing.T) {
 	}
 }
 
-// TestKeepingTheSameFolderAgainKeepsTheFollow: keeping the same folder path
-// again with a plain Allow does not drop the app's follow, which was on the
-// folder's old row. Guards: a second keep of one folder. Bug that fails it: the
-// follow read after the old row is deleted.
-func TestKeepingTheSameFolderAgainKeepsTheFollow(t *testing.T) {
+// TestKeepingTheSameFolderAgainKeepsOneRow: keeping the same folder path
+// again replaces the previous row for that path instead of leaving duplicate
+// rows. Bug that fails it: keep not deleting prior rows with the same Root.Path.
+func TestKeepingTheSameFolderAgainKeepsOneRow(t *testing.T) {
 	r := newBridgeRig(t, appBridgeHTML)
 	r.startWorker()
 	r.freshLoad()
 	folder := t.TempDir()
 	r.call("1.1", "files", "chooseFolder", map[string]any{"keep": true})
 	r.answerPick("1.1", folder)
-	r.answer(appcore.RequestAppPower, "allow-follow")
-	r.handleOf("1.1")
-	if !htmlfileapps.Following(r.rows()) {
-		t.Fatalf("rows = %+v, want the app to follow after Allow and Follow", r.rows())
-	}
+	first := r.handleOf("1.1")
 	r.call("1.2", "files", "chooseFolder", map[string]any{"keep": true})
 	r.answerPick("1.2", folder)
-	r.answer(appcore.RequestAppPower, "allow")
-	r.handleOf("1.2")
-	if !htmlfileapps.Following(r.rows()) {
-		t.Fatalf("rows = %+v, want the app still following after keeping the same folder again", r.rows())
+	second := r.handleOf("1.2")
+	rows := r.rows()
+	if len(rows) != 1 || rows[0].Scope != second.ID || rows[0].Scope == first.ID {
+		t.Fatalf("rows after keeping the same folder twice = %+v, want one row for %s", rows, second.ID)
 	}
 }

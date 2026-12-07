@@ -13,9 +13,10 @@ import (
 // The three things sync tells the person about, each once (08-sync.md decision
 // 19, contract C6).
 const (
-	noticeConflict    = "conflict"
-	noticeKeyStopped  = "keyStopped"
-	noticeAddedToTeam = "addedToTeam"
+	noticeConflict              = "conflict"
+	noticeKeyStopped            = "keyStopped"
+	noticeAddedToTeam           = "addedToTeam"
+	noticeFirstCommandAfterEdit = "appFirstCommandAfterEdit"
 )
 
 // notifiedKept is how many shown notice ids sync.json keeps.
@@ -103,6 +104,8 @@ func noticeText(n shellapi.Notice) (title, body string) {
 		return fmt.Sprintf(appcore.TextWaitingConflict, n.Name), appcore.TextNoticeConflictBody
 	case noticeKeyStopped:
 		return appcore.TextWaitingSyncKeyRefused, appcore.TextNoticeKeyStoppedBody
+	case noticeFirstCommandAfterEdit:
+		return n.Name, fmt.Sprintf(appcore.TextNoticeFirstCommandBody, n.Detail)
 	default:
 		// Linux sets a team up from the command line; its dashboard cannot.
 		if serveOS == "linux" {

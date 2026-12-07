@@ -584,7 +584,9 @@ fetch("https://example.com/leak", {mode: "no-cors"}).catch(() => {});
 		env.srv.hub.add(sub)
 
 		done := make(chan *httptest.ResponseRecorder, 1)
-		go func() { done <- env.postWrite(t, "/_/api/invoice.htmlclay?recalculate=wait&meta&timeout=15000", `{"qty":"7"}`) }()
+		go func() {
+			done <- env.postWrite(t, "/_/api/invoice.htmlclay?recalculate=wait&meta&timeout=15000", `{"qty":"7"}`)
+		}()
 
 		first := waitFrame(t, sub, 2*time.Second)
 		data, _ := first["data"].(map[string]interface{})

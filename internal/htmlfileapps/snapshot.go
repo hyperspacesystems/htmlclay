@@ -44,7 +44,7 @@ type Change struct {
 
 // TakeSnapshot reads the code parts of html, the bytes whose hash is code.
 func TakeSnapshot(html []byte, code string, can []string) (Snapshot, error) {
-	parts, err := codeset.Readable(html)
+	parts, err := codeset.PartsV2(html)
 	if err != nil {
 		return Snapshot{}, err
 	}

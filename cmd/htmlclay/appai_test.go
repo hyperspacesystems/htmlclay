@@ -621,8 +621,11 @@ func TestAskSlotsAllowTodayEndsAtMidnight(t *testing.T) {
 // opens one ai-hourly question, and each answer does what the plan says: Allow
 // runs the asks until midnight, Never keeps the limit for good with no question
 // while Ask AI stays on, and Not Now stays quiet until the app is under the
-// limit again. Guards: the hourly question's rules. Bug that fails it: Never
-// written as a never row for ai, or Not Now's quiet left at one minute.
+// limit again, and turning Ask AI off and on, or Allow Asking on Ask AI, keeps
+// it. Guards: the hourly question's rules. Bugs that fail it: Never written as
+// an ai never row with no scope (Ask AI off), the switch or Allow Asking
+// deleting the hourly Never, the question losing the ai-hourly name the Mac
+// and Settings show it by, or Not Now's quiet left at one minute.
 func TestAskPastTheHourlyLimitAsksThePerson(t *testing.T) {
 	t.Run("allow", func(t *testing.T) {
 		r := aiRig(t)
@@ -635,7 +638,7 @@ func TestAskPastTheHourlyLimitAsksThePerson(t *testing.T) {
 		r.call("1.1", "ai", "ask", map[string]string{"prompt": "hello"})
 		q := r.answer(appcore.RequestAppPower, "allow")
 		if q.Power != htmlfileapps.KeyAIHourly || q.Scope != htmlfileapps.KeyAIHourly {
-			t.Fatalf("the hourly question = %+v, want power and scope ai-hourly", q)
+			t.Fatalf("the hourly question = %+v, want the ai-hourly question the dashboard and the Mac app name", q)
 		}
 		if slices.Contains(q.Answers, "allow-follow") {
 			t.Fatalf("the hourly question offers %v, want no follow box", q.Answers)
@@ -667,15 +670,15 @@ func TestAskPastTheHourlyLimitAsksThePerson(t *testing.T) {
 		}
 		never := false
 		for _, row := range r.rows() {
-			if row.Power == htmlfileapps.KeyAIHourly && row.Answer == htmlfileapps.AnswerNever {
+			if row.Power == "ai" && row.Scope == htmlfileapps.ScopeAIHourly && row.Answer == htmlfileapps.AnswerNever {
 				never = true
 			}
-			if row.Power == "ai" && row.Answer == htmlfileapps.AnswerNever {
+			if row.Power == "ai" && row.Scope == "" && row.Answer == htmlfileapps.AnswerNever {
 				t.Fatalf("Never turned Ask AI off (%+v)", row)
 			}
 		}
 		if !never {
-			t.Fatalf("rows = %+v, want a never row for ai-hourly", r.rows())
+			t.Fatalf("rows = %+v, want a never row for ai scoped to hourly", r.rows())
 		}
 		r.call("1.2", "ai", "ask", map[string]string{"prompt": "hello"})
 		if reply := r.reply("1.2"); reply.Code != "rate_limited" || ran != 0 {
@@ -687,6 +690,18 @@ func TestAskPastTheHourlyLimitAsksThePerson(t *testing.T) {
 		r.call("1.3", "ai", "available", nil)
 		if reply := r.reply("1.3"); !reply.OK || !strings.Contains(string(reply.Value), `"ready":true`) {
 			t.Fatalf("available under Never = %+v, want ready", reply)
+		}
+		for _, step := range []func() error{
+			func() error { return r.a.setAppAskAI(r.rec.ID, false) },
+			func() error { return r.a.setAppAskAI(r.rec.ID, true) },
+			func() error { return r.a.allowAppAsking(r.rec.ID, "ai") },
+		} {
+			if err := step(); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if facts := r.a.installedAppFacts(); len(facts) != 1 || !slices.Equal(facts[0].Never, []string{htmlfileapps.KeyAIHourly}) {
+			t.Fatalf("installed facts = %+v, want only the hourly question's Never after Ask AI went off and on", facts)
 		}
 	})
 
@@ -709,7 +724,7 @@ func TestAskPastTheHourlyLimitAsksThePerson(t *testing.T) {
 			t.Fatalf("%d hourly questions open at once, want 1", n)
 		}
 		q := r.answer(appcore.RequestAppPower, "allow")
-		if q.Power != htmlfileapps.KeyAIHourly {
+		if q.Power != htmlfileapps.KeyAIHourly || q.Scope != htmlfileapps.KeyAIHourly {
 			t.Fatalf("the question = %+v, want the hourly one", q)
 		}
 		first, second := r.reply("1.1"), r.reply("1.2")
@@ -749,7 +764,7 @@ func TestAskPastTheHourlyLimitAsksThePerson(t *testing.T) {
 			t.Fatalf("%d hourly questions open at once, want 1", n)
 		}
 		q := r.answer(appcore.RequestAppPower, "never")
-		if q.Power != htmlfileapps.KeyAIHourly {
+		if q.Power != htmlfileapps.KeyAIHourly || q.Scope != htmlfileapps.KeyAIHourly {
 			t.Fatalf("the question = %+v, want the hourly one", q)
 		}
 		if reply := r.reply("1.1"); reply.Code != "rate_limited" {
@@ -820,5 +835,49 @@ func TestAFolderAskPassesTheWorkerStarter(t *testing.T) {
 	start, ok := got.Start.(workerAgent)
 	if !ok || start.s != r.sess {
 		t.Fatalf("the job's starter = %#v, want this session's worker", got.Start)
+	}
+}
+
+// TestAppAI guards Ask AI under v2: an app from elsewhere asks once before its
+// first AI call, Settings lists the allow so it can be revoked, and the allow
+// holds across own saves of new code, while your own app asks nothing; Never
+// answers the ask never with no engine run. Bugs that fail it: askAI not
+// calling askSmallPower on StepAskPower, Decide treating Ask AI as
+// unconditionally free on OwnerElsewhere, Settings leaving the allow out, or
+// Never revoking the very call it answered.
+func TestAppAI(t *testing.T) {
+	ran := 0
+	fakeAsk(t, func(context.Context, aiedit.AskRequest, aiedit.AskOptions, func(string)) (aiedit.AskResult, error) {
+		ran++
+		return aiedit.AskResult{Text: "hello", Engine: "claude"}, nil
+	})
+	elsewhere := newElsewhereRig(t, appBridgeHTML)
+	elsewhere.freshLoad()
+	elsewhere.call("1.1", "ai", "ask", map[string]string{"prompt": "first"})
+	q := elsewhere.answer(appcore.RequestAppPower, "allow")
+	if q.Power != "ai" || !slices.Equal(q.Answers, []string{"deny", "never", "allow"}) {
+		t.Fatalf("elsewhere Ask AI question = %+v, want Power ai with deny/never/allow", q)
+	}
+	if reply := elsewhere.reply("1.1"); !reply.OK || ran != 1 {
+		t.Fatalf("elsewhere first ask = %+v (ran=%d)", reply, ran)
+	}
+	if facts := elsewhere.a.installedAppFacts(); len(facts) != 1 || !slices.Contains(facts[0].Allowed, appcore.AllowedPower{Power: "ai"}) {
+		t.Fatalf("installed facts = %+v, want Ask AI among the allowed powers", facts)
+	}
+	elsewhere.ownSave(appBridgeHTML2)
+	elsewhere.freshLoad()
+	elsewhere.call("1.2", "ai", "ask", map[string]string{"prompt": "second"})
+	elsewhere.noQuestion(appcore.RequestAppPower, 150*time.Millisecond)
+	elsewhere.noQuestion(appcore.RequestAppCodeChange, 50*time.Millisecond)
+	if reply := elsewhere.reply("1.2"); !reply.OK || ran != 2 {
+		t.Fatalf("elsewhere second ask after own save = %+v (ran=%d), want no question", reply, ran)
+	}
+
+	other := newElsewhereRig(t, appBridgeHTML)
+	other.freshLoad()
+	other.call("1.1", "ai", "ask", map[string]string{"prompt": "hello"})
+	other.answer(appcore.RequestAppPower, "never")
+	if reply := other.reply("1.1"); reply.Code != "never" || ran != 2 {
+		t.Fatalf("the ask answered Never = %+v (ran=%d), want never with no engine run", reply, ran)
 	}
 }

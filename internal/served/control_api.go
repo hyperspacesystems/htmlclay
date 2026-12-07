@@ -16,6 +16,8 @@ import (
 	"runtime"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/panphora/htmlclay/internal/wire"
 )
 
 // The private control API: the one client Hyperclay Local's own Node code
@@ -31,12 +33,14 @@ const maxControlBody = 64 << 20
 // controlRoot is one served root as the control API sees it: the id the READY
 // line named it, the folder, the one writer, and the event stream it feeds.
 type controlRoot struct {
-	id       string
-	baseDir  string
-	registry *consentRegistry
-	commit   *commitHost
-	events   *eventRing
-	watcher  *rootWatcher
+	id              string
+	baseDir         string
+	registry        *consentRegistry
+	commit          *commitHost
+	events          *eventRing
+	watcher         *rootWatcher
+	wirePolicy      wire.Policy
+	onExternalWrite func(absPath string, data []byte)
 }
 
 func newControlRoot(id, baseDir string, registry *consentRegistry, host *commitHost, events *eventRing) *controlRoot {
@@ -47,16 +51,45 @@ func newControlRoot(id, baseDir string, registry *consentRegistry, host *commitH
 		host.events = events
 	}
 	watcher := newRootWatcher(id, baseDir, events, guardLiveOf(host))
-	if host != nil {
-		watcher.observe = host.observeOutside
-	}
-	return &controlRoot{
+	root := &controlRoot{
 		id:       id,
 		baseDir:  baseDir,
 		registry: registry,
 		commit:   host,
 		events:   events,
 		watcher:  watcher,
+	}
+	if host != nil {
+		watcher.observe = root.observeOutside
+	}
+	return root
+}
+
+// observeOutside runs the service's observer on what the watcher saw, and
+// tells HTML Clay about a rebase it committed.
+func (r *controlRoot) observeOutside(event, rel string) {
+	if filePath, stored := r.commit.observeOutside(event, rel); filePath != "" {
+		r.heard("external-rebase", filePath, stored)
+	}
+}
+
+// heard tells HTML Clay's app records about one committed write of kind: a
+// page's save is an own save, and Local's download, rebase and restores are
+// outside edits.
+func (r *controlRoot) heard(kind, filePath string, stored any) {
+	data, ok := stored.(string)
+	if !ok {
+		return
+	}
+	switch kind {
+	case "browser-save":
+		if r.wirePolicy != nil {
+			r.wirePolicy.NoteDocumentSaved(realOrSame(filePath), []byte(data))
+		}
+	case "sync-download", "external-rebase", "restore", "guard-restore":
+		if r.onExternalWrite != nil {
+			r.onExternalWrite(realOrSame(filePath), []byte(data))
+		}
 	}
 }
 
@@ -324,6 +357,11 @@ func (a *controlAPI) serveCommit(w http.ResponseWriter, r *http.Request) {
 		root.events.finishOp(opID, "refused", "", "")
 		writeControlJSON(w, controlErrorStatus(err), controlError{Error: err.Error()})
 		return
+	}
+	if result.Outcome == "committed" {
+		if filePath, pErr := resolveControlWritePath(root.registry, request.Name); pErr == nil {
+			root.heard(request.Kind, filePath, result.Stored)
+		}
 	}
 
 	cursor := result.Cursor

@@ -262,10 +262,7 @@ func TestRefusalPanelOffersTheFixOnlyOnMine(t *testing.T) {
 		`<script src="` + src + `"></script></head><body></body></html>`
 
 	// Someone else's file: the panel lists the script and cannot fix it.
-	other := newBridgeRig(t, html)
-	if err := other.a.tierStore().Deny(other.doc); err != nil {
-		t.Fatal(err)
-	}
+	other := newElsewhereRig(t, html)
 	other.freshLoad()
 	go other.sess.offerScriptFix(other.rec)
 	ask := other.answer(appcore.RequestAppUnpinned, "deny")
@@ -278,7 +275,6 @@ func TestRefusalPanelOffersTheFixOnlyOnMine(t *testing.T) {
 
 	// The person's own file: the panel offers to pin it.
 	mine := newBridgeRig(t, html)
-	madeHere(t, mine.a, mine.doc)
 	mine.freshLoad()
 	go mine.sess.offerScriptFix(mine.rec)
 	ask = mine.answer(appcore.RequestAppUnpinned, "fix-scripts")

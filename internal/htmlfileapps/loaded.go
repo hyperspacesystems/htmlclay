@@ -16,10 +16,10 @@ const ServedLife = 5 * time.Minute
 const servedMax = 1024
 
 // Loaded is the code a window loaded: what the host served it, read from the
-// stored bytes (the bytes the tier store hashes), never from the served ones.
+// stored bytes, never from the served ones.
 type Loaded struct {
 	Path     string // canonical path of the file served
-	Hash     string // codeset hash of those bytes
+	Hash     string // version 2 codeset hash of those bytes
 	Unpinned []string
 	Can      []string // the declaration in those bytes
 }
@@ -86,66 +86,62 @@ type Step int
 const (
 	StepGo            Step = iota // the call goes on
 	StepRefuse                    // answer Gate.Code
-	StepAskPower                  // the power question, as Decide said (Ask or AskTyped)
-	StepAskCodeChange             // the code-change question, from Gate.Prior to the code that runs
+	StepAskPower                  // the power question, as Decide said (AskOnce or AskTyped)
+	StepAskCodeChange             // the code-change question, from Gate.Prior to Pending
 	StepReload                    // answer code_changed, forget this load's picks, push reload
 )
 
 // Gate is Judge's answer.
 type Gate struct {
-	Decision Decision
-	Step     Step
-	Code     string
-	Prior    string // StepAskCodeChange: the approved version the question compares with
-	Stale    bool   // StepAskCodeChange: the window runs older code than the file; reload after Allow
+	Verdict Verdict
+	Step    Step
+	Code    string
+	Prior   string // StepAskCodeChange: the newest accepted version the diff compares with
+	Stale   bool   // StepAskCodeChange: the window loaded older code than the file holds now
 }
 
-// Judge is the whole policy for one call: Decide, then whether the code the
-// window loaded is still the file's code. current is the stored file's code
-// hash now; picked reports a folder or file picked in this load, and matters
-// only to files calls.
+// Judge combines Decide with the window's loaded code (in.Code) and current,
+// the file's code now.
 //
-//   - Never and Refused answer at once, whatever the code.
-//   - app and ai go on (Decide granted them; nothing they do is code-keyed in milestone 3).
-//   - The file's code changed since the window loaded it (live sync may have
-//     patched new code into the page): a full-access call the person's own
-//     follow row covers goes on (David's checkbox covers every code version
-//     while the file stays theirs); otherwise, if the app holds allow rows for
-//     the loaded code, ask the code-change question for the file's code, then
-//     reload; otherwise, if the call would ask or uses this load's picks,
-//     reload, because a question must never name code that no longer runs. A
-//     pick with nothing held goes on: the system panel is the person's consent.
-//   - The code did not change: a call Decide would ask about, from an app that
-//     holds allow rows for an older version, asks the code-change question first
-//     (one question for everything held, with the diff); else the power question.
-func Judge(in Input, current string, picked bool) Gate {
-	d := Decide(in)
-	switch d.Kind {
-	case Never, Refused:
-		return Gate{Decision: d, Step: StepRefuse, Code: d.Code}
+//   - Not declared and never refuse at once.
+//   - A window that claimed no served nonce (no loaded code) refuses every
+//     gated call other than "app" with code_changed so the window reloads.
+//   - Your apps outside a shared folder never reload on disk drift (StepReload
+//     is never returned for them).
+//   - AskCodeChange compares the newest accepted hash with the code that waits.
+//   - On an app from elsewhere (or in a shared folder), a power question whose
+//     window loaded older code than the file holds reloads first so the prompt
+//     never describes stale code, and so does full access or a kept folder
+//     while the file holds code the person never accepted and HTML Clay never
+//     heard written: the reloaded window asks about it.
+func Judge(in Input, current string) Gate {
+	v := Decide(in)
+	if v.Kind == Refused && (v.Code == "not_declared" || v.Code == "never") {
+		return Gate{Verdict: v, Step: StepRefuse, Code: v.Code}
 	}
-	if k := powerOfKey(in.Key); k == "app" || k == "ai" {
-		return Gate{Decision: d, Step: StepGo}
+	if in.Power == "app" {
+		return Gate{Verdict: v, Step: StepGo}
 	}
-	if current != in.Loaded.Hash {
-		// The follow covers every code version while the file stays the
-		// person's, wherever the new code came from (item 48), for every power.
-		if d.Kind == Granted && d.ByFollow {
-			return Gate{Decision: d, Step: StepGo}
+	if in.Code == "" {
+		return Gate{Verdict: Verdict{Kind: Refused, Code: "code_changed"}, Step: StepRefuse, Code: "code_changed"}
+	}
+	switch v.Kind {
+	case Refused:
+		return Gate{Verdict: v, Step: StepRefuse, Code: v.Code}
+	case Granted:
+		if codeGated(in.Power, in.Scope) && in.Checked() && current != "" && current != in.Code && !slices.Contains(in.Rec.Code.Accepted, current) {
+			return Gate{Verdict: Verdict{Kind: AskCodeChange}, Step: StepReload, Code: "code_changed"}
 		}
-		if len(HeldFor(in.Rows, in.Loaded.Hash)) > 0 {
-			return Gate{Decision: d, Step: StepAskCodeChange, Prior: in.Loaded.Hash, Stale: true}
+		return Gate{Verdict: v, Step: StepGo}
+	case AskCodeChange:
+		prior := in.Code
+		if n := len(in.Rec.Code.Accepted); n > 0 {
+			prior = in.Rec.Code.Accepted[n-1]
 		}
-		if d.Kind != Granted || (in.Key == "files" && (in.Scope != "" || picked)) {
-			return Gate{Decision: d, Step: StepReload, Code: "code_changed"}
-		}
-		return Gate{Decision: d, Step: StepGo}
+		return Gate{Verdict: v, Step: StepAskCodeChange, Prior: prior, Stale: current != "" && current != in.Code}
 	}
-	if d.Kind == Granted {
-		return Gate{Decision: d, Step: StepGo}
+	if in.Checked() && current != "" && current != in.Code {
+		return Gate{Verdict: v, Step: StepReload, Code: "code_changed"}
 	}
-	if prior := PriorCode(in.Rows, in.Loaded.Hash); prior != "" && slices.Contains(HeldFor(in.Rows, prior), in.Key) {
-		return Gate{Decision: d, Step: StepAskCodeChange, Prior: prior}
-	}
-	return Gate{Decision: d, Step: StepAskPower}
+	return Gate{Verdict: v, Step: StepAskPower}
 }

@@ -21,6 +21,7 @@ func htmlFileAppsTestApp(t *testing.T) (*app, string, *[]string) {
 	home, _ := filepath.EvalSymlinks(t.TempDir())
 	opened := new([]string)
 	a := appTestHost(t, home, opened)
+	a.rt.notify = func(string, string) error { return nil }
 	if a.htmlFileApps == nil {
 		t.Fatal("startHTMLFileApps left htmlFileApps nil")
 	}

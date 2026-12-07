@@ -7,15 +7,19 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"sort"
 	"sync"
 	"time"
 
 	"github.com/panphora/htmlclay/internal/codeset"
-	"github.com/panphora/htmlclay/internal/tier"
+	"github.com/panphora/htmlclay/internal/jsonkeep"
 )
 
-const grantsVersion = 1
+const (
+	grantsVersion   = 2
+	grantsV1Version = 1
+	grantsFileName  = "grants-v2.json"
+	grantsV1Name    = "grants.json"
+)
 
 // Answers a grant row holds.
 const (
@@ -23,47 +27,48 @@ const (
 	AnswerNever = "never"
 )
 
-// FollowMine marks an allow row that holds for any code while the HTML file's
-// verdict stays Mine: the person ticked "Don't ask again while this file stays
-// mine" on one of the app's questions. An app follows its file when any of its
-// allow rows does, and then all of them do (FollowAll, and new grants join).
-const FollowMine = "mine"
+// KeyAIHourly names the question an app meets at 60 Ask AI requests in an
+// hour, in its request, its activity lines and the Settings never list. Its
+// Never is stored as an "ai" row scoped ScopeAIHourly: it stops Ask AI past the
+// hourly cap without asking, while only an "ai" Never row with no scope turns
+// Ask AI off.
+const (
+	KeyAIHourly   = "ai-hourly"
+	ScopeAIHourly = "hourly"
+)
 
-// Following reports whether an app's rows follow its file.
-func Following(rows []Grant) bool {
-	return slices.ContainsFunc(rows, func(r Grant) bool { return r.Answer == AnswerAllow && r.Follow == FollowMine })
-}
-
-// KeyClipboardRead is the grant key for reading the clipboard, so a silent
-// write on a person's own file never covers reading it.
+// KeyClipboardRead is the grant key for reading the clipboard, separate from
+// writing it.
 const KeyClipboardRead = "clipboard-read"
 
-// KeyAIHourly is the grant key of the question an app meets at 60 Ask AI
-// requests in an hour. Only its never row is stored: "never let this app go
-// past the hourly limit". Allow lasts until midnight and lives in memory.
-const KeyAIHourly = "ai-hourly"
-
-// KeyFilesKeep is the grant key of the keep question. Only its never row is
-// stored ("never ask to keep a folder"); keeping writes a files row scoped to
-// the root, so a never here leaves picks and folders already kept working.
-const KeyFilesKeep = "files-keep"
-
-// keptCodeVersions is how many code versions keep their allow rows per app,
-// matching the code snapshots kept.
-const keptCodeVersions = 3
-
-// Grant is one answer the person gave an app.
+// Grant is one answer the person gave an app, stored in grants-v2.json.
 type Grant struct {
-	AppID  string    `json:"appId"`
-	Power  string    `json:"power"`            // a grant key: a clay.use name, or "clipboard-read"
-	Scope  string    `json:"scope,omitempty"`  // files: the root's id; shortcuts: the key combination
-	Answer string    `json:"answer"`           // "allow" | "never"
-	Code   string    `json:"code,omitempty"`   // the code hash the answer covers; empty for "never"
-	Follow string    `json:"follow,omitempty"` // "mine": full access only
-	Tier   string    `json:"tier"`             // the verdict when the person answered
-	Typed  bool      `json:"typed,omitempty"`  // I UNDERSTAND was typed
-	Root   *Root     `json:"root,omitempty"`   // files only
-	At     time.Time `json:"at"`
+	AppID  string                     `json:"appId"`
+	Power  string                     `json:"power"`           // a clay.use name, or clipboard-read
+	Scope  string                     `json:"scope,omitempty"` // command, key combination, or root id
+	Answer string                     `json:"answer"`          // "allow" | "never"
+	Typed  bool                       `json:"typed,omitempty"`
+	Root   *Root                      `json:"root,omitempty"` // files only
+	Code   string                     `json:"code,omitempty"` // version 2 hash when answered: shown, never matched
+	At     time.Time                  `json:"at"`
+	Extra  map[string]json.RawMessage `json:"-"`
+}
+
+func (g *Grant) UnmarshalJSON(data []byte) error {
+	type plain Grant
+	var p plain
+	extra, err := jsonkeep.Split(data, &p)
+	if err != nil {
+		return err
+	}
+	*g = Grant(p)
+	g.Extra = extra
+	return nil
+}
+
+func (g Grant) MarshalJSON() ([]byte, error) {
+	type plain Grant
+	return jsonkeep.Join(plain(g), g.Extra)
 }
 
 // Root is a folder or file the person picked for an app.
@@ -76,40 +81,259 @@ type Root struct {
 }
 
 type grantsFile struct {
-	Version int     `json:"version"`
-	Grants  []Grant `json:"grants"`
+	Grants []Grant `json:"grants"`
 }
 
-// Grants is <configDir>/apps/grants.json. Every method is safe for concurrent use.
+type grantV1 struct {
+	AppID  string    `json:"appId"`
+	Power  string    `json:"power"`
+	Scope  string    `json:"scope,omitempty"`
+	Answer string    `json:"answer"`
+	Code   string    `json:"code,omitempty"`
+	Follow string    `json:"follow,omitempty"`
+	Tier   string    `json:"tier,omitempty"`
+	Typed  bool      `json:"typed,omitempty"`
+	Root   *Root     `json:"root,omitempty"`
+	At     time.Time `json:"at"`
+}
+
+type grantsFileV1 struct {
+	Version int       `json:"version"`
+	Grants  []grantV1 `json:"grants"`
+}
+
+// Grants is <configDir>/apps/grants-v2.json. Every method is safe for
+// concurrent use.
 type Grants struct {
-	mu   sync.Mutex
-	path string
-	rows []Grant
+	mu    sync.Mutex
+	path  string
+	rows  []Grant
+	extra map[string]json.RawMessage
 }
 
-// OpenGrants reads the grants, or starts with none when the file is missing.
+// normalizePower maps retired version 1 keys onto their version 2 names.
+func normalizePower(power string) string {
+	switch power {
+	case KeyAIHourly:
+		return "ai"
+	case "files-keep":
+		return "files"
+	}
+	return power
+}
+
+// Open opens the install records and the grants as every start does: the
+// grants take version 1's rows for the apps the store took from installed.json
+// at this start.
+func Open(configDir string, seen FirstSight) (*Store, *Grants, error) {
+	store, err := OpenStoreSeen(configDir, seen)
+	if err != nil {
+		return nil, nil, err
+	}
+	grants, err := openGrants(configDir, store.added)
+	if err != nil {
+		return nil, nil, err
+	}
+	return store, grants, nil
+}
+
+// OpenGrants reads grants-v2.json, migrating from grants.json when
+// grants-v2.json does not exist yet. grants.json is never modified, renamed or
+// deleted.
 func OpenGrants(configDir string) (*Grants, error) {
-	g := &Grants{path: filepath.Join(Dir(configDir), "grants.json")}
+	return openGrants(configDir, nil)
+}
+
+// openGrants is OpenGrants that, at a later start, also migrates the rows of
+// readded, the apps the store took from installed.json at this start (apps an
+// older HTML Clay installed after a downgrade), when they hold no row yet; an
+// app whose rows the person revoked holds a record already, so its old rows
+// never come back.
+func openGrants(configDir string, readded []string) (*Grants, error) {
+	g := &Grants{path: filepath.Join(Dir(configDir), grantsFileName)}
+	v1Path := filepath.Join(Dir(configDir), grantsV1Name)
 	data, err := os.ReadFile(g.path)
 	if errors.Is(err, os.ErrNotExist) {
-		return g, nil
+		return g, g.migrateV1(configDir, v1Path, func(string) bool { return true })
 	}
 	if err != nil {
 		return nil, err
 	}
 	var file grantsFile
-	if err := json.Unmarshal(data, &file); err != nil {
+	if _, g.extra, err = jsonkeep.Read(data, grantsVersion, &file); err != nil {
 		return nil, fmt.Errorf("htmlfileapps: %s: %w", g.path, err)
-	}
-	if file.Version != grantsVersion {
-		return nil, fmt.Errorf("htmlfileapps: %s has version %d, want %d", g.path, file.Version, grantsVersion)
 	}
 	for _, r := range file.Grants {
 		if ValidID(r.AppID) && (r.Answer == AnswerAllow || r.Answer == AnswerNever) {
+			r.Power = normalizePower(r.Power)
 			g.rows = append(g.rows, r)
 		}
 	}
+	if len(readded) > 0 {
+		_ = g.migrateV1(configDir, v1Path, func(appID string) bool {
+			return slices.Contains(readded, appID) && !slices.ContainsFunc(g.rows, func(r Grant) bool { return r.AppID == appID })
+		})
+	}
 	return g, nil
+}
+
+// migrateV1 adds version 1's rows for the apps want accepts to grants-v2.json.
+// Never rows keep their power and scope, except the hourly question's, which
+// becomes an "ai" never scoped ScopeAIHourly, and the keep question's, which
+// is dropped because the system picker is the answer now. Full access on an
+// app the store made claimed is typed, because claiming it in version 1 (This
+// File Is Mine) already took the typed phrase. Otherwise a typed full access
+// survives only while the file holds the code it was typed for, and an untyped
+// one is dropped on an app from elsewhere, where Decide never reads it. Other
+// allow rows lose code and tier.
+func (g *Grants) migrateV1(configDir, v1Path string, want func(appID string) bool) error {
+	data, err := os.ReadFile(v1Path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	var old grantsFileV1
+	if err := json.Unmarshal(data, &old); err != nil {
+		return fmt.Errorf("htmlfileapps: %s: %w", v1Path, err)
+	}
+	if old.Version != grantsV1Version {
+		return fmt.Errorf("htmlfileapps: %s has version %d, want %d", v1Path, old.Version, grantsV1Version)
+	}
+	apps := appsForMigration(configDir)
+	v1Hashes := map[string]string{}
+	currentV1Hash := func(appID string) string {
+		if h, seen := v1Hashes[appID]; seen {
+			return h
+		}
+		p := apps[appID].path
+		if p == "" {
+			v1Hashes[appID] = ""
+			return ""
+		}
+		raw, err := os.ReadFile(p)
+		if err != nil || len(raw) > codeset.MaxDocument {
+			v1Hashes[appID] = ""
+			return ""
+		}
+		set, err := codeset.Of(raw)
+		if err != nil {
+			v1Hashes[appID] = ""
+			return ""
+		}
+		v1Hashes[appID] = set.Hash
+		return set.Hash
+	}
+
+	var migrated []Grant
+	putMigrated := func(row Grant) {
+		migrated = slices.DeleteFunc(migrated, func(r Grant) bool { return replaces(row, r) })
+		// A pre-existing never row covering this scope blocks an older allow row.
+		if row.Answer == AnswerAllow && slices.ContainsFunc(migrated, func(r Grant) bool {
+			return r.Answer == AnswerNever && replaces(r, row)
+		}) {
+			return
+		}
+		migrated = append(migrated, row)
+	}
+
+	// Sort-stable pass keeping newer timestamps when multiple per-code rows collapse.
+	ordered := slices.Clone(old.Grants)
+	slices.SortStableFunc(ordered, func(a, b grantV1) int { return a.At.Compare(b.At) })
+	for _, v1 := range ordered {
+		if !ValidID(v1.AppID) || (v1.Answer != AnswerAllow && v1.Answer != AnswerNever) || !want(v1.AppID) {
+			continue
+		}
+		power, scope := normalizePower(v1.Power), v1.Scope
+		switch {
+		case v1.Power == "files-keep" && v1.Answer == AnswerNever:
+			continue
+		case v1.Power == KeyAIHourly && v1.Answer == AnswerNever:
+			scope = ScopeAIHourly
+		case v1.Power == KeyAIHourly:
+			continue
+		}
+		if v1.Answer == AnswerNever {
+			putMigrated(Grant{AppID: v1.AppID, Power: power, Scope: scope, Answer: AnswerNever, At: v1.At})
+			continue
+		}
+		typed := v1.Typed
+		if power == "full-access" {
+			switch app := apps[v1.AppID]; {
+			case app.claimed:
+				typed = true
+			case typed && v1.Follow != "mine" && (v1.Code == "" || currentV1Hash(v1.AppID) != v1.Code):
+				continue
+			case !typed && app.owner == OwnerElsewhere:
+				continue
+			}
+		}
+		var root *Root
+		if v1.Root != nil {
+			cp := *v1.Root
+			cp.Bookmark = slices.Clone(v1.Root.Bookmark)
+			root = &cp
+		}
+		putMigrated(Grant{
+			AppID:  v1.AppID,
+			Power:  power,
+			Scope:  v1.Scope,
+			Answer: AnswerAllow,
+			Typed:  typed,
+			Root:   root,
+			At:     v1.At,
+		})
+	}
+	if len(migrated) == 0 {
+		return nil
+	}
+	next := append(slices.Clone(g.rows), migrated...)
+	if err := g.writeLocked(next); err != nil {
+		return err
+	}
+	g.rows = next
+	return nil
+}
+
+// migratingApp is what the grants migration knows of one app: its file, and
+// whose app the store decided it is.
+type migratingApp struct {
+	path    string
+	owner   Owner
+	claimed bool
+}
+
+// appsForMigration reads installed-v2.json, which the store writes before the
+// grants open, or else installed.json, where This File Is Mine (Origin mine)
+// is all there is to tell a claimed app by and whose app it is stays unknown.
+func appsForMigration(configDir string) map[string]migratingApp {
+	out := map[string]migratingApp{}
+	dir := Dir(configDir)
+	if data, err := os.ReadFile(filepath.Join(dir, storeFileName)); err == nil {
+		var f storeFile
+		if _, _, err := jsonkeep.Read(data, storeVersion, &f); err == nil {
+			for _, a := range f.Apps {
+				if ValidID(a.ID) && a.DocumentPath != "" {
+					out[a.ID] = migratingApp{path: a.DocumentPath, owner: a.Owner, claimed: a.Claimed}
+				}
+			}
+		}
+	}
+	if len(out) > 0 {
+		return out
+	}
+	if data, err := os.ReadFile(filepath.Join(dir, storeV1Name)); err == nil {
+		var f storeFileV1
+		if json.Unmarshal(data, &f) == nil && f.Version == storeV1Version {
+			for _, a := range f.Apps {
+				if ValidID(a.ID) && a.DocumentPath != "" {
+					out[a.ID] = migratingApp{path: a.DocumentPath, claimed: a.Origin == OriginMine}
+				}
+			}
+		}
+	}
+	return out
 }
 
 // Rows returns a copy of every row for appID.
@@ -125,113 +349,54 @@ func (g *Grants) Rows(appID string) []Grant {
 	return out
 }
 
-// Put records one answer. A never row replaces every allow row of its power
-// for the app; an allow row replaces one with the same power, scope and code.
-// Allow rows for more than the newest three code versions are dropped.
+// Answer records one answer for rec.
+func (g *Grants) Answer(rec Record, power, scope, answer string, typed bool, code string) error {
+	return g.Put(Grant{
+		AppID:  rec.ID,
+		Power:  normalizePower(power),
+		Scope:  scope,
+		Answer: answer,
+		Typed:  typed,
+		Code:   code,
+		At:     time.Now().UTC(),
+	})
+}
+
+// replaces reports whether row, once recorded, takes r's place. A never row
+// replaces every row of its power in its scope, or in every scope when it has
+// none, except the hourly Ask AI question's, which only an answer to that
+// question replaces. An allow row replaces the allow row of its power and scope.
+func replaces(row, r Grant) bool {
+	if r.AppID != row.AppID || r.Power != row.Power {
+		return false
+	}
+	if row.Answer == AnswerNever {
+		return r.Scope == row.Scope || row.Scope == "" && (r.Power != "ai" || r.Scope != ScopeAIHourly)
+	}
+	return r.Answer == AnswerAllow && r.Scope == row.Scope
+}
+
+// Put records one answer, in place of the rows it replaces.
 func (g *Grants) Put(row Grant) error {
+	row.Power = normalizePower(row.Power)
 	if !ValidID(row.AppID) || (row.Answer != AnswerAllow && row.Answer != AnswerNever) {
 		return fmt.Errorf("htmlfileapps: bad grant %+v", row)
 	}
 	if row.Answer == AnswerNever {
-		row.Code, row.Follow, row.Root = "", "", nil
+		row.Code, row.Typed, row.Root = "", false, nil
+	}
+	if row.At.IsZero() {
+		row.At = time.Now().UTC()
 	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	next := slices.DeleteFunc(slices.Clone(g.rows), func(r Grant) bool {
-		if r.AppID != row.AppID {
-			return false
-		}
-		if row.Answer == AnswerNever {
-			return r.Power == row.Power && (row.Scope == "" || r.Scope == row.Scope)
-		}
-		return r.Answer == AnswerAllow && r.Power == row.Power && r.Scope == row.Scope &&
-			(r.Code == row.Code || row.Follow != "" || r.Follow != "")
-	})
-	next = pruneCodeVersions(append(next, row), row.AppID)
+	next := slices.DeleteFunc(slices.Clone(g.rows), func(r Grant) bool { return replaces(row, r) })
+	next = append(next, row)
 	if err := g.writeLocked(next); err != nil {
 		return err
 	}
 	g.rows = next
 	return nil
-}
-
-// FollowAll makes appID follow its HTML file: for each power and scope it keeps
-// one allow row, a follow row if there is one and else the newest, and marks it
-// FollowMine; the other allow rows of that power and scope go. Each row keeps
-// the code it was answered for. It returns the powers that now follow.
-func (g *Grants) FollowAll(appID string) ([]string, error) {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	better := func(a, b Grant) bool {
-		if (a.Follow != "") != (b.Follow != "") {
-			return a.Follow != ""
-		}
-		return a.At.After(b.At)
-	}
-	pick := map[string]int{}
-	for i, r := range g.rows {
-		if r.AppID != appID || r.Answer != AnswerAllow {
-			continue
-		}
-		k := r.Power + "\x00" + r.Scope
-		if j, ok := pick[k]; !ok || better(r, g.rows[j]) {
-			pick[k] = i
-		}
-	}
-	next := make([]Grant, 0, len(g.rows))
-	var powers []string
-	for i, r := range g.rows {
-		if r.AppID == appID && r.Answer == AnswerAllow {
-			if pick[r.Power+"\x00"+r.Scope] != i {
-				continue
-			}
-			r.Follow = FollowMine
-			if !slices.Contains(powers, r.Power) {
-				powers = append(powers, r.Power)
-			}
-		}
-		next = append(next, r)
-	}
-	if err := g.writeLocked(next); err != nil {
-		return nil, err
-	}
-	g.rows = next
-	return powers, nil
-}
-
-// Unfollow ends appID's follow and returns the rows it deleted. With to empty
-// (the file stopped being the person's own, Decide's rule 6) a full-access
-// follow row is deleted, so full access asks again with the warning for the
-// file's new tier, and every other follow row becomes a plain row for the code
-// it was answered for, so a kept folder keeps its place. With to set (Ask Again
-// on Code Changes on a file still theirs) every follow row becomes a plain row
-// for code to, so only the next code change asks.
-func (g *Grants) Unfollow(appID, to string, at time.Time) ([]Grant, error) {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	var gone []Grant
-	next := make([]Grant, 0, len(g.rows))
-	for _, r := range g.rows {
-		if r.AppID != appID || r.Answer != AnswerAllow || r.Follow != FollowMine {
-			next = append(next, r)
-			continue
-		}
-		if to == "" && r.Power == "full-access" {
-			gone = append(gone, r)
-			continue
-		}
-		r.Follow = ""
-		if to != "" {
-			r.Code, r.At = to, at
-		}
-		next = append(next, r)
-	}
-	next = pruneCodeVersions(next, appID)
-	if err := g.writeLocked(next); err != nil {
-		return nil, err
-	}
-	g.rows = next
-	return gone, nil
 }
 
 // Delete removes every row match accepts and returns them.
@@ -273,92 +438,26 @@ func (g *Grants) DropForNewFile(appID string) ([]string, error) {
 	return powers, err
 }
 
-// Approve copies every allow row of code version from to code version to, for
-// the code-change question's Allow. It returns the powers it covered.
-func (g *Grants) Approve(appID, from, to, verdict string, at time.Time, except ...string) ([]string, error) {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	next := slices.Clone(g.rows)
-	var powers []string
-	for _, r := range g.rows {
-		if r.AppID != appID || r.Answer != AnswerAllow || r.Follow != "" || r.Code != from || slices.Contains(except, r.Power) {
-			continue
-		}
-		exists := slices.ContainsFunc(next, func(x Grant) bool {
-			return x.AppID == appID && x.Answer == AnswerAllow && x.Power == r.Power && x.Scope == r.Scope && x.Code == to
-		})
-		if !exists {
-			copied := r
-			copied.Code, copied.Tier, copied.At = to, verdict, at
-			next = append(next, copied)
-		}
-		if !slices.Contains(powers, r.Power) {
-			powers = append(powers, r.Power)
-		}
-	}
-	next = pruneCodeVersions(next, appID)
-	if err := g.writeLocked(next); err != nil {
-		return nil, err
-	}
-	g.rows = next
-	return powers, nil
-}
-
-// PriorCode is the newest code version, other than current, that has allow
-// rows for appID, or empty. It is what a code-change question compares with.
-func PriorCode(rows []Grant, current string) string {
-	best, at := "", time.Time{}
-	for _, r := range rows {
-		if r.Answer == AnswerAllow && r.Follow == "" && r.Code != "" && r.Code != current && r.At.After(at) {
-			best, at = r.Code, r.At
-		}
-	}
-	return best
-}
-
-// HeldFor lists the distinct powers appID holds plain allow rows for at code.
-// A follow row is not tied to one code version, so it never makes a code
-// change ask (item 49).
-func HeldFor(rows []Grant, code string) []string {
+// HeldPowers lists the distinct powers an app holds allow rows for.
+func HeldPowers(rows []Grant) []string {
 	var out []string
 	for _, r := range rows {
-		if r.Answer == AnswerAllow && r.Follow == "" && r.Code == code && !slices.Contains(out, r.Power) {
+		if r.Answer == AnswerAllow && !slices.Contains(out, r.Power) {
 			out = append(out, r.Power)
 		}
 	}
 	return out
 }
 
-func pruneCodeVersions(rows []Grant, appID string) []Grant {
-	newest := map[string]time.Time{}
-	for _, r := range rows {
-		if r.AppID == appID && r.Answer == AnswerAllow && r.Follow == "" && r.Code != "" && r.At.After(newest[r.Code]) {
-			newest[r.Code] = r.At
-		}
-	}
-	if len(newest) <= keptCodeVersions {
-		return rows
-	}
-	codes := make([]string, 0, len(newest))
-	for c := range newest {
-		codes = append(codes, c)
-	}
-	sort.Slice(codes, func(i, j int) bool { return newest[codes[i]].After(newest[codes[j]]) })
-	keep := codes[:keptCodeVersions]
-	return slices.DeleteFunc(rows, func(r Grant) bool {
-		return r.AppID == appID && r.Answer == AnswerAllow && r.Follow == "" && r.Code != "" && !slices.Contains(keep, r.Code)
-	})
-}
-
 func (g *Grants) writeLocked(rows []Grant) error {
 	if rows == nil {
 		rows = []Grant{}
 	}
-	data, err := json.MarshalIndent(grantsFile{Version: grantsVersion, Grants: rows}, "", "  ")
+	data, err := jsonkeep.Write(grantsFile{Grants: rows}, jsonkeep.Header{Version: grantsVersion, MinReader: grantsVersion}, g.extra)
 	if err != nil {
 		return err
 	}
-	return writeFileAtomic(g.path, append(data, '\n'), 0o600)
+	return writeFileAtomic(g.path, data, 0o600)
 }
 
 // Kind is what Decide says about one gated call.
@@ -366,35 +465,47 @@ type Kind int
 
 const (
 	Granted Kind = iota
-	Ask
+	AskOnce
 	AskTyped
-	Never
+	AskCodeChange
 	Refused
 )
 
-// Decision is Decide's answer. Code is the error code for Never and Refused,
-// URL the unpinned script's address. Checkbox offers the follow box: the file
-// is Mine and the app does not follow it yet. ByFollow says a follow row
-// granted the call. Unfollow tells the host to end the app's follow, because
-// the file is no longer Mine (rule 6).
-type Decision struct {
-	Kind     Kind
-	Code     string
-	URL      string
-	Checkbox bool
-	ByFollow bool
-	Unfollow bool
+// Verdict is Decide's answer.
+type Verdict struct {
+	Kind Kind
+	Code string // Refused: "not_declared", "never", "unpinned_script", "no_root"
+	URL  string // unpinned_script: the first outside script
 }
 
-// Input is everything Decide reads. Verdict, Loaded and Declared all describe
-// the code the window loaded, never the file as it is now.
+// Input is everything Decide reads.
 type Input struct {
-	Verdict  tier.Verdict
-	Loaded   codeset.Set
-	Declared []string
-	Key      string
+	Rec      Record
+	Power    string
 	Scope    string
 	Rows     []Grant
+	Declared []string // the declaration's powers, re-read on every disk change
+	Unpinned []string // UnpinnedV2 of this window load, less siblings and HTML Clay's copies
+	Code     string   // the version 2 hash of the code this window loaded
+	Shared   bool     // the folder's shared switch is on (C8)
+	Danger   bool     // the danger switch (A1); false until it lands
+}
+
+// Checked reports whether this call's app is checked: Checked of its owner
+// and the shared switch, where the danger switch makes any app yours.
+func (in Input) Checked() bool {
+	owner := in.Rec.Owner
+	if in.Danger {
+		owner = OwnerYours
+	}
+	return Checked(owner, in.Shared)
+}
+
+// codeGated reports whether a call waits for the code-change question while
+// code waits: full access and a kept folder.
+func codeGated(power, scope string) bool {
+	power = normalizePower(power)
+	return power == "full-access" || power == "files" && scope != ""
 }
 
 // GrantKey is the grant key a call is judged under: reading the clipboard is
@@ -406,82 +517,119 @@ func GrantKey(power, method string) string {
 	return power
 }
 
-func powerOfKey(key string) string {
-	switch key {
-	case KeyClipboardRead:
+func declaredPowerOf(power string) string {
+	if power == KeyClipboardRead {
 		return "clipboard"
-	case KeyFilesKeep:
-		return "files"
-	case KeyAIHourly:
-		return "ai"
 	}
-	return key
+	return power
 }
 
-// Decide is the whole prompt policy. Nothing else in the host answers a call.
-// The rules run in order (01-design.md, "One function decides"), plus rule 5b:
-// a files call with no scope is a pick, or a handle picked in this page load,
-// and the system panel was the person's consent.
-func Decide(in Input) Decision {
-	power := powerOfKey(in.Key)
-	free := power == "app" || power == "ai"
-	if in.Loaded.Hash == "" && !free {
-		return Decision{Kind: Refused, Code: "code_changed"}
-	}
-	// 1. Not declared.
-	if !free && !slices.Contains(in.Declared, power) {
-		return Decision{Kind: Refused, Code: "not_declared"}
-	}
-	// 2. Never, whatever the code.
-	for _, r := range in.Rows {
-		if r.Answer == AnswerNever && (r.Power == in.Key || r.Power == power) && (r.Scope == "" || r.Scope == in.Scope) {
-			return Decision{Kind: Never, Code: "never"}
-		}
-	}
-	// 6. Follow rows on a file that is no longer Mine end before anything can use them.
-	unfollow := in.Verdict.Tier != tier.Mine && Following(in.Rows)
-	// 3. Free powers.
-	if free {
-		return Decision{Kind: Granted, Unfollow: unfollow}
-	}
-	// 4. Full access with an outside script the hash cannot cover.
-	if in.Key == "full-access" && len(in.Loaded.Unpinned) > 0 {
-		return Decision{Kind: Refused, Code: "unpinned_script", URL: in.Loaded.Unpinned[0]}
-	}
-	// 5. Silent on files someone vouches for.
-	if (in.Key == "notifications" || in.Key == "clipboard") && in.Verdict.Trusted() {
-		return Decision{Kind: Granted, Unfollow: unfollow}
-	}
-	// 5b. A pick.
-	if in.Key == "files" && in.Scope == "" {
-		return Decision{Kind: Granted, Unfollow: unfollow}
-	}
-	for _, r := range in.Rows {
-		if r.Follow == FollowMine && in.Verdict.Tier != tier.Mine {
+func rowForApp(r Grant, appID string) bool {
+	return r.AppID == "" || appID == "" || r.AppID == appID
+}
+
+func hasAllow(rows []Grant, appID, power, scope string, exactScope bool) bool {
+	for _, r := range rows {
+		if !rowForApp(r, appID) || r.Answer != AnswerAllow || r.Power != power {
 			continue
 		}
-		if r.Answer != AnswerAllow || r.Power != in.Key || r.Scope != in.Scope {
+		if exactScope {
+			if r.Scope == scope {
+				return true
+			}
 			continue
 		}
-		// 7. A follow row while Mine, or an allow row for this exact code.
-		if r.Follow == FollowMine {
-			return Decision{Kind: Granted, ByFollow: true}
-		}
-		if r.Code == in.Loaded.Hash {
-			return Decision{Kind: Granted, Unfollow: unfollow}
+		if r.Scope == "" || r.Scope == scope {
+			return true
 		}
 	}
-	box := in.Verdict.Tier == tier.Mine && !Following(in.Rows)
-	// 8. Full access asks by tier.
-	if in.Key == "full-access" {
-		switch in.Verdict.Tier {
-		case tier.Mine:
-			return Decision{Kind: Ask, Checkbox: box, Unfollow: unfollow}
-		case tier.Ecosystem:
-			return Decision{Kind: Ask, Unfollow: unfollow}
+	return false
+}
+
+func hasTypedAllow(rows []Grant, appID, power string) bool {
+	for _, r := range rows {
+		if rowForApp(r, appID) && r.Answer == AnswerAllow && r.Power == power && r.Typed {
+			return true
 		}
-		return Decision{Kind: AskTyped, Unfollow: unfollow}
 	}
-	// 9. Everything else asks, with the box on the person's own file.
-	return Decision{Kind: Ask, Checkbox: box, Unfollow: unfollow}
+	return false
+}
+
+// Decide is the nine-row permission table (design.md 2.4.1).
+func Decide(in Input) Verdict {
+	power := normalizePower(in.Power)
+	decl := declaredPowerOf(power)
+	free := decl == "app" || decl == "ai"
+
+	// 1. Not declared (except app and Ask AI).
+	if !free && !slices.Contains(in.Declared, decl) {
+		return Verdict{Kind: Refused, Code: "not_declared"}
+	}
+	// 2. A never row for (app, power, scope).
+	for _, r := range in.Rows {
+		if rowForApp(r, in.Rec.ID) && r.Answer == AnswerNever &&
+			(r.Power == power || r.Power == decl) && (r.Scope == "" || r.Scope == in.Scope) {
+			return Verdict{Kind: Refused, Code: "never"}
+		}
+	}
+	// 3. app.
+	if power == "app" {
+		return Verdict{Kind: Granted}
+	}
+	// 4. full-access while the window load has an unpinned outside script.
+	if power == "full-access" && len(in.Unpinned) > 0 {
+		return Verdict{Kind: Refused, Code: "unpinned_script", URL: in.Unpinned[0]}
+	}
+	owner := in.Rec.Owner
+	if in.Danger {
+		owner = OwnerYours
+	}
+	// 5. full-access or a kept folder on a checked app while Pending code waits
+	// for an answer, or while the window runs code it never accepted (a write
+	// HTML Clay did not hear).
+	if codeGated(power, in.Scope) && in.Checked() &&
+		(NeedsAnswer(in.Rec) || in.Code != "" && !slices.Contains(in.Rec.Code.Accepted, in.Code)) {
+		return Verdict{Kind: AskCodeChange}
+	}
+	// 6. files: a pick (no scope) is granted; a root scope requires its allow row.
+	if power == "files" {
+		if in.Scope == "" || hasAllow(in.Rows, in.Rec.ID, "files", in.Scope, true) {
+			return Verdict{Kind: Granted}
+		}
+		return Verdict{Kind: Refused, Code: "no_root"}
+	}
+
+	// 7. Yours (unclaimed, or claimed with a typed full-access allow row already).
+	if owner == OwnerYours && (!in.Rec.Claimed || hasTypedAllow(in.Rows, in.Rec.ID, "full-access")) {
+		if power == "full-access" {
+			if hasAllow(in.Rows, in.Rec.ID, "full-access", "", false) {
+				return Verdict{Kind: Granted}
+			}
+			return Verdict{Kind: AskOnce}
+		}
+		return Verdict{Kind: Granted}
+	}
+	// 8. Yours and claimed, with no typed full-access allow row yet.
+	if owner == OwnerYours && in.Rec.Claimed {
+		if power == "full-access" {
+			return Verdict{Kind: AskTyped}
+		}
+		return Verdict{Kind: Granted}
+	}
+	// 9. Elsewhere.
+	switch power {
+	case "notifications", "clipboard", "menu-bar", "always-on-top":
+		return Verdict{Kind: Granted}
+	case "shortcuts", KeyClipboardRead, "ai":
+		if hasAllow(in.Rows, in.Rec.ID, power, in.Scope, false) {
+			return Verdict{Kind: Granted}
+		}
+		return Verdict{Kind: AskOnce}
+	case "full-access":
+		if hasTypedAllow(in.Rows, in.Rec.ID, "full-access") {
+			return Verdict{Kind: Granted}
+		}
+		return Verdict{Kind: AskTyped}
+	}
+	return Verdict{Kind: Refused, Code: "not_declared"}
 }

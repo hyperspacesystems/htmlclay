@@ -1621,6 +1621,8 @@ func (s *Server) saveDocument(f *session.File, in documentSave) (documentSaved, 
 	}
 	if !in.program && s.hooks.Saved != nil {
 		s.hooks.Saved(f.AbsPath, body)
+	} else if in.program && s.hooks.ExternalWrite != nil {
+		s.hooks.ExternalWrite(f.AbsPath, body)
 	}
 
 	// Bulk pruning runs on the store lock only, never inside f.Lock().

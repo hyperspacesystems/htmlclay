@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -79,16 +80,19 @@ func compactJSON(t *testing.T, raw json.RawMessage) string {
 }
 
 // "I made this" makes an app from elsewhere yours and marks it claimed, so its
-// first full access asks for the typed phrase; an app already yours stays
-// unclaimed. Bugs that fail it: Claim leaving the owner, or claiming an app
-// that was always yours (its full access would ask to be typed for no reason).
+// first full access asks for the typed phrase, and accepts the code that waited
+// for an answer; an app already yours stays unclaimed. Bugs that fail it: Claim
+// leaving the owner, leaving Pending set (your app would ask about its code
+// forever, or show code that waits in Settings), or claiming an app that was
+// always yours (its full access would ask to be typed for no reason).
 func TestClaimMakesTheAppYours(t *testing.T) {
 	config := t.TempDir()
 	s, err := OpenStore(config)
 	if err != nil {
 		t.Fatal(err)
 	}
-	elsewhere := Record{ID: NewID(), Name: "Timer", DocumentPath: "/x/timer.html", LauncherPath: "/x/Timer.app", InstalledAt: time.Now().UTC(), Owner: OwnerElsewhere, Mark: "m1"}
+	elsewhere := Record{ID: NewID(), Name: "Timer", DocumentPath: "/x/timer.html", LauncherPath: "/x/Timer.app", InstalledAt: time.Now().UTC(), Owner: OwnerElsewhere, Mark: "m1",
+		Code: CodeState{Accepted: []string{"aaaa"}, Pending: "bbbb"}}
 	yours := Record{ID: NewID(), Name: "Notes", DocumentPath: "/x/notes.html", LauncherPath: "/x/Notes.app", InstalledAt: time.Now().UTC(), Owner: OwnerYours}
 	for _, r := range []Record{elsewhere, yours} {
 		if err := s.Put(r); err != nil {
@@ -104,8 +108,8 @@ func TestClaimMakesTheAppYours(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r, _ := again.Get(elsewhere.ID); r.Owner != OwnerYours || !r.Claimed || r.Mark != "m1" {
-		t.Fatalf("claimed app = %+v, want yours and claimed with its mark kept", r)
+	if r, _ := again.Get(elsewhere.ID); r.Owner != OwnerYours || !r.Claimed || r.Mark != "m1" || r.Code.Pending != "" || !slices.Equal(r.Code.Accepted, []string{"aaaa", "bbbb"}) {
+		t.Fatalf("claimed app = %+v, want yours and claimed with its mark kept and the waiting code accepted", r)
 	}
 	if r, _ := again.Get(yours.ID); r.Owner != OwnerYours || r.Claimed {
 		t.Fatalf("an app that was yours = %+v, want it unclaimed", r)
@@ -143,10 +147,10 @@ func TestLocateDifferentFileDropsFullAccess(t *testing.T) {
 	}
 	at := time.Now().UTC()
 	for _, row := range []Grant{
-		{AppID: id, Power: "full-access", Answer: AnswerAllow, Code: "h1", Tier: "mine", At: at},
-		{AppID: id, Power: "files", Scope: "r1", Answer: AnswerAllow, Code: "h1", Tier: "mine", Root: &Root{ID: "r1", Kind: "directory", Path: "/x/notes"}, At: at},
-		{AppID: id, Power: "notifications", Answer: AnswerAllow, Code: "h1", Tier: "mine", At: at},
-		{AppID: id, Power: KeyFilesKeep, Answer: AnswerNever, Tier: "mine", At: at},
+		{AppID: id, Power: "full-access", Answer: AnswerAllow, Code: "h1", At: at},
+		{AppID: id, Power: "files", Scope: "r1", Answer: AnswerAllow, Code: "h1", Root: &Root{ID: "r1", Kind: "directory", Path: "/x/notes"}, At: at},
+		{AppID: id, Power: "notifications", Answer: AnswerAllow, Code: "h1", At: at},
+		{AppID: id, Power: "ai", Answer: AnswerNever, At: at},
 	} {
 		if err := g.Put(row); err != nil {
 			t.Fatal(err)
@@ -198,7 +202,7 @@ func TestLocateDifferentFileDropsFullAccess(t *testing.T) {
 	for _, row := range g.Rows(id) {
 		left = append(left, row.Power+"/"+row.Answer)
 	}
-	if !reflect.DeepEqual(left, []string{"notifications/allow", KeyFilesKeep + "/never"}) {
+	if !reflect.DeepEqual(left, []string{"notifications/allow", "ai/never"}) {
 		t.Fatalf("grant rows left: %v", left)
 	}
 	if _, err := again.Locate("0000000000000000", Pick{}, drop); !errors.Is(err, ErrNoApp) {

@@ -335,3 +335,30 @@ func TestVectorsV2(t *testing.T) {
 		}
 	}
 }
+
+// TestPartsV2 guards readable version 2 parts for "Show what changed": page
+// tools' artifact code, SapJS directives inside [sap], and .exec attributes
+// appear in PartsV2 while prose and tool state do not. Bug that fails it:
+// TakeSnapshot calling version 1 Readable, which omits tools, SapJS directives
+// and .exec attributes.
+func TestPartsV2(t *testing.T) {
+	doc := pageV2(`<div sap="r"><p text="user.name">hello</p></div>` +
+		`<div sync_out="pushState()"></div>` +
+		`<script>el.exec.sync_out()</script>` +
+		`<script type="application/json" data-tool>{"artifact":{"javascript":"runTool()","fallbackHtml":"<b>ok</b>"},"state":{"secret":"prose-only"}}</script>`)
+	parts, err := PartsV2(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	joined := strings.Join(parts, "\n")
+	for _, want := range []string{`user.name`, `pushState()`, `runTool()`, `<b>ok</b>`} {
+		if !strings.Contains(joined, want) {
+			t.Fatalf("PartsV2 missing %q:\n%s", want, joined)
+		}
+	}
+	for _, unwanted := range []string{"hello", "prose-only"} {
+		if strings.Contains(joined, unwanted) {
+			t.Fatalf("PartsV2 leaked data %q:\n%s", unwanted, joined)
+		}
+	}
+}

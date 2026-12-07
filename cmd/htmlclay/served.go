@@ -75,6 +75,7 @@ func (a *app) newServedHost() *served.Host {
 		OnRetire:        a.noteServedRetire,
 		InternalDir:     a.rt.configDir,
 		HeldCopy:        a.heldCopyFor,
+		OnExternalWrite: a.documentOutsideEdited,
 		HTMLFileApp: func(absPath string, inApp bool) string {
 			switch a.htmlFileAppOffer(absPath, inApp) {
 			case server.AppOfferInstall:

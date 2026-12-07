@@ -256,6 +256,18 @@ func (s *Server) writeApplied(w http.ResponseWriter, r *http.Request, f *session
 		refusal.answer(w)
 		return
 	}
+	noteDataWrite := func(stored []byte) {
+		if !written.changed {
+			return
+		}
+		if isBrowser {
+			if s.hooks.Saved != nil {
+				s.hooks.Saved(f.AbsPath, stored)
+			}
+		} else if s.hooks.ExternalWrite != nil {
+			s.hooks.ExternalWrite(f.AbsPath, stored)
+		}
+	}
 	if written.patch == nil {
 		stored := written.stored
 		var outcome *recalcOutcome
@@ -274,6 +286,7 @@ func (s *Server) writeApplied(w http.ResponseWriter, r *http.Request, f *session
 			}
 			outcome = &o
 		}
+		noteDataWrite(stored)
 		var meta *dataapi.Object
 		stale := written.mode.face == faceAPI && (written.stale || dataapi.HasStaleMark(stored))
 		if outcome != nil && outcome.recalculated {
@@ -285,6 +298,8 @@ func (s *Server) writeApplied(w http.ResponseWriter, r *http.Request, f *session
 		s.writeExtracted(w, stored, written.mode, meta, stale)
 		return
 	}
+
+	noteDataWrite(written.stored)
 
 	etag := specwire.Etag(written.stored)
 	var buf bytes.Buffer

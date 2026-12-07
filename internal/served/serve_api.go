@@ -549,6 +549,15 @@ func (s *rootServer) applySiteData(w http.ResponseWriter, r *http.Request, name,
 	if refusal != nil {
 		return refusal.answer(w, r)
 	}
+	if written.changed {
+		if admittedAsPage(r) {
+			if s.wirePolicy != nil {
+				s.wirePolicy.NoteDocumentSaved(realOrSame(sourcePath), written.stored)
+			}
+		} else if s.onExternalWrite != nil {
+			s.onExternalWrite(realOrSame(sourcePath), written.stored)
+		}
+	}
 
 	var fresh dataapi.Value
 	var err error

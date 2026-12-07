@@ -14,6 +14,7 @@ import (
 	"github.com/panphora/htmlclay/internal/appcore"
 	"github.com/panphora/htmlclay/internal/htmlfileapps"
 	"github.com/panphora/htmlclay/internal/session"
+	"github.com/panphora/htmlclay/internal/tier"
 )
 
 // app.install from the Mac app asks the install question the page's Install as
@@ -25,7 +26,9 @@ import (
 // question. Bugs that fail it: the action installing without the question,
 // installMine not setting Claimed, the action taking any path, which builds a
 // launcher that can never open, or the page's 30 quiet seconds swallowing the
-// person's request.
+// person's request. A tab sees a file installed with "I made this" as the
+// person's own, for that path only; bug: installMine leaving the tab warning
+// about a download.
 func TestAppInstallAction(t *testing.T) {
 	a, doc, opened := htmlFileAppsTestApp(t)
 	act := func(path string) *appcore.Refusal {
@@ -72,10 +75,13 @@ func TestAppInstallAction(t *testing.T) {
 	}
 
 	shared := filepath.Join(filepath.Dir(doc), "shared.htmlclay")
-	if err := os.WriteFile(shared, []byte("<!DOCTYPE html><title>Shared</title><p>x</p>"), 0o644); err != nil {
-		t.Fatal(err)
+	again := filepath.Join(filepath.Dir(doc), "shared-again.htmlclay")
+	for _, p := range []string{shared, again} {
+		if err := os.WriteFile(p, []byte(`<!DOCTYPE html><title>Shared</title><script>document.title = "x"</script>`), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		markDownloaded(t, p)
 	}
-	markDownloaded(t, shared)
 	if refusal := act(shared); refusal != nil {
 		t.Fatalf("app.install = %+v", refusal)
 	}
@@ -91,6 +97,13 @@ func TestAppInstallAction(t *testing.T) {
 	}
 	if after, _ := a.htmlFileApps.store.Get(rec.ID); after.Owner != htmlfileapps.OwnerYours || !after.Claimed {
 		t.Fatalf("a launch after I made this left the app %+v, want it yours and claimed", after)
+	}
+	waitFor(t, "a tab to see the claimed file as the person's own", func() bool {
+		v, _ := a.readTier(shared)
+		return v.Tier == tier.Mine
+	})
+	if v, _ := a.readTier(again); v.Tier == tier.Mine {
+		t.Fatalf("another download of the same code = %+v, want it still a stranger's", v)
 	}
 
 	if refusal := act(doc); refusal != nil {

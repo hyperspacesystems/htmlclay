@@ -19,8 +19,8 @@ import (
 	"github.com/panphora/htmlclay/internal/codeset"
 	"github.com/panphora/htmlclay/internal/confirm"
 	"github.com/panphora/htmlclay/internal/htmlfileapps"
+	"github.com/panphora/htmlclay/internal/platform"
 	"github.com/panphora/htmlclay/internal/procsweep"
-	"github.com/panphora/htmlclay/internal/tier"
 )
 
 const (
@@ -314,60 +314,94 @@ func appErrorMessage(code string) string {
 // gateOut is what check tells a caller: go on, ask the power question, or
 // answer with code (reload: forget this load's picks and push a reload first).
 type gateOut struct {
-	step     htmlfileapps.Step
-	code     string
-	url      string
-	reload   bool
-	rec      htmlfileapps.Record
-	in       htmlfileapps.Input
-	decision htmlfileapps.Decision
+	step    htmlfileapps.Step
+	code    string
+	url     string
+	reload  bool
+	rec     htmlfileapps.Record
+	in      htmlfileapps.Input
+	verdict htmlfileapps.Verdict
+}
+
+// diskCode reads path's version 2 code hash, declared powers and raw bytes, or
+// empty values when the file cannot be read.
+func (s *appSession) diskCode(path string) (hash string, can []string, data []byte) {
+	info, err := os.Stat(path)
+	if err != nil || !info.Mode().IsRegular() || info.Size() > codeset.MaxDocument {
+		return "", nil, nil
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return "", nil, nil
+	}
+	set, err := codeset.Of(raw)
+	if err != nil || set.HashV2 == "" {
+		return "", nil, nil
+	}
+	decl, _ := htmlfileapps.ParseDeclaration(raw)
+	return set.HashV2, decl.Powers(), raw
+}
+
+// input is Decide's input for one call on this load, and current, the file's
+// code now. The declaration comes from the file when it holds newer code than
+// the window loaded that is your app's, or accepted: code waiting for an answer
+// declares nothing yet.
+func (s *appSession) input(rec htmlfileapps.Record, key, scope string) (in htmlfileapps.Input, current string) {
+	s.mu.Lock()
+	loaded := s.loaded
+	s.mu.Unlock()
+	in = htmlfileapps.Input{
+		Rec:      rec,
+		Power:    key,
+		Scope:    scope,
+		Rows:     s.a.htmlFileApps.grants.Rows(rec.ID),
+		Declared: loaded.Can,
+		Unpinned: loaded.Unpinned,
+		Code:     loaded.Hash,
+	}
+	current, diskCan, _ := s.diskCode(rec.DocumentPath)
+	if current != "" && current != loaded.Hash && (!in.Checked() || slices.Contains(rec.Code.Accepted, current)) {
+		in.Declared = diskCan
+	}
+	return in, current
+}
+
+// noteDiskCode records code found in the app's file that HTML Clay never heard
+// written, as an outside edit: on your app it is the person's edit, and on an
+// app whose code already waits it only moves what waits.
+func (s *appSession) noteDiskCode(rec htmlfileapps.Record, code string) {
+	mark, _ := platform.MarkDigest(rec.DocumentPath)
+	_ = s.a.htmlFileApps.store.OutsideEdit(rec.ID, code, mark, nil, false)
 }
 
 // check runs Judge for one call and asks the code-change question when Judge
-// says so. It loops because an answer changes the rows, and the file can
-// change while a question is open; three rounds is plenty for a person.
+// says so. It loops because an answer changes the rows or the record, and the
+// file can change while a question is open; three rounds is plenty for a person.
 func (s *appSession) check(ctx context.Context, key, scope string) gateOut {
-	d := s.a.htmlFileApps
 	for round := 0; round < 3; round++ {
 		rec, ok := s.record()
 		if !ok {
 			return gateOut{step: htmlfileapps.StepRefuse, code: "revoked"}
 		}
-		s.mu.Lock()
-		loaded := s.loaded
-		picked := len(s.picks) > 0
-		s.mu.Unlock()
-		verdict, _ := s.a.readTier(rec.DocumentPath)
-		in := htmlfileapps.Input{
-			Verdict:  verdict,
-			Loaded:   codeset.Set{Hash: loaded.Hash, Unpinned: loaded.Unpinned},
-			Declared: loaded.Can,
-			Key:      key,
-			Scope:    scope,
-			Rows:     d.grants.Rows(rec.ID),
-		}
-		g := htmlfileapps.Judge(in, verdict.Code, picked)
-		if g.Decision.Unfollow {
-			gone := s.a.endFollow(rec.ID, verdict, "not-mine")
-			if slices.ContainsFunc(gone, func(r htmlfileapps.Grant) bool { return r.Power == "full-access" }) {
-				s.stopCommands("revoked")
+		in, current := s.input(rec, key, scope)
+		if rec.Owner == htmlfileapps.OwnerYours && current != "" && !slices.Contains(rec.Code.Accepted, current) {
+			s.noteDiskCode(rec, current)
+			if updated, ok := s.record(); ok {
+				rec, in.Rec = updated, updated
 			}
-			continue
 		}
+		g := htmlfileapps.Judge(in, current)
 		switch g.Step {
 		case htmlfileapps.StepGo:
-			if g.Decision.ByFollow {
-				s.noteFollowedCode(rec.ID, in)
-			}
 			return gateOut{step: htmlfileapps.StepGo, rec: rec, in: in}
 		case htmlfileapps.StepAskPower:
-			return gateOut{step: htmlfileapps.StepAskPower, rec: rec, in: in, decision: g.Decision}
+			return gateOut{step: htmlfileapps.StepAskPower, rec: rec, in: in, verdict: g.Verdict}
 		case htmlfileapps.StepReload:
 			return gateOut{step: htmlfileapps.StepReload, code: "code_changed", reload: true}
 		case htmlfileapps.StepRefuse:
-			return gateOut{step: htmlfileapps.StepRefuse, code: g.Code, url: g.Decision.URL, reload: g.Code == "code_changed" && loaded.Hash == ""}
+			return gateOut{step: htmlfileapps.StepRefuse, code: g.Code, url: g.Verdict.URL, reload: g.Code == "code_changed" && in.Code == ""}
 		case htmlfileapps.StepAskCodeChange:
-			out, again := s.codeChange(ctx, rec, g, verdict.Code)
+			out, again := s.codeChange(ctx, rec, in, g)
 			if !again {
 				return out
 			}
@@ -392,80 +426,86 @@ func (s *appSession) refuse(ctx context.Context, c *appCall, out gateOut) {
 	s.send(htmlfileapps.Frame{Type: "reply", ID: c.id, Code: out.code, Message: appErrorMessage(out.code), URL: out.url})
 }
 
-// codeChange asks one question for everything the app holds, approving
-// exactly the file's code at the moment the question opened. again is true
-// when check should run Judge once more (after Allow on a fresh load, or when
-// the file changed while the question was open).
-func (s *appSession) codeChange(ctx context.Context, rec htmlfileapps.Record, g htmlfileapps.Gate, current string) (out gateOut, again bool) {
+// waitingCode is the code the code-change question is about: Pending, or else
+// the code the window loaded.
+func waitingCode(rec htmlfileapps.Record, loaded string) string {
+	if rec.Code.Pending != "" {
+		return rec.Code.Pending
+	}
+	return loaded
+}
+
+// codeChange asks one one-click question with no "Never" about the code that
+// waits, and Allow accepts exactly that code. again is true when check should
+// run Judge once more (after Allow on a fresh load, or when the code that
+// waits changed meanwhile).
+func (s *appSession) codeChange(ctx context.Context, rec htmlfileapps.Record, in htmlfileapps.Input, g htmlfileapps.Gate) (out gateOut, again bool) {
 	d := s.a.htmlFileApps
 	if d.isQuiet(rec.ID, "code-change") {
 		return gateOut{step: htmlfileapps.StepRefuse, code: "dismissed"}, false
 	}
-	verdict, data := s.a.readTier(rec.DocumentPath)
-	if data == nil || verdict.Code != current {
+	target := waitingCode(rec, in.Code)
+	current, diskCan, data := s.diskCode(rec.DocumentPath)
+	if data == nil || current != target {
+		if rec.Code.Pending == "" {
+			return gateOut{step: htmlfileapps.StepRefuse, code: "code_changed", reload: true}, false
+		}
+		if current != "" {
+			s.noteDiskCode(rec, current)
+		}
 		return gateOut{}, true
 	}
-	decl, _ := htmlfileapps.ParseDeclaration(data)
-	after, err := htmlfileapps.TakeSnapshot(data, current, decl.Powers())
+	after, err := htmlfileapps.TakeSnapshot(data, target, diskCan)
 	if err != nil {
 		return gateOut{step: htmlfileapps.StepRefuse, code: "io_error"}, false
 	}
-	held := htmlfileapps.HeldFor(d.grants.Rows(rec.ID), g.Prior)
 	before, have := htmlfileapps.LoadSnapshot(s.a.rt.configDir, rec.ID, g.Prior)
-	change := htmlfileapps.Compare(before, have, after, held)
-	s.mu.Lock()
-	loads := scriptHosts(s.loaded.Unpinned)
-	s.mu.Unlock()
-	full := slices.Contains(held, "full-access")
-	q := confirm.Ask{Kind: appcore.RequestAppCodeChange, Scope: "code-change", Loads: loads, CodeChange: &change}
-	if verdict.Tier == tier.Mine {
-		q.Answers = []string{"deny", "never", "allow", "allow-follow"}
-	} else if full && (verdict.Tier == tier.Team || verdict.Tier == tier.Unknown) {
-		q.Typed = true // an outside edit never rides an old approval
+	change := htmlfileapps.Compare(before, have, after, htmlfileapps.HeldPowers(in.Rows))
+	q := confirm.Ask{
+		Kind:       appcore.RequestAppCodeChange,
+		Scope:      "code-change",
+		Origin:     ownerOrigin(rec.Owner),
+		Owner:      string(rec.Owner),
+		Loads:      scriptHosts(in.Unpinned),
+		CodeChange: &change,
+		Answers:    []string{"deny", "allow"},
 	}
 	if g.Stale {
-		// The window may be running the new code already (live sync changes
-		// the page in place), so what acts outside the window stops now:
-		// commands, global shortcuts, the menu bar item and the floating level.
+		// The window may be running the new code already, so what acts outside
+		// the window stops now: commands, global shortcuts, the menu bar item
+		// and the floating level.
 		s.stopCommands("code-change")
 		s.dropOutsideWindow()
 	}
-	choice, text := s.ask(ctx, rec, q)
-	if now, _ := s.a.readTier(rec.DocumentPath); now.Code != current || now.Tier != verdict.Tier {
+	choice, _ := s.ask(ctx, rec, q)
+	recNow, ok := s.record()
+	if !ok {
+		return gateOut{step: htmlfileapps.StepRefuse, code: "revoked"}, false
+	}
+	s.mu.Lock()
+	loadedNow := s.loaded.Hash
+	s.mu.Unlock()
+	nowHash, _, _ := s.diskCode(recNow.DocumentPath)
+	if waitingCode(recNow, loadedNow) != target || nowHash != target || recNow.Owner != rec.Owner {
+		if recNow.Code.Pending != "" && nowHash != "" && nowHash != recNow.Code.Pending {
+			s.noteDiskCode(recNow, nowHash)
+		}
 		return gateOut{}, true
 	}
-	at := time.Now().UTC()
-	switch choice {
-	case "allow", "allow-follow":
-		if q.Typed && !confirm.PhraseOK(text) {
-			return gateOut{step: htmlfileapps.StepRefuse, code: "dismissed"}, false
-		}
-		follow := choice == "allow-follow" && verdict.Tier == tier.Mine
-		if _, err := d.grants.Approve(rec.ID, g.Prior, current, verdict.Tier.String(), at); err != nil {
-			return gateOut{step: htmlfileapps.StepRefuse, code: "io_error"}, false
-		}
-		if follow {
-			if _, err := d.grants.FollowAll(rec.ID); err != nil {
-				return gateOut{step: htmlfileapps.StepRefuse, code: "io_error"}, false
-			}
-		}
-		s.a.saveSnapshot(rec.ID, after)
-		// Follow on a code-change line means code ran without asking, so an answer
-		// the person just gave never sets it, even when it starts the follow.
-		s.a.logApp(rec.ID, htmlfileapps.Activity{Kind: "code-change", Code: current, Tier: verdict.Tier.String(), Typed: q.Typed})
-		if g.Stale {
-			return gateOut{step: htmlfileapps.StepReload, code: "code_changed", reload: true}, false
-		}
-		return gateOut{}, true
-	case "never":
-		for _, p := range held {
-			d.grants.Put(htmlfileapps.Grant{AppID: rec.ID, Power: p, Answer: htmlfileapps.AnswerNever, Tier: verdict.Tier.String(), At: at})
-			s.a.logApp(rec.ID, htmlfileapps.Activity{Kind: "never", Power: p, Code: current, Tier: verdict.Tier.String()})
-		}
-		s.revoke(held, true, nil)
-		return gateOut{step: htmlfileapps.StepRefuse, code: "never"}, false
+	if choice != "allow" {
+		return gateOut{step: htmlfileapps.StepRefuse, code: "dismissed"}, false
 	}
-	return gateOut{step: htmlfileapps.StepRefuse, code: "dismissed"}, false
+	mark, _ := platform.MarkDigest(recNow.DocumentPath)
+	if err := d.store.AcceptCode(recNow.ID, target, mark, nil); err != nil {
+		return gateOut{step: htmlfileapps.StepRefuse, code: "io_error"}, false
+	}
+	s.a.saveSnapshot(recNow.ID, after)
+	s.a.logApp(recNow.ID, htmlfileapps.Activity{Kind: "code-change", Code: target})
+	s.a.changed()
+	if g.Stale {
+		return gateOut{step: htmlfileapps.StepReload, code: "code_changed", reload: true}, false
+	}
+	return gateOut{}, true
 }
 
 // ask shows one question for this app and waits. One question per app is
@@ -673,17 +713,20 @@ func (s *appSession) use(c *appCall, power string) {
 		}})
 		return
 	}
-	d := htmlfileapps.Decide(htmlfileapps.Input{
-		Loaded:   codeset.Set{Hash: loaded.Hash},
-		Declared: loaded.Can,
-		Key:      power,
+	if loaded.Hash == "" {
+		s.pushReload()
+		s.fail(c.id, "code_changed")
+		return
+	}
+	v := htmlfileapps.Decide(htmlfileapps.Input{
+		Rec:      rec,
+		Power:    power,
 		Rows:     s.a.htmlFileApps.grants.Rows(rec.ID),
+		Declared: loaded.Can,
+		Unpinned: loaded.Unpinned,
 	})
-	if d.Kind == htmlfileapps.Never || d.Kind == htmlfileapps.Refused {
-		if d.Code == "code_changed" {
-			s.pushReload()
-		}
-		s.fail(c.id, d.Code)
+	if v.Kind == htmlfileapps.Refused {
+		s.fail(c.id, v.Code)
 		return
 	}
 	s.ok(c.id, struct{}{})

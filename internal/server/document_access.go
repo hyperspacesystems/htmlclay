@@ -290,6 +290,9 @@ func (s *Server) WriteData(absPath string, write DataWrite) (DataWritten, error)
 	if refusal != nil {
 		return DataWritten{}, refusal.err
 	}
+	if written.changed && s.hooks.ExternalWrite != nil {
+		s.hooks.ExternalWrite(f.AbsPath, written.stored)
+	}
 	out := DataWritten{Etag: specwire.Etag(written.stored), Changed: written.changed, Replaced: written.replaced}
 	if written.patch != nil {
 		out.Stale = written.patch.Stale

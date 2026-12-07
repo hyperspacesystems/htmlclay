@@ -21,13 +21,7 @@ func (a *app) startHTMLFileApps() {
 	if err != nil {
 		a.rt.logger.Printf("HTML file apps: not noting downloads: %v", err)
 	}
-	store, err := htmlfileapps.OpenStoreSeen(a.rt.configDir, a.firstSight)
-	if err != nil {
-		stopDownloads()
-		a.rt.logger.Printf("HTML file apps: %v", err)
-		return
-	}
-	grants, err := htmlfileapps.OpenGrants(a.rt.configDir)
+	store, grants, err := htmlfileapps.Open(a.rt.configDir, a.firstSight)
 	if err != nil {
 		stopDownloads()
 		a.rt.logger.Printf("HTML file apps: %v", err)

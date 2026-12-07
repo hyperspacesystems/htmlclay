@@ -185,6 +185,7 @@ type Store struct {
 	path  string
 	apps  []Record
 	extra map[string]json.RawMessage
+	added []string // the ids migrateV1 took from installed.json at this start, for Open
 }
 
 var validID = regexp.MustCompile(`^[0-9a-f]{16}$`)
@@ -297,6 +298,9 @@ func (s *Store) migrateV1(path string, seen FirstSight, first bool) error {
 	if err := s.writeLocked(apps); err != nil {
 		return err
 	}
+	for _, r := range apps[len(s.apps):] {
+		s.added = append(s.added, r.ID)
+	}
 	s.apps = apps
 	return nil
 }
@@ -371,12 +375,17 @@ func DecideOwner(path string, seen tier.SeenRecord) (owner Owner, mark string, e
 }
 
 // Claim records "I made this" for an app that is not yours: it becomes yours,
-// and Claimed makes its first full access ask for the typed phrase. An app that
-// is already yours stays as it is.
+// the code that waited for an answer is accepted, since your app never asks
+// about its code, and Claimed makes its first full access ask for the typed
+// phrase. An app that is already yours stays as it is.
 func (s *Store) Claim(id string) error {
 	_, err := s.Update(id, func(r *Record) {
 		if r.Owner != OwnerYours {
 			r.Owner, r.Claimed = OwnerYours, true
+			if r.Code.Pending != "" {
+				r.Code.Accept(r.Code.Pending)
+				r.Code.Pending = ""
+			}
 		}
 	})
 	return err

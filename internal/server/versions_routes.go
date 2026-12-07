@@ -149,10 +149,22 @@ func (e *RestoreRefusal) Error() string { return e.Message }
 // written when the version cannot be read, is not a complete HTML document, or
 // cannot be backed up. host is the host the restored bytes are canonicalised
 // for. A caller that has no HTTP request of its own (the dashboard's restore)
-// calls this rather than writing the file itself.
+// calls this rather than writing the file itself. The person starts every
+// restore that comes here, so it is an own save.
 func (s *Server) RestoreVersion(f *session.File, host, name string) error {
+	data, err := s.restoreVersion(f, host, name)
+	if err != nil {
+		return err
+	}
+	if s.hooks.Saved != nil {
+		s.hooks.Saved(f.AbsPath, data)
+	}
+	return nil
+}
+
+func (s *Server) restoreVersion(f *session.File, host, name string) ([]byte, error) {
 	if _, _, err := versions.ParseEntryName(name); err != nil {
-		return &RestoreRefusal{Status: http.StatusBadRequest, Message: "invalid version name"}
+		return nil, &RestoreRefusal{Status: http.StatusBadRequest, Message: "invalid version name"}
 	}
 
 	f.Lock()
@@ -169,26 +181,26 @@ func (s *Server) RestoreVersion(f *session.File, host, name string) error {
 	if readErr != nil && !errors.Is(readErr, fs.ErrNotExist) {
 		f.Unlock()
 		s.Logger.Printf("Refusing to restore %s: current file cannot be read: %v", f.RelPath, readErr)
-		return &RestoreRefusal{Status: http.StatusInternalServerError, Message: "current file cannot be read, so no safety backup is possible"}
+		return nil, &RestoreRefusal{Status: http.StatusInternalServerError, Message: "current file cannot be read, so no safety backup is possible"}
 	}
 
 	data, err := s.versions.Read(key, f.AbsPath, name)
 	if err != nil {
 		f.Unlock()
 		s.Logger.Printf("Error reading version %s of %s: %v", name, f.RelPath, err)
-		return &RestoreRefusal{Status: http.StatusNotFound, Message: "version not found"}
+		return nil, &RestoreRefusal{Status: http.StatusNotFound, Message: "version not found"}
 	}
 	// Versions are written from banner-stripped saves, but a restore must not
 	// trust that history: strip again so no path writes a banner to disk.
 	data = htmlutil.StripBanner(data)
 	if len(data) > maxRestoreSize {
 		f.Unlock()
-		return &RestoreRefusal{Status: http.StatusRequestEntityTooLarge, Message: "version is too large to restore"}
+		return nil, &RestoreRefusal{Status: http.StatusRequestEntityTooLarge, Message: "version is too large to restore"}
 	}
 	if !htmlutil.IsCompleteHTMLDocument(data) {
 		f.Unlock()
 		s.Logger.Printf("Refusing to restore %s of %s: not a complete HTML document", name, f.RelPath)
-		return &RestoreRefusal{Status: http.StatusBadRequest, Message: "version is not a complete HTML document"}
+		return nil, &RestoreRefusal{Status: http.StatusBadRequest, Message: "version is not a complete HTML document"}
 	}
 
 	// The safety backup before a restore is mandatory, unlike a normal save: a
@@ -206,7 +218,7 @@ func (s *Server) RestoreVersion(f *session.File, host, name string) error {
 		if bErr != nil {
 			f.Unlock()
 			s.Logger.Printf("Refusing to restore %s: safety backup failed: %v", f.RelPath, bErr)
-			return &RestoreRefusal{Status: http.StatusInternalServerError, Message: "could not create a safety backup"}
+			return nil, &RestoreRefusal{Status: http.StatusInternalServerError, Message: "could not create a safety backup"}
 		}
 	}
 
@@ -231,7 +243,7 @@ func (s *Server) RestoreVersion(f *session.File, host, name string) error {
 	if wErr := atomicWriteFile(f.AbsPath, data); wErr != nil {
 		f.Unlock()
 		s.Logger.Printf("Error restoring %s: %v", f.AbsPath, wErr)
-		return &RestoreRefusal{Status: http.StatusInternalServerError, Message: "write error"}
+		return nil, &RestoreRefusal{Status: http.StatusInternalServerError, Message: "write error"}
 	}
 
 	if key != "" {
@@ -262,5 +274,5 @@ func (s *Server) RestoreVersion(f *session.File, host, name string) error {
 	s.versions.MaybePrune(key, f.AbsPath)
 
 	s.Logger.Printf("Restored %s from version %s", f.RelPath, name)
-	return nil
+	return data, nil
 }

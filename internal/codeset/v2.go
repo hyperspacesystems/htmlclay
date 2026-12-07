@@ -33,11 +33,13 @@ type attrRef struct {
 }
 
 type walkerV2 struct {
-	sap      sapScope
-	parts    map[string]bool
-	unpinned []string
-	codeText []string
-	rest     []attrRef
+	sap        sapScope
+	parts      map[string]bool
+	keepFields bool
+	fields     [][]string
+	unpinned   []string
+	codeText   []string
+	rest       []attrRef
 }
 
 // sapScope says where SapJS compiles its directive attributes.
@@ -74,7 +76,11 @@ func (w *walkerV2) add(fields ...string) {
 	for _, f := range fields {
 		b.Write(field(f))
 	}
-	w.parts[b.String()] = true
+	key := b.String()
+	if w.keepFields && !w.parts[key] {
+		w.fields = append(w.fields, slices.Clone(fields))
+	}
+	w.parts[key] = true
 }
 
 // sapState is where the walk is: inside a place SapJS compiles; whether the

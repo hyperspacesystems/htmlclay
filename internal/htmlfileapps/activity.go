@@ -19,7 +19,7 @@ var errBadActivityID = errors.New("htmlfileapps: bad app id for the activity log
 // uninstall.
 type Activity struct {
 	At      time.Time `json:"at"`
-	Kind    string    `json:"kind"` // install | uninstall | grant | never | revoke | code-change | command | files | ai | stop
+	Kind    string    `json:"kind"` // install | uninstall | grant | never | revoke | code-change | command | files | ai | stop | clipboard-read | claim
 	Power   string    `json:"power,omitempty"`
 	Code    string    `json:"code,omitempty"` // the code hash in force
 	Tier    string    `json:"tier,omitempty"`
@@ -187,4 +187,21 @@ func ClearActivity(configDir, appID string) error {
 		}
 	}
 	return nil
+}
+
+// ClipboardReads sums the clipboard reads recorded across both activity files.
+func ClipboardReads(configDir, appID string) int {
+	if !ValidID(appID) {
+		return 0
+	}
+	dir := AppDir(configDir, appID)
+	total := 0
+	for _, name := range []string{"activity.jsonl", "activity.1.jsonl"} {
+		for _, a := range cachedActivity(filepath.Join(dir, name)) {
+			if a.Kind == "clipboard-read" {
+				total += a.Reads
+			}
+		}
+	}
+	return total
 }

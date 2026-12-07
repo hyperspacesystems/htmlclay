@@ -179,7 +179,7 @@ var requestAnswers = map[string][]string{
 	RequestAITools:         {"deny", "choose-folder"},
 	RequestInstallApp:      {"deny", "install", "installMine"},
 	RequestAppPower:        {"deny", "never", "allow"},
-	RequestAppCodeChange:   {"deny", "never", "allow"},
+	RequestAppCodeChange:   {"deny", "allow"},
 	RequestAppFullAccess:   {"deny", "never", "allow"},
 	RequestAppUnpinned:     {"deny"},
 }

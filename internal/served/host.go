@@ -92,6 +92,9 @@ type Options struct {
 	// conflict over it is held: the record's remoteCopy, relative to the root.
 	// GET /_/sync/theirs/<rel> serves it. Nil serves nothing there.
 	HeldCopy func(rootID, rel string) (string, bool)
+	// OnExternalWrite hears the bytes a program or sync wrote into a served
+	// document. Nil ignores them.
+	OnExternalWrite func(absPath string, data []byte)
 }
 
 // RootSpec is one served folder.
@@ -141,6 +144,7 @@ func NewHost(o Options) *Host {
 		onRetire:        o.OnRetire,
 		internalDir:     o.InternalDir,
 		heldCopy:        o.HeldCopy,
+		onExternalWrite: o.OnExternalWrite,
 		htmlFileApp:     o.HTMLFileApp,
 		appServed:       o.AppServed,
 		installApp:      o.InstallApp,
@@ -171,6 +175,10 @@ func (h *Host) AddRoot(spec RootSpec) (http.Handler, error) {
 		return nil, err
 	}
 	server.wirePolicy = spec.WirePolicy
+	if server.control != nil {
+		server.control.wirePolicy = spec.WirePolicy
+		server.control.onExternalWrite = h.cfg.onExternalWrite
+	}
 	server.internalDir = h.cfg.internalDir
 	if spec.WirePolicy != nil {
 		logger := spec.WireLogger

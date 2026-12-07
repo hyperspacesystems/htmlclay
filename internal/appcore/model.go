@@ -77,7 +77,10 @@ type InstalledApp struct {
 	Claimable bool `json:"claimable,omitempty"`
 	// Allowed are the smaller powers the app holds an allow row for, one per
 	// key and scope; Scope is a shortcut's key combination.
-	Allowed []AllowedPower `json:"allowed,omitempty"`
+	Allowed        []AllowedPower `json:"allowed,omitempty"`
+	Owner          string         `json:"owner,omitempty"`
+	CodeState      string         `json:"codeState,omitempty"`
+	ClipboardReads int            `json:"clipboardReads,omitempty"`
 }
 
 // KeptRoot is one folder or file an app keeps.
@@ -119,13 +122,14 @@ type AppActivity struct {
 
 // RunningItem is one thing an app runs now.
 type RunningItem struct {
-	ID      string `json:"id"`
-	AppID   string `json:"appId"`
-	AppName string `json:"appName"`
-	Kind    string `json:"kind"`
-	Engine  string `json:"engine,omitempty"`
-	Label   string `json:"label,omitempty"`
-	Started string `json:"started"`
+	ID         string `json:"id"`
+	AppID      string `json:"appId"`
+	AppName    string `json:"appName"`
+	Kind       string `json:"kind"`
+	Engine     string `json:"engine,omitempty"`
+	Label      string `json:"label,omitempty"`
+	Started    string `json:"started"`
+	StopNotice bool   `json:"stopNotice,omitempty"`
 }
 
 // NewAppRun is New App writing a file: the person's sentence and when it began.
@@ -344,19 +348,22 @@ const (
 // times somebody asked for it to be shown: the Mac app raises its window when
 // the count goes up, and nothing else about the request changes.
 type Request struct {
-	ID         string   `json:"id"`
-	Kind       string   `json:"kind"`
-	Revision   uint64   `json:"revision"`
-	Attention  uint64   `json:"attention"`
-	DocumentID *string  `json:"documentID"`
-	Document   string   `json:"document"`
-	Program    string   `json:"program"`
-	Folder     string   `json:"folder"`
-	Path       string   `json:"path"`
-	Detail     string   `json:"detail"`
-	Answers    []string `json:"answers"`
-	Origin     string   `json:"origin,omitempty"`
-	MayAskFor  []string `json:"mayAskFor,omitempty"`
+	ID                  string   `json:"id"`
+	Kind                string   `json:"kind"`
+	Revision            uint64   `json:"revision"`
+	Attention           uint64   `json:"attention"`
+	DocumentID          *string  `json:"documentID"`
+	Document            string   `json:"document"`
+	Program             string   `json:"program"`
+	Folder              string   `json:"folder"`
+	Path                string   `json:"path"`
+	Detail              string   `json:"detail"`
+	Answers             []string `json:"answers"`
+	Origin              string   `json:"origin,omitempty"`
+	Owner               string   `json:"owner,omitempty"`
+	MayAskFor           []string `json:"mayAskFor,omitempty"`
+	Addresses           []string `json:"addresses,omitempty"`
+	ClipboardBackground bool     `json:"clipboardBackground,omitempty"`
 	// Power, Target and Loads belong to an app window's questions: the power
 	// asked for, the folder or file it names, and the hosts of the loaded code's
 	// unpinned outside scripts. CodeChange is the code-change question's diff.

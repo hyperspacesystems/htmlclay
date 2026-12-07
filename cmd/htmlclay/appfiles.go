@@ -5,13 +5,12 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"os"
 	"path/filepath"
 	"runtime"
 	"time"
 
-	"github.com/panphora/htmlclay/internal/appcore"
 	"github.com/panphora/htmlclay/internal/appworker"
-	"github.com/panphora/htmlclay/internal/confirm"
 	"github.com/panphora/htmlclay/internal/htmlfileapps"
 )
 
@@ -186,73 +185,63 @@ func (s *appSession) native(f htmlfileapps.Frame) {
 	}
 }
 
-// keep asks the keep question for a folder or file picked in this load. The
-// pick works this load whatever the answer; the answer decides only whether it
-// comes back on the next launch.
+// keep records a folder or file picked with keep: true so it comes back on the
+// next launch. The system picker is the person's answer (design.md 2.4.1 row 6).
 func (s *appSession) keep(ctx context.Context, root htmlfileapps.Root) {
-	out := s.check(ctx, htmlfileapps.KeyFilesKeep, root.ID)
-	if out.step != htmlfileapps.StepAskPower {
+	rec, ok := s.record()
+	if !ok {
 		return
 	}
-	q := confirm.Ask{
-		Kind:   appcore.RequestAppPower,
-		Scope:  htmlfileapps.KeyFilesKeep,
-		Power:  htmlfileapps.KeyFilesKeep,
-		Target: filepath.Base(root.Path),
-		Loads:  scriptHosts(out.in.Loaded.Unpinned),
-	}
-	if out.decision.Checkbox {
-		q.Answers = []string{"deny", "never", "allow", "allow-follow"}
-	}
-	choice, _ := s.ask(ctx, out.rec, q)
 	d := s.a.htmlFileApps
-	at := time.Now().UTC()
-	verdict, data := s.a.readTier(out.rec.DocumentPath)
-	switch choice {
-	case "allow", "allow-follow":
-		if verdict.Code != out.in.Loaded.Hash {
-			return // the file's code changed while the question was open
-		}
-		root.Bookmark = s.bookmarkRoot(ctx, root.Path)
-		row := htmlfileapps.Grant{AppID: out.rec.ID, Power: "files", Scope: root.ID, Answer: htmlfileapps.AnswerAllow,
-			Code: verdict.Code, Tier: verdict.Tier.String(), Root: &root, At: at}
-		follow := choice == "allow-follow" && out.decision.Checkbox || htmlfileapps.Following(d.grants.Rows(out.rec.ID))
-		d.grants.Delete(func(g htmlfileapps.Grant) bool {
-			return g.AppID == out.rec.ID && g.Power == "files" && g.Root != nil && g.Root.Path == root.Path
-		})
-		followed, err := d.putAllow(row, verdict, follow)
-		if err != nil {
-			return
-		}
-		decl, _ := htmlfileapps.ParseDeclaration(data)
-		if snap, err := htmlfileapps.TakeSnapshot(data, verdict.Code, decl.Powers()); err == nil {
-			s.a.saveSnapshot(out.rec.ID, snap)
-		}
-		s.a.logApp(out.rec.ID, htmlfileapps.Activity{Kind: "grant", Power: "files", Root: root.Path, Code: verdict.Code, Tier: verdict.Tier.String(), Follow: followed})
-	case "never":
-		d.grants.Put(htmlfileapps.Grant{AppID: out.rec.ID, Power: htmlfileapps.KeyFilesKeep, Answer: htmlfileapps.AnswerNever, Tier: verdict.Tier.String(), At: at})
-		s.a.logApp(out.rec.ID, htmlfileapps.Activity{Kind: "never", Power: htmlfileapps.KeyFilesKeep, Tier: verdict.Tier.String()})
+	s.mu.Lock()
+	loaded := s.loaded
+	s.mu.Unlock()
+	if htmlfileapps.Decide(htmlfileapps.Input{
+		Rec:      rec,
+		Power:    "files",
+		Rows:     d.grants.Rows(rec.ID),
+		Declared: loaded.Can,
+	}).Kind == htmlfileapps.Refused {
+		return
 	}
+	root.Bookmark = s.bookmarkRoot(ctx, root.Path)
+	_, _ = d.grants.Delete(func(g htmlfileapps.Grant) bool {
+		return g.AppID == rec.ID && g.Power == "files" && g.Root != nil && g.Root.Path == root.Path
+	})
+	row := htmlfileapps.Grant{
+		AppID:  rec.ID,
+		Power:  "files",
+		Scope:  root.ID,
+		Answer: htmlfileapps.AnswerAllow,
+		Code:   loaded.Hash,
+		Root:   &root,
+		At:     time.Now().UTC(),
+	}
+	if err := d.grants.Put(row); err != nil {
+		return
+	}
+	if diskHash, diskCan, data := s.diskCode(rec.DocumentPath); data != nil && diskHash != "" {
+		if snap, err := htmlfileapps.TakeSnapshot(data, diskHash, diskCan); err == nil {
+			s.a.saveSnapshot(rec.ID, snap)
+		}
+	}
+	s.a.logApp(rec.ID, htmlfileapps.Activity{Kind: "grant", Power: "files", Root: root.Path, Code: loaded.Hash})
+	s.a.changed()
 }
 
-// kept returns the folders and files the app keeps for the code it loaded. If
-// only an older version kept them, Judge asks the code-change question first.
+// kept returns the folders and files the app keeps. When Pending code waits for
+// an answer, Judge asks the code-change question first.
 func (s *appSession) kept(ctx context.Context, c *appCall) {
 	rec, ok := s.record()
 	if !ok {
 		s.fail(c.id, "revoked")
 		return
 	}
-	s.mu.Lock()
-	hash := s.loaded.Hash
-	s.mu.Unlock()
 	scope := ""
 	for _, r := range s.a.htmlFileApps.grants.Rows(rec.ID) {
 		if r.Power == "files" && r.Answer == htmlfileapps.AnswerAllow && r.Root != nil {
 			scope = r.Scope
-			if r.Code == hash {
-				break
-			}
+			break
 		}
 	}
 	if scope == "" {
@@ -271,7 +260,7 @@ func (s *appSession) kept(ctx context.Context, c *appCall) {
 	}
 	list := []handle{}
 	for _, r := range s.a.htmlFileApps.grants.Rows(rec.ID) {
-		if r.Power != "files" || r.Answer != htmlfileapps.AnswerAllow || r.Root == nil || (r.Code != hash && r.Follow != htmlfileapps.FollowMine) {
+		if r.Power != "files" || r.Answer != htmlfileapps.AnswerAllow || r.Root == nil {
 			continue
 		}
 		if root, ok := s.followRoot(ctx, rec.ID, r); ok {
@@ -383,6 +372,12 @@ func (s *appSession) fileOp(ctx context.Context, c *appCall, f htmlfileapps.Fram
 			return
 		}
 	}
+	// An installed app's HTML file changes only through its own page's saves
+	// or the person's tools, where HTML Clay hears whose write it is.
+	if (call == "write" || call == "remove") && len(s.a.htmlFileApps.installedAppsAt(filepath.Join(opRoot, filepath.FromSlash(rel)), false)) > 0 {
+		s.fail(c.id, "permission_denied")
+		return
+	}
 	op := &appworker.FSOp{Call: call, Root: opRoot, Path: rel, Deny: s.a.rt.configDir}
 	switch f.Method {
 	case "writeText":
@@ -426,6 +421,27 @@ func (s *appSession) fileOp(ctx context.Context, c *appCall, f htmlfileapps.Fram
 	default:
 		s.ok(c.id, nil)
 	}
+}
+
+// installedAppsAt lists the installed apps whose HTML file is the file at
+// path, judged by file identity, so another spelling of the path is the same
+// file. follow makes a link at path count as the file it points to.
+func (d *htmlFileAppsHost) installedAppsAt(path string, follow bool) []htmlfileapps.Record {
+	stat := os.Lstat
+	if follow {
+		stat = os.Stat
+	}
+	info, err := stat(path)
+	if err != nil || !info.Mode().IsRegular() {
+		return nil
+	}
+	var out []htmlfileapps.Record
+	for _, r := range d.store.List() {
+		if appInfo, err := os.Stat(r.DocumentPath); err == nil && os.SameFile(info, appInfo) {
+			out = append(out, r)
+		}
+	}
+	return out
 }
 
 // handleRoot finds a handle: a pick in this load (scope "") or a root the app

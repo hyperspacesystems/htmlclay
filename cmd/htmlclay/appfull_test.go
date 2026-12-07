@@ -10,17 +10,17 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
 
 	"github.com/panphora/htmlclay/internal/appcore"
 	"github.com/panphora/htmlclay/internal/appworker"
-	"github.com/panphora/htmlclay/internal/codeset"
 	"github.com/panphora/htmlclay/internal/confirm"
 	"github.com/panphora/htmlclay/internal/htmlfileapps"
 	"github.com/panphora/htmlclay/internal/procsweep"
-	"github.com/panphora/htmlclay/internal/tier"
+	"github.com/panphora/htmlclay/internal/shellapi"
 )
 
 // fullAccessHTML is the file these tests install: it declares full access and
@@ -89,8 +89,8 @@ func TestFullAccessAsksOnceForAFileThatIsMine(t *testing.T) {
 	r.freshLoad()
 	r.call("1.1", "full-access", "run", map[string]any{"command": "/bin/echo", "args": []string{"hi"}})
 	ask := r.answer(appcore.RequestAppFullAccess, "allow")
-	if ask.Typed || !slices.Contains(ask.Answers, "allow-follow") {
-		t.Fatalf("the question = %+v, want one click with the checkbox", ask)
+	if ask.Typed || !slices.Equal(ask.Answers, []string{"deny", "never", "allow"}) {
+		t.Fatalf("the question = %+v, want one click without the retired follow checkbox", ask)
 	}
 	if ask.Action != "/bin/echo hi" {
 		t.Fatalf("the question named %q, want the command", ask.Action)
@@ -116,21 +116,10 @@ func TestFullAccessAsksOnceForAFileThatIsMine(t *testing.T) {
 // presenter that hands back any answer cannot settle a grant. Bug that fails
 // it: askFullAccess skipping its own PhraseOK check.
 func TestTypedWarningForSomeoneElsesFile(t *testing.T) {
-	r := fullRig(t)
+	r := newElsewhereRig(t, fullAccessHTML)
+	r.startWorker()
 	r.freshLoad()
-	s := r.sess
-	s.mu.Lock()
-	loaded := s.loaded
-	s.mu.Unlock()
-	out := gateOut{rec: r.rec, in: htmlfileapps.Input{
-		Verdict: tier.Verdict{Tier: tier.Unknown}, Loaded: codeset.Set{Hash: loaded.Hash}, Declared: loaded.Can, Key: "full-access",
-		Rows: r.rows(),
-	}, decision: htmlfileapps.Decision{Kind: htmlfileapps.AskTyped}}
-	done := make(chan struct{})
-	go func() {
-		s.askFullAccess(context.Background(), out, "/bin/echo hi", "")
-		close(done)
-	}()
+	r.call("1.1", "full-access", "run", map[string]any{"command": "/bin/echo", "args": []string{"hi"}})
 	var ask confirm.Ask
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) && ask.Kind == "" {
@@ -144,27 +133,62 @@ func TestTypedWarningForSomeoneElsesFile(t *testing.T) {
 		}
 		time.Sleep(2 * time.Millisecond)
 	}
-	if ask.Kind == "" || !ask.Typed || slices.Contains(ask.Answers, "allow-follow") {
-		t.Fatalf("the question = %+v, want the typed warning with no checkbox", ask)
+	if ask.Kind == "" || !ask.Typed || !slices.Equal(ask.Answers, []string{"deny", "never", "allow"}) {
+		t.Fatalf("the question = %+v, want the typed warning", ask)
 	}
 	if len(r.rows()) != 0 {
 		t.Fatalf("a wrong phrase stored %+v", r.rows())
 	}
-
-	// A file that is still not the person's is what writes the typed row; this
-	// rig's file is the person's, so askFullAccess asks again once the verdict
-	// it judged changed under it, and the row is left to the report's own path.
-	for _, p := range r.a.registry().Pending() {
-		if p.Ask.Kind == appcore.RequestAppFullAccess {
-			if err := r.a.registry().Answer(p.ID, p.Revision, "deny", "", ""); err != nil {
-				t.Fatal(err)
-			}
-		}
+	r.answer(appcore.RequestAppFullAccess, "deny")
+	if reply := r.reply("1.1"); reply.Code != "dismissed" {
+		t.Fatalf("deny on typed warning = %+v, want dismissed", reply)
 	}
-	select {
-	case <-done:
-	case <-time.After(10 * time.Second):
-		t.Fatal("the question never closed")
+}
+
+// TestAppFull guards the three full-access owner states:
+//  1. Unclaimed yours: one click, and later edits ask nothing.
+//  2. Claimed yours ("I made this"): first full-access is typed once; after the
+//     phrase, later edits and calls ask nothing.
+//  3. Elsewhere: typed first time; own save of new code asks one-click code
+//     change rather than a second typed phrase.
+//
+// Bugs that fail it: Decide skipping Claimed in row 8, askFullAccess storing
+// Typed:false on a typed answer, or codeChange setting Typed:true.
+func TestAppFull(t *testing.T) {
+	yours := newBridgeRig(t, fullAccessHTML)
+	yours.startWorker()
+	yours.freshLoad()
+	yours.call("1.1", "full-access", "run", map[string]any{"command": "/bin/echo", "args": []string{"yours"}})
+	if ask := yours.answer(appcore.RequestAppFullAccess, "allow"); ask.Typed {
+		t.Fatalf("unclaimed yours full-access = %+v, want one-click (Typed false)", ask)
+	}
+	if reply := yours.reply("1.1"); !reply.OK {
+		t.Fatalf("unclaimed yours run = %+v", reply)
+	}
+
+	claimed := newBridgeRigPrepared(t, fullAccessHTML, func(a *app, doc string) {
+		downloadedHere(t, a, doc)
+	})
+	if err := claimed.a.htmlFileApps.store.Claim(claimed.rec.ID); err != nil {
+		t.Fatal(err)
+	}
+	claimed.startWorker()
+	claimed.freshLoad()
+	claimed.call("1.1", "full-access", "run", map[string]any{"command": "/bin/echo", "args": []string{"claimed"}})
+	ask := claimed.typedAnswer(appcore.RequestAppFullAccess, "allow", confirm.TypedPhrase)
+	if !ask.Typed {
+		t.Fatalf("claimed app first full-access = %+v, want Typed true", ask)
+	}
+	if reply := claimed.reply("1.1"); !reply.OK {
+		t.Fatalf("claimed app first run = %+v", reply)
+	}
+	claimed.rewrite(`<!DOCTYPE html><html><head><title>Journal</title><script type="text/x-clay-app">{"can":["full-access"]}</script><script>function mount() { return 2; }</script></head><body></body></html>`)
+	claimed.freshLoad()
+	claimed.call("1.2", "full-access", "run", map[string]any{"command": "/bin/echo", "args": []string{"again"}})
+	claimed.noQuestion(appcore.RequestAppFullAccess, 150*time.Millisecond)
+	claimed.noQuestion(appcore.RequestAppCodeChange, 50*time.Millisecond)
+	if reply := claimed.reply("1.2"); !reply.OK {
+		t.Fatalf("claimed app after edit = %+v, want OK with no question", reply)
 	}
 }
 
@@ -392,6 +416,35 @@ func TestFullFileWriteAndRead(t *testing.T) {
 	}
 }
 
+// TestAFullAccessWriteOntoAnAppIsAnOutsideEdit: full access may write an
+// installed app's HTML file, and HTML Clay records it on that app as an edit no
+// person chose: an app from elsewhere waits for the person to accept the new
+// code, and your app takes it as an outside edit. Bug that fails it: the write
+// left for the file watcher, which hears an edit the person made and accepts an
+// app from elsewhere's new code, so code nobody vetted runs with its powers.
+func TestAFullAccessWriteOntoAnAppIsAnOutsideEdit(t *testing.T) {
+	r := fullRig(t)
+	r.freshLoad()
+	other := r.installBeside("timer2.htmlclay", appBridgeHTML, downloadedHere)
+	r.call("1.1", "full-access", "writeText", map[string]any{"path": other.DocumentPath, "text": appBridgeHTML2})
+	r.answer(appcore.RequestAppFullAccess, "allow")
+	if reply := r.reply("1.1"); !reply.OK {
+		t.Fatalf("the write = %+v", reply)
+	}
+	code := hashV2(t, other.DocumentPath)
+	if got, _ := r.a.htmlFileApps.store.Get(other.ID); got.Code.Pending != code || slices.Contains(got.Code.Accepted, code) {
+		t.Fatalf("an app from elsewhere after a full-access write = %+v, want %s waiting", got.Code, code)
+	}
+	ownCode := strings.Replace(fullAccessHTML, "<body>", "<body><script>window.more = 1;</script>", 1)
+	r.call("1.2", "full-access", "writeText", map[string]any{"path": r.doc, "text": ownCode})
+	if reply := r.reply("1.2"); !reply.OK {
+		t.Fatalf("the write onto the app's own file = %+v", reply)
+	}
+	if got, _ := r.a.htmlFileApps.store.Get(r.rec.ID); got.Code.Pending != "" || !slices.Contains(got.Code.Accepted, hashV2(t, r.doc)) || !got.Code.Edited {
+		t.Fatalf("your app after a full-access write = %+v, want the code accepted and the app edited", got.Code)
+	}
+}
+
 // TestAskUsesAHandConfiguredEngineOnlyWithFullAccess is decision 64: an app
 // that holds full access may ask a hand-configured engine, which is a command.
 // Bug that fails it: holdsFullAccess not passed to AskReady.
@@ -409,7 +462,7 @@ func TestAskUsesAHandConfiguredEngineOnlyWithFullAccess(t *testing.T) {
 		t.Fatal("a hand-configured engine was ready with no full-access row")
 	}
 	if err := r.a.htmlFileApps.grants.Put(htmlfileapps.Grant{AppID: r.rec.ID, Power: "full-access", Answer: htmlfileapps.AnswerAllow,
-		Code: r.loadedCode(), Tier: "mine", At: time.Now().UTC()}); err != nil {
+		Code: r.loadedCode(), At: time.Now().UTC()}); err != nil {
 		t.Fatal(err)
 	}
 	r.call("1.2", "ai", "available", nil)
@@ -468,3 +521,118 @@ func processAlive(pid int) bool { return syscall.Kill(pid, 0) == nil }
 func killProcess(pid int) { syscall.Kill(pid, syscall.SIGKILL) }
 
 var _ = appworker.MaxFile
+
+// TestStopNotice guards the per-program Stop notice and the C3.4 seam fields:
+//  1. A program run before any outside edit enters Ran without showing Stop.
+//  2. After an outside edit, running that known program first shows nothing and
+//     does NOT clear Edited.
+//  3. Each program never run before shows Stop once (both on RunningNow and on
+//     the notice stream), even after a known program ran first, and shows
+//     nothing on its second run.
+//  4. InstalledApp and Request carry the owner, codeState and clipboardBackground
+//     seam fields W5 and W7 decode.
+//
+// Bugs that fail it: clearing Edited on the first command start, skipping Ran
+// before Edited is set, or leaving InstalledApp.Owner/CodeState empty.
+func TestStopNotice(t *testing.T) {
+	m := markerFor(t)
+	r := fullRig(t)
+	r.freshLoad()
+	notices, unsub := r.a.rt.notices.subscribe()
+	defer unsub()
+	drainNotices := func() []shellapi.Notice {
+		var got []shellapi.Notice
+		for {
+			select {
+			case n := <-notices:
+				if n.Kind == noticeFirstCommandAfterEdit {
+					got = append(got, n)
+				}
+			default:
+				return got
+			}
+		}
+	}
+
+	// 1. Run /bin/echo before any outside edit: recorded in Ran, no Stop notice.
+	r.call("1.1", "full-access", "run", map[string]any{"command": "/bin/echo", "args": []string{"known"}})
+	r.answer(appcore.RequestAppFullAccess, "allow")
+	if reply := r.reply("1.1"); !reply.OK {
+		t.Fatalf("pre-edit echo = %+v", reply)
+	}
+	if got := drainNotices(); len(got) != 0 {
+		t.Fatalf("pre-edit command emitted Stop notices %+v, want none", got)
+	}
+
+	// 2. Outside edit sets Edited = true (and on your app needs no reload).
+	r.rewrite(`<!DOCTYPE html><html><head><title>Journal</title><script type="text/x-clay-app">{"can":["full-access"]}</script><script>function mount() { return 2; }</script></head><body></body></html>`)
+
+	// 3. Known program (/bin/echo) runs first after edit: shows nothing, Edited stays true.
+	r.call("1.2", "full-access", "run", map[string]any{"command": "/bin/echo", "args": []string{"still-known"}})
+	if reply := r.reply("1.2"); !reply.OK {
+		t.Fatalf("post-edit known echo = %+v", reply)
+	}
+	if got := drainNotices(); len(got) != 0 {
+		t.Fatalf("known program after outside edit emitted Stop notices %+v, want none", got)
+	}
+	if recNow, _ := r.a.htmlFileApps.store.Get(r.rec.ID); !recNow.Code.Edited {
+		t.Fatal("running a known program cleared Edited")
+	}
+
+	// 4. First never-before-run program (/bin/bash) shows Stop on RunningNow and notices.
+	r.call("1.3", "full-access", "run", map[string]any{"command": "/bin/bash", "args": []string{"-c", "exec -a sleep-" + m + " /bin/sleep 300"}})
+	var pid int
+	waitFor(t, "/bin/bash to start", func() bool {
+		for _, act := range htmlfileapps.RecentActivity(r.a.rt.configDir, r.rec.ID, 20) {
+			if act.Kind == "command" && act.Phase == "start" && act.PID > 1 && len(act.Argv) > 0 && act.Argv[0] == "/bin/bash" {
+				pid = act.PID
+				return true
+			}
+		}
+		return false
+	})
+	running := r.a.runningNowFacts()
+	if len(running) != 1 || !running[0].StopNotice {
+		t.Fatalf("RunningNow on first new program = %+v, want StopNotice true", running)
+	}
+	got := drainNotices()
+	if len(got) != 1 || got[0].Detail != "/bin/bash" {
+		t.Fatalf("notices on first /bin/bash = %+v, want one for /bin/bash", got)
+	}
+	if !r.a.stopRun(r.rec.ID, running[0].ID) {
+		t.Fatal("Stop did not find /bin/bash")
+	}
+	r.replyWithin("1.3", 20*time.Second)
+	gone(t, pid, "stopped /bin/bash")
+
+	// 5. Second run of /bin/bash shows nothing.
+	r.call("1.4", "full-access", "run", map[string]any{"command": "/bin/bash", "args": []string{"-c", "exit 0"}})
+	if reply := r.reply("1.4"); !reply.OK {
+		t.Fatalf("second /bin/bash = %+v", reply)
+	}
+	if got := drainNotices(); len(got) != 0 {
+		t.Fatalf("second /bin/bash emitted Stop notices %+v, want none", got)
+	}
+
+	// 6. Another never-before-run program (/usr/bin/true) still shows Stop once because Edited stayed true.
+	r.call("1.5", "full-access", "run", map[string]any{"command": "/usr/bin/true"})
+	if reply := r.reply("1.5"); !reply.OK {
+		t.Fatalf("/usr/bin/true = %+v", reply)
+	}
+	got = drainNotices()
+	if len(got) != 1 || got[0].Detail != "/usr/bin/true" {
+		t.Fatalf("notices on first /usr/bin/true = %+v, want one for /usr/bin/true", got)
+	}
+
+	// 7. Seam fields on InstalledApp and Request.
+	facts := r.a.installedAppFacts()
+	if len(facts) != 1 || facts[0].Owner != "yours" || facts[0].CodeState != "accepted" || facts[0].Claimable {
+		t.Fatalf("yours InstalledApp seam fields = %+v", facts)
+	}
+	elsewhere := newElsewhereRig(t, `<!DOCTYPE html><html><head><title>Other</title><script type="text/x-clay-app">{"can":["clipboard","full-access"]}</script><script>function f(){return 1}</script></head><body></body></html>`)
+	elsewhere.ownSave(`<!DOCTYPE html><html><head><title>Other</title><script type="text/x-clay-app">{"can":["clipboard","full-access"]}</script><script>function f(){return 2}</script></head><body></body></html>`)
+	otherFacts := elsewhere.a.installedAppFacts()
+	if len(otherFacts) != 1 || otherFacts[0].Owner != "elsewhere" || otherFacts[0].CodeState != "pending" || !otherFacts[0].Claimable {
+		t.Fatalf("elsewhere InstalledApp seam fields = %+v", otherFacts)
+	}
+}

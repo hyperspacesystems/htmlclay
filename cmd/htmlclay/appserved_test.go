@@ -43,8 +43,8 @@ func TestAppServedRecordsTheStoredCode(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if loaded.Hash != set.Hash {
-		t.Fatalf("loaded hash %q, want the stored bytes' %q", loaded.Hash, set.Hash)
+	if loaded.Hash != set.HashV2 {
+		t.Fatalf("loaded hash %q, want the stored bytes' %q", loaded.Hash, set.HashV2)
 	}
 	if len(loaded.Can) != 1 || loaded.Can[0] != "files" {
 		t.Fatalf("loaded powers = %v, want files", loaded.Can)

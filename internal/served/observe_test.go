@@ -6,16 +6,39 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/panphora/htmlclay/internal/specwire"
 )
 
-// observeHost is one served root with a service attached, and its commit host.
-func observeHost(t *testing.T, script *consultScript) (*commitHost, string) {
+// observeHost is one served root with a service attached, the control root its
+// watcher reports to, and what that root told HTML Clay it heard.
+func observeHost(t *testing.T, script *consultScript) (*controlRoot, string, *heardWrites) {
 	t.Helper()
 	_, handler, dir := consultSaveServer(t, consultSavePeer(t, script))
-	return handler.commit, dir
+	return handler.control, dir, hearWrites(handler.control)
+}
+
+// heardWrites records the writes a control root tells HTML Clay about: a
+// page's saves and Local's outside edits.
+type heardWrites struct {
+	framesOnly
+	saved   []string
+	outside []string
+}
+
+func (h *heardWrites) NoteDocumentSaved(path string, data []byte) {
+	h.saved = append(h.saved, path+"\x00"+string(data))
+}
+
+func hearWrites(root *controlRoot) *heardWrites {
+	heard := &heardWrites{}
+	root.wirePolicy = heard
+	root.onExternalWrite = func(path string, data []byte) {
+		heard.outside = append(heard.outside, path+"\x00"+string(data))
+	}
+	return heard
 }
 
 // observePageDocument is one page document's logical form and the file it
@@ -47,12 +70,15 @@ func TestObserveOutsideNone(t *testing.T) {
 		}
 		return nil
 	})
-	host, dir := observeHost(t, script)
+	host, dir, heard := observeHost(t, script)
 	consultWriteFile(t, dir, "page.html", []byte(consultSavePage))
 	outside := consultSavePage[:len(consultSavePage)-len("</html>\n")] + "  <p>outside</p>\n</html>\n"
 	consultWriteFile(t, dir, "page.html", []byte(outside))
 
 	host.observeOutside("change", "page.html")
+	if len(heard.saved)+len(heard.outside) != 0 {
+		t.Fatalf("an observe that wrote nothing told HTML Clay of writes: %+v", heard)
+	}
 
 	observe := script.only(t, "/v1/observe").Body
 	for key, want := range map[string]any{
@@ -103,10 +129,13 @@ func TestObserveOutsideRebase(t *testing.T) {
 		}
 		return nil
 	})
-	host, dir := observeHost(t, script)
+	host, dir, heard := observeHost(t, script)
 	consultWriteFile(t, dir, "page.html", []byte(consultSavePage))
 
 	host.observeOutside("change", "page.html")
+	if want := []string{realOrSame(filepath.Join(dir, "page.html")) + "\x00" + file}; !slices.Equal(heard.outside, want) || len(heard.saved) != 0 {
+		t.Fatalf("a committed rebase told HTML Clay %+v, want one outside edit of the answered file", heard)
+	}
 
 	admit := script.only(t, "/v1/admit").Body
 	for key, want := range map[string]any{"lane": "rebase", "origin": "external"} {
@@ -145,7 +174,7 @@ func TestObserveOutsideChangedMeanwhile(t *testing.T) {
 			"logical": map[string]any{"encoding": "utf8", "data": logical},
 		}
 	})
-	host, root := observeHost(t, script)
+	host, root, _ := observeHost(t, script)
 	dir = root
 	consultWriteFile(t, dir, "page.html", []byte(consultSavePage))
 
@@ -169,7 +198,7 @@ func TestObserveOutsideUnlink(t *testing.T) {
 		}
 		return nil
 	})
-	host, dir := observeHost(t, script)
+	host, dir, _ := observeHost(t, script)
 	consultWriteFile(t, dir, "page.html", []byte(consultSavePage))
 	if err := os.Remove(filepath.Join(dir, "page.html")); err != nil {
 		t.Fatal(err)
@@ -193,7 +222,7 @@ func TestObserveOutsideNotDocument(t *testing.T) {
 	script := newConsultScript(func(path string, body map[string]any, call int) any {
 		return map[string]any{"action": "none"}
 	})
-	host, dir := observeHost(t, script)
+	host, dir, _ := observeHost(t, script)
 	consultWriteFile(t, dir, "notes.txt", []byte("notes"))
 
 	host.observeOutside("change", "notes.txt")
@@ -226,7 +255,7 @@ func TestObserveOutsideRecoveredCopy(t *testing.T) {
 		}
 		return nil
 	})
-	host, dir := observeHost(t, script)
+	host, dir, _ := observeHost(t, script)
 	consultWriteFile(t, dir, "page.html", []byte(consultSavePage))
 
 	host.observeOutside("change", "page.html")

@@ -2,26 +2,30 @@ package main
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"slices"
 	"time"
 
 	"github.com/panphora/htmlclay/internal/appcore"
+	"github.com/panphora/htmlclay/internal/codeset"
+	"github.com/panphora/htmlclay/internal/confirm"
 	"github.com/panphora/htmlclay/internal/htmlfileapps"
-	"github.com/panphora/htmlclay/internal/tier"
 )
 
 // runningItem is one thing an app runs now: an Ask AI call, or one of its
 // commands.
 type runningItem struct {
-	ID      string
-	AppID   string
-	AppName string
-	Kind    string // "ai" | "command" | "menu-bar"
-	Engine  string
-	Label   string
-	Started time.Time
-	call    *appCall
-	session *appSession
+	ID         string
+	AppID      string
+	AppName    string
+	Kind       string // "ai" | "command" | "menu-bar"
+	Engine     string
+	Label      string
+	Started    time.Time
+	StopNotice bool
+	call       *appCall
+	session    *appSession
 	// stop is what Stop does for an item that is no call: a menu bar item
 	// kept running quits its app.
 	stop func()
@@ -46,14 +50,74 @@ func (a *app) saveSnapshot(appID string, snap htmlfileapps.Snapshot) {
 		return
 	}
 	var codes []string
-	for _, r := range a.htmlFileApps.grants.Rows(appID) {
-		if r.Answer == htmlfileapps.AnswerAllow && r.Code != "" && !slices.Contains(codes, r.Code) {
-			codes = append(codes, r.Code)
+	if rec, ok := a.htmlFileApps.store.Get(appID); ok {
+		codes = append(codes, rec.Code.Accepted...)
+		if rec.Code.Pending != "" && !slices.Contains(codes, rec.Code.Pending) {
+			codes = append(codes, rec.Code.Pending)
 		}
 	}
 	if err := htmlfileapps.SaveSnapshot(a.rt.configDir, appID, snap, codes); err != nil {
 		a.rt.logger.Printf("Could not save %s's code snapshot: %v", appID, err)
 	}
+}
+
+// clipCounts is one app's clipboard reads since its last activity record.
+type clipCounts struct {
+	reads   int
+	written time.Time
+}
+
+// clipboardLogEvery is how often an app's clipboard reads may become one
+// activity record, so an app that reads every second keeps its install, grant
+// and command records in the log.
+const clipboardLogEvery = time.Minute
+
+// clipboardNow is the clock clipboard read records are written by.
+var clipboardNow = time.Now
+
+// countClipboardRead counts one background or allowed clipboard read in memory,
+// writing one `clipboard-read` activity record at most every clipboardLogEvery;
+// flushFileCounts writes any remainder when the session closes.
+func (a *app) countClipboardRead(appID string) {
+	d := a.htmlFileApps
+	if d == nil {
+		return
+	}
+	d.countMu.Lock()
+	if d.clipReads == nil {
+		d.clipReads = map[string]*clipCounts{}
+	}
+	c := d.clipReads[appID]
+	if c == nil {
+		c = &clipCounts{}
+		d.clipReads[appID] = c
+	}
+	c.reads++
+	var toLog int
+	if now := clipboardNow(); now.Sub(c.written) >= clipboardLogEvery {
+		c.written = now
+		toLog = c.reads
+		c.reads = 0
+	}
+	d.countMu.Unlock()
+	if toLog > 0 {
+		a.logApp(appID, htmlfileapps.Activity{Kind: "clipboard-read", Reads: toLog})
+	} else {
+		a.changed()
+	}
+}
+
+// pendingClipboardReads returns the unflushed clipboard read count in memory.
+func (d *htmlFileAppsHost) pendingClipboardReads(appID string) int {
+	if d == nil {
+		return 0
+	}
+	d.countMu.Lock()
+	defer d.countMu.Unlock()
+	if c := d.clipReads[appID]; c != nil {
+		return c.reads
+	}
+	return 0
 }
 
 // fileCounts is one root's operations since its last activity record.
@@ -117,6 +181,12 @@ func (a *app) flushFileCounts(appID string) {
 		ready = append(ready, htmlfileapps.Activity{Kind: "files", Root: key[len(appID)+1:], Reads: c.reads, Writes: c.writes, Trashed: c.trashed})
 		delete(d.counts, key)
 	}
+	if clip := d.clipReads[appID]; clip != nil {
+		if clip.reads > 0 {
+			ready = append(ready, htmlfileapps.Activity{Kind: "clipboard-read", Reads: clip.reads})
+		}
+		delete(d.clipReads, appID)
+	}
 	d.countMu.Unlock()
 	for _, act := range ready {
 		a.logApp(appID, act)
@@ -141,7 +211,11 @@ func (d *htmlFileAppsHost) addRun(item *runningItem) string {
 
 // startRun records one call an app started, for Running now.
 func (d *htmlFileAppsHost) startRun(rec htmlfileapps.Record, c *appCall, kind, engine, label string) string {
-	item := &runningItem{AppID: rec.ID, AppName: rec.Name, Kind: kind, Engine: engine, Label: label, call: c}
+	return d.startRunWithNotice(rec, c, kind, engine, label, false)
+}
+
+func (d *htmlFileAppsHost) startRunWithNotice(rec htmlfileapps.Record, c *appCall, kind, engine, label string, stopNotice bool) string {
+	item := &runningItem{AppID: rec.ID, AppName: rec.Name, Kind: kind, Engine: engine, Label: label, StopNotice: stopNotice, call: c}
 	if v, ok := d.sessions.Load(rec.ID); ok {
 		item.session = v.(*appSession)
 	}
@@ -325,7 +399,8 @@ func (s *appSession) dropOutsideWindow() {
 }
 
 // setAppAskAI turns Ask AI off for an app, so its next ask answers never, and
-// stops the one running; on deletes that row.
+// stops the one running; on deletes that row. Neither touches the hourly
+// question's Never, which only Allow Asking on that question removes.
 func (a *app) setAppAskAI(appID string, on bool) error {
 	d := a.htmlFileApps
 	if d == nil {
@@ -333,7 +408,7 @@ func (a *app) setAppAskAI(appID string, on bool) error {
 	}
 	if on {
 		_, err := d.grants.Delete(func(g htmlfileapps.Grant) bool {
-			return g.AppID == appID && g.Power == "ai" && g.Answer == htmlfileapps.AnswerNever
+			return g.AppID == appID && g.Power == "ai" && g.Scope == "" && g.Answer == htmlfileapps.AnswerNever
 		})
 		if err == nil {
 			a.changed()
@@ -341,11 +416,10 @@ func (a *app) setAppAskAI(appID string, on bool) error {
 		return err
 	}
 	at := time.Now().UTC()
-	verdict, _ := a.readTier(htmlFileAppPath(d, appID))
-	if err := d.grants.Put(htmlfileapps.Grant{AppID: appID, Power: "ai", Answer: htmlfileapps.AnswerNever, Tier: verdict.Tier.String(), At: at}); err != nil {
+	if err := d.grants.Put(htmlfileapps.Grant{AppID: appID, Power: "ai", Answer: htmlfileapps.AnswerNever, At: at}); err != nil {
 		return err
 	}
-	a.logApp(appID, htmlfileapps.Activity{Kind: "never", Power: "ai", Tier: verdict.Tier.String()})
+	a.logApp(appID, htmlfileapps.Activity{Kind: "never", Power: "ai"})
 	if v, ok := d.sessions.Load(appID); ok {
 		v.(*appSession).revoke([]string{"ai"}, false, nil)
 	}
@@ -358,8 +432,22 @@ func (a *app) allowAppAsking(appID, power string) error {
 	if d == nil {
 		return errNoSuchApp
 	}
+	norm := power
+	scope := ""
+	switch power {
+	case htmlfileapps.KeyAIHourly:
+		norm, scope = "ai", htmlfileapps.ScopeAIHourly
+	case "files-keep":
+		norm = "files"
+	}
 	if _, err := d.grants.Delete(func(g htmlfileapps.Grant) bool {
-		return g.AppID == appID && g.Answer == htmlfileapps.AnswerNever && (g.Power == power || g.Power == htmlfileapps.GrantKey(power, ""))
+		if g.AppID != appID || g.Answer != htmlfileapps.AnswerNever {
+			return false
+		}
+		if scope != "" || norm == "ai" {
+			return g.Power == norm && g.Scope == scope
+		}
+		return g.Power == norm || g.Power == htmlfileapps.GrantKey(norm, "")
 	}); err != nil {
 		return err
 	}
@@ -381,87 +469,27 @@ func (a *app) runningNowFacts() []appcore.RunningItem {
 	out := []appcore.RunningItem{}
 	for _, item := range a.htmlFileApps.runningNow() {
 		out = append(out, appcore.RunningItem{ID: item.ID, AppID: item.AppID, AppName: item.AppName,
-			Kind: item.Kind, Engine: item.Engine, Label: item.Label, Started: item.Started.UTC().Format(time.RFC3339)})
+			Kind: item.Kind, Engine: item.Engine, Label: item.Label, Started: item.Started.UTC().Format(time.RFC3339),
+			StopNotice: item.StopNotice})
 	}
 	return out
 }
 
-// putAllow writes one allow the person just gave. It follows the file when
-// the person ticked the box (tick) or the app already follows, and only while
-// the file is the person's own at the code they were shown; a tick then makes
-// every row the app holds follow too. followed reports whether it follows.
-func (d *htmlFileAppsHost) putAllow(row htmlfileapps.Grant, verdict tier.Verdict, tick bool) (followed bool, err error) {
-	mine := verdict.Tier == tier.Mine && verdict.Code == row.Code
-	if mine && (tick || htmlfileapps.Following(d.grants.Rows(row.AppID))) {
-		row.Follow = htmlfileapps.FollowMine
-	}
-	if err := d.grants.Put(row); err != nil {
-		return false, err
-	}
-	if row.Follow != "" && tick {
-		if _, err := d.grants.FollowAll(row.AppID); err != nil {
-			return true, err
-		}
-	}
-	return row.Follow != "", nil
-}
-
-// endFollow ends an app's follow once its file is no longer the person's own:
-// full access goes and must be asked again, and the rest stays for the code
-// each was answered for.
-func (a *app) endFollow(appID string, verdict tier.Verdict, end string) []htmlfileapps.Grant {
-	gone, err := a.htmlFileApps.grants.Unfollow(appID, "", time.Now().UTC())
-	if err != nil {
-		return nil
-	}
-	for _, r := range gone {
-		a.logApp(appID, htmlfileapps.Activity{Kind: "revoke", Power: r.Power, Code: r.Code, Tier: verdict.Tier.String()})
-	}
-	a.logApp(appID, htmlfileapps.Activity{Kind: "unfollow", Tier: verdict.Tier.String(), End: end})
-	a.changed()
-	return gone
-}
-
-// unfollowApp is Ask Again on Code Changes: the app stops following its HTML
-// file. On a file still the person's own, everything it held stays allowed
-// for the code the file has now, so only the next code change asks; on a file
-// no longer theirs, it ends as Decide's rule 6 does.
+// unfollowApp is kept on the wire as a no-op because the follow checkbox was
+// retired when ownership moved onto the app record.
 func (a *app) unfollowApp(appID string) error {
 	d := a.htmlFileApps
 	if d == nil {
 		return errNoSuchApp
 	}
-	rec, ok := d.store.Get(appID)
-	if !ok {
+	if _, ok := d.store.Get(appID); !ok {
 		return errNoSuchApp
 	}
-	if !htmlfileapps.Following(d.grants.Rows(appID)) {
-		return nil
-	}
-	verdict, data := a.readTier(rec.DocumentPath)
-	if verdict.Tier != tier.Mine || data == nil {
-		gone := a.endFollow(appID, verdict, "not-mine")
-		if len(gone) > 0 {
-			if v, ok := d.sessions.Load(appID); ok {
-				v.(*appSession).revoke([]string{"full-access"}, false, nil)
-			}
-		}
-		return nil
-	}
-	if _, err := d.grants.Unfollow(appID, verdict.Code, time.Now().UTC()); err != nil {
-		return err
-	}
-	decl, _ := htmlfileapps.ParseDeclaration(data)
-	if snap, err := htmlfileapps.TakeSnapshot(data, verdict.Code, decl.Powers()); err == nil {
-		a.saveSnapshot(appID, snap)
-	}
-	a.logApp(appID, htmlfileapps.Activity{Kind: "unfollow", Code: verdict.Code, Tier: verdict.Tier.String(), End: "ask-again"})
-	a.changed()
 	return nil
 }
 
-// claimApp opens This File Is Mine's typed question for an installed app's
-// HTML file and returns at once; the answer arrives in the Request window.
+// claimApp opens "I made this"'s typed question for an installed app from
+// elsewhere and returns at once; the answer arrives in the Request window.
 func (a *app) claimApp(appID string) error {
 	d := a.htmlFileApps
 	if d == nil {
@@ -471,15 +499,71 @@ func (a *app) claimApp(appID string) error {
 	if !ok {
 		return errNoSuchApp
 	}
-	if v, _ := a.readTier(rec.DocumentPath); !a.claimable(rec.DocumentPath, v) {
+	if rec.Owner != htmlfileapps.OwnerElsewhere || !fileExists(rec.DocumentPath) {
 		return errNotClaimable
 	}
 	go func() {
-		if !a.askClaim(context.Background(), rec.DocumentPath) {
+		if !a.askClaimApp(context.Background(), rec) {
 			return
 		}
-		a.logApp(appID, htmlfileapps.Activity{Kind: "claim", Tier: tier.Mine.String()})
+		a.logApp(appID, htmlfileapps.Activity{Kind: "claim"})
 		a.changed()
 	}()
 	return nil
+}
+
+func (a *app) askClaimApp(ctx context.Context, rec htmlfileapps.Record) bool {
+	if !(a.shell || (a.nativeGrants && htmlfileapps.Available())) {
+		return false
+	}
+	data, err := os.ReadFile(rec.DocumentPath)
+	if err != nil || len(data) > codeset.MaxDocument {
+		return false
+	}
+	set, err := codeset.Of(data)
+	if err != nil || set.HashV2 == "" {
+		return false
+	}
+	folder := filepath.Dir(rec.DocumentPath)
+	q := confirm.Ask{
+		Kind:     appcore.RequestClaimDocument,
+		Document: rec.DocumentPath,
+		Folder:   filepath.Base(folder),
+		Path:     folder,
+		Origin:   ownerOrigin(rec.Owner),
+		Owner:    string(rec.Owner),
+		Typed:    true,
+		Answers:  appcore.AnswersFor(appcore.RequestClaimDocument),
+		Raise:    true,
+	}
+	decl, _ := htmlfileapps.ParseDeclaration(data)
+	if snap, err := htmlfileapps.TakeSnapshot(data, set.HashV2, decl.Powers()); err == nil {
+		whole := htmlfileapps.Compare(htmlfileapps.Snapshot{}, true, snap, nil)
+		q.CodeChange = &whole
+	}
+	reg := a.registry()
+	reply, err := reg.Ask(ctx, q)
+	if err != nil {
+		return false
+	}
+	reg.Close(reply.ID)
+	if reply.Choice != "allow" || !confirm.PhraseOK(reply.Text) {
+		return false
+	}
+	recNow, ok := a.htmlFileApps.store.Get(rec.ID)
+	if !ok || recNow.Owner != htmlfileapps.OwnerElsewhere {
+		return false
+	}
+	nowData, err := os.ReadFile(recNow.DocumentPath)
+	if err != nil || len(nowData) > codeset.MaxDocument {
+		return false
+	}
+	if nowSet, err := codeset.Of(nowData); err != nil || nowSet.HashV2 != set.HashV2 {
+		return false
+	}
+	if err := a.claimDocument(recNow.DocumentPath); err != nil {
+		a.rt.logger.Printf("Could not record %s as the person's own: %v", recNow.DocumentPath, err)
+		return false
+	}
+	return true
 }

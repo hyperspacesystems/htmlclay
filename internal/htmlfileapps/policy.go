@@ -36,6 +36,24 @@ func AppUnpinned(set codeset.Set, documentURL string) []string {
 	return out
 }
 
+// AppUnpinnedV2 lists the scripts a full-access app window would load that
+// version 2 cannot cover: UnpinnedV2 plus any ClayJS release address the host
+// did not rewrite to its own local copy, excluding the host's copy and offline
+// boot script.
+func AppUnpinnedV2(set codeset.Set, documentURL string) []string {
+	base, err := url.Parse(documentURL)
+	var out []string
+	for _, src := range slices.Concat(set.UnpinnedV2, set.Excused) {
+		if err == nil && (ownRuntime(base, src) || offlineBoot(base, src)) {
+			continue
+		}
+		if !slices.Contains(out, src) {
+			out = append(out, src)
+		}
+	}
+	return out
+}
+
 // ownRuntime reports whether src, resolved against the window's address, is a
 // file of the host's ClayJS copy. A backslash or an encoded dot is refused
 // rather than normalized, so this never disagrees with how WebKit reads the

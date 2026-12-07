@@ -23,6 +23,7 @@ import (
 	"github.com/panphora/htmlclay/internal/confirm"
 	"github.com/panphora/htmlclay/internal/htmlfileapps"
 	"github.com/panphora/htmlclay/internal/htmlutil"
+	"github.com/panphora/htmlclay/internal/platform"
 	"github.com/panphora/htmlclay/internal/server"
 	"github.com/panphora/htmlclay/internal/session"
 	"github.com/panphora/htmlclay/internal/tier"
@@ -87,11 +88,7 @@ type htmlFileAppsHost struct {
 	runs  map[string]*runningItem
 	// closing is set when HTML Clay quits, so a command still open records
 	// host-gone rather than quit.
-	closing atomic.Bool
-	// followMu guards followSeen, which remembers the last code version each
-	// app's follow row covered, so the activity log says it once.
-	followMu   sync.Mutex
-	followSeen map[string]string
+	closing    atomic.Bool
 	noticeMu   sync.Mutex
 	lastNotice string
 
@@ -103,10 +100,11 @@ type htmlFileAppsHost struct {
 	raiseMu  sync.Mutex
 	raisedAt time.Time
 
-	newAppMu sync.Mutex
-	newApp   *newAppRun
-	countMu  sync.Mutex
-	counts   map[string]*fileCounts // app id + "\x00" + root → operations since its last record
+	newAppMu  sync.Mutex
+	newApp    *newAppRun
+	countMu   sync.Mutex
+	counts    map[string]*fileCounts // app id + "\x00" + root → operations since its last record
+	clipReads map[string]*clipCounts // app id → clipboard reads since its last record
 
 	// stopDownloads ends the Linux watch of the Downloads folder; nil on a Mac.
 	stopDownloads func()
@@ -196,6 +194,16 @@ func (a *app) installHTMLFileApp(absPath string) error {
 		os.RemoveAll(seal.LauncherPath)
 		return err
 	}
+	if record.Claimed {
+		if err := a.claimDocument(absPath); err != nil {
+			a.rt.logger.Printf("Could not record %s as the person's own: %v", absPath, err)
+		}
+	}
+	if facts.code != "" {
+		if snap, err := htmlfileapps.TakeSnapshot(data, facts.code, facts.powers); err == nil {
+			a.saveSnapshot(id, snap)
+		}
+	}
 	if err := registerLauncher(seal.LauncherPath); err != nil {
 		a.rt.logger.Printf("HTML file apps: Spotlight may not list %s yet: %v", seal.LauncherPath, err)
 	}
@@ -222,7 +230,6 @@ func (a *app) readInstallFacts(absPath string) (installFacts, error) {
 	if err != nil {
 		return installFacts{}, err
 	}
-	verdict, _ := a.readTier(absPath)
 	first, _ := a.firstSight(absPath)
 	owner, mark, err := htmlfileapps.DecideOwner(absPath, first)
 	if err != nil {
@@ -232,7 +239,7 @@ func (a *app) readInstallFacts(absPath string) (installFacts, error) {
 	f := installFacts{
 		data:    data,
 		name:    htmlfileapps.SafeName(documentTitle(data), strings.TrimSuffix(filepath.Base(absPath), filepath.Ext(absPath))),
-		origin:  originOf(verdict),
+		origin:  ownerOrigin(owner),
 		owner:   owner,
 		mark:    mark,
 		powers:  declaration.Powers(),
@@ -264,13 +271,15 @@ func (a *app) askInstall(absPath string, facts *installFacts) (string, error) {
 			answers = append(answers, installAnswerMine)
 		}
 		reply, err := presenter.Ask(context.Background(), confirm.Ask{
-			Kind:      appcore.RequestInstallApp,
-			Document:  absPath,
-			Detail:    facts.name,
-			Origin:    facts.origin,
-			MayAskFor: facts.powers,
-			Answers:   answers,
-			Raise:     true,
+			Kind:                appcore.RequestInstallApp,
+			Document:            absPath,
+			Detail:              facts.name,
+			Origin:              facts.origin,
+			Owner:               string(facts.owner),
+			MayAskFor:           facts.powers,
+			ClipboardBackground: facts.owner == htmlfileapps.OwnerYours && slices.Contains(facts.powers, "clipboard"),
+			Answers:             answers,
+			Raise:               true,
 		})
 		if err != nil {
 			return "", err
@@ -362,31 +371,77 @@ func (a *app) openHTMLFileApp(absPath string) error {
 
 // documentSaved is both servers' save hook.
 func (a *app) documentSaved(document string, data []byte) {
-	a.noteHTMLFileAppSaved(document)
+	a.noteHTMLFileAppSaved(document, data)
 	a.noteDocumentSaved(document, data)
 }
 
-// noteHTMLFileAppSaved gives an app a fresh bookmark after its HTML file is saved.
-// A save writes a new file over the old one, and a bookmark made before it
-// cannot find the file once Finder moves it.
-func (a *app) noteHTMLFileAppSaved(document string) {
+// documentOutsideEdited is both servers' outside-edit hook.
+func (a *app) documentOutsideEdited(document string, data []byte) {
 	d := a.htmlFileApps
 	if d == nil {
 		return
 	}
 	abs := canonicalPath(document)
+	code := ""
+	if set, err := codeset.Of(data); err == nil {
+		code = set.HashV2
+	}
+	mark, _ := platform.MarkDigest(abs)
+	bookmark, bmErr := bookmarkFor(abs)
+	changed := false
 	for _, r := range d.store.List() {
 		if canonicalPath(r.DocumentPath) != abs {
 			continue
 		}
-		bookmark, err := bookmarkFor(abs)
-		if err != nil || len(bookmark) == 0 {
-			return
+		if err := d.store.OutsideEdit(r.ID, code, mark, r.Code.Reach, false); err != nil {
+			a.rt.logger.Printf("HTML file apps: could not record outside edit on %s: %v", r.Name, err)
+		} else {
+			changed = true
 		}
-		if _, err := d.store.Update(r.ID, func(x *htmlfileapps.Record) { x.Bookmark = bookmark }); err != nil {
-			a.rt.logger.Printf("HTML file apps: could not refresh where %s finds its file: %v", r.Name, err)
+		if bmErr == nil && len(bookmark) > 0 {
+			if _, err := d.store.Update(r.ID, func(x *htmlfileapps.Record) { x.Bookmark = bookmark }); err != nil {
+				a.rt.logger.Printf("HTML file apps: could not refresh where %s finds its file: %v", r.Name, err)
+			}
 		}
+	}
+	if changed {
+		a.changed()
+	}
+}
+
+// noteHTMLFileAppSaved records a page own save on every installed app for
+// document and refreshes its file bookmark.
+func (a *app) noteHTMLFileAppSaved(document string, data []byte) {
+	d := a.htmlFileApps
+	if d == nil {
 		return
+	}
+	abs := canonicalPath(document)
+	code := ""
+	if set, err := codeset.Of(data); err == nil {
+		code = set.HashV2
+	}
+	bookmark, bmErr := bookmarkFor(abs)
+	changed := false
+	for _, r := range d.store.List() {
+		if canonicalPath(r.DocumentPath) != abs {
+			continue
+		}
+		if code != "" {
+			if asks, err := d.store.OwnSave(r.ID, code, false); err != nil {
+				a.rt.logger.Printf("HTML file apps: could not record own save on %s: %v", r.Name, err)
+			} else if asks != htmlfileapps.NeedsAnswer(r) {
+				changed = true
+			}
+		}
+		if bmErr == nil && len(bookmark) > 0 {
+			if _, err := d.store.Update(r.ID, func(x *htmlfileapps.Record) { x.Bookmark = bookmark }); err != nil {
+				a.rt.logger.Printf("HTML file apps: could not refresh where %s finds its file: %v", r.Name, err)
+			}
+		}
+	}
+	if changed {
+		a.changed()
 	}
 }
 
@@ -417,13 +472,13 @@ func (a *app) appServed(absPath string, stored, served []byte, documentURL strin
 		return "", ""
 	}
 	decl, _ := htmlfileapps.ParseDeclaration(stored)
-	loaded := htmlfileapps.Loaded{Path: path, Hash: set.Hash, Unpinned: set.Unpinned, Can: decl.Powers()}
+	loaded := htmlfileapps.Loaded{Path: path, Hash: set.HashV2, Unpinned: set.UnpinnedV2, Can: decl.Powers()}
 	if slices.Contains(loaded.Can, "full-access") {
 		window, err := codeset.Of(served)
 		if err != nil {
 			return "", htmlfileapps.ScriptPolicy(documentURL, nil)
 		}
-		loaded.Unpinned = htmlfileapps.AppUnpinned(window, documentURL)
+		loaded.Unpinned = htmlfileapps.AppUnpinnedV2(window, documentURL)
 		policy = htmlfileapps.ScriptPolicy(documentURL, window.Pinned)
 	}
 	return d.served.Mint(loaded), policy
@@ -831,6 +886,16 @@ func (a *app) locateFile(r htmlfileapps.Record, path string) (htmlfileapps.Locat
 		a.rt.logger.Printf("HTML file apps: could not point %s at %s: %v", r.Name, path, err)
 		return res, err
 	}
+	if !res.Same && pick.Code != "" {
+		if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() && info.Size() <= codeset.MaxDocument {
+			if data, err := os.ReadFile(path); err == nil {
+				decl, _ := htmlfileapps.ParseDeclaration(data)
+				if snap, err := htmlfileapps.TakeSnapshot(data, pick.Code, decl.Powers()); err == nil {
+					a.saveSnapshot(r.ID, snap)
+				}
+			}
+		}
+	}
 	a.rt.logger.Printf("HTML file apps: %s now opens %s", r.Name, path)
 	a.changed()
 	return res, nil
@@ -840,7 +905,10 @@ func (a *app) locateFile(r htmlfileapps.Record, path string) (htmlfileapps.Locat
 // its documentid, whose it is, its download mark, its code and a fresh
 // bookmark.
 func (a *app) pickFor(path string) (htmlfileapps.Pick, error) {
-	_, data := a.readTier(path)
+	var data []byte
+	if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() && info.Size() <= codeset.MaxDocument {
+		data, _ = os.ReadFile(path)
+	}
 	first, _ := a.firstSight(path)
 	owner, mark, err := htmlfileapps.DecideOwner(path, first)
 	if err != nil {
@@ -1116,11 +1184,25 @@ func (a *app) installedAppFacts() []appcore.InstalledApp {
 			stale = true
 			continue
 		}
-		app := appcore.InstalledApp{ID: r.ID, Name: r.Name, Path: r.DocumentPath, Missing: !fileExists(r.DocumentPath), Origin: ownerOrigin(r.Owner), Launcher: r.LauncherPath,
-			Kept: []appcore.KeptRoot{}, Never: []string{}, Activity: []appcore.AppActivity{}}
-		if verdict, data := a.readTier(r.DocumentPath); data != nil && !app.Missing {
-			app.Origin = originOf(verdict)
-			app.Claimable = a.claimable(r.DocumentPath, verdict)
+		missing := !fileExists(r.DocumentPath)
+		codeState := "accepted"
+		if htmlfileapps.NeedsAnswer(r) && htmlfileapps.Checked(r.Owner, false) {
+			codeState = "pending"
+		}
+		app := appcore.InstalledApp{
+			ID:             r.ID,
+			Name:           r.Name,
+			Path:           r.DocumentPath,
+			Missing:        missing,
+			Origin:         ownerOrigin(r.Owner),
+			Owner:          string(r.Owner),
+			CodeState:      codeState,
+			Claimable:      r.Owner == htmlfileapps.OwnerElsewhere && !missing,
+			Launcher:       r.LauncherPath,
+			Kept:           []appcore.KeptRoot{},
+			Never:          []string{},
+			Activity:       []appcore.AppActivity{},
+			ClipboardReads: htmlfileapps.ClipboardReads(a.rt.configDir, r.ID) + d.pendingClipboardReads(r.ID),
 		}
 		app.Kept, app.Never = d.keptAndNever(r.ID)
 		for _, g := range d.grants.Rows(r.ID) {
@@ -1129,11 +1211,9 @@ func (a *app) installedAppFacts() []appcore.InstalledApp {
 			if g.Power == "shortcuts" {
 				allowed.Scope = g.Scope
 			}
-			if g.Answer == htmlfileapps.AnswerAllow && slices.Contains(htmlfileapps.SmallPowerKeys, g.Power) && !slices.Contains(app.Allowed, allowed) {
+			listed := g.Power == "ai" || slices.Contains(htmlfileapps.SmallPowerKeys, g.Power)
+			if g.Answer == htmlfileapps.AnswerAllow && listed && !slices.Contains(app.Allowed, allowed) {
 				app.Allowed = append(app.Allowed, allowed)
-			}
-			if g.Answer == htmlfileapps.AnswerAllow && g.Follow == htmlfileapps.FollowMine {
-				app.Follows = true
 			}
 			if g.Power != "full-access" || g.Answer != htmlfileapps.AnswerAllow {
 				continue
@@ -1161,8 +1241,14 @@ func (d *htmlFileAppsHost) keptAndNever(appID string) ([]appcore.KeptRoot, []str
 	never := []string{}
 	seen := map[string]bool{}
 	for _, r := range d.grants.Rows(appID) {
-		if r.Answer == htmlfileapps.AnswerNever && !slices.Contains(never, r.Power) {
-			never = append(never, r.Power)
+		if r.Answer == htmlfileapps.AnswerNever {
+			name := r.Power
+			if r.Power == "ai" && r.Scope == htmlfileapps.ScopeAIHourly {
+				name = htmlfileapps.KeyAIHourly
+			}
+			if !slices.Contains(never, name) {
+				never = append(never, name)
+			}
 			continue
 		}
 		if r.Answer != htmlfileapps.AnswerAllow || r.Root == nil || r.Power != "files" || seen[r.Scope] {

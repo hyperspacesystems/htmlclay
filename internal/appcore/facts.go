@@ -100,26 +100,29 @@ type FolderFact struct {
 }
 
 type RequestFact struct {
-	ID         string                   `json:"id"`
-	Kind       string                   `json:"kind"`
-	Revision   uint64                   `json:"revision"`
-	Attention  uint64                   `json:"attention"`
-	DocumentID string                   `json:"documentID"`
-	Document   string                   `json:"document"`
-	Program    string                   `json:"program"`
-	Folder     string                   `json:"folder"`
-	Path       string                   `json:"path"`
-	Detail     string                   `json:"detail"`
-	Answers    []string                 `json:"answers"`
-	Origin     string                   `json:"origin,omitempty"`
-	MayAskFor  []string                 `json:"mayAskFor,omitempty"`
-	Power      string                   `json:"power,omitempty"`
-	Target     string                   `json:"target,omitempty"`
-	Loads      []string                 `json:"loads,omitempty"`
-	CodeChange *htmlfileapps.Change     `json:"codeChange,omitempty"`
-	Typed      bool                     `json:"typed,omitempty"`
-	Action     string                   `json:"action,omitempty"`
-	Fixes      []htmlfileapps.ScriptFix `json:"fixes,omitempty"`
+	ID                  string                   `json:"id"`
+	Kind                string                   `json:"kind"`
+	Revision            uint64                   `json:"revision"`
+	Attention           uint64                   `json:"attention"`
+	DocumentID          string                   `json:"documentID"`
+	Document            string                   `json:"document"`
+	Program             string                   `json:"program"`
+	Folder              string                   `json:"folder"`
+	Path                string                   `json:"path"`
+	Detail              string                   `json:"detail"`
+	Answers             []string                 `json:"answers"`
+	Origin              string                   `json:"origin,omitempty"`
+	Owner               string                   `json:"owner,omitempty"`
+	MayAskFor           []string                 `json:"mayAskFor,omitempty"`
+	Addresses           []string                 `json:"addresses,omitempty"`
+	ClipboardBackground bool                     `json:"clipboardBackground,omitempty"`
+	Power               string                   `json:"power,omitempty"`
+	Target              string                   `json:"target,omitempty"`
+	Loads               []string                 `json:"loads,omitempty"`
+	CodeChange          *htmlfileapps.Change     `json:"codeChange,omitempty"`
+	Typed               bool                     `json:"typed,omitempty"`
+	Action              string                   `json:"action,omitempty"`
+	Fixes               []htmlfileapps.ScriptFix `json:"fixes,omitempty"`
 }
 
 // EventFact is something that happened and waits for the person, other than what

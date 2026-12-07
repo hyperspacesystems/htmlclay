@@ -28,7 +28,6 @@ import (
 	"github.com/panphora/htmlclay/internal/egress"
 	"github.com/panphora/htmlclay/internal/htmlfileapps"
 	"github.com/panphora/htmlclay/internal/shellapi"
-	"github.com/panphora/htmlclay/internal/tier"
 )
 
 const (
@@ -70,8 +69,8 @@ func (s *appSession) offerScriptFix(rec htmlfileapps.Record) {
 	s.mu.Unlock()
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
-	verdict, data := s.a.readTier(rec.DocumentPath)
-	mine := verdict.Tier == tier.Mine && data != nil && verdict.Code == loaded.Hash
+	current, _, data := s.diskCode(rec.DocumentPath)
+	mine := rec.Owner == htmlfileapps.OwnerYours && data != nil && current == loaded.Hash
 	var fixes []scriptFix
 	if mine {
 		fixes = planScriptFixes(ctx, data, loaded.Unpinned, rec.DocumentPath, s.a.appOrigin(rec))
@@ -80,11 +79,11 @@ func (s *appSession) offerScriptFix(rec htmlfileapps.Record) {
 			fixes = append(fixes, scriptFix{ScriptFix: htmlfileapps.ScriptFix{Src: src, Action: "cannot", Why: "not-yours"}})
 		}
 	}
-	origin := verdict.Tier.String()
-	if !mine && verdict.Tier == tier.Mine {
+	origin := ownerOrigin(rec.Owner)
+	if !mine && rec.Owner == htmlfileapps.OwnerYours {
 		origin = "" // the file changed since the window loaded it: not offered as the person's own
 	}
-	q := confirm.Ask{Kind: appcore.RequestAppUnpinned, Scope: "unpinned", Power: "full-access", Origin: origin, Answers: []string{"deny"}}
+	q := confirm.Ask{Kind: appcore.RequestAppUnpinned, Scope: "unpinned", Power: "full-access", Origin: origin, Owner: string(rec.Owner), Answers: []string{"deny"}}
 	fixable := len(fixes) > 0
 	for _, f := range fixes {
 		q.Fixes = append(q.Fixes, f.ScriptFix)

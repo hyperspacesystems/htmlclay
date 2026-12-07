@@ -126,10 +126,12 @@ const (
 	TextNoticeAddedToTeam          = "You were added to %s"
 	TextNoticeAddedToTeamBody      = "Set up its folder in HTML Clay."
 	TextNoticeAddedToTeamBodyCLI   = "Run htmlclay sync setup to set up its folder." // copy: Linux system notification body, names the command, max 120 chars
-	TextTrayPauseSyncing           = "Pause syncing"                                 // copy: tray item, Windows and Linux, max 30 chars
-	TextTrayResumeSyncing          = "Resume syncing"                                // copy: tray item, Windows and Linux, max 30 chars
-	TextTrayOneConflict            = "1 conflict…"                                   // copy: tray item opening Needs you, max 30 chars
-	TextTrayConflicts              = "%d conflicts…"                                 // copy: tray item opening Needs you, the count, max 30 chars
+	// COPY: placeholder until Carbon's copy pass
+	TextNoticeFirstCommandBody = "Started %s after an outside edit. Open HTML Clay to stop it."
+	TextTrayPauseSyncing       = "Pause syncing"  // copy: tray item, Windows and Linux, max 30 chars
+	TextTrayResumeSyncing      = "Resume syncing" // copy: tray item, Windows and Linux, max 30 chars
+	TextTrayOneConflict        = "1 conflict…"    // copy: tray item opening Needs you, max 30 chars
+	TextTrayConflicts          = "%d conflicts…"  // copy: tray item opening Needs you, the count, max 30 chars
 
 	TextMenuVersion              = "HTML Clay %s"                                                                                                         // copy: one menu, status row, %s is the version, max 32 chars
 	TextMenuChecking             = "Checking for updates…"                                                                                                // copy: one menu, status row while checking

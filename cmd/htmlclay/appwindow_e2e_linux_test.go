@@ -273,12 +273,10 @@ func TestLinuxAppWindowEndToEnd(t *testing.T) {
 	if got := reports.await(t, "kept", ""); !strings.Contains(got, `"ok":true`) {
 		t.Fatalf("chooseFolder keep answered %s", got)
 	}
-	keepAsked := false
 	for _, q := range asked() {
-		keepAsked = keepAsked || (q.Kind == appcore.RequestAppPower && q.Power == htmlfileapps.KeyFilesKeep)
-	}
-	if !keepAsked {
-		t.Fatalf("keeping a folder asked no power question; asked %+v", asked())
+		if q.Kind == appcore.RequestAppPower && q.Power == "files" {
+			t.Fatalf("keeping a folder asked a separate power question %+v; the picker is the answer", q)
+		}
 	}
 	// WebKitGTK carries a reply only about ten seconds, so an answer that came
 	// later (a person answering a question, or a long command) reached the page

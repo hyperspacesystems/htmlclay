@@ -16,7 +16,6 @@ import (
 	"github.com/panphora/htmlclay/internal/aitools"
 	"github.com/panphora/htmlclay/internal/appcore"
 	"github.com/panphora/htmlclay/internal/appworker"
-	"github.com/panphora/htmlclay/internal/codeset"
 	"github.com/panphora/htmlclay/internal/confirm"
 	"github.com/panphora/htmlclay/internal/htmlfileapps"
 )
@@ -416,7 +415,7 @@ func (s *appSession) aiCall(ctx context.Context, c *appCall, f htmlfileapps.Fram
 		s.use(c, "ai")
 	case "available":
 		if rec, ok := s.record(); ok && slices.ContainsFunc(s.a.htmlFileApps.grants.Rows(rec.ID), func(g htmlfileapps.Grant) bool {
-			return g.Power == "ai" && g.Answer == htmlfileapps.AnswerNever
+			return g.Power == "ai" && g.Scope == "" && g.Answer == htmlfileapps.AnswerNever
 		}) {
 			s.ok(c.id, map[string]any{"ready": false, "engine": ""})
 			return
@@ -447,6 +446,9 @@ func (s *appSession) askAI(ctx context.Context, c *appCall, f htmlfileapps.Frame
 		return
 	}
 	out := s.check(ctx, "ai", "")
+	if out.step == htmlfileapps.StepAskPower {
+		out = s.askSmallPower(ctx, out, smallCall{key: "ai"})
+	}
 	if out.step != htmlfileapps.StepGo {
 		s.refuse(ctx, c, out)
 		return
@@ -594,7 +596,7 @@ func (s *appSession) askAI(ctx context.Context, c *appCall, f htmlfileapps.Frame
 // while another ask of the app had the question open takes that answer.
 func (s *appSession) askPastHourly(ctx context.Context, out gateOut) string {
 	d := s.a.htmlFileApps
-	rec, in := out.rec, out.in
+	rec := out.rec
 	// One hourly question per app at a time, held until its answer is
 	// recorded, so an ask that waited sees that answer.
 	gate := d.answerSem(rec.ID)
@@ -604,18 +606,26 @@ func (s *appSession) askPastHourly(ctx context.Context, out gateOut) string {
 		return "stopped"
 	}
 	defer func() { <-gate }()
-	in.Key, in.Scope = htmlfileapps.KeyAIHourly, ""
 	never := func() bool {
-		in.Rows = d.grants.Rows(rec.ID)
-		return htmlfileapps.Decide(in).Kind == htmlfileapps.Never
+		return htmlfileapps.Decide(htmlfileapps.Input{
+			Rec:   rec,
+			Power: "ai",
+			Scope: htmlfileapps.ScopeAIHourly,
+			Rows:  d.grants.Rows(rec.ID),
+		}).Kind == htmlfileapps.Refused
 	}
 	if never() {
 		return "rate_limited"
 	}
 	still := func() bool { return d.asks.over(rec.ID, time.Now()) && !never() }
-	choice, _ := s.ask(ctx, rec, confirm.Ask{Kind: appcore.RequestAppPower, Scope: htmlfileapps.KeyAIHourly, Power: htmlfileapps.KeyAIHourly}, still)
+	choice, _ := s.ask(ctx, rec, confirm.Ask{
+		Kind:   appcore.RequestAppPower,
+		Scope:  htmlfileapps.KeyAIHourly,
+		Power:  htmlfileapps.KeyAIHourly,
+		Origin: ownerOrigin(rec.Owner),
+		Owner:  string(rec.Owner),
+	}, still)
 	now := time.Now()
-	tierName := in.Verdict.Tier.String()
 	switch {
 	case ctx.Err() != nil:
 		return "stopped"
@@ -626,11 +636,12 @@ func (s *appSession) askPastHourly(ctx context.Context, out gateOut) string {
 		return ""
 	case choice == "allow":
 		d.asks.allowToday(rec.ID, now)
-		s.a.logApp(rec.ID, htmlfileapps.Activity{Kind: "grant", Power: htmlfileapps.KeyAIHourly, Tier: tierName})
+		s.a.logApp(rec.ID, htmlfileapps.Activity{Kind: "grant", Power: htmlfileapps.KeyAIHourly})
 		return ""
 	case choice == "never":
-		d.grants.Put(htmlfileapps.Grant{AppID: rec.ID, Power: htmlfileapps.KeyAIHourly, Answer: htmlfileapps.AnswerNever, Tier: tierName, At: now.UTC()})
-		s.a.logApp(rec.ID, htmlfileapps.Activity{Kind: "never", Power: htmlfileapps.KeyAIHourly, Tier: tierName})
+		_ = d.grants.Answer(rec, "ai", htmlfileapps.ScopeAIHourly, htmlfileapps.AnswerNever, false, "")
+		s.a.logApp(rec.ID, htmlfileapps.Activity{Kind: "never", Power: htmlfileapps.KeyAIHourly})
+		s.a.changed()
 		return "rate_limited"
 	}
 	d.quietFor(rec.ID, htmlfileapps.KeyAIHourly, time.Hour)
@@ -646,22 +657,8 @@ func (s *appSession) holdsFullAccess() bool {
 	if !ok {
 		return false
 	}
-	s.mu.Lock()
-	loaded := s.loaded
-	s.mu.Unlock()
-	verdict, _ := s.a.readTier(rec.DocumentPath)
-	in := htmlfileapps.Input{
-		Verdict:  verdict,
-		Loaded:   codeset.Set{Hash: loaded.Hash, Unpinned: loaded.Unpinned},
-		Declared: loaded.Can,
-		Key:      "full-access",
-		Rows:     s.a.htmlFileApps.grants.Rows(rec.ID),
-	}
-	g := htmlfileapps.Judge(in, verdict.Code, false)
-	if g.Step == htmlfileapps.StepGo && g.Decision.ByFollow {
-		s.noteFollowedCode(rec.ID, in)
-	}
-	return g.Step == htmlfileapps.StepGo
+	in, current := s.input(rec, "full-access", "")
+	return htmlfileapps.Judge(in, current).Step == htmlfileapps.StepGo
 }
 
 // askPreamble is the fixed start of every Ask AI system prompt that attaches

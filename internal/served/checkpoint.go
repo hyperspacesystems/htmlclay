@@ -166,6 +166,7 @@ func (a *controlAPI) serveCheckpoint(w http.ResponseWriter, r *http.Request) {
 	var written any
 	if result.Outcome == "committed" {
 		written = controlBytesValue(result.Content)
+		root.heard("browser-save", filePath, result.Stored)
 	}
 	var revision any
 	if len(rendered.Revision) > 0 {

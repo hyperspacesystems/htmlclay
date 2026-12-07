@@ -122,6 +122,7 @@ func (s *rootServer) serveDataLossPost(w http.ResponseWriter, r *http.Request, i
 	if data, err := os.ReadFile(resolved.Path); err == nil {
 		currentHTML = string(data)
 	}
+	var written []byte
 	result := resolveGuard(resolveGuardArgs{
 		BaseDir:     s.baseDir,
 		Name:        resolved.Name,
@@ -133,6 +134,11 @@ func (s *rootServer) serveDataLossPost(w http.ResponseWriter, r *http.Request, i
 			if err == nil && result.Outcome == "refused" {
 				err = fmt.Errorf("guard write-back refused: %s", result.Reason)
 			}
+			if err == nil {
+				if stored, ok := result.Stored.(string); ok {
+					written = []byte(stored)
+				}
+			}
 			return err
 		},
 		Live: s.hooks.guard,
@@ -143,6 +149,9 @@ func (s *rootServer) serveDataLossPost(w http.ResponseWriter, r *http.Request, i
 			status = http.StatusBadRequest
 		}
 		return dataLossAnswer(w, r, status, orderedObject{{Key: "error", Value: result.Error}})
+	}
+	if written != nil && s.wirePolicy != nil {
+		s.wirePolicy.NoteDocumentSaved(realOrSame(resolved.Path), written)
 	}
 	// Rider 1: after a local dismiss Local nudges the platform so the owner's
 	// other devices clear the same incident. A trial has no platform, and the

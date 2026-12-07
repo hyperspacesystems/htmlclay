@@ -428,4 +428,7 @@ func (s *Server) observeExternalChange(f *session.File, key string, data []byte)
 		return
 	}
 	s.observeWrite(f, key, nil, data, dataguard.External)
+	if s.hooks.ExternalWrite != nil {
+		s.hooks.ExternalWrite(f.AbsPath, data)
+	}
 }

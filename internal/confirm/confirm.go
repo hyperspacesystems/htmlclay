@@ -79,8 +79,11 @@ type Ask struct {
 	Detail   string
 	// Origin is where an HTML file came from and MayAskFor the powers its
 	// declaration lists, for the install question's lines.
-	Origin    string
-	MayAskFor []string
+	Origin              string
+	Owner               string
+	MayAskFor           []string
+	Addresses           []string
+	ClipboardBackground bool
 	// Power, Target and Loads belong to an installed app's questions: the power
 	// asked for, the folder or file it names, and the hosts of the loaded code's
 	// unpinned outside scripts. CodeChange is the code-change question's diff.
@@ -206,6 +209,7 @@ func (r *Registry) Pending() []Pending {
 	for _, req := range r.order {
 		ask := req.ask
 		ask.Answers = slices.Clone(ask.Answers)
+		ask.Addresses = slices.Clone(ask.Addresses)
 		out = append(out, Pending{ID: req.ask.ID, Revision: req.revision, Attention: req.attention, Ask: ask})
 	}
 	return out

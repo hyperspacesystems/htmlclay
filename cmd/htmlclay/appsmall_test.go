@@ -36,7 +36,7 @@ func (r *bridgeRig) noQuestion(kind string, d time.Duration) {
 // stops the shortcuts already allowed. Bug that fails it: a scope taken from
 // the page's own spelling, no scope, or Never leaving live shortcuts working.
 func TestAShortcutAsksOncePerCombination(t *testing.T) {
-	r := newBridgeRig(t, smallPowersHTML)
+	r := newElsewhereRig(t, smallPowersHTML)
 	r.freshLoad()
 	r.call("1.1", "shortcuts", "register", map[string]string{"accelerator": "Cmd+Shift+J"})
 	q := r.answer(appcore.RequestAppPower, "allow")
@@ -69,28 +69,24 @@ func TestAShortcutAsksOncePerCombination(t *testing.T) {
 	r.waitPush("revoke")
 }
 
-// TestNotificationsAreSilentOnMyFileAndAskOnOthers: a notification is silent on
-// the person's own file and one question elsewhere. Bug that fails it: rule 5
-// not reached because the call is judged under the wrong key.
-func TestNotificationsAreSilentOnMyFileAndAskOnOthers(t *testing.T) {
-	plain := newBridgeRig(t, smallPowersHTML)
-	if err := plain.a.tierStore().Deny(plain.doc); err != nil {
-		t.Fatal(err)
-	}
+// TestNotificationsAreSilentAndShortcutsAskOnAnAppFromElsewhere: notifications
+// are silent everywhere in v2, while shortcuts ask once on an app from
+// elsewhere and are silent on yours. Bug that fails it: Decide confusing owner rows 7 and 9.
+func TestNotificationsAreSilentAndShortcutsAskOnAnAppFromElsewhere(t *testing.T) {
+	plain := newElsewhereRig(t, smallPowersHTML)
 	plain.freshLoad()
 	plain.call("1.1", "notifications", "show", map[string]string{"title": "Done"})
-	plain.answer(appcore.RequestAppPower, "allow")
+	plain.noQuestion(appcore.RequestAppPower, 150*time.Millisecond)
 	if reply := plain.reply("1.1"); !reply.OK || !reply.Native {
 		t.Fatalf("show on another's file = %+v, want native yes", reply)
 	}
 
 	mine := newBridgeRig(t, smallPowersHTML)
-	madeHere(t, mine.a, mine.doc)
 	mine.freshLoad()
-	mine.call("1.1", "notifications", "show", map[string]string{"title": "Done"})
-	mine.noQuestion(appcore.RequestAppPower, 200*time.Millisecond)
+	mine.call("1.1", "shortcuts", "register", map[string]string{"accelerator": "Cmd+Shift+J"})
+	mine.noQuestion(appcore.RequestAppPower, 150*time.Millisecond)
 	if reply := mine.reply("1.1"); !reply.OK || !reply.Native {
-		t.Fatalf("show on my file = %+v, want native yes", reply)
+		t.Fatalf("shortcut on my file = %+v, want native yes", reply)
 	}
 }
 
@@ -98,13 +94,10 @@ func TestNotificationsAreSilentOnMyFileAndAskOnOthers(t *testing.T) {
 // and its answer covers both. Bug that fails it: a second identical question
 // right after the first, whose Allow could undo the first's Never.
 func TestTwoQuickCallsAskOnce(t *testing.T) {
-	r := newBridgeRig(t, smallPowersHTML)
-	if err := r.a.tierStore().Deny(r.doc); err != nil {
-		t.Fatal(err)
-	}
+	r := newElsewhereRig(t, smallPowersHTML)
 	r.freshLoad()
-	r.call("1.1", "notifications", "show", map[string]string{"title": "A"})
-	r.call("1.2", "notifications", "show", map[string]string{"title": "B"})
+	r.call("1.1", "shortcuts", "register", map[string]string{"accelerator": "Cmd+Shift+J"})
+	r.call("1.2", "shortcuts", "register", map[string]string{"accelerator": "shift+cmd+j"})
 	r.answer(appcore.RequestAppPower, "allow")
 	r.noQuestion(appcore.RequestAppPower, 200*time.Millisecond)
 	for _, id := range []string{"1.1", "1.2"} {
@@ -114,12 +107,12 @@ func TestTwoQuickCallsAskOnce(t *testing.T) {
 	}
 }
 
-// TestClipboardReadAsksEvenOnMyFile: a write is silent on the person's own
-// file, a read asks under its own key. Bug that fails it: reading judged under
-// the write key, so a silent write covers reading.
-func TestClipboardReadAsksEvenOnMyFile(t *testing.T) {
-	r := newBridgeRig(t, smallPowersHTML)
-	madeHere(t, r.a, r.doc)
+// TestClipboardReadAsksOnAnAppFromElsewhere: on an app from elsewhere, writing
+// the clipboard is silent while reading asks under clipboard-read, and Never
+// blocks reading while leaving writing working. Bug that fails it: reading judged
+// under the write key, so a silent write covers reading.
+func TestClipboardReadAsksOnAnAppFromElsewhere(t *testing.T) {
+	r := newElsewhereRig(t, smallPowersHTML)
 	r.freshLoad()
 	r.call("1.1", "clipboard", "writeText", map[string]string{"text": "x"})
 	r.noQuestion(appcore.RequestAppPower, 200*time.Millisecond)
@@ -145,22 +138,24 @@ func TestClipboardReadAsksEvenOnMyFile(t *testing.T) {
 	}
 }
 
-// TestACodeChangeDropsWhatActsOutsideTheWindow: when the app's code changes
-// under an open window, the window drops its shortcuts, menu bar item and
-// floating level before the question, and Not Now does not bring them back.
-// Bug that fails it: a changed page keeps a global shortcut it was never
-// allowed.
+// TestACodeChangeDropsWhatActsOutsideTheWindow: when Pending code changes under
+// an open window, the window drops its shortcuts, menu bar item and floating
+// level before the code-change question, and Not Now does not bring them back.
+// Bug that fails it: codeChange skipping dropOutsideWindow on g.Stale.
 func TestACodeChangeDropsWhatActsOutsideTheWindow(t *testing.T) {
-	r := newBridgeRig(t, smallPowersHTML)
+	r := newElsewhereRig(t, smallPowersHTML)
+	r.startWorker()
+	root := htmlfileapps.Root{ID: newHandleID(), Kind: "directory", Path: t.TempDir()}
+	r.keepRoot(root, r.loadedCode())
 	r.freshLoad()
 	r.call("1.1", "shortcuts", "register", map[string]string{"accelerator": "Cmd+Shift+J"})
 	r.answer(appcore.RequestAppPower, "allow")
 	r.reply("1.1")
-	r.rewrite(strings.Replace(smallPowersHTML, "return 1;", "return 2;", 1))
-	r.call("1.2", "shortcuts", "register", map[string]string{"accelerator": "Cmd+Shift+J"})
+	r.ownSave(strings.Replace(smallPowersHTML, "return 1;", "return 2;", 1))
+	r.call("1.2", "files", "readText", map[string]any{"handle": root.ID, "path": "x.txt"})
 	r.answer(appcore.RequestAppCodeChange, "deny")
 	if reply := r.reply("1.2"); reply.OK {
-		t.Fatalf("register after Not Now = %+v, want a refusal", reply)
+		t.Fatalf("readText after Not Now = %+v, want a refusal", reply)
 	}
 	var dropped []string
 	for _, f := range r.sent() {
@@ -199,7 +194,6 @@ func TestAMenuBarItemKeptRunningIsInRunningNowAndStopQuitsIt(t *testing.T) {
 	r := newBridgeRig(t, smallPowersHTML)
 	r.freshLoad()
 	r.call("1.1", "menu-bar", "set", map[string]any{"title": "25:00", "keepRunning": true})
-	r.answer(appcore.RequestAppPower, "allow")
 	if reply := r.reply("1.1"); !reply.OK || !reply.Native {
 		t.Fatalf("menu-bar.set = %+v, want native yes", reply)
 	}
@@ -230,27 +224,26 @@ func TestAMenuBarItemKeptRunningIsInRunningNowAndStopQuitsIt(t *testing.T) {
 	}
 }
 
-// TestKeepRunningAsksItsOwnQuestion: allowing a plain menu bar item does not
-// let the app keep running after its window closes, and a set that leaves
-// keepRunning out keeps it. Bug that fails it: keep running riding on the
-// plain item's row, or a title update every second dropping keep running.
-func TestKeepRunningAsksItsOwnQuestion(t *testing.T) {
-	r := newBridgeRig(t, smallPowersHTML)
+// TestKeepRunningPutsAMenuBarItemInRunningNow: a plain menu bar item is not in
+// Running now, keepRunning puts it there with no question, and a title update
+// that omits keepRunning keeps it running. Bug that fails it: a title update every second
+// dropping keepRunning.
+func TestKeepRunningPutsAMenuBarItemInRunningNow(t *testing.T) {
+	r := newElsewhereRig(t, smallPowersHTML)
 	r.freshLoad()
 	r.call("1.1", "menu-bar", "set", map[string]any{"title": "25:00"})
-	if q := r.answer(appcore.RequestAppPower, "allow"); q.Action != "" {
-		t.Fatalf("plain item question = %+v, want no keep-running action", q)
+	r.noQuestion(appcore.RequestAppPower, 100*time.Millisecond)
+	if reply := r.reply("1.1"); !reply.OK || !reply.Native {
+		t.Fatalf("plain menu-bar = %+v, want native yes", reply)
 	}
-	r.reply("1.1")
+	if items := r.a.htmlFileApps.runningNow(); len(items) != 0 {
+		t.Fatalf("running now for plain item = %+v, want none", items)
+	}
 	r.call("1.2", "menu-bar", "set", map[string]any{"title": "25:00", "keepRunning": true})
-	if q := r.answer(appcore.RequestAppPower, "allow"); q.Action != "keep-running" {
-		t.Fatalf("keep running question = %+v, want the keep-running action", q)
-	}
 	if reply := r.reply("1.2"); !reply.OK || !reply.Native {
 		t.Fatalf("keep running = %+v, want native yes", reply)
 	}
 	r.call("1.3", "menu-bar", "set", map[string]any{"title": "24:59"})
-	r.noQuestion(appcore.RequestAppPower, 200*time.Millisecond)
 	if reply := r.reply("1.3"); !reply.OK || !reply.Native {
 		t.Fatalf("a title update = %+v, want native yes", reply)
 	}
@@ -288,73 +281,78 @@ func TestSetMenuKeepsItsLimits(t *testing.T) {
 	}
 }
 
-// TestTickingTheBoxOnASmallPowerFollowsEveryPower: the box on a menu bar
-// question makes the whole app follow its file, so every power the app holds
-// stops asking after a code change, joined later grants follow too, and the
-// code-change line is logged once. Guards: one follow for the whole app. Bug
-// that fails it: putAllow not calling FollowAll, or a new grant not joining.
-func TestTickingTheBoxOnASmallPowerFollowsEveryPower(t *testing.T) {
+// TestNewCodeDeclaresPowersOnlyOnceAccepted: an app from elsewhere whose saved
+// code adds a power keeps the declaration of the code it loaded until the
+// person accepts the new code, while your app's new code declares its powers at
+// once. Bugs that fail it: the window taking the file's declaration whatever
+// its code (code nobody accepted grants itself the clipboard), or taking it
+// only when the window reloads (your app's next save stays refused).
+func TestNewCodeDeclaresPowersOnlyOnceAccepted(t *testing.T) {
+	withClipboard := strings.Replace(appBridgeHTML2, `{"can":["files"]}`, `{"can":["files","clipboard"]}`, 1)
+	elsewhere := newElsewhereRig(t, appBridgeHTML)
+	elsewhere.freshLoad()
+	elsewhere.ownSave(withClipboard)
+	elsewhere.call("1.1", "clipboard", "writeText", map[string]any{"text": "hi"})
+	if reply := elsewhere.reply("1.1"); reply.Code != "not_declared" {
+		t.Fatalf("clipboard declared only by code that waits = %+v, want not_declared", reply)
+	}
+
+	yours := newBridgeRig(t, appBridgeHTML)
+	yours.freshLoad()
+	yours.rewrite(withClipboard)
+	yours.call("1.1", "clipboard", "writeText", map[string]any{"text": "hi"})
+	if reply := yours.reply("1.1"); !reply.OK || !reply.Native {
+		t.Fatalf("clipboard declared by your app's new code = %+v, want native yes", reply)
+	}
+}
+
+// TestClipboardReadCounted: a background clipboard read on your app runs with
+// no question, increments InstalledApp.ClipboardReads in memory, writes at most
+// one activity record a minute, and flushes to activity.jsonl on session close
+// so the count survives reopening. Bugs that fail it: Decide asking on
+// OwnerYours, smallPowerCall not calling countClipboardRead, a record every few
+// seconds (an app reading every second pushes its install, grant and command
+// records out of the log), or flushFileCounts dropping pending clipboard reads.
+func TestClipboardReadCounted(t *testing.T) {
 	r := newBridgeRig(t, smallPowersHTML)
-	madeHere(t, r.a, r.doc)
 	r.freshLoad()
-	r.call("1.1", "shortcuts", "register", map[string]string{"accelerator": "Cmd+Shift+J"})
-	r.answer(appcore.RequestAppPower, "allow")
-	r.reply("1.1")
-
-	r.call("1.2", "menu-bar", "set", map[string]any{"title": "25:00"})
-	q := r.answer(appcore.RequestAppPower, "allow-follow")
-	if !slices.Contains(q.Answers, "allow-follow") {
-		t.Fatalf("the menu bar question offers %v, want the follow box", q.Answers)
-	}
-	if reply := r.reply("1.2"); !reply.OK || !reply.Native {
-		t.Fatalf("menu-bar.set with the box = %+v, want native yes", reply)
-	}
-	rows := r.rows()
-	if len(rows) != 2 {
-		t.Fatalf("rows = %+v, want the shortcut and the menu bar item", rows)
-	}
-	for _, row := range rows {
-		if row.Answer != htmlfileapps.AnswerAllow || row.Follow != htmlfileapps.FollowMine {
-			t.Fatalf("row %+v does not follow, want every power to follow", row)
+	now := time.Now()
+	clipboardNow = func() time.Time { return now }
+	t.Cleanup(func() { clipboardNow = time.Now })
+	records := func() int {
+		n := 0
+		for _, act := range htmlfileapps.RecentActivity(r.a.rt.configDir, r.rec.ID, 50) {
+			if act.Kind == "clipboard-read" {
+				n++
+			}
 		}
+		return n
 	}
-
-	hash := r.rewrite(strings.Replace(smallPowersHTML, "tick", "tock", 1))
-	r.freshLoad()
-	r.drop()
-	r.call("1.3", "menu-bar", "set", map[string]any{"title": "24:59"})
-	r.noQuestion(appcore.RequestAppPower, 200*time.Millisecond)
-	if reply := r.reply("1.3"); !reply.OK || !reply.Native {
-		t.Fatalf("the menu bar item after a code change = %+v, want native yes with no question", reply)
-	}
-	r.call("1.4", "shortcuts", "register", map[string]string{"accelerator": "Cmd+Shift+J"})
-	r.noQuestion(appcore.RequestAppPower, 200*time.Millisecond)
-	if reply := r.reply("1.4"); !reply.OK || !reply.Native {
-		t.Fatalf("the shortcut after a code change = %+v, want native yes with no question", reply)
-	}
-	followed := 0
-	for _, act := range htmlfileapps.RecentActivity(r.a.rt.configDir, r.rec.ID, 20) {
-		if act.Kind == "code-change" && act.Follow && act.Code == hash {
-			followed++
+	for _, id := range []string{"1.1", "1.2", "1.3"} {
+		r.call(id, "clipboard", "readText", map[string]any{})
+		r.noQuestion(appcore.RequestAppPower, 50*time.Millisecond)
+		if reply := r.reply(id); !reply.OK || !reply.Native {
+			t.Fatalf("%s readText on your app = %+v, want native yes with no question", id, reply)
 		}
+		now = now.Add(20 * time.Second)
 	}
-	if followed != 1 {
-		t.Fatalf("%d followed code-change lines, want one for %s", followed, hash)
+	facts := r.a.installedAppFacts()
+	if len(facts) != 1 || facts[0].ClipboardReads != 3 {
+		t.Fatalf("InstalledApp.ClipboardReads before close = %+v, want 3", facts)
 	}
-
-	r.call("1.5", "always-on-top", "set", map[string]any{"on": true})
-	q = r.answer(appcore.RequestAppPower, "allow")
-	if slices.Contains(q.Answers, "allow-follow") {
-		t.Fatalf("the always-on-top question offers %v, want no box while the app follows", q.Answers)
+	if n := records(); n != 1 {
+		t.Fatalf("%d clipboard-read records for three reads within a minute, want 1", n)
 	}
-	r.reply("1.5")
-	joined := false
-	for _, row := range r.rows() {
-		if row.Power == "always-on-top" {
-			joined = row.Follow == htmlfileapps.FollowMine
-		}
+	// Closing the session flushes any batched reads into activity.jsonl.
+	r.sess.Close()
+	if got := htmlfileapps.ClipboardReads(r.a.rt.configDir, r.rec.ID); got != 3 {
+		t.Fatalf("persisted ClipboardReads after close = %d, want 3", got)
 	}
-	if !joined {
-		t.Fatalf("rows = %+v, want the new power to join the follow", r.rows())
+	if n := records(); n != 2 {
+		t.Fatalf("%d clipboard-read records after close, want the first and one for the rest", n)
+	}
+	facts = r.a.installedAppFacts()
+	if len(facts) != 1 || facts[0].ClipboardReads != 3 {
+		t.Fatalf("InstalledApp.ClipboardReads after flush = %+v, want 3", facts)
 	}
 }

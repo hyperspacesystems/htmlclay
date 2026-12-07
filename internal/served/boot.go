@@ -39,7 +39,8 @@ type config struct {
 	// inApp is a tab inside an HTML Clay app window.
 	onUnsavedReport func(absPath, tab string, seq int64, unsaved, frozen, inApp bool)
 	// heldCopy is Options.HeldCopy.
-	heldCopy func(rootID, rel string) (string, bool)
+	heldCopy        func(rootID, rel string) (string, bool)
+	onExternalWrite func(absPath string, data []byte)
 	// beforePage hears about a top-level page load before the page is written.
 	beforePage func(rootID, absPath string)
 	// onStructure hears about a completed structure step that moved a name.

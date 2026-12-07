@@ -15,7 +15,6 @@ import (
 	"github.com/panphora/htmlclay/internal/appcore"
 	"github.com/panphora/htmlclay/internal/confirm"
 	"github.com/panphora/htmlclay/internal/htmlfileapps"
-	"github.com/panphora/htmlclay/internal/tier"
 )
 
 // TestRevokeAllStopsAndTellsTheWindow: taking every power back stops the calls
@@ -29,7 +28,6 @@ func TestRevokeAllStopsAndTellsTheWindow(t *testing.T) {
 	folder := t.TempDir()
 	r.call("1.1", "files", "chooseFolder", map[string]any{"keep": true})
 	r.answerPick("1.1", folder)
-	r.answer(appcore.RequestAppPower, "allow")
 	h := r.handleOf("1.1")
 	fakeAsk(t, func(ctx context.Context, q aiedit.AskRequest, o aiedit.AskOptions, onText func(string)) (aiedit.AskResult, error) {
 		<-ctx.Done()
@@ -180,76 +178,29 @@ func TestStopInRunningNow(t *testing.T) {
 	}
 }
 
-// TestAskAgainKeepsEveryPowerForTheCurrentCode: Ask Again on Code Changes on a
-// followed app whose file is still the person's own leaves every power allowed
-// for the code the file has now, so the next call goes and only the next code
-// change asks. Guards: one follow for the whole app. Bug that fails it: a
-// setting that touches full access only, leaving the other powers following.
-func TestAskAgainKeepsEveryPowerForTheCurrentCode(t *testing.T) {
+// TestAskAgainOnCodeChangesChangesNothing: unfollowApp stays wired as a
+// safe no-op for wire compatibility while leaving every kept folder intact.
+func TestAskAgainOnCodeChangesChangesNothing(t *testing.T) {
 	r := newBridgeRig(t, appBridgeFullHTML)
-	madeHere(t, r.a, r.doc)
 	r.startWorker()
 	r.freshLoad()
 	folder := t.TempDir()
 	r.call("1.1", "files", "chooseFolder", map[string]any{"keep": true})
 	r.answerPick("1.1", folder)
-	r.answer(appcore.RequestAppPower, "allow-follow")
 	h := r.handleOf("1.1")
-	if facts := r.a.installedAppFacts(); len(facts) != 1 || !facts[0].Follows {
-		t.Fatalf("installed facts = %+v, want the app to show as following", facts)
-	}
-
 	if err := r.a.unfollowApp(r.rec.ID); err != nil {
 		t.Fatal(err)
 	}
-	if facts := r.a.installedAppFacts(); len(facts) != 1 || facts[0].Follows {
-		t.Fatalf("installed facts = %+v, want the follow to be gone", facts)
-	}
 	rows := r.rows()
-	if len(rows) != 1 || rows[0].Power != "files" || rows[0].Scope != h.ID || rows[0].Follow != "" || rows[0].Code != r.loadedCode() {
-		t.Fatalf("rows after Ask Again = %+v, want the kept folder plain for the file's code", rows)
-	}
-	r.call("1.2", "files", "kept", nil)
-	if reply := r.reply("1.2"); !reply.OK {
-		t.Fatalf("kept after Ask Again = %+v, want the folder with no question", reply)
-	}
-	if n := len(r.a.registry().Pending()); n != 0 {
-		t.Fatalf("%d questions after Ask Again, want none", n)
-	}
-	ended := false
-	for _, act := range htmlfileapps.RecentActivity(r.a.rt.configDir, r.rec.ID, 20) {
-		if act.Kind == "unfollow" && act.End == "ask-again" {
-			ended = true
-		}
-	}
-	if !ended {
-		t.Fatalf("activity = %+v, want the follow ended by Ask Again", htmlfileapps.RecentActivity(r.a.rt.configDir, r.rec.ID, 20))
-	}
-
-	r.rewrite(strings.Replace(appBridgeFullHTML, "mount", "mounted", 1))
-	r.freshLoad()
-	r.call("1.3", "files", "kept", nil)
-	q := r.answer(appcore.RequestAppCodeChange, "allow-follow")
-	if len(q.Answers) == 0 {
-		t.Fatalf("the code-change question = %+v", q)
-	}
-	r.reply("1.3")
-	// Ticking the box on the code-change question starts the follow, but the
-	// person answered for this code: no "changed without asking" line.
-	if !htmlfileapps.Following(r.rows()) {
-		t.Fatalf("rows after allow-follow = %+v, want the app to follow again", r.rows())
-	}
-	for _, act := range htmlfileapps.RecentActivity(r.a.rt.configDir, r.rec.ID, 20) {
-		if act.Kind == "code-change" && act.Follow {
-			t.Fatalf("activity %+v says code changed without asking, for code the person just allowed", act)
-		}
+	if len(rows) != 1 || rows[0].Power != "files" || rows[0].Scope != h.ID {
+		t.Fatalf("rows after unfollowApp = %+v, want the kept folder intact", rows)
 	}
 }
 
 // claimHTML declares notifications and full access, so one file shows what
 // This File Is Mine changes for both.
 const claimHTML = `<!DOCTYPE html><html><head><title>Journal</title>` +
-	`<script type="text/x-clay-app">{"can":["notifications","full-access"]}</script>` +
+	`<script type="text/x-clay-app">{"can":["clipboard","full-access"]}</script>` +
 	`<script>function mount() { return 1; }</script></head><body></body></html>`
 
 // answerTyped chooses an answer with typed words for the first open question of
@@ -273,59 +224,69 @@ func (r *bridgeRig) answerTyped(kind, choice, text string) confirm.Ask {
 }
 
 // TestClaimFileMakesAnInstalledAppMine: an app installed from a downloaded HTML
-// file offers This File Is Mine, and after the typed answer the next full-access
-// question is the one-click question with the checkbox, notifications are
-// silent, every grant row stays as it was, and the activity records the claim.
-// Guards D37. Bug that fails it: the claim records the file but drops the app's
-// grants, or leaves Settings showing the app as claimable.
+// file offers I made this, and after the typed answer every grant row stays as
+// it was, code that waited for an answer is the app's own, the first
+// full-access question is typed once, and the activity records the claim.
+// Guards D37. Bugs that fail it: the claim records the file but drops the
+// app's grants, leaves Settings showing the app as claimable or its code as
+// waiting, or leaves Pending set, so your own app asks about its code.
 func TestClaimFileMakesAnInstalledAppMine(t *testing.T) {
 	r := newBridgeRigPrepared(t, claimHTML, func(a *app, doc string) { downloadedHere(t, a, doc) })
 	r.startWorker()
 	r.freshLoad()
 	if facts := r.a.installedAppFacts(); len(facts) != 1 || !facts[0].Claimable {
-		t.Fatalf("installed facts = %+v, want the app to offer This File Is Mine", facts)
+		t.Fatalf("installed facts = %+v, want the app to offer I made this", facts)
 	}
 
-	r.call("1.1", "notifications", "show", map[string]string{"title": "Done"})
+	r.call("1.1", "clipboard", "readText", map[string]any{})
 	r.answer(appcore.RequestAppPower, "allow")
 	r.reply("1.1")
 	before := r.rows()
 	if len(before) != 1 {
-		t.Fatalf("rows before the claim = %+v, want the notification grant", before)
+		t.Fatalf("rows before the claim = %+v, want the clipboard-read grant", before)
 	}
+	r.ownSave(strings.Replace(claimHTML, "return 1", "return 2", 1))
+	if facts := r.a.installedAppFacts(); len(facts) != 1 || facts[0].CodeState != "pending" {
+		t.Fatalf("installed facts = %+v, want the saved code waiting", facts)
+	}
+	r.freshLoad()
 
 	if err := r.a.claimApp(r.rec.ID); err != nil {
 		t.Fatalf("claimApp: %v", err)
 	}
 	q := r.answerTyped(appcore.RequestClaimDocument, "allow", confirm.TypedPhrase)
 	if !q.Typed {
-		t.Fatalf("the This File Is Mine question = %+v, want a typed one", q)
+		t.Fatalf("the I made this question = %+v, want a typed one", q)
 	}
 	waitFor(t, "the claim to be recorded", func() bool {
-		verdict, _ := r.a.readTier(r.doc)
-		return verdict.Tier == tier.Mine
+		recNow, ok := r.a.htmlFileApps.store.Get(r.rec.ID)
+		return ok && recNow.Owner == htmlfileapps.OwnerYours && recNow.Claimed
 	})
 	if facts := r.a.installedAppFacts(); len(facts) != 1 || facts[0].Claimable {
 		t.Fatalf("installed facts = %+v, want the claim offer gone", facts)
 	}
-	if facts := r.a.installedAppFacts(); len(facts) != 1 || facts[0].Origin != htmlfileapps.OriginMine {
-		t.Fatalf("installed facts = %+v, want the origin to say Mine", facts)
+	if facts := r.a.installedAppFacts(); len(facts) != 1 || facts[0].Origin != htmlfileapps.OriginMine || facts[0].CodeState != "accepted" {
+		t.Fatalf("installed facts = %+v, want the origin to say Mine and the code accepted", facts)
 	}
 	if after := r.rows(); !reflect.DeepEqual(after, before) {
 		t.Fatalf("rows after the claim = %+v, want them unchanged from %+v", after, before)
 	}
 
-	r.drop()
-	r.call("1.2", "notifications", "show", map[string]string{"title": "Done"})
-	if reply := r.reply("1.2"); !reply.OK || !reply.Native {
-		t.Fatalf("show on the claimed file = %+v, want native yes", reply)
+	// A record an earlier build claimed still carries the code that waited:
+	// your app never asks about it, and Settings never shows it waiting.
+	if _, err := r.a.htmlFileApps.store.Update(r.rec.ID, func(x *htmlfileapps.Record) { x.Code.Pending = hashV2(t, r.doc) + "0" }); err != nil {
+		t.Fatal(err)
 	}
-	r.noQuestion(appcore.RequestAppPower, 200*time.Millisecond)
+	if facts := r.a.installedAppFacts(); len(facts) != 1 || facts[0].CodeState != "accepted" {
+		t.Fatalf("installed facts = %+v, want your app's code accepted", facts)
+	}
 
+	// Claimed app's first full-access question is still typed once (row 8),
+	// then silent afterwards (row 7).
 	r.call("1.3", "full-access", "run", map[string]any{"command": "/bin/echo", "args": []string{"hi"}})
-	ask := r.answer(appcore.RequestAppFullAccess, "allow")
-	if ask.Typed || !slices.Contains(ask.Answers, "allow-follow") {
-		t.Fatalf("the full-access question = %+v, want one click with the checkbox", ask)
+	ask := r.answerTyped(appcore.RequestAppFullAccess, "allow", confirm.TypedPhrase)
+	if !ask.Typed || !slices.Equal(ask.Answers, []string{"deny", "never", "allow"}) {
+		t.Fatalf("the full-access question on a claimed app = %+v, want typed once", ask)
 	}
 	r.reply("1.3")
 

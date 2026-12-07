@@ -415,7 +415,7 @@ func (s *rootServer) serveRestore(w http.ResponseWriter, r *http.Request, tail s
 	unlock := s.commit.locks.lock(filePath)
 	defer unlock()
 
-	refusal, restoredEtag, writeErr := s.restoreVersion(r, rel, versionName, filePath)
+	refusal, restoredEtag, restoredBytes, writeErr := s.restoreVersion(r, rel, versionName, filePath)
 	if writeErr != nil {
 		var coded *codedWriteError
 		if errors.As(writeErr, &coded) && coded.code == "moved-or-deleted" {
@@ -438,6 +438,9 @@ func (s *rootServer) serveRestore(w http.ResponseWriter, r *http.Request, tail s
 		}
 		return versionErrorAnswer(w, r, refusal.Status, refusal.Message)
 	}
+	if len(restoredBytes) > 0 && s.wirePolicy != nil {
+		s.wirePolicy.NoteDocumentSaved(realOrSame(filePath), restoredBytes)
+	}
 	w.Header().Set("Cache-Control", "no-store")
 	body := orderedObject{
 		{Key: "ok", Value: true},
@@ -454,7 +457,7 @@ func (s *rootServer) serveRestore(w http.ResponseWriter, r *http.Request, tail s
 
 // restoreVersion is the locked half of the restore route: judge the request
 // against the live bytes, read the version, and publish it.
-func (s *rootServer) restoreVersion(r *http.Request, rel, versionName, filePath string) (*versionRefusal, string, error) {
+func (s *rootServer) restoreVersion(r *http.Request, rel, versionName, filePath string) (*versionRefusal, string, []byte, error) {
 	// The safety backup is mandatory, so a live file that exists but cannot be
 	// read is a hard refusal rather than a skipped backup: proceeding would
 	// destroy the bytes with no recovery copy. A file that is simply absent has
@@ -464,7 +467,7 @@ func (s *rootServer) restoreVersion(r *http.Request, rel, versionName, filePath 
 		return &versionRefusal{
 			Status:  http.StatusInternalServerError,
 			Message: "current file cannot be read, so no safety backup is possible",
-		}, "", nil
+		}, "", nil, nil
 	}
 	currentBytes := []byte{}
 	if current != nil {
@@ -475,17 +478,17 @@ func (s *rootServer) restoreVersion(r *http.Request, rel, versionName, filePath 
 			Status:  http.StatusPreconditionFailed,
 			Message: "document changed since it was loaded",
 			Etag:    specwire.Etag(currentBytes),
-		}, "", nil
+		}, "", nil, nil
 	}
 
 	html, edit, refusal, err := s.restorableVersion(rel, versionName, currentBytes)
 	if err != nil || refusal != nil {
-		return refusal, "", err
+		return refusal, "", nil, err
 	}
 
 	published, err := s.publishHostWrite(rel, filePath, html, edit, true, "restore")
 	if err != nil {
-		return nil, "", err
+		return nil, "", nil, err
 	}
 	if published.Outcome == "refused" {
 		switch published.Reason {
@@ -493,24 +496,28 @@ func (s *rootServer) restoreVersion(r *http.Request, rel, versionName, filePath 
 			return &versionRefusal{
 				Status:  http.StatusInternalServerError,
 				Message: "live room cannot be backed up",
-			}, "", nil
+			}, "", nil, nil
 		case "backup-failed":
 			return &versionRefusal{
 				Status:  http.StatusInternalServerError,
 				Message: "could not create a safety backup",
-			}, "", nil
+			}, "", nil, nil
 		}
 		if published.Refusal != nil {
 			return &versionRefusal{
 				Status:  published.Refusal.Status,
 				Message: "restore was refused: " + published.Reason,
-			}, "", nil
+			}, "", nil, nil
 		}
 	}
 	content, _ := published.Content.(string)
+	storedBytes := []byte(content)
+	if stored, ok := published.Stored.(string); ok {
+		storedBytes = []byte(stored)
+	}
 	// Without live sync there is no edit-mode tab to announce the restore to;
 	// the saved-lane broadcast the replace lane makes is the whole of it.
-	return nil, specwire.Etag([]byte(content)), nil
+	return nil, specwire.Etag([]byte(content)), storedBytes, nil
 }
 
 // restorableVersion reads one kept version and answers the bytes a restore of it

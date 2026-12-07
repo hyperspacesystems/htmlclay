@@ -39,7 +39,8 @@ type rootServer struct {
 	installApp func(absPath string) (string, error)
 	openApp    func(absPath string) (string, error)
 	// heldCopy finds a held conflict's kept server copy (Options.HeldCopy).
-	heldCopy func(rootID, rel string) (string, bool)
+	heldCopy        func(rootID, rel string) (string, bool)
+	onExternalWrite func(absPath string, data []byte)
 	// beforePage hears about a top-level page load before any of the page is
 	// written (Options.BeforePage). Nil hears nothing.
 	beforePage func(rootID, absPath string)
@@ -155,6 +156,7 @@ func newRootServer(root rootSpec, cfg config) (*rootServer, error) {
 		onPageLoad:      cfg.onPageLoad,
 		onUnsavedReport: cfg.onUnsavedReport,
 		heldCopy:        cfg.heldCopy,
+		onExternalWrite: cfg.onExternalWrite,
 		htmlFileApp:     cfg.htmlFileApp,
 		appServed:       cfg.appServed,
 		installApp:      cfg.installApp,

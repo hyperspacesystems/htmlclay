@@ -140,6 +140,9 @@ func (s *Server) handleDataLossResolve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if written != nil && s.hooks.Saved != nil {
+		s.hooks.Saved(f.AbsPath, written)
+	}
 	s.coord.evict(f, s.hub.notifyGuard(f.AbsPath, "resolved", "Data guard resolved", map[string]string{"id": res.ID}))
 	writeDataLossJSON(w, http.StatusOK, map[string]interface{}{"ok": true, "choice": res.Choice, "status": res.Status})
 }

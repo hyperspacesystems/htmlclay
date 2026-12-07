@@ -3,9 +3,6 @@ package htmlfileapps
 import (
 	"testing"
 	"time"
-
-	"github.com/panphora/htmlclay/internal/codeset"
-	"github.com/panphora/htmlclay/internal/tier"
 )
 
 func TestServedNonceIsClaimedOnceForItsOwnFile(t *testing.T) {
@@ -56,83 +53,87 @@ func TestServedKeepsAtMostItsCap(t *testing.T) {
 	}
 }
 
+// TestJudge guards Judge's combination of Decide and loaded-window state:
+// your apps outside a shared folder never reload on disk drift (even before or
+// after full access is granted); unclaimed nonces refuse with code_changed;
+// Pending on full-access or a kept folder asks StepAskCodeChange from the
+// newest accepted hash with Stale marking drift; and an app from elsewhere
+// reloads rather than showing a power question for stale code, or rather than
+// using full access or a kept folder over code on disk it never accepted and
+// HTML Clay never heard written. Bugs that fail it: returning StepReload for
+// your app on disk drift, allowing calls when loadedHash is empty, comparing
+// AskCodeChange against an empty Prior, or granting full access while the file
+// holds unheard code.
 func TestJudge(t *testing.T) {
-	mine := tier.Verdict{Tier: tier.Mine}
-	loadedA := codeset.Set{Hash: codeA}
-	loadedB := codeset.Set{Hash: codeB}
-	kept := func(code string) Grant {
-		return Grant{AppID: testApp, Power: "files", Scope: rootID, Answer: AnswerAllow, Code: code, At: time.Now()}
-	}
-	plain := func(code string) Grant {
-		return Grant{AppID: testApp, Power: "full-access", Answer: AnswerAllow, Code: code, Tier: "mine", At: time.Now()}
-	}
-	followed := func() Grant {
-		return Grant{AppID: testApp, Power: "full-access", Answer: AnswerAllow, Code: codeA, Follow: FollowMine, Tier: "mine", At: time.Now()}
-	}
-	files := []string{"files"}
-	fullAccess := []string{"full-access"}
+	yours := Record{ID: testApp, Owner: OwnerYours, Code: CodeState{Accepted: []string{codeA}}}
+	elsewhere := Record{ID: testApp, Owner: OwnerElsewhere, Code: CodeState{Accepted: []string{codeA}}}
+	pending := Record{ID: testApp, Owner: OwnerElsewhere, Code: CodeState{Accepted: []string{"old0", codeA}, Pending: codeB}}
+
+	all := []string{"full-access", "files", "shortcuts", "notifications"}
+	fullAllow := Grant{AppID: testApp, Power: "full-access", Answer: AnswerAllow}
+	typedFull := Grant{AppID: testApp, Power: "full-access", Answer: AnswerAllow, Typed: true}
+	kept := Grant{AppID: testApp, Power: "files", Scope: rootID, Answer: AnswerAllow}
+
 	cases := []struct {
-		name    string
-		in      Input
-		current string
-		picked  bool
-		step    Step
-		prior   string
+		name               string
+		in                 Input
+		loadedHash, disk   string
+		wantStep           Step
+		wantCode, wantFrom string
+		wantStale          bool
 	}{
-		{"never answers whatever the code", Input{Verdict: mine, Loaded: loadedA, Declared: files, Key: "files", Rows: []Grant{{AppID: testApp, Power: "files", Answer: AnswerNever}}},
-			codeB, false, StepRefuse, ""},
-		{"ai goes on while the code drifted", Input{Verdict: mine, Loaded: loadedA, Key: "ai"}, codeB, false, StepGo, ""},
-		{"a kept folder for this code", Input{Verdict: mine, Loaded: loadedA, Declared: files, Key: "files", Scope: rootID, Rows: []Grant{kept(codeA)}},
-			codeA, false, StepGo, ""},
-		{"drift while holding a row asks the code-change question", Input{Verdict: mine, Loaded: loadedA, Declared: files, Key: "files", Rows: []Grant{kept(codeA)}},
-			codeB, false, StepAskCodeChange, codeA},
-		{"drift with this load's pick reloads", Input{Verdict: mine, Loaded: loadedA, Declared: files, Key: "files"},
-			codeB, true, StepReload, ""},
-		{"drift with nothing held: a pick goes on", Input{Verdict: mine, Loaded: loadedA, Declared: files, Key: "files"},
-			codeB, false, StepGo, ""},
-		{"drift with nothing held: a question reloads instead of naming old code", Input{Verdict: mine, Loaded: loadedA, Declared: files, Key: KeyFilesKeep, Scope: rootID},
-			codeB, false, StepReload, ""},
-		{"a fresh load of edited code asks the code-change question", Input{Verdict: mine, Loaded: loadedB, Declared: files, Key: "files", Scope: rootID, Rows: []Grant{kept(codeA)}},
-			codeB, false, StepAskCodeChange, codeA},
-		{"a new folder to keep is a power question", Input{Verdict: mine, Loaded: loadedA, Declared: files, Key: KeyFilesKeep, Scope: rootID},
-			codeA, false, StepAskPower, ""},
-		{"a follow row covers new code while the file is mine",
-			Input{Verdict: mine, Loaded: loadedA, Declared: fullAccess, Key: "full-access", Rows: []Grant{followed()}},
-			codeB, false, StepGo, ""},
-		{"a follow row on a file that changed hands reloads instead", Input{Verdict: tier.Verdict{Tier: tier.Unknown}, Loaded: loadedA, Declared: fullAccess, Key: "full-access", Rows: []Grant{followed()}},
-			codeB, false, StepReload, ""},
-		{"a plain full-access row for old code asks the code-change question", Input{Verdict: mine, Loaded: loadedA, Declared: fullAccess, Key: "full-access", Rows: []Grant{plain(codeA)}},
-			codeB, false, StepAskCodeChange, codeA},
-		{"full access with nothing held is a power question, not a reload", Input{Verdict: mine, Loaded: loadedA, Declared: fullAccess, Key: "full-access"},
-			codeA, true, StepAskPower, ""},
+		{"your app after outside edit with new code: no question, no reload",
+			Input{Rec: yours, Declared: all, Power: "full-access", Rows: []Grant{fullAllow}},
+			codeA, codeB, StepGo, "", "", false},
+		{"your app asking first full-access after outside edit: asks power, no reload",
+			Input{Rec: yours, Declared: all, Power: "full-access"},
+			codeA, codeB, StepAskPower, "", "", false},
+		{"no loaded nonce refuses code_changed",
+			Input{Rec: yours, Declared: all, Power: "files"},
+			"", codeA, StepRefuse, "code_changed", "", false},
+		{"app power works even before nonce claim",
+			Input{Rec: yours, Power: "app"},
+			"", codeA, StepGo, "", "", false},
+		{"never refuses before nonce check",
+			Input{Rec: yours, Declared: all, Power: "files", Rows: []Grant{{AppID: testApp, Power: "files", Answer: AnswerNever}}},
+			"", codeA, StepRefuse, "never", "", false},
+		{"elsewhere own save pending asks code change from newest accepted with Stale",
+			Input{Rec: pending, Declared: all, Power: "full-access", Rows: []Grant{typedFull}},
+			codeA, codeB, StepAskCodeChange, "", codeA, true},
+		{"elsewhere fresh load of pending code asks code change without Stale",
+			Input{Rec: pending, Declared: all, Power: "files", Scope: rootID, Rows: []Grant{kept}},
+			codeB, codeB, StepAskCodeChange, "", codeA, false},
+		{"elsewhere pending still lets notifications go on",
+			Input{Rec: pending, Declared: all, Power: "notifications"},
+			codeA, codeB, StepGo, "", "", false},
+		{"elsewhere power question with drifted disk reloads instead of naming stale code",
+			Input{Rec: elsewhere, Declared: all, Power: "full-access"},
+			codeA, codeB, StepReload, "code_changed", "", false},
+		{"shared your app power question with drifted disk reloads",
+			Input{Rec: yours, Declared: all, Power: "full-access", Shared: true},
+			codeA, codeB, StepReload, "code_changed", "", false},
+		{"elsewhere full access over code HTML Clay never heard written reloads to ask about it",
+			Input{Rec: elsewhere, Declared: all, Power: "full-access", Rows: []Grant{typedFull}},
+			codeA, codeB, StepReload, "code_changed", "", false},
+		{"elsewhere kept folder over code HTML Clay never heard written reloads to ask about it",
+			Input{Rec: elsewhere, Declared: all, Power: "files", Scope: rootID, Rows: []Grant{kept}},
+			codeA, codeB, StepReload, "code_changed", "", false},
+		{"elsewhere full access over disk code already accepted goes on",
+			Input{Rec: Record{ID: testApp, Owner: OwnerElsewhere, Code: CodeState{Accepted: []string{codeB, codeA}}}, Declared: all, Power: "full-access", Rows: []Grant{typedFull}},
+			codeA, codeB, StepGo, "", "", false},
+		{"elsewhere notifications over unheard disk code goes on",
+			Input{Rec: elsewhere, Declared: all, Power: "notifications"},
+			codeA, codeB, StepGo, "", "", false},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			g := Judge(c.in, c.current, c.picked)
-			if g.Step != c.step || g.Prior != c.prior {
-				t.Fatalf("Judge = step %d prior %q, want step %d prior %q", g.Step, g.Prior, c.step, c.prior)
+			in := c.in
+			in.Code = c.loadedHash
+			g := Judge(in, c.disk)
+			if g.Step != c.wantStep || g.Code != c.wantCode || g.Prior != c.wantFrom || g.Stale != c.wantStale {
+				t.Fatalf("Judge = %+v, want step=%d code=%q prior=%q stale=%v",
+					g, c.wantStep, c.wantCode, c.wantFrom, c.wantStale)
 			}
 		})
-	}
-}
-
-// TestAFollowedSmallPowerGoesOnStaleCode: a window that loaded code A while the
-// file is now at B, with a follow row for the menu bar item, goes on for the
-// menu bar item, and asks the code-change question once the row is plain.
-// Guards: Judge's stale branch. Bug that fails it: the follow counted for full
-// access only.
-func TestAFollowedSmallPowerGoesOnStaleCode(t *testing.T) {
-	mine := tier.Verdict{Tier: tier.Mine}
-	row := Grant{AppID: testApp, Power: "menu-bar", Scope: "keep-running", Answer: AnswerAllow, Code: codeA, Tier: "mine", At: time.Now()}
-	in := Input{Verdict: mine, Loaded: codeset.Set{Hash: codeA}, Declared: []string{"menu-bar"}, Key: "menu-bar", Scope: "keep-running"}
-	row.Follow = FollowMine
-	in.Rows = []Grant{row}
-	if g := Judge(in, codeB, false); g.Step != StepGo || !g.Decision.ByFollow {
-		t.Fatalf("a followed menu bar item on new code = step %d, want go", g.Step)
-	}
-	row.Follow = ""
-	in.Rows = []Grant{row}
-	if g := Judge(in, codeB, false); g.Step != StepAskCodeChange || g.Prior != codeA {
-		t.Fatalf("a plain menu bar row on new code = step %d prior %q, want the code-change question", g.Step, g.Prior)
 	}
 }

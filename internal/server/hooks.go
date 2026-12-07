@@ -106,6 +106,9 @@ type Hooks struct {
 	NoteAIEditResult func(document, elementHTML, tag, resultHTML string)
 	// Saved hears the bytes a page saved into a document. Nil ignores them.
 	Saved func(absPath string, data []byte)
+	// ExternalWrite hears the bytes an outside editor or a local program wrote
+	// into a document. Nil ignores them.
+	ExternalWrite func(absPath string, data []byte)
 	// Stranger reports a page that may run only on an origin of its own. A site
 	// that reaches it as an asset serves it sandboxed: no scripts and an opaque
 	// origin, so it cannot act as this site. Nil means no page is one.
