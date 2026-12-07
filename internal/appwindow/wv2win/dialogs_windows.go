@@ -49,10 +49,10 @@ const (
 )
 
 var (
-	clsidFileOpenDialog = windows.GUID{Data1: 0xDC1C5A9C, Data2: 0xE88A, Data3: 0x4DDE, Data4: [8]byte{0xA5, 0xA1, 0x60, 0xF8, 0x2A, 0x20, 0xAE, 0xF7}}
-	clsidFileSaveDialog = windows.GUID{Data1: 0xC0B4E2F3, Data2: 0xBA21, Data3: 0x4334, Data4: [8]byte{0xA7, 0xB3, 0xB9, 0x1E, 0x7D, 0xB0, 0x7B, 0x1C}}
-	iidFileDialog       = windows.GUID{Data1: 0x42F85136, Data2: 0xDB7E, Data3: 0x439C, Data4: [8]byte{0x85, 0xF1, 0xE4, 0x7C, 0x5D, 0x13, 0x5F, 0xC8}}
-	iidShellItem        = windows.GUID{Data1: 0x43826D1E, Data2: 0xE718, Data3: 0x42EE, Data4: [8]byte{0xBC, 0x55, 0xA1, 0xE2, 0x61, 0xC3, 0x7B, 0xFE}}
+	clsidFileOpenDialog = mustGUID("{DC1C5A9C-E88A-4DDE-A5A1-60F82A20AEF7}")
+	clsidFileSaveDialog = mustGUID("{C0B4E2F3-BA21-4773-8DBA-335EC946EB8B}")
+	iidFileDialog       = mustGUID("{42F85136-DB7E-439C-85F1-E4075D135FC8}")
+	iidShellItem        = mustGUID("{43826D1E-E718-42EE-BC55-A1E261C37BFE}")
 )
 
 const clsctxInprocServer = 0x1
@@ -198,7 +198,7 @@ func (d *driver) pickNow(p winapi.Pick) string {
 	default:
 		opts := uintptr(options | fosNoChangeDir | fosForceFileSystem | fosPathMustExist | fosFileMustExist)
 		if p.Kind == "save" {
-			opts = uintptr(options | fosNoChangeDir | fosPathMustExist | fosOverwritePrompt)
+			opts = uintptr(options | fosNoChangeDir | fosForceFileSystem | fosPathMustExist | fosOverwritePrompt)
 		}
 		comCall(dialog, slotDialogSetOptions, opts)
 	}
@@ -207,8 +207,8 @@ func (d *driver) pickNow(p winapi.Pick) string {
 		comCall(dialog, slotDialogSetTitle, uintptr(unsafe.Pointer(tp)))
 		runtime.KeepAlive(tp)
 	}
-	if len(p.Extensions) > 0 {
-		d.setFilters(dialog, p.Extensions)
+	if p.Kind != "folder" {
+		d.setFilters(dialog, p.Kind, p.Extensions)
 	}
 	if p.Name != "" && p.Kind == "save" {
 		np := utf16(p.Name)
@@ -240,24 +240,21 @@ func (d *driver) pickNow(p winapi.Pick) string {
 	return takeString(name)
 }
 
-// setFilters gives the panel the file types the app asked for.
-func (d *driver) setFilters(dialog uintptr, extensions []string) {
-	specs := make([]comDlgFilter, 0, len(extensions)+1)
-	for _, ext := range extensions {
-		if ext == "" {
-			continue
-		}
-		pattern := ext
-		if pattern[0] != '*' {
-			pattern = "*." + pattern
-		}
-		specs = append(specs, comDlgFilter{name: utf16(pattern), patterns: utf16(pattern)})
-	}
-	if len(specs) == 0 {
+// setFilters gives the panel the file types the app asked for, joined into one
+// Windows filter spec so multi-extension picks show every allowed type at once.
+func (d *driver) setFilters(dialog uintptr, kind string, extensions []string) {
+	pattern, defaultExt := FormatFileDialogSpec(kind, extensions)
+	if pattern == "" {
 		return
 	}
+	specs := []comDlgFilter{{name: utf16(pattern), patterns: utf16(pattern)}}
 	comCall(dialog, slotDialogSetFileTypes, uintptr(len(specs)), uintptr(unsafe.Pointer(&specs[0])))
 	runtime.KeepAlive(specs)
+	if kind == "save" && defaultExt != "" {
+		dp := utf16(defaultExt)
+		comCall(dialog, slotDialogSetDefaultExt, uintptr(unsafe.Pointer(dp)))
+		runtime.KeepAlive(dp)
+	}
 }
 
 // shellItem is the IShellItem for path, or 0 when Windows cannot parse it.

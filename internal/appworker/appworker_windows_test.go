@@ -195,7 +195,58 @@ func TestWindowsLookCommandEnvPathAndPathExt(t *testing.T) {
 	if found, ok := lookCommand(script, t.TempDir(), nil); !ok || found != script {
 		t.Fatalf("lookCommand(path) = %q, %v", found, ok)
 	}
-	if cmd := commandFor(script, []string{script}, nil); !strings.EqualFold(filepath.Base(cmd.Path), "cmd.exe") || cmd.SysProcAttr == nil || cmd.SysProcAttr.CmdLine == "" {
-		t.Fatalf("a .cmd runs as %q", cmd.Path)
+	if cmd, err := commandFor(script, []string{script}, nil); err != nil || !strings.EqualFold(filepath.Base(cmd.Path), "cmd.exe") || cmd.SysProcAttr == nil || cmd.SysProcAttr.CmdLine == "" {
+		t.Fatalf("a .cmd runs as %v, err=%v", cmd, err)
+	}
+}
+
+// TestWindowsBatchQuotingAndMetacharacters: a .cmd script receives URLs and
+// patterns with & and | inside quotes instead of cmd.exe running a second
+// command, and % expansion is refused cleanly.
+// Bug that fails it: using syscall.EscapeArg on space-free batch arguments,
+// leaving & and | unquoted on the cmd.exe command line.
+func TestWindowsBatchQuotingAndMetacharacters(t *testing.T) {
+	dir := t.TempDir()
+	marker := filepath.Join(dir, "pwned.txt")
+	script := filepath.Join(dir, "echoargs.cmd")
+	body := "@echo off\r\necho ONE=%~1\r\necho TWO=%~2\r\n"
+	if err := os.WriteFile(script, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	root := os.Getenv("SystemRoot")
+	env := []string{"SystemRoot=" + root, "PATH=" + filepath.Join(root, "System32") + ";" + root}
+
+	l, out := startWorker(t)
+	arg1 := "https://example.com/pkg?a=1&echo pwn > " + marker
+	arg2 := "login|signup"
+	sendOp(t, l, Op{ID: "bat-ok", Op: "exec", Exec: &ExecOp{
+		Argv: []string{script, arg1, arg2},
+		Dir:  dir,
+		Env:  env,
+	}})
+	done := out.wait(t, "bat-ok", func(r Result) bool { return r.Done })
+	if done.Code != "" {
+		t.Fatalf("bat-ok refused: code=%q", done.Code)
+	}
+	var val ExecValue
+	if err := json.Unmarshal(done.Value, &val); err != nil {
+		t.Fatal(err)
+	}
+	stdout := string(val.Stdout)
+	if !strings.Contains(stdout, "ONE="+arg1) || !strings.Contains(stdout, "TWO="+arg2) {
+		t.Fatalf("stdout = %q, stderr = %q", stdout, string(val.Stderr))
+	}
+	if _, err := os.Stat(marker); err == nil {
+		t.Fatalf("cmd.exe executed unquoted & command and created %s", marker)
+	}
+
+	sendOp(t, l, Op{ID: "bat-pct", Op: "exec", Exec: &ExecOp{
+		Argv: []string{script, "%SystemRoot%"},
+		Dir:  dir,
+		Env:  env,
+	}})
+	refused := out.wait(t, "bat-pct", func(r Result) bool { return r.Done })
+	if refused.Code != CodeInvalid {
+		t.Fatalf("expected %q on %% in batch arg, got %+v", CodeInvalid, refused)
 	}
 }

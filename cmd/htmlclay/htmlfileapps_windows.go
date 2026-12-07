@@ -58,13 +58,14 @@ func moveToRecycleBin(path string) error {
 	}
 	from = append(from, 0) // SHFileOperationW wants a double-NUL-terminated list
 	const (
-		foDelete          = 0x0003
-		fofSilent         = 0x0004
-		fofNoConfirmation = 0x0010
-		fofAllowUndo      = 0x0040
-		fofNoErrorUI      = 0x0400
+		foDelete           = 0x0003
+		fofSilent          = 0x0004
+		fofNoConfirmation  = 0x0010
+		fofAllowUndo       = 0x0040
+		fofNoErrorUI       = 0x0400
+		fofWantNukeWarning = 0x4000
 	)
-	op := shfileOpStruct{op: foDelete, from: &from[0], flags: fofSilent | fofNoConfirmation | fofAllowUndo | fofNoErrorUI}
+	op := shfileOpStruct{op: foDelete, from: &from[0], flags: fofSilent | fofNoConfirmation | fofAllowUndo | fofNoErrorUI | fofWantNukeWarning}
 	code, _, _ := procSHFileOperationW.Call(uintptr(unsafe.Pointer(&op)))
 	runtime.KeepAlive(from)
 	if code != 0 {

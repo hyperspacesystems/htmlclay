@@ -40,7 +40,11 @@ func (w *worker) exec(op Op) {
 		w.send(Result{ID: op.ID, Done: true, Code: CodeNotFound})
 		return
 	}
-	cmd := commandFor(path, e.Argv, e.Env)
+	cmd, err := commandFor(path, e.Argv, e.Env)
+	if err != nil {
+		w.send(Result{ID: op.ID, Done: true, Code: CodeInvalid})
+		return
+	}
 	env := append([]string{}, e.Env...) // never nil: nil would give the command the worker's own environment
 	if envValue(env, "SystemRoot") == "" {
 		// CreateProcessW loads the system's own libraries from SystemRoot alone,
@@ -104,21 +108,40 @@ func (w *worker) exec(op Op) {
 
 // commandFor is the command to start for path: the program itself, or cmd.exe
 // running a batch file, which CreateProcessW cannot start on its own.
-func commandFor(path string, argv, env []string) *exec.Cmd {
+func commandFor(path string, argv, env []string) (*exec.Cmd, error) {
 	ext := strings.ToLower(filepath.Ext(path))
 	if ext != ".bat" && ext != ".cmd" {
-		return &exec.Cmd{Path: path, Args: argv, SysProcAttr: &syscall.SysProcAttr{}}
+		return &exec.Cmd{Path: path, Args: argv, SysProcAttr: &syscall.SysProcAttr{}}, nil
 	}
 	interpreter := cmdExe(env)
+	line, err := formatBatchCommandLine(interpreter, path, argv[1:])
+	if err != nil {
+		return nil, err
+	}
+	args := append([]string{interpreter, "/d", "/s", "/c"}, argv...)
+	return &exec.Cmd{Path: interpreter, Args: args, SysProcAttr: &syscall.SysProcAttr{CmdLine: line}}, nil
+}
+
+// formatBatchCommandLine quotes a .bat/.cmd path and every argument for
+// cmd.exe /d /s /c so cmd metacharacters (& | < > ( ) ^) stay literal inside
+// double quotes, and refuses %, CR, LF and NUL which cmd.exe expands or splits
+// before the batch script sees them.
+func formatBatchCommandLine(interpreter, scriptPath string, args []string) (string, error) {
+	if strings.ContainsAny(scriptPath, "%\r\n\x00\"") {
+		return "", fmt.Errorf("batch script path %q contains a character cmd.exe cannot quote safely", scriptPath)
+	}
 	var line strings.Builder
-	fmt.Fprintf(&line, `%s /d /s /c ""%s"`, syscall.EscapeArg(interpreter), path)
-	for _, arg := range argv[1:] {
-		line.WriteString(" ")
-		line.WriteString(syscall.EscapeArg(arg))
+	fmt.Fprintf(&line, `%s /d /s /c ""%s"`, syscall.EscapeArg(interpreter), scriptPath)
+	for _, arg := range args {
+		if strings.ContainsAny(arg, "%\r\n\x00") {
+			return "", fmt.Errorf("batch argument %q contains %% or a newline, which cmd.exe expands; run an .exe directly instead", arg)
+		}
+		line.WriteString(` "`)
+		line.WriteString(strings.ReplaceAll(arg, `"`, `""`))
+		line.WriteByte('"')
 	}
 	line.WriteByte('"')
-	args := append([]string{interpreter, "/d", "/s", "/c"}, argv...)
-	return &exec.Cmd{Path: interpreter, Args: args, SysProcAttr: &syscall.SysProcAttr{CmdLine: line.String()}}
+	return line.String(), nil
 }
 
 // cmdExe is the command interpreter a batch file runs in, as the command's own

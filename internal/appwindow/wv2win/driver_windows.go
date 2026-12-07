@@ -190,6 +190,9 @@ func (d *driver) Run() int {
 		if int32(r) <= 0 {
 			break
 		}
+		if d.findKey(&m) {
+			continue
+		}
 		procTranslateMessage.Call(uintptr(unsafe.Pointer(&m)))
 		procDispatchMessageW.Call(uintptr(unsafe.Pointer(&m)))
 	}
@@ -344,7 +347,7 @@ func (d *driver) hookWebView() {
 	var token int64
 
 	starting := d.keep(newComHandler(func(this, sender, args uintptr) uintptr {
-		uri, cancel := navStarting(args, 9)
+		uri, cancel := navStarting(args)
 		gesture := outInt32(args, 4) != 0
 		d.mu.Lock()
 		ev := d.ev
@@ -365,7 +368,7 @@ func (d *driver) hookWebView() {
 	comCall(wv, slotAddNavigationStarting, uintptr(unsafe.Pointer(starting)), uintptr(unsafe.Pointer(&token)))
 
 	frameStarting := d.keep(newComHandler(func(this, sender, args uintptr) uintptr {
-		uri, cancel := navStarting(args, 6)
+		uri, cancel := navStarting(args)
 		d.mu.Lock()
 		ev, origin, docPath := d.ev, d.origin, d.docPath
 		d.mu.Unlock()
@@ -390,12 +393,13 @@ func (d *driver) hookWebView() {
 
 	newWindow := d.keep(newComHandler(func(this, sender, args uintptr) uintptr {
 		uri := outString(args, 3)
-		comCall(args, 6, 1) // handled: the app has no second window
+		gesture := outInt32(args, slotNewWindowIsUserInitiated) != 0
+		comCall(args, slotNewWindowPutHandled, 1) // handled: the app has no second window
 		d.Post(func() {
 			d.mu.Lock()
 			ev := d.ev
 			d.mu.Unlock()
-			if ev.Navigate(uri, true, true) {
+			if ev.Navigate(uri, true, gesture) {
 				d.load(uri)
 			}
 		})
@@ -587,7 +591,11 @@ func (d *driver) source() string {
 	if d.wv == nil {
 		return ""
 	}
-	return outString(uintptr(unsafe.Pointer(d.wv)), slotGetSource)
+	s, err := d.wv.GetSource()
+	if err != nil {
+		return ""
+	}
+	return s
 }
 
 // load points the web view at url.
@@ -704,7 +712,9 @@ func (d *driver) evalNow(params string, done func(string, error)) {
 		}
 		return
 	}
-	handler := d.keep(newComHandler(func(this, code, jsonPtr uintptr) uintptr {
+	var handler *comHandler
+	handler = newComHandler(func(this, code, jsonPtr uintptr) uintptr {
+		releaseComHandler(handler)
 		failed := code != 0
 		answer := takeString((*uint16)(pointerFromWord(jsonPtr)))
 		d.Post(func() {
@@ -719,7 +729,7 @@ func (d *driver) evalNow(params string, done func(string, error)) {
 			done(value, err)
 		})
 		return 0
-	}))
+	})
 	comCall(uintptr(unsafe.Pointer(d.wv)), slotCallDevToolsProtocolMethod, uintptr(unsafe.Pointer(method)), uintptr(unsafe.Pointer(p)), uintptr(unsafe.Pointer(handler)))
 }
 
@@ -728,9 +738,7 @@ func (d *driver) executeScript(script string) {
 	if d.wv == nil {
 		return
 	}
-	if p := utf16(script); p != nil {
-		comCall(uintptr(unsafe.Pointer(d.wv)), slotExecuteScript, uintptr(unsafe.Pointer(p)), 0)
-	}
+	_ = d.wv.ExecuteScript(script, nil)
 }
 
 // addDocumentScript runs script in every document the web view loads.
@@ -738,9 +746,7 @@ func (d *driver) addDocumentScript(script string) {
 	if d.wv == nil {
 		return
 	}
-	if p := utf16(script); p != nil {
-		comCall(uintptr(unsafe.Pointer(d.wv)), slotAddScriptToExecuteOnDocumentCreated, uintptr(unsafe.Pointer(p)), 0)
-	}
+	_ = d.wv.AddScriptToExecuteOnDocumentCreated(script, nil)
 }
 
 // Deliver dispatches a clayapp event to the top frame with detail as its one
@@ -755,16 +761,22 @@ func (d *driver) Deliver(detail string) {
 }
 
 // layout gives the web view the window's client area, below the find bar when
-// it shows, in the physical pixels WebView2 draws in.
+// it shows, in the physical pixels WebView2 draws in. SetSize dispatches
+// PutBounds with the right calling convention on both amd64 and arm64.
 func (d *driver) layout() {
-	if d.controller == nil {
+	if d.chromium == nil || d.controller == nil {
 		return
 	}
 	client := clientRect(d.hwnd)
 	if top := d.findHeight(); top > 0 {
 		client.Top += int32(top)
 	}
-	comCall(uintptr(unsafe.Pointer(d.controller)), slotControllerPutBounds, uintptr(unsafe.Pointer(&client)))
+	d.chromium.SetSize(edge.Rect{
+		Left:   client.Left,
+		Top:    client.Top,
+		Right:  client.Right,
+		Bottom: client.Bottom,
+	})
 }
 
 // clientRect is a window's client area in its own pixels.
@@ -959,7 +971,10 @@ func wndProc(hwnd windows.HWND, message uint32, wParam, lParam uintptr) uintptr 
 		d.noteSize()
 		d.layout()
 		if d.find != nil {
-			d.find.layout()
+			d.mu.Lock()
+			dpi := d.dpi
+			d.mu.Unlock()
+			d.find.layout(dpi)
 		}
 		return 0
 	case wmSetFocus:
@@ -979,9 +994,15 @@ func wndProc(hwnd windows.HWND, message uint32, wParam, lParam uintptr) uintptr 
 			uintptr(suggested.Right-suggested.Left), uintptr(suggested.Bottom-suggested.Top), swpNoZOrder|swpNoActivate)
 		d.noteSize()
 		d.layout()
+		if d.find != nil {
+			d.mu.Lock()
+			dpi := d.dpi
+			d.mu.Unlock()
+			d.find.layout(dpi)
+		}
 		return 0
 	case wmCommand:
-		d.command(uint16(wParam & 0xffff))
+		d.command(uint16(wParam&0xffff), uint16((wParam>>16)&0xffff))
 		return 0
 	case wmHotKey:
 		d.hotkey(int(wParam))

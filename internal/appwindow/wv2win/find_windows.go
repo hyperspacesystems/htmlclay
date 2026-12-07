@@ -45,8 +45,11 @@ func (d *driver) ShowFind(show bool) {
 			d.find = &findBar{}
 		}
 		if show {
+			d.mu.Lock()
+			dpi := d.dpi
+			d.mu.Unlock()
 			d.find.show(d)
-			d.find.layout()
+			d.find.layout(dpi)
 		} else {
 			d.find.hide(d)
 		}
@@ -153,25 +156,60 @@ func (f *findBar) button(d *driver, label string, id uintptr) windows.HWND {
 	return windows.HWND(h)
 }
 
-// layout places the bar's controls across the top of the window.
-func (f *findBar) layout() {
+// layout places the bar's controls across the top of the window, scaled to dpi.
+func (f *findBar) layout(dpi uint32) {
 	if f.hwnd == 0 || !f.shown {
 		return
 	}
+	if dpi == 0 {
+		dpi = 96
+	}
+	scale := func(v int32) int32 { return int32(int64(v) * int64(dpi) / 96) }
 	var client rect
 	if ok, _, _ := procGetClientRect.Call(uintptr(f.hwnd), uintptr(unsafe.Pointer(&client))); ok == 0 {
 		return
 	}
 	width := client.Right - client.Left
-	buttonWidth := int32(64)
-	margin := int32(6)
+	buttonWidth := scale(64)
+	margin := scale(6)
+	height := scale(findHeight96 - 10)
 	place := func(h windows.HWND, x, w int32) {
-		procSetWindowPos.Call(uintptr(h), 0, uintptr(x), uintptr(margin/2), uintptr(w), uintptr(findHeight96-10), swpNoZOrder|swpShowWindow)
+		procSetWindowPos.Call(uintptr(h), 0, uintptr(x), uintptr(margin/2), uintptr(w), uintptr(height), swpNoZOrder|swpShowWindow)
 	}
 	place(f.done, width-margin-buttonWidth, buttonWidth)
 	place(f.next, width-margin-2*buttonWidth, buttonWidth)
 	place(f.prev, width-margin-3*buttonWidth, buttonWidth)
-	place(f.edit, margin, width-margin*2-3*buttonWidth)
+	editWidth := width - margin*2 - 3*buttonWidth
+	if editWidth < scale(40) {
+		editWidth = scale(40)
+	}
+	place(f.edit, margin, editWidth)
+}
+
+// findKey handles Enter, Shift+Enter, Escape, Ctrl+G and Ctrl+F while the find
+// box holds focus so Enter searches instead of beeping and Escape closes the bar.
+func (d *driver) findKey(m *msg) bool {
+	if d.find == nil || !d.find.shown || m.Hwnd != d.find.edit || m.Message != wmKeyDown {
+		return false
+	}
+	switch m.WParam {
+	case vkReturn:
+		d.findNow(keyDown(vkShift))
+		return true
+	case vkEscape:
+		d.ShowFind(false)
+		return true
+	case 'G':
+		if keyDown(vkControl) {
+			d.findNow(keyDown(vkShift))
+			return true
+		}
+	case 'F':
+		if keyDown(vkControl) {
+			return true
+		}
+	}
+	return false
 }
 
 // windowText is a window's text.
@@ -181,9 +219,14 @@ func windowText(h windows.HWND) string {
 	return windows.UTF16ToString(buf)
 }
 
-// findCommand runs the find bar's own button presses.
-func (d *driver) findCommand(command uint16) bool {
+// findCommand runs the find bar's own button presses and incremental typing.
+func (d *driver) findCommand(command, notify uint16) bool {
 	switch command {
+	case editFind:
+		if notify == enChange {
+			d.findNow(false)
+		}
+		return true
 	case buttonPrev:
 		d.findNow(true)
 		return true

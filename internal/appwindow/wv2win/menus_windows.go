@@ -9,6 +9,7 @@ import (
 
 	"github.com/panphora/htmlclay/internal/appwindow/winapi"
 	"github.com/panphora/htmlclay/internal/htmlfileapps"
+	"github.com/wailsapp/go-webview2/pkg/edge"
 )
 
 // Menu flags and virtual keys.
@@ -78,10 +79,10 @@ func (d *driver) buildMenus(menus []winapi.Menu) {
 		}
 		for _, item := range menu.Items {
 			action := item.ID
-			if item.Edit != "" {
-				action = "edit:" + item.Edit
-			}
-			if item.Accelerator != "" && action != "" {
+			// Built-in editing keys (Ctrl+C, Ctrl+V, Ctrl+Z, Ctrl+A) stay with
+			// WebView2 so native paste events, rich content and undo work directly;
+			// clicking the menu bar row still runs d.edit.
+			if item.Accelerator != "" && item.Edit == "" && action != "" {
 				if acc, ok := htmlfileapps.ParseAccelerator(item.Accelerator); ok {
 					if mods, vk, ok := ToWin32Shortcut(acc); ok {
 						d.mu.Lock()
@@ -98,7 +99,7 @@ func (d *driver) buildMenus(menus []winapi.Menu) {
 				procAppendMenuW.Call(popup, mfSeparator, 0, 0)
 				continue
 			}
-			label := item.Label
+			label := EscapeWin32MenuLabel(item.Label)
 			if item.Accelerator != "" {
 				if acc, ok := htmlfileapps.ParseAccelerator(item.Accelerator); ok {
 					label += "\t" + FormatWin32Label(acc)
@@ -118,7 +119,7 @@ func (d *driver) buildMenus(menus []winapi.Menu) {
 			}
 			procAppendMenuW.Call(popup, flags, uintptr(command), uintptr(unsafe.Pointer(utf16(label))))
 		}
-		procAppendMenuW.Call(bar, mfPopup, popup, uintptr(unsafe.Pointer(utf16(menu.Label))))
+		procAppendMenuW.Call(bar, mfPopup, popup, uintptr(unsafe.Pointer(utf16(EscapeWin32MenuLabel(menu.Label)))))
 	}
 	old, _, _ := procGetMenu.Call(uintptr(d.hwnd))
 	procSetMenu.Call(uintptr(d.hwnd), bar)
@@ -130,9 +131,9 @@ func (d *driver) buildMenus(menus []winapi.Menu) {
 	d.layout()
 }
 
-// command runs one menu row the person clicked.
-func (d *driver) command(command uint16) {
-	if d.findCommand(command) {
+// command runs one menu row the person clicked, or a find bar edit change.
+func (d *driver) command(command, notify uint16) {
+	if d.findCommand(command, notify) {
 		return
 	}
 	d.mu.Lock()
@@ -203,15 +204,23 @@ func (d *driver) hookAccelerators() {
 		return
 	}
 	handler := d.keep(newComHandler(func(this, sender, args uintptr) uintptr {
-		kind := outInt32(args, 3)
-		if kind != keyEventDown && kind != keyEventSystemDown {
+		eventArgs := (*edge.ICoreWebView2AcceleratorKeyPressedEventArgs)(pointerFromWord(args))
+		if eventArgs == nil {
 			return 0
 		}
-		action, matched := d.acceleratorFor(uint32(outInt32(args, 4)), keyModifiers())
+		kind, err := eventArgs.GetKeyEventKind()
+		if err != nil || (uint32(kind) != keyEventDown && uint32(kind) != keyEventSystemDown) {
+			return 0
+		}
+		vk, err := eventArgs.GetVirtualKey()
+		if err != nil {
+			return 0
+		}
+		action, matched := d.acceleratorFor(uint32(vk), keyModifiers())
 		if !matched {
 			return 0
 		}
-		comCall(args, 6, 1) // put_Handled(true)
+		_ = eventArgs.PutHandled(true)
 		d.Post(func() { d.runAction(action) })
 		return 0
 	}))

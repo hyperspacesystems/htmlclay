@@ -3,6 +3,7 @@ package wv2win
 import (
 	"encoding/binary"
 	"testing"
+	stdutf16 "unicode/utf16"
 
 	"github.com/panphora/htmlclay/internal/htmlfileapps"
 )
@@ -234,5 +235,52 @@ func TestPackTaskDialog64(t *testing.T) {
 	}
 	if got := binary.LittleEndian.Uint32(cfg[72:76]); got != 100 {
 		t.Fatalf("nDefaultButton = %d, want 100", got)
+	}
+}
+
+func decodeUTF16Z(buf []uint16) string {
+	end := 0
+	for end < len(buf) && buf[end] != 0 {
+		end++
+	}
+	return string(stdutf16.Decode(buf[:end]))
+}
+
+// TestEncodeUTF16Fixed: tray tooltips and notification balloons preserve
+// accented, CJK and supplementary characters without cutting off after the
+// first multi-byte UTF-8 rune or leaving an unpaired high surrogate.
+// Bug that fails it: indexing dst by range byte offset i, which leaves a 0 word
+// right after "é" or "日" and truncates the string.
+func TestEncodeUTF16Fixed(t *testing.T) {
+	var buf [64]uint16
+	for _, want := range []string{"Café opened your notes", "日記 saved", "Launch 🚀 ready"} {
+		EncodeUTF16Fixed(buf[:], want)
+		if got := decodeUTF16Z(buf[:]); got != want {
+			t.Fatalf("EncodeUTF16Fixed(%q) decoded as %q", want, got)
+		}
+	}
+	// Boundary check: buffer of 3 uint16s (2 code units + NUL) cannot hold a
+	// 1-unit ASCII char plus a 2-unit surrogate pair, so it drops the whole pair.
+	var tiny [3]uint16
+	EncodeUTF16Fixed(tiny[:], "A🚀")
+	if got := decodeUTF16Z(tiny[:]); got != "A" {
+		t.Fatalf("surrogate boundary = %q, want %q", got, "A")
+	}
+}
+
+// TestFormatFileDialogSpec: leading dots are stripped instead of producing
+// "*..json", multiple extensions join with ";" in one filter, and an HTML
+// locate dialog defaults to HTML extensions.
+func TestFormatFileDialogSpec(t *testing.T) {
+	pat, def := FormatFileDialogSpec("file", []string{".json", "*.JSON", "png"})
+	if pat != "*.json;*.png" || def != "json" {
+		t.Fatalf("FormatFileDialogSpec(file) = %q, %q; want *.json;*.png, json", pat, def)
+	}
+	pat, def = FormatFileDialogSpec("html", nil)
+	if pat != "*.htmlclay;*.html;*.htm" || def != "htmlclay" {
+		t.Fatalf("FormatFileDialogSpec(html) = %q, %q", pat, def)
+	}
+	if got := EscapeWin32MenuLabel("Focus & Timer"); got != "Focus && Timer" {
+		t.Fatalf("EscapeWin32MenuLabel = %q, want Focus && Timer", got)
 	}
 }

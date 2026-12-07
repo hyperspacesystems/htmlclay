@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"path"
 	"strings"
+	stdutf16 "unicode/utf16"
 
 	"github.com/panphora/htmlclay/internal/htmlfileapps"
 )
@@ -279,4 +280,60 @@ func PackTaskDialogConfig64(s TaskDialogSpec64) [160]byte {
 	binary.LittleEndian.PutUint64(cfg[64:72], s.ButtonsPtr)
 	binary.LittleEndian.PutUint32(cfg[72:76], uint32(s.DefaultButton))
 	return cfg
+}
+
+// EncodeUTF16Fixed writes text as NUL-terminated UTF-16 into dst without
+// indexing by UTF-8 byte offset or splitting a surrogate pair at the boundary.
+func EncodeUTF16Fixed(dst []uint16, text string) {
+	if len(dst) == 0 {
+		return
+	}
+	clear(dst)
+	if text == "" || len(dst) == 1 {
+		return
+	}
+	units := stdutf16.Encode([]rune(text))
+	limit := len(dst) - 1
+	if len(units) < limit {
+		limit = len(units)
+	}
+	if limit > 0 && units[limit-1] >= 0xD800 && units[limit-1] <= 0xDBFF {
+		limit--
+	}
+	copy(dst[:limit], units[:limit])
+}
+
+// FormatFileDialogSpec normalizes Pick extensions into a semicolon-joined
+// COMDLG_FILTERSPEC pattern (such as "*.png;*.jpg") and the first extension
+// without a dot for IFileDialog::SetDefaultExtension. An "html" locate panel
+// with no explicit list defaults to HTML Clay's HTML file extensions.
+func FormatFileDialogSpec(kind string, extensions []string) (pattern, defaultExt string) {
+	list := extensions
+	if kind == "html" && len(list) == 0 {
+		list = []string{"htmlclay", "html", "htm"}
+	}
+	var patterns []string
+	seen := map[string]bool{}
+	for _, raw := range list {
+		clean := strings.TrimLeft(strings.TrimSpace(raw), "*.")
+		clean = strings.ToLower(clean)
+		if clean == "" || strings.ContainsAny(clean, ";/\\:*?\"<>|\x00 ") {
+			continue
+		}
+		if seen[clean] {
+			continue
+		}
+		seen[clean] = true
+		if defaultExt == "" {
+			defaultExt = clean
+		}
+		patterns = append(patterns, "*."+clean)
+	}
+	return strings.Join(patterns, ";"), defaultExt
+}
+
+// EscapeWin32MenuLabel doubles ampersands so Win32 AppendMenuW displays "&"
+// literally instead of consuming it as a mnemonic underline prefix.
+func EscapeWin32MenuLabel(label string) string {
+	return strings.ReplaceAll(label, "&", "&&")
 }

@@ -213,8 +213,8 @@ func (d *driver) notifyNow(n winapi.Notification) {
 		d.mu.Unlock()
 	}
 	data.flags |= nifInfo
-	copyUTF16(data.infoTitle[:], n.Title)
-	copyUTF16(data.info[:], n.Body)
+	EncodeUTF16Fixed(data.infoTitle[:], n.Title)
+	EncodeUTF16Fixed(data.info[:], n.Body)
 	data.infoFlags = niifInfo
 	procShellNotifyIconW.Call(nimModify, uintptr(unsafe.Pointer(data)))
 }
@@ -237,9 +237,9 @@ func (d *driver) SetStatusItem(s *winapi.StatusItem) {
 		if data == nil {
 			return
 		}
-		copyUTF16(data.tip[:], s.Tooltip)
+		EncodeUTF16Fixed(data.tip[:], s.Tooltip)
 		if s.Title != "" {
-			copyUTF16(data.tip[:], s.Title)
+			EncodeUTF16Fixed(data.tip[:], s.Title)
 		}
 		if !tray.added {
 			if r, _, _ := procShellNotifyIconW.Call(nimAdd, uintptr(unsafe.Pointer(data))); r == 0 {
@@ -296,9 +296,9 @@ func (d *driver) trayData() *notifyIconData {
 		icon:            icon,
 	}
 	if tray.item != nil {
-		copyUTF16(data.tip[:], tray.item.Tooltip)
+		EncodeUTF16Fixed(data.tip[:], tray.item.Tooltip)
 		if tray.item.Title != "" {
-			copyUTF16(data.tip[:], tray.item.Title)
+			EncodeUTF16Fixed(data.tip[:], tray.item.Title)
 		}
 	}
 	return data
@@ -322,28 +322,30 @@ func (d *driver) trayMessage(lParam uintptr) {
 	}
 }
 
-// showTrayMenu opens the tray icon's menu where the mouse is.
+// showTrayMenu opens the tray icon's menu where the mouse is. StatusItem.Items
+// already carries status-open, status-quit and status:<id> from package
+// appwindow, so rows are rendered directly without duplicating Open or Quit.
 func (d *driver) showTrayMenu() {
 	menu, _, _ := procCreatePopupMenu.Call()
 	if menu == 0 {
 		return
 	}
 	defer procDestroyMenu.Call(menu)
-	rows := []trayMenuRow{{command: 1, action: statusOpen}}
-	name := "Open"
 	d.mu.Lock()
-	item := d.tray != nil && d.tray.item != nil
 	var rowsFromItem []winapi.MenuItem
-	if item {
-		name = d.tray.item.Title
+	if d.tray != nil && d.tray.item != nil {
 		rowsFromItem = d.tray.item.Items
 	}
 	d.mu.Unlock()
-	if name == "" {
-		name = "Open"
+	if len(rowsFromItem) == 0 {
+		rowsFromItem = []winapi.MenuItem{
+			{ID: statusOpen, Label: "Open"},
+			{Separator: true},
+			{ID: statusQuit, Label: "Quit"},
+		}
 	}
-	procAppendMenuW.Call(menu, mfString, uintptr(1), uintptr(unsafe.Pointer(utf16(name))))
-	command := uint32(2)
+	var rows []trayMenuRow
+	command := uint32(1)
 	for _, row := range rowsFromItem {
 		if row.Separator {
 			procAppendMenuW.Call(menu, mfSeparator, 0, 0)
@@ -352,18 +354,25 @@ func (d *driver) showTrayMenu() {
 		if row.Hidden {
 			continue
 		}
-		procAppendMenuW.Call(menu, mfString, uintptr(command), uintptr(unsafe.Pointer(utf16(row.Label))))
-		rows = append(rows, trayMenuRow{command: command, action: "status:" + row.ID})
+		flags := uintptr(mfString)
+		if row.Checked != nil && *row.Checked {
+			flags |= mfChecked
+		}
+		if row.Disabled {
+			flags |= mfGrayed
+		}
+		label := utf16(EscapeWin32MenuLabel(row.Label))
+		procAppendMenuW.Call(menu, flags, uintptr(command), uintptr(unsafe.Pointer(label)))
+		rows = append(rows, trayMenuRow{command: command, action: row.ID})
 		command++
 	}
-	procAppendMenuW.Call(menu, mfSeparator, 0, 0)
-	procAppendMenuW.Call(menu, mfString, uintptr(command), uintptr(unsafe.Pointer(utf16("Quit"))))
-	rows = append(rows, trayMenuRow{command: command, action: statusQuit})
 
 	var cursor point
 	procGetCursorPos.Call(uintptr(unsafe.Pointer(&cursor)))
+	procSetForegroundWindow.Call(uintptr(d.hwnd))
 	chosen, _, _ := procTrackPopupMenuEx.Call(menu, tpmRightButton|tpmReturnCmd,
 		uintptr(cursor.X), uintptr(cursor.Y), uintptr(d.hwnd), 0)
+	procPostMessageW.Call(uintptr(d.hwnd), 0, 0, 0)
 	for _, row := range rows {
 		if uintptr(row.command) == chosen {
 			d.Post(func() { d.ev.StatusPicked(row.action) })
@@ -511,19 +520,6 @@ func openClipboard(hwnd windows.HWND) bool {
 	return false
 }
 
-// copyUTF16 puts text at the start of a fixed Windows character array.
-func copyUTF16(dst []uint16, text string) {
-	if text == "" {
-		return
-	}
-	for i, r := range text {
-		if i >= len(dst)-1 {
-			break
-		}
-		dst[i] = uint16(r)
-	}
-}
-
 // badgeIcon draws text on a small round overlay and returns its icon, or 0.
 func badgeIcon(text string) uintptr {
 	const size = 32
@@ -610,6 +606,6 @@ type iconInfo struct {
 const slotTaskbarSetOverlayIcon = 18
 
 var (
-	clsidTaskbarList = windows.GUID{Data1: 0x56FDF344, Data2: 0xFD6D, Data3: 0x11D0, Data4: [8]byte{0x95, 0x8A, 0x00, 0x60, 0x97, 0xC9, 0xA0, 0x90}}
-	iidTaskbarList3  = windows.GUID{Data1: 0xEA1AFB91, Data2: 0x9E28, Data3: 0x4B86, Data4: [8]byte{0x90, 0xE9, 0x9E, 0x9F, 0x8A, 0x5E, 0xEA, 0x84}}
+	clsidTaskbarList = mustGUID("{56FDF344-FD6D-11D0-958A-006097C9A090}")
+	iidTaskbarList3  = mustGUID("{EA1AFB91-9E28-4B86-90E9-9E9F8A5EEFAF}")
 )

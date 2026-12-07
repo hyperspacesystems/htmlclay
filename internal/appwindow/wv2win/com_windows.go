@@ -4,6 +4,9 @@ package wv2win
 
 import (
 	"errors"
+	"fmt"
+	"sync"
+	"sync/atomic"
 	"syscall"
 	"unsafe"
 
@@ -103,6 +106,7 @@ const (
 	wmQuit          = 0x0012
 	wmSize          = 0x0005
 	wmGetMinMaxInfo = 0x0024
+	wmKeyDown       = 0x0100
 	wmCommand       = 0x0111
 	wmSetFocus      = 0x0007
 	wmHotKey        = 0x0312
@@ -110,6 +114,10 @@ const (
 	wmDpiChanged    = 0x02E0
 	wmAppRun        = 0x8000 + 1
 	wmTrayIcon      = 0x8000 + 2
+
+	vkReturn = 0x0D
+	vkEscape = 0x1B
+	enChange = 0x0300
 
 	wsOverlapped       = 0x00000000
 	wsCaption          = 0x00C00000
@@ -184,11 +192,11 @@ const (
 	slotAddWebResourceResponseReceived      = 61
 
 	slotControllerAddAcceleratorKeyPressed = 19
-	slotControllerGetBounds                = 5
-	slotControllerPutBounds                = 6
-	slotControllerPutZoomFactor            = 8
-	slotControllerMoveFocus                = 12
-	slotControllerClose                    = 22
+	slotControllerClose                    = 24
+
+	slotNavPutCancel             = 8
+	slotNewWindowPutHandled      = 6
+	slotNewWindowIsUserInitiated = 8
 
 	slotInvoke = 3
 )
@@ -240,24 +248,61 @@ type flashInfo struct {
 
 type point struct{ X, Y int32 }
 
-// comHandler is one COM event handler: an IUnknown vtable whose Invoke calls fn.
-// The driver keeps every handler it hands out, so the Go memory behind it stays
-// alive while Windows holds the pointer.
+// comHandler is one COM event handler: a shared IUnknown vtable whose Invoke
+// dispatches by handler id, so creating handlers never allocates new
+// windows.NewCallback slots past the first four.
 type comHandler struct {
 	vtbl *[4]uintptr
+	id   uint64
 }
 
-func newComHandler(invoke func(this, first, second uintptr) uintptr) *comHandler {
-	vtbl := &[4]uintptr{
+var (
+	comHandlerOnce sync.Once
+	comHandlerVtbl [4]uintptr
+	comHandlerSeq  atomic.Uint64
+	comHandlers    sync.Map // uint64 -> func(this, first, second uintptr) uintptr
+)
+
+func initComHandlerVtbl() {
+	comHandlerVtbl = [4]uintptr{
 		windows.NewCallback(func(this, riid, obj uintptr) uintptr {
 			*(*uintptr)(pointerFromWord(obj)) = this
 			return 0
 		}),
 		windows.NewCallback(func(this uintptr) uintptr { return 1 }),
 		windows.NewCallback(func(this uintptr) uintptr { return 1 }),
-		windows.NewCallback(invoke),
+		windows.NewCallback(func(this, first, second uintptr) uintptr {
+			h := (*comHandler)(pointerFromWord(this))
+			if h == nil {
+				return 0
+			}
+			if fn, ok := comHandlers.Load(h.id); ok {
+				return fn.(func(uintptr, uintptr, uintptr) uintptr)(this, first, second)
+			}
+			return 0
+		}),
 	}
-	return &comHandler{vtbl: vtbl}
+}
+
+func newComHandler(invoke func(this, first, second uintptr) uintptr) *comHandler {
+	comHandlerOnce.Do(initComHandlerVtbl)
+	id := comHandlerSeq.Add(1)
+	comHandlers.Store(id, invoke)
+	return &comHandler{vtbl: &comHandlerVtbl, id: id}
+}
+
+func releaseComHandler(h *comHandler) {
+	if h != nil {
+		comHandlers.Delete(h.id)
+	}
+}
+
+func mustGUID(text string) windows.GUID {
+	g, err := windows.GUIDFromString(text)
+	if err != nil {
+		panic(fmt.Sprintf("wv2win: bad GUID %q: %v", text, err))
+	}
+	return g
 }
 
 // pointerFromWord is the pointer Windows handed over as a word: a callback
@@ -327,11 +372,10 @@ func utf16(s string) *uint16 {
 }
 
 // navStarting is one NavigationStarting or FrameNavigationStarting event's
-// pieces: its address, whether a person asked for it, and the slot that
-// cancels it.
-func navStarting(args uintptr, cancelSlot int) (uri string, cancel func()) {
+// pieces: its address and the put_Cancel slot (8 on ICoreWebView2NavigationStartingEventArgs).
+func navStarting(args uintptr) (uri string, cancel func()) {
 	uri = outString(args, 3)
-	return uri, func() { comCall(args, cancelSlot, 1) }
+	return uri, func() { comCall(args, slotNavPutCancel, 1) }
 }
 
 // responseOf reads the address and X-Clay-Served of one
