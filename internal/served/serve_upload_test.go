@@ -233,7 +233,7 @@ func TestServedDocumentOffersItsApp(t *testing.T) {
 	server := httptest.NewServer(handler)
 	t.Cleanup(server.Close)
 	docPath := filepath.Join(dir, "app.htmlclay")
-	if err := os.WriteFile(docPath, []byte("<title>App</title>"), 0o644); err != nil {
+	if err := os.WriteFile(docPath, []byte("<!DOCTYPE html><html><head><title>App</title></head><body></body></html>"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	send := func(path string, headers map[string]string) (int, map[string]any) {
@@ -242,7 +242,7 @@ func TestServedDocumentOffersItsApp(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if path == "/_/meta" {
+		if strings.HasPrefix(path, "/_/meta") {
 			request.Method = http.MethodGet
 		}
 		request.Host = guardV2Host
@@ -265,14 +265,27 @@ func TestServedDocumentOffersItsApp(t *testing.T) {
 		return response.StatusCode, body
 	}
 
-	status, body := send("/_/meta", map[string]string{"Document-URL": "http://" + guardV2Host + "/app.htmlclay"})
+	docReq, err := http.NewRequest(http.MethodGet, server.URL+"/app.htmlclay", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	docReq.Host = guardV2Host
+	docResp, err := http.DefaultClient.Do(docReq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	docRaw, _ := io.ReadAll(docResp.Body)
+	docResp.Body.Close()
+	tok := extractSaveToken(t, string(docRaw))
+
+	status, body := send("/_/meta/"+tok, map[string]string{"Document-URL": "http://" + guardV2Host + "/app.htmlclay"})
 	if status != http.StatusOK {
-		t.Fatalf("GET /_/meta = %d", status)
+		t.Fatalf("GET /_/meta/<tok> = %d", status)
 	}
 	document, _ := body["document"].(map[string]any)
 	actions, _ := document["actions"].(map[string]any)
 	install, _ := actions["installApp"].(map[string]any)
-	if install["post"] != "/_/install-app" {
+	if install["post"] != "/_/install-app/"+tok {
 		t.Fatalf("actions = %v", actions)
 	}
 	if gotPath != docPath || gotInApp {
@@ -280,38 +293,38 @@ func TestServedDocumentOffersItsApp(t *testing.T) {
 	}
 
 	offer = ""
-	send("/_/meta", map[string]string{"Document-URL": "http://" + guardV2Host + "/app.htmlclay", "User-Agent": "HTMLClayApp/1"})
+	send("/_/meta/"+tok, map[string]string{"Document-URL": "http://" + guardV2Host + "/app.htmlclay", "User-Agent": "HTMLClayApp/1"})
 	if !gotInApp {
 		t.Fatal("the app window's user agent was not reported")
 	}
-	_, body = send("/_/meta", map[string]string{"Document-URL": "http://" + guardV2Host + "/app.htmlclay", "User-Agent": "HTMLClayApp/1"})
+	_, body = send("/_/meta/"+tok, map[string]string{"Document-URL": "http://" + guardV2Host + "/app.htmlclay", "User-Agent": "HTMLClayApp/1"})
 	document, _ = body["document"].(map[string]any)
 	if _, ok := document["actions"]; ok {
 		t.Fatalf("the app window got actions: %v", document)
 	}
 
 	offer = "install"
-	status, body = send("/_/install-app", map[string]string{"Document-URL": "http://" + guardV2Host + "/app.htmlclay"})
+	status, body = send("/_/install-app/"+tok, map[string]string{"Document-URL": "http://" + guardV2Host + "/app.htmlclay"})
 	if status != http.StatusOK || body["ok"] != true || installed != docPath {
-		t.Fatalf("POST /_/install-app = %d %v, installed %q", status, body, installed)
+		t.Fatalf("POST /_/install-app/<tok> = %d %v, installed %q", status, body, installed)
 	}
 
 	installRefusal = "Not installed."
-	status, body = send("/_/install-app", map[string]string{"Document-URL": "http://" + guardV2Host + "/app.htmlclay"})
+	status, body = send("/_/install-app/"+tok, map[string]string{"Document-URL": "http://" + guardV2Host + "/app.htmlclay"})
 	if status != http.StatusForbidden || body["message"] != "Not installed." {
-		t.Fatalf("refused POST /_/install-app = %d %v", status, body)
+		t.Fatalf("refused POST /_/install-app/<tok> = %d %v", status, body)
 	}
 	installRefusal = ""
 
 	offer = "open"
-	status, body = send("/_/open-app", map[string]string{"Document-URL": "http://" + guardV2Host + "/app.htmlclay"})
+	status, body = send("/_/open-app/"+tok, map[string]string{"Document-URL": "http://" + guardV2Host + "/app.htmlclay"})
 	if status != http.StatusOK || body["ok"] != true || opened != docPath {
-		t.Fatalf("POST /_/open-app = %d %v, opened %q", status, body, opened)
+		t.Fatalf("POST /_/open-app/<tok> = %d %v, opened %q", status, body, opened)
 	}
 
 	status, body = send("/_/open-app", nil)
-	if status != http.StatusNotFound {
-		t.Fatalf("POST /_/open-app with no document = %d %v", status, body)
+	if status != http.StatusForbidden {
+		t.Fatalf("POST /_/open-app with no token = %d %v", status, body)
 	}
 }
 
@@ -469,6 +482,12 @@ func TestServedUnheardOutsideEditAndPageDataMerge(t *testing.T) {
 
 	// 2. Unheard disk edit followed immediately by a page ?data= merge reports
 	// the unheard disk bytes to OnExternalWrite before merging.
+	getDoc := httptest.NewRequest(http.MethodGet, "http://"+guardV2Host+"/app.htmlclay", nil)
+	getDoc.Host = guardV2Host
+	getW := httptest.NewRecorder()
+	handler.ServeHTTP(getW, getDoc)
+	docTok := extractSaveToken(t, getW.Body.String())
+
 	v3 := "<!DOCTYPE html><html><head><script>var v = 3;</script></head><body><p id=\"note\">one</p></body></html>"
 	if err := os.WriteFile(docPath, []byte(v3), 0o644); err != nil {
 		t.Fatal(err)
@@ -479,6 +498,7 @@ func TestServedUnheardOutsideEditAndPageDataMerge(t *testing.T) {
 	post.Header.Set("Content-Type", "application/json")
 	post.Header.Set("Origin", "http://"+guardV2Host)
 	post.Header.Set("Sec-Fetch-Site", "same-origin")
+	post.Header.Set("Save-Token", docTok)
 	pw := httptest.NewRecorder()
 	handler.ServeHTTP(pw, post)
 	if pw.Code != http.StatusOK {
@@ -495,7 +515,7 @@ func TestServedUnheardOutsideEditAndPageDataMerge(t *testing.T) {
 		t.Fatal(err)
 	}
 	v5 := "<!DOCTYPE html><html><head><script>var v = 5;</script></head><body><p id=\"note\">five</p></body></html>"
-	saveReq := httptest.NewRequest(http.MethodPost, "http://"+guardV2Host+"/_/save", strings.NewReader(v5))
+	saveReq := httptest.NewRequest(http.MethodPost, "http://"+guardV2Host+"/_/save/"+docTok, strings.NewReader(v5))
 	saveReq.Host = guardV2Host
 	saveReq.Header.Set("Origin", "http://"+guardV2Host)
 	saveReq.Header.Set("Sec-Fetch-Site", "same-origin")

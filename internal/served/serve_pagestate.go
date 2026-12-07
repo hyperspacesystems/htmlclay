@@ -10,10 +10,11 @@ import (
 	"github.com/panphora/htmlclay/internal/specwire"
 )
 
-// servePageState is Local's GET /_/blockeditor-state: the merge state stored for the
-// exact document bytes a client accepted, conditional on the same stamp
-// /_/meta answered.
-func (s *rootServer) servePageState(w http.ResponseWriter, r *http.Request) error {
+// servePageState is Local's GET /_/blockeditor-state and tokenized
+// GET /_/blockeditor-state/<token>: the merge state stored for the exact
+// document bytes a client accepted, conditional on the same stamp /_/meta
+// answered.
+func (s *rootServer) servePageState(w http.ResponseWriter, r *http.Request, pathToken string) error {
 	w.Header().Set("Cache-Control", "no-store")
 	refuse := func(status int, code, etag string) error {
 		if etag != "" {
@@ -36,13 +37,25 @@ func (s *rootServer) servePageState(w http.ResponseWriter, r *http.Request) erro
 
 	href := documentURLHeader(r)
 	ifMatch := r.Header.Get("If-Match")
-	if href == "" {
-		return refuse(http.StatusNotFound, "no-blockeditor-state", "")
+	var name string
+	if pathToken != "" {
+		rel, ok := s.lookupToken(pathToken)
+		if !ok {
+			return refuse(http.StatusUnauthorized, "invalid-token", "")
+		}
+		if href != "" && (!hrefIsThisOrigin(r, href) || !sameDocRel(s.baseDir, rel, resolveResourceFromHref(href))) {
+			return refuse(http.StatusForbidden, "token-mismatch", "")
+		}
+		name = rel
+	} else {
+		if href == "" {
+			return refuse(http.StatusNotFound, "no-blockeditor-state", "")
+		}
+		name = resolveResourceFromHref(href)
 	}
 	if strings.TrimSpace(ifMatch) == "" {
 		return refuse(http.StatusPreconditionRequired, "precondition-required", "")
 	}
-	name := resolveResourceFromHref(href)
 	filePath, err := resolveWriteTarget(s.registry, name)
 	if err != nil {
 		return refuse(http.StatusNotFound, "no-blockeditor-state", "")

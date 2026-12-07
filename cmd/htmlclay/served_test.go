@@ -56,6 +56,41 @@ func servedRequest(t *testing.T, a *app, method, host, path, body string, header
 	return rec
 }
 
+func servedSaveToken(t *testing.T, a *app, host, rel string) string {
+	t.Helper()
+	rec := servedRequest(t, a, http.MethodGet, host, "/"+strings.TrimPrefix(rel, "/"), "", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /%s for save token = %d (%s)", rel, rec.Code, rec.Body.String())
+	}
+	body := rec.Body.String()
+	const key = `savetoken="`
+	idx := strings.Index(body, key)
+	if idx < 0 {
+		t.Fatalf("GET /%s missing savetoken attribute", rel)
+	}
+	rest := body[idx+len(key):]
+	end := strings.IndexByte(rest, '"')
+	if end <= 0 {
+		t.Fatalf("GET /%s malformed savetoken attribute", rel)
+	}
+	return rest[:end]
+}
+
+func servedPageSave(t *testing.T, a *app, host, rel, body string, extra map[string]string) *httptest.ResponseRecorder {
+	t.Helper()
+	tok := servedSaveToken(t, a, host, rel)
+	headers := map[string]string{
+		"Origin":         "http://" + host,
+		"Sec-Fetch-Site": "same-origin",
+		"Document-URL":   "http://" + host + "/" + strings.TrimPrefix(rel, "/"),
+		"Content-Type":   "text/html",
+	}
+	for k, v := range extra {
+		headers[k] = v
+	}
+	return servedRequest(t, a, http.MethodPost, host, "/_/save/"+tok, body, headers)
+}
+
 func trustedFolderPaths(a *app) []string {
 	paths := []string{}
 	for _, tf := range a.rt.cfg.TrustedFolderList() {
@@ -123,10 +158,7 @@ func TestServedSaveKeepsAVersion(t *testing.T) {
 
 	host := servedHostName("notes", servedTestPort)
 	changed := strings.Replace(servedTestDocument, "<p>first</p>", "<p>second</p>", 1)
-	rec := servedRequest(t, a, http.MethodPost, host, "/_/save", changed, map[string]string{
-		"Document-URL": "http://" + host + "/index.html",
-		"Content-Type": "text/html",
-	})
+	rec := servedPageSave(t, a, host, "index.html", changed, nil)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("POST /_/save = %d, want 200 (%s)", rec.Code, rec.Body.String())
 	}

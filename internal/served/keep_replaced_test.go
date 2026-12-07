@@ -29,7 +29,14 @@ func keepReplacedSendHelper(t *testing.T, method, serverURL, path, contentType, 
 	request.Host = racePublicHost
 	request.Header.Set("Origin", "http://"+racePublicHost)
 	request.Header.Set("Sec-Fetch-Site", "same-origin")
-	request.Header.Set("Document-URL", "http://"+racePublicHost+"/"+raceDocName)
+	docURL := "http://" + racePublicHost + "/" + raceDocName
+	request.Header.Set("Document-URL", docURL)
+	if override, ok := headers["Document-URL"]; ok && override != "" {
+		docURL = override
+	}
+	if tok := raceTokenFor(serverURL, docURL); tok != "" {
+		request.Header.Set("Save-Token", tok)
+	}
 	if contentType != "" {
 		request.Header.Set("Content-Type", contentType)
 	}

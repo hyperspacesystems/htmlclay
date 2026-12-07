@@ -9,22 +9,27 @@ import (
 	"github.com/panphora/htmlclay/internal/unsavedreport"
 )
 
-// serveUnsavedReport is POST /_/unsaved: an open tab of the document its
-// Document-URL names says whether it holds edits not saved yet, so Quit can
+// serveUnsavedReport is POST /_/unsaved and POST /_/unsaved/<token>: an open
+// tab of the document says whether it holds edits not saved yet, so Quit can
 // ask. Only a served folder with a public host takes it, the hosts that
 // announce unsaved-report-v1.
-func (s *rootServer) serveUnsavedReport(w http.ResponseWriter, r *http.Request) error {
+func (s *rootServer) serveUnsavedReport(w http.ResponseWriter, r *http.Request, pathToken string) error {
 	rep, err := unsavedreport.Read(w, r)
 	if err != nil {
 		sendText(w, r, http.StatusBadRequest, err.Error())
 		return nil
 	}
 	href := documentURLHeader(r)
-	if href == "" {
+	name, authorized := s.authorizePageTarget(r, pathToken, "", href)
+	if !authorized {
+		sendText(w, r, http.StatusForbidden, "Save token does not match this document.")
+		return nil
+	}
+	if name == "" {
 		sendText(w, r, http.StatusBadRequest, "Document-URL required")
 		return nil
 	}
-	filePath, err := resolveWriteTarget(s.registry, resolveResourceFromHref(href))
+	filePath, err := resolveWriteTarget(s.registry, name)
 	if err != nil {
 		sendText(w, r, http.StatusNotFound, "File not found")
 		return nil

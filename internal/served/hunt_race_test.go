@@ -89,8 +89,31 @@ func raceServer(t *testing.T, dir string, watch bool) (*httptest.Server, *rootSe
 		t.Fatalf("AddRoot returned %T, want *rootServer", handler)
 	}
 	server := httptest.NewServer(handler)
-	t.Cleanup(server.Close)
+	raceRootsMu.Lock()
+	raceRoots[server.URL] = root
+	raceRootsMu.Unlock()
+	t.Cleanup(func() {
+		raceRootsMu.Lock()
+		delete(raceRoots, server.URL)
+		raceRootsMu.Unlock()
+		server.Close()
+	})
 	return server, root
+}
+
+var (
+	raceRootsMu sync.Mutex
+	raceRoots   = map[string]*rootServer{}
+)
+
+func raceTokenFor(serverURL, documentURL string) string {
+	raceRootsMu.Lock()
+	root := raceRoots[serverURL]
+	raceRootsMu.Unlock()
+	if root == nil {
+		return ""
+	}
+	return root.tokenFor(resolveResourceFromHref(documentURL))
 }
 
 func raceSend(serverURL, path, contentType, body string) raceAnswer {
@@ -101,7 +124,11 @@ func raceSend(serverURL, path, contentType, body string) raceAnswer {
 	request.Host = racePublicHost
 	request.Header.Set("Origin", "http://"+racePublicHost)
 	request.Header.Set("Sec-Fetch-Site", "same-origin")
-	request.Header.Set("Document-URL", "http://"+racePublicHost+"/"+raceDocName)
+	docURL := "http://" + racePublicHost + "/" + raceDocName
+	request.Header.Set("Document-URL", docURL)
+	if tok := raceTokenFor(serverURL, docURL); tok != "" {
+		request.Header.Set("Save-Token", tok)
+	}
 	request.Header.Set("Content-Type", contentType)
 	response, err := http.DefaultClient.Do(request)
 	if err != nil {

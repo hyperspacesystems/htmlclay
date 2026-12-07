@@ -114,10 +114,7 @@ func huntKillRead(t *testing.T, env string) []byte {
 func huntKillSave(t *testing.T, a *app, body []byte) (int, string) {
 	t.Helper()
 	host := servedHostName(huntKillFolder, servedTestPort)
-	rec := servedRequest(t, a, http.MethodPost, host, "/_/save", string(body), map[string]string{
-		"Document-URL": "http://" + host + "/" + huntKillDocName,
-		"Content-Type": "text/html",
-	})
+	rec := servedPageSave(t, a, host, huntKillDocName, string(body), nil)
 	return rec.Code, rec.Body.String()
 }
 

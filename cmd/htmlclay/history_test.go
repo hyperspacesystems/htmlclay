@@ -406,10 +406,7 @@ func TestM3HistoryReads(t *testing.T) {
 func saveServedDocument(t *testing.T, a *app, name, rel, body string) {
 	t.Helper()
 	host := servedHostName(name, servedTestPort)
-	rec := servedRequest(t, a, http.MethodPost, host, "/_/save", body, map[string]string{
-		"Document-URL": "http://" + host + "/" + rel,
-		"Content-Type": "text/html",
-	})
+	rec := servedPageSave(t, a, host, rel, body, nil)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("POST /_/save of %s = %d, want 200 (%s)", rel, rec.Code, rec.Body.String())
 	}

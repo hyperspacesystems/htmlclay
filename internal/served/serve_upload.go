@@ -51,6 +51,21 @@ var documentActionSegments = map[string]bool{
 	"/duplicate":       true,
 }
 
+// matchDocumentActionPath matches either "/<action>" (with optional trailing
+// slash) or "/<action>/<token>" for the per-document page-menu actions.
+func matchDocumentActionPath(urlPath string) (base, token string, ok bool) {
+	trimmed := strings.TrimSuffix(urlPath, "/")
+	if documentActionSegments[trimmed] {
+		return trimmed, "", true
+	}
+	for seg := range documentActionSegments {
+		if tok, match := singleSegmentTail(urlPath, seg+"/"); match {
+			return seg, tok, true
+		}
+	}
+	return "", "", false
+}
+
 // uploadFolderHeader is Local's uploadFolderHeader: an upload into a folder with
 // no document (the workspace window) names that folder instead.
 func uploadFolderHeader(r *http.Request) (string, bool, error) {
@@ -235,28 +250,37 @@ func uploadCaught(w http.ResponseWriter, r *http.Request, err error) error {
 	return err
 }
 
-// serveUpload is Local's POST /_/upload: store a file in this root's uploads
-// folder instead of embedding it (spec §9). The upload is authorized by the
-// document existing and being writable, exactly as a save is.
-func (s *rootServer) serveUpload(w http.ResponseWriter, r *http.Request) error {
+// serveUpload is Local's POST /_/upload and tokenized POST /_/upload/<token>:
+// store a file in this root's uploads folder instead of embedding it (spec §9).
+// The upload is authorized by the document existing and being writable, exactly
+// as a save is.
+func (s *rootServer) serveUpload(w http.ResponseWriter, r *http.Request, pathToken string) error {
 	href := documentURLHeader(r)
 	folderRel := ""
 	folderNamed := false
-	if href == "" {
+	if href == "" && pathToken == "" {
 		rel, present, err := uploadFolderHeader(r)
 		if err != nil {
 			return uploadCaught(w, r, err)
 		}
 		folderRel, folderNamed = rel, present
 	}
-	if href == "" && !folderNamed {
+	docName := ""
+	docPath := ""
+	if s.publicHost != "" && !s.fromService(r) {
+		authorizedName, ok := s.authorizePageTarget(r, pathToken, "", href)
+		if !ok {
+			return uploadRefusal(w, r, http.StatusForbidden, "Save token does not match this document.")
+		}
+		docName = authorizedName
+	} else if href != "" {
+		docName = resolveResourceFromHref(href)
+	}
+	if docName == "" && !folderNamed {
 		return uploadRefusal(w, r, http.StatusBadRequest, "Document-URL header required.")
 	}
 
-	docName := ""
-	docPath := ""
-	if href != "" {
-		docName = resolveResourceFromHref(href)
+	if docName != "" {
 		resolved, err := resolveWriteTarget(s.registry, docName)
 		if err != nil {
 			return uploadCaught(w, r, err)
@@ -340,7 +364,7 @@ func (s *rootServer) serveUpload(w http.ResponseWriter, r *http.Request) error {
 // request names its document exactly as /_/meta does, and only then does the
 // route discover there is no action to run: this host holds no Electron access,
 // so every segment answers Local's refusal.
-func (s *rootServer) serveDocumentAction(w http.ResponseWriter, r *http.Request) error {
+func (s *rootServer) serveDocumentAction(w http.ResponseWriter, r *http.Request, pathToken string) error {
 	refuse := func(status int, message string) error {
 		return uploadAnswer(w, r, status, orderedObject{
 			{Key: "ok", Value: false},
@@ -348,10 +372,13 @@ func (s *rootServer) serveDocumentAction(w http.ResponseWriter, r *http.Request)
 		})
 	}
 	href := documentURLHeader(r)
-	if href == "" {
+	name, authorized := s.authorizePageTarget(r, pathToken, "", href)
+	if !authorized {
+		return refuse(http.StatusForbidden, "Save token does not match this document.")
+	}
+	if name == "" {
 		return refuse(http.StatusBadRequest, "No document named.")
 	}
-	name := resolveResourceFromHref(href)
 	filePath, err := resolveWriteTarget(s.registry, name)
 	if err != nil {
 		return refuse(http.StatusNotFound, "No document named.")
@@ -366,7 +393,7 @@ func (s *rootServer) serveDocumentAction(w http.ResponseWriter, r *http.Request)
 // serveAppAction is the page menu's Install as app and Open in app on a served
 // document. HTML Clay asks the person in its own window before installing, so
 // that reply waits on them and gets its own write deadline.
-func (s *rootServer) serveAppAction(w http.ResponseWriter, r *http.Request, install bool) error {
+func (s *rootServer) serveAppAction(w http.ResponseWriter, r *http.Request, install bool, pathToken string) error {
 	answer := func(status int, message string) error {
 		body := orderedObject{{Key: "ok", Value: message == ""}}
 		if message != "" {
@@ -374,16 +401,20 @@ func (s *rootServer) serveAppAction(w http.ResponseWriter, r *http.Request, inst
 		}
 		return uploadAnswer(w, r, status, body)
 	}
+	href := documentURLHeader(r)
+	name, authorized := s.authorizePageTarget(r, pathToken, "", href)
+	if !authorized {
+		return answer(http.StatusForbidden, "Save token does not match this document.")
+	}
 	hook, failed := s.openApp, "Couldn't open the app."
 	if install {
 		hook, failed = s.installApp, "Couldn't install this HTML file as an app."
 		http.NewResponseController(w).SetWriteDeadline(time.Now().Add(15 * time.Minute))
 	}
-	href := documentURLHeader(r)
-	if hook == nil || href == "" {
+	if hook == nil || name == "" {
 		return answer(http.StatusNotFound, failed)
 	}
-	filePath, err := resolveWriteTarget(s.registry, resolveResourceFromHref(href))
+	filePath, err := resolveWriteTarget(s.registry, name)
 	if err != nil {
 		return answer(http.StatusNotFound, failed)
 	}

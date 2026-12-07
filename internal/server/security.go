@@ -5,6 +5,8 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -104,6 +106,56 @@ func sameOrigin(h http.HandlerFunc) http.HandlerFunc {
 		}
 		h(w, r)
 	}
+}
+
+// tokenMatchesDocumentURL enforces C6.2 on token-addressed routes in
+// internal/server: when Document-URL or Page-URL is present, every supplied
+// header must name this http origin and resolve to the same file the token is
+// bound to (or its pre-rename path while no new file exists at that old path).
+// An absent header passes so callers that identify solely by token keep working.
+func (s *Server) tokenMatchesDocumentURL(w http.ResponseWriter, r *http.Request, f *session.File) bool {
+	wantRel := filepath.ToSlash(f.Rel())
+	for _, href := range []string{strings.TrimSpace(r.Header.Get("Document-URL")), strings.TrimSpace(r.Header.Get("Page-URL"))} {
+		if href == "" {
+			continue
+		}
+		u, err := url.Parse(href)
+		if err != nil {
+			s.writeError(w, http.StatusForbidden, "document URL does not match token")
+			return false
+		}
+		if u.IsAbs() && (u.Scheme != "http" || !strings.EqualFold(u.Host, r.Host)) {
+			s.writeError(w, http.StatusForbidden, "document URL does not match token")
+			return false
+		}
+		cleanPath := path.Clean("/" + u.Path)
+		namedRel := strings.TrimPrefix(extractFilePath(cleanPath), "/")
+		if namedRel == "." {
+			namedRel = ""
+		}
+		if namedRel != "" && namedRel == wantRel {
+			continue
+		}
+		matched := false
+		if namedRel != "" {
+			if absNamed, err := ValidatePath(namedRel, s.sessions.HomeDir()); err == nil {
+				if session.SamePath(absNamed, f.Path()) {
+					matched = true
+				} else if prevRel, prevAbs := f.PrevPaths(); prevRel != "" && prevAbs != "" {
+					if namedRel == filepath.ToSlash(prevRel) || session.SamePath(absNamed, prevAbs) {
+						if _, statErr := os.Stat(prevAbs); os.IsNotExist(statErr) {
+							matched = true
+						}
+					}
+				}
+			}
+		}
+		if !matched {
+			s.writeError(w, http.StatusForbidden, "document URL does not match token")
+			return false
+		}
+	}
+	return true
 }
 
 // OriginOwner reports whether the app owns the origin a Referer names. For the app

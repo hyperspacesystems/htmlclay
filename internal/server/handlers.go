@@ -379,6 +379,9 @@ func (s *Server) lookupSession(w http.ResponseWriter, r *http.Request) (*session
 		s.writeError(w, http.StatusUnauthorized, "invalid token")
 		return nil, false
 	}
+	if !s.tokenMatchesDocumentURL(w, r, f) {
+		return nil, false
+	}
 	return f, true
 }
 
@@ -647,11 +650,11 @@ func (s *Server) serveRegistered(w http.ResponseWriter, r *http.Request, f *sess
 	// loop. Absent means a legacy browser without Sec-Fetch support, which keeps
 	// the document behavior; every current browser sends the header.
 	if dest := r.Header.Get("Sec-Fetch-Dest"); dest == "" || dest == "document" {
-		if r.Header.Get("Clay-Source") != "1" && s.hooks.AppScripts != nil {
-			served = s.hooks.AppScripts(r.Context(), f.AbsPath, served, "http://"+r.Host+r.URL.RequestURI())
-		}
-		served = htmlutil.InjectToken(served, f.Token)
 		if r.Header.Get("Clay-Source") != "1" {
+			if s.hooks.AppScripts != nil {
+				served = s.hooks.AppScripts(r.Context(), f.AbsPath, served, "http://"+r.Host+r.URL.RequestURI())
+			}
+			served = htmlutil.InjectToken(served, f.Token)
 			appID := ""
 			if s.hooks.AppID != nil {
 				appID = s.hooks.AppID(f.AbsPath)

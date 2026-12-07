@@ -9,7 +9,6 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"runtime"
 	"strings"
 
 	"github.com/panphora/htmlclay/internal/htmlfileapps"
@@ -64,30 +63,21 @@ func AppLens(root http.Handler, opts AppLensOptions) http.Handler {
 	appRel := cleanLensRel(opts.AppRel)
 	policy := namePolicy(opts.AliasHost)
 	baseDir := ""
+	var rootSrv *rootServer
 	if rs, ok := root.(*rootServer); ok {
+		rootSrv = rs
 		baseDir = rs.baseDir
 	}
 
 	sameAppRel := func(rel string) bool {
-		if rel == "" || appRel == "" {
+		return sameDocRel(baseDir, rel, appRel)
+	}
+
+	sameAppToken := func(tok string) bool {
+		if tok == "" || rootSrv == nil {
 			return false
 		}
-		if rel == appRel {
-			return true
-		}
-		if !strings.EqualFold(rel, appRel) {
-			return false
-		}
-		if baseDir != "" {
-			p1 := filepath.Join(baseDir, filepath.FromSlash(rel))
-			p2 := filepath.Join(baseDir, filepath.FromSlash(appRel))
-			if fi1, err1 := os.Stat(p1); err1 == nil {
-				if fi2, err2 := os.Stat(p2); err2 == nil {
-					return os.SameFile(fi1, fi2)
-				}
-			}
-		}
-		return runtime.GOOS == "darwin" || runtime.GOOS == "windows"
+		return rootSrv.tokenMatchesRel(tok, appRel)
 	}
 
 	relExists := func(rel string) bool {
@@ -120,6 +110,34 @@ func AppLens(root http.Handler, opts AppLensOptions) http.Handler {
 			}
 		}
 		return sameAppRel(cleanLensRel(resolveResourceFromHref(href)))
+	}
+
+	sameAppHrefForToken := func(tok, href string) bool {
+		if sameAppHref(href) {
+			return true
+		}
+		if tok == "" || rootSrv == nil || href == "" {
+			return false
+		}
+		if parsed, err := url.Parse(href); err == nil && parsed.IsAbs() {
+			if !strings.EqualFold(parsed.Host, opts.AliasHost) {
+				return false
+			}
+		}
+		return rootSrv.tokenMatchesPrevRel(tok, cleanLensRel(resolveResourceFromHref(href)))
+	}
+
+	sameAppRequestHrefs := func(r *http.Request, tok string) bool {
+		for _, hdr := range []string{r.Header.Get("Document-URL"), r.Header.Get("Page-URL")} {
+			hdr = strings.TrimSpace(hdr)
+			if hdr == "" {
+				continue
+			}
+			if !sameAppHrefForToken(tok, hdr) {
+				return false
+			}
+		}
+		return true
 	}
 
 	redirectSelf := func(w http.ResponseWriter, r *http.Request) {
@@ -196,11 +214,23 @@ func AppLens(root http.Handler, opts AppLensOptions) http.Handler {
 				refuseOrigin(w, r)
 				return
 			}
+			if isWriteMethod(r.Method) && isPageOnlyWriteRoute(urlPath, true) && !admittedAsPage(r) {
+				refuseOrigin(w, r)
+				return
+			}
 			systemPath := strings.TrimSuffix(urlPath, "/")
 			versionsTail, hasVersions := routeTail(urlPath, "/versions/")
 			versionTail, hasVersion := routeTail(urlPath, "/version/")
 			restoreTail, hasRestore := routeTail(urlPath, "/restore/")
-			_, hasDataLossTail := routeTail(urlPath, "/data-loss/")
+			dataLossTail, hasDataLossTail := routeTail(urlPath, "/data-loss/")
+			saveToken, hasSaveToken := singleSegmentTail(urlPath, "/save/")
+			uploadToken, hasUploadToken := singleSegmentTail(urlPath, "/upload/")
+			unsavedToken, hasUnsavedToken := singleSegmentTail(urlPath, "/unsaved/")
+			metaToken, hasMetaToken := singleSegmentTail(urlPath, "/meta/")
+			pageStateToken, hasPageStateToken := singleSegmentTail(urlPath, "/blockeditor-state/")
+			installAppToken, hasInstallAppToken := singleSegmentTail(urlPath, "/install-app/")
+			openAppToken, hasOpenAppToken := singleSegmentTail(urlPath, "/open-app/")
+			_, docActionToken, hasDocAction := matchDocumentActionPath(urlPath)
 			apiName := apiDocumentName(urlPath)
 
 			switch {
@@ -223,14 +253,41 @@ func AppLens(root http.Handler, opts AppLensOptions) http.Handler {
 					return
 				}
 				forward(w, r)
+			case getOrHead && hasDataLossTail:
+				if !sameAppToken(dataLossTail) {
+					refuse(w, r)
+					return
+				}
+				if qFile := r.URL.Query().Get("file"); qFile != "" && !sameAppHrefForToken(dataLossTail, qFile) {
+					refuse(w, r)
+					return
+				}
+				if !sameAppRequestHrefs(r, dataLossTail) {
+					refuse(w, r)
+					return
+				}
+				forward(w, r)
 			case post && (urlPath == "/data-loss" || hasDataLossTail):
+				if hasDataLossTail && sameAppToken(dataLossTail) {
+					if !allowTokenizedDataLossPost(r, func(h string) bool { return sameAppHrefForToken(dataLossTail, h) }) || !sameAppRequestHrefs(r, dataLossTail) {
+						refuse(w, r)
+						return
+					}
+					forward(w, r)
+					return
+				}
 				if !allowDataLossPost(r, sameAppHref) {
 					refuse(w, r)
 					return
 				}
 				forward(w, r)
-			case post && urlPath == "/unsaved":
-				if !sameAppHref(documentURLHeader(r)) {
+			case post && (urlPath == "/unsaved" || hasUnsavedToken):
+				if hasUnsavedToken {
+					if !sameAppToken(unsavedToken) || !sameAppRequestHrefs(r, unsavedToken) {
+						refuse(w, r)
+						return
+					}
+				} else if !sameAppHref(documentURLHeader(r)) {
 					refuse(w, r)
 					return
 				}
@@ -250,6 +307,14 @@ func AppLens(root http.Handler, opts AppLensOptions) http.Handler {
 				}
 				forward(w, r)
 			case post && hasRestore:
+				if cut := strings.IndexByte(restoreTail, '/'); cut > 0 && !strings.Contains(restoreTail[cut+1:], "/") && sameAppToken(restoreTail[:cut]) {
+					if !sameAppRequestHrefs(r, restoreTail[:cut]) {
+						refuse(w, r)
+						return
+					}
+					forward(w, r)
+					return
+				}
 				m := docVersionPattern.FindStringSubmatch(restoreTail)
 				if m == nil || !sameAppRel(cleanLensRel(m[1])) {
 					refuse(w, r)
@@ -268,14 +333,30 @@ func AppLens(root http.Handler, opts AppLensOptions) http.Handler {
 					return
 				}
 				forward(w, r)
-			case post && systemPath == "/upload":
-				if !sameAppHref(documentURLHeader(r)) {
+			case post && (systemPath == "/upload" || hasUploadToken):
+				if hasUploadToken {
+					if !sameAppToken(uploadToken) || !sameAppRequestHrefs(r, uploadToken) {
+						refuse(w, r)
+						return
+					}
+				} else if !sameAppHref(documentURLHeader(r)) {
 					refuse(w, r)
 					return
 				}
 				forward(w, r)
-			case post && (systemPath == "/install-app" || systemPath == "/open-app" || documentActionSegments[systemPath]):
-				if !sameAppHref(documentURLHeader(r)) {
+			case post && (systemPath == "/install-app" || hasInstallAppToken || systemPath == "/open-app" || hasOpenAppToken || hasDocAction):
+				actionTok := installAppToken
+				if hasOpenAppToken {
+					actionTok = openAppToken
+				} else if hasDocAction {
+					actionTok = docActionToken
+				}
+				if actionTok != "" {
+					if !sameAppToken(actionTok) || !sameAppRequestHrefs(r, actionTok) {
+						refuse(w, r)
+						return
+					}
+				} else if !sameAppHref(documentURLHeader(r)) {
 					refuse(w, r)
 					return
 				}
@@ -296,14 +377,23 @@ func AppLens(root http.Handler, opts AppLensOptions) http.Handler {
 					}
 				}
 				forward(w, r)
-			case getOrHead && urlPath == "/meta":
-				if href := documentURLHeader(r); href != "" && !sameAppHref(href) {
+			case getOrHead && (urlPath == "/meta" || hasMetaToken):
+				if hasMetaToken && !sameAppToken(metaToken) {
+					refuse(w, r)
+					return
+				}
+				if !sameAppRequestHrefs(r, metaToken) {
 					refuse(w, r)
 					return
 				}
 				forward(w, r)
-			case getOrHead && urlPath == "/blockeditor-state":
-				if !sameAppHref(documentURLHeader(r)) {
+			case getOrHead && (urlPath == "/blockeditor-state" || hasPageStateToken):
+				if hasPageStateToken {
+					if !sameAppToken(pageStateToken) || !sameAppRequestHrefs(r, pageStateToken) {
+						refuse(w, r)
+						return
+					}
+				} else if !sameAppHref(documentURLHeader(r)) {
 					refuse(w, r)
 					return
 				}
@@ -334,8 +424,13 @@ func AppLens(root http.Handler, opts AppLensOptions) http.Handler {
 					return
 				}
 				forward(w, r)
-			case post && urlPath == "/save":
-				if !sameAppHref(documentURLHeader(r)) {
+			case post && (urlPath == "/save" || hasSaveToken):
+				if hasSaveToken {
+					if !sameAppToken(saveToken) || !sameAppRequestHrefs(r, saveToken) {
+						refuse(w, r)
+						return
+					}
+				} else if !sameAppHref(documentURLHeader(r)) {
 					refuse(w, r)
 					return
 				}
@@ -350,6 +445,10 @@ func AppLens(root http.Handler, opts AppLensOptions) http.Handler {
 
 		// Unmarked system and plain-URL data lanes.
 		if post && r.URL.Path == "/save" {
+			if !admittedAsPage(r) {
+				refuseOrigin(w, r)
+				return
+			}
 			if !sameAppHref(documentURLHeader(r)) {
 				refuse(w, r)
 				return
@@ -358,6 +457,10 @@ func AppLens(root http.Handler, opts AppLensOptions) http.Handler {
 			return
 		}
 		if post && relayAddress(r.URL.Path) {
+			if !admittedAsPage(r) {
+				refuseOrigin(w, r)
+				return
+			}
 			if !sameAppHref(documentURLHeader(r)) {
 				refuse(w, r)
 				return
@@ -492,6 +595,31 @@ func allowLiveStream(r *http.Request, marked bool, sameAppHref func(string) bool
 		pageURL = query.Get("page-url")
 	}
 	return sameAppHref(pageURL)
+}
+
+func allowTokenizedDataLossPost(r *http.Request, sameAppHref func(string) bool) bool {
+	if qFile := r.URL.Query().Get("file"); qFile != "" && !sameAppHref(qFile) {
+		return false
+	}
+	if hdr := documentURLHeader(r); hdr != "" && !sameAppHref(hdr) {
+		return false
+	}
+	if isJSONContentType(r.Header.Get("Content-Type")) && r.Body != nil {
+		raw, err := io.ReadAll(io.LimitReader(r.Body, dataLossBodyLimit+1))
+		r.Body = io.NopCloser(bytes.NewReader(raw))
+		if err != nil {
+			return false
+		}
+		if len(raw) <= dataLossBodyLimit && len(bytes.TrimSpace(raw)) > 0 {
+			var obj map[string]any
+			if json.Unmarshal(raw, &obj) == nil {
+				if bodyFile, ok := obj["file"].(string); ok && bodyFile != "" && !sameAppHref(bodyFile) {
+					return false
+				}
+			}
+		}
+	}
+	return true
 }
 
 func allowDataLossPost(r *http.Request, sameAppHref func(string) bool) bool {

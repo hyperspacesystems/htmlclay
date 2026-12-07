@@ -1,14 +1,19 @@
 package served
 
 import (
+	"bytes"
 	"context"
+	"io"
 	"net/http"
 	"net/http/httputil"
 	"net/url"
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/panphora/htmlclay/internal/htmlutil"
 )
 
 // canonicalKey carries the canonical path Go resolved for a forwarded data API
@@ -24,7 +29,7 @@ type canonicalKey struct{}
 //
 // A document load carrying workspace-frame may be framed by the dashboard and by
 // nothing else.
-func newServiceProxy(link *serviceLink, rootID, dashboard string) *httputil.ReverseProxy {
+func newServiceProxy(link *serviceLink, rootID, dashboard string, tokenFor func(rel string) string) *httputil.ReverseProxy {
 	return &httputil.ReverseProxy{
 		Rewrite: func(pr *httputil.ProxyRequest) {
 			peer := link.currentPeer()
@@ -60,6 +65,27 @@ func newServiceProxy(link *serviceLink, rootID, dashboard string) *httputil.Reve
 			if dashboard != "" && workspaceFramed(res.Request) {
 				res.Header.Del("X-Frame-Options")
 				res.Header.Set("Content-Security-Policy", "frame-ancestors "+dashboard)
+				// Only the dashboard's cross-origin iframe (Sec-Fetch-Dest: iframe,
+				// Sec-Fetch-Site: same-site) receives the document's save token;
+				// a sibling page's fetch() or same-origin iframe never does.
+				if tokenFor != nil && res.StatusCode == http.StatusOK &&
+					res.Request.Header.Get("Clay-Source") != "1" &&
+					res.Request.Header.Get("Sec-Fetch-Dest") == "iframe" &&
+					res.Request.Header.Get("Sec-Fetch-Site") == "same-site" &&
+					strings.HasPrefix(strings.ToLower(res.Header.Get("Content-Type")), "text/html") {
+					rel := resolveResourceFromHref(res.Request.URL.Path)
+					if tok := tokenFor(rel); tok != "" {
+						raw, err := io.ReadAll(res.Body)
+						_ = res.Body.Close()
+						if err != nil {
+							return err
+						}
+						injected := htmlutil.InjectToken(raw, tok)
+						res.Body = io.NopCloser(bytes.NewReader(injected))
+						res.ContentLength = int64(len(injected))
+						res.Header.Set("Content-Length", strconv.Itoa(len(injected)))
+					}
+				}
 			}
 			return nil
 		},
@@ -158,6 +184,9 @@ func (s *rootServer) forwardToService(w http.ResponseWriter, r *http.Request, na
 	}
 	var filePath string
 	if name != "" {
+		if r.Method == http.MethodPost && !s.authorizeAPIWrite(w, r, name) {
+			return true
+		}
 		var err error
 		filePath, err = s.commit.resolveWrite(name)
 		if err != nil {

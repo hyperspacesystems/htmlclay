@@ -244,11 +244,14 @@ func huntSaveName(c huntSettleLostCase, placed string) string {
 func huntNextSave(t *testing.T, a *app, dir, rel string) string {
 	t.Helper()
 	host := servedHostName("notes", servedTestPort)
+	tok := servedSaveToken(t, a, host, rel)
 	saved := strings.Replace(servedTestDocument, "<p>first</p>", "<p>second</p>", 1)
 	post := func() (int, string) {
-		rec := servedRequest(t, a, http.MethodPost, host, "/_/save", saved, map[string]string{
-			"Document-URL": "http://" + host + "/" + rel,
-			"Content-Type": "text/html",
+		rec := servedRequest(t, a, http.MethodPost, host, "/_/save/"+tok, saved, map[string]string{
+			"Origin":         "http://" + host,
+			"Sec-Fetch-Site": "same-origin",
+			"Document-URL":   "http://" + host + "/" + rel,
+			"Content-Type":   "text/html",
 		})
 		return rec.Code, rec.Body.String()
 	}

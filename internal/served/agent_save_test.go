@@ -99,6 +99,9 @@ func agentSavePage(s *guardV2Stand, html string, headers map[string]string) (int
 	request.Header.Set("Origin", "http://"+guardV2Host)
 	request.Header.Set("Sec-Fetch-Site", "same-origin")
 	request.Header.Set("Document-URL", "http://"+guardV2Host+"/"+guardV2Name)
+	if s.root != nil {
+		request.Header.Set("Save-Token", s.root.tokenFor(guardV2Name))
+	}
 	request.Header.Set("Content-Type", "text/html")
 	for name, value := range headers {
 		request.Header.Set(name, value)

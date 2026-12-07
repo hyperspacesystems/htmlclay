@@ -61,6 +61,9 @@ func namesSave(serverURL, documentURL, marker string) namesAnswer {
 	request.Header.Set("Origin", "http://"+racePublicHost)
 	request.Header.Set("Sec-Fetch-Site", "same-origin")
 	request.Header.Set("Document-URL", documentURL)
+	if tok := raceTokenFor(serverURL, documentURL); tok != "" {
+		request.Header.Set("Save-Token", tok)
+	}
 	request.Header.Set("Content-Type", "text/html")
 	response, err := http.DefaultClient.Do(request)
 	if err != nil {

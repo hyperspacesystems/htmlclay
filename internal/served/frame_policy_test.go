@@ -103,7 +103,12 @@ func TestM3FramePolicy(t *testing.T) {
 
 	t.Run("save refusal", func(t *testing.T) {
 		body := strings.NewReader(strings.Repeat("x", saveMaxBytes+1))
-		response := answer(http.MethodPost, "/_/save", body)
+		request := httptest.NewRequest(http.MethodPost, "http://"+framePolicyHost+"/_/save", body)
+		request.Host = framePolicyHost
+		request.Header.Set("Origin", "http://"+framePolicyHost)
+		request.Header.Set("Sec-Fetch-Site", "same-origin")
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, request)
 		if response.Code != http.StatusRequestEntityTooLarge {
 			t.Fatalf("POST save over the limit = %d: %s", response.Code, response.Body.String())
 		}

@@ -147,10 +147,10 @@ func saveAnswer(w http.ResponseWriter, r *http.Request, status int, body ordered
 	return nil
 }
 
-// serveSave is Local's app.post('/save'): both spellings of the route reach it,
-// because the `/_/` marker is stripped before dispatch and the bare name is not
-// one the gate refuses.
-func (s *rootServer) serveSave(w http.ResponseWriter, r *http.Request) error {
+// serveSave is Local's app.post('/save') and tokenized POST /_/save/<token>:
+// both spellings reach it, because the `/_/` marker is stripped before dispatch
+// and the bare name is not one the gate refuses.
+func (s *rootServer) serveSave(w http.ResponseWriter, r *http.Request, pathToken string) error {
 	content, tooLarge, err := readSaveBody(r)
 	if err != nil {
 		return err
@@ -163,13 +163,19 @@ func (s *rootServer) serveSave(w http.ResponseWriter, r *http.Request) error {
 	}
 
 	href := documentURLHeader(r)
-	if href == "" {
+	name, authorized := s.authorizePageTarget(r, pathToken, "", href)
+	if !authorized {
+		return saveAnswer(w, r, http.StatusForbidden, orderedObject{
+			{Key: "msg", Value: "Save token does not match this document."},
+			{Key: "msgType", Value: "error"},
+		})
+	}
+	if name == "" {
 		return saveAnswer(w, r, http.StatusBadRequest, orderedObject{
 			{Key: "msg", Value: "Document-URL header required."},
 			{Key: "msgType", Value: "error"},
 		})
 	}
-	name := resolveResourceFromHref(href)
 
 	if isJSONContentType(r.Header.Get("Content-Type")) {
 		return saveAnswer(w, r, http.StatusUnsupportedMediaType, orderedObject{

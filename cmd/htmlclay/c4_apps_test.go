@@ -1068,9 +1068,13 @@ func TestOwnSaveRaceBeforeHookSetsPendingOnElsewhere(t *testing.T) {
 	getReq.Host = u.Host
 	getW := httptest.NewRecorder()
 	a.serveHost(getW, getReq)
+	servedTok := extractAttrValue(getW.Body.String(), "savetoken")
+	if servedTok == "" {
+		t.Fatalf("served HTML missing savetoken:\n%s", getW.Body.String())
+	}
 
 	// Warm save so .versions/.api dirs exist and RunDataLossGuard runs synchronously after placeBytes.
-	warmReq := httptest.NewRequest(http.MethodPost, u.Scheme+"://"+u.Host+"/_/save", strings.NewReader(v1+"\n"))
+	warmReq := httptest.NewRequest(http.MethodPost, u.Scheme+"://"+u.Host+"/_/save/"+servedTok, strings.NewReader(v1+"\n"))
 	warmReq.Host = u.Host
 	warmReq.Header.Set("Origin", u.Scheme+"://"+u.Host)
 	warmReq.Header.Set("Sec-Fetch-Site", "same-origin")
@@ -1084,7 +1088,7 @@ func TestOwnSaveRaceBeforeHookSetsPendingOnElsewhere(t *testing.T) {
 	v2 := `<!DOCTYPE html><html><head><title>Stranger</title>` +
 		`<script>window.INJECTED = 999;</script></head><body>` + bigBody + `</body></html>`
 	v2Set, _ := codeset.Of([]byte(v2))
-	saveReq := httptest.NewRequest(http.MethodPost, u.Scheme+"://"+u.Host+"/_/save", strings.NewReader(v2))
+	saveReq := httptest.NewRequest(http.MethodPost, u.Scheme+"://"+u.Host+"/_/save/"+servedTok, strings.NewReader(v2))
 	saveReq.Host = u.Host
 	saveReq.Header.Set("Origin", u.Scheme+"://"+u.Host)
 	saveReq.Header.Set("Sec-Fetch-Site", "same-origin")
@@ -1428,15 +1432,20 @@ func TestMoveOpenAppAcrossOriginsOrMissingRefusesMovedOrDeleted(t *testing.T) {
 	if sGetW.Code != http.StatusOK {
 		t.Fatalf("served GET = %d", sGetW.Code)
 	}
+	sToken := extractAttrValue(sGetW.Body.String(), "savetoken")
+	if sToken == "" {
+		t.Fatalf("served GET missing savetoken attribute")
+	}
 	movedBack := filepath.Join(looseDir, "moved-out.htmlclay")
 	if err := os.Rename(newDoc, movedBack); err != nil {
 		t.Fatal(err)
 	}
-	sSave := httptest.NewRequest(http.MethodPost, su.Scheme+"://"+su.Host+"/_/save", strings.NewReader(v2))
+	sSave := httptest.NewRequest(http.MethodPost, su.Scheme+"://"+su.Host+"/_/save/"+sToken, strings.NewReader(v2))
 	sSave.Host = su.Host
 	sSave.Header.Set("Origin", su.Scheme+"://"+su.Host)
 	sSave.Header.Set("Sec-Fetch-Site", "same-origin")
 	sSave.Header.Set("Document-URL", servedURL)
+	sSave.Header.Set("Save-Token", sToken)
 	sSaveW := httptest.NewRecorder()
 	a.serveHost(sSaveW, sSave)
 	body = nil

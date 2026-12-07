@@ -52,9 +52,11 @@ const (
 func (p Provenance) Has(flag Provenance) bool { return p&flag != 0 }
 
 type filePaths struct {
-	abs  string
-	rel  string
-	name string
+	abs     string
+	rel     string
+	name    string
+	prevAbs string
+	prevRel string
 }
 
 type File struct {
@@ -159,6 +161,19 @@ type File struct {
 
 func (f *File) setPaths(abs, rel, name string) {
 	f.paths.Store(&filePaths{abs: abs, rel: rel, name: name})
+}
+
+func (f *File) setMovedPaths(abs, rel, name, prevAbs, prevRel string) {
+	f.paths.Store(&filePaths{abs: abs, rel: rel, name: name, prevAbs: prevAbs, prevRel: prevRel})
+}
+
+// PrevPaths returns the file's pre-rename home-relative and absolute paths
+// after MoveRegistration, or empty strings if it has not been moved.
+func (f *File) PrevPaths() (rel, abs string) {
+	if p := f.paths.Load(); p != nil {
+		return p.prevRel, p.prevAbs
+	}
+	return "", ""
 }
 
 // Path returns the file's current absolute path safely without holding Lock().
@@ -901,11 +916,12 @@ func (m *Manager) MoveRegistration(oldPath, newPath string) (*File, error) {
 	if oldDir != filepath.Dir(newCleaned) || stranger {
 		m.releaseOpenedRootLocked(oldDir)
 	}
+	prevAbs, prevRel := f.AbsPath, f.RelPath
 	m.byPath[newCleaned] = token
 	f.AbsPath = newCleaned
 	f.RelPath = relPath
 	f.Name = filepath.Base(newCleaned)
-	f.setPaths(newCleaned, relPath, filepath.Base(newCleaned))
+	f.setMovedPaths(newCleaned, relPath, filepath.Base(newCleaned), prevAbs, prevRel)
 	if f.via.Has(ViaOsOpen) && !stranger {
 		_ = m.installReadRoot(filepath.Dir(newCleaned), rootOpened)
 	}

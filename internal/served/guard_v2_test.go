@@ -136,6 +136,13 @@ func (s *guardV2Stand) send(t *testing.T, page bool, method, path, contentType, 
 		request.Header.Set("Origin", "http://"+guardV2Host)
 		request.Header.Set("Sec-Fetch-Site", "same-origin")
 		request.Header.Set("Document-URL", "http://"+guardV2Host+"/"+guardV2Name)
+		docRel := guardV2Name
+		if override, ok := headers["Document-URL"]; ok && override != "" {
+			docRel = resolveResourceFromHref(override)
+		}
+		if s.root != nil {
+			request.Header.Set("Save-Token", s.root.tokenFor(docRel))
+		}
 	}
 	if contentType != "" {
 		request.Header.Set("Content-Type", contentType)
@@ -356,7 +363,10 @@ func guardV2Page(t *testing.T, s *guardV2Stand) {
 		t.Fatalf("the page's write did not land: %q", got)
 	}
 
-	older := s.send(t, false, http.MethodPost, "/_/api/"+guardV2Name, "application/json", `{"items":[{"name":"alpha"}]}`, map[string]string{"Origin": "http://" + guardV2Host})
+	older := s.send(t, false, http.MethodPost, "/_/api/"+guardV2Name, "application/json", `{"items":[{"name":"alpha"}]}`, map[string]string{
+		"Origin":     "http://" + guardV2Host,
+		"Save-Token": s.root.tokenFor(guardV2Name),
+	})
 	if older.status != http.StatusOK {
 		t.Fatalf("a page on a browser that sends Origin and no Sec-Fetch-Site answered %s, want 200", older)
 	}

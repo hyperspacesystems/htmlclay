@@ -57,11 +57,31 @@ func (s *rootServer) resolveGuardFile(r *http.Request, body any) *guardFile {
 	return &guardFile{Name: name, Path: filePath}
 }
 
-// serveDataLossGet is Local's app.get('/data-loss'): the pending event, after the
-// pass an edit made while this host was not looking never got.
-func (s *rootServer) serveDataLossGet(w http.ResponseWriter, r *http.Request) error {
+// serveDataLossGet is Local's app.get('/data-loss') and tokenized
+// GET /_/data-loss/<token>: the pending event, after the pass an edit made
+// while this host was not looking never got.
+func (s *rootServer) serveDataLossGet(w http.ResponseWriter, r *http.Request, pathToken string) error {
 	w.Header().Set("Cache-Control", "no-store")
-	resolved := s.resolveGuardFile(r, nil)
+	var resolved *guardFile
+	if pathToken != "" {
+		boundRel, ok := s.lookupToken(pathToken)
+		if !ok {
+			return dataLossAnswer(w, r, http.StatusUnauthorized, orderedObject{{Key: "error", Value: "invalid token"}})
+		}
+		for _, candidate := range []string{r.URL.Query().Get("file"), documentURLHeader(r)} {
+			if candidate == "" {
+				continue
+			}
+			if !hrefIsThisOrigin(r, candidate) || !sameDocRel(s.baseDir, boundRel, resolveResourceFromHref(candidate)) {
+				return dataLossAnswer(w, r, http.StatusForbidden, orderedObject{{Key: "error", Value: "Save token does not match this document."}})
+			}
+		}
+		if filePath, err := resolveWriteTarget(s.registry, boundRel); err == nil {
+			resolved = &guardFile{Name: boundRel, Path: filePath}
+		}
+	} else {
+		resolved = s.resolveGuardFile(r, nil)
+	}
 	if resolved == nil {
 		return dataLossAnswer(w, r, http.StatusOK, orderedObject{{Key: "event", Value: (*guardClientEvent)(nil)}})
 	}
@@ -80,10 +100,11 @@ func (s *rootServer) serveDataLossGet(w http.ResponseWriter, r *http.Request) er
 	})
 }
 
-// serveDataLossPost is Local's app.post(/^\/data-loss(?:\/(.+))?$/): dismiss,
-// revert, restore or put back the pending event, with the write-back published
-// through the guard-restore lane.
-func (s *rootServer) serveDataLossPost(w http.ResponseWriter, r *http.Request, id string) error {
+// serveDataLossPost is Local's app.post(/^\/data-loss(?:\/(.+))?$/) and
+// tokenized POST /_/data-loss/<token>: dismiss, revert, restore or put back
+// the pending event, with the write-back published through the guard-restore
+// lane.
+func (s *rootServer) serveDataLossPost(w http.ResponseWriter, r *http.Request, tail string) error {
 	body, tooLarge, err := readDataLossBody(r)
 	if err != nil {
 		return err
@@ -95,7 +116,41 @@ func (s *rootServer) serveDataLossPost(w http.ResponseWriter, r *http.Request, i
 		return nil
 	}
 
-	resolved := s.resolveGuardFile(r, body)
+	pathToken := ""
+	id := tail
+	if tail != "" && s.publicHost != "" {
+		if _, ok := s.lookupToken(tail); ok {
+			pathToken = tail
+			id = ""
+		}
+	}
+
+	var resolved *guardFile
+	if s.publicHost != "" && !s.fromService(r) {
+		var bodyFile string
+		if object, ok := body.(map[string]any); ok {
+			if value, ok := object["file"].(string); ok {
+				bodyFile = value
+			}
+		}
+		boundName, ok := s.authorizePageTarget(r, pathToken, "", documentURLHeader(r))
+		if !ok {
+			return dataLossAnswer(w, r, http.StatusForbidden, orderedObject{{Key: "error", Value: "Save token does not match this document."}})
+		}
+		for _, candidate := range []string{r.URL.Query().Get("file"), bodyFile} {
+			if candidate == "" {
+				continue
+			}
+			if !hrefIsThisOrigin(r, candidate) || !sameDocRel(s.baseDir, boundName, resolveResourceFromHref(candidate)) {
+				return dataLossAnswer(w, r, http.StatusForbidden, orderedObject{{Key: "error", Value: "Save token does not match this document."}})
+			}
+		}
+		if filePath, err := resolveWriteTarget(s.registry, boundName); err == nil {
+			resolved = &guardFile{Name: boundName, Path: filePath}
+		}
+	} else {
+		resolved = s.resolveGuardFile(r, body)
+	}
 	if resolved == nil {
 		return dataLossAnswer(w, r, http.StatusBadRequest, orderedObject{{Key: "error", Value: "file required"}})
 	}

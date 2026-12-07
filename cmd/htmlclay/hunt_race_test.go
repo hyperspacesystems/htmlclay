@@ -284,6 +284,7 @@ func TestHuntSaveRaces(t *testing.T) {
 		board := openDashboard(t, a)
 		id := board.rootIDOf()
 		host := servedHostName("notes", servedTestPort)
+		tok := servedSaveToken(t, a, host, "page.html")
 
 		// What the folder looked like just before each save went out, which is
 		// what tells a re-created page.html from a save that was refused.
@@ -293,9 +294,11 @@ func TestHuntSaveRaces(t *testing.T) {
 			_, pageErr := os.Stat(filepath.Join(dir, "page.html"))
 			_, renamedErr := os.Stat(filepath.Join(dir, "renamed.html"))
 			states[seq] = before{page: pageErr == nil, renamed: renamedErr == nil}
-			rec := servedRequest(t, a, http.MethodPost, host, "/_/save", huntRaceDoc(marker), map[string]string{
-				"Document-URL": "http://" + host + "/page.html",
-				"Content-Type": "text/html",
+			rec := servedRequest(t, a, http.MethodPost, host, "/_/save/"+tok, huntRaceDoc(marker), map[string]string{
+				"Origin":         "http://" + host,
+				"Sec-Fetch-Site": "same-origin",
+				"Document-URL":   "http://" + host + "/page.html",
+				"Content-Type":   "text/html",
 			})
 			return rec.Code, strings.TrimSpace(rec.Body.String())
 		}
@@ -375,12 +378,15 @@ func TestHuntSaveRaces(t *testing.T) {
 		board := openDashboard(t, a)
 		id := board.rootIDOf()
 		host := servedHostName("notes", servedTestPort)
+		tok := servedSaveToken(t, a, host, "index.html")
 
 		var stopped atomic.Bool
 		post := func(seq int, marker string) (int, string) {
-			rec := servedRequest(t, a, http.MethodPost, host, "/_/save", huntRaceDoc(marker), map[string]string{
-				"Document-URL": "http://" + host + "/index.html",
-				"Content-Type": "text/html",
+			rec := servedRequest(t, a, http.MethodPost, host, "/_/save/"+tok, huntRaceDoc(marker), map[string]string{
+				"Origin":         "http://" + host,
+				"Sec-Fetch-Site": "same-origin",
+				"Document-URL":   "http://" + host + "/index.html",
+				"Content-Type":   "text/html",
 			})
 			return rec.Code, strings.TrimSpace(rec.Body.String())
 		}
@@ -523,11 +529,14 @@ func TestHuntSaveRaces(t *testing.T) {
 
 		waitForServiceState(t, a, appcore.ServiceRunning, 20*time.Second)
 		servedHost := servedHostName("proj", servedTestPort)
+		servedTok := servedSaveToken(t, a, servedHost, "index.htmlclay")
 		servedMarker := "r-h99"
 		postServed := func() (int, string) {
-			rec := servedRequest(t, a, http.MethodPost, servedHost, "/_/save", huntRaceDoc(servedMarker), map[string]string{
-				"Document-URL": "http://" + servedHost + "/index.htmlclay",
-				"Content-Type": "text/html",
+			rec := servedRequest(t, a, http.MethodPost, servedHost, "/_/save/"+servedTok, huntRaceDoc(servedMarker), map[string]string{
+				"Origin":         "http://" + servedHost,
+				"Sec-Fetch-Site": "same-origin",
+				"Document-URL":   "http://" + servedHost + "/index.htmlclay",
+				"Content-Type":   "text/html",
 			})
 			return rec.Code, strings.TrimSpace(rec.Body.String())
 		}

@@ -364,6 +364,21 @@ func (a *app) afterDocumentMoved(r htmlfileapps.Record, oldPath, newPath string)
 	var reboundURL string
 	if oldPath != "" && oldPath != newPath {
 		reboundURL = a.rebindMovedSiteDocument(oldPath, newPath)
+		if a.served != nil {
+			oldOwner, oldErr := a.ResolveDocument(oldPath)
+			newOwner, newErr := a.ResolveDocument(newPath)
+			if oldErr == nil && oldOwner.Kind == OwnerServed {
+				if newErr == nil && newOwner.Kind == OwnerServed {
+					if oldOwner.FolderID == newOwner.FolderID {
+						a.served.MovePageToken(oldOwner.FolderID, oldOwner.RelativePath, newOwner.RelativePath)
+					} else {
+						a.served.TransferPageToken(oldOwner.FolderID, oldOwner.RelativePath, newOwner.FolderID, newOwner.RelativePath)
+					}
+				} else if tok := a.served.TakePageToken(oldOwner.FolderID, oldOwner.RelativePath); tok != "" {
+					a.noteMovedOutToken(r.ID, tok)
+				}
+			}
+		}
 	}
 	if v, ok := d.sessions.Load(r.ID); ok {
 		sess := v.(*appSession)
@@ -413,10 +428,13 @@ func (a *app) rebindMovedSiteDocument(oldPath, newPath string) string {
 	}
 	f, err := s.sessions.MoveRegistration(oldPath, newPath)
 	if err != nil {
+		var oldToken string
 		if oldF, ok := s.sessions.LookupByPath(oldPath); ok && oldF != nil {
+			oldToken = oldF.Token
 			oldF.MarkMoved()
 		}
 		if appID, isApp := appIDFromSiteKey(s.key); isApp && errors.Is(err, session.ErrServedPath) {
+			a.noteMovedOutToken(appID, oldToken)
 			a.closeAppSite(appID)
 		}
 		return ""

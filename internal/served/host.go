@@ -282,6 +282,60 @@ func (h *Host) Handler(id string) (http.Handler, bool) {
 	return server, true
 }
 
+// MovePageToken rebinds a served document's minted save token after an external
+// rename or move inside the same served folder, so an open window keeps saving
+// to the moved file and cannot write to a replacement created at the old path.
+func (h *Host) MovePageToken(rootID, fromRel, toRel string) {
+	h.mu.Lock()
+	server, ok := h.byID[rootID]
+	h.mu.Unlock()
+	if !ok || server.tokens == nil {
+		return
+	}
+	server.tokens.move(fromRel, toRel, false)
+}
+
+// TransferPageToken moves a served document's minted save token from one served
+// folder to another (used when an installed app moves between two served
+// folders while keeping its permanent word address).
+func (h *Host) TransferPageToken(fromRootID, fromRel, toRootID, toRel string) {
+	h.mu.Lock()
+	fromSrv := h.byID[fromRootID]
+	toSrv := h.byID[toRootID]
+	h.mu.Unlock()
+	if fromSrv == nil || fromSrv.tokens == nil {
+		return
+	}
+	tok := fromSrv.tokens.take(fromRel)
+	if tok == "" || toSrv == nil {
+		return
+	}
+	toSrv.tokenStore().adopt(tok, toRel, fromRel)
+}
+
+// PageToken returns a served document's minted save token without retiring it.
+func (h *Host) PageToken(rootID, rel string) string {
+	h.mu.Lock()
+	server, ok := h.byID[rootID]
+	h.mu.Unlock()
+	if !ok || server.tokens == nil {
+		return ""
+	}
+	return server.tokens.peek(rel)
+}
+
+// TakePageToken retires and returns a served document's minted save token when
+// the document leaves the served folder.
+func (h *Host) TakePageToken(rootID, rel string) string {
+	h.mu.Lock()
+	server, ok := h.byID[rootID]
+	h.mu.Unlock()
+	if !ok || server.tokens == nil {
+		return ""
+	}
+	return server.tokens.take(rel)
+}
+
 // ControlHandler answers the control listener. It looks the roots up per
 // request, so a root added after it is called is found too.
 func (h *Host) ControlHandler(secret string) http.Handler {

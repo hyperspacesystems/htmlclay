@@ -105,28 +105,32 @@ const UNLOCKED = {
 // Local's workspace routes reach a root's own server for source saves, versions
 // and restores (routes.js rootHost), the routes every tab uses; fetch cannot set
 // Host, so this asks Go on loopback with http.request.
-function goFetch(url, { method = 'GET', headers = {}, body } = {}) {
-  const target = new URL(url);
-  return new Promise((resolve, reject) => {
-    const req = http.request({
-      host: '127.0.0.1', port: target.port, method, path: `${target.pathname}${target.search}`,
-      headers: { ...headers, host: target.host },
-    }, (res) => {
-      const chunks = [];
-      res.on('data', (chunk) => chunks.push(chunk));
-      res.on('error', reject);
-      res.on('end', () => {
-        const answer = new Headers();
-        for (const [name, value] of Object.entries(res.headers)) {
-          if (value !== undefined) answer.set(name, Array.isArray(value) ? value.join(', ') : value);
-        }
-        const empty = [101, 204, 205, 304].includes(res.statusCode);
-        resolve(new Response(empty ? null : Buffer.concat(chunks), { status: res.statusCode, headers: answer }));
+function goFetchWithSecret(secret) {
+  return function goFetch(url, { method = 'GET', headers = {}, body } = {}) {
+    const target = new URL(url);
+    const outHeaders = { ...headers, host: target.host };
+    if (secret) outHeaders.authorization = `Bearer ${secret}`;
+    return new Promise((resolve, reject) => {
+      const req = http.request({
+        host: '127.0.0.1', port: target.port, method, path: `${target.pathname}${target.search}`,
+        headers: outHeaders,
+      }, (res) => {
+        const chunks = [];
+        res.on('data', (chunk) => chunks.push(chunk));
+        res.on('error', reject);
+        res.on('end', () => {
+          const answer = new Headers();
+          for (const [name, value] of Object.entries(res.headers)) {
+            if (value !== undefined) answer.set(name, Array.isArray(value) ? value.join(', ') : value);
+          }
+          const empty = [101, 204, 205, 304].includes(res.statusCode);
+          resolve(new Response(empty ? null : Buffer.concat(chunks), { status: res.statusCode, headers: answer }));
+        });
       });
+      req.on('error', reject);
+      req.end(body);
     });
-    req.on('error', reject);
-    req.end(body);
-  });
+  };
 }
 
 function refuse(res, status, reason, error) {
@@ -200,7 +204,7 @@ function mountShell(service, { appVersion }) {
     rootTitleFor: (root) => path.basename(root.path),
     rootOriginFor: (root) => new URL(record(root.id).origin).origin,
     commandHostFor,
-    rootHost: { origin: (root) => new URL(record(root.id).origin).origin, fetch: goFetch },
+    rootHost: { origin: (root) => new URL(record(root.id).origin).origin, fetch: goFetchWithSecret(service.secret) },
   });
 
   // A document load carrying workspace-frame is bridged when this workspace

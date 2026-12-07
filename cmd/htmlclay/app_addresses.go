@@ -727,6 +727,43 @@ func writeMovedOrDeletedConflict(w http.ResponseWriter) {
 	})
 }
 
+func sameOriginAppPost(r *http.Request, host string) bool {
+	if r.Header.Get("Sec-Fetch-Site") != "same-origin" {
+		return false
+	}
+	if o := r.Header.Get("Origin"); o != "" && !strings.EqualFold(o, "http://"+host) {
+		return false
+	}
+	return true
+}
+
+func (a *app) noteMovedOutToken(appID, token string) {
+	if a.htmlFileApps == nil || appID == "" || token == "" {
+		return
+	}
+	a.htmlFileApps.movedTokensMu.Lock()
+	if a.htmlFileApps.movedOutTokens == nil {
+		a.htmlFileApps.movedOutTokens = make(map[string]map[string]bool)
+	}
+	set := a.htmlFileApps.movedOutTokens[appID]
+	if set == nil {
+		set = make(map[string]bool)
+		a.htmlFileApps.movedOutTokens[appID] = set
+	}
+	set[token] = true
+	a.htmlFileApps.movedTokensMu.Unlock()
+}
+
+func (a *app) isMovedOutToken(appID, token string) bool {
+	if a.htmlFileApps == nil || appID == "" || token == "" {
+		return false
+	}
+	a.htmlFileApps.movedTokensMu.Lock()
+	ok := a.htmlFileApps.movedOutTokens[appID][token]
+	a.htmlFileApps.movedTokensMu.Unlock()
+	return ok
+}
+
 // serveAppSlug routes requests arriving at an installed app's word address:
 // through AppLens when the app's file sits in a served folder, or through the
 // app's own one-file site otherwise. Returns false when no installed app owns slug.
@@ -738,10 +775,26 @@ func (a *app) serveAppSlug(w http.ResponseWriter, r *http.Request, slug string) 
 	docPath := canonicalPath(rec.DocumentPath)
 	if owner, err := a.ResolveDocument(docPath); err == nil && owner.Kind == OwnerServed {
 		// An open window that loaded the app before it moved into a served
-		// folder posts to /_/save/<token>; answer moved-or-deleted cleanly.
-		if r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, "/_/save/") {
-			writeMovedOrDeletedConflict(w)
-			return true
+		// folder posts to /_/save/<old-token>; answer moved-or-deleted only
+		// when same-origin fetch headers match and the token was retired by
+		// that move, so current served tokens flow through AppLens and forged
+		// or headerless writes still get 403.
+		if r.Method == http.MethodPost {
+			if tok, ok := strings.CutPrefix(r.URL.Path, "/_/save/"); ok && sameOriginAppPost(r, r.Host) {
+				retired := a.isMovedOutToken(rec.ID, tok)
+				if !retired {
+					a.hostMu.RLock()
+					oldSite := a.bySlug[slug]
+					a.hostMu.RUnlock()
+					if oldSite != nil {
+						_, retired = oldSite.sessions.Lookup(tok)
+					}
+				}
+				if retired {
+					writeMovedOrDeletedConflict(w)
+					return true
+				}
+			}
 		}
 		f, ok := a.rt.cfg.ServedFolderByID(owner.FolderID)
 		if !ok {
@@ -786,10 +839,17 @@ func (a *app) serveAppSlug(w http.ResponseWriter, r *http.Request, slug string) 
 	}
 
 	// An open window that loaded the app inside a served folder and kept saving
-	// to bare /_/save after the file moved out gets moved-or-deleted cleanly.
-	if r.Method == http.MethodPost && (r.URL.Path == "/_/save" || r.URL.Path == "/save") {
-		writeMovedOrDeletedConflict(w)
-		return true
+	// to bare /_/save or to its retired served token after the file moved out
+	// gets moved-or-deleted cleanly (only with same-origin fetch headers).
+	if r.Method == http.MethodPost && sameOriginAppPost(r, r.Host) {
+		if r.URL.Path == "/_/save" || r.URL.Path == "/save" {
+			writeMovedOrDeletedConflict(w)
+			return true
+		}
+		if tok, ok := strings.CutPrefix(r.URL.Path, "/_/save/"); ok && a.isMovedOutToken(rec.ID, tok) {
+			writeMovedOrDeletedConflict(w)
+			return true
+		}
 	}
 
 	a.hostMu.RLock()

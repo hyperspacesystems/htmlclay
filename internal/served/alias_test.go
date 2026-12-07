@@ -97,7 +97,7 @@ func TestAliasHost(t *testing.T) {
 		}
 	}
 
-	// 1. App page load at its word address -> 200, carries data-clay-app, not sandboxed.
+	// 1. App page load at its word address -> 200, carries data-clay-app and savetoken, not sandboxed.
 	r := do(lens, appHost, http.MethodGet, "/"+appRel, nav, "")
 	if r.Code != http.StatusOK {
 		t.Fatalf("1. app page load status = %d, want 200", r.Code)
@@ -105,6 +105,7 @@ func TestAliasHost(t *testing.T) {
 	if !strings.Contains(r.Body.String(), `data-clay-app="`+appID+`"`) {
 		t.Fatalf("1. served app missing data-clay-app: %s", r.Body.String())
 	}
+	appTok := extractSaveToken(t, r.Body.String())
 	if strings.Contains(r.Header().Get("Content-Security-Policy"), "sandbox") {
 		t.Fatalf("1. app word address must not apply folder stranger sandbox: %q", r.Header().Get("Content-Security-Policy"))
 	}
@@ -131,7 +132,7 @@ func TestAliasHost(t *testing.T) {
 
 	// 6. App saves itself from its word address, and data-clay-app is stripped before disk write.
 	savedBody := `<html data-clay-app="` + appID + `"><head><title>Timer</title></head><body><p>v2 saved at word address</p></body></html>`
-	r = do(lens, appHost, http.MethodPost, "/_/save", saveFrom(appHost, appRel), savedBody)
+	r = do(lens, appHost, http.MethodPost, "/_/save/"+appTok, saveFrom(appHost, appRel), savedBody)
 	if r.Code != http.StatusOK {
 		t.Fatalf("6. own save = %d (%s), want 200", r.Code, r.Body.String())
 	}
@@ -181,7 +182,7 @@ func TestAliasHost(t *testing.T) {
 	}
 
 	// 10. Folder address still saves the same file (one writer, one lock).
-	r = do(root, folderHost, http.MethodPost, "/_/save", saveFrom(folderHost, appRel), strings.Replace(appHTML, "v1", "v3 saved at folder address", 1))
+	r = do(root, folderHost, http.MethodPost, "/_/save/"+appTok, saveFrom(folderHost, appRel), strings.Replace(appHTML, "v1", "v3 saved at folder address", 1))
 	if r.Code != http.StatusOK {
 		t.Fatalf("10. folderHost save = %d (%s), want 200", r.Code, r.Body.String())
 	}
@@ -240,7 +241,7 @@ func TestAliasHost(t *testing.T) {
 			if cw.Code != http.StatusFound || cw.Header().Get("Location") != wantSelf {
 				t.Fatalf("15a. case-variant GET /timer/APP.html = %d Location=%q, want 302 %q", cw.Code, cw.Header().Get("Location"), wantSelf)
 			}
-			cSave := do(lens, appHost, http.MethodPost, "/_/save", saveFrom(appHost, "timer/APP.html"), strings.Replace(appHTML, "v1", "v4 case save", 1))
+			cSave := do(lens, appHost, http.MethodPost, "/_/save/"+appTok, saveFrom(appHost, "timer/APP.html"), strings.Replace(appHTML, "v1", "v4 case save", 1))
 			if cSave.Code != http.StatusOK {
 				t.Fatalf("15b. case-variant POST /_/save = %d %s, want 200", cSave.Code, cSave.Body.String())
 			}

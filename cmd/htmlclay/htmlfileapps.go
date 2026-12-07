@@ -112,12 +112,15 @@ type htmlFileAppsHost struct {
 	// stopDownloads ends the Linux watch of the Downloads folder; nil on a Mac.
 	stopDownloads func()
 
-	watchMu           sync.Mutex
-	watching          bool
-	watches           map[string]*appWatch
-	watchWG           sync.WaitGroup
-	ownWrites         map[string]ownWriteEcho
-	startupDone       chan struct{}
+	watchMu     sync.Mutex
+	watching    bool
+	watches     map[string]*appWatch
+	watchWG     sync.WaitGroup
+	ownWrites   map[string]ownWriteEcho
+	startupDone chan struct{}
+
+	movedTokensMu     sync.Mutex
+	movedOutTokens    map[string]map[string]bool // app id -> retired pre-move save tokens
 	scriptCheckCtx    context.Context
 	scriptCheckCancel context.CancelFunc
 	scriptChecks      sync.WaitGroup
@@ -709,6 +712,15 @@ func (a *app) healLauncher(r htmlfileapps.Record) (htmlfileapps.Record, bool) {
 func (a *app) followDocument(r htmlfileapps.Record, path string) htmlfileapps.Record {
 	oldPath := canonicalPath(r.DocumentPath)
 	path = canonicalPath(path)
+	if oldPath != "" && oldPath != path && a.served != nil {
+		oldOwner, oldErr := a.ResolveDocument(oldPath)
+		newOwner, newErr := a.ResolveDocument(path)
+		if oldErr == nil && oldOwner.Kind == OwnerServed && (newErr != nil || newOwner.Kind != OwnerServed) {
+			if tok := a.served.PageToken(oldOwner.FolderID, oldOwner.RelativePath); tok != "" {
+				a.noteMovedOutToken(r.ID, tok)
+			}
+		}
+	}
 	bookmark, folderBookmark := a.bookmarksFor(path)
 	documentID := documentIDAt(path)
 	updated, err := a.htmlFileApps.store.Update(r.ID, func(x *htmlfileapps.Record) {

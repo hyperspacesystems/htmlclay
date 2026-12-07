@@ -93,6 +93,9 @@ type rootServer struct {
 	wirePolicy wire.Policy
 	// internalDir is the app's own data folder, the one nothing under it may name.
 	internalDir string
+	// tokens binds each served page's <html savetoken> to its root-relative path
+	// when publicHost != "".
+	tokens *pageTokenStore
 }
 
 // htmlRoutePattern is Local's SPA-aware route: the document names an .html or
@@ -127,10 +130,21 @@ func newRootServer(root rootSpec, cfg config) (*rootServer, error) {
 	}
 	tailwind := newTailwindHost(baseDir, compile, registry)
 	hooks.tailwind = tailwind
+	tokens := newPageTokenStore(baseDir)
 	host := newCommitHost(baseDir, root.id, registry, hooks, runtime.Releases)
 	host.service = cfg.service
-	host.onStructure = cfg.onStructure
-	host.onRetire = cfg.onRetire
+	host.onStructure = func(rootID, from, to string, isDir bool) {
+		tokens.move(from, to, isDir)
+		if cfg.onStructure != nil {
+			cfg.onStructure(rootID, from, to, isDir)
+		}
+	}
+	host.onRetire = func(rootID, name string, isDir bool) {
+		tokens.retire(name, isDir)
+		if cfg.onRetire != nil {
+			cfg.onRetire(rootID, name, isDir)
+		}
+	}
 	host.onCreate = cfg.onCreate
 	host.stranger = cfg.stranger
 	host.onCopy = cfg.onCopy
@@ -186,10 +200,20 @@ func newRootServer(root rootSpec, cfg config) (*rootServer, error) {
 		syncDataWorker:  dataWorker,
 		control:         newControlRoot(root.id, baseDir, registry, host, cfg.events),
 		framePolicy:     framePolicy,
+		tokens:          tokens,
 	}
 	if cfg.service != nil {
 		server.service = cfg.service
-		server.serviceProxy = newServiceProxy(cfg.service, root.id, cfg.dashboard)
+		var tokenFor func(string) string
+		if root.publicHost != "" {
+			tokenFor = func(rel string) string {
+				if realPath, err := resolveReadPath(server.registry, rel); err == nil && server.strangerPage(realPath) {
+					return ""
+				}
+				return server.tokenFor(rel)
+			}
+		}
+		server.serviceProxy = newServiceProxy(cfg.service, root.id, cfg.dashboard, tokenFor)
 	}
 	return server, nil
 }
@@ -226,7 +250,7 @@ func (s *rootServer) policy(r *http.Request) originPolicy {
 
 func (s *rootServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Security-Policy", s.framePolicy)
-	urlPath, marked, ok := gate(w, r, s.policy(r))
+	urlPath, marked, ok := gateFor(w, r, s.policy(r), s.fromService(r))
 	if !ok {
 		return
 	}
@@ -259,6 +283,14 @@ func (s *rootServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	versionTail, hasVersionTail := routeTail(urlPath, "/version/")
 	restoreTail, hasRestoreTail := routeTail(urlPath, "/restore/")
 	dataLossTail, hasDataLossTail := routeTail(urlPath, "/data-loss/")
+	saveToken, hasSaveToken := singleSegmentTail(urlPath, "/save/")
+	uploadToken, hasUploadToken := singleSegmentTail(urlPath, "/upload/")
+	unsavedToken, hasUnsavedToken := singleSegmentTail(urlPath, "/unsaved/")
+	metaToken, hasMetaToken := singleSegmentTail(urlPath, "/meta/")
+	pageStateToken, hasPageStateToken := singleSegmentTail(urlPath, "/blockeditor-state/")
+	installAppToken, hasInstallAppToken := singleSegmentTail(urlPath, "/install-app/")
+	openAppToken, hasOpenAppToken := singleSegmentTail(urlPath, "/open-app/")
+	docActionBase, docActionToken, hasDocAction := matchDocumentActionPath(urlPath)
 	// Express matches its routes non-strictly, so `/upload` answers `/upload/` too.
 	systemPath := strings.TrimSuffix(urlPath, "/")
 	apiName := apiDocumentName(urlPath)
@@ -269,9 +301,11 @@ func (s *rootServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	var err error
 	switch {
 	case marked && getOrHead && urlPath == "/data-loss":
-		err = s.serveDataLossGet(w, r)
-	case marked && r.Method == http.MethodPost && urlPath == "/unsaved" && s.publicHost != "":
-		err = s.serveUnsavedReport(w, r)
+		err = s.serveDataLossGet(w, r, "")
+	case marked && getOrHead && hasDataLossTail:
+		err = s.serveDataLossGet(w, r, dataLossTail)
+	case marked && r.Method == http.MethodPost && (urlPath == "/unsaved" || hasUnsavedToken) && s.publicHost != "":
+		err = s.serveUnsavedReport(w, r, unsavedToken)
 	case marked && r.Method == http.MethodPost && urlPath == "/data-loss":
 		err = s.serveDataLossPost(w, r, "")
 	case marked && r.Method == http.MethodPost && hasDataLossTail:
@@ -290,20 +324,23 @@ func (s *rootServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		err = s.serveAPIGet(w, r, apiName)
 	case marked && getOrHead && systemPath == "/api":
 		err = s.serveAPIGet(w, r, "index.html")
-	case marked && r.Method == http.MethodPost && systemPath == "/upload":
-		err = s.serveUpload(w, r)
-	case marked && r.Method == http.MethodPost && (systemPath == "/install-app" || systemPath == "/open-app"):
-		err = s.serveAppAction(w, r, systemPath == "/install-app")
-	case marked && r.Method == http.MethodPost && documentActionSegments[systemPath]:
-		err = s.serveDocumentAction(w, r)
+	case marked && r.Method == http.MethodPost && (systemPath == "/upload" || hasUploadToken):
+		err = s.serveUpload(w, r, uploadToken)
+	case marked && r.Method == http.MethodPost && (systemPath == "/install-app" || hasInstallAppToken):
+		err = s.serveAppAction(w, r, true, installAppToken)
+	case marked && r.Method == http.MethodPost && (systemPath == "/open-app" || hasOpenAppToken):
+		err = s.serveAppAction(w, r, false, openAppToken)
+	case marked && r.Method == http.MethodPost && hasDocAction:
+		_ = docActionBase
+		err = s.serveDocumentAction(w, r, docActionToken)
 	case marked && getOrHead && strings.HasPrefix(rawPath, theirsPrefix) && len(rawPath) > len(theirsPrefix):
 		err = s.serveTheirs(w, r)
 	case marked && getOrHead && strings.HasPrefix(rawPath, "/_/uploads/") && len(rawPath) > len("/_/uploads/"):
 		err = s.serveUploadFile(w, r)
-	case marked && getOrHead && urlPath == "/meta":
-		err = s.serveMeta(w, r)
-	case marked && getOrHead && urlPath == "/blockeditor-state":
-		err = s.servePageState(w, r)
+	case marked && getOrHead && (urlPath == "/meta" || hasMetaToken):
+		err = s.serveMeta(w, r, metaToken)
+	case marked && getOrHead && (urlPath == "/blockeditor-state" || hasPageStateToken):
+		err = s.servePageState(w, r, pageStateToken)
 	case marked && getOrHead && urlPath == preSpecSyncWorkerPath:
 		err = serveWorkerScript(w, s.syncWorker)
 	case marked && getOrHead && urlPath == syncDataWorkerPath:
@@ -313,7 +350,9 @@ func (s *rootServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodPost && relayAddress(urlPath) && bareAllowed(urlPath, marked):
 		err = s.serveRelay(w, r, urlPath)
 	case r.Method == http.MethodPost && urlPath == "/save" && bareAllowed(urlPath, marked):
-		err = s.serveSave(w, r)
+		err = s.serveSave(w, r, "")
+	case marked && r.Method == http.MethodPost && hasSaveToken:
+		err = s.serveSave(w, r, saveToken)
 	case getOrHead && isFavicon:
 		err = s.serveFavicon(w, r, favicon)
 	case getOrHead && isTemplate:

@@ -394,14 +394,33 @@ type versionRefusal struct {
 	Etag    string
 }
 
-// serveRestore is Local's POST /_/restore/<rootRel>/<versionName>: put one
-// version back.
+// serveRestore is Local's POST /_/restore/<rootRel>/<versionName> and tokenized
+// POST /_/restore/<token>/<versionName>: put one version back.
 func (s *rootServer) serveRestore(w http.ResponseWriter, r *http.Request, tail string) error {
-	match := docVersionPattern.FindStringSubmatch(tail)
-	if match == nil {
-		return versionErrorAnswer(w, r, http.StatusBadRequest, "not an HTML document")
+	var pathToken, rel, versionName string
+	if cut := strings.IndexByte(tail, '/'); cut > 0 && !strings.Contains(tail[cut+1:], "/") {
+		candTok, candVer := tail[:cut], tail[cut+1:]
+		if boundRel, ok := s.lookupToken(candTok); ok {
+			pathToken = candTok
+			rel = boundRel
+			versionName = candVer
+		}
 	}
-	rel, versionName := match[1], match[2]
+	if rel == "" {
+		match := docVersionPattern.FindStringSubmatch(tail)
+		if match == nil {
+			if s.publicHost != "" && !s.fromService(r) {
+				if _, ok := s.authorizePageTarget(r, "", "", documentURLHeader(r)); !ok {
+					return versionErrorAnswer(w, r, http.StatusForbidden, "Save token does not match this document.")
+				}
+			}
+			return versionErrorAnswer(w, r, http.StatusBadRequest, "not an HTML document")
+		}
+		rel, versionName = match[1], match[2]
+	}
+	if _, ok := s.authorizePageTarget(r, pathToken, rel, documentURLHeader(r)); !ok {
+		return versionErrorAnswer(w, r, http.StatusForbidden, "Save token does not match this document.")
+	}
 	if !isVersionFileName(versionName) {
 		return versionErrorAnswer(w, r, http.StatusBadRequest, "invalid version name")
 	}

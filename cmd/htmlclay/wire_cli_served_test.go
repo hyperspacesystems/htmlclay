@@ -252,10 +252,8 @@ func TestM3WireDiscovery(t *testing.T) {
 		rewritten := strings.Replace(servedTestDocument, "<p>first</p>", "<p>rewritten</p>", 1)
 		f.wireServedHandlerRewrite(t, rewritten)
 
-		rec := servedRequest(t, f.a, http.MethodPost, f.host, "/_/save", servedTestDocument, map[string]string{
-			"Document-URL": "http://" + f.host + "/" + servedWireDocumentName,
-			"Content-Type": "text/html",
-			"If-Match":     before,
+		rec := servedPageSave(t, f.a, f.host, servedWireDocumentName, servedTestDocument, map[string]string{
+			"If-Match": before,
 		})
 		if rec.Code != http.StatusPreconditionFailed {
 			t.Fatalf("POST /_/save with the old etag = %d, want %d (%s)", rec.Code, http.StatusPreconditionFailed, rec.Body.String())

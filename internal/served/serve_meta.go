@@ -225,10 +225,33 @@ func withExtension(extensions []string, name string) []string {
 	return append(out, extensions[i:]...)
 }
 
-// serveMeta is Local's GET /_/meta: the host's capabilities, and the facts and
-// stamp of the document the request names, withheld by omission on every
-// failure.
-func (s *rootServer) serveMeta(w http.ResponseWriter, r *http.Request) error {
+// serveMeta is Local's GET /_/meta and tokenized GET /_/meta/<token>: the
+// host's capabilities, and the facts and stamp of the document the request
+// names, withheld by omission on every failure.
+func (s *rootServer) serveMeta(w http.ResponseWriter, r *http.Request, pathToken string) error {
+	var boundName string
+	if pathToken != "" {
+		rel, ok := s.lookupToken(pathToken)
+		if !ok {
+			encoded, err := jsonStringify(orderedObject{{Key: "error", Value: "invalid token"}})
+			if err != nil {
+				return err
+			}
+			sendJSON(w, r, http.StatusUnauthorized, encoded)
+			return nil
+		}
+		if href := documentURLHeader(r); href != "" {
+			if !hrefIsThisOrigin(r, href) || !sameDocRel(s.baseDir, rel, resolveResourceFromHref(href)) {
+				encoded, err := jsonStringify(orderedObject{{Key: "error", Value: "Save token does not match this document."}})
+				if err != nil {
+					return err
+				}
+				sendJSON(w, r, http.StatusForbidden, encoded)
+				return nil
+			}
+		}
+		boundName = rel
+	}
 	svc := s.service.active()
 	extensions := trialMetaExtensions
 	if svc != nil {
@@ -241,10 +264,16 @@ func (s *rootServer) serveMeta(w http.ResponseWriter, r *http.Request) error {
 		{Key: "spec", Value: 1},
 		{Key: "extensions", Value: extensions},
 	}
-	if href := documentURLHeader(r); href != "" {
-		document := s.metaDocument(href)
+	docName := boundName
+	if docName == "" {
+		if href := documentURLHeader(r); href != "" {
+			docName = resolveResourceFromHref(href)
+		}
+	}
+	if docName != "" {
+		document := s.metaDocument(docName, pathToken)
 		if document != nil {
-			if actions := s.appActions(r, href); actions != nil {
+			if actions := s.appActions(r, docName, pathToken); actions != nil {
 				*document = append(*document, kv{Key: "actions", Value: actions})
 			}
 			if sameOriginDiscovery(r) {
@@ -262,11 +291,10 @@ func (s *rootServer) serveMeta(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-// metaDocument builds the document block for one Document-URL, or nothing when
-// the document is not there or cannot be read: every failure is the same
-// omission, never a different answer.
-func (s *rootServer) metaDocument(href string) *orderedObject {
-	name := resolveResourceFromHref(href)
+// metaDocument builds the document block for one resolved document name, or
+// nothing when the document is not there or cannot be read: every failure is
+// the same omission, never a different answer.
+func (s *rootServer) metaDocument(name, pathToken string) *orderedObject {
 	filePath, err := resolveWriteTarget(s.registry, name)
 	if err != nil {
 		return nil
@@ -283,6 +311,12 @@ func (s *rootServer) metaDocument(href string) *orderedObject {
 	if err != nil {
 		return nil
 	}
+	stateHref := "/_/blockeditor-state"
+	guardHref := "/_/data-loss"
+	if pathToken != "" {
+		stateHref += "/" + pathToken
+		guardHref += "/" + pathToken
+	}
 	document := orderedObject{
 		{Key: "writable", Value: true},
 		{Key: "maxBytes", Value: saveMaxBytes},
@@ -293,10 +327,10 @@ func (s *rootServer) metaDocument(href string) *orderedObject {
 			{Key: "access", Value: uploadAccess},
 		}},
 		{Key: "etag", Value: specwire.Etag(logical)},
-		{Key: "blockeditorState", Value: orderedObject{{Key: "href", Value: "/_/blockeditor-state"}}},
+		{Key: "blockeditorState", Value: orderedObject{{Key: "href", Value: stateHref}}},
 	}
 	if pageExtension.MatchString(name) {
-		document = append(document, kv{Key: "dataGuard", Value: orderedObject{{Key: "href", Value: "/_/data-loss"}}})
+		document = append(document, kv{Key: "dataGuard", Value: orderedObject{{Key: "href", Value: guardHref}}})
 	}
 	// §6: the id of the save that produced exactly these bytes, when this host can
 	// still prove the pairing. This is the surface a client asks after a save
@@ -322,20 +356,24 @@ const appWindowUserAgent = "HTMLClayApp/"
 
 // appActions is the page menu's app item for a served document: Install as app,
 // or Open in app once installed.
-func (s *rootServer) appActions(r *http.Request, href string) orderedObject {
+func (s *rootServer) appActions(r *http.Request, name, pathToken string) orderedObject {
 	hook := s.htmlFileApp
 	if hook == nil {
 		return nil
 	}
-	filePath, err := resolveWriteTarget(s.registry, resolveResourceFromHref(href))
+	filePath, err := resolveWriteTarget(s.registry, name)
 	if err != nil {
 		return nil
 	}
+	suffix := ""
+	if pathToken != "" {
+		suffix = "/" + pathToken
+	}
 	switch hook(filePath, strings.Contains(r.UserAgent(), appWindowUserAgent)) {
 	case "install":
-		return orderedObject{{Key: "installApp", Value: orderedObject{{Key: "post", Value: "/_/install-app"}}}}
+		return orderedObject{{Key: "installApp", Value: orderedObject{{Key: "post", Value: "/_/install-app" + suffix}}}}
 	case "open":
-		return orderedObject{{Key: "openApp", Value: orderedObject{{Key: "post", Value: "/_/open-app"}}}}
+		return orderedObject{{Key: "openApp", Value: orderedObject{{Key: "post", Value: "/_/open-app" + suffix}}}}
 	}
 	return nil
 }

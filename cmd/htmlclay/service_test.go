@@ -123,10 +123,7 @@ func waitForServiceSettled(t *testing.T, a *app, within time.Duration) {
 func saveServed(t *testing.T, a *app, name, dir, document string) {
 	t.Helper()
 	host := servedHostName(name, servedTestPort)
-	rec := servedRequest(t, a, http.MethodPost, host, "/_/save", document, map[string]string{
-		"Document-URL": "http://" + host + "/index.html",
-		"Content-Type": "text/html",
-	})
+	rec := servedPageSave(t, a, host, "index.html", document, nil)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("POST /_/save = %d, want 200 (%s)", rec.Code, rec.Body.String())
 	}

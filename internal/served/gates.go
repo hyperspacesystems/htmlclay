@@ -176,14 +176,43 @@ func admittedAsPage(r *http.Request) bool {
 	return len(r.Header.Values("Sec-Fetch-Site")) != 0 || len(r.Header.Values("Origin")) != 0
 }
 
+func isWriteMethod(method string) bool {
+	switch method {
+	case http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete:
+		return true
+	}
+	return false
+}
+
+// isPageOnlyWriteRoute reports whether a mutating request to urlPath (after
+// stripping any /_/ marker) is a page-only write route that must refuse
+// requests carrying neither Origin nor Sec-Fetch-Site. The data API (/_/api
+// and plain-URL ?data= posts) is excluded on purpose so programs keep writing.
+func isPageOnlyWriteRoute(urlPath string, marked bool) bool {
+	if marked {
+		switch systemRouteSegment(urlPath) {
+		case "save", "restore", "upload", "data-loss", "unsaved",
+			"install-app", "open-app",
+			"reveal", "versions-folder", "export", "code-editor", "duplicate",
+			"sync", "live-sync", "presence":
+			return true
+		}
+		return false
+	}
+	return urlPath == "/save" || relayAddress(urlPath)
+}
+
 func gate(w http.ResponseWriter, r *http.Request, p originPolicy) (string, bool, bool) {
+	return gateFor(w, r, p, false)
+}
+
+func gateFor(w http.ResponseWriter, r *http.Request, p originPolicy, trustedService bool) (string, bool, bool) {
 	if !p.hostAllowed(r.Host) {
 		sendText(w, r, http.StatusForbidden, "Invalid Host header")
 		return "", false, false
 	}
 
-	switch r.Method {
-	case http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete:
+	if isWriteMethod(r.Method) {
 		if !originAllowed(w, r, p) {
 			return "", false, false
 		}
@@ -204,6 +233,14 @@ func gate(w http.ResponseWriter, r *http.Request, p originPolicy) (string, bool,
 			refuseOrigin(w, r)
 			return "", false, false
 		}
+	}
+
+	// Page-only write routes refuse requests carrying neither Origin nor
+	// Sec-Fetch-Site. Checked per route, never in originAllowed, so POST /_/api
+	// and ?data= posts keep admitting programs.
+	if !p.byPort && !trustedService && isWriteMethod(r.Method) && isPageOnlyWriteRoute(path, marked) && !admittedAsPage(r) {
+		refuseOrigin(w, r)
+		return "", false, false
 	}
 
 	setSessionCookies(w)

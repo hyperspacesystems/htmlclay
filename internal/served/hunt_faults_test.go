@@ -171,6 +171,11 @@ func (s *huntSite) huntServedRequest(t *testing.T, method, path, contentType, bo
 	request.Header.Set("Origin", "http://"+huntPublicHost)
 	request.Header.Set("Sec-Fetch-Site", "same-origin")
 	request.Header.Set("Document-URL", "http://"+huntPublicHost+"/doc.html")
+	if s.host != nil {
+		if root := s.host.byID[huntRootID]; root != nil {
+			request.Header.Set("Save-Token", root.tokenFor("doc.html"))
+		}
+	}
 	if contentType != "" {
 		request.Header.Set("Content-Type", contentType)
 	}

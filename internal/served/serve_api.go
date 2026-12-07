@@ -488,6 +488,9 @@ func readAPIWriteBody(r *http.Request) ([]byte, bool, error) {
 // through the document's own rules tag, or through the caller's `?data=` rules,
 // and the written bytes are committed through the data-api lane.
 func (s *rootServer) serveAPIWrite(w http.ResponseWriter, r *http.Request, name string) error {
+	if !s.authorizeAPIWrite(w, r, name) {
+		return nil
+	}
 	body, tooLarge, err := readAPIWriteBody(r)
 	if err != nil {
 		return apiAnswer(w, r, http.StatusBadRequest, apiUnreadableBody)

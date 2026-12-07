@@ -146,21 +146,22 @@ type writeProof struct {
 // parses the whole document, and a save must never wait for that. prev is the
 // bytes the write replaced (nil when there were none) and next is what was stored.
 func (s *Server) observeWrite(f *session.File, key string, prev, next []byte, prov dataguard.Provenance, proof ...writeProof) {
-	if key == "" || !isExtractable(f.AbsPath) {
+	if key == "" || !isExtractable(f.Path()) {
 		return
 	}
 	s.noteGuardSeen(key, next)
 	s.guardQueue.Do(key, func() {
+		absPath := f.Path()
 		s.guard.Observe(dataguard.Observation{
 			Key:          key,
-			AbsPath:      f.AbsPath,
+			AbsPath:      absPath,
 			NewHTML:      next,
 			PrevHTML:     prev,
 			Prov:         prov,
 			IfMatched:    len(proof) > 0 && proof[0].IfMatched,
 			ProvenReader: len(proof) > 0 && proof[0].ProvenReader,
 			FromPage:     len(proof) > 0 && proof[0].FromPage,
-			History:      NewGuardHistory(s.versions, key, f.AbsPath),
+			History:      NewGuardHistory(s.versions, key, absPath),
 			Notify:       s.guardNotify(f, key),
 		})
 	})
@@ -171,14 +172,15 @@ func (s *Server) observeWrite(f *session.File, key string, prev, next []byte, pr
 // every other live-lane notification drops them.
 func (s *Server) guardNotify(f *session.File, key string) func(kind string, event *dataguard.ClientEvent, id string) {
 	return func(kind string, event *dataguard.ClientEvent, id string) {
+		absPath := f.Path()
 		switch kind {
 		case "raised":
-			if pErr := s.versions.SetProvisional(key, f.AbsPath, false); pErr != nil {
-				s.Logger.Printf("Could not clear provisional flag for %s: %v", f.RelPath, pErr)
+			if pErr := s.versions.SetProvisional(key, absPath, false); pErr != nil {
+				s.Logger.Printf("Could not clear provisional flag for %s: %v", f.Rel(), pErr)
 			}
-			s.coord.evict(f, s.hub.notifyGuard(f.AbsPath, "raised", "Saved data overwritten", event))
+			s.coord.evict(f, s.hub.notifyGuard(absPath, "raised", "Saved data overwritten", event))
 		case "resolved":
-			s.coord.evict(f, s.hub.notifyGuard(f.AbsPath, "resolved", "Data guard resolved", map[string]string{"id": id}))
+			s.coord.evict(f, s.hub.notifyGuard(absPath, "resolved", "Data guard resolved", map[string]string{"id": id}))
 		}
 	}
 }

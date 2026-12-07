@@ -349,7 +349,11 @@ func TestAppAddressServedFolderAndRouter(t *testing.T) {
 	}
 
 	// 4. Own save succeeds 200; sibling save and /_/api/files are refused 403.
-	ownSave := doHostReq(t, a, http.MethodPost, bu.Scheme+"://"+bu.Host+"/_/save", []byte(strings.Replace(docHTML, "board v1", "board v2", 1)), func(r *http.Request) {
+	boardTok := extractAttrValue(getW.Body.String(), "savetoken")
+	if boardTok == "" {
+		t.Fatalf("GET board missing savetoken:\n%s", getW.Body.String())
+	}
+	ownSave := doHostReq(t, a, http.MethodPost, bu.Scheme+"://"+bu.Host+"/_/save/"+boardTok, []byte(strings.Replace(docHTML, "board v1", "board v2", 1)), func(r *http.Request) {
 		r.Header.Set("Origin", bu.Scheme+"://"+bu.Host)
 		r.Header.Set("Sec-Fetch-Site", "same-origin")
 		r.Header.Set("Document-URL", boardURL)
@@ -357,7 +361,7 @@ func TestAppAddressServedFolderAndRouter(t *testing.T) {
 	if ownSave.Code != http.StatusOK {
 		t.Fatalf("POST own /_/save = %d %s, want 200", ownSave.Code, ownSave.Body.String())
 	}
-	sibSave := doHostReq(t, a, http.MethodPost, bu.Scheme+"://"+bu.Host+"/_/save", []byte(`<!DOCTYPE html><html><body>pwn</body></html>`), func(r *http.Request) {
+	sibSave := doHostReq(t, a, http.MethodPost, bu.Scheme+"://"+bu.Host+"/_/save/"+boardTok, []byte(`<!DOCTYPE html><html><body>pwn</body></html>`), func(r *http.Request) {
 		r.Header.Set("Origin", bu.Scheme+"://"+bu.Host)
 		r.Header.Set("Sec-Fetch-Site", "same-origin")
 		r.Header.Set("Document-URL", bu.Scheme+"://"+bu.Host+"/about.html")
@@ -887,8 +891,12 @@ func TestStorageKeyStripped(t *testing.T) {
 		t.Fatalf("served Clay-Source: 1 leaked data-clay-app:\n%s", srcServed.Body.String())
 	}
 
+	servedTok := extractAttrValue(getServed.Body.String(), "savetoken")
+	if servedTok == "" {
+		t.Fatalf("served GET missing savetoken:\n%s", getServed.Body.String())
+	}
 	postedServed := strings.Replace(getServed.Body.String(), "entry 1", "entry 3", 1)
-	saveServed := doHostReq(t, a, http.MethodPost, su.Scheme+"://"+su.Host+"/_/save", []byte(postedServed), func(r *http.Request) {
+	saveServed := doHostReq(t, a, http.MethodPost, su.Scheme+"://"+su.Host+"/_/save/"+servedTok, []byte(postedServed), func(r *http.Request) {
 		r.Header.Set("Origin", su.Scheme+"://"+su.Host)
 		r.Header.Set("Sec-Fetch-Site", "same-origin")
 		r.Header.Set("Document-URL", servedURL)

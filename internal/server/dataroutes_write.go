@@ -141,6 +141,9 @@ func (s *Server) handleDataAPIWrite(w http.ResponseWriter, r *http.Request) {
 			})
 			return
 		}
+		if !s.tokenMatchesDocumentURL(w, r, f) {
+			return
+		}
 		if s.trustedWriteRevoked(f) {
 			writeWriteError(w, http.StatusForbidden, writeErrorBody{
 				Error:   "Not writable",

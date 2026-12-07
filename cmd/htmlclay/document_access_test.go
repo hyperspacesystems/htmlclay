@@ -159,7 +159,8 @@ func saveTarget(t *testing.T, a *app, absPath string) (host, target string, head
 	}
 	if owner.Kind == OwnerServed {
 		host = strings.TrimPrefix(owner.PublicOrigin, "http://")
-		return host, "/_/save", map[string]string{"Document-URL": owner.URL()}
+		tok := servedSaveToken(t, a, host, owner.RelativePath)
+		return host, "/_/save/" + tok, map[string]string{"Document-URL": owner.URL()}
 	}
 	registerForSave(t, a, absPath)
 	s, ok := siteOf(a, absPath)

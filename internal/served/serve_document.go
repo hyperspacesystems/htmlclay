@@ -59,6 +59,11 @@ func (s *rootServer) serveHtml(w http.ResponseWriter, r *http.Request, filePath,
 			} else {
 				served = htmlutil.StripAppID(served)
 			}
+			if s.publicHost != "" && !(aliasHost(r) == "" && s.strangerPage(filePath)) {
+				if tok := s.tokenFor(name); tok != "" {
+					served = htmlutil.InjectToken(served, tok)
+				}
+			}
 		}
 		if s.offlineBoot != nil && dest == "document" {
 			served = s.offlineBoot(served)
