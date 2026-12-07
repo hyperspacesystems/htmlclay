@@ -2,6 +2,7 @@ package appwindow
 
 import (
 	"encoding/json"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -92,7 +93,7 @@ func (p *powers) act(power, method string, raw json.RawMessage, done func(string
 		})
 	case "shortcuts.register":
 		acc, ok := htmlfileapps.ParseAccelerator(a.Accelerator)
-		if !ok || !acc.GlobalAllowed() {
+		if !ok || !acc.GlobalAllowedOn(runtime.GOOS) {
 			done(denied("invalid"))
 			return
 		}

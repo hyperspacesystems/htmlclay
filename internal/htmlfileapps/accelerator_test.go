@@ -46,3 +46,25 @@ func TestAcceleratorsParseToOneNameAndKeepReservedKeys(t *testing.T) {
 		}
 	}
 }
+
+func TestGlobalShortcutsOutsideTheMacNeedTwoModifiers(t *testing.T) {
+	for text, want := range map[string]bool{
+		"Ctrl+C": false, "Cmd+S": false, "Alt+F": false, "Shift+A": false, "Ctrl+Space": false,
+		"Ctrl+Shift+K": true, "Cmd+Alt+J": true, "Alt+Shift+M": true, "Ctrl+Shift+F2": true,
+		"Ctrl+Alt+F2": false, "Cmd+Alt+F12": false,
+	} {
+		a, ok := ParseAccelerator(text)
+		if !ok {
+			t.Fatalf("%s did not parse", text)
+		}
+		if got := a.GlobalAllowedOn("linux"); got != want {
+			t.Errorf("GlobalAllowedOn(linux) for %s = %v, want %v", text, got, want)
+		}
+	}
+	for _, text := range []string{"Ctrl+C", "Cmd+C", "Ctrl+Alt+F2"} {
+		a, _ := ParseAccelerator(text)
+		if a.GlobalAllowedOn("darwin") != a.GlobalAllowed() {
+			t.Errorf("the Mac's rule changed for %s", text)
+		}
+	}
+}

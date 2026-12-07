@@ -118,6 +118,22 @@ func (a Accelerator) GlobalAllowed() bool {
 	return true
 }
 
+// GlobalAllowedOn is GlobalAllowed for goos. Outside the Mac, Cmd means Ctrl
+// and Ctrl with one key is every app's own shortcut (Ctrl+C, Ctrl+S), so a
+// shortcut for the whole desktop needs Ctrl with Alt or Shift, or Alt with
+// Shift; and Ctrl+Alt with F1 to F12 stays the system's (it switches to a
+// text console).
+func (a Accelerator) GlobalAllowedOn(goos string) bool {
+	if goos == "darwin" {
+		return a.GlobalAllowed()
+	}
+	ctrl := a.Ctrl || a.Cmd
+	if !(ctrl && (a.Alt || a.Shift)) && !(a.Alt && a.Shift) {
+		return false
+	}
+	return !(ctrl && a.Alt && len(a.Key) > 1 && a.Key[0] == 'F')
+}
+
 // MenuAllowed reports whether a page menu item may use this combination: it
 // needs ⌘ or ⌃, so plain typing never fires it, and ⌘Q, ⌘W, ⌘H and ⌘M stay
 // the window's own.

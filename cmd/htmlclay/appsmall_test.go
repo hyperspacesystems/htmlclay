@@ -3,6 +3,7 @@
 package main
 
 import (
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -182,7 +183,7 @@ func TestAReservedShortcutIsRefusedWithoutAsking(t *testing.T) {
 	r.freshLoad()
 	r.call("1.1", "shortcuts", "register", map[string]string{"accelerator": "Cmd+C"})
 	reply := r.reply("1.1")
-	if reply.Code != "invalid" || reply.Message != msgShortcutReserved {
+	if reply.Code != "invalid" || reply.Message != shortcutReservedMessage(runtime.GOOS) {
 		t.Fatalf("register Cmd+C = %+v, want invalid with the reserved sentence", reply)
 	}
 	if n := len(r.a.registry().Pending()); n != 0 {
@@ -268,7 +269,7 @@ func TestSetMenuKeepsItsLimits(t *testing.T) {
 		items[i] = map[string]string{"id": "item" + string(rune('a'+i)), "label": "Item"}
 	}
 	r.call("1.1", "app", "setMenu", map[string]any{"sections": []any{map[string]any{"label": "Timer", "items": items}}})
-	if reply := r.reply("1.1"); reply.Code != "invalid" || reply.Message != msgMenuTooBig {
+	if reply := r.reply("1.1"); reply.Code != "invalid" || reply.Message != menuTooBigMessage(runtime.GOOS) {
 		t.Fatalf("a 25 item menu = %+v, want invalid with the menu sentence", reply)
 	}
 	r.call("1.2", "app", "setMenu", map[string]any{"sections": []any{map[string]any{
