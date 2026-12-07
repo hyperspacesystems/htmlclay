@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/panphora/htmlclay/internal/appwindow/winapi"
+	"github.com/panphora/htmlclay/internal/netlimit"
 )
 
 // NavAction is what a window does with a navigation request.
@@ -128,5 +129,5 @@ func inReach(targetOrigin string, reach []string) bool {
 			return true
 		}
 	}
-	return false
+	return netlimit.Allows(reach, targetOrigin)
 }

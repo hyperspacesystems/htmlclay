@@ -45,6 +45,10 @@ func TestScanFindsWhatCodeNames(t *testing.T) {
 		{"json data script never counts", `<script type="application/json">{"u":"https://data.example.com"}</script>`, nil},
 		{"loopback and localhost never count", `<script>fetch("http://127.0.0.1:4321/x"); fetch("http://notes.localhost:1/x"); fetch("http://localhost:3000")</script>`, nil},
 		{"built addresses never count", "<script>const h = \"evil\" + \".example\"; fetch(\"https://\" + h + \"/c\"); fetch(`https://${h}/d`)</script>", nil},
+		{"map tile pattern becomes any host under its base", `<script>L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png')</script>`, []string{"https://*.tile.openstreetmap.org"}},
+		{"template literal pattern", "<script>const u = `https://${sub}.cdn.example.com/a.js`</script>", []string{"https://*.cdn.example.com"}},
+		{"a pattern over a public suffix never counts", `<script>fetch('https://{user}.github.io/x')</script>`, nil},
+		{"a pattern over localhost never counts", `<script>fetch('http://{n}.app.localhost:3000/x')</script>`, nil},
 		{"schema.org type never counts", `<div itemscope itemtype="https://schema.org/Person"></div><script>const t = "https://schema.org/Thing"</script>`, nil},
 	}
 	for _, c := range cases {
@@ -81,7 +85,8 @@ func TestScanReportsBuiltAddresses(t *testing.T) {
 // would fall back to allowing everything), a stored entry injecting a
 // directive, or an empty list allowing more than 'self'.
 func TestPolicyAllowsSelfAndReachOnly(t *testing.T) {
-	p := Policy("http://htmlclay-fig.localhost:4321/notes.html", []string{"https://api.example.com", "https://x.example.com; script-src *", "*", "https://ok.example.com/path"})
+	p := Policy("http://htmlclay-fig.localhost:4321/notes.html", []string{"https://api.example.com", "https://x.example.com; script-src *", "*", "https://ok.example.com/path",
+		"https://*.tile.example.org", "https://*.github.io", "https://*.*.example.org"})
 	directives := map[string]string{}
 	for _, d := range strings.Split(p, "; ") {
 		name, rest, _ := strings.Cut(d, " ")
@@ -98,10 +103,14 @@ func TestPolicyAllowsSelfAndReachOnly(t *testing.T) {
 		if !strings.HasPrefix(got, "'self' https://api.example.com") {
 			t.Fatalf("%s = %q, want 'self' and the reach first", name, got)
 		}
-		for _, bad := range []string{"x.example.com", "*", "ok.example.com"} {
+		sources := strings.Fields(got)
+		for _, bad := range []string{"x.example.com", "ok.example.com", "github.io", "*.*"} {
 			if strings.Contains(got, bad) {
 				t.Fatalf("%s = %q lets the invalid entry %q in", name, got, bad)
 			}
+		}
+		if slices.Contains(sources, "*") || !slices.Contains(sources, "https://*.tile.example.org") {
+			t.Fatalf("%s = %q, want the pattern origin and no bare *", name, got)
 		}
 	}
 	if directives["object-src"] != "'none'" || directives["base-uri"] != "'self'" || directives["worker-src"] != "'self' blob:" {
@@ -118,5 +127,31 @@ func TestPolicyAllowsSelfAndReachOnly(t *testing.T) {
 	empty := Policy("http://htmlclay-fig.localhost:4321/notes.html", nil)
 	if !strings.Contains(empty, "default-src 'self'; ") || strings.Contains(empty, "https://") {
 		t.Fatalf("empty reach policy = %q, want 'self' only", empty)
+	}
+}
+
+func TestAllowsMatchesListedOriginsAndHostsUnderAPattern(t *testing.T) {
+	reach := []string{"https://api.example.com", "https://*.tile.example.org", "https://*.ws.example.org:8443"}
+	cases := []struct {
+		target string
+		want   bool
+	}{
+		{"https://api.example.com", true},
+		{"https://a.tile.example.org", true},
+		{"https://a.b.tile.example.org", true},
+		{"https://tile.example.org", false},
+		{"http://a.tile.example.org", false},
+		{"https://a.tile.example.org.evil.test", false},
+		{"https://eviltile.example.org", false},
+		{"https://a.ws.example.org:8443", true},
+		{"https://a.ws.example.org", false},
+	}
+	for _, c := range cases {
+		if got := Allows(reach, c.target); got != c.want {
+			t.Errorf("Allows(%q) = %v, want %v", c.target, got, c.want)
+		}
+	}
+	if Allows([]string{"https://*.github.io"}, "https://me.github.io") {
+		t.Error("a stored pattern over a public suffix allowed a host under it")
 	}
 }

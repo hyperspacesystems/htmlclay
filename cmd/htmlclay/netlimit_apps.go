@@ -208,7 +208,7 @@ func (a *app) offlineFetchAllowed(origin, rawURL string) bool {
 	if err != nil || u.Host == "" {
 		return false
 	}
-	return slices.Contains(rec.Code.Reach, strings.ToLower(u.Scheme+"://"+u.Host))
+	return netlimit.Allows(rec.Code.Reach, strings.ToLower(u.Scheme+"://"+u.Host))
 }
 
 // limitWriter adds an app's network limit to every response at its word

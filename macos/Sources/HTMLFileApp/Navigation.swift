@@ -233,7 +233,20 @@ enum Navigation {
     }
 
     private static func inReach(_ targetOrigin: String, reach: [String]) -> Bool {
-        reach.contains { normalizedOriginString($0) == targetOrigin }
+        reach.contains { normalizedOriginString($0) == targetOrigin || underPattern(targetOrigin, $0) }
+    }
+
+    /// A pattern origin, scheme://*.base[:port], covers every host under base
+    /// (the same rule as Go's netlimit.Allows).
+    private static func underPattern(_ targetOrigin: String, _ entry: String) -> Bool {
+        guard let star = entry.range(of: "://*."), let sep = targetOrigin.range(of: "://") else { return false }
+        let rest = entry[star.upperBound...]
+        guard !rest.contains("*"), targetOrigin[..<sep.lowerBound] == entry[..<star.lowerBound] else { return false }
+        let base = rest.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
+        let host = targetOrigin[sep.upperBound...].split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
+        let basePort = base.count > 1 ? base[1] : ""
+        let hostPort = host.count > 1 ? host[1] : ""
+        return basePort == hostPort && host[0].hasSuffix("." + base[0])
     }
 }
 

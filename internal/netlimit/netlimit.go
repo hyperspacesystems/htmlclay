@@ -11,6 +11,7 @@ import (
 
 	"github.com/panphora/htmlclay/internal/codeset"
 	"golang.org/x/net/html"
+	"golang.org/x/net/publicsuffix"
 )
 
 // Found is what Scan reads out of an HTML file: the outside origins its code
@@ -27,6 +28,9 @@ var (
 	cssURL     = regexp.MustCompile(`(?i)url\(\s*['"]?([^'")\s]+)`)
 	cssImport  = regexp.MustCompile(`(?i)@import\s+['"]([^'"]+)`)
 	refreshURL = regexp.MustCompile(`(?i)url\s*=\s*['"]?([^'"\s;]+)`)
+	// templated is an address whose first host labels are filled in at run
+	// time, such as a map's https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png.
+	templated  = regexp.MustCompile(`(?i)\b(https?|wss?)://((?:\$?\{[a-z0-9_]+\}\.)+)([a-z0-9-]+(?:\.[a-z0-9-]+)+)(:[0-9]+)?`)
 	builtSites = []*regexp.Regexp{
 		regexp.MustCompile(`(?i)["'](https?|wss?):/?/?["']\s*\+`),
 		regexp.MustCompile("(?i)`(https?|wss?)://\\$\\{"),
@@ -58,6 +62,11 @@ func Scan(data []byte) Found {
 		for _, m := range schemeRel.FindAllStringSubmatch(s, -1) {
 			host := strings.TrimLeft(m[0], `"'(=,`+" \t\r\n\f")
 			addOrigin(origins, "http:"+host)
+		}
+		for _, m := range templated.FindAllStringSubmatch(s, -1) {
+			if o := patternOrigin(m[1], m[3], strings.TrimPrefix(m[4], ":")); o != "" {
+				origins[o] = true
+			}
 		}
 	}
 	addCSS := func(s string) {
@@ -219,8 +228,17 @@ func Policy(documentURL string, reach []string) string {
 }
 
 // ValidOrigin reports a plain origin: http, https, ws or wss, a host, an
-// optional port, nothing else, in the lower-case form Scan writes.
+// optional port, nothing else, in the lower-case form Scan writes. A pattern
+// origin (scheme://*.host) is valid when host is not itself a public suffix.
 func ValidOrigin(s string) bool {
+	if scheme, rest, ok := strings.Cut(s, "://*."); ok {
+		host, _, _ := strings.Cut(rest, ":")
+		return plainOrigin(scheme+"://"+rest) && !strings.Contains(rest, "*") && !publicSuffix(host)
+	}
+	return plainOrigin(s)
+}
+
+func plainOrigin(s string) bool {
 	u, err := url.Parse(s)
 	if err != nil || u.User != nil || u.Path != "" || u.RawQuery != "" || u.Fragment != "" || u.Opaque != "" || u.Host == "" {
 		return false
@@ -234,6 +252,53 @@ func ValidOrigin(s string) bool {
 		return false
 	}
 	return s == strings.ToLower(u.Scheme+"://"+u.Host)
+}
+
+// patternOrigin is the origin for a templated address: any host under base,
+// as scheme://*.base[:port]. A base that is a public suffix (github.io, co.uk)
+// would cover every site under it, so it gives none.
+func patternOrigin(scheme, base, port string) string {
+	scheme, base = strings.ToLower(scheme), strings.ToLower(base)
+	if base == "localhost" || strings.HasSuffix(base, ".localhost") || loopbackLiteral(base) {
+		return ""
+	}
+	origin := scheme + "://*." + base
+	if port != "" {
+		origin += ":" + port
+	}
+	if ignored[scheme+"://"+base] || !ValidOrigin(origin) {
+		return ""
+	}
+	return origin
+}
+
+func publicSuffix(host string) bool {
+	suffix, _ := publicsuffix.PublicSuffix(host)
+	return suffix == host
+}
+
+// Allows reports whether target, an origin in the lower-case form Scan
+// writes, is on reach: listed as it is, or under a pattern origin.
+func Allows(reach []string, target string) bool {
+	scheme, host, ok := strings.Cut(target, "://")
+	if !ok || host == "" {
+		return false
+	}
+	for _, entry := range reach {
+		if entry == target {
+			return true
+		}
+		eScheme, rest, ok := strings.Cut(entry, "://*.")
+		if !ok || eScheme != scheme || !ValidOrigin(entry) {
+			continue
+		}
+		base, port, _ := strings.Cut(rest, ":")
+		tHost, tPort, _ := strings.Cut(host, ":")
+		if tPort == port && strings.HasSuffix(tHost, "."+base) {
+			return true
+		}
+	}
+	return false
 }
 
 func addOrigin(set map[string]bool, raw string) {

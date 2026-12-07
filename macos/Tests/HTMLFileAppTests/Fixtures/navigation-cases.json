@@ -625,5 +625,38 @@
     "mainFrame": true,
     "gesture": true,
     "want": "Cancel"
+  },
+  {
+    "name": "outside https under a pattern in Reach with click opens in browser",
+    "origin": "http://htmlclay-fig.localhost:1212",
+    "documentPath": "/notes.html",
+    "owner": "elsewhere",
+    "reach": ["https://*.tile.example.org"],
+    "target": "https://a.tile.example.org/1/2/3.png",
+    "mainFrame": true,
+    "gesture": true,
+    "want": "OpenInBrowser"
+  },
+  {
+    "name": "the pattern's own base host is not in Reach and asks first",
+    "origin": "http://htmlclay-fig.localhost:1212",
+    "documentPath": "/notes.html",
+    "owner": "elsewhere",
+    "reach": ["https://*.tile.example.org"],
+    "target": "https://tile.example.org/",
+    "mainFrame": true,
+    "gesture": true,
+    "want": "AskOpenInBrowser"
+  },
+  {
+    "name": "a host that only ends like the pattern's base asks first",
+    "origin": "http://htmlclay-fig.localhost:1212",
+    "documentPath": "/notes.html",
+    "owner": "elsewhere",
+    "reach": ["https://*.tile.example.org"],
+    "target": "https://a.tile.example.org.evil.test/",
+    "mainFrame": true,
+    "gesture": true,
+    "want": "AskOpenInBrowser"
   }
 ]

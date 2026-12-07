@@ -31,6 +31,7 @@ import (
 	"github.com/panphora/htmlclay/internal/confirm"
 	"github.com/panphora/htmlclay/internal/egress"
 	"github.com/panphora/htmlclay/internal/htmlfileapps"
+	"github.com/panphora/htmlclay/internal/netlimit"
 	"github.com/panphora/htmlclay/internal/pagegrants"
 	"github.com/panphora/htmlclay/internal/session"
 	"github.com/panphora/htmlclay/internal/shellapi"
@@ -578,7 +579,7 @@ func originInReach(u *url.URL, reach []string) bool {
 			return true
 		}
 	}
-	return false
+	return netlimit.Allows(reach, target)
 }
 
 func parsePinnedScriptURL(raw string) (*url.URL, bool) {
