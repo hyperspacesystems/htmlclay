@@ -241,6 +241,13 @@ func TestBackfillGivesOlderAppsTheirReach(t *testing.T) {
 	// Later starts leave reach alone: an app installed reaching nothing that
 	// saves an <img> naming a new host must not gain that host on a restart.
 	later := install("later.htmlclay", c7ElsewhereHTML)
+	saved := strings.Replace(c7ElsewhereHTML, "</body>", `<img src="https://new.example/photo.png"></body>`, 1)
+	if saved == c7ElsewhereHTML {
+		t.Fatal("the saved content gained no image")
+	}
+	if err := os.WriteFile(later.DocumentPath, []byte(saved), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	a.backfillAppReach()
 	if rec, _ := a.htmlFileApps.store.Get(later.ID); len(rec.Code.Reach) != 0 {
 		t.Fatalf("a second start took reach %q from the file", rec.Code.Reach)

@@ -22,8 +22,14 @@ func waitEvent(t *testing.T, w *Watcher) Event {
 	}
 }
 
+// assertQuiet proves no event arrives. It always outwaits the longest delay
+// the watcher can hold an event (a burst, or a file seen empty mid-write), so
+// a late event cannot slip past a shorter wait.
 func assertQuiet(t *testing.T, w *Watcher, wait time.Duration) {
 	t.Helper()
+	if floor := maxBurstDelay + emptySettleDelay + 50*time.Millisecond; wait < floor {
+		wait = floor
+	}
 	select {
 	case ev, ok := <-w.Events():
 		if ok {
