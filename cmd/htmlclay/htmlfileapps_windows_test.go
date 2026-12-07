@@ -76,6 +76,7 @@ func TestWindowsProgramsRetiredAndBannerMigration(t *testing.T) {
 	if a.facts().ProgramsRetiredNotice {
 		t.Fatal("the dismissed banner is still due")
 	}
+	a.shutdown()
 
 	reloaded := newTestAppAs(t, evalTempHome(t), cfgBase, true)
 	if len(reloaded.rt.cfg.HelperProgramList()) == 0 {

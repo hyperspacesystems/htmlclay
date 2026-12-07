@@ -124,20 +124,20 @@ func commandFor(path string, argv, env []string) (*exec.Cmd, error) {
 
 // formatBatchCommandLine quotes a .bat/.cmd path and every argument for
 // cmd.exe /d /s /c so cmd metacharacters (& | < > ( ) ^) stay literal inside
-// double quotes, and refuses %, CR, LF and NUL which cmd.exe expands or splits
-// before the batch script sees them.
+// double quotes, and refuses %, ", CR, LF and NUL which cmd.exe expands, splits
+// or uses to step out of quotes before the batch script sees them.
 func formatBatchCommandLine(interpreter, scriptPath string, args []string) (string, error) {
-	if strings.ContainsAny(scriptPath, "%\r\n\x00\"") {
+	if strings.ContainsAny(scriptPath, "%\"\r\n\x00") {
 		return "", fmt.Errorf("batch script path %q contains a character cmd.exe cannot quote safely", scriptPath)
 	}
 	var line strings.Builder
 	fmt.Fprintf(&line, `%s /d /s /c ""%s"`, syscall.EscapeArg(interpreter), scriptPath)
 	for _, arg := range args {
-		if strings.ContainsAny(arg, "%\r\n\x00") {
-			return "", fmt.Errorf("batch argument %q contains %% or a newline, which cmd.exe expands; run an .exe directly instead", arg)
+		if strings.ContainsAny(arg, "%\"\r\n\x00") {
+			return "", fmt.Errorf("batch argument %q contains %%, \" or a newline, which cmd.exe cannot receive literally; run an .exe directly instead", arg)
 		}
 		line.WriteString(` "`)
-		line.WriteString(strings.ReplaceAll(arg, `"`, `""`))
+		line.WriteString(arg)
 		line.WriteByte('"')
 	}
 	line.WriteByte('"')

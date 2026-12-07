@@ -190,23 +190,21 @@ func MatchesAppDocument(sourceURI, appOrigin, docPath string) bool {
 		path.Clean("/"+source.Path) == path.Clean("/"+docPath)
 }
 
-// ParseRuntimeEvaluateResult reads what Runtime.evaluate answered and returns
-// the value as JSON text. A script that returns nothing answers "null", so a
-// caller always has valid JSON.
+// ParseRuntimeEvaluateResult reads what WebView2's CallDevToolsProtocolMethod
+// answered for Runtime.evaluate and returns the value as JSON text. A script
+// that returns nothing answers "null", so a caller always has valid JSON.
 func ParseRuntimeEvaluateResult(out string) (string, error) {
 	var reply struct {
 		Result struct {
-			Result struct {
-				Type  string          `json:"type"`
-				Value json.RawMessage `json:"value"`
-			} `json:"result"`
-			ExceptionDetails *struct {
-				Text      string `json:"text"`
-				Exception *struct {
-					Description string `json:"description"`
-				} `json:"exception"`
-			} `json:"exceptionDetails"`
+			Type  string          `json:"type"`
+			Value json.RawMessage `json:"value"`
 		} `json:"result"`
+		ExceptionDetails *struct {
+			Text      string `json:"text"`
+			Exception *struct {
+				Description string `json:"description"`
+			} `json:"exception"`
+		} `json:"exceptionDetails"`
 		Error *struct {
 			Message string `json:"message"`
 		} `json:"error"`
@@ -217,7 +215,7 @@ func ParseRuntimeEvaluateResult(out string) (string, error) {
 	if reply.Error != nil {
 		return "", errors.New("wv2win: " + reply.Error.Message)
 	}
-	if details := reply.Result.ExceptionDetails; details != nil {
+	if details := reply.ExceptionDetails; details != nil {
 		text := details.Text
 		if details.Exception != nil && details.Exception.Description != "" {
 			text = details.Exception.Description
@@ -227,10 +225,10 @@ func ParseRuntimeEvaluateResult(out string) (string, error) {
 		}
 		return "", errors.New("wv2win: " + text)
 	}
-	if reply.Result.Result.Type == "undefined" || len(reply.Result.Result.Value) == 0 {
+	if reply.Result.Type == "undefined" || len(reply.Result.Value) == 0 {
 		return "null", nil
 	}
-	return string(reply.Result.Result.Value), nil
+	return string(reply.Result.Value), nil
 }
 
 // TaskDialogButton64 is one 64-bit Windows TASKDIALOG_BUTTON before 1-byte

@@ -923,27 +923,32 @@ func bridgeShim(secret string) string {
   if (window !== window.top || !window.chrome || !window.chrome.webview) return;
   var wv = window.chrome.webview;
   var post = wv.postMessage.bind(wv);
+  var add = wv.addEventListener.bind(wv);
   var stringify = JSON.stringify;
   var secret = "` + secret + `";
   var waiting = new Map();
   var next = 0;
-  wv.addEventListener("message", function (e) {
+  add("message", function (e) {
     var d = e.data;
     if (typeof d !== "object" || d === null || !waiting.has(d.c)) return;
     var done = waiting.get(d.c);
     waiting.delete(d.c);
     done(d.r);
   });
+  wv.postMessage = function () {};
+  wv.addEventListener = function () {};
+  wv.removeEventListener = function () {};
+  try { Object.defineProperty(wv, "onmessage", { get: function () { return null; }, set: function () {}, configurable: false }); } catch (_) {}
+  try { Object.defineProperty(window.chrome, "webview", { value: undefined, configurable: false, writable: false }); } catch (_) {}
   window.webkit = window.webkit || {};
   window.webkit.messageHandlers = window.webkit.messageHandlers || {};
   window.webkit.messageHandlers.clay = { postMessage: function (body) {
     return new Promise(function (resolve) {
       var c = ++next;
       waiting.set(c, resolve);
-      post(stringify({ s: secret, c: c, b: body }));
+      post(stringify({ s: secret, c: c, b: String(body) }));
     });
   } };
-  wv.postMessage = function () {};
 })();`
 }
 

@@ -149,11 +149,11 @@ func TestMatchesAppDocument(t *testing.T) {
 // every Eval answers with the whole reply object.
 func TestParseRuntimeEvaluateResult(t *testing.T) {
 	ok := map[string]string{
-		`{"result":{"result":{"type":"boolean","value":true}}}`:       "true",
-		`{"result":{"result":{"type":"string","value":"hello"}}}`:     `"hello"`,
-		`{"result":{"result":{"type":"number","value":42}}}`:          "42",
-		`{"result":{"result":{"type":"undefined"}}}`:                  "null",
-		`{"result":{"result":{"type":"object","value":{"ok":true}}}}`: `{"ok":true}`,
+		`{"result":{"type":"boolean","value":true}}`:       "true",
+		`{"result":{"type":"string","value":"hello"}}`:     `"hello"`,
+		`{"result":{"type":"number","value":42}}`:          "42",
+		`{"result":{"type":"undefined"}}`:                  "null",
+		`{"result":{"type":"object","value":{"ok":true}}}`: `{"ok":true}`,
 	}
 	for out, want := range ok {
 		got, err := ParseRuntimeEvaluateResult(out)
@@ -162,7 +162,7 @@ func TestParseRuntimeEvaluateResult(t *testing.T) {
 		}
 	}
 	broken := []string{
-		`{"result":{"result":{"type":"object"},"exceptionDetails":{"text":"Uncaught","exception":{"description":"Error: boom"}}}}`,
+		`{"result":{"type":"object"},"exceptionDetails":{"text":"Uncaught","exception":{"description":"Error: boom"}}}`,
 		`{"error":{"code":-32602,"message":"bad params"}}`,
 		`not json`,
 	}

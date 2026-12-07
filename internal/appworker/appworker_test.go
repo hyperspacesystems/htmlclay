@@ -367,6 +367,9 @@ func (s *stand) sleepOp(id string) *ExecOp {
 // e.Env straight to exec.Cmd, so an empty list gives the command the worker's
 // own PATH and HOME.
 func TestExecRunsWithExactlyTheGivenEnvironment(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("uses /usr/bin/env; Windows environment isolation is tested in appworker_windows_test.go")
+	}
 	s := newStand(t)
 	dir := t.TempDir()
 	for _, c := range []struct {
@@ -392,6 +395,9 @@ func TestExecRunsWithExactlyTheGivenEnvironment(t *testing.T) {
 // one found on their own PATH, and a missing one is not_found. Bug that fails
 // it: exec.Command for the path, which searches the worker's own PATH.
 func TestExecFindsTheCommandOnTheGivenPATH(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("uses #!/bin/sh scripts; Windows PATH and PATHEXT are tested in appworker_windows_test.go")
+	}
 	s := newStand(t)
 	dir := t.TempDir()
 	bin := filepath.Join(dir, "bin")
@@ -416,6 +422,9 @@ func TestExecFindsTheCommandOnTheGivenPATH(t *testing.T) {
 // reaches the page whole, in no chunk that ends inside it. Bug that fails it:
 // wholeRunes returning the whole buffer every time.
 func TestExecStreamsWholeCharacters(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("uses /bin/sh printf; wholeRunes is pure Go tested on Unix")
+	}
 	s := newStand(t)
 	s.send(Op{ID: "a", Op: "exec", Exec: &ExecOp{
 		Argv: []string{"/bin/sh", "-c", `printf '\342\202'; sleep 0.2; printf '\254\n'`},

@@ -202,20 +202,23 @@ func TestWindowsLookCommandEnvPathAndPathExt(t *testing.T) {
 
 // TestWindowsBatchQuotingAndMetacharacters: a .cmd script receives URLs and
 // patterns with & and | inside quotes instead of cmd.exe running a second
-// command, and % expansion is refused cleanly.
+// command, % or " in batch arguments is refused cleanly, and a command receives
+// only its own environment plus SystemRoot.
 // Bug that fails it: using syscall.EscapeArg on space-free batch arguments,
-// leaving & and | unquoted on the cmd.exe command line.
+// leaving & and | unquoted on the cmd.exe command line, or passing nil to
+// cmd.Env so the worker's environment leaks in.
 func TestWindowsBatchQuotingAndMetacharacters(t *testing.T) {
 	dir := t.TempDir()
 	marker := filepath.Join(dir, "pwned.txt")
 	script := filepath.Join(dir, "echoargs.cmd")
-	body := "@echo off\r\necho ONE=%~1\r\necho TWO=%~2\r\n"
+	body := "@echo off\r\necho ONE=%1\r\necho TWO=%2\r\n"
 	if err := os.WriteFile(script, []byte(body), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	root := os.Getenv("SystemRoot")
 	env := []string{"SystemRoot=" + root, "PATH=" + filepath.Join(root, "System32") + ";" + root}
 
+	t.Setenv("WORKER_SECRET_TEST", "never-leak")
 	l, out := startWorker(t)
 	arg1 := "https://example.com/pkg?a=1&echo pwn > " + marker
 	arg2 := "login|signup"
@@ -233,20 +236,39 @@ func TestWindowsBatchQuotingAndMetacharacters(t *testing.T) {
 		t.Fatal(err)
 	}
 	stdout := string(val.Stdout)
-	if !strings.Contains(stdout, "ONE="+arg1) || !strings.Contains(stdout, "TWO="+arg2) {
+	if !strings.Contains(stdout, `ONE="`+arg1+`"`) || !strings.Contains(stdout, `TWO="`+arg2+`"`) {
 		t.Fatalf("stdout = %q, stderr = %q", stdout, string(val.Stderr))
 	}
 	if _, err := os.Stat(marker); err == nil {
 		t.Fatalf("cmd.exe executed unquoted & command and created %s", marker)
 	}
 
-	sendOp(t, l, Op{ID: "bat-pct", Op: "exec", Exec: &ExecOp{
-		Argv: []string{script, "%SystemRoot%"},
+	for _, bad := range []string{"%SystemRoot%", `break"&calc`} {
+		id := "bat-bad-" + bad[:3]
+		sendOp(t, l, Op{ID: id, Op: "exec", Exec: &ExecOp{
+			Argv: []string{script, bad},
+			Dir:  dir,
+			Env:  env,
+		}})
+		refused := out.wait(t, id, func(r Result) bool { return r.Done })
+		if refused.Code != CodeInvalid {
+			t.Fatalf("expected %q on %q in batch arg, got %+v", CodeInvalid, bad, refused)
+		}
+	}
+
+	comspec := filepath.Join(root, "System32", "cmd.exe")
+	sendOp(t, l, Op{ID: "env-iso", Op: "exec", Exec: &ExecOp{
+		Argv: []string{comspec, "/d", "/c", "set"},
 		Dir:  dir,
-		Env:  env,
+		Env:  []string{"ONLY_GIVEN=42"},
 	}})
-	refused := out.wait(t, "bat-pct", func(r Result) bool { return r.Done })
-	if refused.Code != CodeInvalid {
-		t.Fatalf("expected %q on %% in batch arg, got %+v", CodeInvalid, refused)
+	envDone := out.wait(t, "env-iso", func(r Result) bool { return r.Done })
+	var envVal ExecValue
+	if err := json.Unmarshal(envDone.Value, &envVal); err != nil {
+		t.Fatal(err)
+	}
+	envOut := string(envVal.Stdout)
+	if !strings.Contains(envOut, "ONLY_GIVEN=42") || strings.Contains(envOut, "WORKER_SECRET_TEST") {
+		t.Fatalf("environment output = %q", envOut)
 	}
 }
