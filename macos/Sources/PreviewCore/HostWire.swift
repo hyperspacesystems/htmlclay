@@ -62,9 +62,13 @@ public struct WireSnapshot: Codable, Equatable, Sendable {
     public var deniedDocuments: [String]?
     /// Every installed HTML file app. Nil from a host older than this round.
     public var installedApps: [WireInstalledApp]?
+    /// What apps run now, oldest first. Nil from a host older than this round.
+    public var runningNow: [WireRunningItem]?
+    /// A code for one line the panel shows about the apps. Nil when there is none.
+    public var notice: String?
 
     enum CodingKeys: String, CodingKey {
-        case v, rev, epoch, host, documents, folders, programs, requests, waiting, counts, sync, update, preferences, move, recoveredChanges, fileTypes, readAccess, deniedDocuments, installedApps
+        case v, rev, epoch, host, documents, folders, programs, requests, waiting, counts, sync, update, preferences, move, recoveredChanges, fileTypes, readAccess, deniedDocuments, installedApps, runningNow, notice
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -88,6 +92,8 @@ public struct WireSnapshot: Codable, Equatable, Sendable {
         try container.encodeIfPresent(readAccess, forKey: .readAccess)
         try container.encodeIfPresent(deniedDocuments, forKey: .deniedDocuments)
         try container.encodeIfPresent(installedApps, forKey: .installedApps)
+        try container.encodeIfPresent(runningNow, forKey: .runningNow)
+        try container.encodeIfPresent(notice, forKey: .notice)
     }
 }
 
@@ -98,10 +104,18 @@ public struct WireInstalledApp: Codable, Equatable, Sendable {
     public var missing: Bool
     public var origin: String
     public var launcher: String
+    public var kept: [WireKeptRoot]?
+    public var never: [String]?
+    public var activity: [WireAppActivity]?
 
-    public init(id: String, name: String, path: String, missing: Bool = false, origin: String = "", launcher: String = "") {
+    public init(id: String, name: String, path: String, missing: Bool = false, origin: String = "", launcher: String = "",
+                kept: [WireKeptRoot]? = nil, never: [String]? = nil, activity: [WireAppActivity]? = nil) {
         self.id = id; self.name = name; self.path = path; self.missing = missing; self.origin = origin
-        self.launcher = launcher
+        self.launcher = launcher; self.kept = kept; self.never = never; self.activity = activity
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id, name, path, missing, origin, launcher, kept, never, activity
     }
 
     public init(from decoder: Decoder) throws {
@@ -112,7 +126,51 @@ public struct WireInstalledApp: Codable, Equatable, Sendable {
         missing = try container.decode(Bool.self, forKey: .missing)
         origin = try container.decode(String.self, forKey: .origin)
         launcher = try container.decodeIfPresent(String.self, forKey: .launcher) ?? ""
+        kept = try container.decodeIfPresent([WireKeptRoot].self, forKey: .kept)
+        never = try container.decodeIfPresent([String].self, forKey: .never)
+        activity = try container.decodeIfPresent([WireAppActivity].self, forKey: .activity)
     }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encode(name, forKey: .name)
+        try container.encode(path, forKey: .path)
+        try container.encode(missing, forKey: .missing)
+        try container.encode(origin, forKey: .origin)
+        try container.encode(launcher, forKey: .launcher)
+        try container.encodeIfPresent(kept, forKey: .kept)
+        try container.encodeIfPresent(never, forKey: .never)
+        try container.encodeIfPresent(activity, forKey: .activity)
+    }
+}
+
+public struct WireKeptRoot: Codable, Equatable, Sendable {
+    public var root: String
+    public var name: String
+    public var path: String
+    public var kind: String
+}
+
+public struct WireAppActivity: Codable, Equatable, Sendable {
+    public var at: String
+    public var kind: String
+    public var power: String?
+    public var root: String?
+    public var reads: Int?
+    public var writes: Int?
+    public var trashed: Int?
+    public var engine: String?
+    public var end: String?
+}
+
+public struct WireRunningItem: Codable, Equatable, Sendable {
+    public var id: String
+    public var appID: String
+    public var appName: String
+    public var kind: String
+    public var engine: String?
+    public var started: String
 }
 
 public struct WireReadAccess: Codable, Equatable, Sendable {
@@ -291,9 +349,14 @@ public struct WireRequest: Codable, Equatable, Sendable {
     public var attention: Int?
     public var origin: String?
     public var mayAskFor: [String]?
+    public var power: String?
+    public var target: String?
+    public var loads: [String]?
+    public var codeChange: CodeChange?
 
     enum CodingKeys: String, CodingKey {
-        case id, kind, revision, documentID, document, program, folder, path, detail, answers, attention, origin, mayAskFor
+        case id, kind, revision, documentID, document, program, folder, path, detail, answers, attention, origin, mayAskFor,
+             power, target, loads, codeChange
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -311,6 +374,10 @@ public struct WireRequest: Codable, Equatable, Sendable {
         try container.encodeIfPresent(attention, forKey: .attention)
         try container.encodeIfPresent(origin, forKey: .origin)
         try container.encodeIfPresent(mayAskFor, forKey: .mayAskFor)
+        try container.encodeIfPresent(power, forKey: .power)
+        try container.encodeIfPresent(target, forKey: .target)
+        try container.encodeIfPresent(loads, forKey: .loads)
+        try container.encodeIfPresent(codeChange, forKey: .codeChange)
     }
 }
 

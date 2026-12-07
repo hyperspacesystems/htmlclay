@@ -9,6 +9,7 @@ struct AppsPane: View {
     @State private var newName = ""
     @State private var uninstalling: InstalledApp?
     @State private var locating: InstalledApp?
+    @State private var revoking: InstalledApp?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -25,6 +26,23 @@ struct AppsPane: View {
                         Text(Strings.Apps.showInstall)
                     }
                     .toggleStyle(KilnSwitchStyle())
+                }
+            }
+            if !model.snapshot.runningNow.isEmpty {
+                KilnGroupTitle(Strings.Apps.runningNowTitle)
+                KilnCard {
+                    ForEach(Array(model.snapshot.runningNow.enumerated()), id: \.element.id) { index, run in
+                        if index > 0 { KilnRowDivider() }
+                        KilnRow(title: run.appName,
+                                subtitle: Strings.Apps.runningAIRow(engine: SettingsControls.aiToolTitle(run.engine), duration: AppsControls.duration(since: run.started))) {
+                            Image(systemName: "sparkles")
+                                .font(.system(size: 14))
+                                .foregroundStyle(kiln.muted)
+                        } trailing: {
+                            Button(Strings.Apps.stop) { model.send(.stopRun(id: run.appID, run: run.id)) }
+                                .buttonStyle(KilnButtonStyle(.plain))
+                        }
+                    }
                 }
             }
             KilnGroupTitle(Strings.Apps.installedTitle)
@@ -57,6 +75,15 @@ struct AppsPane: View {
         } message: {
             Text(Strings.Apps.uninstallLead)
         }
+        .alert(Strings.Apps.revokeAllTitle(revoking?.name ?? ""), isPresented: Binding(get: { revoking != nil }, set: { if !$0 { revoking = nil } })) {
+            Button(Strings.Apps.revokeAllConfirm, role: .destructive) {
+                if let app = revoking { model.send(.revokeAll(id: app.id)) }
+                revoking = nil
+            }
+            Button(Strings.Apps.revokeAllCancel, role: .cancel) { revoking = nil }
+        } message: {
+            Text(Strings.Apps.revokeAllBody)
+        }
         .fileImporter(isPresented: Binding(get: { locating != nil }, set: { if !$0 { locating = nil } }),
                       allowedContentTypes: AppsControls.htmlTypes) { result in
             if let app = locating, case .success(let url) = result {
@@ -67,6 +94,87 @@ struct AppsPane: View {
     }
 
     private func row(_ app: InstalledApp) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            mainRow(app)
+            keptSection(app)
+            askAISection(app)
+            neverSection(app)
+            activitySection(app)
+        }
+    }
+
+    @ViewBuilder private func keptSection(_ app: InstalledApp) -> some View {
+        if !app.kept.isEmpty {
+            subHeader(Strings.Apps.keptTitle)
+            ForEach(app.kept) { kept in
+                KilnRow(title: kept.name, subtitle: (kept.path as NSString).abbreviatingWithTildeInPath) {
+                    Image(systemName: kept.kind == "file" ? Symbols.doc : Symbols.folder)
+                        .font(.system(size: 13))
+                        .foregroundStyle(kiln.muted)
+                } trailing: {
+                    Button(Strings.Apps.removeKept) { model.send(.removeFolder(id: app.id, root: kept.root)) }
+                        .buttonStyle(KilnButtonStyle(.plain))
+                }
+            }
+        }
+        if app.kept.isEmpty {
+            subHeader(Strings.Apps.keptTitle)
+            KilnNoteRow(Strings.Apps.keptEmpty)
+        }
+    }
+
+    private func askAISection(_ app: InstalledApp) -> some View {
+        KilnRow(title: Strings.Apps.askAITitle, subtitle: Strings.Apps.askAISub) {
+            Toggle(isOn: Binding(
+                get: { !app.never.contains("ai") },
+                set: { model.send(.setAskAI(id: app.id, on: $0)) }
+            )) {
+                Text(Strings.Apps.askAITitle)
+            }
+            .toggleStyle(KilnSwitchStyle())
+        }
+    }
+
+    @ViewBuilder private func neverSection(_ app: InstalledApp) -> some View {
+        ForEach(app.never.filter { $0 != "ai" }, id: \.self) { power in
+            KilnRow(title: Strings.Apps.neverLine(power)) {
+                Button(Strings.Apps.allowAsking) { model.send(.allowAsking(id: app.id, power: power)) }
+                    .buttonStyle(KilnButtonStyle(.plain))
+            }
+        }
+        KilnRow(title: Strings.Apps.revokeAll) {
+            Button(Strings.Apps.revokeAll) { revoking = app }
+                .buttonStyle(KilnButtonStyle(.plain))
+        }
+    }
+
+    @ViewBuilder private func activitySection(_ app: InstalledApp) -> some View {
+        subHeader(Strings.Apps.activityTitle) {
+            Button(Strings.Apps.clearActivity) { model.send(.clearActivity(id: app.id)) }
+                .buttonStyle(KilnButtonStyle(.plain))
+        }
+        if app.activity.isEmpty {
+            KilnNoteRow(Strings.Apps.activityEmpty)
+        }
+        ForEach(Array(app.activity.enumerated()), id: \.offset) { _, record in
+            KilnNoteRow(AppsControls.activity(record, app: app))
+        }
+    }
+
+    private func subHeader<C: View>(_ title: String, @ViewBuilder trailing: () -> C = { EmptyView() }) -> some View {
+        HStack(spacing: 0) {
+            Text(title)
+                .font(.system(size: 11.5, weight: .semibold))
+                .foregroundStyle(kiln.muted)
+            Spacer()
+            trailing()
+        }
+        .padding(.horizontal, 14)
+        .padding(.top, 10)
+        .padding(.bottom, 4)
+    }
+
+    private func mainRow(_ app: InstalledApp) -> some View {
         KilnRow(title: app.name, subtitle: AppsControls.subtitle(app)) {
             Image(systemName: "app.badge")
                 .font(.system(size: 14))

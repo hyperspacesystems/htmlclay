@@ -218,6 +218,10 @@ func (a *app) facts() appcore.Facts {
 	f.Programs = a.programFacts()
 	f.ReadAccess = a.readAccessFacts()
 	f.InstalledApps = a.installedAppFacts()
+	f.RunningNow = a.runningNowFacts()
+	if a.docApps != nil {
+		f.Notice = a.docApps.notice()
+	}
 	f.Update = appcore.UpdateState{
 		Current:   version,
 		Automatic: !a.rt.cfg.SelfUpdateOff(),

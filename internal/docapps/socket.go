@@ -15,7 +15,7 @@ import (
 )
 
 // ProtocolVersion is the launcher protocol this host speaks.
-const ProtocolVersion = 1
+const ProtocolVersion = 2
 
 // Refusal codes a launcher shows its own sentence for.
 const (
@@ -33,6 +33,7 @@ type Hello struct {
 	Type string `json:"type"`
 	V    int    `json:"v"`
 	ID   string `json:"id"`
+	PID  int    `json:"pid,omitempty"`
 }
 
 // Launch is the host's one answer to a hello: where the document is served now,
@@ -44,18 +45,11 @@ type Launch struct {
 	Path   string `json:"path,omitempty"`
 	Title  string `json:"title,omitempty"`
 	Code   string `json:"code,omitempty"`
+	// Worker is the worker binary's absolute path: HTML Clay's own executable,
+	// which the launcher starts so macOS judges its file access as the app's.
+	Worker string `json:"worker,omitempty"`
 	// Window is the declared window size, nil when the declaration sets none.
 	Window *WindowSpec `json:"window,omitempty"`
-}
-
-// Message is every line after the hello and its answer, either way.
-// Launcher to host: "locate" (Path), "uninstall", "flushed" (OK).
-// Host to launcher: "push" (Name "flush" or "quit") and "done".
-type Message struct {
-	Type string `json:"type"`
-	Name string `json:"name,omitempty"`
-	Path string `json:"path,omitempty"`
-	OK   bool   `json:"ok,omitempty"`
 }
 
 // missingWait is how long a launcher whose file is missing may take to answer:
@@ -102,6 +96,13 @@ type Server struct {
 	Locate    func(Record, string) Launch
 	Uninstall func(Record) error
 
+	// Bridge opens the host's side of a window that spoke protocol 2. send
+	// writes one frame to that launcher and is safe from any goroutine.
+	Bridge func(r Record, pid int, send func(Frame) bool) Session
+	// Reseal rebuilds a launcher that spoke protocol 1 from the current
+	// template, once its window has closed.
+	Reseal func(Record)
+
 	conns sync.Map // install id → *launcherConn
 }
 
@@ -147,7 +148,7 @@ func (s *Server) handle(conn net.Conn) {
 		return
 	}
 	var hello Hello
-	if json.Unmarshal(line, &hello) != nil || hello.Type != "hello" || hello.V != ProtocolVersion {
+	if json.Unmarshal(line, &hello) != nil || hello.Type != "hello" || hello.V < 1 || hello.V > ProtocolVersion {
 		s.reply(conn, Refuse(RefuseFailed))
 		return
 	}
@@ -157,15 +158,36 @@ func (s *Server) handle(conn net.Conn) {
 	}
 	lc := &launcherConn{conn: conn, flushed: make(chan bool, 1), done: make(chan struct{})}
 	defer close(lc.done)
+	var sess Session
 	tracked := false
 	start := func() {
 		if tracked {
 			return
 		}
 		tracked = true
-		s.conns.Store(record.ID, lc)
+		if prev, loaded := s.conns.Swap(record.ID, lc); loaded && prev.(*launcherConn) != lc {
+			// One live session per app: Revoke All, Ask AI off and quit reach
+			// only the session the map names, so the older one must end first.
+			old := prev.(*launcherConn)
+			old.conn.Close()
+			select {
+			case <-old.done:
+			case <-time.After(3 * time.Second):
+			}
+		}
 		conn.SetReadDeadline(time.Time{})
+		if hello.V == ProtocolVersion && s.Bridge != nil {
+			sess = s.Bridge(record, hello.PID, func(f Frame) bool { return s.send(lc, f) })
+		}
 	}
+	defer func() {
+		if sess != nil {
+			sess.Close()
+		}
+		if hello.V < ProtocolVersion && tracked && s.Reseal != nil {
+			go s.Reseal(record)
+		}
+	}()
 	defer func() {
 		if tracked {
 			s.conns.CompareAndDelete(record.ID, lc)
@@ -177,15 +199,19 @@ func (s *Server) handle(conn net.Conn) {
 		conn.SetReadDeadline(time.Now().Add(missingWait))
 	}
 	for {
-		line, err := reader.ReadSlice('\n')
+		line, err := readFrame(reader)
 		if err != nil {
 			return
 		}
-		var m Message
+		var m Frame
 		if json.Unmarshal(line, &m) != nil {
 			continue
 		}
 		switch m.Type {
+		case "page", "call", "cancel", "native", "worker":
+			if sess != nil {
+				sess.Frame(m)
+			}
 		case "flushed":
 			select {
 			case lc.flushed <- m.OK:

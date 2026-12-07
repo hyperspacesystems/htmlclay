@@ -21,3 +21,9 @@ var (
 )
 
 func registerLauncher(string) error { return nil }
+
+// workerPath is empty off macOS: app windows open only on a Mac for now.
+var workerPath = func() (string, error) { return "", errDocAppsMacOnly }
+
+// workerBinary is the worker path a launch names, or empty.
+func workerBinary() string { return "" }

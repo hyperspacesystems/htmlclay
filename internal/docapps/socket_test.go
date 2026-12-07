@@ -10,6 +10,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -315,4 +317,294 @@ func TestOtherRefusalsCloseTheConnection(t *testing.T) {
 	if _, err := conn.Read(make([]byte, 1)); err != io.EOF {
 		t.Fatalf("read after refusal = %v, want EOF", err)
 	}
+}
+
+// fakeSession records the frames it got and whether Close ran.
+type fakeSession struct {
+	mu         sync.Mutex
+	frames     []Frame
+	closes     int
+	closeCount atomic.Int32
+}
+
+func (s *fakeSession) Frame(f Frame) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.frames = append(s.frames, f)
+}
+
+func (s *fakeSession) Close() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.closes++
+	s.closeCount.Add(1)
+}
+
+func (s *fakeSession) got() []Frame {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]Frame(nil), s.frames...)
+}
+
+// dialHello sends a hello line and reads the answer on one reader.
+func (f *socketFixture) dialHello(t *testing.T, line string) (net.Conn, *bufio.Reader, Launch) {
+	t.Helper()
+	conn, err := net.Dial("unix", f.path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { conn.Close() })
+	conn.SetDeadline(time.Now().Add(5 * time.Second))
+	if _, err := io.WriteString(conn, line+"\n"); err != nil {
+		t.Fatal(err)
+	}
+	r := bufio.NewReader(conn)
+	text, err := r.ReadString('\n')
+	if err != nil {
+		t.Fatalf("no reply: %v", err)
+	}
+	var launch Launch
+	if err := json.Unmarshal([]byte(text), &launch); err != nil {
+		t.Fatal(err)
+	}
+	return conn, r, launch
+}
+
+func readFrameFrom(t *testing.T, r *bufio.Reader) Frame {
+	t.Helper()
+	text, err := r.ReadString('\n')
+	if err != nil {
+		t.Fatalf("no frame: %v", err)
+	}
+	var f Frame
+	if err := json.Unmarshal([]byte(text), &f); err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
+
+// A protocol 2 window's frames reach the host's session in order, the host can
+// answer through it, and Close runs when the connection ends. Bug that fails
+// it: start never calling Bridge.
+func TestVersion2HelloOpensABridgeSession(t *testing.T) {
+	f := startSocket(t)
+	sess := &fakeSession{}
+	type bridged struct {
+		record Record
+		pid    int
+		send   func(Frame) bool
+	}
+	got := make(chan bridged, 1)
+	f.srv.Bridge = func(r Record, pid int, send func(Frame) bool) Session {
+		got <- bridged{r, pid, send}
+		return sess
+	}
+	conn, reader, launch := f.dialHello(t, `{"type":"hello","v":2,"id":"`+f.record.ID+`","pid":4242}`)
+	if launch.Type != "launch" {
+		t.Fatalf("hello = %+v", launch)
+	}
+	var b bridged
+	select {
+	case b = <-got:
+	case <-time.After(3 * time.Second):
+		t.Fatal("Bridge never ran")
+	}
+	if b.record.ID != f.record.ID || b.pid != 4242 || b.send == nil {
+		t.Fatalf("Bridge got %+v, %d", b.record, b.pid)
+	}
+	io.WriteString(conn, `{"type":"page","served":"n1"}`+"\n")
+	io.WriteString(conn, `{"type":"call","id":"1.1","power":"ai","method":"available"}`+"\n")
+	deadline := time.Now().Add(3 * time.Second)
+	for len(sess.got()) < 2 && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	frames := sess.got()
+	if len(frames) != 2 || frames[0].Type != "page" || frames[0].Served != "n1" ||
+		frames[1].Type != "call" || frames[1].ID != "1.1" || frames[1].Power != "ai" {
+		t.Fatalf("session frames = %+v", frames)
+	}
+	if !b.send(Frame{Type: "reply", ID: "1.1", OK: true}) {
+		t.Fatal("send reported the line did not go out")
+	}
+	if reply := readFrameFrom(t, reader); reply.Type != "reply" || reply.ID != "1.1" || !reply.OK {
+		t.Fatalf("reply = %+v", reply)
+	}
+	conn.Close()
+	deadline = time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		sess.mu.Lock()
+		closes := sess.closes
+		sess.mu.Unlock()
+		if closes == 1 {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	sess.mu.Lock()
+	defer sess.mu.Unlock()
+	if sess.closes != 1 {
+		t.Fatalf("Close ran %d times", sess.closes)
+	}
+}
+
+// TestASecondConnectionClosesTheFirstSession: one live session per app, so a
+// second connection for the same app closes the first window's session before
+// its own Bridge runs. Bug that fails it: conns.Store leaving the older session
+// alive, where Revoke All and Ask AI off reach only the newest one.
+func TestASecondConnectionClosesTheFirstSession(t *testing.T) {
+	f := startSocket(t)
+	first := &fakeSession{}
+	second := &fakeSession{}
+	var calls atomic.Int32
+	var firstClosed atomic.Bool
+	f.srv.Bridge = func(r Record, pid int, send func(Frame) bool) Session {
+		if calls.Add(1) == 1 {
+			return first
+		}
+		if first.closeCount.Load() > 0 {
+			firstClosed.Store(true)
+		}
+		return second
+	}
+	conn1, _, launch := f.dialHello(t, `{"type":"hello","v":2,"id":"`+f.record.ID+`","pid":1}`)
+	if launch.Type != "launch" {
+		t.Fatalf("first hello = %+v", launch)
+	}
+	conn2, _, launch := f.dialHello(t, `{"type":"hello","v":2,"id":"`+f.record.ID+`","pid":2}`)
+	if launch.Type != "launch" {
+		t.Fatalf("second hello = %+v", launch)
+	}
+	deadline := time.Now().Add(3 * time.Second)
+	for calls.Load() < 2 && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if calls.Load() != 2 {
+		t.Fatalf("Bridge ran %d times, want 2", calls.Load())
+	}
+	if !firstClosed.Load() {
+		t.Fatal("the first session was still alive when the second Bridge ran")
+	}
+	conn1.Close()
+	conn2.Close()
+}
+
+// A launcher from milestone 1 or 2 speaks protocol 1: it still opens, it has no
+// session, and it is rebuilt once its window closes. Bugs that fail it: the
+// version check refusing v:1, or Reseal never being asked.
+func TestVersion1HelloIsServedAndResealedAfterItCloses(t *testing.T) {
+	f := startSocket(t)
+	bridged := false
+	f.srv.Bridge = func(r Record, pid int, send func(Frame) bool) Session {
+		bridged = true
+		return &fakeSession{}
+	}
+	resealed := make(chan Record, 1)
+	f.srv.Reseal = func(r Record) { resealed <- r }
+	conn, _, launch := f.dialHello(t, hello(f.record.ID))
+	if launch.Type != "launch" {
+		t.Fatalf("hello = %+v", launch)
+	}
+	if bridged {
+		t.Fatal("Bridge was called for a protocol 1 launcher")
+	}
+	io.WriteString(conn, `{"type":"call","id":"1.1","power":"ai","method":"available"}`+"\n")
+	select {
+	case r := <-resealed:
+		t.Fatalf("resealed %s while its window was open", r.Name)
+	case <-time.After(100 * time.Millisecond):
+	}
+	conn.Close()
+	select {
+	case r := <-resealed:
+		if r.ID != f.record.ID {
+			t.Fatalf("resealed %+v", r)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("Reseal was never asked")
+	}
+}
+
+// A hello from a newer HTML Clay is refused, not half-served.
+func TestHelloAboveVersion2IsRefused(t *testing.T) {
+	f := startSocket(t)
+	launch, _ := f.ask(t, `{"type":"hello","v":3,"id":"`+f.record.ID+`"}`)
+	if launch.Type != "refuse" || launch.Code != RefuseFailed {
+		t.Fatalf("hello = %+v", launch)
+	}
+}
+
+// A write through the bridge carries a file whole. Bug that fails it: the read
+// loop keeps milestone 2's ReadSlice, which fails past 4 KiB.
+func TestALongFrameArrivesWhole(t *testing.T) {
+	f := startSocket(t)
+	sess := &fakeSession{}
+	f.srv.Bridge = func(r Record, pid int, send func(Frame) bool) Session { return sess }
+	_, _, launch := f.dialHello(t, `{"type":"hello","v":2,"id":"`+f.record.ID+`"}`)
+	if launch.Type != "launch" {
+		t.Fatalf("hello = %+v", launch)
+	}
+	big := strings.Repeat("a", 1<<20)
+	args, _ := json.Marshal(map[string]string{"text": big})
+	line, _ := json.Marshal(Frame{Type: "call", ID: "1.1", Power: "files", Method: "writeText", Args: args})
+	conn, _, _ := f.dialHello(t, `{"type":"hello","v":2,"id":"`+f.record.ID+`"}`)
+	if _, err := conn.Write(append(line, '\n')); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for len(sess.got()) < 1 && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	frames := sess.got()
+	if len(frames) != 1 {
+		t.Fatalf("session frames = %d", len(frames))
+	}
+	var got map[string]string
+	if err := json.Unmarshal(frames[0].Args, &got); err != nil {
+		t.Fatal(err)
+	}
+	if got["text"] != big {
+		t.Fatalf("args carried %d bytes, want %d", len(got["text"]), len(big))
+	}
+}
+
+// A line past MaxFrame closes the connection and the session with it.
+func TestAFrameOverTheLimitClosesTheConnection(t *testing.T) {
+	f := startSocket(t)
+	sess := &fakeSession{}
+	f.srv.Bridge = func(r Record, pid int, send func(Frame) bool) Session { return sess }
+	conn, _, launch := f.dialHello(t, `{"type":"hello","v":2,"id":"`+f.record.ID+`"}`)
+	if launch.Type != "launch" {
+		t.Fatalf("hello = %+v", launch)
+	}
+	conn.SetWriteDeadline(time.Now().Add(20 * time.Second))
+	chunk := make([]byte, 1<<20)
+	for i := range chunk {
+		chunk[i] = 'a'
+	}
+	left := MaxFrame + 8192
+	for left > 0 {
+		n := len(chunk)
+		if n > left {
+			n = left
+		}
+		if _, err := conn.Write(chunk[:n]); err != nil {
+			break
+		}
+		left -= n
+	}
+	conn.SetReadDeadline(time.Now().Add(10 * time.Second))
+	if _, err := conn.Read(make([]byte, 1)); err == nil {
+		t.Fatal("the connection stayed open past MaxFrame")
+	}
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		sess.mu.Lock()
+		closes := sess.closes
+		sess.mu.Unlock()
+		if closes > 0 {
+			return
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Fatal("the session's Close did not run")
 }

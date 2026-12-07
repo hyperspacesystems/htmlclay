@@ -75,6 +75,10 @@ type Options struct {
 	// own app: "install", "open" or "". inApp is a request from the app's own
 	// window, which gets neither.
 	DocumentApp func(absPath string, inApp bool) string
+	// AppServed is asked for each document response to an HTML Clay app window.
+	// It records the code the stored bytes hold and returns the nonce for
+	// X-Clay-Served, or "" when no installed app opens absPath.
+	AppServed func(absPath string, stored []byte) string
 	// InstallApp asks the person, installs the document as its own app and
 	// opens it; OpenApp opens the app already installed. A non-empty refusal is
 	// a sentence the page shows as written.
@@ -134,6 +138,7 @@ func NewHost(o Options) *Host {
 		internalDir:     o.InternalDir,
 		heldCopy:        o.HeldCopy,
 		documentApp:     o.DocumentApp,
+		appServed:       o.AppServed,
 		installApp:      o.InstallApp,
 		openApp:         o.OpenApp,
 		events:          newEventRing(),

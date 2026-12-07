@@ -48,6 +48,18 @@ func (s *rootServer) serveHtml(w http.ResponseWriter, r *http.Request, filePath,
 	w.Header().Set("Content-Type", withCharset("text/html", "utf-8"))
 	w.Header().Set("Vary", "Clay-Source")
 	poweredBy(w)
+	if strings.Contains(r.UserAgent(), appWindowUserAgent) {
+		if dest := r.Header.Get("Sec-Fetch-Dest"); dest == "" || dest == "document" {
+			w.Header().Set("Cache-Control", "no-store")
+			r.Header.Del("If-None-Match")
+			r.Header.Del("If-Modified-Since")
+			if s.appServed != nil {
+				if nonce := s.appServed(realOrSame(filePath), stored); nonce != "" {
+					w.Header().Set("X-Clay-Served", nonce)
+				}
+			}
+		}
+	}
 	sendEntity(w, r, http.StatusOK, injectDocumentEtag(served, stamp))
 	return nil
 }

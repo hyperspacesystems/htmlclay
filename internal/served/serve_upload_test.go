@@ -312,3 +312,75 @@ func TestServedDocumentOffersItsApp(t *testing.T) {
 		t.Fatalf("POST /_/open-app with no document = %d %v", status, body)
 	}
 }
+
+// A served folder's document answered to an app window says no cache may keep it
+// and names the code it runs; an iframe and a plain tab get neither. Bug that
+// fails it: keeping the validators, so the window gets a 304 under a fresh nonce.
+func TestServedFolderAppWindowGetsNoStoreAndANonce(t *testing.T) {
+	var asked []string
+	host := NewHost(Options{
+		Assets:          assets.ProductFS(),
+		CompileTailwind: func(string) (string, error) { return "", nil },
+		AppServed: func(absPath string, stored []byte) string {
+			asked = append(asked, absPath)
+			return "n1"
+		},
+	})
+	t.Cleanup(host.Close)
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler, err := host.AddRoot(RootSpec{ID: "root-served-app", Path: dir, PublicHost: guardV2Host})
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(handler)
+	t.Cleanup(server.Close)
+	docPath := filepath.Join(dir, "app.htmlclay")
+	if err := os.WriteFile(docPath, []byte("<title>App</title>"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	get := func(headers map[string]string) *http.Response {
+		t.Helper()
+		request, err := http.NewRequest(http.MethodGet, server.URL+"/app.htmlclay", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		request.Host = guardV2Host
+		for name, value := range headers {
+			request.Header.Set(name, value)
+		}
+		response, err := http.DefaultClient.Do(request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		io.Copy(io.Discard, response.Body)
+		response.Body.Close()
+		return response
+	}
+	appWindow := map[string]string{"User-Agent": "HTMLClayApp/2", "Sec-Fetch-Dest": "document"}
+	stamp := get(appWindow).Header.Get("Etag")
+	appWindow["If-None-Match"] = stamp
+	response := get(appWindow)
+	if response.StatusCode != http.StatusOK {
+		t.Fatalf("app window with its own stamp = %d, want 200", response.StatusCode)
+	}
+	if response.Header.Get("Cache-Control") != "no-store" || response.Header.Get("X-Clay-Served") != "n1" {
+		t.Fatalf("app window headers = %v", response.Header)
+	}
+	if len(asked) != 2 || asked[0] != docPath {
+		t.Fatalf("AppServed got %v, want %s", asked, docPath)
+	}
+	response = get(map[string]string{"User-Agent": "HTMLClayApp/2", "Sec-Fetch-Dest": "iframe"})
+	if response.Header.Get("X-Clay-Served") != "" {
+		t.Fatalf("an iframe got the nonce %q", response.Header.Get("X-Clay-Served"))
+	}
+	response = get(map[string]string{"User-Agent": "Mozilla/5.0 Safari/605.1.15"})
+	if response.Header.Get("X-Clay-Served") != "" {
+		t.Fatalf("a browser tab got the nonce %q", response.Header.Get("X-Clay-Served"))
+	}
+	if len(asked) != 2 {
+		t.Fatalf("AppServed ran %d times, want 2", len(asked))
+	}
+}

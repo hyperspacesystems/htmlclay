@@ -672,6 +672,12 @@ func (s *Server) serveRegistered(w http.ResponseWriter, r *http.Request, f *sess
 		Secure:   false,
 	})
 
+	if s.hooks.AppServed != nil && IsAppWindowDocument(r) {
+		if nonce := s.hooks.AppServed(f.AbsPath, data); nonce != "" {
+			w.Header().Set(AppServedHeader, nonce)
+		}
+	}
+
 	// B6: tokens are per-process, so any cache validator means a 304 after a
 	// restart hands back a dead token and every save 401s silently.
 	w.Header().Set("Cache-Control", "no-store")

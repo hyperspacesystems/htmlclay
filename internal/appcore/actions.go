@@ -94,6 +94,12 @@ var ActionClasses = map[string]Class{
 	"app.rename":              ClassRevoke,
 	"app.uninstall":           ClassRevoke,
 	"app.locate":              ClassRevoke,
+	"app.removeFolder":        ClassRevoke,
+	"app.revokeAll":           ClassRevoke,
+	"app.stop":                ClassRevoke,
+	"app.allowAsking":         ClassGrant,
+	"app.setAskAI":            ClassGrant,
+	"app.clearActivity":       ClassRevoke,
 	"sync.disconnect":         ClassRevoke,
 
 	"folder.trust":        ClassGrant,
@@ -169,7 +175,13 @@ var requestAnswers = map[string][]string{
 	RequestUnknownDocument: {"deny-document", "allow-document", "trust-document"},
 	RequestAITools:         {"deny", "choose-folder"},
 	RequestInstallApp:      {"deny", "install"},
+	RequestAppPower:        {"deny", "never", "allow"},
+	RequestAppCodeChange:   {"deny", "never", "allow"},
 }
+
+// appAskablePowers are the powers Settings' Allow Asking may turn back on in
+// milestone 3.
+var appAskablePowers = []string{"files", "files-keep", "ai"}
 
 // AnswersFor is the answers a request of kind offers, in button order.
 func AnswersFor(kind string) []string { return slices.Clone(requestAnswers[kind]) }
@@ -188,6 +200,7 @@ type Effect struct {
 	Revision   uint64          `json:"revision,omitempty"`
 	Answer     string          `json:"answer,omitempty"`
 	Key        string          `json:"key,omitempty"`
+	Root       string          `json:"root,omitempty"`
 	Value      json.RawMessage `json:"value,omitempty"`
 	On         bool            `json:"on,omitempty"`
 	IDs        []string        `json:"ids,omitempty"`
@@ -253,6 +266,9 @@ type actionArgs struct {
 	Model        string   `json:"model"`
 	Effort       string   `json:"effort"`
 	Command      string   `json:"command"`
+	Root         string   `json:"root"`
+	Run          string   `json:"run"`
+	Power        string   `json:"power"`
 	TemplateID   string   `json:"templateID"`
 	Version      string   `json:"version"`
 }
@@ -302,7 +318,8 @@ func Plan(f Facts, a Action) ([]Effect, *Refusal) {
 			return nil, &Refusal{Code: RefuseNoSuchDocument, SubjectID: args.ID}
 		}
 		return one(Effect{Type: a.Type, DocumentID: args.ID})
-	case "app.open", "app.reveal", "app.revealFile", "app.rename", "app.uninstall", "app.locate":
+	case "app.open", "app.reveal", "app.revealFile", "app.rename", "app.uninstall", "app.locate",
+		"app.removeFolder", "app.revokeAll", "app.stop", "app.allowAsking", "app.setAskAI", "app.clearActivity":
 		if args.ID == "" {
 			return bad("id")
 		}
@@ -318,6 +335,26 @@ func Plan(f Facts, a Action) ([]Effect, *Refusal) {
 				return bad("path")
 			}
 			e.Path = args.Path
+		case "app.removeFolder":
+			if args.Root == "" {
+				return bad("root")
+			}
+			e.Root = args.Root
+		case "app.setAskAI":
+			if args.On == nil {
+				return bad("on")
+			}
+			e.On = *args.On
+		case "app.allowAsking":
+			if !slices.Contains(appAskablePowers, args.Power) {
+				return bad("power")
+			}
+			e.Key = args.Power
+		case "app.stop":
+			if args.Run == "" {
+				return bad("run")
+			}
+			e.Key = args.Run
 		}
 		return one(e)
 	case "file.open":

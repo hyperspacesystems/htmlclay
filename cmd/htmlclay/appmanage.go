@@ -1,0 +1,342 @@
+package main
+
+import (
+	"slices"
+	"time"
+
+	"github.com/panphora/htmlclay/internal/appcore"
+	"github.com/panphora/htmlclay/internal/docapps"
+)
+
+// runningItem is one thing an app runs now: in milestone 3, an Ask AI call.
+type runningItem struct {
+	ID      string
+	AppID   string
+	AppName string
+	Kind    string // "ai"
+	Engine  string
+	Started time.Time
+	call    *appCall
+	session *appSession
+}
+
+// logApp appends one record to the app's activity log.
+func (a *app) logApp(appID string, act docapps.Activity) {
+	if a.docApps == nil {
+		return
+	}
+	if err := docapps.Log(a.rt.configDir, appID, act); err != nil {
+		a.rt.logger.Printf("Could not write %s's activity log: %v", appID, err)
+		return
+	}
+	a.changed()
+}
+
+// saveSnapshot keeps the code an approval covered, so the next code-change
+// question can show what changed. A failure is logged and never fails the answer.
+func (a *app) saveSnapshot(appID string, snap docapps.Snapshot) {
+	if a.docApps == nil {
+		return
+	}
+	var codes []string
+	for _, r := range a.docApps.grants.Rows(appID) {
+		if r.Answer == docapps.AnswerAllow && r.Code != "" && !slices.Contains(codes, r.Code) {
+			codes = append(codes, r.Code)
+		}
+	}
+	if err := docapps.SaveSnapshot(a.rt.configDir, appID, snap, codes); err != nil {
+		a.rt.logger.Printf("Could not save %s's code snapshot: %v", appID, err)
+	}
+}
+
+// fileCounts is one root's operations since its last activity record.
+type fileCounts struct {
+	reads   int
+	writes  int
+	trashed int
+	written time.Time
+}
+
+// countFiles adds one operation to a kept root's counters and writes one
+// `files` record per root at most every five seconds; Close writes the rest.
+func (a *app) countFiles(appID, root, call string) {
+	d := a.docApps
+	if d == nil {
+		return
+	}
+	d.countMu.Lock()
+	defer d.countMu.Unlock()
+	if d.counts == nil {
+		d.counts = map[string]*fileCounts{}
+	}
+	c := d.counts[appID+"\x00"+root]
+	if c == nil {
+		c = &fileCounts{}
+		d.counts[appID+"\x00"+root] = c
+	}
+	switch call {
+	case "read", "list", "stat":
+		c.reads++
+	case "write", "mkdir":
+		c.writes++
+	case "remove":
+		c.trashed++
+	}
+	if time.Since(c.written) < 5*time.Second {
+		return
+	}
+	c.written = time.Now()
+	a.logApp(appID, docapps.Activity{Kind: "files", Root: root, Reads: c.reads, Writes: c.writes, Trashed: c.trashed})
+	c.reads, c.writes, c.trashed = 0, 0, 0
+}
+
+// flushFileCounts writes every counter an app still holds, for the records a
+// load that just ended did not reach five seconds for.
+func (a *app) flushFileCounts(appID string) {
+	d := a.docApps
+	if d == nil {
+		return
+	}
+	d.countMu.Lock()
+	var ready []docapps.Activity
+	for key, c := range d.counts {
+		if len(key) < len(appID) || key[:len(appID)] != appID || key[len(appID)] != 0 {
+			continue
+		}
+		if c.reads+c.writes+c.trashed == 0 {
+			delete(d.counts, key)
+			continue
+		}
+		ready = append(ready, docapps.Activity{Kind: "files", Root: key[len(appID)+1:], Reads: c.reads, Writes: c.writes, Trashed: c.trashed})
+		delete(d.counts, key)
+	}
+	d.countMu.Unlock()
+	for _, act := range ready {
+		a.logApp(appID, act)
+	}
+}
+
+// startRun records one thing an app started, for Running now.
+func (d *docAppsHost) startRun(rec docapps.Record, c *appCall, engine string) string {
+	id := newHandleID()[:16]
+	c.run = id
+	d.runMu.Lock()
+	if d.runs == nil {
+		d.runs = map[string]*runningItem{}
+	}
+	item := &runningItem{ID: id, AppID: rec.ID, AppName: rec.Name, Kind: "ai", Engine: engine, Started: time.Now(), call: c}
+	if v, ok := d.sessions.Load(rec.ID); ok {
+		item.session = v.(*appSession)
+	}
+	d.runs[id] = item
+	d.runMu.Unlock()
+	return id
+}
+
+// endRun drops a finished run from Running now.
+func (d *docAppsHost) endRun(id string) {
+	d.runMu.Lock()
+	delete(d.runs, id)
+	d.runMu.Unlock()
+}
+
+// runningNow lists what every app runs now, oldest first.
+func (d *docAppsHost) runningNow() []runningItem {
+	if d == nil {
+		return nil
+	}
+	d.runMu.Lock()
+	defer d.runMu.Unlock()
+	var out []runningItem
+	for _, item := range d.runs {
+		out = append(out, *item)
+	}
+	slices.SortStableFunc(out, func(a, b runningItem) int { return a.Started.Compare(b.Started) })
+	return out
+}
+
+// notice is the one line the menu bar panel shows about the apps, or "".
+func (d *docAppsHost) notice() string {
+	if d == nil {
+		return ""
+	}
+	d.noticeMu.Lock()
+	defer d.noticeMu.Unlock()
+	return d.lastNotice
+}
+
+// setNotice sets or clears the panel's app notice and refreshes the shell.
+func (a *app) setNotice(code string) {
+	if a.docApps == nil || a.docApps.notice() == code {
+		return
+	}
+	a.docApps.noticeMu.Lock()
+	a.docApps.lastNotice = code
+	a.docApps.noticeMu.Unlock()
+	a.changed()
+}
+
+// stopRun cancels one running call. Its reply is stopped.
+func (a *app) stopRun(appID, run string) bool {
+	d := a.docApps
+	if d == nil {
+		return false
+	}
+	d.runMu.Lock()
+	item := d.runs[run]
+	d.runMu.Unlock()
+	if item == nil || item.AppID != appID || item.session == nil {
+		return false
+	}
+	item.session.mu.Lock()
+	c := item.session.callsByRun(run)
+	item.session.mu.Unlock()
+	if c == nil {
+		return false
+	}
+	c.cancel()
+	a.logApp(appID, docapps.Activity{Kind: "stop", Run: run, Power: "ai"})
+	return true
+}
+
+// callsByRun finds the call a run id belongs to. The caller holds mu.
+func (s *appSession) callsByRun(run string) *appCall {
+	for _, c := range s.calls {
+		if c.run == run {
+			return c
+		}
+	}
+	return nil
+}
+
+// revokeGrants deletes the rows match accepts for appID, records each, tells
+// the open window which powers it lost, and stops the calls using them.
+// forgetPicks also drops the folders and files picked in this load (Revoke All).
+func (a *app) revokeGrants(appID string, match func(docapps.Grant) bool, forgetPicks bool) error {
+	d := a.docApps
+	if d == nil {
+		return errNoSuchApp
+	}
+	gone, err := d.grants.Delete(func(g docapps.Grant) bool { return g.AppID == appID && match(g) })
+	if err != nil {
+		return err
+	}
+	var powers []string
+	var dropPicks []string
+	for _, g := range gone {
+		if g.Answer == docapps.AnswerAllow && !slices.Contains(powers, g.Power) {
+			powers = append(powers, g.Power)
+		}
+		if g.Power == "files" && g.Scope != "" {
+			dropPicks = append(dropPicks, g.Scope)
+		}
+		root := ""
+		if g.Root != nil {
+			root = g.Root.Path
+		}
+		a.logApp(appID, docapps.Activity{Kind: "revoke", Power: g.Power, Code: g.Code, Root: root})
+	}
+	if forgetPicks {
+		// Revoke All takes back the powers that need no row too: Ask AI and the
+		// folders picked in this load.
+		for _, power := range []string{"files", "ai"} {
+			if !slices.Contains(powers, power) {
+				powers = append(powers, power)
+			}
+		}
+	}
+	if v, ok := d.sessions.Load(appID); ok {
+		v.(*appSession).revoke(powers, forgetPicks, dropPicks)
+	}
+	return nil
+}
+
+// revoke stops this window's calls of powers, answering them revoked, and
+// tells the page through app.onRevoke. dropPicks are handle ids of removed kept
+// roots, forgotten even if this load picked them.
+func (s *appSession) revoke(powers []string, forgetPicks bool, dropPicks []string) {
+	if len(powers) == 0 {
+		return
+	}
+	s.mu.Lock()
+	var stop []*appCall
+	for _, c := range s.calls {
+		if slices.Contains(powers, c.power) {
+			c.revoked = true
+			stop = append(stop, c)
+		}
+	}
+	if forgetPicks {
+		s.picks = map[string]docapps.Root{}
+	}
+	for _, id := range dropPicks {
+		delete(s.picks, id)
+	}
+	s.mu.Unlock()
+	for _, c := range stop {
+		c.cancel()
+	}
+	s.send(docapps.Frame{Type: "push", Name: "revoke", Powers: powers})
+}
+
+// setAppAskAI turns Ask AI off for an app, so its next ask answers never, and
+// stops the one running; on deletes that row.
+func (a *app) setAppAskAI(appID string, on bool) error {
+	d := a.docApps
+	if d == nil {
+		return errNoSuchApp
+	}
+	if on {
+		_, err := d.grants.Delete(func(g docapps.Grant) bool {
+			return g.AppID == appID && g.Power == "ai" && g.Answer == docapps.AnswerNever
+		})
+		if err == nil {
+			a.changed()
+		}
+		return err
+	}
+	at := time.Now().UTC()
+	verdict, _ := a.readTier(docAppPath(d, appID))
+	if err := d.grants.Put(docapps.Grant{AppID: appID, Power: "ai", Answer: docapps.AnswerNever, Tier: verdict.Tier.String(), At: at}); err != nil {
+		return err
+	}
+	a.logApp(appID, docapps.Activity{Kind: "never", Power: "ai", Tier: verdict.Tier.String()})
+	if v, ok := d.sessions.Load(appID); ok {
+		v.(*appSession).revoke([]string{"ai"}, false, nil)
+	}
+	return nil
+}
+
+// allowAppAsking deletes the never row for one power, so the app asks again.
+func (a *app) allowAppAsking(appID, power string) error {
+	d := a.docApps
+	if d == nil {
+		return errNoSuchApp
+	}
+	if _, err := d.grants.Delete(func(g docapps.Grant) bool {
+		return g.AppID == appID && g.Answer == docapps.AnswerNever && (g.Power == power || g.Power == docapps.GrantKey(power, ""))
+	}); err != nil {
+		return err
+	}
+	a.changed()
+	return nil
+}
+
+// docAppPath is the HTML file an app opens, or empty.
+func docAppPath(d *docAppsHost, appID string) string {
+	r, ok := d.store.Get(appID)
+	if !ok {
+		return ""
+	}
+	return r.DocumentPath
+}
+
+// runningNowFacts is what Settings and the panel show as Running now.
+func (a *app) runningNowFacts() []appcore.RunningItem {
+	out := []appcore.RunningItem{}
+	for _, item := range a.docApps.runningNow() {
+		out = append(out, appcore.RunningItem{ID: item.ID, AppID: item.AppID, AppName: item.AppName,
+			Kind: item.Kind, Engine: item.Engine, Started: item.Started.UTC().Format(time.RFC3339)})
+	}
+	return out
+}

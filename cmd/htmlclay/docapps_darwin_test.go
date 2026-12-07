@@ -167,9 +167,9 @@ func TestADeclinedInstallStaysQuiet(t *testing.T) {
 	if n := len(a.registry().Pending()); n != 0 {
 		t.Fatalf("%d questions pending after Don't install", n)
 	}
-	a.docApps.quiet.Lock()
+	a.docApps.declinedMu.Lock()
 	a.docApps.declinedAt[doc] = time.Now().Add(-installQuietFor)
-	a.docApps.quiet.Unlock()
+	a.docApps.declinedMu.Unlock()
 	go answerInstall(t, a, installAnswerDeny)
 	if err := a.installDocumentApp(doc); !errors.As(err, &refusal) || refusal.Message != textInstallDeclined {
 		t.Fatalf("install after the quiet time = %v, want a fresh question and %q", err, textInstallDeclined)
@@ -426,6 +426,12 @@ func TestAThrownAwayAppIsForgotten(t *testing.T) {
 	if err := os.MkdirAll(webkit, 0o755); err != nil {
 		t.Fatal(err)
 	}
+	if err := a.docApps.grants.Put(docapps.Grant{AppID: id, Power: "ai", Answer: docapps.AnswerNever, At: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	if err := docapps.Log(a.rt.configDir, id, docapps.Activity{Kind: "install"}); err != nil {
+		t.Fatal(err)
+	}
 	a.sweepDocApps()
 	if _, ok := a.docApps.store.Get(id); ok {
 		t.Fatal("the thrown-away app is still recorded")
@@ -435,6 +441,12 @@ func TestAThrownAwayAppIsForgotten(t *testing.T) {
 	}
 	if _, ok := a.docApps.store.Get(keptID); !ok {
 		t.Fatal("a live app was forgotten")
+	}
+	if rows := a.docApps.grants.Rows(id); len(rows) != 0 {
+		t.Fatalf("the thrown-away app kept its grants: %+v", rows)
+	}
+	if _, err := os.Stat(docapps.AppDir(a.rt.configDir, id)); !os.IsNotExist(err) {
+		t.Fatalf("its activity and snapshots are still there: %v", err)
 	}
 }
 
@@ -792,5 +804,126 @@ func TestARenameThatChangesOnlyCaseKeepsTheName(t *testing.T) {
 	}
 	if !docapps.LauncherOf(got.LauncherPath, r.ID) {
 		t.Fatal("the renamed launcher is missing")
+	}
+}
+
+// TestResealSwapsInPlaceAndUpdatesTheCodeHash: an app built by an older HTML
+// Clay is rebuilt at the same path, keeps its identity and icon, and its record
+// names the new code. Bug that fails it: the record written before the swap, so
+// a failed swap leaves a record no launcher matches.
+func TestResealSwapsInPlaceAndUpdatesTheCodeHash(t *testing.T) {
+	a, doc, _ := docAppsTestApp(t)
+	stubDocAppFS(t)
+	trashed := moveToTrash(t)
+	go answerInstall(t, a, installAnswerInstall)
+	if err := a.installDocumentApp(doc); err != nil {
+		t.Fatal(err)
+	}
+	rec, ok := a.docApps.store.ForDocument(doc)
+	if !ok {
+		t.Fatal("the app was not installed")
+	}
+	icon := filepath.Join(rec.LauncherPath, "Contents", "Resources", "AppIcon.icns")
+	if err := os.WriteFile(icon, []byte("old-icon"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	a.resealDocApp(rec)
+	after, ok := a.docApps.store.Get(rec.ID)
+	if !ok {
+		t.Fatal("reseal forgot the app")
+	}
+	if after.LauncherPath != rec.LauncherPath {
+		t.Fatalf("reseal moved the launcher to %s", after.LauncherPath)
+	}
+	if !docapps.LauncherOf(after.LauncherPath, rec.ID) {
+		t.Fatal("the rebuilt launcher is not the same app")
+	}
+	want, err := docapps.CDHash(after.LauncherPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if after.CDHash != want {
+		t.Fatalf("the record names %s, the launcher is %s", after.CDHash, want)
+	}
+	if data, err := os.ReadFile(icon); err != nil || string(data) != "old-icon" {
+		t.Fatalf("the rebuilt launcher's icon = %q, %v", data, err)
+	}
+	if len(*trashed) == 0 {
+		t.Fatal("the old launcher did not go to the Trash")
+	}
+}
+
+// TestResealFollowsAMovedLauncher: a launcher the person moved in Finder is
+// rebuilt where it now is, and the record names the new code there. Bug that
+// fails it: resealing at the recorded path, which builds a bundle there, swaps
+// it with itself, trashes it, and leaves the moved launcher refused.
+func TestResealFollowsAMovedLauncher(t *testing.T) {
+	a, doc, _ := docAppsTestApp(t)
+	stubDocAppFS(t)
+	moveToTrash(t)
+	go answerInstall(t, a, installAnswerInstall)
+	if err := a.installDocumentApp(doc); err != nil {
+		t.Fatal(err)
+	}
+	rec, ok := a.docApps.store.ForDocument(doc)
+	if !ok {
+		t.Fatal("the app was not installed")
+	}
+	moved := filepath.Join(t.TempDir(), "Journal.app")
+	if err := os.Rename(rec.LauncherPath, moved); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(moved, "Contents", "Resources", "AppIcon.icns"), []byte("old-icon"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	appsForBundleID = func(got string) []string {
+		if got == rec.BundleID {
+			return []string{moved}
+		}
+		return nil
+	}
+	a.resealDocApp(rec)
+	after, ok := a.docApps.store.Get(rec.ID)
+	if !ok {
+		t.Fatal("reseal forgot the app")
+	}
+	if after.LauncherPath != moved {
+		t.Fatalf("the record names %s, the launcher is at %s", after.LauncherPath, moved)
+	}
+	if after.CDHash == rec.CDHash {
+		t.Fatal("the moved launcher was not rebuilt")
+	}
+	want, err := docapps.CDHash(moved)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if after.CDHash != want {
+		t.Fatalf("the record names %s, the moved launcher is %s", after.CDHash, want)
+	}
+	if _, err := os.Stat(rec.LauncherPath); err == nil {
+		t.Fatal("a launcher was left at the old path")
+	}
+}
+
+// TestResealSkipsAChangedRecord: a record resealed since the window opened is
+// left alone, so a second close never rebuilds it again. A moved launcher is
+// followed instead (TestResealFollowsAMovedLauncher).
+func TestResealSkipsAChangedRecord(t *testing.T) {
+	a, doc, _ := docAppsTestApp(t)
+	stubDocAppFS(t)
+	moveToTrash(t)
+	go answerInstall(t, a, installAnswerInstall)
+	if err := a.installDocumentApp(doc); err != nil {
+		t.Fatal(err)
+	}
+	rec, ok := a.docApps.store.ForDocument(doc)
+	if !ok {
+		t.Fatal("the app was not installed")
+	}
+	stale := rec
+	stale.CDHash = "0000000000000000000000000000000000000000"
+	a.resealDocApp(stale)
+	if now, _ := a.docApps.store.Get(rec.ID); now.CDHash != rec.CDHash {
+		t.Fatal("reseal rebuilt a launcher whose record had changed")
 	}
 }

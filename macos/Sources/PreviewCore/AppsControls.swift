@@ -20,6 +20,53 @@ public enum AppsControls {
         return "\(origin) · \(path)"
     }
 
+    /// How long ago an ISO 8601 stamp was, short: "12s", "3m", "2h".
+    public static func duration(since start: String, now: Date = Date()) -> String {
+        guard let date = ISO8601DateFormatter().date(from: start) else { return "" }
+        let seconds = max(0, Int(now.timeIntervalSince(date)))
+        if seconds < 60 { return "\(seconds)s" }
+        if seconds < 3600 { return "\(seconds / 60)m" }
+        return "\(seconds / 3600)h"
+    }
+
+    /// The folder or file name an activity record names, from its path.
+    public static func keptName(_ root: String?) -> String {
+        guard let root, !root.isEmpty else { return "" }
+        return (root as NSString).lastPathComponent
+    }
+
+    /// One activity record, worded by its kind and timed.
+    public static func activity(_ record: AppActivity, app: InstalledApp) -> String {
+        let line: String
+        switch record.kind {
+        case "install": line = Strings.Apps.activityInstall
+        case "grant":
+            let item = keptName(record.root)
+            line = item.isEmpty ? Strings.Apps.activityGrant(power: record.power ?? "") : Strings.Apps.activityGrant(power: "files", item: item)
+        case "never": line = Strings.Apps.activityNever(record.power ?? "")
+        case "revoke":
+            let item = keptName(record.root)
+            line = item.isEmpty ? Strings.Apps.activityRevoke(power: record.power ?? "") : Strings.Apps.activityRevoke(power: record.power ?? "", item: item)
+        case "code-change": line = Strings.Apps.activityCodeChange
+        case "files":
+            let folder = ((record.root ?? "") as NSString).lastPathComponent
+            line = Strings.Apps.activityFiles(folder: folder, reads: record.reads ?? 0, writes: record.writes ?? 0, trashed: record.trashed ?? 0)
+        case "ai": line = Strings.Apps.activityAI(engine: SettingsControls.aiToolTitle(record.engine ?? ""), duration: "", end: record.end ?? "")
+        case "stop": line = Strings.Apps.activityStop(record.power ?? "")
+        default: line = record.kind
+        }
+        return Strings.Apps.activityTimed(line, time: clock(record.at))
+    }
+
+    /// The record's clock time, in the person's own time zone.
+    public static func clock(_ at: String) -> String {
+        guard let date = ISO8601DateFormatter().date(from: at) else { return "" }
+        let formatter = DateFormatter()
+        formatter.dateStyle = .none
+        formatter.timeStyle = .short
+        return formatter.string(from: date)
+    }
+
     /// The install question's lines under its lead: where the file came from,
     /// what the app may ask for, and that installing grants nothing yet.
     public static func installLines(_ request: ProgramRequest) -> [String] {

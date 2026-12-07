@@ -283,6 +283,7 @@ public struct Program: Codable, Equatable, Identifiable, Sendable {
 public struct ProgramRequest: Codable, Equatable, Identifiable, Sendable {
     public enum Kind: String, Codable, CaseIterable, Sendable {
         case found, noFile, teamDocument, riskyFile, folderRead, folderReadAgain, builtinProgram, unknownDocument, aiTools, installApp
+        case appPower, appCodeChange
     }
     public var id: String
     public var kind: Kind
@@ -298,11 +299,18 @@ public struct ProgramRequest: Codable, Equatable, Identifiable, Sendable {
     /// powers its declaration lists.
     public var origin: String?
     public var mayAskFor: [String]?
+    /// An installed app's questions: the power asked for, the folder or file it
+    /// names, the hosts of the loaded code's outside scripts, and the code change.
+    public var power: String?
+    public var target: String?
+    public var loads: [String]?
+    public var codeChange: CodeChange?
     /// How many times somebody asked for this question to be shown. The Mac app
     /// raises its window when the count goes up; nothing else about the
     /// question changes. Older hosts send none, which reads as never raised.
     public var attention: Int?
-    public init(id: String, kind: Kind, document: String, program: String, folder: String = "", path: String = "", detail: String = "", revision: Int = 0, answers: [String] = [], documentID: String? = nil, attention: Int? = nil, origin: String? = nil, mayAskFor: [String]? = nil) {
+    public init(id: String, kind: Kind, document: String, program: String, folder: String = "", path: String = "", detail: String = "", revision: Int = 0, answers: [String] = [], documentID: String? = nil, attention: Int? = nil, origin: String? = nil, mayAskFor: [String]? = nil, power: String? = nil, target: String? = nil, loads: [String]? = nil, codeChange: CodeChange? = nil) {
+        self.power = power; self.target = target; self.loads = loads; self.codeChange = codeChange
         self.id = id; self.kind = kind; self.document = document; self.program = program; self.folder = folder
         self.path = path; self.detail = detail; self.revision = revision; self.answers = answers
         self.documentID = documentID; self.attention = attention
@@ -467,6 +475,67 @@ public struct WaitCounts: Codable, Equatable, Sendable {
 }
 
 /// One installed HTML file app, for Settings, Apps and the panel.
+/// The code-change question's summary and diff, as the host compared them.
+public struct CodeChange: Codable, Equatable, Sendable {
+    public var added: [String]
+    public var removed: [String]
+    public var scripts: Int
+    public var handlers: Int
+    public var other: Int
+    public var valuesOnly: Bool
+    public var diff: [String]
+    public var diffCut: Bool
+    public var noBefore: Bool
+    public var held: [String]
+    public init(added: [String] = [], removed: [String] = [], scripts: Int = 0, handlers: Int = 0, other: Int = 0, valuesOnly: Bool = false, diff: [String] = [], diffCut: Bool = false, noBefore: Bool = false, held: [String] = []) {
+        self.added = added; self.removed = removed; self.scripts = scripts; self.handlers = handlers
+        self.other = other; self.valuesOnly = valuesOnly; self.diff = diff; self.diffCut = diffCut
+        self.noBefore = noBefore; self.held = held
+    }
+}
+
+/// A folder or file an app keeps for next time.
+public struct KeptRoot: Codable, Equatable, Identifiable, Sendable {
+    public var root: String
+    public var name: String
+    public var path: String
+    public var kind: String
+    public var id: String { root }
+    public init(root: String, name: String, path: String, kind: String) {
+        self.root = root; self.name = name; self.path = path; self.kind = kind
+    }
+}
+
+/// One record of an app's activity log, worded by Strings.
+public struct AppActivity: Codable, Equatable, Sendable {
+    public var at: String
+    public var kind: String
+    public var power: String?
+    public var root: String?
+    public var reads: Int?
+    public var writes: Int?
+    public var trashed: Int?
+    public var engine: String?
+    public var end: String?
+    public init(at: String, kind: String, power: String? = nil, root: String? = nil, reads: Int? = nil, writes: Int? = nil, trashed: Int? = nil, engine: String? = nil, end: String? = nil) {
+        self.at = at; self.kind = kind; self.power = power; self.root = root
+        self.reads = reads; self.writes = writes; self.trashed = trashed; self.engine = engine; self.end = end
+    }
+}
+
+/// Something an app runs now, for Running now.
+public struct RunningItem: Codable, Equatable, Identifiable, Sendable {
+    public var id: String
+    public var appID: String
+    public var appName: String
+    public var kind: String
+    public var engine: String
+    public var started: String
+    public init(id: String, appID: String, appName: String, kind: String, engine: String = "", started: String) {
+        self.id = id; self.appID = appID; self.appName = appName; self.kind = kind; self.engine = engine; self.started = started
+    }
+}
+
 public struct InstalledApp: Codable, Equatable, Identifiable, Sendable {
     public var id: String
     public var name: String
@@ -474,9 +543,14 @@ public struct InstalledApp: Codable, Equatable, Identifiable, Sendable {
     public var missing: Bool
     public var origin: String
     public var launcher: String
-    public init(id: String, name: String, path: String, missing: Bool = false, origin: String = "", launcher: String = "") {
+    /// The folders and files it keeps, the powers the person turned off, and
+    /// its newest activity.
+    public var kept: [KeptRoot]
+    public var never: [String]
+    public var activity: [AppActivity]
+    public init(id: String, name: String, path: String, missing: Bool = false, origin: String = "", launcher: String = "", kept: [KeptRoot] = [], never: [String] = [], activity: [AppActivity] = []) {
         self.id = id; self.name = name; self.path = path; self.missing = missing; self.origin = origin
-        self.launcher = launcher
+        self.launcher = launcher; self.kept = kept; self.never = never; self.activity = activity
     }
 }
 
@@ -507,14 +581,19 @@ public struct HostSnapshot: Codable, Equatable, Sendable {
     public var deniedDocuments: [String]
     /// Every installed HTML file app, for Settings, Apps and the panel.
     public var installedApps: [InstalledApp]
+    /// What apps run now, oldest first, for Settings and the panel.
+    public var runningNow: [RunningItem]
+    /// A code for one line the menu bar panel shows about the apps, like an
+    /// Ask AI call that found no engine. Nil when there is none.
+    public var notice: String?
 
     private enum CodingKeys: String, CodingKey {
         case documents, folders, programs, requests, waiting, sync, update, preferences,
              localMoveOffer, hostStopped, rev, epoch, host, hostCounts, moveFolders, moveBlockers,
-             recoveredChanges, readAccess, deniedDocuments, installedApps
+             recoveredChanges, readAccess, deniedDocuments, installedApps, runningNow, notice
     }
 
-    public init(documents: [RecentDocument] = [], folders: [Folder] = [], programs: [Program] = [], requests: [ProgramRequest] = [], waiting: [WaitingItem] = [], sync: SyncState = SyncState(), update: UpdateState = UpdateState(), preferences: PreferenceState = PreferenceState(), localMoveOffer: Bool = false, hostStopped: Bool = false, rev: Int = 0, epoch: String = "", host: HostInfo = HostInfo(), hostCounts: WaitCounts? = nil, moveFolders: [MoveFolderInfo] = [], moveBlockers: MoveBlockers = MoveBlockers(), isSample: Bool = false, recoveredChanges: Int = 0, readAccess: [ReadAccess] = [], deniedDocuments: [String] = [], installedApps: [InstalledApp] = []) {
+    public init(documents: [RecentDocument] = [], folders: [Folder] = [], programs: [Program] = [], requests: [ProgramRequest] = [], waiting: [WaitingItem] = [], sync: SyncState = SyncState(), update: UpdateState = UpdateState(), preferences: PreferenceState = PreferenceState(), localMoveOffer: Bool = false, hostStopped: Bool = false, rev: Int = 0, epoch: String = "", host: HostInfo = HostInfo(), hostCounts: WaitCounts? = nil, moveFolders: [MoveFolderInfo] = [], moveBlockers: MoveBlockers = MoveBlockers(), isSample: Bool = false, recoveredChanges: Int = 0, readAccess: [ReadAccess] = [], deniedDocuments: [String] = [], installedApps: [InstalledApp] = [], runningNow: [RunningItem] = [], notice: String? = nil) {
         self.documents = documents; self.folders = folders; self.programs = programs; self.requests = requests
         self.waiting = waiting; self.sync = sync; self.update = update; self.preferences = preferences
         self.localMoveOffer = localMoveOffer
@@ -527,6 +606,8 @@ public struct HostSnapshot: Codable, Equatable, Sendable {
         self.readAccess = readAccess
         self.deniedDocuments = deniedDocuments
         self.installedApps = installedApps
+        self.runningNow = runningNow
+        self.notice = notice
     }
 
     /// A decoded snapshot is never sample data: isSample stays out of the JSON.
@@ -552,6 +633,8 @@ public struct HostSnapshot: Codable, Equatable, Sendable {
         readAccess = try container.decodeIfPresent([ReadAccess].self, forKey: .readAccess) ?? []
         deniedDocuments = try container.decodeIfPresent([String].self, forKey: .deniedDocuments) ?? []
         installedApps = try container.decodeIfPresent([InstalledApp].self, forKey: .installedApps) ?? []
+        runningNow = try container.decodeIfPresent([RunningItem].self, forKey: .runningNow) ?? []
+        notice = try container.decodeIfPresent(String.self, forKey: .notice)
         isSample = false
     }
 
@@ -622,6 +705,12 @@ public enum HostAction: Equatable, Sendable {
     case renameApp(id: String, name: String)
     case uninstallApp(id: String)
     case locateApp(id: String, path: String)
+    case removeFolder(id: String, root: String)
+    case setAskAI(id: String, on: Bool)
+    case allowAsking(id: String, power: String)
+    case revokeAll(id: String)
+    case clearActivity(id: String)
+    case stopRun(id: String, run: String)
     case openDocument(id: String)
     case revealDocument(id: String)
     case forgetDocument(id: String)

@@ -2,6 +2,8 @@ package server
 
 import (
 	"context"
+	"net/http"
+	"strings"
 
 	"github.com/panphora/htmlclay/internal/builtin"
 	"github.com/panphora/htmlclay/internal/confirm"
@@ -186,6 +188,11 @@ type Hooks struct {
 	// the page as written.
 	InstallApp func(absPath string) error
 	OpenApp    func(absPath string) error
+
+	// AppServed is asked for each document response to an HTML Clay app
+	// window. It records the code the stored bytes hold and returns the nonce
+	// for X-Clay-Served, or "" when no installed app opens absPath.
+	AppServed func(absPath string, stored []byte) string
 }
 
 // AppOffer is what the page menu offers for a document's own app.
@@ -200,6 +207,19 @@ const (
 // AppWindowUserAgent is the token an HTML Clay app window adds to its user agent.
 // It decides only which menu items a page is offered, never a permission.
 const AppWindowUserAgent = "HTMLClayApp/"
+
+// AppServedHeader names the code an app window's document response carried.
+// The launcher reads it from the main frame's navigation response; a page's
+// script never sees response headers of its own navigation.
+const AppServedHeader = "X-Clay-Served"
+
+// IsAppWindowDocument reports a top-level document request from an app window.
+// The user agent decides only whether a nonce is minted, never a permission:
+// a nonce is claimed by a verified launcher for the same file or not at all.
+func IsAppWindowDocument(r *http.Request) bool {
+	dest := r.Header.Get("Sec-Fetch-Dest")
+	return (dest == "" || dest == "document") && strings.Contains(r.UserAgent(), AppWindowUserAgent)
+}
 
 // SetHooks wires the app behind this server. Call once, before Start.
 func (s *Server) SetHooks(h Hooks) {

@@ -65,6 +65,18 @@ public enum HostActionWire {
             return WireActionRequest(type: HostActionType.appUninstall, args: ["id": .string(id)])
         case let .locateApp(id, path):
             return WireActionRequest(type: HostActionType.appLocate, args: ["id": .string(id), "path": .string(path)])
+        case let .removeFolder(id, root):
+            return WireActionRequest(type: HostActionType.appRemoveFolder, args: ["id": .string(id), "root": .string(root)])
+        case let .setAskAI(id, on):
+            return WireActionRequest(type: HostActionType.appSetAskAI, args: ["id": .string(id), "on": .bool(on)])
+        case let .allowAsking(id, power):
+            return WireActionRequest(type: HostActionType.appAllowAsking, args: ["id": .string(id), "power": .string(power)])
+        case let .revokeAll(id):
+            return WireActionRequest(type: HostActionType.appRevokeAll, args: ["id": .string(id)])
+        case let .clearActivity(id):
+            return WireActionRequest(type: HostActionType.appClearActivity, args: ["id": .string(id)])
+        case let .stopRun(id, run):
+            return WireActionRequest(type: HostActionType.appStop, args: ["id": .string(id), "run": .string(run)])
         case let .openDocument(id):
             return WireActionRequest(type: "document.open", args: ["id": .string(id)])
         case let .revealDocument(id):

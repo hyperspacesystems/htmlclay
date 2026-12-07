@@ -85,6 +85,7 @@ func (a *app) newServedHost() *served.Host {
 		},
 		InstallApp: a.servedAppAction(a.installDocumentApp),
 		OpenApp:    a.servedAppAction(a.openDocumentApp),
+		AppServed:  a.appServed,
 	})
 }
 

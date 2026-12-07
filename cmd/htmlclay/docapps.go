@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -53,12 +54,32 @@ type docAppsHost struct {
 	socketPath   string
 	listener     net.Listener
 	building     sync.Mutex
-	quiet        sync.Mutex
+	declinedMu   sync.Mutex
 	declinedAt   map[string]time.Time
 	server       *docapps.Server
 	sweepMu      sync.Mutex
 	sweepPending bool
 	sweptAt      time.Time
+
+	// grants are the answers the person gave this app's windows, served names
+	// the code each window load runs, and sessions are the open windows.
+	grants   *docapps.Grants
+	served   *docapps.Served
+	sessions sync.Map // app id → *appSession
+	askMu    sync.Mutex
+	askSems  map[string]chan struct{} // app id → one open question at a time
+	quietMu  sync.Mutex
+	quiet    map[string]time.Time // app id + "\x00" + key → Not Now until
+
+	// asks holds Ask AI's running slots and hourly counts, and runs is what
+	// Settings and the panel show as Running now.
+	asks       askSlots
+	runMu      sync.Mutex
+	runs       map[string]*runningItem
+	noticeMu   sync.Mutex
+	lastNotice string
+	countMu    sync.Mutex
+	counts     map[string]*fileCounts // app id + "\x00" + root → operations since its last record
 }
 
 // documentAppOffer is the server hook behind the page menu's app item.
@@ -151,6 +172,7 @@ func (a *app) installDocumentApp(absPath string) error {
 		a.rt.logger.Printf("HTML file apps: Spotlight may not list %s yet: %v", seal.LauncherPath, err)
 	}
 	a.rt.logger.Printf("Installed %s as an app at %s", filepath.Base(absPath), seal.LauncherPath)
+	a.logApp(id, docapps.Activity{Kind: "install"})
 	return openLauncher(seal.LauncherPath)
 }
 
@@ -199,6 +221,27 @@ func (a *app) noteDocAppSaved(document string) {
 
 // unregisterLauncher removes a launcher from Launch Services. Tests replace it.
 var unregisterLauncher = docapps.Unregister
+
+// appServed records the code an app window is about to load and returns the
+// nonce for its X-Clay-Served header. Only a file an installed app opens gets
+// one. The code comes from the stored bytes, the same bytes the tier store
+// hashes, so the verdict and the grants agree on one hash.
+func (a *app) appServed(absPath string, stored []byte) string {
+	d := a.docApps
+	if d == nil || d.served == nil {
+		return ""
+	}
+	path := canonicalPath(absPath)
+	if _, ok := d.store.ForDocument(path); !ok {
+		return ""
+	}
+	set, ok := a.codeSetOfData(path, stored)
+	if !ok {
+		return ""
+	}
+	decl, _ := docapps.ParseDeclaration(stored)
+	return d.served.Mint(docapps.Loaded{Path: path, Hash: set.Hash, Unpinned: set.Unpinned, Can: decl.Powers()})
+}
 
 // canonicalPath is how app records spell a path: absolute, symlinks resolved.
 func canonicalPath(p string) string {
@@ -383,6 +426,10 @@ func (a *app) forgetDocApp(r docapps.Record) {
 		a.rt.logger.Printf("HTML file apps: could not forget %s: %v", r.Name, err)
 		return
 	}
+	if a.docApps.grants != nil {
+		a.docApps.grants.Delete(func(g docapps.Grant) bool { return g.AppID == r.ID })
+	}
+	os.RemoveAll(docapps.AppDir(a.rt.configDir, r.ID))
 	if p := r.LauncherPath; p != "" && (!docapps.LauncherPresent(p) || docapps.InstallIDOf(p) == r.ID) {
 		_ = unregisterLauncher(p)
 	}
@@ -415,6 +462,10 @@ const (
 	appQuitWait  = 60 * time.Second
 )
 
+// workerTrash is where an app worker sends a file removed from a kept folder.
+// It stays nil off macOS, where remove answers unavailable.
+var workerTrash func(string) error
+
 var (
 	errNoSuchApp    = errors.New("no such app")
 	errAppNameEmpty = errors.New("empty app name")
@@ -439,7 +490,7 @@ func originOf(v tier.Verdict) string {
 // isHTMLFile reports whether path is a file HTML Clay opens as an HTML file.
 func isHTMLFile(path string) bool {
 	switch strings.ToLower(filepath.Ext(path)) {
-	case ".htmlclay", ".html", ".htm":
+	case ".htmlclay", ".html":
 		return fileExists(path)
 	}
 	return false
@@ -693,12 +744,40 @@ func (a *app) installedAppFacts() []appcore.InstalledApp {
 			stale = true
 			continue
 		}
-		out = append(out, appcore.InstalledApp{ID: r.ID, Name: r.Name, Path: r.DocumentPath, Missing: !fileExists(r.DocumentPath), Origin: r.Origin, Launcher: r.LauncherPath})
+		app := appcore.InstalledApp{ID: r.ID, Name: r.Name, Path: r.DocumentPath, Missing: !fileExists(r.DocumentPath), Origin: r.Origin, Launcher: r.LauncherPath,
+			Kept: []appcore.KeptRoot{}, Never: []string{}, Activity: []appcore.AppActivity{}}
+		app.Kept, app.Never = d.keptAndNever(r.ID)
+		for _, act := range docapps.RecentActivity(a.rt.configDir, r.ID, 20) {
+			app.Activity = append(app.Activity, appcore.AppActivity{At: act.At.UTC().Format(time.RFC3339), Kind: act.Kind, Power: act.Power,
+				Root: act.Root, Reads: act.Reads, Writes: act.Writes, Trashed: act.Trashed, Engine: act.Engine, End: act.End})
+		}
+		out = append(out, app)
 	}
 	if stale {
 		d.sweepSoon(a)
 	}
 	return out
+}
+
+// keptAndNever lists an app's kept folders and files, one per root id, and the
+// powers the person turned off.
+func (d *docAppsHost) keptAndNever(appID string) ([]appcore.KeptRoot, []string) {
+	kept := []appcore.KeptRoot{}
+	never := []string{}
+	seen := map[string]bool{}
+	for _, r := range d.grants.Rows(appID) {
+		if r.Answer == docapps.AnswerNever && !slices.Contains(never, r.Power) {
+			never = append(never, r.Power)
+			continue
+		}
+		if r.Answer != docapps.AnswerAllow || r.Root == nil || r.Power != "files" || seen[r.Scope] {
+			continue
+		}
+		seen[r.Scope] = true
+		kept = append(kept, appcore.KeptRoot{Root: r.Scope, Name: filepath.Base(r.Root.Path), Path: r.Root.Path, Kind: r.Root.Kind})
+	}
+	slices.SortStableFunc(never, func(a, b string) int { return strings.Compare(a, b) })
+	return kept, never
 }
 
 // sweepSoon runs one sweep now, or once the last one is ten seconds old. A call
@@ -796,6 +875,7 @@ func (a *app) resolveLaunch(record docapps.Record) docapps.Launch {
 		Path:   record.DocumentPath,
 		Title:  record.Name,
 		Window: window,
+		Worker: workerBinary(),
 	}
 }
 
@@ -819,15 +899,15 @@ func documentTitle(data []byte) string {
 const installQuietFor = 30 * time.Second
 
 func (d *docAppsHost) recentlyDeclined(absPath string) bool {
-	d.quiet.Lock()
-	defer d.quiet.Unlock()
+	d.declinedMu.Lock()
+	defer d.declinedMu.Unlock()
 	at, ok := d.declinedAt[absPath]
 	return ok && time.Since(at) < installQuietFor
 }
 
 func (d *docAppsHost) declined(absPath string) {
-	d.quiet.Lock()
-	defer d.quiet.Unlock()
+	d.declinedMu.Lock()
+	defer d.declinedMu.Unlock()
 	if d.declinedAt == nil {
 		d.declinedAt = map[string]time.Time{}
 	}

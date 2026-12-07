@@ -205,6 +205,27 @@ public enum SampleReducer {
             guard let i = next.installedApps.firstIndex(where: { $0.id == id }) else { return snapshot }
             next.installedApps[i].path = path
             next.installedApps[i].missing = false
+        case let .removeFolder(id, root):
+            guard let i = next.installedApps.firstIndex(where: { $0.id == id }) else { return snapshot }
+            next.installedApps[i].kept.removeAll { $0.root == root }
+        case let .setAskAI(id, on):
+            guard let i = next.installedApps.firstIndex(where: { $0.id == id }) else { return snapshot }
+            if on {
+                next.installedApps[i].never.removeAll { $0 == "ai" }
+            } else if !next.installedApps[i].never.contains("ai") {
+                next.installedApps[i].never.append("ai")
+            }
+        case let .allowAsking(id, power):
+            guard let i = next.installedApps.firstIndex(where: { $0.id == id }) else { return snapshot }
+            next.installedApps[i].never.removeAll { $0 == power }
+        case let .revokeAll(id):
+            guard let i = next.installedApps.firstIndex(where: { $0.id == id }) else { return snapshot }
+            next.installedApps[i].kept = []
+        case let .clearActivity(id):
+            guard let i = next.installedApps.firstIndex(where: { $0.id == id }) else { return snapshot }
+            next.installedApps[i].activity = []
+        case let .stopRun(_, run):
+            next.runningNow.removeAll { $0.id == run }
         case .openApp, .revealApp, .revealAppFile:
             return snapshot
         case .openDocument, .revealDocument, .openFile, .createFromTemplate, .openDashboard, .openSettings,

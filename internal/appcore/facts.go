@@ -1,6 +1,10 @@
 package appcore
 
-import "time"
+import (
+	"time"
+
+	"github.com/panphora/htmlclay/internal/docapps"
+)
 
 // Facts is everything the rules read, gathered by the app (cmd/htmlclay) from
 // config, live sites, the served host, the service and the clock. It holds raw
@@ -29,6 +33,8 @@ type Facts struct {
 	FileTypes        FileTypes      `json:"fileTypes"`
 	DeniedDocuments  []string       `json:"deniedDocuments,omitempty"`
 	InstalledApps    []InstalledApp `json:"installedApps"`
+	RunningNow       []RunningItem  `json:"runningNow"`
+	Notice           string         `json:"notice,omitempty"`
 }
 
 type HostFacts struct {
@@ -88,19 +94,23 @@ type FolderFact struct {
 }
 
 type RequestFact struct {
-	ID         string   `json:"id"`
-	Kind       string   `json:"kind"`
-	Revision   uint64   `json:"revision"`
-	Attention  uint64   `json:"attention"`
-	DocumentID string   `json:"documentID"`
-	Document   string   `json:"document"`
-	Program    string   `json:"program"`
-	Folder     string   `json:"folder"`
-	Path       string   `json:"path"`
-	Detail     string   `json:"detail"`
-	Answers    []string `json:"answers"`
-	Origin     string   `json:"origin,omitempty"`
-	MayAskFor  []string `json:"mayAskFor,omitempty"`
+	ID         string          `json:"id"`
+	Kind       string          `json:"kind"`
+	Revision   uint64          `json:"revision"`
+	Attention  uint64          `json:"attention"`
+	DocumentID string          `json:"documentID"`
+	Document   string          `json:"document"`
+	Program    string          `json:"program"`
+	Folder     string          `json:"folder"`
+	Path       string          `json:"path"`
+	Detail     string          `json:"detail"`
+	Answers    []string        `json:"answers"`
+	Origin     string          `json:"origin,omitempty"`
+	MayAskFor  []string        `json:"mayAskFor,omitempty"`
+	Power      string          `json:"power,omitempty"`
+	Target     string          `json:"target,omitempty"`
+	Loads      []string        `json:"loads,omitempty"`
+	CodeChange *docapps.Change `json:"codeChange,omitempty"`
 }
 
 // EventFact is something that happened and waits for the person, other than what

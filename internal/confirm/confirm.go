@@ -13,6 +13,8 @@ import (
 	"path/filepath"
 	"slices"
 	"sync"
+
+	"github.com/panphora/htmlclay/internal/docapps"
 )
 
 // Answer errors. Each of them means nothing was decided: the request is still
@@ -66,7 +68,14 @@ type Ask struct {
 	// declaration lists, for the install question's lines.
 	Origin    string
 	MayAskFor []string
-	Answers   []string
+	// Power, Target and Loads belong to an installed app's questions: the power
+	// asked for, the folder or file it names, and the hosts of the loaded code's
+	// unpinned outside scripts. CodeChange is the code-change question's diff.
+	Power      string
+	Target     string
+	Loads      []string
+	CodeChange *docapps.Change
+	Answers    []string
 	// Raise brings the request window to the front for this question: a new
 	// request starts raised, and asking an open one again raises it again.
 	Raise bool

@@ -31,6 +31,9 @@ type rootServer struct {
 	// documentApp is what the page menu offers for running a document as its
 	// own app (Options.DocumentApp).
 	documentApp func(absPath string, inApp bool) string
+	// appServed names the code an app window's document response carries
+	// (Options.AppServed). Nil names nothing.
+	appServed func(absPath string, stored []byte) string
 	// installApp and openApp install and open a document's app
 	// (Options.InstallApp and Options.OpenApp).
 	installApp func(absPath string) (string, error)
@@ -87,8 +90,9 @@ type rootServer struct {
 }
 
 // htmlRoutePattern is Local's SPA-aware route: the document names an .html or
-// .htmlclay file and everything after it is a client-side route.
-var htmlRoutePattern = regexp.MustCompile(`^(.*?\.html(?:clay)?)(\/.*)?$`)
+// .htmlclay file and everything after it is a client-side route. The extension
+// ignores case, as the home folder's extractFilePath does.
+var htmlRoutePattern = regexp.MustCompile(`(?i)^(.*?\.html(?:clay)?)(\/.*)?$`)
 
 // svgPathPattern matches a file send must hand over as a download: an SVG can
 // carry <script>, and served inline from this origin it runs with the page's own
@@ -147,6 +151,7 @@ func newRootServer(root rootSpec, cfg config) (*rootServer, error) {
 		onUnsavedReport: cfg.onUnsavedReport,
 		heldCopy:        cfg.heldCopy,
 		documentApp:     cfg.documentApp,
+		appServed:       cfg.appServed,
 		installApp:      cfg.installApp,
 		openApp:         cfg.openApp,
 		beforePage:      cfg.beforePage,

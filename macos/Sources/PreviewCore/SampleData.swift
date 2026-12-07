@@ -184,6 +184,15 @@ public enum SampleData {
         case .installApp:
             request = ProgramRequest(id: "req-sample-installApp", kind: kind, document: "~/htmlclay/workspace/focus-timer.htmlclay", program: "", detail: "Focus Timer")
             title = "Install Focus Timer as an app?"
+        case .appPower:
+            request = ProgramRequest(id: "req-sample-appPower", kind: kind, document: "~/htmlclay/workspace/focus-timer.htmlclay", program: "", detail: "Focus Timer",
+                                     power: "files-keep", target: "Notes", loads: ["cdn.example.com"])
+            title = Strings.Request.keepTitle("Focus Timer", "Notes")
+        case .appCodeChange:
+            request = ProgramRequest(id: "req-sample-appCodeChange", kind: kind, document: "~/htmlclay/workspace/focus-timer.htmlclay", program: "", detail: "Focus Timer",
+                                     loads: ["cdn.example.com"],
+                                     codeChange: CodeChange(scripts: 1, diff: ["- const minutes = 25;", "+ const minutes = 50;"], held: ["files"]))
+            title = Strings.Request.codeChangeTitle("Focus Timer")
         }
         let item = WaitingItem(id: "w-" + request.id, kind: .programRequest, title: title, detail: request.folder, subjectID: request.id)
         return (request, item)

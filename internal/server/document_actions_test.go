@@ -430,3 +430,48 @@ func TestInstallAndOpenAppPosts(t *testing.T) {
 		t.Fatalf("installed %v opened %v, want %s", installed, opened, f.AbsPath)
 	}
 }
+
+// Only a top-level load in an app window names the code it is about to run, and
+// it names the STORED bytes, whose hash the app's grants are keyed on. Bugs that
+// fail it: passing the injected bytes, or minting for an iframe or a plain tab.
+func TestAppWindowDocumentCarriesTheServedNonce(t *testing.T) {
+	srv, f, content := setupHandlerTest(t)
+	type ask struct {
+		path   string
+		stored []byte
+	}
+	var asked []ask
+	srv.SetHooks(Hooks{
+		AppServed: func(absPath string, stored []byte) string {
+			asked = append(asked, ask{absPath, stored})
+			return "n1"
+		},
+	})
+	get := func(dest, ua string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest("GET", "/"+f.RelPath, nil)
+		req.Host = fmt.Sprintf("127.0.0.1:%d", srv.port)
+		req.Header.Set("User-Agent", ua)
+		if dest != "" {
+			req.Header.Set("Sec-Fetch-Dest", dest)
+		}
+		w := httptest.NewRecorder()
+		srv.httpServer.Handler.ServeHTTP(w, req)
+		return w
+	}
+	appWindow := "Mozilla/5.0 AppleWebKit/605.1.15 " + AppWindowUserAgent + "2"
+	if w := get("document", appWindow); w.Code != 200 || w.Header().Get(AppServedHeader) != "n1" {
+		t.Fatalf("app window document: %d, header %q", w.Code, w.Header().Get(AppServedHeader))
+	}
+	if len(asked) != 1 || asked[0].path != f.AbsPath || string(asked[0].stored) != content {
+		t.Fatalf("AppServed got %+v, want the stored bytes of %s", asked, f.AbsPath)
+	}
+	if w := get("iframe", appWindow); w.Header().Get(AppServedHeader) != "" {
+		t.Fatalf("an iframe got the nonce %q", w.Header().Get(AppServedHeader))
+	}
+	if w := get("document", "Mozilla/5.0 AppleWebKit/605.1.15 Safari/605.1.15"); w.Header().Get(AppServedHeader) != "" {
+		t.Fatalf("a browser tab got the nonce %q", w.Header().Get(AppServedHeader))
+	}
+	if len(asked) != 1 {
+		t.Fatalf("AppServed ran %d times, want once", len(asked))
+	}
+}

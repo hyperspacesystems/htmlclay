@@ -25,6 +25,11 @@ public enum Strings {
         public static func wantsProgram(document: String) -> String { "\(document) wants to run a program" }
         public static func moreApps(_ n: Int) -> String { "Show \(n) More in Settings" }
         public static func fileMissing(versions: Int) -> String { "File moved or deleted · \(versions) versions kept" }
+        public static let panelRunningNowTitle = "Running now"
+        public static func panelRunningAIRow(engine: String, duration: String) -> String { Apps.runningAIRow(engine: engine, duration: duration) }
+        public static let panelStop = "Stop"
+        public static let askAINoEngineNotice = "Ask AI uses your AI Editing engine, and none is set up yet."
+        public static let openAIEditingSettings = "Open AI Editing Settings"
         public static func documentSubtitle(place: String, opened: String) -> String { "\(droppingHome(place)) · \(opened)" }
         public static func syncing(_ count: Int, username: String) -> String { "Syncing \(count) \(count == 1 ? "file" : "files")… · @\(username)" }
         public static func upToDate(_ username: String) -> String { "Up to date · @\(username)" }
@@ -118,6 +123,54 @@ public enum Strings {
         public static let mayAskNote = "Installing grants none of these yet, and the app asks the first time it needs one."
         public static func renameTitle(_ name: String) -> String { "Rename \(name)" }
         public static func uninstallTitle(_ name: String) -> String { "Uninstall \(name)?" }
+        public static let runningNowTitle = "Running now"
+        public static func runningAIRow(engine: String, duration: String) -> String {
+            let who = engine.isEmpty ? "AI" : engine
+            return duration.isEmpty ? "Asking \(who)…" : "Asking \(who)… · \(duration)"
+        }
+        public static let stop = "Stop"
+        public static let keptTitle = "Kept folders and files"
+        public static let removeKept = "Remove"
+        public static let keptEmpty = "No folders or files kept for next time."
+        public static let askAITitle = "Ask AI"
+        public static let askAISub = "When on, this HTML file app can send questions to your AI Editing engine without asking."
+        public static func neverLine(_ power: String) -> String { "You chose Never for \(powerName(power))" }
+        public static let allowAsking = "Allow Asking"
+        public static let revokeAll = "Revoke All"
+        public static func revokeAllTitle(_ app: String) -> String { "Revoke all permissions for \(app)?" }
+        public static let revokeAllBody = "Every kept folder and file and every permission you allowed will be removed, and the app will ask again next time. Your Ask AI setting and Never choices stay as they are."
+        public static let revokeAllCancel = "Cancel"
+        public static let revokeAllConfirm = "Revoke All"
+        public static let activityTitle = "Recent activity"
+        public static let clearActivity = "Clear"
+        public static let activityEmpty = "No activity yet."
+        public static let activityInstall = "Installed as an HTML file app"
+        public static func activityGrant(power: String, item: String = "") -> String { item.isEmpty ? "Allowed \(powerName(power))" : "Allowed keeping \(item)" }
+        public static func activityNever(_ power: String) -> String { power == "ai" ? "Turned off Ask AI" : "Chose Never for \(powerName(power))" }
+        public static func activityRevoke(power: String, item: String = "") -> String { item.isEmpty ? "Removed permission for \(powerName(power))" : "Removed access to \(item)" }
+        public static let activityCodeChange = "Allowed updated code"
+        public static func activityFiles(folder: String, reads: Int, writes: Int, trashed: Int) -> String {
+            var parts: [String] = []
+            if reads > 0 { parts.append(reads == 1 ? "1 read" : "\(reads) reads") }
+            if writes > 0 { parts.append(writes == 1 ? "1 write" : "\(writes) writes") }
+            if trashed > 0 { parts.append(trashed == 1 ? "1 item moved to the Trash" : "\(trashed) items moved to the Trash") }
+            guard !parts.isEmpty else { return "" }
+            return "\(folder): \(parts.joined(separator: ", "))"
+        }
+        public static func activityAI(engine: String, duration: String, end: String) -> String {
+            let who = engine.isEmpty ? "AI" : engine
+            let outcome: String
+            switch end {
+            case "done": outcome = "answered"
+            case "stopped": outcome = "stopped"
+            case "too_large": outcome = "too long"
+            case "bad_json": outcome = "no valid JSON reply"
+            default: outcome = "failed"
+            }
+            return duration.isEmpty ? "Asked \(who) · \(outcome)" : "Asked \(who) · \(duration) · \(outcome)"
+        }
+        public static func activityStop(_ power: String = "") -> String { power == "ai" ? "Stopped an Ask AI request" : "Stopped a running task" }
+        public static func activityTimed(_ line: String, time: String) -> String { time.isEmpty ? line : "\(line) · \(time)" }
         public static func mayAskLine(_ power: String) -> String? {
             switch power {
             case "full-access": return "May ask for: run commands and change files"
@@ -591,6 +644,35 @@ public enum Strings {
         public static func installTitle(_ name: String) -> String { "Install \(name) as an app?" }
         public static func installLead(_ document: String) -> String { "It opens in its own window and saves to \(document). It goes in HTML Clay Apps, in the Applications folder in your home folder." }
         public static let installApp = "Install"
+        public static func keepTitle(_ app: String, _ folder: String) -> String { "Let \(app) keep using \(folder)?" }
+        public static func keepFileTitle(_ app: String, _ file: String) -> String { "Let \(app) keep using \(file)?" }
+        public static func keepBody(_ app: String, _ target: String) -> String { "Next time you open \(app), it can use \(target) again without asking. You can remove it anytime in Settings › Apps." }
+        public static func loadsCodeFrom(_ hosts: [String]) -> String {
+            guard let first = hosts.first else { return "" }
+            return hosts.count == 1 ? "This app runs code from an outside site that would get the same access: \(first)." : "This app runs code from outside sites that would get the same access: \(hosts.joined(separator: ", "))."
+        }
+        public static let notNow = "Not Now"
+        public static let neverForThisApp = "Never for This App"
+        public static func codeChangeTitle(_ app: String) -> String { "The code in \(app) changed since you last allowed it. Keep its access?" }
+        public static func codeChangeCovers(_ held: [String]) -> String { held.isEmpty ? "" : "This answer covers: \(held.map(powerName).joined(separator: ", "))." }
+        public static func codeChangeAdded(_ added: [String]) -> String { added.isEmpty ? "" : "It now also asks for: \(added.map(powerName).joined(separator: ", "))." }
+        public static func codeChangeRemoved(_ removed: [String]) -> String { removed.isEmpty ? "" : "It no longer asks for: \(removed.map(powerName).joined(separator: ", "))." }
+        public static func codeChangeCounts(scripts: Int, handlers: Int, other: Int) -> String {
+            var parts: [String] = []
+            if scripts > 0 { parts.append(scripts == 1 ? "1 script" : "\(scripts) scripts") }
+            if handlers > 0 { parts.append(handlers == 1 ? "1 event handler" : "\(handlers) event handlers") }
+            if other > 0 { parts.append(other == 1 ? "1 other code part" : "\(other) other code parts") }
+            switch parts.count {
+            case 0: return ""
+            case 1: return "\(parts[0]) changed."
+            case 2: return "\(parts[0]) and \(parts[1]) changed."
+            default: return "\(parts[0]), \(parts[1]), and \(parts[2]) changed."
+            }
+        }
+        public static let codeChangeValuesOnly = "Only values inside event handlers changed, which usually means the app keeps its data in its code. That is usually harmless, but check what changed if you're not sure."
+        public static let showWhatChanged = "Show what changed"
+        public static let diffCutNote = "Showing only the first 400 changed lines."
+        public static let noBeforeNote = "HTML Clay has no saved copy of the version you last allowed, so only permission changes are shown."
         public static let windowTitle = "HTML Clay"
         public static func counter(_ position: Int, _ total: Int) -> String { "\(position) of \(total)" }
         public static let ended = "This request ended"
@@ -745,6 +827,8 @@ public enum Strings {
             case .unknownDocument: return "An HTML file nobody vouches for"
             case .aiTools: return "A page asks your AI agent to read a folder"
             case .installApp: return "A page asks to install as an app"
+            case .appPower: return "An app asks to keep a folder"
+            case .appCodeChange: return "An app\u{2019}s code changed"
             }
         }
         public static func wouldOpen(_ name: String) -> String { "Build 1: this would open \(name) in your browser." }
@@ -1016,6 +1100,37 @@ extension Strings.Preview {
     public static let saveCantFinish = "Quit when a save can't finish"
     public static let portTaken = "Port 1212 taken at launch"
     public static let sendNotification = "Send a notification"
+}
+
+extension Strings {
+    public enum Power {
+        public static let files = "picked folders and files"
+        public static let filesKeep = "keeping folders and files"
+        public static let ai = "Ask AI"
+        public static let notifications = "notifications"
+        public static let clipboard = "the clipboard"
+        public static let clipboardRead = "reading the clipboard"
+        public static let shortcuts = "global keyboard shortcuts"
+        public static let menuBar = "menu bar and background"
+        public static let alwaysOnTop = "staying on top of other windows"
+        public static let fullAccess = "full access to commands and files"
+        public static func name(_ power: String) -> String {
+            switch power {
+            case "files": return files
+            case "files-keep": return filesKeep
+            case "ai": return ai
+            case "notifications": return notifications
+            case "clipboard": return clipboard
+            case "clipboard-read": return clipboardRead
+            case "shortcuts": return shortcuts
+            case "menu-bar": return menuBar
+            case "always-on-top": return alwaysOnTop
+            case "full-access": return fullAccess
+            default: return power
+            }
+        }
+    }
+    public static func powerName(_ power: String) -> String { Power.name(power) }
 }
 
 extension Strings.Panel {

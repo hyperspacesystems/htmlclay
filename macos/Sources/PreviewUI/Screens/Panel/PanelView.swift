@@ -24,6 +24,18 @@ public struct PanelView: View {
                                      downloading: model.updater?.downloading), id: \.self) {
                 section(for: $0)
             }
+            if model.snapshot.notice == "ask-ai-no-engine" {
+                KilnCard {
+                    KilnRow(title: Strings.Panel.askAINoEngineNotice) {
+                        Button(Strings.Panel.openAIEditingSettings) { actions.openSettings(.aiEditing) }
+                            .buttonStyle(KilnButtonStyle(.plain))
+                    }
+                }
+            }
+            if !model.snapshot.runningNow.isEmpty {
+                KilnGroupTitle(Strings.Panel.panelRunningNowTitle)
+                runningCard
+            }
             if !model.snapshot.installedApps.isEmpty {
                 KilnGroupTitle(Strings.Panel.appsTitle)
                 appsCard
@@ -183,7 +195,7 @@ public struct PanelView: View {
         }
         for item in waitingItems where item.kind == .programRequest {
             rows.append(AnyView(
-                KilnRow(title: model.snapshot.requests.first(where: { $0.id == item.subjectID })?.kind == .installApp
+                KilnRow(title: [.installApp, .appPower, .appCodeChange].contains(model.snapshot.requests.first(where: { $0.id == item.subjectID })?.kind)
                         ? item.title
                         : Strings.Panel.wantsProgram(document: documentName(for: item))) {
                     if PanelControls.showsAnswer(can: model.can(HostActionType.requestAnswer)) {
@@ -230,6 +242,27 @@ public struct PanelView: View {
             Text(Strings.Panel.syncLine(model.snapshot.sync))
                 .font(.system(size: 12.5))
                 .foregroundStyle(kiln.muted)
+        }
+    }
+
+    private var runningCard: some View {
+        let runs = model.snapshot.runningNow
+        return KilnCard {
+            ForEach(Array(runs.enumerated()), id: \.element.id) { index, run in
+                if index > 0 { KilnRowDivider() }
+                KilnRow(title: run.appName,
+                        subtitle: Strings.Panel.panelRunningAIRow(engine: SettingsControls.aiToolTitle(run.engine), duration: AppsControls.duration(since: run.started))) {
+                    Image(systemName: "sparkles")
+                        .font(.system(size: 15))
+                        .foregroundStyle(kiln.muted)
+                        .frame(width: 24)
+                } trailing: {
+                    Button(Strings.Panel.panelStop) {
+                        model.send(.stopRun(id: run.appID, run: run.id))
+                    }
+                    .buttonStyle(KilnButtonStyle(.plain))
+                }
+            }
         }
     }
 

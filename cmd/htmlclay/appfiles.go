@@ -1,0 +1,435 @@
+package main
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"path/filepath"
+	"time"
+
+	"github.com/panphora/htmlclay/internal/appcore"
+	"github.com/panphora/htmlclay/internal/appworker"
+	"github.com/panphora/htmlclay/internal/confirm"
+	"github.com/panphora/htmlclay/internal/docapps"
+)
+
+// handle is what the page holds for a folder or file.
+type handle struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	Kind string `json:"kind"` // "file" | "directory"
+}
+
+type pickArgs struct {
+	Title         string   `json:"title"`
+	Extensions    []string `json:"extensions"`
+	Keep          bool     `json:"keep"`
+	SuggestedName string   `json:"suggestedName"`
+}
+
+type fileArgs struct {
+	Handle string `json:"handle"`
+	Path   string `json:"path"`
+	Text   string `json:"text"`
+	Bytes  string `json:"bytes"` // base64
+}
+
+var pickKinds = map[string]string{"chooseFolder": docapps.PickFolder, "chooseFile": docapps.PickFile, "saveFile": docapps.PickSave}
+
+var fileCalls = map[string]string{
+	"readText": "read", "readBytes": "read", "writeText": "write", "writeBytes": "write",
+	"list": "list", "stat": "stat", "mkdir": "mkdir", "remove": "remove",
+}
+
+func (s *appSession) filesCall(ctx context.Context, c *appCall, f docapps.Frame) {
+	switch {
+	case f.Method == "use":
+		s.use(c, "files")
+	case pickKinds[f.Method] != "":
+		s.pick(ctx, c, f)
+	case f.Method == "kept":
+		s.kept(ctx, c)
+	case fileCalls[f.Method] != "":
+		s.fileOp(ctx, c, f)
+	default:
+		s.fail(c.id, "invalid")
+	}
+}
+
+// pick lets the launcher show the system panel, then checks what the person
+// picked. The panel is the consent; the checks refuse what no pick may name.
+func (s *appSession) pick(ctx context.Context, c *appCall, f docapps.Frame) {
+	var args pickArgs
+	if len(f.Args) > 0 && json.Unmarshal(f.Args, &args) != nil || len(args.Title) > 200 || len(args.SuggestedName) > 255 || len(args.Extensions) > 32 {
+		s.fail(c.id, "invalid")
+		return
+	}
+	if out := s.check(ctx, "files", ""); out.step != docapps.StepGo {
+		s.refuse(ctx, c, out)
+		return
+	}
+	wait := make(chan string, 1)
+	s.mu.Lock()
+	s.natives[c.id] = wait
+	s.mu.Unlock()
+	defer func() {
+		s.mu.Lock()
+		delete(s.natives, c.id)
+		s.mu.Unlock()
+	}()
+	s.send(docapps.Frame{Type: "reply", ID: c.id, OK: true, Native: true})
+	var path string
+	select {
+	case path = <-wait:
+	case <-ctx.Done():
+		s.stopped(c)
+		return
+	}
+	if path == "" {
+		s.ok(c.id, nil)
+		return
+	}
+	kind := pickKinds[f.Method]
+	real, err := docapps.RootAllowed(path, kind, s.a.rt.configDir)
+	if err != nil {
+		s.fail(c.id, "permission_denied")
+		return
+	}
+	root := docapps.Root{ID: newHandleID(), Kind: "file", Path: real, Writable: true}
+	if kind == docapps.PickFolder {
+		root.Kind = "directory"
+	}
+	s.mu.Lock()
+	if ctx.Err() != nil {
+		s.mu.Unlock()
+		s.stopped(c)
+		return
+	}
+	s.picks[root.ID] = root
+	s.mu.Unlock()
+	if args.Keep {
+		s.keep(ctx, root)
+	}
+	s.ok(c.id, handle{ID: root.ID, Name: filepath.Base(real), Kind: root.Kind})
+}
+
+// native delivers the path a panel returned to the pick that asked for it. A
+// native frame for an id the host did not approve is ignored.
+func (s *appSession) native(f docapps.Frame) {
+	s.mu.Lock()
+	wait := s.natives[f.ID]
+	s.mu.Unlock()
+	if wait == nil {
+		return
+	}
+	var v struct {
+		Path string `json:"path"`
+	}
+	if len(f.Value) > 0 && string(f.Value) != "null" && json.Unmarshal(f.Value, &v) != nil {
+		v.Path = ""
+	}
+	select {
+	case wait <- v.Path:
+	default:
+	}
+}
+
+// keep asks the keep question for a folder or file picked in this load. The
+// pick works this load whatever the answer; the answer decides only whether it
+// comes back on the next launch.
+func (s *appSession) keep(ctx context.Context, root docapps.Root) {
+	out := s.check(ctx, docapps.KeyFilesKeep, root.ID)
+	if out.step != docapps.StepAskPower {
+		return
+	}
+	choice := s.ask(ctx, out.rec, confirm.Ask{
+		Kind:   appcore.RequestAppPower,
+		Scope:  docapps.KeyFilesKeep,
+		Power:  docapps.KeyFilesKeep,
+		Target: filepath.Base(root.Path),
+		Loads:  scriptHosts(out.in.Loaded.Unpinned),
+	})
+	d := s.a.docApps
+	at := time.Now().UTC()
+	verdict, data := s.a.readTier(out.rec.DocumentPath)
+	switch choice {
+	case "allow":
+		if verdict.Code != out.in.Loaded.Hash {
+			return // the file's code changed while the question was open
+		}
+		root.Bookmark, _ = bookmarkFor(root.Path)
+		row := docapps.Grant{AppID: out.rec.ID, Power: "files", Scope: root.ID, Answer: docapps.AnswerAllow,
+			Code: verdict.Code, Tier: verdict.Tier.String(), Root: &root, At: at}
+		d.grants.Delete(func(g docapps.Grant) bool {
+			return g.AppID == out.rec.ID && g.Power == "files" && g.Root != nil && g.Root.Path == root.Path
+		})
+		if d.grants.Put(row) != nil {
+			return
+		}
+		decl, _ := docapps.ParseDeclaration(data)
+		if snap, err := docapps.TakeSnapshot(data, verdict.Code, decl.Powers()); err == nil {
+			s.a.saveSnapshot(out.rec.ID, snap)
+		}
+		s.a.logApp(out.rec.ID, docapps.Activity{Kind: "grant", Power: "files", Root: root.Path, Code: verdict.Code, Tier: verdict.Tier.String()})
+	case "never":
+		d.grants.Put(docapps.Grant{AppID: out.rec.ID, Power: docapps.KeyFilesKeep, Answer: docapps.AnswerNever, Tier: verdict.Tier.String(), At: at})
+		s.a.logApp(out.rec.ID, docapps.Activity{Kind: "never", Power: docapps.KeyFilesKeep, Tier: verdict.Tier.String()})
+	}
+}
+
+// kept returns the folders and files the app keeps for the code it loaded. If
+// only an older version kept them, Judge asks the code-change question first.
+func (s *appSession) kept(ctx context.Context, c *appCall) {
+	rec, ok := s.record()
+	if !ok {
+		s.fail(c.id, "revoked")
+		return
+	}
+	s.mu.Lock()
+	hash := s.loaded.Hash
+	s.mu.Unlock()
+	scope := ""
+	for _, r := range s.a.docApps.grants.Rows(rec.ID) {
+		if r.Power == "files" && r.Answer == docapps.AnswerAllow && r.Root != nil {
+			scope = r.Scope
+			if r.Code == hash {
+				break
+			}
+		}
+	}
+	if scope == "" {
+		s.ok(c.id, []handle{})
+		return
+	}
+	out := s.check(ctx, "files", scope)
+	switch {
+	case out.step == docapps.StepGo:
+	case out.reload || ctx.Err() != nil:
+		s.refuse(ctx, c, out)
+		return
+	default:
+		s.ok(c.id, []handle{})
+		return
+	}
+	list := []handle{}
+	for _, r := range s.a.docApps.grants.Rows(rec.ID) {
+		if r.Power != "files" || r.Answer != docapps.AnswerAllow || r.Root == nil || r.Code != hash {
+			continue
+		}
+		if root, ok := s.a.followRoot(rec.ID, r); ok {
+			list = append(list, handle{ID: root.ID, Name: filepath.Base(root.Path), Kind: root.Kind})
+		}
+	}
+	s.ok(c.id, list)
+}
+
+// followRoot finds a kept folder or file where it is now (its bookmark
+// follows a move in Finder), checks the new place like a fresh pick, and
+// records it. A root that is gone, or moved somewhere no pick may name, is
+// skipped and stays in Settings until the person removes it.
+func (a *app) followRoot(appID string, r docapps.Grant) (docapps.Root, bool) {
+	root := *r.Root
+	path := root.Path
+	if len(root.Bookmark) > 0 {
+		if moved, _, err := resolveBookmark(root.Bookmark); err == nil {
+			path = moved
+		}
+	}
+	kind := docapps.PickFolder
+	if root.Kind == "file" {
+		kind = docapps.PickFile
+	}
+	real, err := docapps.RootAllowed(path, kind, a.rt.configDir)
+	if err != nil {
+		return docapps.Root{}, false
+	}
+	if real != root.Path {
+		root.Path = real
+		row := r
+		row.Root = &root
+		a.docApps.grants.Put(row)
+	}
+	return root, true
+}
+
+// fileOp runs one operation on a handle through the worker.
+func (s *appSession) fileOp(ctx context.Context, c *appCall, f docapps.Frame) {
+	var args fileArgs
+	if json.Unmarshal(f.Args, &args) != nil {
+		s.fail(c.id, "invalid")
+		return
+	}
+	root, scope, ok := s.handleRoot(args.Handle)
+	if !ok {
+		if len(args.Handle) == 32 {
+			// A handle the host minted, whose kept row Settings removed: the
+			// page must ask the person for the folder again.
+			s.fail(c.id, "revoked")
+			return
+		}
+		s.fail(c.id, "invalid")
+		return
+	}
+	out := s.check(ctx, "files", scope)
+	if out.step == docapps.StepAskPower {
+		s.fail(c.id, "revoked") // a kept root whose rows Settings removed
+		return
+	}
+	if out.step != docapps.StepGo {
+		s.refuse(ctx, c, out)
+		return
+	}
+	call := fileCalls[f.Method]
+	opRoot, rel := root.Path, args.Path
+	if root.Kind == "file" {
+		if call != "read" && call != "write" {
+			s.fail(c.id, "invalid")
+			return
+		}
+		opRoot, rel = filepath.Dir(root.Path), filepath.Base(root.Path)
+	} else {
+		if rel == "" && call != "list" && call != "stat" || rel != "" && !docapps.SafeRel(rel) {
+			s.fail(c.id, "permission_denied")
+			return
+		}
+		if docapps.InsideConfig(filepath.Join(root.Path, filepath.FromSlash(rel)), s.a.rt.configDir) {
+			s.fail(c.id, "permission_denied")
+			return
+		}
+	}
+	op := &appworker.FSOp{Call: call, Root: opRoot, Path: rel, Deny: s.a.rt.configDir}
+	switch f.Method {
+	case "writeText":
+		op.Data = []byte(args.Text)
+	case "writeBytes":
+		data, err := base64.StdEncoding.DecodeString(args.Bytes)
+		if err != nil {
+			s.fail(c.id, "invalid")
+			return
+		}
+		op.Data = data
+	}
+	if len(op.Data) > appworker.MaxFile {
+		s.fail(c.id, "too_large")
+		return
+	}
+	res, code := s.workerOp(ctx, appworker.Op{Op: "fs", FS: op})
+	if code == "" {
+		code = res.Code
+	}
+	if code != "" {
+		if ctx.Err() != nil {
+			s.stopped(c)
+			return
+		}
+		s.fail(c.id, code)
+		return
+	}
+	s.a.countFiles(out.rec.ID, root.Path, call)
+	switch f.Method {
+	case "readText", "readBytes":
+		var data []byte
+		json.Unmarshal(res.Value, &data)
+		if f.Method == "readText" {
+			s.ok(c.id, string(data))
+		} else {
+			s.ok(c.id, base64.StdEncoding.EncodeToString(data))
+		}
+	case "list", "stat":
+		s.send(docapps.Frame{Type: "reply", ID: c.id, OK: true, Value: res.Value})
+	default:
+		s.ok(c.id, nil)
+	}
+}
+
+// handleRoot finds a handle: a pick in this load (scope "") or a root the app
+// keeps (scope: the root's id), which check then requires a row for.
+func (s *appSession) handleRoot(id string) (docapps.Root, string, bool) {
+	s.mu.Lock()
+	root, ok := s.picks[id]
+	s.mu.Unlock()
+	if ok {
+		return root, "", true
+	}
+	if len(id) != 32 {
+		return docapps.Root{}, "", false
+	}
+	for _, r := range s.a.docApps.grants.Rows(s.id) {
+		if r.Power == "files" && r.Answer == docapps.AnswerAllow && r.Scope == id && r.Root != nil {
+			if root, ok := s.a.followRoot(s.id, r); ok {
+				return root, id, true
+			}
+			return docapps.Root{}, "", false
+		}
+	}
+	return docapps.Root{}, "", false
+}
+
+type workerResult = appworker.Result
+
+// workerOp sends one op to the app's worker through its launcher and waits for
+// its result. code is non-empty when no result came: the window or the worker
+// went away (io_error), the call stopped (stopped), or the op took too long.
+func (s *appSession) workerOp(ctx context.Context, op appworker.Op) (workerResult, string) {
+	op.ID = newHandleID()
+	wait := make(chan workerResult, 1)
+	s.mu.Lock()
+	if s.closed {
+		s.mu.Unlock()
+		return workerResult{}, "io_error"
+	}
+	s.waiters[op.ID] = wait
+	s.mu.Unlock()
+	defer func() {
+		s.mu.Lock()
+		delete(s.waiters, op.ID)
+		s.mu.Unlock()
+	}()
+	data, err := json.Marshal(op)
+	if err != nil || !s.send(docapps.Frame{Type: "worker", Data: data}) {
+		return workerResult{}, "io_error"
+	}
+	timer := time.NewTimer(workerWait)
+	defer timer.Stop()
+	select {
+	case r := <-wait:
+		return r, ""
+	case <-ctx.Done():
+		return workerResult{}, "stopped"
+	case <-timer.C:
+		return workerResult{}, "io_error"
+	}
+}
+
+// workerFrame takes one line from the worker, or the launcher's word that the
+// worker exited (Name "gone"), which fails every op waiting.
+func (s *appSession) workerFrame(f docapps.Frame) {
+	if f.Name == "gone" {
+		s.failWorker()
+		return
+	}
+	var r workerResult
+	if json.Unmarshal(f.Data, &r) != nil || !r.Done {
+		return
+	}
+	s.mu.Lock()
+	wait := s.waiters[r.ID]
+	delete(s.waiters, r.ID)
+	s.mu.Unlock()
+	if wait != nil {
+		wait <- r
+	}
+}
+
+func (s *appSession) failWorker() {
+	s.mu.Lock()
+	waiters := s.waiters
+	s.waiters = map[string]chan workerResult{}
+	s.mu.Unlock()
+	for _, w := range waiters {
+		select {
+		case w <- workerResult{Done: true, Code: "io_error"}:
+		default:
+		}
+	}
+}

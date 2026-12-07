@@ -282,6 +282,7 @@ func (a *app) buildSite(anchor, key string, trusted bool) *site {
 		DocumentApp:      a.documentAppOffer,
 		InstallApp:       a.installDocumentApp,
 		OpenApp:          a.openDocumentApp,
+		AppServed:        a.appServed,
 		UnsavedReport:    a.noteUnsavedReport,
 	})
 	s.srv = srv

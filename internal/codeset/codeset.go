@@ -77,6 +77,7 @@ func Of(data []byte) (Set, error) {
 
 type walker struct {
 	parts      [][]byte
+	fields     [][]string
 	signatures []string
 	unpinned   []string
 }
@@ -168,6 +169,7 @@ func (w *walker) add(fields ...string) {
 		b.Write(field(f))
 	}
 	w.parts = append(w.parts, b.Bytes())
+	w.fields = append(w.fields, fields)
 }
 
 // field writes s as its byte length, a colon, its bytes and a comma, so no

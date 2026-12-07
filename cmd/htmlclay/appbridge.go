@@ -1,0 +1,570 @@
+package main
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"math"
+	"net/url"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/panphora/htmlclay/internal/appcore"
+	"github.com/panphora/htmlclay/internal/codeset"
+	"github.com/panphora/htmlclay/internal/confirm"
+	"github.com/panphora/htmlclay/internal/docapps"
+)
+
+const (
+	// maxAppCalls is the most calls one window may have running. The launcher
+	// allows 8 and ClayJS queues past that; this only bounds a broken launcher.
+	maxAppCalls = 16
+	// reloadQuietFor is the least time between two reload pushes to one window.
+	reloadQuietFor = 10 * time.Second
+	// workerWait is how long one file operation may take.
+	workerWait = 30 * time.Second
+)
+
+// appSession is the host's side of one connected app window.
+type appSession struct {
+	a    *app
+	id   string // the app's install id
+	pid  int
+	send func(docapps.Frame) bool
+
+	mu         sync.Mutex
+	load       string                  // the current load's number, from its page frame
+	loaded     docapps.Loaded          // empty Hash: this load has no loaded code
+	picks      map[string]docapps.Root // handle id → a folder or file picked in this load
+	calls      map[string]*appCall     // frame id → running call
+	natives    map[string]chan string  // frame id → the path a native panel returned
+	waiters    map[string]chan workerResult
+	lastReload time.Time
+	closed     bool
+}
+
+type appCall struct {
+	id      string
+	power   string
+	method  string
+	run     string // Running now id, for Ask AI
+	cancel  context.CancelFunc
+	revoked bool
+}
+
+func (a *app) openAppSession(r docapps.Record, pid int, send func(docapps.Frame) bool) docapps.Session {
+	s := &appSession{a: a, id: r.ID, pid: pid, send: send,
+		picks: map[string]docapps.Root{}, calls: map[string]*appCall{},
+		natives: map[string]chan string{}, waiters: map[string]chan workerResult{}}
+	a.docApps.sessions.Store(r.ID, s)
+	return s
+}
+
+func (s *appSession) Frame(f docapps.Frame) {
+	switch f.Type {
+	case "page":
+		s.page(f.ID, f.Served)
+	case "call":
+		s.start(f)
+	case "cancel":
+		s.mu.Lock()
+		c := s.calls[f.ID]
+		s.mu.Unlock()
+		if c != nil {
+			c.cancel()
+		}
+	case "native":
+		s.native(f)
+	case "worker":
+		s.workerFrame(f)
+	}
+}
+
+func (s *appSession) Close() {
+	s.mu.Lock()
+	s.closed = true
+	calls := s.calls
+	s.calls = map[string]*appCall{}
+	s.picks = map[string]docapps.Root{}
+	s.mu.Unlock()
+	for _, c := range calls {
+		c.cancel()
+	}
+	s.failWorker()
+	s.a.flushFileCounts(s.id)
+	s.a.docApps.sessions.CompareAndDelete(s.id, s)
+}
+
+// page starts a new load: the old load's calls stop, its questions close
+// (their contexts end), its picks are forgotten, and the load gets the code
+// its response was served with, or none.
+func (s *appSession) page(load, nonce string) {
+	var loaded docapps.Loaded
+	ok := false
+	if r, found := s.record(); found && nonce != "" {
+		loaded, ok = s.a.docApps.served.Claim(nonce, canonicalPath(r.DocumentPath))
+	}
+	s.mu.Lock()
+	old := s.calls
+	s.load = load
+	s.loaded = docapps.Loaded{}
+	if ok {
+		s.loaded = loaded
+	}
+	s.calls = map[string]*appCall{}
+	s.picks = map[string]docapps.Root{}
+	s.mu.Unlock()
+	for _, c := range old {
+		c.cancel()
+	}
+}
+
+func (s *appSession) start(f docapps.Frame) {
+	s.mu.Lock()
+	if s.closed || s.load == "" || !strings.HasPrefix(f.ID, s.load+".") {
+		s.mu.Unlock()
+		return
+	}
+	if _, dup := s.calls[f.ID]; dup || len(s.calls) >= maxAppCalls {
+		s.mu.Unlock()
+		s.fail(f.ID, "busy")
+		return
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	c := &appCall{id: f.ID, power: f.Power, method: f.Method, cancel: cancel}
+	s.calls[f.ID] = c
+	s.mu.Unlock()
+	go func() {
+		defer func() {
+			cancel()
+			s.mu.Lock()
+			if s.calls[c.id] == c {
+				delete(s.calls, c.id)
+			}
+			s.mu.Unlock()
+		}()
+		s.dispatch(ctx, c, f)
+	}()
+}
+
+func (s *appSession) dispatch(ctx context.Context, c *appCall, f docapps.Frame) {
+	switch f.Power {
+	case "app":
+		s.appCall(ctx, c, f)
+	case "ai":
+		s.aiCall(ctx, c, f)
+	case "files":
+		s.filesCall(ctx, c, f)
+	default:
+		s.fail(c.id, "unavailable")
+	}
+}
+
+func (s *appSession) record() (docapps.Record, bool) { return s.a.docApps.store.Get(s.id) }
+
+func (s *appSession) ok(id string, value any) {
+	data, err := json.Marshal(value)
+	if err != nil {
+		s.fail(id, "io_error")
+		return
+	}
+	s.send(docapps.Frame{Type: "reply", ID: id, OK: true, Value: data})
+}
+
+func (s *appSession) fail(id, code string) {
+	s.send(docapps.Frame{Type: "reply", ID: id, Code: code, Message: appErrorMessage(code)})
+}
+
+// stopped answers a call whose context ended: revoked when Settings took the
+// power away, stopped otherwise (the page's signal, Stop, a new load).
+func (s *appSession) stopped(c *appCall) {
+	s.mu.Lock()
+	revoked := c.revoked
+	s.mu.Unlock()
+	if revoked {
+		s.fail(c.id, "revoked")
+		return
+	}
+	s.fail(c.id, "stopped")
+}
+
+func (s *appSession) pushReload() {
+	s.mu.Lock()
+	if time.Since(s.lastReload) < reloadQuietFor {
+		s.mu.Unlock()
+		return
+	}
+	s.lastReload = time.Now()
+	s.mu.Unlock()
+	s.send(docapps.Frame{Type: "push", Name: "reload"})
+}
+
+func newHandleID() string {
+	b := make([]byte, 16)
+	rand.Read(b)
+	return hex.EncodeToString(b)
+}
+
+// appErrorMessage is the developer sentence for each error code, seen in the
+// browser console.
+func appErrorMessage(code string) string {
+	switch code {
+	case "not_declared":
+		return "This permission is not listed in the HTML file's app declaration, so add it there before calling this feature."
+	case "dismissed":
+		return "The person chose Not Now, so wait at least a minute or wait for a click before asking again."
+	case "never":
+		return "This permission is turned off for this HTML file app, and can only be turned back on in HTML Clay Settings."
+	case "permission_denied":
+		return "This call came from outside the main app window or used a restricted path, so run it in the top page on a file or folder the person picked."
+	case "code_changed":
+		return "The HTML file's code changed since permissions were granted, so wait for the app window to reload and try again."
+	case "unpinned_script":
+		return "This HTML file loads an outside script without an integrity hash, so add an integrity attribute to the script named in error.url or bundle it into the file."
+	case "revoked":
+		return "Access to this permission or folder was removed in HTML Clay Settings, so ask the person to choose or allow it again."
+	case "stopped":
+		return "The call was stopped by the page, by Stop in HTML Clay, or by a page reload, so start a new call if the result is still needed."
+	case "busy":
+		return "Too many calls are running at once or another Ask AI request is still in flight, so wait for the current call to finish before starting another."
+	case "rate_limited":
+		return "This HTML file app reached its hourly Ask AI limit, so wait a bit before sending more questions."
+	case "no_engine":
+		return "Ask AI needs Claude Code, Codex, or Gemini set up in HTML Clay Settings under AI Editing before this app can ask questions."
+	case "bad_json":
+		return "The AI reply was not valid JSON, so ask the model to return only raw JSON or call ask without the json option."
+	case "too_large":
+		return "The request, file, or AI reply exceeded the size limit, so send smaller input or ask for a shorter reply."
+	case "invalid":
+		return "The call's arguments or handle are invalid, so check the parameter types, lengths, and handle ID passed to ClayJS."
+	case "unavailable":
+		return "This feature is not available in this version of HTML Clay or on this platform, so check whether clay.use returned it or fall back cleanly."
+	case "io_error":
+		return "Reading or writing the file or folder failed, so check that it still exists and is writable before trying again."
+	case "host_gone":
+		return "The app window lost its connection to HTML Clay, so make sure HTML Clay is running and reopen the app if needed."
+	}
+	return ""
+}
+
+// gateOut is what check tells a caller: go on, ask the power question, or
+// answer with code (reload: forget this load's picks and push a reload first).
+type gateOut struct {
+	step   docapps.Step
+	code   string
+	url    string
+	reload bool
+	rec    docapps.Record
+	in     docapps.Input
+}
+
+// check runs Judge for one call and asks the code-change question when Judge
+// says so. It loops because an answer changes the rows, and the file can
+// change while a question is open; three rounds is plenty for a person.
+func (s *appSession) check(ctx context.Context, key, scope string) gateOut {
+	d := s.a.docApps
+	for round := 0; round < 3; round++ {
+		rec, ok := s.record()
+		if !ok {
+			return gateOut{step: docapps.StepRefuse, code: "revoked"}
+		}
+		s.mu.Lock()
+		loaded := s.loaded
+		picked := len(s.picks) > 0
+		s.mu.Unlock()
+		verdict, _ := s.a.readTier(rec.DocumentPath)
+		in := docapps.Input{
+			Verdict:  verdict,
+			Loaded:   codeset.Set{Hash: loaded.Hash, Unpinned: loaded.Unpinned},
+			Declared: loaded.Can,
+			Key:      key,
+			Scope:    scope,
+			Rows:     d.grants.Rows(rec.ID),
+		}
+		g := docapps.Judge(in, verdict.Code, picked)
+		if g.Decision.DropRow >= 0 {
+			drop := in.Rows[g.Decision.DropRow]
+			d.grants.Delete(func(r docapps.Grant) bool {
+				return r.AppID == drop.AppID && r.Power == drop.Power && r.Follow == drop.Follow && r.Code == drop.Code
+			})
+			s.a.logApp(rec.ID, docapps.Activity{Kind: "revoke", Power: drop.Power, Code: drop.Code, Tier: verdict.Tier.String()})
+		}
+		switch g.Step {
+		case docapps.StepGo:
+			return gateOut{step: docapps.StepGo, rec: rec, in: in}
+		case docapps.StepAskPower:
+			return gateOut{step: docapps.StepAskPower, rec: rec, in: in}
+		case docapps.StepReload:
+			return gateOut{step: docapps.StepReload, code: "code_changed", reload: true}
+		case docapps.StepRefuse:
+			return gateOut{step: docapps.StepRefuse, code: g.Code, url: g.Decision.URL, reload: g.Code == "code_changed" && loaded.Hash == ""}
+		case docapps.StepAskCodeChange:
+			out, again := s.codeChange(ctx, rec, g, verdict.Code)
+			if !again {
+				return out
+			}
+		}
+	}
+	return gateOut{step: docapps.StepRefuse, code: "code_changed", reload: true}
+}
+
+// refuse answers a call check did not let through. A call whose context
+// ended while it waited answers stopped (or revoked), never dismissed.
+func (s *appSession) refuse(ctx context.Context, c *appCall, out gateOut) {
+	if ctx.Err() != nil {
+		s.stopped(c)
+		return
+	}
+	if out.reload {
+		s.mu.Lock()
+		s.picks = map[string]docapps.Root{}
+		s.mu.Unlock()
+		s.pushReload()
+	}
+	s.fail(c.id, out.code)
+}
+
+// codeChange asks one question for everything the app holds, approving
+// exactly the file's code at the moment the question opened. again is true
+// when check should run Judge once more (after Allow on a fresh load, or when
+// the file changed while the question was open).
+func (s *appSession) codeChange(ctx context.Context, rec docapps.Record, g docapps.Gate, current string) (out gateOut, again bool) {
+	d := s.a.docApps
+	if d.isQuiet(rec.ID, "code-change") {
+		return gateOut{step: docapps.StepRefuse, code: "dismissed"}, false
+	}
+	verdict, data := s.a.readTier(rec.DocumentPath)
+	if data == nil || verdict.Code != current {
+		return gateOut{}, true
+	}
+	decl, _ := docapps.ParseDeclaration(data)
+	after, err := docapps.TakeSnapshot(data, current, decl.Powers())
+	if err != nil {
+		return gateOut{step: docapps.StepRefuse, code: "io_error"}, false
+	}
+	held := docapps.HeldFor(d.grants.Rows(rec.ID), g.Prior)
+	before, have := docapps.LoadSnapshot(s.a.rt.configDir, rec.ID, g.Prior)
+	change := docapps.Compare(before, have, after, held)
+	s.mu.Lock()
+	loads := scriptHosts(s.loaded.Unpinned)
+	s.mu.Unlock()
+	choice := s.ask(ctx, rec, confirm.Ask{Kind: appcore.RequestAppCodeChange, Scope: "code-change", Loads: loads, CodeChange: &change})
+	if now, _ := s.a.readTier(rec.DocumentPath); now.Code != current {
+		return gateOut{}, true
+	}
+	at := time.Now().UTC()
+	switch choice {
+	case "allow":
+		if _, err := d.grants.Approve(rec.ID, g.Prior, current, verdict.Tier.String(), at); err != nil {
+			return gateOut{step: docapps.StepRefuse, code: "io_error"}, false
+		}
+		s.a.saveSnapshot(rec.ID, after)
+		s.a.logApp(rec.ID, docapps.Activity{Kind: "code-change", Code: current, Tier: verdict.Tier.String()})
+		if g.Stale {
+			return gateOut{step: docapps.StepReload, code: "code_changed", reload: true}, false
+		}
+		return gateOut{}, true
+	case "never":
+		for _, p := range held {
+			d.grants.Put(docapps.Grant{AppID: rec.ID, Power: p, Answer: docapps.AnswerNever, Tier: verdict.Tier.String(), At: at})
+			s.a.logApp(rec.ID, docapps.Activity{Kind: "never", Power: p, Code: current, Tier: verdict.Tier.String()})
+		}
+		s.revoke(held, true, nil)
+		return gateOut{step: docapps.StepRefuse, code: "never"}, false
+	}
+	return gateOut{step: docapps.StepRefuse, code: "dismissed"}, false
+}
+
+// ask shows one question for this app and waits. One question per app is
+// open at a time; a call whose context ends while it waits gives up, and
+// confirm closes a question nobody waits on any more. Not Now (or closing the
+// window) keeps that key quiet for a minute.
+func (s *appSession) ask(ctx context.Context, rec docapps.Record, q confirm.Ask) string {
+	d := s.a.docApps
+	sem := d.askSem(rec.ID)
+	select {
+	case sem <- struct{}{}:
+	case <-ctx.Done():
+		return "deny"
+	}
+	defer func() { <-sem }()
+	if d.isQuiet(rec.ID, q.Scope) {
+		return "deny"
+	}
+	q.Document, q.Program, q.Detail = rec.DocumentPath, rec.ID, rec.Name
+	q.Answers = appcore.AnswersFor(q.Kind)
+	q.Raise = true
+	presenter := s.a.registry()
+	reply, err := presenter.Ask(ctx, q)
+	if err != nil {
+		return "deny"
+	}
+	presenter.Close(reply.ID)
+	if reply.Choice != "allow" && reply.Choice != "never" {
+		d.quietFor(rec.ID, q.Scope, pageAskQuietFor)
+		return "deny"
+	}
+	return reply.Choice
+}
+
+func (d *docAppsHost) askSem(appID string) chan struct{} {
+	d.askMu.Lock()
+	defer d.askMu.Unlock()
+	if d.askSems == nil {
+		d.askSems = map[string]chan struct{}{}
+	}
+	sem, ok := d.askSems[appID]
+	if !ok {
+		sem = make(chan struct{}, 1)
+		d.askSems[appID] = sem
+	}
+	return sem
+}
+
+func (d *docAppsHost) isQuiet(appID, key string) bool {
+	d.quietMu.Lock()
+	defer d.quietMu.Unlock()
+	return time.Now().Before(d.quiet[appID+"\x00"+key])
+}
+
+func (d *docAppsHost) quietFor(appID, key string, dur time.Duration) {
+	d.quietMu.Lock()
+	defer d.quietMu.Unlock()
+	if d.quiet == nil {
+		d.quiet = map[string]time.Time{}
+	}
+	d.quiet[appID+"\x00"+key] = time.Now().Add(dur)
+}
+
+// scriptHosts are the hosts of the loaded code's unpinned outside scripts,
+// for the questions' "loads code from" sentence. A relative script has none.
+func scriptHosts(unpinned []string) []string {
+	var hosts []string
+	for _, u := range unpinned {
+		if p, err := url.Parse(u); err == nil && p.Hostname() != "" && !slices.Contains(hosts, p.Hostname()) {
+			hosts = append(hosts, p.Hostname())
+		}
+	}
+	return hosts
+}
+
+// appCall answers the free "app" power: the window's own facts, its title,
+// bounds, badge and focus. None of it reaches the disk, so nothing is asked.
+func (s *appSession) appCall(ctx context.Context, c *appCall, f docapps.Frame) {
+	switch f.Method {
+	case "use":
+		s.use(c, "app")
+	case "readDocument":
+		s.readDocument(c)
+	case "setTitle", "getBounds", "setBounds", "setBadge", "focus":
+		if code := s.windowArgs(f); code != "" {
+			s.fail(c.id, code)
+			return
+		}
+		if out := s.check(ctx, "app", ""); out.step != docapps.StepGo {
+			s.refuse(ctx, c, out)
+			return
+		}
+		s.send(docapps.Frame{Type: "reply", ID: c.id, OK: true, Native: true})
+	case "setMenu":
+		s.fail(c.id, "unavailable")
+	default:
+		s.fail(c.id, "invalid")
+	}
+}
+
+// windowArgs checks the arguments of a window step before the launcher acts on
+// them. The launcher checks again; this refuses what no window may name.
+func (s *appSession) windowArgs(f docapps.Frame) string {
+	var args struct {
+		Title  *string  `json:"title"`
+		Text   *string  `json:"text"`
+		X      *float64 `json:"x"`
+		Y      *float64 `json:"y"`
+		Width  *float64 `json:"width"`
+		Height *float64 `json:"height"`
+	}
+	if len(f.Args) > 0 && string(f.Args) != "null" && json.Unmarshal(f.Args, &args) != nil {
+		return "invalid"
+	}
+	finite := func(v *float64) bool { return v == nil || !math.IsNaN(*v) && !math.IsInf(*v, 0) }
+	switch f.Method {
+	case "setTitle":
+		if args.Title != nil && len(strings.TrimSpace(*args.Title)) > 200 {
+			return "invalid"
+		}
+	case "setBadge":
+		if args.Text != nil && len(*args.Text) > 8 {
+			return "invalid"
+		}
+	case "setBounds":
+		if !finite(args.X) || !finite(args.Y) || !finite(args.Width) || !finite(args.Height) {
+			return "invalid"
+		}
+		for _, size := range []*float64{args.Width, args.Height} {
+			if size != nil && (*size < 100 || *size > 20_000) {
+				return "invalid"
+			}
+		}
+	}
+	return ""
+}
+
+// readDocument answers the app's own file's text. The window already loaded
+// these bytes, so no power is asked for.
+func (s *appSession) readDocument(c *appCall) {
+	rec, ok := s.record()
+	if !ok {
+		s.fail(c.id, "revoked")
+		return
+	}
+	if info, err := os.Stat(rec.DocumentPath); err != nil || info.Size() > codeset.MaxDocument {
+		s.fail(c.id, "too_large")
+		return
+	}
+	data, err := os.ReadFile(rec.DocumentPath)
+	if err != nil {
+		s.fail(c.id, "io_error")
+		return
+	}
+	s.ok(c.id, string(data))
+}
+
+// use tells ClayJS whether clay.use(power) resolves: {} for yes, an error
+// code (which ClayJS turns into null) for not declared, never, or no loaded code.
+func (s *appSession) use(c *appCall, power string) {
+	rec, ok := s.record()
+	if !ok {
+		s.fail(c.id, "revoked")
+		return
+	}
+	s.mu.Lock()
+	loaded := s.loaded
+	s.mu.Unlock()
+	if power == "app" {
+		s.ok(c.id, map[string]any{"platform": "macos", "document": map[string]string{
+			"id":   "document",
+			"name": filepath.Base(rec.DocumentPath),
+		}})
+		return
+	}
+	d := docapps.Decide(docapps.Input{
+		Loaded:   codeset.Set{Hash: loaded.Hash},
+		Declared: loaded.Can,
+		Key:      power,
+		Rows:     s.a.docApps.grants.Rows(rec.ID),
+	})
+	if d.Kind == docapps.Never || d.Kind == docapps.Refused {
+		if d.Code == "code_changed" {
+			s.pushReload()
+		}
+		s.fail(c.id, d.Code)
+		return
+	}
+	s.ok(c.id, struct{}{})
+}

@@ -14,6 +14,14 @@
       "class": "safe"
     },
     {
+      "type": "app.allowAsking",
+      "class": "grant"
+    },
+    {
+      "type": "app.clearActivity",
+      "class": "revoke"
+    },
+    {
       "type": "app.locate",
       "class": "revoke"
     },
@@ -30,6 +38,10 @@
       "class": "safe"
     },
     {
+      "type": "app.removeFolder",
+      "class": "revoke"
+    },
+    {
       "type": "app.rename",
       "class": "revoke"
     },
@@ -44,6 +56,18 @@
     {
       "type": "app.revealLog",
       "class": "safe"
+    },
+    {
+      "type": "app.revokeAll",
+      "class": "revoke"
+    },
+    {
+      "type": "app.setAskAI",
+      "class": "grant"
+    },
+    {
+      "type": "app.stop",
+      "class": "revoke"
     },
     {
       "type": "app.uninstall",

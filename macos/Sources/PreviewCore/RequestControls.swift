@@ -17,6 +17,10 @@ public enum RequestAnswer {
     public static let trustDocument = "trust-document"
     /// Installs the document as its own app.
     public static let install = "install"
+    /// An installed app's questions: Not Now stores nothing, Never turns the
+    /// power off for the app, Allow grants it.
+    public static let never = "never"
+    public static let allow = "allow"
 }
 
 /// One button the request window shows: the answer it sends and what it says.
@@ -90,6 +94,14 @@ public enum RequestControls {
     }
 
     private static func title(_ answer: String, _ request: ProgramRequest) -> String {
+        if request.kind == .appPower || request.kind == .appCodeChange {
+            switch answer {
+            case RequestAnswer.deny: return Strings.Request.notNow
+            case RequestAnswer.never: return Strings.Request.neverForThisApp
+            case RequestAnswer.allow: return Strings.Request.allow
+            default: return answer
+            }
+        }
         switch answer {
         case RequestAnswer.deny, RequestAnswer.denyDocument: return Strings.Request.dontAllow
         case RequestAnswer.allowOnce: return Strings.Request.allowOnce
@@ -138,6 +150,8 @@ public enum RequestControls {
             return [RequestAnswer.deny, RequestAnswer.chooseFolder]
         case .installApp:
             return [RequestAnswer.deny, RequestAnswer.install]
+        case .appPower, .appCodeChange:
+            return [RequestAnswer.deny, RequestAnswer.never, RequestAnswer.allow]
         }
     }
 
@@ -193,7 +207,7 @@ public enum RequestFlow {
     public static func closeAction(itemID: String, in snapshot: HostSnapshot) -> HostAction? {
         guard let item = snapshot.waiting.first(where: { $0.id == itemID }),
               let request = snapshot.requests.first(where: { $0.id == item.subjectID }),
-              request.kind == .installApp
+              request.kind == .installApp || request.kind == .appPower || request.kind == .appCodeChange
         else { return nil }
         return action(RequestAnswer.deny, request: request)
     }

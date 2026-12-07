@@ -321,7 +321,7 @@ func toolClaudeArgs(model, systemPromptPath string) []string {
 	}
 }
 
-func runToolClaude(ctx context.Context, e engine, bin, systemPrompt, userPrompt string, env []string) (Result, error) {
+func runToolClaude(ctx context.Context, e engine, bin, systemPrompt, userPrompt string, env []string, report func(string)) (Result, error) {
 	scratch, err := os.MkdirTemp("", "blockeditor-tool-claude-")
 	if err != nil {
 		return Result{}, engineFailure(err)
@@ -332,7 +332,7 @@ func runToolClaude(ctx context.Context, e engine, bin, systemPrompt, userPrompt 
 		return Result{}, engineFailure(err)
 	}
 	argv := append([]string{bin}, toolClaudeArgs(e.model, systemPromptPath)...)
-	return runClaude(ctx, e, argv, userPrompt, toolEnv(env), func(string) {})
+	return runClaude(ctx, e, argv, userPrompt, toolEnv(env), report)
 }
 
 // mockToolHang is the marker a test puts in a prompt to hold a mock run open
@@ -352,56 +352,62 @@ func mockToolRun(ctx context.Context, p ToolRequest, label string) (Result, erro
 	return Result{HTML: mockToolReply, Model: "mock(" + label + ")", StopReason: "end_turn"}, nil
 }
 
-// RunTool answers one blockeditor-tool request with the configured agent. A cancelled
-// ctx kills the agent and returns ctx.Err().
-func RunTool(ctx context.Context, p ToolRequest, o ToolOptions) (ToolReply, error) {
-	engines := resolveEngines(o.Engines)
-	defaultName := strings.ToLower(o.Default)
+// engineNamed resolves the engine a run starts with, and refuses one no run may
+// use: an engine the person did not configure, or one that reads files.
+func engineNamed(def string, configured map[string][]string) (engine, error) {
+	engines := resolveEngines(configured)
+	defaultName := strings.ToLower(def)
 	if defaultName == "" {
 		defaultName = "claude"
 	}
 	chosen, ok := engines[defaultName]
 	if !ok {
-		return ToolReply{}, &Error{Code: "unknown_engine", Message: fmt.Sprintf("default engine %q is not configured", defaultName)}
+		return engine{}, &Error{Code: "unknown_engine", Message: fmt.Sprintf("default engine %q is not configured", defaultName)}
 	}
 	if chosen.adapter == "unsupported" {
-		return ToolReply{}, &Error{
+		return engine{}, &Error{
 			Code:    "engine_unsupported",
 			Message: fmt.Sprintf("@%s can't make tools: it can read files without asking, and making a tool only runs agents with no tools", chosen.name),
 		}
 	}
-	status := o.Status
-	if status == nil {
-		status = func(string) {}
-	}
+	return chosen, nil
+}
 
-	label := chosen.model
-	if label == "" {
-		label = chosen.name
+// chooseAgent picks the engine a no-tools run uses: the person's default, or,
+// when fallback is true and the default is not installed, the first installed
+// of Claude Code, Codex and agy. say gets the "isn't installed, using …" line;
+// pass a no-op to stay quiet.
+func chooseAgent(def string, configured map[string][]string, env []string, fallback bool, say func(engine, engine)) (engine, string, []string, error) {
+	chosen, err := engineNamed(def, configured)
+	if err != nil {
+		return engine{}, "", nil, err
 	}
-	if o.Mock {
-		status("Making your tool with " + statusLabel(chosen))
-		return toolFinish(mockToolRun(ctx, p, label))
-	}
-
 	program, programErr := engineProgram(chosen)
 	if programErr != nil {
-		return ToolReply{}, programErr
+		return engine{}, "", nil, programErr
 	}
-	env := o.Env
+	passedEnough := env != nil
 	if env == nil {
 		env = helper.LoginEnv()
 	}
 	bin, lookErr := lookPath(program, env)
-	if lookErr != nil && o.Env == nil {
+	if lookErr != nil && !passedEnough {
 		env = helper.RefreshLoginEnv()
 		bin, lookErr = lookPath(program, env)
 	}
 	if lookErr != nil {
+		if !fallback {
+			return engine{}, "", nil, unavailableError(chosen)
+		}
+		defaultName := strings.ToLower(def)
+		if defaultName == "" {
+			defaultName = "claude"
+		}
 		candidates := fallbackNames(defaultName)
 		if len(candidates) == 0 {
-			return ToolReply{}, unavailableError(chosen)
+			return engine{}, "", nil, unavailableError(chosen)
 		}
+		engines := resolveEngines(configured)
 		var (
 			foundOther   bool
 			other        engine
@@ -423,10 +429,42 @@ func RunTool(ctx context.Context, p ToolRequest, o ToolOptions) (ToolReply, erro
 			}
 		}
 		if !foundOther {
-			return ToolReply{}, &Error{Code: "engine_unavailable", Message: "None of Claude Code, Codex, or Gemini (agy) is installed. Install one and sign in."}
+			return engine{}, "", nil, &Error{Code: "engine_unavailable", Message: "None of Claude Code, Codex, or Gemini (agy) is installed. Install one and sign in."}
 		}
-		status(fmt.Sprintf("%s isn't installed, making your tool with %s", programLabel(chosen), statusLabel(other)))
+		if say != nil {
+			say(chosen, other)
+		}
 		chosen, program, bin = other, otherProgram, otherBin
+	}
+	return chosen, bin, env, nil
+}
+
+// RunTool answers one blockeditor-tool request with the configured agent. A cancelled
+// ctx kills the agent and returns ctx.Err().
+func RunTool(ctx context.Context, p ToolRequest, o ToolOptions) (ToolReply, error) {
+	chosen, namedErr := engineNamed(o.Default, o.Engines)
+	if namedErr != nil {
+		return ToolReply{}, namedErr
+	}
+	status := o.Status
+	if status == nil {
+		status = func(string) {}
+	}
+
+	label := chosen.model
+	if label == "" {
+		label = chosen.name
+	}
+	if o.Mock {
+		status("Making your tool with " + statusLabel(chosen))
+		return toolFinish(mockToolRun(ctx, p, label))
+	}
+
+	chosen, bin, env, runErr := chooseAgent(o.Default, o.Engines, o.Env, true, func(old, other engine) {
+		status(fmt.Sprintf("%s isn't installed, making your tool with %s", programLabel(old), statusLabel(other)))
+	})
+	if runErr != nil {
+		return ToolReply{}, runErr
 	}
 	status("Making your tool with " + statusLabel(chosen))
 
@@ -435,7 +473,7 @@ func RunTool(ctx context.Context, p ToolRequest, o ToolOptions) (ToolReply, erro
 	var err error
 	switch chosen.adapter {
 	case "claude":
-		result, err = runToolClaude(ctx, chosen, bin, o.SystemPrompt, turn, env)
+		result, err = runToolClaude(ctx, chosen, bin, o.SystemPrompt, turn, env, func(string) {})
 	case "codex":
 		result, err = runCodex(ctx, chosen, bin, o.SystemPrompt+"\n\n"+turn, env)
 	case "agy":

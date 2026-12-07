@@ -15,6 +15,7 @@ import (
 	"github.com/panphora/htmlclay/internal/browser"
 	"github.com/panphora/htmlclay/internal/builtin"
 	"github.com/panphora/htmlclay/internal/config"
+	"github.com/panphora/htmlclay/internal/docapps"
 	"github.com/panphora/htmlclay/internal/platform"
 	"github.com/panphora/htmlclay/internal/recents"
 	"github.com/panphora/htmlclay/internal/session"
@@ -29,13 +30,19 @@ var implementedActions = []string{
 	"aiEdit.setCustom",
 	"aiEdit.setEffort",
 	"aiEdit.setModel",
+	"app.allowAsking",
+	"app.clearActivity",
 	"app.locate",
 	"app.open",
 	"app.openRecoveredChanges",
 	"app.openSettings",
 	"app.rename",
+	"app.removeFolder",
 	"app.reveal",
 	"app.revealFile",
+	"app.revokeAll",
+	"app.setAskAI",
+	"app.stop",
 	"app.uninstall",
 	"app.revealLog",
 	"dashboard.open",
@@ -106,7 +113,8 @@ func (a *app) implemented() []string {
 		if typ == "app.openSettings" && !a.shell {
 			continue
 		}
-		if (typ == "app.open" || typ == "app.reveal" || typ == "app.revealFile" || typ == "app.rename" || typ == "app.uninstall" || typ == "app.locate") && a.docApps == nil {
+		if (typ == "app.open" || typ == "app.reveal" || typ == "app.revealFile" || typ == "app.rename" || typ == "app.uninstall" || typ == "app.locate" ||
+			typ == "app.removeFolder" || typ == "app.revokeAll" || typ == "app.stop" || typ == "app.allowAsking" || typ == "app.setAskAI" || typ == "app.clearActivity") && a.docApps == nil {
 			continue
 		}
 		// The Mac app checks for updates through Sparkle; only it reports what
@@ -297,7 +305,8 @@ func (a *app) runEffect(ctx context.Context, e appcore.Effect) *appcore.Refusal 
 		}
 		a.launchBrowser(entry)
 		return nil
-	case "app.open", "app.reveal", "app.revealFile", "app.rename", "app.uninstall", "app.locate":
+	case "app.open", "app.reveal", "app.revealFile", "app.rename", "app.uninstall", "app.locate",
+		"app.removeFolder", "app.revokeAll", "app.stop", "app.allowAsking", "app.setAskAI", "app.clearActivity":
 		return a.runAppEffect(e)
 	case "document.open":
 		for _, doc := range a.facts().Documents {
@@ -1061,6 +1070,30 @@ func (a *app) runAppEffect(e appcore.Effect) *appcore.Refusal {
 		return appRefusal(a.uninstallDocAppByID(r.ID))
 	case "app.locate":
 		return appRefusal(a.locateDocAppAt(r.ID, e.Path))
+	case "app.removeFolder":
+		return appRefusal(a.revokeGrants(r.ID, func(g docapps.Grant) bool {
+			return g.Power == "files" && g.Scope == e.Root
+		}, false))
+	case "app.revokeAll":
+		return appRefusal(a.revokeGrants(r.ID, func(g docapps.Grant) bool {
+			return g.Answer == docapps.AnswerAllow
+		}, true))
+	case "app.setAskAI":
+		return appRefusal(a.setAppAskAI(r.ID, e.On))
+	case "app.allowAsking":
+		return appRefusal(a.allowAppAsking(r.ID, e.Key))
+	case "app.clearActivity":
+		if err := docapps.ClearActivity(a.rt.configDir, r.ID); err != nil {
+			a.rt.logger.Printf("Could not clear %s's activity log: %v", r.Name, err)
+			return &appcore.Refusal{Code: appcore.RefuseAppFailed}
+		}
+		a.changed()
+		return nil
+	case "app.stop":
+		if !a.stopRun(r.ID, e.Key) {
+			return nil
+		}
+		return nil
 	}
 	return &appcore.Refusal{Code: appcore.RefuseAppFailed}
 }

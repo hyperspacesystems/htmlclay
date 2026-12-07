@@ -69,6 +69,42 @@
       "versionsKept": 0
     }
   ],
+  "installedApps": [
+    {
+      "id": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+      "name": "Reading log",
+      "path": "/Users/sam/Documents/Notes/reading.htmlclay",
+      "missing": false,
+      "origin": "mine",
+      "launcher": "/Users/sam/Applications/HTML Clay Apps/Reading log.app",
+      "kept": [
+        {
+          "root": "9a8b7c6d5e4f30211f2e3d4c5b6a7980",
+          "name": "Journals",
+          "path": "/Users/sam/Documents/Journals",
+          "kind": "directory"
+        }
+      ],
+      "never": [
+        "notifications"
+      ],
+      "activity": [
+        {
+          "at": "2026-11-12T14:40:00Z",
+          "kind": "grant",
+          "power": "files",
+          "root": "/Users/sam/Documents/Journals"
+        },
+        {
+          "at": "2026-11-12T14:50:00Z",
+          "kind": "files",
+          "root": "/Users/sam/Documents/Journals",
+          "reads": 3,
+          "writes": 1
+        }
+      ]
+    }
+  ],
   "folders": [
     {
       "id": "notes",

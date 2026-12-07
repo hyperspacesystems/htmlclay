@@ -3,15 +3,27 @@ import Foundation
 public enum HostSnapshotAdapter {
     /// Maps the host's snapshot onto the view model. now and calendar format times.
     public static func snapshot(from wire: WireSnapshot, now: Date = Date(), calendar: Calendar = .current) -> HostSnapshot {
-        HostSnapshot(
-            documents: wire.documents.map { document($0, now: now, calendar: calendar) },
-            folders: wire.folders.compactMap { folder($0, now: now, calendar: calendar) },
-            programs: wire.programs.map { program($0) },
-            requests: wire.requests.compactMap { request($0) },
-            waiting: wire.waiting.compactMap { waiting($0) },
-            sync: sync(wire.sync, now: now, calendar: calendar),
-            update: update(wire.update, now: now, calendar: calendar),
-            preferences: preferences(wire.preferences),
+        let documents: [RecentDocument] = wire.documents.map { document($0, now: now, calendar: calendar) }
+        let folders: [Folder] = wire.folders.compactMap { folder($0, now: now, calendar: calendar) }
+        let programs: [Program] = wire.programs.map { program($0) }
+        let requests: [ProgramRequest] = wire.requests.compactMap { request($0) }
+        let waitingItems: [WaitingItem] = wire.waiting.compactMap { waiting($0) }
+        let syncState: SyncState = sync(wire.sync, now: now, calendar: calendar)
+        let updateState: UpdateState = update(wire.update, now: now, calendar: calendar)
+        let preferences: PreferenceState = preferences(wire.preferences)
+        let apps: [InstalledApp] = (wire.installedApps ?? []).map { installedApp($0) }
+        let running: [RunningItem] = (wire.runningNow ?? []).map { item in
+            RunningItem(id: item.id, appID: item.appID, appName: item.appName, kind: item.kind, engine: item.engine ?? "", started: item.started)
+        }
+        return HostSnapshot(
+            documents: documents,
+            folders: folders,
+            programs: programs,
+            requests: requests,
+            waiting: waitingItems,
+            sync: syncState,
+            update: updateState,
+            preferences: preferences,
             localMoveOffer: wire.move?.state == "offered",
             hostStopped: wire.host.stopped,
             rev: wire.rev,
@@ -29,7 +41,26 @@ public enum HostSnapshotAdapter {
             recoveredChanges: wire.recoveredChanges ?? 0,
             readAccess: (wire.readAccess ?? []).map { ReadAccess(id: $0.id, place: $0.place, pages: $0.pages) },
             deniedDocuments: wire.deniedDocuments ?? [],
-            installedApps: (wire.installedApps ?? []).map { InstalledApp(id: $0.id, name: $0.name, path: $0.path, missing: $0.missing, origin: $0.origin, launcher: $0.launcher) }
+            installedApps: apps,
+            runningNow: running,
+            notice: wire.notice
+        )
+    }
+
+    private static func installedApp(_ wire: WireInstalledApp) -> InstalledApp {
+        InstalledApp(
+            id: wire.id,
+            name: wire.name,
+            path: wire.path,
+            missing: wire.missing,
+            origin: wire.origin,
+            launcher: wire.launcher,
+            kept: (wire.kept ?? []).map { KeptRoot(root: $0.root, name: $0.name, path: $0.path, kind: $0.kind) },
+            never: wire.never ?? [],
+            activity: (wire.activity ?? []).map {
+                AppActivity(at: $0.at, kind: $0.kind, power: $0.power, root: $0.root, reads: $0.reads,
+                            writes: $0.writes, trashed: $0.trashed, engine: $0.engine, end: $0.end)
+            }
         )
     }
 
@@ -145,7 +176,11 @@ public enum HostSnapshotAdapter {
             documentID: wire.documentID,
             attention: wire.attention,
             origin: wire.origin,
-            mayAskFor: wire.mayAskFor
+            mayAskFor: wire.mayAskFor,
+            power: wire.power,
+            target: wire.target,
+            loads: wire.loads,
+            codeChange: wire.codeChange
         )
     }
 

@@ -60,6 +60,81 @@ final class RequestFlowTests: XCTestCase {
         XCTAssertFalse(request.answers.isEmpty)
     }
 
+    func testAnAppsQuestionsDecodeWhatTheHostSent() throws {
+        let data = try Data(contentsOf: Self.fixtures.appendingPathComponent("trustedFolder.snapshot.json"))
+        var root = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        root["requests"] = [[
+            "id": "r-app", "kind": "appCodeChange", "revision": 1, "document": "/tmp/focus.htmlclay",
+            "program": "", "folder": "", "path": "", "detail": "Focus Timer",
+            "answers": ["deny", "never", "allow"],
+            "power": "files-keep", "target": "Notes", "loads": ["cdn.example.com"],
+            "codeChange": ["added": ["notifications"], "removed": ["clipboard"], "scripts": 1, "handlers": 2,
+                           "other": 0, "valuesOnly": true, "diff": ["- const a = 1;", "+ const a = 2;"],
+                           "diffCut": true, "noBefore": false, "held": ["files"]],
+        ]]
+        let wire = try HostWireCoding.decoder().decode(WireSnapshot.self, from: try JSONSerialization.data(withJSONObject: root))
+        let snapshot = HostSnapshotAdapter.snapshot(from: wire)
+        let request = try XCTUnwrap(snapshot.requests.first)
+        XCTAssertEqual(request.kind, .appCodeChange)
+        XCTAssertEqual(request.answers, ["deny", "never", "allow"])
+        XCTAssertEqual(request.detail, "Focus Timer")
+        XCTAssertEqual(request.power, "files-keep")
+        XCTAssertEqual(request.target, "Notes")
+        XCTAssertEqual(request.loads, ["cdn.example.com"])
+        let change = try XCTUnwrap(request.codeChange)
+        XCTAssertEqual(change.added, ["notifications"])
+        XCTAssertEqual(change.removed, ["clipboard"])
+        XCTAssertEqual(change.scripts, 1)
+        XCTAssertEqual(change.handlers, 2)
+        XCTAssertEqual(change.other, 0)
+        XCTAssertTrue(change.valuesOnly)
+        XCTAssertEqual(change.diff, ["- const a = 1;", "+ const a = 2;"])
+        XCTAssertTrue(change.diffCut)
+        XCTAssertFalse(change.noBefore)
+        XCTAssertEqual(change.held, ["files"])
+    }
+
+    func testAnAppsQuestionsOfferNotNowNeverAndAllowInThatOrder() {
+        let power = ProgramRequest(id: "r1", kind: .appPower, document: "/tmp/focus.htmlclay", program: "",
+                                   detail: "Focus Timer", power: "files-keep", target: "Notes")
+        XCTAssertEqual(RequestControls.answers(power, isSample: true),
+                       [RequestAnswer.deny, RequestAnswer.never, RequestAnswer.allow])
+        XCTAssertEqual(RequestControls.choice(RequestAnswer.deny, in: power, isSample: true)?.title,
+                       Strings.Request.notNow)
+        XCTAssertEqual(RequestControls.choice(RequestAnswer.never, in: power, isSample: true)?.title,
+                       Strings.Request.neverForThisApp)
+        XCTAssertEqual(RequestControls.choice(RequestAnswer.allow, in: power, isSample: true)?.title,
+                       Strings.Request.allow)
+
+        let change = ProgramRequest(id: "r2", kind: .appCodeChange, document: "/tmp/focus.htmlclay", program: "",
+                                    detail: "Focus Timer", answers: ["deny", "never", "allow"])
+        XCTAssertEqual(RequestControls.answers(change, isSample: false), ["deny", "never", "allow"])
+        XCTAssertEqual(RequestControls.choice(RequestAnswer.never, in: change, isSample: false)?.title,
+                       Strings.Request.neverForThisApp)
+    }
+
+    func testClosingAnAppsQuestionAnswersNotNow() throws {
+        let request = ProgramRequest(id: "r1", kind: .appPower, document: "/tmp/focus.htmlclay", program: "",
+                                     detail: "Focus Timer", revision: 4, answers: ["deny", "never", "allow"])
+        let item = WaitingItem(id: "w1", kind: .programRequest, title: "Focus Timer", subjectID: request.id)
+        let snapshot = HostSnapshot(requests: [request], waiting: [item])
+        XCTAssertEqual(RequestFlow.closeAction(itemID: item.id, in: snapshot),
+                       .answer(requestID: request.id, revision: 4, answer: RequestAnswer.deny, path: String()))
+        var codeChange = request
+        codeChange.kind = .appCodeChange
+        let other = WaitingItem(id: "w2", kind: .programRequest, title: "Focus Timer", subjectID: codeChange.id)
+        XCTAssertEqual(RequestFlow.closeAction(itemID: other.id, in: HostSnapshot(requests: [codeChange], waiting: [other])),
+                       .answer(requestID: codeChange.id, revision: 4, answer: RequestAnswer.deny, path: String()))
+        var install = request
+        install.kind = .installApp
+        let installItem = WaitingItem(id: "w3", kind: .programRequest, title: "Focus Timer", subjectID: install.id)
+        XCTAssertNotNil(RequestFlow.closeAction(itemID: installItem.id, in: HostSnapshot(requests: [install], waiting: [installItem])))
+        var folderRead = request
+        folderRead.kind = .folderRead
+        let readItem = WaitingItem(id: "w4", kind: .programRequest, title: "Receipts", subjectID: folderRead.id)
+        XCTAssertNil(RequestFlow.closeAction(itemID: readItem.id, in: HostSnapshot(requests: [folderRead], waiting: [readItem])))
+    }
+
     func testOneClickSendsOneAnswerWithTheRequestsIDAndRevision() throws {
         XCTAssertEqual(RequestFlow.action(RequestAnswer.allowOnce, request: budget),
                        .answer(requestID: "r3f09a1c22b7e", revision: 2, answer: "allow-once", path: String()))

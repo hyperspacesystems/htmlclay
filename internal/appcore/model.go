@@ -1,6 +1,10 @@
 package appcore
 
-import "time"
+import (
+	"time"
+
+	"github.com/panphora/htmlclay/internal/docapps"
+)
 
 // SnapshotVersion is the wire format's version. A shell refuses a snapshot whose v
 // it does not know.
@@ -35,6 +39,11 @@ type Snapshot struct {
 	DeniedDocuments []string `json:"deniedDocuments,omitempty"`
 	// InstalledApps is every installed HTML file app, always an array on the wire.
 	InstalledApps []InstalledApp `json:"installedApps"`
+	// RunningNow is what every app runs now, oldest first.
+	RunningNow []RunningItem `json:"runningNow"`
+	// Notice is a code for one line the menu bar panel shows about the apps,
+	// like an Ask AI call that found no engine. Omitted when there is none.
+	Notice string `json:"notice,omitempty"`
 }
 
 // InstalledApp is one installed HTML file app, for Settings, Apps and the panel.
@@ -46,6 +55,42 @@ type InstalledApp struct {
 	Origin  string `json:"origin"`
 	// Launcher is the app bundle's path, for its icon.
 	Launcher string `json:"launcher"`
+	// Kept are the folders and files the app keeps for next time, Never the
+	// powers the person turned off, and Activity the newest 20 records.
+	Kept     []KeptRoot    `json:"kept"`
+	Never    []string      `json:"never"`
+	Activity []AppActivity `json:"activity"`
+}
+
+// KeptRoot is one folder or file an app keeps.
+type KeptRoot struct {
+	Root string `json:"root"` // the root's id, for app.removeFolder
+	Name string `json:"name"`
+	Path string `json:"path"`
+	Kind string `json:"kind"` // "file" | "directory"
+}
+
+// AppActivity is one record of an app's activity log, as Settings words it.
+type AppActivity struct {
+	At      string `json:"at"` // RFC 3339
+	Kind    string `json:"kind"`
+	Power   string `json:"power,omitempty"`
+	Root    string `json:"root,omitempty"`
+	Reads   int    `json:"reads,omitempty"`
+	Writes  int    `json:"writes,omitempty"`
+	Trashed int    `json:"trashed,omitempty"`
+	Engine  string `json:"engine,omitempty"`
+	End     string `json:"end,omitempty"`
+}
+
+// RunningItem is one thing an app runs now.
+type RunningItem struct {
+	ID      string `json:"id"`
+	AppID   string `json:"appId"`
+	AppName string `json:"appName"`
+	Kind    string `json:"kind"`
+	Engine  string `json:"engine,omitempty"`
+	Started string `json:"started"`
 }
 
 // Service states.
@@ -230,6 +275,12 @@ const (
 	// RequestInstallApp asks before a page's "Install as app" makes a launcher, so
 	// a page's script can never install itself.
 	RequestInstallApp = "installApp"
+	// RequestAppPower asks an installed app's window for one power or for
+	// keeping a folder or file it picked.
+	RequestAppPower = "appPower"
+	// RequestAppCodeChange asks whether an app's new code keeps what the version
+	// the person allowed held, with the diff.
+	RequestAppCodeChange = "appCodeChange"
 )
 
 const (
@@ -255,6 +306,13 @@ type Request struct {
 	Answers    []string `json:"answers"`
 	Origin     string   `json:"origin,omitempty"`
 	MayAskFor  []string `json:"mayAskFor,omitempty"`
+	// Power, Target and Loads belong to an app window's questions: the power
+	// asked for, the folder or file it names, and the hosts of the loaded code's
+	// unpinned outside scripts. CodeChange is the code-change question's diff.
+	Power      string          `json:"power,omitempty"`
+	Target     string          `json:"target,omitempty"`
+	Loads      []string        `json:"loads,omitempty"`
+	CodeChange *docapps.Change `json:"codeChange,omitempty"`
 }
 
 // Waiting kinds: the preview's eight, and a removal sync holds (08-sync.md 8.34).

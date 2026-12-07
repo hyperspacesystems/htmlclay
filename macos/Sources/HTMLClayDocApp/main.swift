@@ -29,6 +29,7 @@ struct Launch: Decodable {
     let title: String?
     let code: String?
     let window: WindowSpec?
+    let worker: String?
 }
 
 struct WindowSpec: Decodable {
@@ -97,7 +98,7 @@ final class HostLink: @unchecked Sendable {
     deinit { close(fd) }
 
     func hello(id: String) throws -> Launch {
-        guard send(#"{"type":"hello","v":1,"id":"\#(id)"}"#) else { throw LauncherError.protocolError }
+        guard send(#"{"type":"hello","v":2,"id":"\#(id)","pid":\#(getpid())}"#) else { throw LauncherError.protocolError }
         let reply = try readLine()
         var forever = timeval(tv_sec: 0, tv_usec: 0)
         setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &forever, socklen_t(MemoryLayout<timeval>.size))
@@ -117,7 +118,22 @@ final class HostLink: @unchecked Sendable {
 
     private func send(_ text: String) -> Bool {
         let line = Data(text.utf8) + Data([0x0A])
-        return line.withUnsafeBytes { write(fd, $0.baseAddress, $0.count) } == line.count
+        return line.withUnsafeBytes { raw -> Bool in
+            var offset = 0
+            while offset < raw.count {
+                let n = write(fd, raw.baseAddress! + offset, raw.count - offset)
+                if n <= 0 { return false }
+                offset += n
+            }
+            return true
+        }
+    }
+
+    func send(object: [String: Any]) -> Bool {
+        guard JSONSerialization.isValidJSONObject(object),
+              let data = try? JSONSerialization.data(withJSONObject: object),
+              let text = String(data: data, encoding: .utf8) else { return false }
+        return send(text)
     }
 
     private func readLine() throws -> Data {
@@ -142,6 +158,7 @@ final class HostLink: @unchecked Sendable {
                 let n = read(fd, &buffer, buffer.count)
                 if n <= 0 { break }
                 pending.append(contentsOf: buffer[0..<n])
+                if pending.count > 32 << 20 { break }
                 while let end = pending.firstIndex(of: 0x0A) {
                     let line = Data(pending[pending.startIndex..<end])
                     pending.removeSubrange(pending.startIndex...end)
@@ -205,6 +222,7 @@ enum Words {
     static let uninstallFailed = "HTML Clay couldn't uninstall this app. Try again."
     static func uninstallMenu(_ name: String) -> String { "Uninstall \(name)…" }
     static func uninstallTitle(_ name: String) -> String { "Uninstall \(name)?" }
+    static func keepPanel(_ app: String, folder: Bool) -> String { "\(app) keeps access to this \(folder ? "folder" : "file") until you remove it in Settings." }
 }
 
 @MainActor
@@ -221,6 +239,7 @@ final class DocApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
     private var hostGone = false
     private var connecting = false
     private var findBar: FindBar?
+    private let bridge = Bridge()
     private var webAtTop: NSLayoutConstraint?
     private var webBelowBar: NSLayoutConstraint?
     private var frameWasSaved = false
@@ -236,6 +255,7 @@ final class DocApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        signal(SIGPIPE, SIG_IGN)
         NSApp.mainMenu = menu()
         guard let info else { return refuse("failed", path: "") }
         if !info.ownerUID.isEmpty && info.ownerUID != String(getuid()) { return refuse("otherAccount", path: "") }
@@ -276,6 +296,17 @@ final class DocApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
         documentPath = target.path
         hostGone = false
         link.listen { [weak self] line in Task { @MainActor in self?.heard(line) } }
+        bridge.origin = origin
+        bridge.appName = name
+        bridge.workerPath = answer.worker
+        bridge.isDocument = { [weak self] in self?.isDocument($0) ?? false }
+        bridge.send = { [weak link] in link?.send(object: $0) ?? false }
+        bridge.connected = { [weak self] in self.map { !$0.hostGone } ?? false }
+        bridge.readyToReload = { [weak self] in
+            guard let self else { return true }
+            return await self.flushed() || self.askLoseChanges(lead: Words.reloadLead, button: Words.reloadAnyway)
+        }
+        bridge.keepMessage = Words.keepPanel
         show(target, title: answer.title ?? name)
         applyWindowSpec(answer.window)
     }
@@ -288,6 +319,7 @@ final class DocApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
     /// answer to this app's own Uninstall.
     private func heard(_ line: Data?) {
         guard let line else { return lostHost() }
+        if let object = (try? JSONSerialization.jsonObject(with: line)) as? [String: Any], bridge.heard(object) { return }
         guard let message = try? JSONDecoder().decode(Incoming.self, from: line) else { return }
         switch (message.type, message.name) {
         case ("push", "flush"):
@@ -296,9 +328,11 @@ final class DocApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
                 _ = link?.send(Outgoing(type: "flushed", ok: ok))
             }
         case ("push", "quit"):
+            bridge.stopWorker()
             NSApp.terminate(nil)
         case ("done", _):
             closingChecked = true
+            bridge.stopWorker()
             NSApp.terminate(nil)
         case ("refuse", _):
             notice(Words.uninstallFailed)
@@ -422,6 +456,7 @@ final class DocApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
     /// person comes back to the window, the launcher asks again and reloads if the
     /// document moved to another address.
     private func lostHost() {
+        bridge.hostLost()
         link = nil
         hostGone = true
     }
@@ -431,9 +466,14 @@ final class DocApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
         let before = launch?.url
         Task {
             await connect(info, startHost: true)
-            if let now = launch?.url, now != before, let url = URL(string: now),
-               await flushed() || askLoseChanges(lead: Words.reloadLead, button: Words.reloadAnyway) {
+            guard !hostGone, let now = launch?.url, let url = URL(string: now) else { return }
+            // A new HTML Clay knows nothing of this window's load, so the bridge
+            // works again only after a load it served.
+            guard await flushed() || askLoseChanges(lead: Words.reloadLead, button: Words.reloadAnyway) else { return }
+            if now != before {
                 webView?.load(URLRequest(url: url))
+            } else {
+                webView?.reloadFromOrigin()
             }
         }
     }
@@ -478,8 +518,9 @@ final class DocApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
             return
         }
         let config = WKWebViewConfiguration()
-        config.applicationNameForUserAgent = "HTMLClayApp/1"
+        config.applicationNameForUserAgent = "HTMLClayApp/2"
         config.preferences.isElementFullscreenEnabled = true
+        config.userContentController.addScriptMessageHandler(bridge, contentWorld: .page, name: "clay")
         let web = WKWebView(frame: .zero, configuration: config)
         web.navigationDelegate = self
         web.uiDelegate = self
@@ -513,6 +554,8 @@ final class DocApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
         let zoom = UserDefaults.standard.double(forKey: Self.zoomKey)
         if zoom > 0 { web.pageZoom = zoom }
         webView = web
+        bridge.webView = web
+        bridge.window = window
         web.load(URLRequest(url: url))
         window.makeKeyAndOrderFront(nil)
         NSApp.activate()
@@ -556,19 +599,36 @@ final class DocApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
         NSApp.terminate(nil)
     }
 
+    /// The origin of url as HTML Clay writes one: lowercase scheme and host,
+    /// no trailing dot, and the port when it has one. Host names ignore case,
+    /// so every comparison with origin goes through this.
+    private static func originOf(_ url: URL) -> String? {
+        guard let scheme = url.scheme?.lowercased(), var host = url.host?.lowercased() else { return nil }
+        if host.hasSuffix(".") { host.removeLast() }
+        return "\(scheme)://\(host)\(url.port.map { ":\($0)" } ?? "")"
+    }
+
     /// Only this document stays in the window: the same origin and the same path,
     /// with any query or fragment. A sibling document on the same origin opens in
     /// the browser, so it never shows under this app's name.
     private func isDocument(_ url: URL?) -> Bool {
-        guard let url, let scheme = url.scheme, let host = url.host else { return false }
-        let port = url.port.map { ":\($0)" } ?? ""
-        return "\(scheme)://\(host)\(port)" == origin && url.path == documentPath
+        guard let url, let urlOrigin = Self.originOf(url) else { return false }
+        return urlOrigin == origin && url.path == documentPath
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
         guard let url = action.request.url else { return .cancel }
         if action.shouldPerformDownload { return .download }
-        if action.targetFrame?.isMainFrame == false { return .allow }
+        if action.targetFrame?.isMainFrame == false {
+            // A frame on this app's own origin reaches the bridge through its
+            // parent, and WebKit reports that call as the main frame's. Only
+            // the app's own HTML file may load in one, so another file of the
+            // same folder never runs with this app's permissions.
+            if Self.originOf(url) == origin, url.path != documentPath {
+                return .cancel
+            }
+            return .allow
+        }
         if isDocument(url) || url.absoluteString == "about:blank" { return .allow }
         if url.scheme == "http" || url.scheme == "https" || url.scheme == "mailto" {
             NSWorkspace.shared.open(url)
@@ -577,7 +637,12 @@ final class DocApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse) async -> WKNavigationResponsePolicy {
-        response.canShowMIMEType ? .allow : .download
+        bridge.response(response)
+        return response.canShowMIMEType ? .allow : .download
+    }
+
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        bridge.committed(webView.url)
     }
 
     func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) {
@@ -704,7 +769,10 @@ final class DocApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard webView != nil, !closingChecked else { return .terminateNow }
+        guard webView != nil, !closingChecked else {
+            bridge.stopWorker()
+            return .terminateNow
+        }
         Task {
             let ok = await flushed() || askLoseChanges(lead: Words.unsavedLead, button: Words.closeAnyway)
             if ok { closingChecked = true }

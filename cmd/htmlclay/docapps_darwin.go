@@ -8,9 +8,11 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 
 	"github.com/panphora/htmlclay/internal/docapps"
 	"github.com/panphora/htmlclay/internal/macfs"
+	"golang.org/x/sys/unix"
 )
 
 // appsForBundleID and trashPath are Launch Services and the Trash. Tests replace them.
@@ -20,6 +22,21 @@ var (
 	bookmarkFor     = macfs.Bookmark
 	resolveBookmark = macfs.ResolveBookmark
 )
+
+func init() { workerTrash = macfs.Trash }
+
+// workerPath is the binary a launcher starts to touch files for its app: this
+// host, so macOS judges the file access as the app's own.
+var workerPath = hostExecutable
+
+// workerBinary is the worker path a launch names, or empty.
+func workerBinary() string {
+	path, err := workerPath()
+	if err != nil {
+		return ""
+	}
+	return path
+}
 
 // docAppTemplateEnv names a launcher template outside the app bundle, for a host
 // run by hand or by a test.
@@ -46,13 +63,18 @@ func (a *app) startDocApps() {
 		a.rt.logger.Printf("HTML file apps: %v", err)
 		return
 	}
+	grants, err := docapps.OpenGrants(a.rt.configDir)
+	if err != nil {
+		a.rt.logger.Printf("HTML file apps: %v", err)
+		return
+	}
 	sock := docapps.SocketPath(a.rt.configDir)
 	ln, err := docapps.Listen(sock)
 	if err != nil {
 		a.rt.logger.Printf("HTML file apps: cannot listen on %s: %v", sock, err)
 		return
 	}
-	a.docApps = &docAppsHost{store: store, appsFolder: docapps.MacAppsFolder(a.rt.home), template: template, hostApp: bundle, hostID: bundleIdentifier(bundle), socketPath: sock, listener: ln}
+	a.docApps = &docAppsHost{store: store, grants: grants, appsFolder: docapps.MacAppsFolder(a.rt.home), template: template, hostApp: bundle, hostID: bundleIdentifier(bundle), socketPath: sock, listener: ln, served: docapps.NewServed()}
 }
 
 // serveDocApps answers launchers once the sites are up, so a launcher that was
@@ -69,6 +91,8 @@ func (a *app) serveDocApps() {
 		Logger:    a.rt.logger,
 		Locate:    a.locateDocApp,
 		Uninstall: func(r docapps.Record) error { return a.uninstallDocApp(r, true) },
+		Bridge:    a.openAppSession,
+		Reseal:    a.resealDocApp,
 	}
 	d.server = srv
 	go srv.Serve(d.listener)
@@ -104,4 +128,69 @@ func bundleIdentifier(bundle string) string {
 		return string(m[1])
 	}
 	return ""
+}
+
+// resealDocApp rebuilds a protocol 1 launcher after its window closed. The
+// new bundle is built beside the old one and swapped into its place in one
+// rename, so the path the Dock and Finder know never points at nothing; the
+// record's code hash changes only after the swap succeeded.
+func (a *app) resealDocApp(r docapps.Record) {
+	d := a.docApps
+	if d == nil {
+		return
+	}
+	d.building.Lock()
+	defer d.building.Unlock()
+	current, ok := d.store.Get(r.ID)
+	if !ok || current.CDHash != r.CDHash {
+		return // uninstalled or already resealed
+	}
+	if current, ok = a.healLauncher(current); !ok {
+		return // its launcher is gone; the sweep forgets the app
+	}
+	if d.server != nil && d.server.Running(r.ID) {
+		return // reopened meanwhile; the next close reseals it
+	}
+	icns, err := os.ReadFile(filepath.Join(current.LauncherPath, "Contents", "Resources", "AppIcon.icns"))
+	if err != nil {
+		icon, ierr := docapps.Monogram(current.Name)
+		if ierr != nil {
+			return
+		}
+		if icns, err = docapps.ICNS(icon); err != nil {
+			return
+		}
+	}
+	seal, err := docapps.BuildLauncher(filepath.Dir(current.LauncherPath), d.template, docapps.LauncherInfo{
+		ID:           current.ID,
+		Name:         current.Name,
+		HostBundleID: d.hostID,
+		HostAppPath:  d.hostApp,
+		SocketPath:   d.socketPath,
+		OwnerUID:     strconv.Itoa(os.Getuid()),
+	}, icns)
+	if err != nil {
+		a.rt.logger.Printf("Could not rebuild %s for this HTML Clay: %v", current.Name, err)
+		return
+	}
+	if seal.LauncherPath == current.LauncherPath {
+		return // never swap a bundle with itself
+	}
+	if err := unix.RenamexNp(seal.LauncherPath, current.LauncherPath, unix.RENAME_SWAP); err != nil {
+		os.RemoveAll(seal.LauncherPath)
+		a.rt.logger.Printf("Could not swap in the rebuilt %s: %v", current.Name, err)
+		return
+	}
+	current.CDHash = seal.CDHash
+	if err := d.store.Put(current); err != nil {
+		// The new bundle is in place but the record still names the old hash:
+		// swap back, so the record and the bundle agree.
+		unix.RenamexNp(seal.LauncherPath, current.LauncherPath, unix.RENAME_SWAP)
+		os.RemoveAll(seal.LauncherPath)
+		return
+	}
+	if err := trashPath(seal.LauncherPath); err != nil { // the old bundle now sits at seal.LauncherPath
+		os.RemoveAll(seal.LauncherPath)
+	}
+	registerLauncher(current.LauncherPath)
 }

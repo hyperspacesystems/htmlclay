@@ -55,8 +55,11 @@ type config struct {
 	// documentApp says what the page menu offers for running a document as its
 	// own app: "install", "open" or "". installApp and openApp do what it says.
 	documentApp func(absPath string, inApp bool) string
-	installApp  func(absPath string) (string, error)
-	openApp     func(absPath string) (string, error)
+	// appServed names the code an app window's document response carries
+	// (Options.AppServed). Nil names nothing.
+	appServed  func(absPath string, stored []byte) string
+	installApp func(absPath string) (string, error)
+	openApp    func(absPath string) (string, error)
 	// internalDir is the app's own data folder (Options.InternalDir).
 	internalDir string
 	// events is the process's one frame stream: every root's commits and

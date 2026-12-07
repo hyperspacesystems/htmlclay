@@ -10,7 +10,7 @@ final class HostActionWireTests: XCTestCase {
         "id", "ids", "path", "name", "route", "key", "value", "on", "allow", "paused", "force",
         "programID", "documentID", "revision", "answer", "username", "folderIDs", "acknowledged",
         "destination", "keep", "choice", "port", "tool", "model", "command", "confirmed", "effort",
-        "templateID", "version", "pane",
+        "templateID", "version", "pane", "root", "power", "run",
     ]
 
     private static let everyAction: [HostAction] = [
@@ -58,6 +58,12 @@ final class HostActionWireTests: XCTestCase {
         .renameApp(id: "a1", name: "Timer"),
         .uninstallApp(id: "a1"),
         .locateApp(id: "a1", path: "/tmp/picked.htmlclay"),
+        .removeFolder(id: "a1", root: "r1"),
+        .setAskAI(id: "a1", on: false),
+        .allowAsking(id: "a1", power: "files"),
+        .revokeAll(id: "a1"),
+        .clearActivity(id: "a1"),
+        .stopRun(id: "a1", run: "run1"),
         .openDocument(id: "d1"),
         .revealDocument(id: "d1"),
         .forgetDocument(id: "d1"),

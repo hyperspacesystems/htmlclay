@@ -13,14 +13,20 @@
       "aiEdit.setCustom": false,
       "aiEdit.setEffort": false,
       "aiEdit.setModel": false,
+      "app.allowAsking": false,
+      "app.clearActivity": false,
       "app.locate": false,
       "app.open": false,
       "app.openRecoveredChanges": false,
       "app.openSettings": false,
+      "app.removeFolder": false,
       "app.rename": false,
       "app.reveal": false,
       "app.revealFile": false,
       "app.revealLog": false,
+      "app.revokeAll": false,
+      "app.setAskAI": false,
+      "app.stop": false,
       "app.uninstall": false,
       "conflict.resolve": false,
       "dashboard.open": true,
@@ -497,5 +503,6 @@
     "htmlOpenWith": false,
     "stopped": false
   },
-  "installedApps": []
+  "installedApps": [],
+  "runningNow": []
 }

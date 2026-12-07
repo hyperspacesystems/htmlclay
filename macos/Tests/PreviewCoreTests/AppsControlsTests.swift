@@ -17,6 +17,13 @@ final class AppsControlsTests: XCTestCase {
         XCTAssertEqual(AppsControls.installLines(mine), [Strings.Apps.originMine])
     }
 
+    func testAKeptFolderActivityNamesTheFolder() {
+        let record = AppActivity(at: "2026-01-01T10:00:00Z", kind: "grant", power: "files", root: "/Users/sam/Notes")
+        let app = InstalledApp(id: "a1", name: "Y", path: "/tmp/y.htmlclay")
+        let line = AppsControls.activity(record, app: app)
+        XCTAssertTrue(line.hasPrefix(Strings.Apps.activityGrant(power: "files", item: "Notes")), line)
+    }
+
     func testAppsSubtitleShortensTheHomeFolder() {
         let path = NSHomeDirectory() + "/x.htmlclay"
         let app = InstalledApp(id: "a1", name: "X", path: path, origin: "mine")

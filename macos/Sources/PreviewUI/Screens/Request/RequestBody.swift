@@ -37,6 +37,7 @@ struct RequestBody: View {
     @Environment(\.kiln) private var kiln
     @State private var expanded = false
     @State private var chosen = String()
+    @State private var showDiff = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -63,7 +64,99 @@ struct RequestBody: View {
         case .unknownDocument: unknownDocumentContent
         case .aiTools: aiToolsContent
         case .installApp: installAppContent
+        case .appPower: appPowerContent
+        case .appCodeChange: appCodeChangeContent
         }
+    }
+
+    /// An installed app asks to keep using a folder or file the person just
+    /// picked. The pick works either way; this answer decides next time.
+    private var appPowerContent: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            let target = request.target ?? ""
+            let app = request.detail
+            titleLine(Strings.Request.keepTitle(app, target))
+            leadLine(Strings.Request.keepBody(app, target))
+            if let loads = request.loads, !loads.isEmpty {
+                noteLine(Strings.Request.loadsCodeFrom(loads))
+            }
+            buttonsRow {
+                if let deny = choice(RequestAnswer.deny) { button(deny).keyboardShortcut(.defaultAction) }
+                if let never = choice(RequestAnswer.never) { button(never) }
+                if let allow = choice(RequestAnswer.allow) { button(allow) }
+            }
+        }
+    }
+
+    /// An installed app's code changed. The answer covers everything the app
+    /// held, and the disclosure shows what changed.
+    private var appCodeChangeContent: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            let change = request.codeChange
+            let app = request.detail
+            titleLine(Strings.Request.codeChangeTitle(app))
+            if let counts = change.map({ Strings.Request.codeChangeCounts(scripts: $0.scripts, handlers: $0.handlers, other: $0.other) }), !counts.isEmpty {
+                leadLine(counts)
+            }
+            if let added = change.map({ Strings.Request.codeChangeAdded($0.added) }), !added.isEmpty { noteLine(added) }
+            if let removed = change.map({ Strings.Request.codeChangeRemoved($0.removed) }), !removed.isEmpty { noteLine(removed) }
+            if change?.valuesOnly == true { noteLine(Strings.Request.codeChangeValuesOnly) }
+            if let covers = change.map({ Strings.Request.codeChangeCovers($0.held) }), !covers.isEmpty { noteLine(covers) }
+            if let loads = request.loads, !loads.isEmpty { noteLine(Strings.Request.loadsCodeFrom(loads)) }
+            if let change, !change.diff.isEmpty {
+                diffDisclosure(change)
+            }
+            if change?.diffCut == true { noteLine(Strings.Request.diffCutNote) }
+            if change?.noBefore == true { noteLine(Strings.Request.noBeforeNote) }
+            buttonsRow {
+                if let deny = choice(RequestAnswer.deny) { button(deny).keyboardShortcut(.defaultAction) }
+                if let never = choice(RequestAnswer.never) { button(never) }
+                if let allow = choice(RequestAnswer.allow) { button(allow) }
+            }
+        }
+    }
+
+    private func diffDisclosure(_ change: CodeChange) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Button {
+                showDiff.toggle()
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: showDiff ? Symbols.chevronDown : Symbols.chevronRight)
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(kiln.ink2)
+                    Text(Strings.Request.showWhatChanged)
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(kiln.ink2)
+                }
+            }
+            .buttonStyle(.plain)
+            .padding(.top, 12)
+            if showDiff {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(Array(change.diff.enumerated()), id: \.offset) { _, line in
+                            Text(line)
+                                .font(.system(size: 11.5, design: .monospaced))
+                                .foregroundStyle(diffColor(line))
+                                .textSelection(.enabled)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
+                    .padding(10)
+                }
+                .frame(maxHeight: 240)
+                .background(kiln.cardSunk)
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+                .padding(.top, 8)
+            }
+        }
+    }
+
+    private func diffColor(_ line: String) -> Color {
+        if line.hasPrefix("+") { return kiln.link }
+        if line.hasPrefix("-") { return kiln.warnFg }
+        return kiln.ink2
     }
 
     /// A page asks to install itself as an app. HTML Clay asks here, never the
