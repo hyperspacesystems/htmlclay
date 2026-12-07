@@ -198,6 +198,9 @@ const (
 	slotNewWindowPutHandled      = 6
 	slotNewWindowIsUserInitiated = 8
 
+	slotSettingsGetUserAgent           = 21
+	slotSettingsPutAreBrowserAccelKeys = 24
+
 	slotInvoke = 3
 )
 

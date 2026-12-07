@@ -314,14 +314,18 @@ func (d *driver) afterEmbed() error {
 		if settings2 := settings.GetICoreWebView2Settings2(); settings2 != nil && spec.UserAgent != "" {
 			// Without the app's own name on the end of the user agent, HTML Clay's
 			// server does not mint X-Clay-Served for the load, and the page gets
-			// no powers at all.
-			agent, err := settings2.GetUserAgent()
-			if err == nil {
+			// no powers at all. go-webview2 v1.0.23 passes nil instead of &_userAgent
+			// in GetUserAgent, so read slot 21 directly.
+			if agent := outString(uintptr(unsafe.Pointer(settings2)), slotSettingsGetUserAgent); agent != "" {
 				_ = settings2.PutUserAgent(agent + " " + spec.UserAgent)
+			} else {
+				_ = settings2.PutUserAgent(spec.UserAgent)
 			}
 		}
 		if settings3 := settings.GetICoreWebView2Settings3(); settings3 != nil {
-			_ = settings3.PutAreBrowserAcceleratorKeysEnabled(false)
+			// go-webview2 v1.0.23 passes &enabled (always non-zero) instead of 0
+			// in PutAreBrowserAcceleratorKeysEnabled, so call slot 24 directly.
+			comCall(uintptr(unsafe.Pointer(settings3)), slotSettingsPutAreBrowserAccelKeys, 0)
 		}
 	}
 
