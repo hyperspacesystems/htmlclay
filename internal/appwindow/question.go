@@ -521,12 +521,17 @@ func BuildQuestion(q htmlfileapps.Question, goos string, position, total int) wi
 	return out
 }
 
+// questionHostRunes fits any origin a browser can reach (a 253-character host
+// name, its scheme and port), so a question never cuts off the part of a site
+// that says who owns it.
+const questionHostRunes = 300
+
 // cleanQuestionHosts cleans each site an app's code loads from or reaches,
 // dropping any that clean to nothing.
 func cleanQuestionHosts(hosts []string) []string {
 	cleaned := make([]string, 0, len(hosts))
 	for _, h := range hosts {
-		if c := cleanQuestionText(h, 120); c != "" {
+		if c := cleanQuestionText(h, questionHostRunes); c != "" {
 			cleaned = append(cleaned, c)
 		}
 	}

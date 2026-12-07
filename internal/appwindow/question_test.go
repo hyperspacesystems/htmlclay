@@ -480,4 +480,18 @@ func TestCodeChangeShowsTheSitesTheNewCodeReaches(t *testing.T) {
 	if found != 1 {
 		t.Fatalf("no code change, but the reach line is missing from %q", out.Lines)
 	}
+
+	long := "https://api.github.com." + strings.Repeat("a", 63) + "." + strings.Repeat("b", 63) + "." + strings.Repeat("c", 63) + ".attacker.example"
+	q.Addresses = []string{long}
+	out = BuildQuestion(q, "windows", 1, 1)
+	want = "COPY: The new code also reaches: " + long
+	found = 0
+	for _, line := range out.Lines {
+		if line == want {
+			found++
+		}
+	}
+	if found != 1 {
+		t.Fatalf("a long site was cut, hiding who owns it: %q", out.Lines)
+	}
 }
