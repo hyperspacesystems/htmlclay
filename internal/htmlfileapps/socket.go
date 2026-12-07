@@ -3,6 +3,7 @@ package htmlfileapps
 import (
 	"bufio"
 	"crypto/sha256"
+	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -36,6 +37,9 @@ type Hello struct {
 	V    int    `json:"v"`
 	ID   string `json:"id"`
 	PID  int    `json:"pid,omitempty"`
+	// Secret is what HTML Clay handed a window process it started itself on
+	// Windows and Linux. A Mac launcher proves itself by its code signature.
+	Secret string `json:"secret,omitempty"`
 }
 
 // Launch is the host's one answer to a hello: where the document is served now,
@@ -105,6 +109,13 @@ type Server struct {
 	// template, once its window has closed.
 	Reseal func(Record)
 
+	// OpenURL opens an address the window process may not open itself (it
+	// starts no programs): an http, https or mailto address, in the browser.
+	// Nil ignores the frame.
+	OpenURL func(r Record, url string)
+	// Reveal shows the app's HTML file in the file manager. Nil ignores it.
+	Reveal func(r Record)
+
 	conns sync.Map // install id → *launcherConn
 }
 
@@ -142,6 +153,23 @@ func (s *Server) Serve(ln net.Listener) {
 }
 
 func (s *Server) handle(conn net.Conn) {
+	s.serve(conn, func(_ Hello, r Record) error { return s.Verify(conn, r.CDHash) })
+}
+
+// ServeChild speaks protocol 3 with a window process HTML Clay started itself,
+// over conn: the window's standard output and input. The window proves it is
+// that process by echoing secret in its hello. It returns when the window goes.
+func (s *Server) ServeChild(conn net.Conn, id, secret string) {
+	s.serve(conn, func(h Hello, _ Record) error {
+		if h.V != ProtocolVersion || h.ID != id || secret == "" ||
+			subtle.ConstantTimeCompare([]byte(h.Secret), []byte(secret)) != 1 {
+			return ErrPeerRefused
+		}
+		return nil
+	})
+}
+
+func (s *Server) serve(conn net.Conn, check func(Hello, Record) error) {
 	defer conn.Close()
 	conn.SetReadDeadline(time.Now().Add(5 * time.Second))
 	reader := bufio.NewReaderSize(conn, 4096)
@@ -154,7 +182,7 @@ func (s *Server) handle(conn net.Conn) {
 		s.reply(conn, Refuse(RefuseFailed))
 		return
 	}
-	record, launch := s.answer(conn, hello.ID)
+	record, launch := s.answer(hello, check)
 	if !s.reply(conn, launch) || (launch.Type != "launch" && launch.Code != RefuseMissing) {
 		return
 	}
@@ -250,20 +278,39 @@ func (s *Server) handle(conn net.Conn) {
 			}
 			s.send(lc, Message{Type: "done"})
 			return
+		case "open":
+			if tracked && s.OpenURL != nil {
+				s.OpenURL(record, m.URL)
+			}
+		case "reveal":
+			if tracked && s.Reveal != nil {
+				s.Reveal(record)
+			}
 		}
 	}
 }
 
-func (s *Server) answer(conn net.Conn, id string) (Record, Launch) {
-	record, ok := s.Store.Get(id)
-	if !ValidID(id) || !ok {
+func (s *Server) answer(hello Hello, check func(Hello, Record) error) (Record, Launch) {
+	record, ok := s.Store.Get(hello.ID)
+	if !ValidID(hello.ID) || !ok {
 		return Record{}, Refuse(RefuseUnknown)
 	}
-	if err := s.Verify(conn, record.CDHash); err != nil {
+	if err := check(hello, record); err != nil {
 		s.Logger.Printf("Refused a launcher for %s: %v", record.Name, err)
 		return Record{}, Refuse(RefuseUntrusted)
 	}
 	return record, s.Resolve(record)
+}
+
+// Focus asks a running app's window to come forward, with the desktop's
+// activation token when there is one. It reports whether the app was running
+// and the line went out.
+func (s *Server) Focus(id, token string) bool {
+	lc, ok := s.running(id)
+	if !ok {
+		return false
+	}
+	return s.send(lc, Message{Type: "push", Name: "focus", Message: token})
 }
 
 func (s *Server) send(lc *launcherConn, v any) bool {

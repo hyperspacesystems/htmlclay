@@ -666,7 +666,7 @@ func (s *appSession) use(c *appCall, power string) {
 	loaded := s.loaded
 	s.mu.Unlock()
 	if power == "app" {
-		s.ok(c.id, map[string]any{"platform": "macos", "document": map[string]string{
+		s.ok(c.id, map[string]any{"platform": appPlatform(), "document": map[string]string{
 			"id":   "document",
 			"name": filepath.Base(rec.DocumentPath),
 		}})

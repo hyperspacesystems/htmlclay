@@ -13,6 +13,9 @@ var availableOverride atomic.Int32
 // does, the old programs are retired: no Programs menu or page, and a page's
 // program or page AI tools request is refused as unavailable. The Mac has apps
 // from milestone 6; Windows and Linux turn this on in milestones 8a and 8b.
+// AvailableOn reports whether HTML file apps install and open on goos.
+func AvailableOn(goos string) bool { return goos == "darwin" }
+
 func Available() bool {
 	switch availableOverride.Load() {
 	case 1:
@@ -20,7 +23,7 @@ func Available() bool {
 	case -1:
 		return false
 	}
-	return runtime.GOOS == "darwin"
+	return AvailableOn(runtime.GOOS)
 }
 
 // SetAvailableForTest forces Available for a test and returns the function

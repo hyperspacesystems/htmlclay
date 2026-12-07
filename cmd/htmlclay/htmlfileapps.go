@@ -90,6 +90,14 @@ type htmlFileAppsHost struct {
 	noticeMu   sync.Mutex
 	lastNotice string
 
+	// children are the window processes this HTML Clay started, one per open
+	// app, on Windows and Linux. raisedAt limits how often a question opens
+	// the browser dashboard where there is no Mac app window.
+	childMu  sync.Mutex
+	children map[string]*appChild
+	raiseMu  sync.Mutex
+	raisedAt time.Time
+
 	newAppMu sync.Mutex
 	newApp   *newAppRun
 	countMu  sync.Mutex
@@ -119,7 +127,7 @@ func (a *app) installHTMLFileApp(absPath string) error {
 		return server.ActionRefusal{Message: textInstallHidden}
 	}
 	if record, ok := a.findHTMLFileApp(absPath, true); ok {
-		return openLauncher(record.LauncherPath)
+		return a.openApp(record)
 	}
 	if d.recentlyDeclined(absPath) {
 		return server.ActionRefusal{Message: textInstallDeclined}
@@ -155,7 +163,7 @@ func (a *app) installHTMLFileApp(absPath string) error {
 	d.building.Lock()
 	defer d.building.Unlock()
 	if record, ok := a.findHTMLFileApp(absPath, true); ok {
-		return openLauncher(record.LauncherPath)
+		return a.openApp(record)
 	}
 	icns, err := launcherIcon(absPath, name)
 	if err != nil {
@@ -187,7 +195,7 @@ func (a *app) installHTMLFileApp(absPath string) error {
 	}
 	a.rt.logger.Printf("Installed %s as an app at %s", filepath.Base(absPath), seal.LauncherPath)
 	a.logApp(id, htmlfileapps.Activity{Kind: "install"})
-	return openLauncher(seal.LauncherPath)
+	return a.openApp(record)
 }
 
 // openHTMLFileApp opens the app installed for the document.
@@ -200,7 +208,7 @@ func (a *app) openHTMLFileApp(absPath string) error {
 	if !ok {
 		return server.ActionRefusal{Message: textAppGone}
 	}
-	return openLauncher(record.LauncherPath)
+	return a.openApp(record)
 }
 
 // documentSaved is both servers' save hook.
@@ -233,7 +241,11 @@ func (a *app) noteHTMLFileAppSaved(document string) {
 	}
 }
 
-// unregisterLauncher removes a launcher from Launch Services. Tests replace it.
+// registerLauncher tells the desktop about a new launcher: Launch Services and
+// Spotlight on a Mac, the desktop file caches on Linux. Tests replace it, so a
+// test launcher never enters the desktop's database.
+var registerLauncher = htmlfileapps.Register
+
 var unregisterLauncher = htmlfileapps.Unregister
 
 // appServed records the code an app window is about to load and returns the
@@ -280,7 +292,10 @@ func canonicalPath(p string) string {
 	return abs
 }
 
-func inTrash(p string) bool { return strings.Contains(filepath.ToSlash(p), "/.Trash/") }
+func inTrash(p string) bool {
+	s := filepath.ToSlash(p)
+	return strings.Contains(s, "/.Trash/") || strings.Contains(s, "/Trash/files/") || strings.Contains(s, "/.Trash-")
+}
 
 // documentIDAt is the documentid of the HTML file at path, or empty.
 func documentIDAt(path string) string {
@@ -473,7 +488,7 @@ func (a *app) openInstalledApp(path string) bool {
 	if !ok {
 		return false
 	}
-	if err := openLauncher(r.LauncherPath); err != nil {
+	if err := a.openApp(r); err != nil {
 		a.rt.logger.Printf("HTML file apps: could not open %s: %v", r.LauncherPath, err)
 		return false
 	}
@@ -691,7 +706,7 @@ func (a *app) renameHTMLFileApp(id, newName string) error {
 	updated = a.placeLauncher(updated)
 	a.changed()
 	if running {
-		return openLauncher(updated.LauncherPath)
+		return a.openApp(updated)
 	}
 	return nil
 }
@@ -700,6 +715,9 @@ func (a *app) renameHTMLFileApp(id, newName string) error {
 // the old launcher still held the name (a rename that changes only letter
 // case), to "Name.app" once the old one is in the Trash.
 func (a *app) placeLauncher(r htmlfileapps.Record) htmlfileapps.Record {
+	if filepath.Ext(r.LauncherPath) != ".app" {
+		return r
+	}
 	want := filepath.Join(filepath.Dir(r.LauncherPath), r.Name+".app")
 	if r.LauncherPath == want {
 		return r
@@ -750,10 +768,15 @@ func (a *app) flushHTMLFileApps() []string {
 // closeHTMLFileApps stops answering launchers as HTML Clay shuts down, so an app
 // opened now waits for the next HTML Clay instead of being refused.
 func (a *app) closeHTMLFileApps() {
-	if d := a.htmlFileApps; d != nil && d.listener != nil {
-		d.closing.Store(true)
+	d := a.htmlFileApps
+	if d == nil {
+		return
+	}
+	d.closing.Store(true)
+	if d.listener != nil {
 		_ = d.listener.Close()
 	}
+	a.endAppWindows()
 }
 
 // installedAppFacts lists the installed apps for Settings and the panel. An app

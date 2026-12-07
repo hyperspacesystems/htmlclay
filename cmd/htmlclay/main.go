@@ -20,6 +20,7 @@ import (
 
 	"github.com/panphora/htmlclay/internal/aitools"
 	"github.com/panphora/htmlclay/internal/appcore"
+	"github.com/panphora/htmlclay/internal/appwindow"
 	"github.com/panphora/htmlclay/internal/appworker"
 	"github.com/panphora/htmlclay/internal/carried"
 	"github.com/panphora/htmlclay/internal/config"
@@ -477,6 +478,17 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == appworker.Arg {
 		appworker.Trash = workerTrash
 		os.Exit(appworker.Main())
+	}
+	// An app window is this binary started by HTML Clay on Windows and Linux
+	// to show one installed app.
+	if len(os.Args) > 2 && os.Args[1] == appwindow.Arg {
+		appworker.Trash = workerTrash
+		os.Exit(appwindow.Main(os.Args[2]))
+	}
+	// An app launcher on the desktop runs htmlclay --app <id>: it asks the
+	// running HTML Clay to open the app, starting HTML Clay if needed.
+	if len(os.Args) > 1 && os.Args[1] == appwindow.ForwardArg {
+		os.Exit(forwardAppDispatch(os.Args[2:]))
 	}
 	// The wire CLI is a client of a running app, so it must return before
 	// anything below: initConfig takes the single-instance lock, and flag.Parse

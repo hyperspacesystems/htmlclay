@@ -173,9 +173,19 @@ type request struct {
 type Registry struct {
 	mu       sync.Mutex
 	changed  func()
+	raise    func(ask Ask, shown bool)
 	requests map[string]*request
 	byKey    map[askKey]*request
 	order    []*request
+}
+
+// OnRaise sets fn, called with the lock released when a new question asks to
+// come forward (an Ask with Raise) and when Show raises one (shown is true).
+// A question asked again while open does not call it. fn may be nil.
+func (r *Registry) OnRaise(fn func(ask Ask, shown bool)) {
+	r.mu.Lock()
+	r.raise = fn
+	r.mu.Unlock()
 }
 
 // New returns an empty registry. changed is called with the lock released
@@ -241,6 +251,8 @@ func (r *Registry) Ask(ctx context.Context, ask Ask) (Reply, error) {
 	case same:
 		r.replace(req, ask, key)
 	}
+	raise := r.raise
+	raised := !existed && ask.Raise
 	if existed && ask.Raise {
 		req.attention++
 	}
@@ -248,6 +260,9 @@ func (r *Registry) Ask(ctx context.Context, ask Ask) (Reply, error) {
 	r.mu.Unlock()
 
 	r.notify()
+	if raised && raise != nil {
+		raise(req.ask, false)
+	}
 
 	select {
 	case <-w.done:
@@ -347,8 +362,12 @@ func (r *Registry) Show(id string) error {
 		return ErrNoSuchRequest
 	}
 	req.attention++
+	ask, raise := req.ask, r.raise
 	r.mu.Unlock()
 	r.notify()
+	if raise != nil {
+		raise(ask, true)
+	}
 	return nil
 }
 

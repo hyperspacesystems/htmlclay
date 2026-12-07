@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strings"
 )
 
 // BundleIDPrefix starts every launcher's CFBundleIdentifier; the install id ends it.
@@ -84,10 +85,19 @@ func escape(s string) string {
 
 var installIDKey = regexp.MustCompile(`<key>HTMLClayInstallID</key>\s*<string>([0-9a-f]{16})</string>`)
 
-// InstallIDOf reads the install id HTML Clay wrote into a launcher's Info.plist,
-// or empty.
-func InstallIDOf(bundle string) string {
-	data, err := os.ReadFile(filepath.Join(bundle, "Contents", "Info.plist"))
+// lnkInstallID reads the install id from a Windows Start Menu shortcut. The
+// Windows registration file sets it (Lane 8a).
+var lnkInstallID = func(string) string { return "" }
+
+// InstallIDOf reads the install id HTML Clay wrote into a launcher, or empty.
+func InstallIDOf(launcher string) string {
+	switch strings.ToLower(filepath.Ext(launcher)) {
+	case ".desktop":
+		return desktopInstallID(launcher)
+	case ".lnk":
+		return lnkInstallID(launcher)
+	}
+	data, err := os.ReadFile(filepath.Join(launcher, "Contents", "Info.plist"))
 	if err != nil {
 		return ""
 	}
@@ -99,11 +109,15 @@ func InstallIDOf(bundle string) string {
 
 var appBundleID = regexp.MustCompile(`^` + regexp.QuoteMeta(BundleIDPrefix) + `[0-9a-f]{16}$`)
 
-// AppDataPaths are where macOS keeps a launcher's own data under its bundle ID:
-// web storage, caches, cookies, its saved window and zoom, and saved state. It
-// is nil for anything but a launcher's bundle ID, so an empty or foreign ID can
-// never name a shared folder.
+// AppDataPaths is what to delete with an app beyond its launcher: the data
+// macOS keeps under a Mac launcher's bundle ID, or a Linux app's WebKitGTK
+// folders and icon. It is nil for any other ID, so an empty or foreign ID can
+// never name a shared folder. Lane 8a adds the WebView2 folder for its IDs.
 func AppDataPaths(home, bundleID string) []string {
+	if m := desktopBundleID.FindStringSubmatch(bundleID); m != nil {
+		data, cache := WindowDataDirs(home, m[1])
+		return []string{data, cache, DesktopIconPath(home, m[1])}
+	}
 	if !appBundleID.MatchString(bundleID) {
 		return nil
 	}

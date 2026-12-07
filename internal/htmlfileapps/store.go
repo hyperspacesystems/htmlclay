@@ -260,8 +260,14 @@ func writeFileAtomic(path string, data []byte, mode os.FileMode) error {
 
 // LauncherPresent reports whether a launcher bundle is at path and not in the Trash.
 func LauncherPresent(path string) bool {
-	if path == "" || strings.Contains(filepath.ToSlash(path), "/.Trash/") {
+	slashed := filepath.ToSlash(path)
+	if path == "" || strings.Contains(slashed, "/.Trash/") || strings.Contains(slashed, "/Trash/files/") || strings.Contains(slashed, "/.Trash-") {
 		return false
+	}
+	switch strings.ToLower(filepath.Ext(path)) {
+	case ".desktop", ".lnk":
+		info, err := os.Lstat(path)
+		return err == nil && info.Mode().IsRegular()
 	}
 	info, err := os.Stat(path)
 	return err == nil && info.IsDir()

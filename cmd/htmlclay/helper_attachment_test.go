@@ -17,6 +17,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/panphora/htmlclay/internal/appwindow"
+	"github.com/panphora/htmlclay/internal/appworker"
 	"github.com/panphora/htmlclay/internal/carried"
 	"github.com/panphora/htmlclay/internal/config"
 	"github.com/panphora/htmlclay/internal/htmlfileapps"
@@ -39,6 +41,10 @@ type attachmentTerminal struct {
 // file name tells it which program it is.
 const attachmentHelperMode = "HTMLCLAY_ATTACHMENT_HELPER"
 
+// appChildHelperMode makes this test binary a window process without a
+// window, for the test that checks how HTML Clay serves and cleans up one.
+const appChildHelperMode = "HTMLCLAY_TEST_FAKE_APP_CHILD"
+
 // Two names make the copy another program: attachmentWaiter records that it
 // started and then stays alive until something stops it, and attachmentErrorer
 // answers a structured error.
@@ -53,6 +59,13 @@ func TestMain(m *testing.M) {
 	}
 	if os.Getenv(attachmentHelperMode) != "" {
 		os.Exit(runAttachmentHelper())
+	}
+	if os.Getenv(appChildHelperMode) != "" {
+		os.Exit(runFakeAppChild())
+	}
+	if len(os.Args) > 2 && os.Args[1] == appwindow.Arg {
+		appworker.Trash = workerTrash
+		os.Exit(appwindow.Main(os.Args[2]))
 	}
 	http.DefaultTransport = loopbackTransport()
 	// A test never reads this computer's own Hyperclay Local data: the move code

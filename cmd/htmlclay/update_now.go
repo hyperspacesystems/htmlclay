@@ -274,6 +274,15 @@ func (a *app) handleInstanceCommand(cmd string) string {
 		answer := a.shellUpdateStatus()
 		a.rt.logger.Printf("update-status: %s", answer)
 		return answer
+	case "open-app":
+		if len(fields) != 2 && len(fields) != 3 {
+			return "refused unknown command"
+		}
+		token := ""
+		if len(fields) == 3 {
+			token = fields[2]
+		}
+		return a.openAppCommand(fields[1], token)
 	case "serve":
 		return a.handleServeCommand(fields[1:])
 	case "stop-serving":
