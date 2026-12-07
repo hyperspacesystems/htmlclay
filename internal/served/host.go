@@ -534,7 +534,12 @@ func (h *Host) WroteLast(absPath string, data []byte) bool {
 			continue
 		}
 		record, ok := root.commit.store.etag(target)
-		if !ok || record.Writer != "save" {
+		if !ok || record.Writer != "save" || record.MtimeNs == nil {
+			return false
+		}
+		// The same bytes written again later (an outside edit undone back to the
+		// saved version) are a new write, not this save's late event.
+		if now := mtimeNs(target); now == nil || *now != *record.MtimeNs {
 			return false
 		}
 		logical, lErr := logicalBytes(root.baseDir, filepath.ToSlash(rel), data)

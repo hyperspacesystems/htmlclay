@@ -1008,6 +1008,22 @@ func encodeExternalChangeData(html, etag, saveID string, recalc *recalcFrame) js
 	return json.RawMessage(bytes.TrimRight(buf.Bytes(), "\n"))
 }
 
+// encodeSaveWithoutHTML is the external change for a page save whose document is
+// over the live-sync limit: no html key, so ClayJS fetches the file, which an
+// empty html would not do.
+func encodeSaveWithoutHTML(etag, saveID string) json.RawMessage {
+	raw, err := json.Marshal(struct {
+		Kind   string `json:"kind"`
+		Sender string `json:"sender"`
+		Etag   string `json:"etag,omitempty"`
+		SaveID string `json:"saveId"`
+	}{Kind: "external-change", Sender: "file-system", Etag: etag, SaveID: saveID})
+	if err != nil {
+		return nil
+	}
+	return raw
+}
+
 // cursorFrame is a named SSE event carrying the resume baseline as its id. It
 // does not reach onmessage, so it never looks like data; it exists only so a
 // native EventSource records an id as early as possible on connect.
@@ -1170,6 +1186,11 @@ func (h *hub) publishExternalChangeWith(key, msg, html, etag, saveID string, rec
 	var data any
 	if len(html) <= maxLiveSyncSize {
 		data = encodeExternalChangeData(html, etag, saveID, recalc)
+	} else if saveID != "" {
+		// A page save too large to carry still names itself, so the page that
+		// saved drops it and the other editing clients fetch the file instead of
+		// showing the message as a toast.
+		data = encodeSaveWithoutHTML(etag, saveID)
 	}
 
 	accepted := 0

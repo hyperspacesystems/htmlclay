@@ -92,3 +92,22 @@ func TestSenderDropsOwnFrame(t *testing.T) {
 		}
 	}
 }
+
+// TestOversizeSaveStillNamesItself: a page save over the live-sync limit still
+// reaches editing clients as an external change naming its Save-ID, with no
+// html key, so the page that saved drops it and the others fetch the file
+// instead of showing a toast. Bug that fails it: the frame sent with no data.
+func TestOversizeSaveStillNamesItself(t *testing.T) {
+	h := newHub("")
+	live := newSubscriber("/tmp/big.html", laneLive)
+	h.add(live)
+	big := strings.Repeat("x", maxLiveSyncSize+1)
+	h.publishExternalChangeWith("/tmp/big.html", "big.html was saved", big, "e1", "s-big", nil)
+	data, _ := waitFrame(t, live, time.Second)["data"].(map[string]any)
+	if data["kind"] != "external-change" || data["saveId"] != "s-big" {
+		t.Fatalf("oversize save frame data = %v, want an external change naming s-big", data)
+	}
+	if _, present := data["html"]; present {
+		t.Fatal("the oversize frame carried an html key; ClayJS would queue it instead of fetching")
+	}
+}

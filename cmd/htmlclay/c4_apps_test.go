@@ -1122,6 +1122,18 @@ func TestOwnSaveRaceBeforeHookSetsPendingOnElsewhere(t *testing.T) {
 	if a.isServerOwnWrite(doc, append(onDisk, "<!-- edited -->"...)) {
 		t.Fatal("bytes the served folder never wrote were taken for its own write")
 	}
+	// An outside edit undone back to the saved bytes is a new write: the watcher
+	// must take it for an outside edit, not for the save's late event.
+	time.Sleep(10 * time.Millisecond)
+	if err := os.WriteFile(doc, append(onDisk, "<!-- edited -->"...), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(doc, onDisk, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if a.isServerOwnWrite(doc, onDisk) {
+		t.Fatal("an outside edit undone to the saved bytes was taken for the served folder's own write")
+	}
 
 	// 2. Full-access worker write op with a 60ms delay between disk write and reply.
 	target := newElsewhereRig(t, appBridgeFullHTML)
