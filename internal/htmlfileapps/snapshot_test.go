@@ -112,3 +112,30 @@ func TestSnapshotsKeepOnlyTheNamedVersions(t *testing.T) {
 		t.Fatal("a code that is not a hash read a file")
 	}
 }
+
+// TestPriorSnapshotSkipsVersionsAcceptedWithoutOne guards the code-change
+// question's "It now also asks for" line: when the newest accepted version
+// joined with no question (an outside edit) and so has no snapshot, the
+// question compares with the newest accepted version that has one. Bug that
+// fails it: comparing with nothing, which lists every declared power as new
+// (the macOS and Windows VM passes saw full access, the clipboard and
+// notifications listed for an update that declared the same three).
+func TestPriorSnapshotSkipsVersionsAcceptedWithoutOne(t *testing.T) {
+	dir := t.TempDir()
+	installed, edited := strings.Repeat("1", 64), strings.Repeat("2", 64)
+	first := snap(t, pageV1, "files")
+	first.Code = installed
+	if err := SaveSnapshot(dir, testApp, first, nil); err != nil {
+		t.Fatal(err)
+	}
+	before, ok := LoadPriorSnapshot(dir, testApp, edited, []string{installed, edited})
+	if !ok || before.Code != installed {
+		t.Fatalf("before = %s %v, want the installed version's snapshot", before.Code, ok)
+	}
+	if c := Compare(before, ok, snap(t, pageV2, "files", "clipboard"), nil); !slices.Equal(c.Added, []string{"clipboard"}) || c.NoBefore {
+		t.Fatalf("powers added %v (no before %v), want only clipboard", c.Added, c.NoBefore)
+	}
+	if _, ok := LoadPriorSnapshot(dir, testApp, edited, []string{edited}); ok {
+		t.Fatal("found a before with no accepted version that has a snapshot")
+	}
+}

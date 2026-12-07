@@ -480,7 +480,7 @@ func (s *appSession) codeChange(ctx context.Context, rec htmlfileapps.Record, in
 	if err != nil {
 		return gateOut{step: htmlfileapps.StepRefuse, code: "io_error"}, false
 	}
-	before, have := htmlfileapps.LoadSnapshot(s.a.rt.configDir, rec.ID, g.Prior)
+	before, have := htmlfileapps.LoadPriorSnapshot(s.a.rt.configDir, rec.ID, g.Prior, rec.Code.Accepted)
 	change := htmlfileapps.Compare(before, have, after, htmlfileapps.HeldPowers(in.Rows))
 	reach := appReach(rec.Owner, data)
 	q := confirm.Ask{

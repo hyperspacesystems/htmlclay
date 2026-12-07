@@ -107,6 +107,22 @@ func LoadSnapshot(configDir, appID, code string) (Snapshot, bool) {
 	return s, true
 }
 
+// LoadPriorSnapshot is the code-change question's "before": the snapshot of
+// prior, or else of the newest accepted version that has one. Code that joined
+// the accepted list with no question (an outside edit, an own save) has no
+// snapshot, and comparing with nothing would list every declared power as new.
+func LoadPriorSnapshot(configDir, appID, prior string, accepted []string) (Snapshot, bool) {
+	if s, ok := LoadSnapshot(configDir, appID, prior); ok {
+		return s, true
+	}
+	for i := len(accepted) - 1; i >= 0; i-- {
+		if s, ok := LoadSnapshot(configDir, appID, accepted[i]); ok {
+			return s, true
+		}
+	}
+	return Snapshot{}, false
+}
+
 func validCode(code string) bool {
 	if len(code) != 64 {
 		return false
