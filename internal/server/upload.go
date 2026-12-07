@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/panphora/htmlclay/internal/platform"
 	"io"
 	"mime"
 	"net/http"
@@ -518,6 +519,11 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 		s.Logger.Printf("Error storing upload in %s: %v", folder, err)
 		uploadError(w, http.StatusInternalServerError, "error", "Could not store the file")
 		return
+	}
+	// A downloaded page's upload is as downloaded as the page: an Office file it
+	// stores opens in Protected View, as one it saved through a browser would.
+	if err := platform.KeepDownloadMark(f.AbsPath, filepath.Join(s.uploadsDir, folder, name)); err != nil {
+		s.Logger.Printf("Could not copy the download mark of %s to its upload %s: %v", f.AbsPath, name, err)
 	}
 
 	// A host path into the library, answered by GET /_/uploads/ on every site

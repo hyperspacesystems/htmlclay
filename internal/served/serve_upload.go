@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"github.com/panphora/htmlclay/internal/platform"
 	"io"
 	"log"
 	"net/http"
@@ -327,6 +328,11 @@ func (s *rootServer) serveUpload(w http.ResponseWriter, r *http.Request, pathTok
 	stored, err := storeUpload(s.registry, dirRel, part.filename, part.content)
 	if err != nil {
 		return uploadCaught(w, r, err)
+	}
+	// A downloaded page's upload is as downloaded as the page: an Office file it
+	// stores opens in Protected View, as one it saved through a browser would.
+	if docPath != "" {
+		_ = platform.KeepDownloadMark(docPath, filepath.Join(dirPath, stored.name))
 	}
 
 	// A host path, resolved by GET /_/uploads/ on whatever port this root is
