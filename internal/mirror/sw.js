@@ -31,13 +31,22 @@ function mirrored(req) {
   if (req.method !== 'GET' || req.mode === 'navigate') return false;
   let url;
   try { url = new URL(req.url); } catch { return false; }
-  if (url.origin === self.location.origin) return false;
+  if (url.origin === self.location.origin || local(url)) return false;
   if (url.protocol !== 'https:' && url.protocol !== 'http:') return false;
   if (url.username || url.password) return false;
   if (req.headers.has('range') || req.headers.has('authorization')) return false;
   if (req.mode === 'cors' && req.credentials === 'include') return false;
   if ((req.headers.get('accept') || '').includes('text/event-stream')) return false;
   return !['video', 'audio', 'track'].includes(req.destination) && (KEEP_IMAGES || req.destination !== 'image');
+}
+
+// A service on this computer or its local network (Ollama, a dev server) answers
+// live, so its requests go straight to the network and no copy answers for it.
+function local(url) {
+  const h = url.hostname;
+  return h === 'localhost' || h.endsWith('.localhost') || h.endsWith('.local') || h === '[::1]' ||
+    /^(127|10|0)\./.test(h) || /^192\.168\./.test(h) || /^169\.254\./.test(h) ||
+    /^172\.(1[6-9]|2\d|3[01])\./.test(h) || /^\[(fc|fd|fe8)/i.test(h);
 }
 
 async function networkFirst(event, req) {
@@ -70,7 +79,7 @@ function media(req) {
   if (!(req.destination === 'video' ? KEEP_VIDEO : req.destination === 'audio' ? KEEP_AUDIO : false)) return false;
   let url;
   try { url = new URL(req.url); } catch { return false; }
-  if (url.origin === self.location.origin || url.username || url.password) return false;
+  if (url.origin === self.location.origin || local(url) || url.username || url.password) return false;
   if (url.protocol !== 'https:' && url.protocol !== 'http:') return false;
   if (req.headers.has('authorization')) return false;
   if (req.mode === 'cors' && req.credentials === 'include') return false;

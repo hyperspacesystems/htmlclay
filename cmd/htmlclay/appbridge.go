@@ -293,7 +293,7 @@ func appErrorMessage(code string) string {
 	case "not_declared":
 		return "This permission is not listed in the HTML file's app declaration, so add it there before calling this feature."
 	case "dismissed":
-		return "The person chose Not Now, so wait at least a minute or wait for a click before asking again."
+		return "The person chose Not Now, so HTML Clay refuses this request for a minute without asking; ask again after that."
 	case "never":
 		return "This permission is turned off for this HTML file app, and can only be turned back on in HTML Clay Settings."
 	case "permission_denied":

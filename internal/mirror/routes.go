@@ -9,7 +9,9 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"sync"
@@ -259,7 +261,7 @@ func (h *Handler) serveStore(w http.ResponseWriter, r *http.Request, origin stri
 		http.Error(w, "Bad Request", http.StatusBadRequest)
 		return
 	}
-	if h.off() {
+	if h.off() || localAddress(target) {
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
@@ -302,6 +304,22 @@ func (h *Handler) serveStore(w http.ResponseWriter, r *http.Request, origin stri
 		})
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// localAddress reports a URL on this computer or its local network. An answer from
+// a local service (Ollama, a dev server) is live: a copy of it would go on answering
+// for the service after it stopped.
+func localAddress(target string) bool {
+	u, err := url.Parse(target)
+	if err != nil {
+		return false
+	}
+	host := strings.ToLower(u.Hostname())
+	if host == "localhost" || strings.HasSuffix(host, ".localhost") || strings.HasSuffix(host, ".local") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && (ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsUnspecified())
 }
 
 type nomination struct {

@@ -146,11 +146,20 @@ func TestStoreRefusesNonHTTPAndOversizedBodies(t *testing.T) {
 	if rec := post("https://cdn.example/a.js", "123456789"); rec.Code != http.StatusRequestEntityTooLarge {
 		t.Fatalf("a 9-byte body over an 8-byte per-file limit = %d, want 413", rec.Code)
 	}
-	if n := store.Held("a.localhost", []string{"https://cdn.example/a.js"}); n != 0 {
-		t.Fatalf("the store holds %d copies after both refusals, want 0", n)
+	// An answer from a local service is live, so it is never kept: a copy would
+	// answer for the service after it stopped.
+	local := []string{"http://localhost:11434/api/tags", "http://127.0.0.1:3000/x.js", "http://[::1]:8080/x.js",
+		"http://192.168.1.20/x.js", "http://nas.local/x.js", "http://dev.localhost:5173/x.js"}
+	for _, u := range local {
+		if rec := post(u, "x"); rec.Code != http.StatusNoContent {
+			t.Fatalf("a copy of %s = %d, want 204", u, rec.Code)
+		}
 	}
-	if _, entries := store.Usage(); entries != 0 {
-		t.Fatalf("the store holds %d entries after both refusals, want 0", entries)
+	if n := store.Held("a.localhost", append(local, "https://cdn.example/a.js")); n != 0 {
+		t.Fatalf("the store holds %d copies after the refusals, want 0", n)
+	}
+	if rec := post("https://cdn.example/b.js", "x"); rec.Code != http.StatusNoContent || store.Held("a.localhost", []string{"https://cdn.example/b.js"}) != 1 {
+		t.Fatalf("a copy from the internet = %d and not held, want it kept", rec.Code)
 	}
 }
 
