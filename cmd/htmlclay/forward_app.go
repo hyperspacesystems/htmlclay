@@ -63,6 +63,7 @@ func runForwardApp(args []string, si platform.SingleInstance, start func() error
 	started := false
 	deadline := time.Now().Add(forwardWait)
 	for {
+		allowAnyForeground()
 		answer, err := si.SendCommand(frame)
 		switch {
 		case err == nil && answer == "ok":

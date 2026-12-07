@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 )
 
@@ -113,11 +114,16 @@ func RootAllowed(path, kind, configDir string) (string, error) {
 	return real, nil
 }
 
-// homeLibrary is the person's ~/Library folder. Tests replace it.
+// homeLibrary is the folder of other apps' settings and sign-in data that a
+// picked path may not use: ~/Library on a Mac, AppData on Windows, which holds
+// every program's settings, browser profiles and sign-in data. Tests replace it.
 var homeLibrary = func() string {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return ""
+	}
+	if runtime.GOOS == "windows" {
+		return filepath.Join(home, "AppData")
 	}
 	return filepath.Join(home, "Library")
 }

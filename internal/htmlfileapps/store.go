@@ -258,10 +258,21 @@ func writeFileAtomic(path string, data []byte, mode os.FileMode) error {
 	return os.Rename(name, path)
 }
 
+// InTrash reports whether path is inside a Trash or Recycle Bin folder, where a
+// launcher is as good as gone: macOS and Linux keep it under .Trash, .Trash-<uid>
+// or Trash/files, Windows under $Recycle.Bin.
+func InTrash(path string) bool {
+	slashed := strings.ReplaceAll(filepath.ToSlash(path), `\`, "/")
+	low := strings.ToLower(slashed)
+	return strings.Contains(slashed, "/.Trash/") ||
+		strings.Contains(slashed, "/Trash/files/") ||
+		strings.Contains(slashed, "/.Trash-") ||
+		strings.Contains(low, "/$recycle.bin/")
+}
+
 // LauncherPresent reports whether a launcher bundle is at path and not in the Trash.
 func LauncherPresent(path string) bool {
-	slashed := filepath.ToSlash(path)
-	if path == "" || strings.Contains(slashed, "/.Trash/") || strings.Contains(slashed, "/Trash/files/") || strings.Contains(slashed, "/.Trash-") {
+	if path == "" || InTrash(path) {
 		return false
 	}
 	switch strings.ToLower(filepath.Ext(path)) {

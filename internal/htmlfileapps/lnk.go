@@ -1,0 +1,495 @@
+package htmlfileapps
+
+import (
+	"bytes"
+	"encoding/binary"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"unicode/utf16"
+)
+
+// WindowsAppIDPrefix starts the AppUserModelID of every HTML file app on
+// Windows, the way BundleIDPrefix starts every Mac launcher's bundle ID.
+const WindowsAppIDPrefix = "HTMLClay.HTMLFileApp."
+
+// WindowsAppID is the AppUserModelID an installed app's shortcut and process
+// both carry, so Windows groups its taskbar button, its toasts and its Start
+// Menu entry.
+func WindowsAppID(id string) string { return WindowsAppIDPrefix + id }
+
+// windowsBundleID matches the bundle ID a Windows launcher records.
+var windowsBundleID = regexp.MustCompile("^" + regexp.QuoteMeta(WindowsAppIDPrefix) + "([0-9a-f]{16})$")
+
+// WindowsAppsFolder is where shortcuts go: the Start Menu's Programs folder
+// every account of this computer lists.
+func WindowsAppsFolder(home string) string {
+	base := ""
+	if v := os.Getenv("APPDATA"); filepath.IsAbs(v) {
+		base = v
+	} else {
+		base = filepath.Join(home, "AppData", "Roaming")
+	}
+	return filepath.Join(base, "Microsoft", "Windows", "Start Menu", "Programs", "HTML Clay Apps")
+}
+
+// WindowsAppDataDir is the folder an installed app keeps its WebView2 profile,
+// its icon and its window's own data in, under the account's local AppData.
+func WindowsAppDataDir(home, id string) string {
+	base := ""
+	if v := os.Getenv("LOCALAPPDATA"); filepath.IsAbs(v) {
+		base = v
+	} else {
+		base = filepath.Join(home, "AppData", "Local")
+	}
+	return filepath.Join(base, "htmlclay-apps", id)
+}
+
+// WindowsIconPath is the .ico a shortcut and its window show.
+func WindowsIconPath(home, id string) string {
+	return filepath.Join(WindowsAppDataDir(home, id), "app.ico")
+}
+
+// windowsReservedNames are the device names Windows refuses as a file name,
+// with or without an extension.
+var windowsReservedNames = func() map[string]bool {
+	m := map[string]bool{"CON": true, "PRN": true, "AUX": true, "NUL": true}
+	for n := 1; n <= 9; n++ {
+		m[fmt.Sprintf("COM%d", n)] = true
+		m[fmt.Sprintf("LPT%d", n)] = true
+	}
+	return m
+}()
+
+// WindowsShortcutName turns a document title into a shortcut file name: no
+// character Windows forbids in a name, no trailing dot or space, and a leading
+// "_" for the device names it refuses ("CON", "LPT1").
+func WindowsShortcutName(name string) string {
+	clean := strings.Map(func(r rune) rune {
+		switch r {
+		case '<', '>', ':', '"', '/', '\\', '|', '?', '*':
+			return ' '
+		}
+		return r
+	}, SafeName(name, "App"))
+	clean = strings.Join(strings.Fields(clean), " ")
+	clean = strings.Trim(clean, ". ")
+	if clean == "" {
+		clean = "App"
+	}
+	if windowsReservedNames[strings.ToUpper(clean)] {
+		clean = "_" + clean
+	}
+	return clean
+}
+
+var (
+	lnkCLSID = [16]byte{0x01, 0x14, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0xC0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46}
+	// appUserModelFMTID is FMTID_AppUserModel, {9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3}.
+	appUserModelFMTID = [16]byte{0x55, 0x28, 0x4C, 0x9F, 0x79, 0x9F, 0x39, 0x4B, 0xA8, 0xD0, 0xE1, 0xD4, 0x2D, 0xE1, 0xD5, 0xF3}
+	pngMagic          = []byte{0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A}
+)
+
+const (
+	lnkHeaderSize uint32 = 0x4C
+	// lnkShowMinNoActive is SW_SHOWMINNOACTIVE. A shortcut launches
+	// htmlclay.exe --app <id>, which gives up the console Explorer handed it;
+	// with SW_SHOWNORMAL that console shows for a moment first. The app's own
+	// window is spawned by the running HTML Clay and is unaffected.
+	lnkShowMinNoActive uint32 = 7
+
+	lnkFlagHasLinkTargetIDList uint32 = 0x00000001
+	lnkFlagHasLinkInfo         uint32 = 0x00000002
+	lnkFlagHasName             uint32 = 0x00000004
+	lnkFlagHasRelativePath     uint32 = 0x00000008
+	lnkFlagHasWorkingDir       uint32 = 0x00000010
+	lnkFlagHasArguments        uint32 = 0x00000020
+	lnkFlagHasIconLocation     uint32 = 0x00000040
+	lnkFlagIsUnicode           uint32 = 0x00000080
+
+	lnkPropStoreSig    uint32 = 0xA0000009
+	lnk1SPSVersion     uint32 = 0x53505331
+	lnkVT_LPWSTR       uint16 = 0x001F
+	lnkPIDAppUserModel uint32 = 5
+)
+
+// LNKSpec describes a Windows Start Menu shortcut for an installed HTML file
+// app: the program to run, the install id to hand it, and the identity and
+// icon Windows shows.
+type LNKSpec struct {
+	Target       string
+	Arguments    string
+	WorkingDir   string
+	Name         string
+	IconLocation string
+	AppUserModel string
+}
+
+// BuildICO wraps a PNG image in a single-image PNG-compressed .ico file. The
+// 256 by 256 PNG `PNGFromICNS(icns, "ic08")` gives is what Windows asks a
+// shortcut's icon for.
+func BuildICO(pngBytes []byte) ([]byte, error) {
+	if len(pngBytes) < len(pngMagic) || !bytes.Equal(pngBytes[:len(pngMagic)], pngMagic) {
+		return nil, errors.New("htmlfileapps: an icon needs a PNG image")
+	}
+	var buf bytes.Buffer
+	buf.Grow(22 + len(pngBytes))
+	// ICONDIR: reserved 0, type 1 (icon), one image.
+	_ = binary.Write(&buf, binary.LittleEndian, uint16(0))
+	_ = binary.Write(&buf, binary.LittleEndian, uint16(1))
+	_ = binary.Write(&buf, binary.LittleEndian, uint16(1))
+	// ICONDIRENTRY: 0 means 256 pixels, no palette, one plane, 32 bits a pixel.
+	buf.Write([]byte{0, 0, 0, 0})
+	_ = binary.Write(&buf, binary.LittleEndian, uint16(1))
+	_ = binary.Write(&buf, binary.LittleEndian, uint16(32))
+	_ = binary.Write(&buf, binary.LittleEndian, uint32(len(pngBytes)))
+	_ = binary.Write(&buf, binary.LittleEndian, uint32(22))
+	buf.Write(pngBytes)
+	return buf.Bytes(), nil
+}
+
+// BuildLNK encodes spec as a Shell Link (.lnk) file, the format Windows Explorer
+// writes: a header, the target, the strings Explorer shows, and the property
+// store that carries the AppUserModelID.
+func BuildLNK(spec LNKSpec) ([]byte, error) {
+	if strings.TrimSpace(spec.Target) == "" {
+		return nil, errors.New("htmlfileapps: a shortcut needs a target")
+	}
+	flags := lnkFlagHasLinkInfo | lnkFlagIsUnicode
+	if spec.Name != "" {
+		flags |= lnkFlagHasName
+	}
+	if spec.WorkingDir != "" {
+		flags |= lnkFlagHasWorkingDir
+	}
+	if spec.Arguments != "" {
+		flags |= lnkFlagHasArguments
+	}
+	if spec.IconLocation != "" {
+		flags |= lnkFlagHasIconLocation
+	}
+
+	var buf bytes.Buffer
+	// ShellLinkHeader, 76 bytes.
+	_ = binary.Write(&buf, binary.LittleEndian, lnkHeaderSize)
+	buf.Write(lnkCLSID[:])
+	_ = binary.Write(&buf, binary.LittleEndian, flags)
+	_ = binary.Write(&buf, binary.LittleEndian, uint32(0x20)) // FILE_ATTRIBUTE_ARCHIVE
+	buf.Write(make([]byte, 24))                               // creation, access and write times
+	_ = binary.Write(&buf, binary.LittleEndian, uint32(0))    // FileSize
+	_ = binary.Write(&buf, binary.LittleEndian, uint32(0))    // IconIndex
+	_ = binary.Write(&buf, binary.LittleEndian, lnkShowMinNoActive)
+	_ = binary.Write(&buf, binary.LittleEndian, uint16(0)) // HotKey
+	buf.Write(make([]byte, 10))                            // Reserved1, Reserved2, Reserved3
+
+	writeLNKLinkInfo(&buf, spec.Target)
+
+	// StringData, in the order the flags above name it.
+	for _, s := range []string{spec.Name, spec.WorkingDir, spec.Arguments, spec.IconLocation} {
+		if s != "" {
+			writeLNKString(&buf, s)
+		}
+	}
+
+	if spec.AppUserModel != "" {
+		writeLNKAppUserModel(&buf, spec.AppUserModel)
+	}
+	// TerminalBlock: no more ExtraData.
+	_ = binary.Write(&buf, binary.LittleEndian, uint32(0))
+	return buf.Bytes(), nil
+}
+
+// writeLNKLinkInfo writes an extended LinkInfo for an absolute local path: a
+// volume, the ANSI path Explorer needs on an old system, and the UTF-16 path.
+func writeLNKLinkInfo(dst *bytes.Buffer, target string) {
+	ansi := ansiFallback(target)
+	wide := utf16LEZ(target)
+	vol := make([]byte, 17)
+	binary.LittleEndian.PutUint32(vol[0:4], 17) // VolumeIDSize
+	binary.LittleEndian.PutUint32(vol[4:8], 3)  // DRIVE_FIXED
+	binary.LittleEndian.PutUint32(vol[8:12], 0) // DriveSerialNumber
+	binary.LittleEndian.PutUint32(vol[12:16], 16)
+	vol[16] = 0 // empty volume label
+
+	const headerSize uint32 = 0x24
+	volOff := headerSize
+	ansiOff := volOff + uint32(len(vol))
+	suffixOff := ansiOff + uint32(len(ansi))
+	wideOff := suffixOff + 1
+	wideSuffixOff := wideOff + uint32(len(wide))
+	total := wideSuffixOff + 2
+
+	_ = binary.Write(dst, binary.LittleEndian, total)
+	_ = binary.Write(dst, binary.LittleEndian, headerSize)
+	_ = binary.Write(dst, binary.LittleEndian, uint32(1)) // VolumeIDAndLocalBasePath
+	_ = binary.Write(dst, binary.LittleEndian, volOff)
+	_ = binary.Write(dst, binary.LittleEndian, ansiOff)
+	_ = binary.Write(dst, binary.LittleEndian, uint32(0)) // CommonNetworkRelativeLinkOffset
+	_ = binary.Write(dst, binary.LittleEndian, suffixOff)
+	_ = binary.Write(dst, binary.LittleEndian, wideOff)
+	_ = binary.Write(dst, binary.LittleEndian, wideSuffixOff)
+	dst.Write(vol)
+	dst.Write(ansi)
+	dst.WriteByte(0) // empty common path suffix
+	dst.Write(wide)
+	dst.Write([]byte{0, 0}) // and its UTF-16 form
+}
+
+func writeLNKString(dst *bytes.Buffer, s string) {
+	units := utf16.Encode([]rune(s))
+	_ = binary.Write(dst, binary.LittleEndian, uint16(len(units)))
+	for _, u := range units {
+		_ = binary.Write(dst, binary.LittleEndian, u)
+	}
+}
+
+// writeLNKAppUserModel writes the PropertyStoreDataBlock that sets
+// PKEY_AppUserModel_ID: the identity Windows gives the shortcut's processes,
+// its taskbar button and its toasts.
+func writeLNKAppUserModel(dst *bytes.Buffer, aumid string) {
+	raw := utf16LEZ(aumid)
+	pad := (4 - len(raw)%4) % 4
+	bodyLen := 2 + 2 + 4 + len(raw) + pad    // type, padding, character count, string, padding
+	valueSize := uint32(4 + 4 + 1 + bodyLen) // itself, the property id, the reserved byte, the value
+	storageSize := uint32(4 + 4 + 16 + int(valueSize) + 4)
+	blockSize := uint32(4 + 4 + int(storageSize) + 4)
+
+	_ = binary.Write(dst, binary.LittleEndian, blockSize)
+	_ = binary.Write(dst, binary.LittleEndian, lnkPropStoreSig)
+	_ = binary.Write(dst, binary.LittleEndian, storageSize)
+	_ = binary.Write(dst, binary.LittleEndian, lnk1SPSVersion)
+	dst.Write(appUserModelFMTID[:])
+	_ = binary.Write(dst, binary.LittleEndian, valueSize)
+	_ = binary.Write(dst, binary.LittleEndian, lnkPIDAppUserModel)
+	dst.WriteByte(0) // Reserved
+	_ = binary.Write(dst, binary.LittleEndian, lnkVT_LPWSTR)
+	_ = binary.Write(dst, binary.LittleEndian, uint16(0))
+	_ = binary.Write(dst, binary.LittleEndian, uint32(len(raw)/2))
+	dst.Write(raw)
+	dst.Write(make([]byte, pad))
+	_ = binary.Write(dst, binary.LittleEndian, uint32(0)) // no more properties
+	_ = binary.Write(dst, binary.LittleEndian, uint32(0)) // no more stores
+}
+
+// ansiFallback is s as the single-byte path an old Windows reads: every
+// character it cannot spell becomes "?".
+func ansiFallback(s string) []byte {
+	out := make([]byte, 0, len(s)+1)
+	for _, r := range s {
+		if r >= 0x20 && r <= 0x7E {
+			out = append(out, byte(r))
+		} else {
+			out = append(out, '?')
+		}
+	}
+	return append(out, 0)
+}
+
+// utf16LEZ is s as little-endian UTF-16 with its terminating NUL.
+func utf16LEZ(s string) []byte {
+	units := append(utf16.Encode([]rune(s)), 0)
+	out := make([]byte, len(units)*2)
+	for i, u := range units {
+		binary.LittleEndian.PutUint16(out[i*2:], u)
+	}
+	return out
+}
+
+// ParseLNK reads back what BuildLNK wrote, and what Explorer writes too.
+func ParseLNK(data []byte) (LNKSpec, error) {
+	if len(data) < 76 || binary.LittleEndian.Uint32(data[0:4]) != lnkHeaderSize || !bytes.Equal(data[4:20], lnkCLSID[:]) {
+		return LNKSpec{}, errors.New("htmlfileapps: not a Shell Link")
+	}
+	flags := binary.LittleEndian.Uint32(data[20:24])
+	pos := 76
+	// Explorer puts a LinkTargetIDList before the LinkInfo; skip it.
+	if flags&lnkFlagHasLinkTargetIDList != 0 {
+		if pos+2 > len(data) {
+			return LNKSpec{}, errors.New("htmlfileapps: truncated link target")
+		}
+		pos += 2 + int(binary.LittleEndian.Uint16(data[pos:pos+2]))
+	}
+	var spec LNKSpec
+	if flags&lnkFlagHasLinkInfo != 0 {
+		if pos+4 > len(data) {
+			return LNKSpec{}, errors.New("htmlfileapps: truncated LinkInfo")
+		}
+		liSize := int(binary.LittleEndian.Uint32(data[pos : pos+4]))
+		if liSize < 28 || pos+liSize > len(data) {
+			return LNKSpec{}, errors.New("htmlfileapps: bad LinkInfo size")
+		}
+		li := data[pos : pos+liSize]
+		header := binary.LittleEndian.Uint32(li[4:8])
+		if binary.LittleEndian.Uint32(li[8:12])&1 != 0 {
+			if header >= 0x24 && len(li) >= 32 {
+				if off := int(binary.LittleEndian.Uint32(li[28:32])); off > 0 && off < len(li) {
+					spec.Target = readUTF16LEZ(li[off:])
+				}
+			}
+			if spec.Target == "" {
+				if off := int(binary.LittleEndian.Uint32(li[16:20])); off > 0 && off < len(li) {
+					spec.Target = readCString(li[off:])
+				}
+			}
+		}
+		pos += liSize
+	}
+	unicode := flags&lnkFlagIsUnicode != 0
+	readString := func() (string, error) {
+		if pos+2 > len(data) {
+			return "", errors.New("htmlfileapps: truncated string data")
+		}
+		n := int(binary.LittleEndian.Uint16(data[pos : pos+2]))
+		pos += 2
+		if unicode {
+			if pos+n*2 > len(data) {
+				return "", errors.New("htmlfileapps: truncated UTF-16 string")
+			}
+			units := make([]uint16, n)
+			for i := range units {
+				units[i] = binary.LittleEndian.Uint16(data[pos+i*2:])
+			}
+			pos += n * 2
+			return string(utf16.Decode(units)), nil
+		}
+		if pos+n > len(data) {
+			return "", errors.New("htmlfileapps: truncated ANSI string")
+		}
+		s := string(data[pos : pos+n])
+		pos += n
+		return s, nil
+	}
+	for _, f := range []struct {
+		flag uint32
+		at   *string
+	}{
+		{lnkFlagHasName, &spec.Name},
+		{lnkFlagHasRelativePath, nil},
+		{lnkFlagHasWorkingDir, &spec.WorkingDir},
+		{lnkFlagHasArguments, &spec.Arguments},
+		{lnkFlagHasIconLocation, &spec.IconLocation},
+	} {
+		if flags&f.flag == 0 {
+			continue
+		}
+		s, err := readString()
+		if err != nil {
+			return LNKSpec{}, err
+		}
+		if f.at != nil {
+			*f.at = s
+		}
+	}
+	for pos+4 <= len(data) {
+		size := int(binary.LittleEndian.Uint32(data[pos : pos+4]))
+		if size < 4 || pos+size > len(data) {
+			break
+		}
+		if size >= 8 && binary.LittleEndian.Uint32(data[pos+4:pos+8]) == lnkPropStoreSig {
+			if aumid := appUserModelOf(data[pos+8 : pos+size]); aumid != "" {
+				spec.AppUserModel = aumid
+			}
+		}
+		pos += size
+	}
+	return spec, nil
+}
+
+// appUserModelOf reads PKEY_AppUserModel_ID out of a PropertyStoreDataBlock.
+func appUserModelOf(b []byte) string {
+	for pos := 0; pos+4 <= len(b); {
+		storage := int(binary.LittleEndian.Uint32(b[pos : pos+4]))
+		if storage < 24 || pos+storage > len(b) {
+			break
+		}
+		store := b[pos : pos+storage]
+		if binary.LittleEndian.Uint32(store[4:8]) == lnk1SPSVersion && bytes.Equal(store[8:24], appUserModelFMTID[:]) {
+			for p := 24; p+4 <= len(store); {
+				size := int(binary.LittleEndian.Uint32(store[p : p+4]))
+				if size < 17 || p+size > len(store) {
+					break
+				}
+				id := binary.LittleEndian.Uint32(store[p+4 : p+8])
+				kind := binary.LittleEndian.Uint16(store[p+9 : p+11])
+				if id == lnkPIDAppUserModel && kind == lnkVT_LPWSTR {
+					chars := int(binary.LittleEndian.Uint32(store[p+13 : p+17]))
+					if p+17+chars*2 <= p+size {
+						return strings.TrimRight(readUTF16LE(store[p+17:p+17+chars*2]), "\x00")
+					}
+				}
+				p += size
+			}
+		}
+		pos += storage
+	}
+	return ""
+}
+
+func readUTF16LE(b []byte) string {
+	units := make([]uint16, len(b)/2)
+	for i := range units {
+		units[i] = binary.LittleEndian.Uint16(b[i*2:])
+	}
+	return string(utf16.Decode(units))
+}
+
+func readUTF16LEZ(b []byte) string {
+	var units []uint16
+	for i := 0; i+1 < len(b); i += 2 {
+		u := binary.LittleEndian.Uint16(b[i:])
+		if u == 0 {
+			break
+		}
+		units = append(units, u)
+	}
+	return string(utf16.Decode(units))
+}
+
+func readCString(b []byte) string {
+	if i := bytes.IndexByte(b, 0); i >= 0 {
+		return string(b[:i])
+	}
+	return string(b)
+}
+
+// LNKInstallID is the install id a shortcut carries: its AppUserModelID, or the
+// `--app <id>` it runs with. It answers "" for a shortcut HTML Clay did not
+// write.
+func LNKInstallID(data []byte) string {
+	spec, err := ParseLNK(data)
+	if err != nil {
+		return ""
+	}
+	if id, ok := strings.CutPrefix(spec.AppUserModel, WindowsAppIDPrefix); ok && ValidID(id) {
+		return id
+	}
+	fields := strings.Fields(spec.Arguments)
+	for i := 0; i+1 < len(fields); i++ {
+		if fields[i] == "--app" {
+			if id := strings.Trim(fields[i+1], `"`); ValidID(id) {
+				return id
+			}
+			return ""
+		}
+	}
+	return ""
+}
+
+// lnkInstallID reads the install id out of the shortcut at path, refusing
+// anything that is not a small plain file.
+func init() {
+	lnkInstallID = func(path string) string {
+		info, err := os.Lstat(path)
+		if err != nil || !info.Mode().IsRegular() || info.Size() > 1<<20 {
+			return ""
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return ""
+		}
+		return LNKInstallID(data)
+	}
+}

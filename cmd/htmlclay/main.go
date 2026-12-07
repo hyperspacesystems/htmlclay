@@ -488,6 +488,7 @@ func main() {
 	// An app launcher on the desktop runs htmlclay --app <id>: it asks the
 	// running HTML Clay to open the app, starting HTML Clay if needed.
 	if len(os.Args) > 1 && os.Args[1] == appwindow.ForwardArg {
+		releaseOwnConsole()
 		os.Exit(forwardAppDispatch(os.Args[2:]))
 	}
 	// The wire CLI is a client of a running app, so it must return before

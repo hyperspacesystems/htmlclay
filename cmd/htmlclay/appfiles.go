@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"path/filepath"
+	"runtime"
 	"time"
 
 	"github.com/panphora/htmlclay/internal/appcore"
@@ -41,12 +42,15 @@ var pickKinds = map[string]string{"chooseFolder": htmlfileapps.PickFolder, "choo
 // that opens again (D38). They live in the host so a later change needs no
 // re-seal.
 const (
-	pickRefusedHome     = "An HTML file app cannot use your whole home folder or anything above it. Choose a folder inside it, such as Documents or a project folder. Apps that need everything ask for full access."
-	pickRefusedLibrary  = "Your Library folder holds other apps' data and items that run at login, so an HTML file app cannot use it. Choose another folder instead. iCloud Drive and cloud storage folders are fine."
-	pickRefusedHidden   = "Names starting with a dot hold settings and keys, so an HTML file app cannot use them. Choose a folder or file without any name starting with a dot in its path."
-	pickRefusedConfig   = "HTML Clay keeps its own settings in this folder, so an HTML file app cannot use it. Choose another folder."
-	pickRefusedSaveName = "HTML Clay cannot save to that file name because it starts with a dot or matches a folder or link already there. Choose another name."
-	pickRefusedKind     = "That item does not match what this app asked to open. Choose a regular folder or file instead."
+	pickRefusedHome    = "An HTML file app cannot use your whole home folder or anything above it. Choose a folder inside it, such as Documents or a project folder. Apps that need everything ask for full access."
+	pickRefusedLibrary = "Your Library folder holds other apps' data and items that run at login, so an HTML file app cannot use it. Choose another folder instead. iCloud Drive and cloud storage folders are fine."
+	// pickRefusedLibraryWindows is the same refusal on Windows, where the folder
+	// is AppData.
+	pickRefusedLibraryWindows = "Your AppData folder holds other apps' settings and sign-in data, so an HTML file app cannot use it. Choose another folder instead, such as Documents or a project folder."
+	pickRefusedHidden         = "Names starting with a dot hold settings and keys, so an HTML file app cannot use them. Choose a folder or file without any name starting with a dot in its path."
+	pickRefusedConfig         = "HTML Clay keeps its own settings in this folder, so an HTML file app cannot use it. Choose another folder."
+	pickRefusedSaveName       = "HTML Clay cannot save to that file name because it starts with a dot or matches a folder or link already there. Choose another name."
+	pickRefusedKind           = "That item does not match what this app asked to open. Choose a regular folder or file instead."
 )
 
 var fileCalls = map[string]string{
@@ -146,6 +150,9 @@ func pickRefusedMessage(reason, kind string) string {
 	case htmlfileapps.RefusedHome:
 		return pickRefusedHome
 	case htmlfileapps.RefusedLibrary:
+		if runtime.GOOS == "windows" {
+			return pickRefusedLibraryWindows
+		}
 		return pickRefusedLibrary
 	case htmlfileapps.RefusedHidden:
 		return pickRefusedHidden

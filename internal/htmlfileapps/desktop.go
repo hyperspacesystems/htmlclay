@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 )
 
@@ -47,8 +48,14 @@ func desktopIconFor(folder, id string) string {
 // DesktopIconPath is a Linux launcher's icon.
 func DesktopIconPath(home, id string) string { return desktopIconFor(DesktopAppsFolder(home), id) }
 
-// WindowDataDirs are the WebKitGTK data and cache folders of one app's window.
+// WindowDataDirs are the data and cache folders of one app's window: WebKitGTK's
+// under XDG's folders, and on Windows the app's own folder under local AppData,
+// which holds its WebView2 profile.
 func WindowDataDirs(home, id string) (data, cache string) {
+	if runtime.GOOS == "windows" {
+		dir := WindowsAppDataDir(home, id)
+		return dir, filepath.Join(dir, "cache")
+	}
 	return filepath.Join(DataHome(home), "htmlclay-apps", id), filepath.Join(CacheHome(home), "htmlclay-apps", id)
 }
 

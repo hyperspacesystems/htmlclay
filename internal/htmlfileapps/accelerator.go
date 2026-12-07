@@ -1,6 +1,7 @@
 package htmlfileapps
 
 import (
+	"runtime"
 	"strconv"
 	"strings"
 )
@@ -102,7 +103,33 @@ func (a Accelerator) String() string {
 // GlobalAllowed reports whether a page may take this combination as a global
 // shortcut: it needs ⌘, ⌃ or ⌥; ⌘ with one key and nothing else belongs to the
 // app in front (⌘C, ⌘Tab, ⌘Space); and macOS keeps ⌘⌥⎋, ⇧⌘Q and ⌃⌘Q.
-func (a Accelerator) GlobalAllowed() bool {
+func (a Accelerator) GlobalAllowed() bool { return a.GlobalAllowedOn(runtime.GOOS) }
+
+// GlobalAllowedOn reports whether a page may take this combination as a global
+// shortcut on goos. macOS keeps its rules above. Windows and Linux have no
+// Command key, so Ctrl and Cmd are the same key there: a combination needs Ctrl
+// or Alt, Ctrl with one key and nothing else belongs to the app in front
+// (Ctrl+C, Ctrl+Tab) unless it is a function key, and Windows keeps Alt+F4,
+// Alt+Space and Alt+Escape.
+func (a Accelerator) GlobalAllowedOn(goos string) bool {
+	if goos == "windows" || goos == "linux" {
+		ctrl := a.Ctrl || a.Cmd
+		if !ctrl && !a.Alt {
+			return false
+		}
+		if ctrl && !a.Alt && !a.Shift && !(strings.HasPrefix(a.Key, "F") && len(a.Key) >= 2) {
+			return false
+		}
+		if !ctrl && a.Alt && !a.Shift && (a.Key == "F4" || a.Key == "Escape" || a.Key == "Space") {
+			return false
+		}
+		return true
+	}
+	return globalAllowedMac(a)
+}
+
+// globalAllowedMac is the macOS rule.
+func globalAllowedMac(a Accelerator) bool {
 	if !a.Cmd && !a.Ctrl && !a.Alt {
 		return false
 	}
