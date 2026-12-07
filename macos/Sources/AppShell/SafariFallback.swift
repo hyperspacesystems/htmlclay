@@ -486,6 +486,12 @@ public enum SafariFallback {
 /// Safari-style download detection and collision-numbered destination naming in
 /// `~/Downloads` without prompting.
 public enum SafariDownload {
+    /// An answer the server refused (4xx or 5xx). Saving it would leave the
+    /// error's text in Downloads under the name of the file the person wanted.
+    public static func refused(_ response: URLResponse?) -> Bool {
+        ((response as? HTTPURLResponse)?.statusCode ?? 200) >= 400
+    }
+
     /// Marks a finished download the way Safari does, so Gatekeeper asks before
     /// a downloaded program or script runs.
     public static func markDownloaded(_ file: URL, from source: URL?) {
@@ -578,6 +584,7 @@ public enum SafariDownload {
         excluding taken: Set<URL> = [],
         fileManager: FileManager = .default
     ) -> URL? {
+        if refused(response) { return nil }
         try? fileManager.createDirectory(at: folder, withIntermediateDirectories: true)
         let name = resolvedFilename(suggested: suggestedFilename, response: response)
         let base = (name as NSString).deletingPathExtension

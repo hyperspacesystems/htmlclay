@@ -1497,6 +1497,7 @@ extension Strings { public enum SafariWindow {
     public static let quitAnyway = "COPY: Quit Anyway"
     public static let leaveLead = "COPY: HTML Clay couldn't save them. Leave this page anyway and lose them?"
     public static let leaveAnyway = "COPY: Leave Page"
+    public static func downloadFailed(_ name: String) -> String { "COPY: \(name) couldn't be downloaded." }
     public static func crashedTitle(_ title: String) -> String { "COPY: \(title) stopped working" }
     public static let crashedLead = "COPY: The page stopped twice in a minute. Reload it, or close the window."
     public static let reload = "Reload"

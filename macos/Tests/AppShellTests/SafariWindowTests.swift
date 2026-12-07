@@ -324,4 +324,33 @@ final class SafariWindowTests: XCTestCase {
         controller._webView(controller.webView, runBeforeUnloadConfirmPanelWithMessage: "", initiatedByFrame: NSObject()) { answers.append($0) }
         XCTAssertEqual(answers, [false, true])
     }
+
+    /// Behaviour guarded: once the person chose Reload Anyway (or Leave Page),
+    /// WebKit's before-unload question for that same step is answered for them,
+    /// once and only moments later, so a later step still asks.
+    /// Bug that fails it: the panel ignoring the person's answer, which asked a
+    /// second time on one Reload (macOS VM recheck, K2).
+    func testOneReloadAsksAboutUnsavedEditsOnce() throws {
+        let (windows, _) = makeManager(port: 1212)
+        defer { closeAll(windows) }
+        let url = try XCTUnwrap(URL(string: "http://htmlclay1.localhost:1212/notes.htmlclay"))
+        let controller = windows.openSafariWindow(for: url, load: false, presentWindow: false)
+        var clock = Date(timeIntervalSince1970: 1_000)
+        controller.now = { clock }
+        var asked = 0
+        controller.askLeave = { asked += 1; return false }
+        var answers: [Bool] = []
+
+        controller.leaveConfirmedAt = clock
+        controller._webView(controller.webView, runBeforeUnloadConfirmPanelWithMessage: "", initiatedByFrame: NSObject()) { answers.append($0) }
+        controller._webView(controller.webView, runBeforeUnloadConfirmPanelWithMessage: "", initiatedByFrame: NSObject()) { answers.append($0) }
+        XCTAssertEqual(answers, [true, false])
+        XCTAssertEqual(asked, 1)
+
+        controller.leaveConfirmedAt = clock
+        clock = clock.addingTimeInterval(5)
+        controller._webView(controller.webView, runBeforeUnloadConfirmPanelWithMessage: "", initiatedByFrame: NSObject()) { answers.append($0) }
+        XCTAssertEqual(answers, [true, false, false])
+        XCTAssertEqual(asked, 2)
+    }
 }

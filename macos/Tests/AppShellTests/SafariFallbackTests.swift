@@ -231,6 +231,12 @@ final class SafariFallbackTests: XCTestCase {
         let parallel = try XCTUnwrap(SafariDownload.destination(in: tempDir, suggestedFilename: "notes.htmlclay", excluding: [third]))
         XCTAssertEqual(parallel.lastPathComponent, "notes 4.htmlclay")
 
+        // A refused answer (403 for a file outside the page's folder) gets no
+        // destination, so WebKit cancels it instead of saving the error's JSON
+        // as plain-dl.txt. Fails if destination ignores the status.
+        let refused = HTTPURLResponse(url: baseURL, statusCode: 403, httpVersion: "HTTP/1.1", headerFields: nil)
+        XCTAssertNil(SafariDownload.destination(in: tempDir, suggestedFilename: "plain-dl.txt", response: refused))
+
         // A finished download carries Safari's web-download mark, so Gatekeeper
         // asks before a script a page dropped into Downloads runs. Fails if
         // markDownloaded writes nothing.

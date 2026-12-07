@@ -110,7 +110,13 @@ final class SafariDownloads: NSObject, WKDownloadDelegate {
             response: response,
             excluding: Set(destinations.values)
         )
-        if let destination { destinations[download] = destination }
+        if let destination {
+            destinations[download] = destination
+        } else if let window = await download.webView?.window {
+            let alert = NSAlert()
+            alert.messageText = Strings.SafariWindow.downloadFailed(SafariDownload.resolvedFilename(suggested: suggestedFilename, response: response))
+            alert.beginSheetModal(for: window) { _ in }
+        }
         return destination
     }
 
@@ -143,6 +149,10 @@ final class SafariWebController: NSObject, NSWindowDelegate, WKNavigationDelegat
     var closingChecked = false
     var flushTimeout: TimeInterval = 6
     var askLeave: (() -> Bool)?
+    /// When the person last chose to lose unsaved edits to leave, reload or
+    /// step through history. WebKit's own before-unload question for that same
+    /// step follows within moments and is answered for them, so they are asked once.
+    var leaveConfirmedAt: Date?
     private var popupInput: Date?
     private var closedOnce = false
     private var eventMonitor: Any?
@@ -309,7 +319,7 @@ final class SafariWebController: NSObject, NSWindowDelegate, WKNavigationDelegat
     /// Loads url after saving the current page, asking before unsaved edits are lost.
     func navigate(to url: URL) {
         Task {
-            if await flushed() || askLoseChanges(lead: Strings.SafariWindow.leaveLead, button: Strings.SafariWindow.leaveAnyway) {
+            if await readyToLeave(lead: Strings.SafariWindow.leaveLead, button: Strings.SafariWindow.leaveAnyway) {
                 load(url)
             }
         }
@@ -357,7 +367,7 @@ final class SafariWebController: NSObject, NSWindowDelegate, WKNavigationDelegat
     func goBack() {
         guard webView.canGoBack else { return }
         Task {
-            if await flushed() || askLoseChanges(lead: Strings.SafariWindow.reloadLead, button: Strings.SafariWindow.reloadAnyway) {
+            if await readyToLeave(lead: Strings.SafariWindow.reloadLead, button: Strings.SafariWindow.reloadAnyway) {
                 _ = webView.goBack()
             }
         }
@@ -366,7 +376,7 @@ final class SafariWebController: NSObject, NSWindowDelegate, WKNavigationDelegat
     func goForward() {
         guard webView.canGoForward else { return }
         Task {
-            if await flushed() || askLoseChanges(lead: Strings.SafariWindow.reloadLead, button: Strings.SafariWindow.reloadAnyway) {
+            if await readyToLeave(lead: Strings.SafariWindow.reloadLead, button: Strings.SafariWindow.reloadAnyway) {
                 _ = webView.goForward()
             }
         }
@@ -374,7 +384,7 @@ final class SafariWebController: NSObject, NSWindowDelegate, WKNavigationDelegat
 
     func reload(fromOrigin: Bool = false) {
         Task {
-            if await flushed() || askLoseChanges(lead: Strings.SafariWindow.reloadLead, button: Strings.SafariWindow.reloadAnyway) {
+            if await readyToLeave(lead: Strings.SafariWindow.reloadLead, button: Strings.SafariWindow.reloadAnyway) {
                 reloadDocument(fromOrigin: fromOrigin)
             }
         }
@@ -520,6 +530,10 @@ final class SafariWebController: NSObject, NSWindowDelegate, WKNavigationDelegat
         return .allow
     }
 
+    func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        leaveConfirmedAt = nil
+    }
+
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         if let url = webView.url, !url.absoluteString.isEmpty, url.absoluteString.lowercased() != "about:blank" {
             lastCommittedURL = url
@@ -649,8 +663,21 @@ final class SafariWebController: NSObject, NSWindowDelegate, WKNavigationDelegat
     @objc(_webView:runBeforeUnloadConfirmPanelWithMessage:initiatedByFrame:completionHandler:)
     func _webView(_ webView: WKWebView, runBeforeUnloadConfirmPanelWithMessage message: String,
                   initiatedByFrame frame: AnyObject, completionHandler: @escaping (Bool) -> Void) {
+        if let confirmed = leaveConfirmedAt, now().timeIntervalSince(confirmed) < 2 {
+            leaveConfirmedAt = nil
+            return completionHandler(true)
+        }
         let leave = askLeave?() ?? askLoseChanges(lead: Strings.SafariWindow.leaveLead, button: Strings.SafariWindow.leaveAnyway)
         completionHandler(leave)
+    }
+
+    /// Saves, or asks before losing what could not be saved, for a step that
+    /// leaves the page. True means the step may go.
+    func readyToLeave(lead: String, button: String) async -> Bool {
+        if await flushed() { return true }
+        guard askLoseChanges(lead: lead, button: button) else { return false }
+        leaveConfirmedAt = now()
+        return true
     }
 
     func askLoseChanges(lead: String, button: String) -> Bool {

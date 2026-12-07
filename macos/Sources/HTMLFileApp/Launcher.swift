@@ -197,6 +197,7 @@ enum Words {
         }
     }
     static let commandsStopped = "HTML Clay stopped, so this app's commands were stopped."
+    static func downloadFailed(_ name: String) -> String { "COPY: \(name) couldn't be downloaded." }
     static let unsavedTitle = "Your last changes aren't saved"
     static let unsavedLead = "HTML Clay couldn't save them. Close anyway and lose them?"
     static let closeAnyway = "Close Anyway"
@@ -539,9 +540,23 @@ final class LauncherApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         if bridge.hostLost() { notice(Words.commandsStopped) }
         link = nil
         hostGone = true
+        // A window already in front gets no "became active", so its saves would
+        // fail until the person switched away and back. Start HTML Clay again
+        // once the one that quit has had time to finish.
+        guard NSApp.isActive else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+            guard let self, self.hostGone, NSApp.isActive else { return }
+            self.comeBack()
+        }
     }
 
     func applicationDidBecomeActive(_ notification: Notification) {
+        comeBack()
+    }
+
+    /// The person is back in the window after HTML Clay stopped: start it, save
+    /// what waits, and reload so the new HTML Clay serves the page.
+    private func comeBack() {
         guard hostGone, let info else { return }
         let before = launchURL
         Task {
@@ -797,6 +812,16 @@ final class LauncherApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     func download(_ download: WKDownload, decideDestinationUsing response: URLResponse,
                   suggestedFilename: String) async -> URL? {
         let folder = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
+        let destination = Self.downloadDestination(in: folder, suggestedFilename: suggestedFilename, response: response)
+        if destination == nil { notice(Words.downloadFailed((suggestedFilename as NSString).lastPathComponent)) }
+        return destination
+    }
+
+    /// Where a download lands: its name in folder, numbered past files already
+    /// there. Nil for an answer the server refused (4xx or 5xx), so the error's
+    /// text never lands in Downloads under the name of the file the person wanted.
+    static func downloadDestination(in folder: URL, suggestedFilename: String, response: URLResponse?) -> URL? {
+        if let http = response as? HTTPURLResponse, http.statusCode >= 400 { return nil }
         let name = (suggestedFilename as NSString).lastPathComponent
         let base = (name as NSString).deletingPathExtension
         let ext = (name as NSString).pathExtension
