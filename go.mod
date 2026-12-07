@@ -15,6 +15,7 @@ require (
 	github.com/deepteams/webp v1.2.9
 	github.com/dop251/goja v0.0.0-20261118204651-8dfece3d1e1d
 	github.com/dop251/goja_nodejs v0.0.0-20260918173711-b481721df8a2
+	github.com/ebitengine/purego v0.11.3
 	github.com/gen2brain/h265 v0.2.5
 	github.com/go-git/go-billy/v5 v5.9.2
 	github.com/go-git/go-git/v5 v5.19.3

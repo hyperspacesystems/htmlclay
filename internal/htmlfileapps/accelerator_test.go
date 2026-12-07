@@ -46,3 +46,47 @@ func TestAcceleratorsParseToOneNameAndKeepReservedKeys(t *testing.T) {
 		}
 	}
 }
+
+func TestGlobalShortcutsOutsideTheMacNeedTwoModifiers(t *testing.T) {
+	for text, want := range map[string]bool{
+		"Ctrl+C": false, "Cmd+S": false, "Alt+F": false, "Shift+A": false, "Ctrl+Space": false,
+		"Ctrl+Shift+K": true, "Cmd+Alt+J": true, "Alt+Shift+M": true, "Ctrl+Shift+F2": true,
+		"Ctrl+Alt+F2": false, "Cmd+Alt+F12": false,
+	} {
+		a, ok := ParseAccelerator(text)
+		if !ok {
+			t.Fatalf("%s did not parse", text)
+		}
+		if got := a.GlobalAllowedOn("linux"); got != want {
+			t.Errorf("GlobalAllowedOn(linux) for %s = %v, want %v", text, got, want)
+		}
+	}
+	for _, text := range []string{"Ctrl+C", "Cmd+C", "Ctrl+Alt+F2"} {
+		a, _ := ParseAccelerator(text)
+		if a.GlobalAllowedOn("darwin") != a.GlobalAllowed() {
+			t.Errorf("the Mac's rule changed for %s", text)
+		}
+	}
+}
+
+func TestMenuShortcutsOutsideTheMacRefuseCtrlReservedKeys(t *testing.T) {
+	for text, want := range map[string]bool{
+		"Ctrl+Q": false, "Ctrl+W": false, "Ctrl+H": false, "Ctrl+M": false,
+		"Cmd+Q": false, "CmdOrCtrl+W": false, "Alt+S": false, "Shift+S": false,
+		"Ctrl+S": true, "Ctrl+Shift+Q": true, "Ctrl+Alt+W": true,
+	} {
+		a, ok := ParseAccelerator(text)
+		if !ok {
+			t.Fatalf("%s did not parse", text)
+		}
+		if got := a.MenuAllowedOn("linux"); got != want {
+			t.Errorf("MenuAllowedOn(linux) for %s = %v, want %v", text, got, want)
+		}
+	}
+	for _, text := range []string{"Ctrl+Q", "Cmd+Q", "Ctrl+S"} {
+		a, _ := ParseAccelerator(text)
+		if a.MenuAllowedOn("darwin") != a.MenuAllowed() {
+			t.Errorf("the Mac's menu rule changed for %s", text)
+		}
+	}
+}

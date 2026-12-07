@@ -17,10 +17,9 @@ import (
 	"github.com/panphora/htmlclay/internal/server"
 )
 
-// htmlFileAppsTestApp is a host the Mac app runs, with a launcher template, whose
-// launches and Launch Services registrations are recorded instead of made, and
-// whose apps folder is inside the test's own home.
-func htmlFileAppsTestApp(t *testing.T) (*app, string, *[]string) {
+// appTestHost is a host the Mac app runs, with a launcher template, whose
+// launches are recorded in opened.
+func appTestHost(t *testing.T, home string, opened *[]string) *app {
 	t.Helper()
 	template := filepath.Join(t.TempDir(), "template")
 	data, err := os.ReadFile("/usr/bin/true")
@@ -31,48 +30,15 @@ func htmlFileAppsTestApp(t *testing.T) (*app, string, *[]string) {
 		t.Fatal(err)
 	}
 	t.Setenv(htmlFileAppTemplateEnv, template)
-	home, _ := filepath.EvalSymlinks(t.TempDir())
 	a := newShellTestApp(t, home)
 	a.startHTMLFileApps()
-	if a.htmlFileApps == nil {
-		t.Fatal("startHTMLFileApps left htmlFileApps nil")
+	if a.htmlFileApps != nil {
+		a.htmlFileApps.appsFolder = filepath.Join(home, "Applications", htmlfileapps.AppsFolderName)
 	}
-	t.Cleanup(func() { a.htmlFileApps.listener.Close() })
-	a.htmlFileApps.appsFolder = filepath.Join(home, "Applications", htmlfileapps.AppsFolderName)
-	var opened []string
-	saved, savedRegister := openLauncher, registerLauncher
-	openLauncher = func(path string) error { opened = append(opened, path); return nil }
-	registerLauncher = func(path string) error { opened = append(opened, "registered:"+path); return nil }
-	t.Cleanup(func() { openLauncher, registerLauncher = saved, savedRegister })
-	doc := filepath.Join(home, "timer.htmlclay")
-	if err := os.WriteFile(doc, []byte("<!DOCTYPE html><html><head><title>Focus &amp; Timer</title></head><body>0</body></html>"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	return a, doc, &opened
-}
-
-// answerInstall answers the first install question with choice once it appears.
-func answerInstall(t *testing.T, a *app, choice string) {
-	t.Helper()
-	answerQuestion(t, a, appcore.RequestInstallApp, choice)
-}
-
-// answerQuestion answers the first question of kind with choice once it appears.
-func answerQuestion(t *testing.T, a *app, kind, choice string) {
-	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
-	for time.Now().Before(deadline) {
-		for _, p := range a.registry().Pending() {
-			if p.Ask.Kind == kind {
-				if err := a.registry().Answer(p.ID, p.Revision, choice, "", ""); err != nil {
-					t.Errorf("answer: %v", err)
-				}
-				return
-			}
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	t.Errorf("no %s question was asked", kind)
+	saved := openLauncher
+	openLauncher = func(path string) error { *opened = append(*opened, path); return nil }
+	t.Cleanup(func() { openLauncher = saved })
+	return a
 }
 
 // Install asks once in HTML Clay's window, then builds the launcher in

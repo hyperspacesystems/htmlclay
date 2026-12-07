@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -584,7 +585,7 @@ func (s *appSession) appCall(ctx context.Context, c *appCall, f htmlfileapps.Fra
 		s.send(htmlfileapps.Frame{Type: "reply", ID: c.id, OK: true, Native: true})
 	case "setMenu":
 		if !setMenuOK(f.Args) {
-			s.failWith(c.id, "invalid", msgMenuTooBig)
+			s.failWith(c.id, "invalid", menuTooBigMessage(runtime.GOOS))
 			return
 		}
 		if out := s.check(ctx, "app", ""); out.step != htmlfileapps.StepGo {

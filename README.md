@@ -506,6 +506,8 @@ prompt then fails closed. The folder picker also falls back to the XDG desktop p
 (`org.freedesktop.portal.FileChooser`), which needs no helper binary, so trusting a folder still works
 on a machine with neither tool.
 
+On Linux, HTML file apps open in their own window through WebKitGTK. Install `libwebkitgtk-6.0-4` (or `libwebkit2gtk-4.1-0`) with your package manager. HTML Clay's Linux binary requires glibc.
+
 ### Releasing
 
 ```bash

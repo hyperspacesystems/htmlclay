@@ -133,49 +133,52 @@ var homeLibrary = func() string {
 // keep through File Provider.
 var libraryCloudFolders = []string{"Mobile Documents", "CloudStorage"}
 
-// libraryRefused says why real may not be picked because of ~/Library,
-// comparing file identity because macOS file names ignore case. ~/Library holds
-// what runs at login, browser profiles, keychains and every other app's data,
-// so a pick may be neither ~/Library nor a folder above it (the home folder,
-// /Users, /), nor inside it except inside its cloud folders. It answers
-// RefusedLibrary for ~/Library and inside it, RefusedHome for a folder above it,
-// and "" for a folder it may have. A computer with no ~/Library (a Linux test
-// box) refuses nothing here.
+// libraryRefused says why real may not be picked because of ~/Library or the
+// home folder, comparing file identity because macOS file names ignore case.
+// ~/Library holds what runs at login, browser profiles, keychains and every
+// other app's data, so a pick may be neither ~/Library nor a folder above it
+// (the home folder, /Users or /home, /), nor inside it except inside its cloud
+// folders. It answers RefusedLibrary for ~/Library and inside it, RefusedHome
+// for the home folder and any folder above it, and "" for a folder it may have.
+// On Linux, where ~/Library does not exist, the home folder and folders above
+// it are still refused.
 func libraryRefused(real string) string {
 	lib := homeLibrary()
 	if lib == "" {
 		return ""
 	}
-	libInfo, err := os.Stat(lib)
-	if err != nil {
-		return ""
-	}
-	var clouds []os.FileInfo
-	for _, name := range libraryCloudFolders {
-		if info, err := os.Stat(filepath.Join(lib, name)); err == nil {
-			clouds = append(clouds, info)
+	if libInfo, err := os.Stat(lib); err == nil {
+		var clouds []os.FileInfo
+		for _, name := range libraryCloudFolders {
+			if info, err := os.Stat(filepath.Join(lib, name)); err == nil {
+				clouds = append(clouds, info)
+			}
 		}
-	}
-	for p := real; ; p = filepath.Dir(p) {
-		if info, err := os.Stat(p); err == nil {
-			for _, cloud := range clouds {
-				if os.SameFile(info, cloud) {
-					return ""
+		for p := real; ; p = filepath.Dir(p) {
+			if info, err := os.Stat(p); err == nil {
+				for _, cloud := range clouds {
+					if os.SameFile(info, cloud) {
+						return ""
+					}
+				}
+				if os.SameFile(info, libInfo) {
+					return RefusedLibrary
 				}
 			}
-			if os.SameFile(info, libInfo) {
-				return RefusedLibrary
+			if parent := filepath.Dir(p); parent == p {
+				break
 			}
-		}
-		if parent := filepath.Dir(p); parent == p {
-			break
 		}
 	}
 	realInfo, err := os.Stat(real)
 	if err != nil {
 		return "" // a save target not made yet contains nothing
 	}
-	for p := lib; ; p = filepath.Dir(p) {
+	home := filepath.Dir(lib)
+	if resolved, err := filepath.EvalSymlinks(home); err == nil {
+		home = resolved
+	}
+	for p := home; ; p = filepath.Dir(p) {
 		if info, err := os.Stat(p); err == nil && os.SameFile(info, realInfo) {
 			return RefusedHome
 		}

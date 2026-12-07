@@ -1,7 +1,6 @@
 package htmlfileapps
 
 import (
-	"runtime"
 	"strconv"
 	"strings"
 )
@@ -101,35 +100,10 @@ func (a Accelerator) String() string {
 }
 
 // GlobalAllowed reports whether a page may take this combination as a global
-// shortcut: it needs ⌘, ⌃ or ⌥; ⌘ with one key and nothing else belongs to the
-// app in front (⌘C, ⌘Tab, ⌘Space); and macOS keeps ⌘⌥⎋, ⇧⌘Q and ⌃⌘Q.
-func (a Accelerator) GlobalAllowed() bool { return a.GlobalAllowedOn(runtime.GOOS) }
-
-// GlobalAllowedOn reports whether a page may take this combination as a global
-// shortcut on goos. macOS keeps its rules above. Windows and Linux have no
-// Command key, so Ctrl and Cmd are the same key there: a combination needs Ctrl
-// or Alt, Ctrl with one key and nothing else belongs to the app in front
-// (Ctrl+C, Ctrl+Tab) unless it is a function key, and Windows keeps Alt+F4,
-// Alt+Space and Alt+Escape.
-func (a Accelerator) GlobalAllowedOn(goos string) bool {
-	if goos == "windows" || goos == "linux" {
-		ctrl := a.Ctrl || a.Cmd
-		if !ctrl && !a.Alt {
-			return false
-		}
-		if ctrl && !a.Alt && !a.Shift && !(strings.HasPrefix(a.Key, "F") && len(a.Key) >= 2) {
-			return false
-		}
-		if !ctrl && a.Alt && !a.Shift && (a.Key == "F4" || a.Key == "Escape" || a.Key == "Space") {
-			return false
-		}
-		return true
-	}
-	return globalAllowedMac(a)
-}
-
-// globalAllowedMac is the macOS rule.
-func globalAllowedMac(a Accelerator) bool {
+// shortcut on macOS: it needs ⌘, ⌃ or ⌥; ⌘ with one key and nothing else
+// belongs to the app in front (⌘C, ⌘Tab, ⌘Space); and macOS keeps ⌘⌥⎋, ⇧⌘Q
+// and ⌃⌘Q.
+func (a Accelerator) GlobalAllowed() bool {
 	if !a.Cmd && !a.Ctrl && !a.Alt {
 		return false
 	}
@@ -145,6 +119,26 @@ func globalAllowedMac(a Accelerator) bool {
 	return true
 }
 
+// GlobalAllowedOn is GlobalAllowed for goos. Outside the Mac, Cmd means Ctrl
+// and Ctrl with one key is every app's own shortcut (Ctrl+C, Ctrl+S), so a
+// shortcut for the whole desktop needs Ctrl with Alt or Shift, Alt with Shift,
+// or (on Windows) Ctrl with a function key; and Ctrl+Alt with F1 to F12 stays
+// the system's (it switches to a text console on Linux).
+func (a Accelerator) GlobalAllowedOn(goos string) bool {
+	if goos == "darwin" {
+		return a.GlobalAllowed()
+	}
+	ctrl := a.Ctrl || a.Cmd
+	isFn := len(a.Key) > 1 && a.Key[0] == 'F'
+	if goos == "windows" && ctrl && !a.Alt && !a.Shift && isFn {
+		return true
+	}
+	if !(ctrl && (a.Alt || a.Shift)) && !(a.Alt && a.Shift) {
+		return false
+	}
+	return !(ctrl && a.Alt && isFn)
+}
+
 // MenuAllowed reports whether a page menu item may use this combination: it
 // needs ⌘ or ⌃, so plain typing never fires it, and ⌘Q, ⌘W, ⌘H and ⌘M stay
 // the window's own.
@@ -153,6 +147,22 @@ func (a Accelerator) MenuAllowed() bool {
 		return false
 	}
 	if a.Cmd && !a.Ctrl && !a.Alt && !a.Shift && strings.Contains("QWHM", a.Key) && len(a.Key) == 1 {
+		return false
+	}
+	return true
+}
+
+// MenuAllowedOn is MenuAllowed for goos. Outside the Mac, Cmd means Ctrl, so
+// Ctrl+Q, Ctrl+W, Ctrl+H and Ctrl+M are refused along with Cmd+Q/W/H/M.
+func (a Accelerator) MenuAllowedOn(goos string) bool {
+	if goos == "darwin" {
+		return a.MenuAllowed()
+	}
+	ctrl := a.Ctrl || a.Cmd
+	if !ctrl {
+		return false
+	}
+	if !a.Alt && !a.Shift && strings.Contains("QWHM", a.Key) && len(a.Key) == 1 {
 		return false
 	}
 	return true

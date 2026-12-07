@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -17,7 +18,24 @@ import (
 const (
 	msgShortcutReserved = "HTML Clay refused this shortcut because it has no ⌘, ⌃ or ⌥ key, uses ⌘ with only one key like ⌘C, or uses a shortcut macOS keeps for itself (⌘Tab, ⌘Space, ⌘⌥Esc, ⌘⇧Q, ⌃⌘Q), so choose another combination."
 	msgMenuTooBig       = "This menu has more than 24 items, a label longer than 60 characters, or a reserved shortcut (⌘Q, ⌘W, ⌘H, ⌘M), so shorten the menu or remove that shortcut."
+
+	msgShortcutReservedOther = "HTML Clay refused this shortcut because a desktop shortcut needs Ctrl with Alt or Shift, or Alt with Shift, and Ctrl+Alt with F1 to F12 belongs to the system, so choose another combination."
+	msgMenuTooBigOther       = "This menu has more than 24 items, a label longer than 60 characters, or a reserved shortcut (Ctrl+Q, Ctrl+W, Ctrl+H, Ctrl+M), so shorten the menu or remove that shortcut."
 )
+
+func shortcutReservedMessage(goos string) string {
+	if goos == "darwin" {
+		return msgShortcutReserved
+	}
+	return msgShortcutReservedOther
+}
+
+func menuTooBigMessage(goos string) string {
+	if goos == "darwin" {
+		return msgMenuTooBig
+	}
+	return msgMenuTooBigOther
+}
 
 const (
 	maxMenuItems    = 24
@@ -75,7 +93,7 @@ func menuItemsOK(items []menuItemArgs) bool {
 		}
 		if it.Accelerator != "" {
 			a, ok := htmlfileapps.ParseAccelerator(it.Accelerator)
-			if !ok || !a.MenuAllowed() {
+			if !ok || !a.MenuAllowedOn(runtime.GOOS) {
 				return false
 			}
 		}
@@ -127,8 +145,8 @@ func parseSmall(f htmlfileapps.Frame) (call smallCall, code, message string) {
 		return smallCall{key: htmlfileapps.GrantKey("clipboard", "readText")}, "", ""
 	case "shortcuts.register":
 		acc, ok := htmlfileapps.ParseAccelerator(a.Accelerator)
-		if !ok || !acc.GlobalAllowed() {
-			return smallCall{}, "invalid", msgShortcutReserved
+		if !ok || !acc.GlobalAllowedOn(runtime.GOOS) {
+			return smallCall{}, "invalid", shortcutReservedMessage(runtime.GOOS)
 		}
 		return smallCall{key: "shortcuts", scope: acc.String(), target: acc.String()}, "", ""
 	case "shortcuts.unregister":
@@ -140,7 +158,7 @@ func parseSmall(f htmlfileapps.Frame) (call smallCall, code, message string) {
 		return smallCall{}, "", ""
 	case "menu-bar.set":
 		if !runesAtMost(a.Title, 30) || !runesAtMost(a.Tooltip, 120) || len(a.Menu) > maxMenuItems || !menuItemsOK(a.Menu) {
-			return smallCall{}, "invalid", msgMenuTooBig
+			return smallCall{}, "invalid", menuTooBigMessage(runtime.GOOS)
 		}
 		return smallCall{key: "menu-bar", keepRunning: a.KeepRunning}, "", ""
 	case "always-on-top.set":

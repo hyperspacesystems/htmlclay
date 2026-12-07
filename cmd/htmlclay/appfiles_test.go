@@ -1,4 +1,4 @@
-//go:build darwin
+//go:build darwin || linux
 
 package main
 
@@ -116,7 +116,11 @@ func TestAPickThatNamesAForbiddenPlaceIsRefused(t *testing.T) {
 	if err := os.MkdirAll(hidden, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	for i, path := range []string{strings.ToUpper(r.a.rt.configDir), hidden} {
+	configPick := strings.ToUpper(r.a.rt.configDir)
+	if _, err := os.Stat(configPick); err != nil {
+		configPick = r.a.rt.configDir
+	}
+	for i, path := range []string{configPick, hidden} {
 		id := []string{"1.1", "1.2"}[i]
 		r.call(id, "files", "chooseFolder", nil)
 		r.answerPick(id, path)

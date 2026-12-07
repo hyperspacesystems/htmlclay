@@ -3,16 +3,15 @@
 package secret
 
 import (
-	"bufio"
 	"fmt"
 	"maps"
-	"os/exec"
 	"path/filepath"
-	"strings"
 	"sync"
 	"testing"
 
 	"github.com/godbus/dbus/v5"
+
+	"github.com/panphora/htmlclay/internal/dbustest"
 )
 
 // fakeSecrets is the part of the Secret Service the store calls, exported on a
@@ -128,31 +127,8 @@ func (i *fakeItem) Delete() (dbus.ObjectPath, *dbus.Error) {
 // and points DBUS_SESSION_BUS_ADDRESS at it.
 func privateBus(t *testing.T) *fakeSecrets {
 	t.Helper()
-	daemon, err := exec.LookPath("dbus-daemon")
-	if err != nil {
-		t.Fatalf("dbus-daemon is not installed (the box setup installs the dbus package): %v", err)
-	}
-	socket := filepath.Join(t.TempDir(), "bus")
-	cmd := exec.Command(daemon, "--session", "--nofork", "--print-address=1", "--address=unix:path="+socket)
-	stdout, err := cmd.StdoutPipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := cmd.Start(); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
-	address, err := bufio.NewReader(stdout).ReadString('\n')
-	if err != nil {
-		t.Fatalf("dbus-daemon printed no address: %v", err)
-	}
-	address = strings.TrimSpace(address)
-	t.Setenv("DBUS_SESSION_BUS_ADDRESS", address)
-	conn, err := dbus.Connect(address)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { conn.Close() })
+	address := dbustest.Start(t)
+	conn := dbustest.Conn(t, address)
 	fake := &fakeSecrets{conn: conn, items: map[dbus.ObjectPath]*fakeItem{}}
 	for _, export := range []struct {
 		path  dbus.ObjectPath

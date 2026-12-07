@@ -2,6 +2,7 @@ package appwindow
 
 import (
 	"encoding/json"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -92,7 +93,7 @@ func (p *powers) act(power, method string, raw json.RawMessage, done func(string
 		})
 	case "shortcuts.register":
 		acc, ok := htmlfileapps.ParseAccelerator(a.Accelerator)
-		if !ok || !acc.GlobalAllowed() {
+		if !ok || !acc.GlobalAllowedOn(runtime.GOOS) {
 			done(denied("invalid"))
 			return
 		}
@@ -157,7 +158,7 @@ func entryItem(e entryArgs, prefixID string) MenuItem {
 		on := *e.Checked
 		item.Checked = &on
 	}
-	if acc, ok := htmlfileapps.ParseAccelerator(e.Accelerator); ok && acc.MenuAllowed() {
+	if acc, ok := htmlfileapps.ParseAccelerator(e.Accelerator); ok && acc.MenuAllowedOn(runtime.GOOS) {
 		item.Accelerator = e.Accelerator
 	}
 	return item
