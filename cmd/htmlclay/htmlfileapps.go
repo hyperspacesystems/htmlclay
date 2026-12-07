@@ -70,6 +70,11 @@ type htmlFileAppsHost struct {
 	sweepWG      sync.WaitGroup
 	sweptAt      time.Time
 
+	// keptApartLeft lists, by served folder, the paths apps from somewhere else had there before
+	// a move or an uninstall while HTML Clay runs (keepApartAfter), behind keptApartMu.
+	keptApartMu   sync.Mutex
+	keptApartLeft map[string][]string
+
 	// grants are the answers the person gave this app's windows, served names
 	// the code each window load runs, and sessions are the open windows.
 	grants   *htmlfileapps.Grants
@@ -837,6 +842,7 @@ func (a *app) sweepHTMLFileApps() {
 // macOS keeps under its bundle ID. The launcher is already in the Trash or gone.
 // The HTML file and its versions are never touched.
 func (a *app) forgetHTMLFileApp(r htmlfileapps.Record) {
+	a.keepApartAfter(r, r.DocumentPath)
 	a.htmlFileApps.stopAppWatch(r.ID)
 	a.closeAppSite(r.ID)
 	if err := a.htmlFileApps.store.Remove(r.ID); err != nil {

@@ -359,6 +359,9 @@ func (a *app) afterDocumentMoved(r htmlfileapps.Record, oldPath, newPath string)
 	if d == nil {
 		return
 	}
+	if oldPath != newPath {
+		a.keepApartAfter(r, oldPath)
+	}
 	if oldPath != "" && oldPath != newPath {
 		if tiers := a.tierStore(); tiers != nil {
 			_ = tiers.Rebind(oldPath, newPath)

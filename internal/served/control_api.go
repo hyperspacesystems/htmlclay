@@ -14,7 +14,9 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/panphora/htmlclay/internal/specwire"
@@ -62,6 +64,15 @@ func newControlRoot(id, baseDir string, registry *consentRegistry, host *commitH
 	}
 	if host != nil {
 		watcher.observe = root.observeOutside
+	}
+	if live := rootLiveOf(host); live != nil {
+		watcher.fileChanged = func(event, rel string, entry watchEntry) {
+			stamp := entry.mtime / int64(time.Millisecond)
+			if event == "unlink" {
+				stamp = time.Now().UnixMilli()
+			}
+			live.notifyFileChanged(rel, event, strconv.FormatInt(stamp, 10))
+		}
 	}
 	return root
 }

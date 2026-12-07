@@ -72,8 +72,10 @@ type config struct {
 	documentPolicy func(absPath, documentURL string) string
 	appScripts     func(ctx context.Context, absPath string, served []byte, documentURL string) []byte
 	appID          func(absPath string) string
-	installApp     func(absPath string) (string, error)
-	openApp        func(absPath string) (string, error)
+	// keptApart lists a served folder's apps installed from somewhere else (Options.KeptApart).
+	keptApart  func(rootID string) []string
+	installApp func(absPath string) (string, error)
+	openApp    func(absPath string) (string, error)
 	// openPath is a page's safe action on a path in home (Options.OpenPath).
 	openPath func(pageFile, kind, path string) string
 	// pageCall and pageEvents are a page's commands (Options.PageCall and

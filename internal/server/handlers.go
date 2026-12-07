@@ -909,6 +909,9 @@ func (s *Server) serveAsset(w http.ResponseWriter, r *http.Request, rawPath stri
 		return
 	}
 
+	if !uploaded && !stranger && isWatchedAssetName(real) {
+		s.watcher.trackAsset(s.sessions, real, r.URL.EscapedPath(), info)
+	}
 	name := filepath.Base(absPath)
 	setAssetHeaders(w, name, uploaded)
 	if stranger {
@@ -970,6 +973,16 @@ func setAssetHeaders(w http.ResponseWriter, name string, uploaded bool) {
 	if uploaded {
 		w.Header().Set("Content-Disposition", "attachment")
 	}
+}
+
+// isWatchedAssetName reports whether a served file is one whose changes open tabs are told about:
+// a script or a stylesheet.
+func isWatchedAssetName(name string) bool {
+	switch strings.ToLower(filepath.Ext(name)) {
+	case ".js", ".mjs", ".css":
+		return true
+	}
+	return false
 }
 
 // pagePath is the document a request came from, when its Referer names this

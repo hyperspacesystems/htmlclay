@@ -129,6 +129,9 @@ func newRootServer(root rootSpec, cfg config) (*rootServer, error) {
 	baseDir := registry.BaseReal()
 	liveRoot := newRootLive(runtime.Releases, runtime.Selected)
 	liveRoot.id = root.id
+	if cfg.keptApart != nil {
+		liveRoot.keptApart = func() []string { return cfg.keptApart(root.id) }
+	}
 	if cfg.service != nil {
 		liveRoot.notices = func(name string, payload any) {
 			cfg.events.appendNotice(root.id, name, payload)

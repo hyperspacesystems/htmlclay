@@ -85,10 +85,13 @@ type rootWatcher struct {
 	// observe tells the full host's service about a page document the watcher
 	// reports (commitHost.observeOutside); nil when no host is attached.
 	observe func(event, rel string)
-	known   map[string]watchEntry
-	pending map[string]watchPending
-	halt    chan struct{}
-	done    chan struct{}
+	// fileChanged tells the root's open documents that a script or stylesheet changed; nil when
+	// no live hooks are attached.
+	fileChanged func(event, rel string, entry watchEntry)
+	known       map[string]watchEntry
+	pending     map[string]watchPending
+	halt        chan struct{}
+	done        chan struct{}
 }
 
 func newRootWatcher(rootID, baseDir string, events *eventRing, guardLive guardLive) *rootWatcher {
@@ -227,6 +230,16 @@ func watchEventName(seen, isDir bool) string {
 	return "add"
 }
 
+// isWatchedAssetName reports whether rel is a script or stylesheet whose changes open tabs hear
+// about.
+func isWatchedAssetName(rel string) bool {
+	switch strings.ToLower(filepath.Ext(rel)) {
+	case ".js", ".mjs", ".css":
+		return true
+	}
+	return false
+}
+
 // publish appends the observation's frame and, for a document someone else
 // wrote, runs the data-loss guard's outside-edit pass, which reaches the tabs
 // through the root's live channel. Root-observer's saved-lane broadcast is the
@@ -235,6 +248,9 @@ func watchEventName(seen, isDir bool) string {
 // judges the edit as Local's observer does (observeOutside).
 func (w *rootWatcher) publish(event, rel string, entry watchEntry) {
 	w.events.changeFrame(w.rootID, event, rel)
+	if !entry.isDir && w.fileChanged != nil && isWatchedAssetName(rel) && (event == "add" || event == "change" || event == "unlink") {
+		w.fileChanged(event, rel, entry)
+	}
 	if entry.isDir || !isDocumentName(rel) {
 		return
 	}

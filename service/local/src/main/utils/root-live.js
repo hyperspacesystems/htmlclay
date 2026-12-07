@@ -1,6 +1,15 @@
 const { liveSync } = require('livesync-hyperclay');
 const runtimeAssets = require('../runtime-assets');
 
+// The text a tab that does not handle file-changed notices shows: an older ClayJS logs it, and a
+// legacy page with window.toast shows it, so it says to reload.
+const FILE_CHANGED_MSG = 'A file this page uses changed, so reload to get the update.';
+
+// Every document channel a tab has open, so a change to a separate script or stylesheet can reach
+// all of one root's open documents: livesync-hyperclay does not list its channels. Keyed by the
+// channel's live key; the value names the channel's root, its document and the connections on it.
+const openChannels = new Map();
+
 // A frame or an external-change notice goes to browsers, and a browser that receives
 // `https://clayjs.com/...` stylesheet hrefs morphs them in and then fetches them, which
 // fails offline. Both are projected the way a served document is, but without the
@@ -33,16 +42,71 @@ function liveKeyFor(root) {
   return (rel) => `${root.id}:${rel}`;
 }
 
+function rootScopeOf(root) {
+  return !root || root.kind === 'personal' ? '' : String(root.id);
+}
+
+// The URL path a root's origin serves rel at: every root is served from the top of its own origin.
+function urlPathOf(rel) {
+  return '/' + rel.split('/').map(encodeURIComponent).join('/');
+}
+
+function trackOpen(channel, scope, rel, res) {
+  let entry = openChannels.get(channel);
+  if (!entry) {
+    entry = { scope, rel, connections: new Set() };
+    openChannels.set(channel, entry);
+  }
+  entry.connections.add(res);
+}
+
+function trackClosed(channel, res) {
+  const entry = openChannels.get(channel);
+  if (!entry) return;
+  entry.connections.delete(res);
+  if (!entry.connections.size) openChannels.delete(channel);
+}
+
+// Tells the open documents in one root, on both lanes, that the separate file at rel changed, at the
+// address Go names (path). Go also names the documents that must not hear it (skip): apps installed
+// from somewhere else, which may load only their own uploads. Letter case is ignored, as Go's lens
+// ignores it. Each tab's frame is built here from the data alone, so the list never reaches a tab.
+// ClayJS reloads a matching stylesheet or script in place, or offers a reload.
+function notifyFileChanged(scope, rel, { path, change, stamp }, skip = []) {
+  const payload = {
+    msgType: 'info',
+    msg: FILE_CHANGED_MSG,
+    data: { kind: 'file-changed', path: path || urlPathOf(rel), change, stamp: String(stamp) },
+  };
+  const skipped = new Set(skip.map((doc) => doc.toLowerCase()));
+  for (const [channel, entry] of openChannels) {
+    if (entry.scope === scope && !skipped.has(entry.rel.toLowerCase())) liveSync.notify(channel, payload, { lane: 'all' });
+  }
+}
+
 function createRootLive(root) {
   const key = liveKeyFor(root);
+  const scope = rootScopeOf(root);
   return {
     key,
-    subscribe: (rel, res, opts) => liveSync.subscribe(key(rel), res, opts),
-    unsubscribe: (rel, res) => liveSync.unsubscribe(key(rel), res),
+    subscribe: (rel, res, opts) => {
+      trackOpen(key(rel), scope, rel, res);
+      return liveSync.subscribe(key(rel), res, opts);
+    },
+    unsubscribe: (rel, res) => {
+      trackClosed(key(rel), res);
+      return liveSync.unsubscribe(key(rel), res);
+    },
     broadcast: (rel, payload, opts) => liveSync.broadcast(key(rel), projectPayload(payload), opts),
     notify: (rel, payload, opts) => liveSync.notify(key(rel), projectNotice(payload), opts),
     markBrowserSave: (rel) => liveSync.markBrowserSave(key(rel)),
     wasBrowserSave: (rel) => liveSync.wasBrowserSave(key(rel)),
+    notifyFileChanged: (rel, data, skip) => notifyFileChanged(scope, rel, data, skip),
+    // A notice Go sent about a file in this root. A file-changed notice names the changed file,
+    // which no tab has open, so it reaches every document open in the root that Go does not skip.
+    fromGo: (rel, payload) => (payload?.data?.kind === 'file-changed'
+      ? notifyFileChanged(scope, rel, payload.data, payload.skip)
+      : liveSync.notify(key(rel), projectNotice(payload))),
   };
 }
 

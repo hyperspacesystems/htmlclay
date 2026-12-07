@@ -1237,6 +1237,53 @@ func (h *hub) notifyGuard(key, action, msg string, data any) []*subscriber {
 	return nil
 }
 
+// fileChangedMsg is the text a tab that does not handle file-changed notices shows: an older
+// ClayJS logs it, and a legacy page with window.toast shows it, so it says to reload.
+const fileChangedMsg = "A file this page uses changed, so reload to get the update."
+
+// fileChangedData is the data of a file-changed notice: the URL path a tab fetched the file at,
+// what happened to it (change, add or unlink), and a stamp that changes whenever the file does.
+type fileChangedData struct {
+	Kind   string `json:"kind"`
+	Path   string `json:"path"`
+	Change string `json:"change"`
+	Stamp  string `json:"stamp"`
+}
+
+// notifyFileChanged sends one info notice carrying data to every open document match accepts, on
+// both lanes, and returns the subscribers it could not reach. match runs outside the lock, as
+// sendFlush's does.
+func (h *hub) notifyFileChanged(match func(key string) bool, data fileChangedData) []*subscriber {
+	h.mu.Lock()
+	keys := make([]string, 0, len(h.subs))
+	for key := range h.subs {
+		keys = append(keys, key)
+	}
+	h.mu.Unlock()
+	var matched []string
+	for _, key := range keys {
+		if match(key) {
+			matched = append(matched, key)
+		}
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.closed {
+		return nil
+	}
+	var evicted []*subscriber
+	for _, key := range matched {
+		for _, lane := range []string{laneLive, laneSaved} {
+			seq := h.nextSeq()
+			if n := frame(seq, notifyPayload{Type: "notification", MsgType: "info", Msg: fileChangedMsg, Seq: seq, Data: data}); n != nil {
+				_, dropped := h.enqueue(key, lane, seq, n)
+				evicted = append(evicted, dropped...)
+			}
+		}
+	}
+	return evicted
+}
+
 // shutdown closes every stream and clears all replay state. Called before
 // http.Server.Shutdown, because active streams otherwise hold graceful shutdown
 // open until its timeout and are then force-closed.

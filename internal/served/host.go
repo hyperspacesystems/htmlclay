@@ -97,6 +97,10 @@ type Options struct {
 	// HTML file, so document GETs stamp data-clay-app="<id>" on <html>. Nil or
 	// "" stamps nothing.
 	AppID func(absPath string) string
+	// KeptApart lists the documents in the served folder rootID names that are HTML file apps
+	// installed from somewhere else, by their slash path inside the folder. Such an app may load
+	// only its own uploads (AppLens), so it hears about changes to nothing else. Nil lists none.
+	KeptApart func(rootID string) []string
 	// InstallApp asks the person, installs the document as its own app and
 	// opens it; OpenApp opens the app already installed. A non-empty refusal is
 	// a sentence the page shows as written.
@@ -184,6 +188,7 @@ func NewHost(o Options) *Host {
 		documentPolicy:  o.DocumentPolicy,
 		appScripts:      o.AppScripts,
 		appID:           o.AppID,
+		keptApart:       o.KeptApart,
 		installApp:      o.InstallApp,
 		openApp:         o.OpenApp,
 		openPath:        o.OpenPath,

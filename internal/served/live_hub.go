@@ -3,6 +3,7 @@ package served
 import (
 	"log"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 )
@@ -288,6 +289,26 @@ func (h *liveHub) notify(file string, notice liveNotice, lane string) {
 		return
 	}
 	h.writeToAllLocked(file, subscribers, message, "notify "+file, lane)
+}
+
+// notifyFileChanged sends one notice to every open channel of the root rootID names, on both
+// lanes, except the documents skip names. A root with no id (a test's) owns every channel.
+func (h *liveHub) notifyFileChanged(rootID string, notice liveNotice, skip []string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	prefix := liveKeyFor(rootID, "")
+	files := make([]string, 0, len(h.clients))
+	for file := range h.clients {
+		if strings.HasPrefix(file, prefix) && !skipsDocument(skip, strings.TrimPrefix(file, prefix)) {
+			files = append(files, file)
+		}
+	}
+	for _, file := range files {
+		seq := h.next()
+		message := h.withID(seq, "data: "+string(notice.frame())+"\n\n")
+		h.tapFrame(file, "all", seq, message)
+		h.writeToAllLocked(file, h.clients[file], message, "notify "+file, "all")
+	}
 }
 
 // liveLimits is writeEvent's opt-in backpressure: a connection whose socket has

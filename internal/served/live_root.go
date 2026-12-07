@@ -2,6 +2,8 @@ package served
 
 import (
 	"log"
+	"net/url"
+	"strings"
 
 	"github.com/panphora/htmlclay/internal/clayruntime"
 )
@@ -110,6 +112,9 @@ type rootLive struct {
 	// are Go's own, so notices and broadcasts go to Go's hub.
 	notices  func(name string, payload any)
 	attached func() bool
+	// keptApart lists the root's documents that are HTML file apps installed from somewhere else,
+	// by root-relative path (Options.KeptApart). Nil means none.
+	keptApart func() []string
 }
 
 func (l *rootLive) toService() bool {
@@ -201,6 +206,114 @@ func (l *rootLive) notify(rel string, notice liveNotice, lane string) {
 		return
 	}
 	live.notify(l.key(rel), projected, lane)
+}
+
+// fileChangedMsg is the text a tab that does not handle file-changed notices shows: an older
+// ClayJS logs it, and a legacy page with window.toast shows it, so it says to reload.
+const fileChangedMsg = "A file this page uses changed, so reload to get the update."
+
+// fileChangedData is the data of a file-changed notice: the URL path the root's origin serves the
+// file at, what happened to it (change, add or unlink), and a stamp that changes with the file.
+type fileChangedData struct {
+	Kind   string `json:"kind"`
+	Path   string `json:"path"`
+	Change string `json:"change"`
+	Stamp  string `json:"stamp"`
+}
+
+// urlPathOf is the URL path a served root's origin answers rel at: every served root is the top
+// folder of its own origin.
+func urlPathOf(rel string) string {
+	segments := strings.Split(rel, "/")
+	for i, segment := range segments {
+		segments[i] = url.PathEscape(segment)
+	}
+	return "/" + strings.Join(segments, "/")
+}
+
+// fileChangedNotice is a file-changed notice as the service receives it: the notice, and the
+// documents that must not hear it. The service builds each tab's frame from the data alone, so the
+// list never reaches a tab.
+type fileChangedNotice struct {
+	liveNotice
+	Skip []string `json:"skip,omitempty"`
+}
+
+// uploadAddressOf is the address serveUploadFile answers a file in the folder's uploads at, and
+// false for a file anywhere else.
+func uploadAddressOf(rel string) (string, bool) {
+	inner, ok := strings.CutPrefix(rel, uploadsFolder+"/")
+	if !ok || inner == "" {
+		return "", false
+	}
+	return "/_/uploads" + urlPathOf(inner), true
+}
+
+// inOwnUploads reports whether rel sits in the uploads folder of the document at doc: the only
+// files AppLens lets an app installed from somewhere else load.
+func inOwnUploads(doc, rel string) bool {
+	return strings.HasPrefix(rel, uploadsFolder+"/"+assetsFolderName(doc)+"/")
+}
+
+// skipsDocument reports whether the document at rel is one of skip. Letter case is ignored, as
+// AppLens ignores it where the disk does (sameDocRel), so another spelling of an app's own path
+// cannot hear what the app may not.
+func skipsDocument(skip []string, rel string) bool {
+	for _, doc := range skip {
+		if strings.EqualFold(cleanLensRel(doc), cleanLensRel(rel)) {
+			return true
+		}
+	}
+	return false
+}
+
+// notifyFileChanged tells this root's open documents, on both lanes, that the separate file at rel
+// changed, at each address their origin serves it from: its path in the folder, and its /_/uploads/
+// address when it sits in the folder's uploads. An app installed from somewhere else may load only
+// its own uploads (AppLens), so it hears only about a file there, at that address, and never learns
+// the names of the folder's other files. With a service attached the service owns the tabs'
+// streams, so each notice goes to it named by the changed file, with the documents it must skip
+// (root-live.js notifyFileChanged).
+func (l *rootLive) notifyFileChanged(rel, change, stamp string) {
+	var apart []string
+	if l.keptApart != nil {
+		apart = l.keptApart()
+	}
+	l.sendFileChanged(rel, urlPathOf(rel), change, stamp, apart)
+	if address, ok := uploadAddressOf(rel); ok {
+		var others []string
+		for _, doc := range apart {
+			if !inOwnUploads(doc, rel) {
+				others = append(others, doc)
+			}
+		}
+		l.sendFileChanged(rel, address, change, stamp, others)
+	}
+}
+
+func (l *rootLive) sendFileChanged(rel, path, change, stamp string, skip []string) {
+	notice := liveNotice{
+		MsgType: "info",
+		Msg:     fileChangedMsg,
+		Data:    fileChangedData{Kind: "file-changed", Path: path, Change: change, Stamp: stamp},
+	}
+	if l.toService() {
+		l.notices(rel, fileChangedNotice{liveNotice: notice, Skip: skip})
+		return
+	}
+	live.notifyFileChanged(l.id, notice, skip)
+}
+
+// rootLiveOf is the root live a commit host's live hooks publish through, or nil for a host
+// without them (a test's).
+func rootLiveOf(host *commitHost) *rootLive {
+	if host == nil {
+		return nil
+	}
+	if hooks, ok := host.hooks.(*liveHooks); ok {
+		return hooks.root
+	}
+	return nil
 }
 
 // resume is the replay store's answer for one subscription of this root: the

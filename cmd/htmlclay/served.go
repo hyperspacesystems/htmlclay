@@ -16,6 +16,7 @@ import (
 	"github.com/panphora/htmlclay/internal/config"
 	"github.com/panphora/htmlclay/internal/dashboard"
 	"github.com/panphora/htmlclay/internal/folderlock"
+	"github.com/panphora/htmlclay/internal/htmlfileapps"
 	"github.com/panphora/htmlclay/internal/mirror"
 	"github.com/panphora/htmlclay/internal/pathrel"
 	"github.com/panphora/htmlclay/internal/platform"
@@ -96,7 +97,51 @@ func (a *app) newServedHost() *served.Host {
 		DocumentPolicy: a.documentPolicy,
 		AppScripts:     a.projectAppScripts,
 		AppID:          a.installedAppID,
+		KeptApart:      a.keptApartApps,
 	})
+}
+
+// keptApartApps lists the documents in the served folder rootID names that are HTML file apps
+// installed from somewhere else, by their path inside the folder, the path AppLens serves them
+// at, and every path such an app left there by a move or an uninstall while HTML Clay runs. Such
+// an app may load only its own uploads, so it hears about changes to nothing else.
+func (a *app) keptApartApps(rootID string) []string {
+	if a.htmlFileApps == nil || a.htmlFileApps.store == nil {
+		return nil
+	}
+	a.htmlFileApps.keptApartMu.Lock()
+	rels := append([]string(nil), a.htmlFileApps.keptApartLeft[rootID]...)
+	a.htmlFileApps.keptApartMu.Unlock()
+	for _, rec := range a.htmlFileApps.store.List() {
+		if rec.Owner == htmlfileapps.OwnerYours {
+			continue
+		}
+		owner, err := a.ResolveDocument(canonicalPath(rec.DocumentPath))
+		if err == nil && owner.Kind == OwnerServed && owner.FolderID == rootID {
+			rels = append(rels, owner.RelativePath)
+		}
+	}
+	return rels
+}
+
+// keepApartAfter remembers the served path an app from somewhere else leaves by a move or an
+// uninstall. A tab open on it keeps its stream and still runs the app's code, so the path stays
+// kept apart until HTML Clay quits; after a restart the app's lens refuses a stream there.
+func (a *app) keepApartAfter(r htmlfileapps.Record, docPath string) {
+	d := a.htmlFileApps
+	if d == nil || r.Owner == htmlfileapps.OwnerYours || docPath == "" {
+		return
+	}
+	owner, err := a.ResolveDocument(canonicalPath(docPath))
+	if err != nil || owner.Kind != OwnerServed {
+		return
+	}
+	d.keptApartMu.Lock()
+	defer d.keptApartMu.Unlock()
+	if d.keptApartLeft == nil {
+		d.keptApartLeft = map[string][]string{}
+	}
+	d.keptApartLeft[owner.FolderID] = append(d.keptApartLeft[owner.FolderID], owner.RelativePath)
 }
 
 // noteServedPageLoad records a served document that answered a top-level page

@@ -107,6 +107,17 @@ func (co *streamCoordinator) notifyWarning(f *session.File, msg string) {
 	co.evict(f, co.hub.notifyWarning(f.Path(), msg))
 }
 
+// notifyFileChanged tells every document site has open, on both lanes, that a separate file one of
+// its pages loaded changed. Only that site's documents hear it: another site sharing the hub (a
+// stranger file opened from the same folder) is never told about files it cannot read.
+func (co *streamCoordinator) notifyFileChanged(site *session.Manager, data fileChangedData) {
+	match := func(key string) bool {
+		_, open := site.LookupByPath(key)
+		return open
+	}
+	co.evict(nil, co.hub.notifyFileChanged(match, data))
+}
+
 // publishExternalChange retains and delivers a watcher-detected change and reports
 // whether it reached an audience, so the watcher advances suppression only on a
 // durable receipt (publish before record).

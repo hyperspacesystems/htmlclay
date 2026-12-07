@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"slices"
+	"strconv"
 	"sync"
 	"time"
 
@@ -54,6 +55,62 @@ type statKey struct {
 
 func statOf(info os.FileInfo) statKey {
 	return statKey{size: info.Size(), modTime: info.ModTime(), ident: fileIdentity(info)}
+}
+
+// maxAssetsPerRoot caps the scripts and stylesheets watched for one site. When a site's pages
+// load more, the one served longest ago stops being watched. A page that keeps ClayJS beside
+// itself loads about 100 of its files in edit mode after the page's own, so the cap leaves room
+// for those; a poll reads only their metadata.
+const maxAssetsPerRoot = 256
+
+// assetWatch is one script or stylesheet a page in a read root loaded, polled beside the open
+// documents so their tabs hear when it changes. Only its metadata is read, never the file.
+type assetWatch struct {
+	urlPath string
+	stat    statKey
+	present bool
+	// A change waits out the quiet interval as a candidate, as a document's does, so an editor
+	// that writes twice in a row sends one notice.
+	pending        bool
+	pendingStat    statKey
+	pendingPresent bool
+	pendingAt      time.Time
+	servedAt       time.Time
+}
+
+// assetChange is one confirmed change to a watched asset, ready to send.
+type assetChange struct {
+	site *session.Manager
+	data fileChangedData
+}
+
+// observe folds one stat into the asset and reports a change once it has held still for quiet.
+// Caller holds assetsMu.
+func (a *assetWatch) observe(present bool, cur statKey, now time.Time, quiet time.Duration) (fileChangedData, bool) {
+	if present == a.present && cur == a.stat {
+		a.pending = false
+		return fileChangedData{}, false
+	}
+	if !a.pending || present != a.pendingPresent || cur != a.pendingStat {
+		a.pending, a.pendingPresent, a.pendingStat, a.pendingAt = true, present, cur, now
+		return fileChangedData{}, false
+	}
+	if now.Sub(a.pendingAt) < quiet {
+		return fileChangedData{}, false
+	}
+	change := "change"
+	switch {
+	case !present:
+		change = "unlink"
+	case !a.present:
+		change = "add"
+	}
+	a.present, a.stat, a.pending = present, cur, false
+	stamp := now.UnixMilli()
+	if present {
+		stamp = cur.modTime.UnixMilli()
+	}
+	return fileChangedData{Kind: "file-changed", Path: a.urlPath, Change: change, Stamp: strconv.FormatInt(stamp, 10)}, true
 }
 
 type watchEntry struct {
@@ -130,6 +187,12 @@ type watcher struct {
 	appScriptsMu sync.Mutex
 	appScripts   func(ctx context.Context, absPath string, served []byte, documentURL string) []byte
 
+	// assetsMu guards assets: for each site (the session manager whose server served them), the
+	// scripts and stylesheets its pages loaded, keyed by absolute path. They are polled on the same
+	// goroutine as the documents, and a change reaches only that site's open documents.
+	assetsMu sync.Mutex
+	assets   map[*session.Manager]map[string]*assetWatch
+
 	wg sync.WaitGroup
 }
 
@@ -194,6 +257,82 @@ func newWatcher(store *versions.Store, logger *logging.Logger) *watcher {
 		quiet:      watchQuiet,
 		emptyQuiet: watchEmptyQuiet,
 		versions:   store,
+		assets:     make(map[*session.Manager]map[string]*assetWatch),
+	}
+}
+
+// trackAsset remembers that a page of site loaded absPath at urlPath, and what the file looked like
+// the first time it was served. Serving it again only refreshes its address: the baseline moves
+// only when a poll confirms a change and its notice goes out, so a tab that re-fetches the file
+// right after a save never swallows the notice the site's other tabs are owed.
+func (wt *watcher) trackAsset(site *session.Manager, absPath, urlPath string, info os.FileInfo) {
+	wt.assetsMu.Lock()
+	defer wt.assetsMu.Unlock()
+	set := wt.assets[site]
+	if set == nil {
+		set = make(map[string]*assetWatch)
+		wt.assets[site] = set
+	}
+	now := time.Now()
+	if a, ok := set[absPath]; ok {
+		a.urlPath = urlPath
+		a.servedAt = now
+		return
+	}
+	if len(set) >= maxAssetsPerRoot {
+		oldest := ""
+		for p, a := range set {
+			if oldest == "" || a.servedAt.Before(set[oldest].servedAt) {
+				oldest = p
+			}
+		}
+		delete(set, oldest)
+	}
+	set[absPath] = &assetWatch{urlPath: urlPath, stat: statOf(info), present: true, servedAt: now}
+}
+
+// checkAssets stats every watched asset and sends one file-changed notice for each change that
+// held still for the quiet interval. The stats run outside assetsMu, so a page loading an asset
+// never waits on a poll. A file that is gone is forgotten once its unlink notice is out.
+func (wt *watcher) checkAssets(now time.Time) {
+	type target struct {
+		site  *session.Manager
+		path  string
+		asset *assetWatch
+	}
+	wt.assetsMu.Lock()
+	var targets []target
+	for site, set := range wt.assets {
+		for p, a := range set {
+			targets = append(targets, target{site, p, a})
+		}
+	}
+	wt.assetsMu.Unlock()
+
+	var changes []assetChange
+	for _, t := range targets {
+		var cur statKey
+		info, err := os.Lstat(t.path)
+		present := err == nil && info.Mode().IsRegular()
+		if present {
+			cur = statOf(info)
+		}
+		wt.assetsMu.Lock()
+		if data, ok := t.asset.observe(present, cur, now, wt.quiet); ok {
+			changes = append(changes, assetChange{site: t.site, data: data})
+			if !present {
+				if set := wt.assets[t.site]; set != nil && set[t.path] == t.asset {
+					delete(set, t.path)
+					if len(set) == 0 {
+						delete(wt.assets, t.site)
+					}
+				}
+			}
+		}
+		wt.assetsMu.Unlock()
+	}
+	for _, c := range changes {
+		wt.coord.notifyFileChanged(c.site, c.data)
 	}
 }
 
@@ -402,6 +541,7 @@ func (wt *watcher) tick() {
 	for _, e := range entries {
 		wt.check(e)
 	}
+	wt.checkAssets(time.Now())
 }
 
 // check runs one poll for one file. Every state field it touches belongs to the
