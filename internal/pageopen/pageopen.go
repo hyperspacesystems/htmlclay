@@ -33,15 +33,16 @@ var (
 	ErrHidden      = errors.New("Paths in hidden folders cannot be opened.")
 	ErrNotDocument = errors.New("Only documents can be opened, never apps, scripts, installers, shortcuts or HTML files.")
 	ErrBusy        = errors.New("Too many requests. Try again in a few seconds.")
+	ErrBusyLong    = errors.New("Too many requests. Try again in a few minutes.")
 )
 
 // documents are the extensions that open as a document. Everything else is
 // refused, including HTML, scripts, apps, installers, archives, disk images,
-// shortcuts and documents with macros.
+// shortcuts, macro-enabled Office files and the old binary Office formats.
 var documents = map[string]bool{
 	"pdf": true, "txt": true, "md": true, "markdown": true, "rtf": true, "csv": true, "tsv": true, "json": true, "log": true,
 	"png": true, "jpg": true, "jpeg": true, "gif": true, "webp": true, "heic": true, "heif": true, "tif": true, "tiff": true, "bmp": true, "ico": true, "avif": true,
-	"doc": true, "docx": true, "xls": true, "xlsx": true, "ppt": true, "pptx": true, "odt": true, "ods": true, "odp": true,
+	"docx": true, "xlsx": true, "pptx": true, "odt": true, "ods": true, "odp": true,
 	"pages": true, "numbers": true, "key": true, "epub": true,
 	"mp3": true, "m4a": true, "wav": true, "aac": true, "flac": true, "ogg": true,
 	"mp4": true, "m4v": true, "mov": true, "webm": true, "mkv": true, "avi": true,
@@ -107,17 +108,9 @@ func inside(home, p string) error {
 }
 
 // CheckKind refuses a document whose name is not on the documents list.
-func CheckKind(kind Kind, p string) error { return checkKindOn(runtime.GOOS, kind, p) }
-
-// checkKindOn is CheckKind for one system. On Windows a reveal goes through
-// explorer /select, which splits its argument at commas and quotes, so a path
-// holding either could make Explorer open another file; it is refused.
-func checkKindOn(goos string, kind Kind, p string) error {
+func CheckKind(kind Kind, p string) error {
 	if kind == Document && !IsDocument(p) {
 		return ErrNotDocument
-	}
-	if kind == Reveal && goos == "windows" && strings.ContainsAny(p, ",\"") {
-		return ErrPath
 	}
 	return nil
 }
@@ -145,16 +138,20 @@ func Real(home, p string, kind Kind, deny ...string) (string, error) {
 	if err := inside(realHome, real); err != nil {
 		return "", err
 	}
+	var denied []os.FileInfo
 	for _, d := range deny {
 		if d == "" {
 			continue
 		}
-		if dr, err := filepath.EvalSymlinks(d); err == nil {
-			d = dr
+		if info, err := os.Stat(d); err == nil {
+			denied = append(denied, info)
 		}
-		if rel, err := filepath.Rel(d, real); err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-			return "", errors.New("inside HTML Clay's own files")
-		}
+	}
+	if under(real, denied) {
+		return "", errors.New("inside HTML Clay's own files")
+	}
+	if kind == Document && uploaded(real) {
+		return "", errors.New("a file a page uploaded")
 	}
 	if err := CheckKind(kind, real); err != nil {
 		return "", err
@@ -180,4 +177,36 @@ func Real(home, p string, kind Kind, deny ...string) (string, error) {
 		}
 	}
 	return real, nil
+}
+
+// under reports whether p is one of the denied folders or inside one, by file
+// identity, so a path spelled in another case on a case-insensitive disk still
+// matches.
+func under(p string, denied []os.FileInfo) bool {
+	if len(denied) == 0 {
+		return false
+	}
+	for {
+		if info, err := os.Stat(p); err == nil {
+			for _, d := range denied {
+				if os.SameFile(info, d) {
+					return true
+				}
+			}
+		}
+		parent := filepath.Dir(p)
+		if parent == p {
+			return false
+		}
+		p = parent
+	}
+}
+
+// uploaded reports whether p sits where HTML Clay stores a page's uploads, in
+// the uploads library or a served folder: uploads/assets-<name>/<file>. A page
+// can write a file there, so it must not then open it.
+func uploaded(p string) bool {
+	parent := filepath.Dir(p)
+	return strings.HasPrefix(strings.ToLower(filepath.Base(parent)), "assets-") &&
+		strings.EqualFold(filepath.Base(filepath.Dir(parent)), "uploads")
 }

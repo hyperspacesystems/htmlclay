@@ -59,13 +59,13 @@ func TestLexicalRefusesOutsideHomeAndHiddenFolders(t *testing.T) {
 }
 
 func TestCheckKindAllowsOnlyDocuments(t *testing.T) {
-	ok := []string{"a.PDF", "b.docx", "c.mp4"}
+	ok := []string{"a.PDF", "b.docx", "c.mp4", "a.rtf", "a.odt"}
 	for _, p := range ok {
 		if err := CheckKind(Document, p); err != nil {
 			t.Errorf("CheckKind(document, %q) = %v, want nil", p, err)
 		}
 	}
-	refused := []string{"a.html", "a.htmlclay", "a.svg", "a.command", "a.sh", "a.app", "a.zip", "a.dmg", "a.webloc", "a.docm", "noext"}
+	refused := []string{"a.html", "a.htmlclay", "a.svg", "a.command", "a.sh", "a.app", "a.zip", "a.dmg", "a.webloc", "a.docm", "a.doc", "a.xls", "a.ppt", "noext"}
 	for _, p := range refused {
 		if err := CheckKind(Document, p); !errors.Is(err, ErrNotDocument) {
 			t.Errorf("CheckKind(document, %q) = %v, want ErrNotDocument", p, err)
@@ -135,25 +135,6 @@ func TestRealRefusesLinksIntoHiddenFoldersExecutablesAndNonFiles(t *testing.T) {
 	}
 }
 
-func TestRevealOnWindowsRefusesCommasAndQuotes(t *testing.T) {
-	comma := `C:\Users\me\a,b.pdf`
-	quote := `C:\Users\me\a"b.pdf`
-	if err := checkKindOn("windows", Reveal, comma); !errors.Is(err, ErrPath) {
-		t.Errorf("a comma path on windows = %v, want ErrPath", err)
-	}
-	if err := checkKindOn("windows", Reveal, quote); !errors.Is(err, ErrPath) {
-		t.Errorf("a quote path on windows = %v, want ErrPath", err)
-	}
-	for _, goos := range []string{"darwin", "linux"} {
-		if err := checkKindOn(goos, Reveal, comma); err != nil {
-			t.Errorf("a comma path on %s = %v, want nil", goos, err)
-		}
-	}
-	if err := checkKindOn("windows", Document, comma); err != nil {
-		t.Errorf("a comma document path on windows = %v, want nil", err)
-	}
-}
-
 func TestRealRefusesHTMLClaysOwnFolders(t *testing.T) {
 	home := t.TempDir()
 	cfg := filepath.Join(home, "cfg")
@@ -166,6 +147,13 @@ func TestRealRefusesHTMLClaysOwnFolders(t *testing.T) {
 	}
 	if _, err := Real(home, grants, Document, cfg); err == nil {
 		t.Error("a file inside HTML Clay's own folder must be refused")
+	}
+	if _, err := os.Stat(filepath.Join(home, "CFG")); err == nil {
+		if _, err := Real(home, filepath.Join(home, "CFG", "grants.json"), Document, cfg); err == nil {
+			t.Error("a file inside HTML Clay's own folder spelled in another case must be refused")
+		}
+	} else {
+		t.Log("this disk is case-sensitive; the other-case check is skipped")
 	}
 	if _, err := Real(home, grants, Document); err != nil {
 		t.Errorf("Real(grants.json) without deny = %v, want nil", err)
@@ -211,5 +199,47 @@ func TestRealRefusesMacPackages(t *testing.T) {
 	}
 	if _, err := Real(home, plain, Folder); err != nil {
 		t.Errorf("a plain folder = %v, want nil", err)
+	}
+}
+
+func TestRealRefusesDocumentsAPageUploaded(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Unix permissions")
+	}
+	home := t.TempDir()
+	library := filepath.Join(home, "htmlclay", "uploads", "assets-x")
+	if err := os.MkdirAll(library, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	libraryDoc := filepath.Join(library, "report.docx")
+	if err := os.WriteFile(libraryDoc, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	served := filepath.Join(home, "Site", "uploads", "assets-page")
+	if err := os.MkdirAll(served, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	servedDoc := filepath.Join(served, "invoice.pdf")
+	if err := os.WriteFile(servedDoc, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	plain := filepath.Join(home, "Docs", "assets-x")
+	if err := os.MkdirAll(plain, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	plainDoc := filepath.Join(plain, "plain.pdf")
+	if err := os.WriteFile(plainDoc, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{libraryDoc, servedDoc} {
+		if _, err := Real(home, p, Document); err == nil {
+			t.Errorf("Real(document, %q) = nil, want refusal", p)
+		}
+	}
+	if _, err := Real(home, plainDoc, Document); err != nil {
+		t.Errorf("Real(document, %q) = %v, want nil", plainDoc, err)
+	}
+	if _, err := Real(home, libraryDoc, Reveal); err != nil {
+		t.Errorf("Real(reveal, %q) = %v, want nil", libraryDoc, err)
 	}
 }

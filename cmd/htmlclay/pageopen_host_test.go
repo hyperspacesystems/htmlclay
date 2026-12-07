@@ -3,6 +3,8 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -119,8 +121,8 @@ func TestOpenForPageCallsTheSeamAfterReplying(t *testing.T) {
 }
 
 // One page may ask five times in ten seconds; the window rolls forward and other
-// pages are unaffected. Bug that fails it: a limit shared by every page, or one
-// that never resets.
+// pages are unaffected. Bug that fails it: a page limit that never resets, or one
+// page's requests counted against another's.
 func TestOpenLimitAllowsFiveInTenSeconds(t *testing.T) {
 	var limit openLimit
 	t0 := time.Now()
@@ -137,6 +139,180 @@ func TestOpenLimitAllowsFiveInTenSeconds(t *testing.T) {
 	}
 	if !limit.allow("p", t0.Add(11*time.Second)) {
 		t.Error("a request after the window was refused, want allowed")
+	}
+}
+
+// The per-page limit also caps long use, and all pages together are capped, so
+// neither one page nor a pack of sibling pages opens windows forever. Bug that
+// fails it: only the short per-page limit (one page or a pack of sibling pages
+// keeps opening windows forever).
+func TestOpenLimitCapsLongUseAndAllPagesTogether(t *testing.T) {
+	t0 := time.Now()
+
+	var one openLimit
+	for i := 0; i < 6; i++ {
+		at := t0.Add(time.Duration(i) * 11 * time.Second)
+		for j := 0; j < 5; j++ {
+			if err := one.take("p", at); err != nil {
+				t.Fatalf("request %d at %v: %v, want taken", i*5+j+1, at.Sub(t0), err)
+			}
+		}
+	}
+	if err := one.take("p", t0.Add(66*time.Second)); !errors.Is(err, pageopen.ErrBusyLong) {
+		t.Errorf("the 31st request inside ten minutes = %v, want ErrBusyLong", err)
+	}
+	if err := one.take("p", t0.Add(11*time.Minute)); err != nil {
+		t.Errorf("a request after ten minutes = %v, want taken", err)
+	}
+
+	var pack openLimit
+	for i := 0; i < 15; i++ {
+		if err := pack.take(fmt.Sprintf("page%d", i), t0); err != nil {
+			t.Fatalf("page %d at t0: %v, want taken", i, err)
+		}
+	}
+	if err := pack.take("page15", t0); !errors.Is(err, pageopen.ErrBusy) {
+		t.Errorf("the 16th page inside ten seconds = %v, want ErrBusy", err)
+	}
+	if err := pack.take("page15", t0.Add(11*time.Second)); err != nil {
+		t.Errorf("the 16th page after ten seconds = %v, want taken", err)
+	}
+
+	var spread openLimit
+	for batch := 0; batch < 5; batch++ {
+		at := t0.Add(time.Duration(batch) * 11 * time.Second)
+		for i := 0; i < 12; i++ {
+			if err := spread.take(fmt.Sprintf("p%d-%d", batch, i), at); err != nil {
+				t.Fatalf("batch %d page %d: %v, want taken", batch, i, err)
+			}
+		}
+	}
+	if err := spread.take("sixtyfirst", t0.Add(55*time.Second)); !errors.Is(err, pageopen.ErrBusyLong) {
+		t.Errorf("the 61st page inside ten minutes = %v, want ErrBusyLong", err)
+	}
+}
+
+// A double-click on a page's list is one action, not two taken and run twice.
+// Bug that fails it: a double-click run twice and counted twice.
+func TestOpenForPageCountsADoubleClickOnce(t *testing.T) {
+	home, err := resolveSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := buildTestApp(t, home, t.TempDir())
+	calls := make(chan string, 4)
+	a.rt.openPath = func(kind, path string) error {
+		calls <- kind + "|" + path
+		return nil
+	}
+	for _, name := range []string{"a.pdf", "b.pdf"} {
+		if err := os.WriteFile(filepath.Join(home, name), []byte("%PDF"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	page := filepath.Join(home, "site", "page.html")
+
+	if got := a.openForPage(page, "document", "~/a.pdf"); got != "" {
+		t.Fatalf("the first click = %q, want no refusal", got)
+	}
+	if got := a.openForPage(page, "document", "~/a.pdf"); got != "" {
+		t.Fatalf("the second click = %q, want no refusal", got)
+	}
+	select {
+	case got := <-calls:
+		if want := "document|" + filepath.Join(home, "a.pdf"); got != want {
+			t.Errorf("the double-click's one call = %q, want %q", got, want)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("the first click never reached the seam")
+	}
+	select {
+	case got := <-calls:
+		t.Errorf("the double-click ran twice; second call %q", got)
+	case <-time.After(200 * time.Millisecond):
+	}
+	if got := a.openForPage(page, "document", "~/b.pdf"); got != "" {
+		t.Fatalf("a different path = %q, want no refusal", got)
+	}
+	select {
+	case got := <-calls:
+		if want := "document|" + filepath.Join(home, "b.pdf"); got != want {
+			t.Errorf("seam got %q, want %q", got, want)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("a different path never reached the seam")
+	}
+}
+
+// Where the file manager call splits at commas, a reveal of a path holding one
+// opens its folder instead. Bug that fails it: Explorer handed a comma path.
+func TestOpenNowRevealsACommaPathByOpeningItsFolder(t *testing.T) {
+	home, err := resolveSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := buildTestApp(t, home, t.TempDir())
+	calls := make(chan string, 4)
+	a.rt.openPath = func(kind, path string) error {
+		calls <- kind + "|" + path
+		return nil
+	}
+	folder := filepath.Join(home, "Smith, John")
+	if err := os.MkdirAll(folder, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	doc := filepath.Join(folder, "cv.pdf")
+	if err := os.WriteFile(doc, []byte("%PDF"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	old := revealSplitsCommas
+	revealSplitsCommas = true
+	t.Cleanup(func() { revealSplitsCommas = old })
+	if err := a.openNow(pageopen.Reveal, doc); err != nil {
+		t.Fatalf("openNow(reveal): %v", err)
+	}
+	if got, want := <-calls, "folder|"+folder; got != want {
+		t.Errorf("seam got %q, want %q", got, want)
+	}
+
+	revealSplitsCommas = false
+	if err := a.openNow(pageopen.Reveal, doc); err != nil {
+		t.Fatalf("openNow(reveal) without comma splitting: %v", err)
+	}
+	if got, want := <-calls, "reveal|"+doc; got != want {
+		t.Errorf("seam got %q, want %q", got, want)
+	}
+}
+
+// A page must not open a file it uploaded into a served folder either. Bug that
+// fails it: the uploads rule applied only to the uploads library.
+func TestOpenNowRefusesAFileAPageUploadedInAServedFolder(t *testing.T) {
+	home, err := resolveSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := buildTestApp(t, home, t.TempDir())
+	called := make(chan string, 1)
+	a.rt.openPath = func(kind, path string) error {
+		called <- kind + "|" + path
+		return nil
+	}
+	dir := filepath.Join(home, "Site", "uploads", "assets-page")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	doc := filepath.Join(dir, "invoice.pdf")
+	if err := os.WriteFile(doc, []byte("%PDF"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.openNow(pageopen.Document, doc); err == nil {
+		t.Error("a file a page uploaded into a served folder was opened")
+	}
+	select {
+	case got := <-called:
+		t.Errorf("an uploaded file reached the seam: %q", got)
+	default:
 	}
 }
 
