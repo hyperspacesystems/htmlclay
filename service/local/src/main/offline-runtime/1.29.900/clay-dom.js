@@ -70,7 +70,7 @@
     });
   }
   return { tree: tree, runtime: clay.__runtime };
-})({"dir":"m/","manifest":"manifest-049A6E09.js","edit":"manifest-edit-31750125.js","preload":["dom/dom-helpers-ZTZXTFSV.js","c-EB5Z5W4D.js","c-WRBKEJD4.js","c-VHNSBD2M.js","manifest-049A6E09.js"]})
+})({"dir":"m/","manifest":"manifest-57CF5405.js","edit":"manifest-edit-4CB8D376.js","preload":["dom/dom-helpers-ZTZXTFSV.js","c-EB5Z5W4D.js","c-WRBKEJD4.js","c-VHNSBD2M.js","manifest-57CF5405.js"]})
 
   clay.loaded.dom = __clayChunks.runtime.then(function (R) {
   if (!R.chunks) return import(__clayChunks.tree + "/src/dom/dom-helpers.js");

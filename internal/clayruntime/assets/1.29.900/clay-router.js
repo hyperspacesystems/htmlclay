@@ -70,7 +70,7 @@
     });
   }
   return { tree: tree, runtime: clay.__runtime };
-})({"dir":"m/","manifest":"manifest-049A6E09.js","edit":"manifest-edit-31750125.js","preload":["route/route-62CHXL5B.js","c-VHNSBD2M.js","manifest-049A6E09.js"]})
+})({"dir":"m/","manifest":"manifest-57CF5405.js","edit":"manifest-edit-4CB8D376.js","preload":["route/route-62CHXL5B.js","c-VHNSBD2M.js","manifest-57CF5405.js"]})
 
   // Mirror the hash onto <html> now, before the module loads, so a saved
   // show-when:route-* rule is right at first paint. The module re-applies.

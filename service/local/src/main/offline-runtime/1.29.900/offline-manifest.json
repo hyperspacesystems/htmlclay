@@ -1,11 +1,11 @@
 {
   "schema": 1,
   "version": "1.29.900",
-  "chunkBuild": "375d905b523f9e76f080360300c11571c1046716e69689511e0b4f92de428c9c",
+  "chunkBuild": "90f0f1460dffb882f056cb016dca4aaba4ff4bad69aca46456c85d3bf46aff4d",
   "files": {
     "all.js": {
       "source": "dist/all.js",
-      "sha256": "2501578d25eca482496709eda231dd0a0cea761f4886119c5bd45a7377c83ef5",
+      "sha256": "ab4f80218672aed2480f4bd8055907bee8ff6cfcd12d79418955bc6ada3c3834",
       "bytes": 4115,
       "type": "text/javascript; charset=utf-8"
     },
@@ -23,56 +23,56 @@
     },
     "clay-dom.js": {
       "source": "dist/clay-dom.js",
-      "sha256": "439f822d33e451d36fa05266f7adbba0d62305bc0ea9d8c31d1d40a7a1d88e38",
+      "sha256": "7f2cba342c858724b656419ff2a6454ad5174ffe3cb515e7327d166cde9a2adc",
       "bytes": 4060,
       "type": "text/javascript; charset=utf-8"
     },
     "clay-events.js": {
       "source": "dist/clay-events.js",
-      "sha256": "866320c5d21d543d3a106e2936f5460ab95ff9f8e158cb60f4c3832d4724c1ba",
+      "sha256": "dbf562b62729a6e2ee0dd3ce6fdcce5cd5fefcd69623e1d15bf7946edaba9bec",
       "bytes": 5284,
       "type": "text/javascript; charset=utf-8"
     },
     "clay-internals.js": {
       "source": "dist/clay-internals.js",
-      "sha256": "71f5d1b886259ea2ec00f5e46ba57ac88568f96e13cd1762d76275aa39936a23",
+      "sha256": "6c53f995eecc132d6506fc9ad9bec383671e334f86629cf8707f26ee8f4a13d6",
       "bytes": 4500,
       "type": "text/javascript; charset=utf-8"
     },
     "clay-options.js": {
       "source": "dist/clay-options.js",
-      "sha256": "f46e188d3feb4cc36768c99fa784a66f7e148a4aa7616aa7d4489f781e5237c2",
+      "sha256": "9b775cd048723a3c806a6600b68f531e3bc1f2b9ef032c6b9dc6eede3fbf2787",
       "bytes": 4468,
       "type": "text/javascript; charset=utf-8"
     },
     "clay-router.js": {
       "source": "dist/clay-router.js",
-      "sha256": "53e74a12374005787905e4da54ce05f077591b833b8213dd692ab29ec03efb00",
+      "sha256": "b7ca389d37f5c41c4ffeb923f5e001e8332fe25bae8b64b561eccba2609d6fec",
       "bytes": 4556,
       "type": "text/javascript; charset=utf-8"
     },
     "clay-ui.js": {
       "source": "dist/clay-ui.js",
-      "sha256": "ac234f09e342a939b551936f9abf8f3a955edc755c8d5573a10596e96d570f6a",
+      "sha256": "599ada10c0188f7cb1b60cad1f2e8cbfa07a2a81eea9f397637011b0cb09fd01",
       "bytes": 4765,
       "type": "text/javascript; charset=utf-8"
     },
     "clay-utils.js": {
       "source": "dist/clay-utils.js",
-      "sha256": "e6743f4f2ec5c29bf5d2e6eb13a397b2fe81763c6ad62eeb18b1b063bc7f58fa",
+      "sha256": "7fcae69eaebd7e52afde875fccb34862ad9afe68435199dda7c754b380d3aab0",
       "bytes": 4065,
       "type": "text/javascript; charset=utf-8"
     },
     "clay.js": {
       "source": "dist/clay.js",
-      "sha256": "97d7708b06a7313841b55ef0b130a344f8dec60a0a068ef275a9df2489f5b980",
+      "sha256": "5cf7096ab6e42f90f2b0c29156f4f6bf059bebd35e0940dccee78ed1cb73328b",
       "bytes": 7174,
       "type": "text/javascript; charset=utf-8"
     },
     "clay.standalone.js": {
       "source": "dist/clay.standalone.js",
-      "sha256": "37b4138fcb4ec8213f14ddbffa2d52c96bdd59470f3c6e5f32b0d3ab22d25401",
-      "bytes": 9059782,
+      "sha256": "24101ef972592a07b6795d8581f165dd10921b5df975d0f46b1511db6670449b",
+      "bytes": 9061627,
       "type": "text/javascript; charset=utf-8"
     },
     "compat/highlight-11.9.0.min.js": {
@@ -1881,6 +1881,12 @@
       "bytes": 368,
       "type": "text/javascript; charset=utf-8"
     },
+    "m/c-XQNQXG67.js": {
+      "source": "dist/m/c-XQNQXG67.js",
+      "sha256": "a8b55477b588710cb7ff74883054434ed79c6f0c5ac805dba8e68a8824a7bd84",
+      "bytes": 1090,
+      "type": "text/javascript; charset=utf-8"
+    },
     "m/c-XRUALYA5.js": {
       "source": "dist/m/c-XRUALYA5.js",
       "sha256": "db3d234f60e1ef57dd295369c167ccd16a598bac3e03d3ece4ebda129c12ca82",
@@ -2163,28 +2169,28 @@
       "bytes": 248,
       "type": "text/javascript; charset=utf-8"
     },
-    "m/loader-5XAJ7LDA.js": {
-      "source": "dist/m/loader-5XAJ7LDA.js",
-      "sha256": "86c0be83e4f83455639f7138eb64be7c6cef68cf7f7b99a7a8dd9406819243e6",
-      "bytes": 21509,
+    "m/loader-RDSHHN3J.js": {
+      "source": "dist/m/loader-RDSHHN3J.js",
+      "sha256": "74c3d9ea0c559df2df3f82c0a3727758570937131e94e8b9efe2e05ef76f4298",
+      "bytes": 21571,
       "type": "text/javascript; charset=utf-8"
     },
-    "m/manifest-049A6E09.js": {
-      "source": "dist/m/manifest-049A6E09.js",
-      "sha256": "049a6e092925807f358d58594332236dfef47b38d5cd042065ac590a5ecd56c3",
+    "m/manifest-57CF5405.js": {
+      "source": "dist/m/manifest-57CF5405.js",
+      "sha256": "57cf540546ab6aadaad8b04071771034c8a2af216f0108f2de5f7d73acaf0699",
       "bytes": 10594,
       "type": "text/javascript; charset=utf-8"
     },
-    "m/manifest-edit-31750125.js": {
-      "source": "dist/m/manifest-edit-31750125.js",
-      "sha256": "317501258bba366188552cdb03bb052830e22c6190fbc50e550f3d3fd7ad8232",
-      "bytes": 42939,
+    "m/manifest-edit-4CB8D376.js": {
+      "source": "dist/m/manifest-edit-4CB8D376.js",
+      "sha256": "4cb8d376aa3cc7a1e222150cdf41416ff1f066ff76377c8432c9fd5406200ff8",
+      "bytes": 43131,
       "type": "text/javascript; charset=utf-8"
     },
     "m/manifest.json": {
       "source": "dist/m/manifest.json",
-      "sha256": "b1e092e11e85c5b79f17c777b734274fdd3f3ed99ae82da3671aa054992b812c",
-      "bytes": 153197,
+      "sha256": "fe3e5694fb55f167c923c671fd71605cee8bd964f4ccd851031405358148c878",
+      "bytes": 153734,
       "type": "application/json"
     },
     "m/options/options-5Z2U24HH.js": {
@@ -2937,6 +2943,12 @@
       "bytes": 24781,
       "type": "text/javascript; charset=utf-8"
     },
+    "src/core/use.js": {
+      "source": "src/core/use.js",
+      "sha256": "0c904201a6ad1ec56f8f2cd0a6161005bcf9a793c304447c46dfdf7c4e89ec53",
+      "bytes": 1348,
+      "type": "text/javascript; charset=utf-8"
+    },
     "src/core/version.js": {
       "source": "src/core/version.js",
       "sha256": "44d85d72a3258cafc8d2afe49edf71798390f46aae06e0cb5dac697ffc5bb1eb",
@@ -3497,8 +3509,8 @@
     },
     "src/loader.js": {
       "source": "src/loader.js",
-      "sha256": "053715f9e53ab834c9944c9aaf5d2360898f2d124e4c63be851365c0ec796ff7",
-      "bytes": 21461,
+      "sha256": "c728db01b2292354677bf63023c299d34d7ce7725ead7936c203ccf87b70e777",
+      "bytes": 21546,
       "type": "text/javascript; charset=utf-8"
     },
     "src/options/options.js": {

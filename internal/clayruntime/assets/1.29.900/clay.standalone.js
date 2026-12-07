@@ -27829,7 +27829,7 @@
                 }
                 if (!greeted) {
                   if (data.type !== "hello") return;
-                  if (!Array.isArray(data.features) || !this._workerFeatures.every((feature) => data.features.includes(feature))) {
+                  if (!Array.isArray(data.features) || !this._workerFeatures.every((feature2) => data.features.includes(feature2))) {
                     worker.onerror();
                     return;
                   }
@@ -62899,10 +62899,10 @@ ${parts.join("\n")}
             const sources2 = select(doc, "rescue", "Source table");
             for (const table2 of tables2) sources2.append(option(doc, table2.id, `${table2.name} (${table2.rows} ${table2.rows === 1 ? "row" : "rows"})`));
             this.brokenSelect = sources2;
-            const use = element(doc, "button", "blockeditor-chart-use", "Use this table");
-            use.type = "button";
-            use.dataset.action = "use";
-            actions.append(sources2, use);
+            const use2 = element(doc, "button", "blockeditor-chart-use", "Use this table");
+            use2.type = "button";
+            use2.dataset.action = "use";
+            actions.append(sources2, use2);
           }
           const remove5 = element(doc, "button", "blockeditor-chart-delete", "Delete chart");
           remove5.type = "button";
@@ -64179,13 +64179,13 @@ ${parts.join("\n")}
       if (installed7.has(id2)) return Promise.resolve(installed7.get(id2));
       let shared = pending9.get(id2);
       if (!shared) {
-        shared = loadFor(id2).then((mod) => disposed ? null : Promise.resolve(install10(id2, mod))).then((feature) => {
+        shared = loadFor(id2).then((mod) => disposed ? null : Promise.resolve(install10(id2, mod))).then((feature2) => {
           if (disposed) {
-            feature?.dispose?.();
-            return feature;
+            feature2?.dispose?.();
+            return feature2;
           }
-          installed7.set(id2, feature);
-          return feature;
+          installed7.set(id2, feature2);
+          return feature2;
         });
         shared.catch((error2) => {
           if (!disposed) reportError(error2, id2);
@@ -64206,7 +64206,7 @@ ${parts.join("\n")}
       has: (id2) => installed7.has(id2),
       dispose() {
         disposed = true;
-        for (const feature of installed7.values()) feature?.dispose?.();
+        for (const feature2 of installed7.values()) feature2?.dispose?.();
         installed7.clear();
         pending9.clear();
         prepared.clear();
@@ -64261,13 +64261,13 @@ ${parts.join("\n")}
     });
   }
   function installPageFeature({ view: view5, upload: upload2, toolHost, board = null, undo: undo2 = null, redo = null, revise = null, highlight: highlight2 }, id2, mod) {
-    const feature = mod.createFeature({ view: view5, upload: upload2, toolHost, board, undo: undo2, redo, revise, highlight: highlight2 });
+    const feature2 = mod.createFeature({ view: view5, upload: upload2, toolHost, board, undo: undo2, redo, revise, highlight: highlight2 });
     const registry2 = nodeViewRegistries.get(view5);
     const apply3 = () => {
-      if (feature.css) styleWithLegacyId(`blockeditor-feature-${id2}`, feature.css, `blockeditor-feature-${id2}`, ["editor-ui"]);
-      if (!feature.nodeViews) return;
-      const types = Object.keys(feature.nodeViews);
-      for (const type of types) registry2.set(type, feature.nodeViews[type]);
+      if (feature2.css) styleWithLegacyId(`blockeditor-feature-${id2}`, feature2.css, `blockeditor-feature-${id2}`, ["editor-ui"]);
+      if (!feature2.nodeViews) return;
+      const types = Object.keys(feature2.nodeViews);
+      for (const type of types) registry2.set(type, feature2.nodeViews[type]);
       view5.dispatch(view5.state.tr.setMeta(lazyViewsKey, { types }).setMeta("addToHistory", false));
     };
     const afterComposition = () => {
@@ -64277,7 +64277,7 @@ ${parts.join("\n")}
     };
     if (view5.composing) view5.dom.addEventListener("compositionend", () => setTimeout(afterComposition, 25), { once: true });
     else apply3();
-    return feature;
+    return feature2;
   }
   function featureWatchPlugin(features) {
     return new Oi2.Plugin({
@@ -64354,10 +64354,10 @@ ${parts.join("\n")}
       const waiter = { lease: leaseOf(), controller: new AbortController() };
       waiters.add(waiter);
       try {
-        const feature = await loaderFor().ensure(id2, { signal: waiter.controller.signal });
-        if (!feature) return { ok: false, code: "not-editing" };
+        const feature2 = await loaderFor().ensure(id2, { signal: waiter.controller.signal });
+        if (!feature2) return { ok: false, code: "not-editing" };
         if (!waiter.lease.valid()) return { ok: false, code: "stale-target" };
-        return await feature.run(args);
+        return await feature2.run(args);
       } catch (error2) {
         if (waiter.controller.signal.aborted) return waiter.controller.signal.reason;
         return { ok: false, code: "unavailable", error: error2 };
@@ -64520,7 +64520,7 @@ ${parts.join("\n")}
     });
     const nodeViewRegistry = /* @__PURE__ */ new Map();
     const nodeViews = {};
-    for (const feature of Object.values(FEATURES)) for (const type of feature.views ?? feature.types) {
+    for (const feature2 of Object.values(FEATURES)) for (const type of feature2.views ?? feature2.types) {
       nodeViews[type] = (node, v9, getPos, decorations2, inner) => {
         const make2 = nodeViewRegistry.get(node.type.name);
         return make2 ? make2(node, v9, getPos, decorations2, inner) : new PendingView(node, nodeViewRegistry);
@@ -72933,14 +72933,14 @@ ${text6}`;
   });
   function createToolHost({ store: store4 = null, mode: mode3, tables: tables2 = () => [] }) {
     const mounted4 = /* @__PURE__ */ new Set();
-    const warned = /* @__PURE__ */ new Set();
+    const warned2 = /* @__PURE__ */ new Set();
     let disposed = false;
     let frame = null;
     let frameWindow = null;
     const warn = (id2, rev, error2) => {
       const key3 = `${id2}:${rev}`;
-      if (warned.has(key3)) return;
-      warned.add(key3);
+      if (warned2.has(key3)) return;
+      warned2.add(key3);
       console.warn(`clayjs: tool ${id2} revision ${rev} failed`, error2);
     };
     const fail12 = (item, error2) => {
@@ -168961,6 +168961,56 @@ https://github.com/highlightjs/highlight.js/issues/2277`), x9 = n4, E8 = a4), h2
     }
   });
 
+  // src/core/use.js
+  var use_exports = {};
+  __export(use_exports, {
+    use: () => use
+  });
+  async function use(name) {
+    if (typeof name !== "string" || APP_POWERS.has(name)) return null;
+    if (!HOST_FEATURES.has(name)) {
+      if (!warned.has(name)) {
+        warned.add(name);
+        console.warn(`clay.use: no feature named "${name}"`);
+      }
+      return null;
+    }
+    try {
+      return await feature(name) ?? null;
+    } catch {
+      return null;
+    }
+  }
+  async function feature(name) {
+    const clay6 = window.clay || {};
+    switch (name) {
+      case "wire":
+        if (!await hostSupports("wire")) return null;
+        return clay6.wire ?? (await Promise.resolve().then(() => (init_wire(), wire_exports))).wire;
+      case "ai-edit":
+        return clay6.aiEdit ?? null;
+      case "data": {
+        if (!await hostSupports("data-read")) return null;
+        const data = { read: clay6.readData };
+        if (await hostSupports("data-write")) data.write = clay6.writeData;
+        return Object.freeze(data);
+      }
+      case "live-room":
+        if (!await hostSupports("ordered-room")) return null;
+        return clay6.liveRoom ?? (await Promise.resolve().then(() => (init_client(), client_exports))).liveRoom;
+    }
+    return null;
+  }
+  var HOST_FEATURES, APP_POWERS, warned;
+  var init_use = __esm({
+    "src/core/use.js"() {
+      init_host_meta();
+      HOST_FEATURES = /* @__PURE__ */ new Set(["wire", "ai-edit", "data", "live-room"]);
+      APP_POWERS = /* @__PURE__ */ new Set(["app", "ai", "notifications", "clipboard", "shortcuts", "menu-bar", "always-on-top", "files", "full-access"]);
+      warned = /* @__PURE__ */ new Set();
+    }
+  });
+
   // entries/clay-data.js
   var clay_data_exports = {};
   var init_clay_data = __esm({
@@ -174376,10 +174426,10 @@ ${t3}` : `"use strict"; return (${t3});`;
   function effect(fn7) {
     const clay6 = window.clay;
     const Mutation2 = clay6.Mutation;
-    const warned = /* @__PURE__ */ new Set();
+    const warned2 = /* @__PURE__ */ new Set();
     const warn = (key3, message2) => {
-      if (warned.has(key3)) return;
-      warned.add(key3);
+      if (warned2.has(key3)) return;
+      warned2.add(key3);
       console.warn("clay.effect: " + message2);
     };
     let queued3 = false;
@@ -174408,7 +174458,7 @@ ${t3}` : `"use strict"; return (${t3});`;
       try {
         if (clay6.isEditMode === true) {
           watchLoop();
-          if (!warned.has("saved")) {
+          if (!warned2.has("saved")) {
             observer3 = new MutationObserver(() => {
             });
             observer3.observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
@@ -174742,6 +174792,7 @@ ${t3}` : `"use strict"; return (${t3});`;
       build: () => newDocument().then((m8) => m8.build()),
       create: () => newDocument().then((m8) => m8.create())
     };
+    clay6.use = (name) => Promise.resolve().then(() => (init_use(), use_exports)).then((m8) => m8.use(name), () => null);
     clay6.trash = trash;
     clay6.derived = derived;
     clay6.effect = effect;

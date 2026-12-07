@@ -311,6 +311,7 @@ function assembleCore(loaded, { isDraftMode, isOwner, siteVisibility }, regionPo
     build: () => newDocument().then((m) => m.build()),
     create: () => newDocument().then((m) => m.create()),
   };
+  clay.use = (name) => import("./core/use.js").then((m) => m.use(name), () => null);
   clay.trash = trash;
   clay.derived = derived;
   clay.effect = effect;
