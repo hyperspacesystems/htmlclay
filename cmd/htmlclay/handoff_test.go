@@ -67,7 +67,7 @@ func newHandoffFixtureWith(t *testing.T, targetVersion string, opts handoffOpts)
 
 	first := newTestAppWithConfigDir(t, home, fx.cfgBase)
 	first.startKeptTokens(fx.kept)
-	if err := first.trustFolder(filepath.Join(home, "proj")); err != nil {
+	if err := first.trustFolderOnlyForTest(filepath.Join(home, "proj")); err != nil {
 		t.Fatalf("trust: %v", err)
 	}
 	trusted, _ := first.openForTest(t, fx.page)
@@ -599,7 +599,7 @@ func TestKeptTokenFollowsTrustInside(t *testing.T) {
 	inner := filepath.Join(proj, "inner")
 	page := filepath.Join(inner, "page.htmlclay")
 	writeTestFile(t, page, "<html><body>page</body></html>")
-	if err := first.trustFolder(proj); err != nil {
+	if err := first.trustFolderOnlyForTest(proj); err != nil {
 		t.Fatal(err)
 	}
 	s, _ := first.openForTest(t, page)
@@ -638,7 +638,7 @@ func keptGrantFixture(t *testing.T, inTrusted, upper bool) (*app, keptRestart, s
 	assets := filepath.Join(r.home, "assets")
 	writeTestFile(t, loose, "<html><body>loose</body></html>")
 	if inTrusted {
-		if err := first.trustFolder(filepath.Join(r.home, "notes")); err != nil {
+		if err := first.trustFolderOnlyForTest(filepath.Join(r.home, "notes")); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -654,7 +654,7 @@ func keptGrantFixture(t *testing.T, inTrusted, upper bool) (*app, keptRestart, s
 	if err := s.sessions.GrantCanonicalRoot(grantAs); err != nil {
 		t.Fatal(err)
 	}
-	if err := first.trustFolder(assets); err != nil {
+	if err := first.trustFolderOnlyForTest(assets); err != nil {
 		t.Fatal(err)
 	}
 	return first, r, loose, assets, s.host
@@ -750,7 +750,7 @@ func TestKeptTokenSurvivesTrustingItsOwnFolder(t *testing.T) {
 	requirePortFree(t, r.port)
 
 	second := r.again(t)
-	if err := second.trustFolder(proj); err != nil {
+	if err := second.trustFolderOnlyForTest(proj); err != nil {
 		t.Fatalf("trust: %v", err)
 	}
 	if code, out := saveWith(t, oldHost, oldTok, "<html><body>after trusting</body></html>"); code != 200 {
@@ -775,7 +775,7 @@ func TestHandoffKeepsAStrangersSiteAndToken(t *testing.T) {
 
 	cfgBase := t.TempDir()
 	first := newTestAppWithConfigDir(t, home, cfgBase)
-	if err := first.trustFolder(proj); err != nil {
+	if err := first.trustFolderOnlyForTest(proj); err != nil {
 		t.Fatalf("trust: %v", err)
 	}
 	downloadedHere(t, first, stranger)

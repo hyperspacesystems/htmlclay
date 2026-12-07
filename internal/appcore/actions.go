@@ -90,7 +90,6 @@ var ActionClasses = map[string]Class{
 	"fileTypes.makeDefault":     ClassSafe,
 	"fileTypes.setHTMLOpenWith": ClassSafe,
 	"fileTypes.stopOpening":     ClassSafe,
-	"template.create":           ClassSafe,
 
 	"folder.stopServing":      ClassRevoke,
 	"folder.stopTrusting":     ClassRevoke,
@@ -128,12 +127,11 @@ var ActionClasses = map[string]Class{
 
 	// These two are a revoke when their switch is false and a grant when it is
 	// true; ClassOf reads the argument.
-	"folder.setSynced":  ClassGrant,
-	"folder.setFraming": ClassGrant,
+	"folder.setSynced": ClassGrant,
 }
 
 // ClassOf is the class of one action, reading the switch for the types whose class
-// depends on it: "on" for two, "allow" for folder.setFraming. An unknown type is 0.
+// depends on it: "on" for two of them. An unknown type is 0.
 func ClassOf(a Action) Class {
 	class := ActionClasses[a.Type]
 	if a.Type == "folder.setSynced" || a.Type == "app.setAskAI" {
@@ -141,14 +139,6 @@ func ClassOf(a Action) Class {
 			On bool `json:"on"`
 		}
 		if json.Unmarshal(a.Args, &args) == nil && !args.On {
-			return ClassRevoke
-		}
-	}
-	if a.Type == "folder.setFraming" {
-		var args struct {
-			Allow bool `json:"allow"`
-		}
-		if json.Unmarshal(a.Args, &args) == nil && !args.Allow {
 			return ClassRevoke
 		}
 	}
@@ -242,7 +232,6 @@ type Effect struct {
 	Model        string   `json:"model,omitempty"`
 	Effort       string   `json:"effort,omitempty"`
 	Command      string   `json:"command,omitempty"`
-	TemplateID   string   `json:"templateID,omitempty"`
 	Version      string   `json:"version,omitempty"`
 	Prompt       string   `json:"prompt,omitempty"`
 }
@@ -260,7 +249,6 @@ type actionArgs struct {
 	Key         string          `json:"key"`
 	Value       json.RawMessage `json:"value"`
 	On          *bool           `json:"on"`
-	Allow       *bool           `json:"allow"`
 	Paused      *bool           `json:"paused"`
 	Force       bool            `json:"force"`
 	ProgramID   string          `json:"programID"`
@@ -286,7 +274,6 @@ type actionArgs struct {
 	Root         string   `json:"root"`
 	Run          string   `json:"run"`
 	Power        string   `json:"power"`
-	TemplateID   string   `json:"templateID"`
 	Version      string   `json:"version"`
 	Prompt       string   `json:"prompt"`
 }
@@ -450,11 +437,6 @@ func Plan(f Facts, a Action) ([]Effect, *Refusal) {
 			return bad("effort")
 		}
 		return one(Effect{Type: a.Type, Tool: tool.ID, Effort: args.Effort})
-	case "template.create":
-		if args.TemplateID == "" {
-			return bad("templateID")
-		}
-		return one(Effect{Type: a.Type, TemplateID: args.TemplateID})
 	case "app.new":
 		if strings.TrimSpace(args.Prompt) == "" {
 			return bad("prompt")
@@ -602,19 +584,6 @@ func Plan(f Facts, a Action) ([]Effect, *Refusal) {
 			return nil, &Refusal{Code: RefuseNotAllowedNow, SubjectID: ff.ID}
 		}
 		return one(Effect{Type: a.Type, FolderID: ff.ID, On: *args.On})
-	case "folder.setFraming":
-		ff, refusal := folderArg(f, args.ID)
-		if refusal != nil {
-			return nil, refusal
-		}
-		if args.Allow == nil {
-			return bad("allow")
-		}
-		can, _ := folderRules(f, ff, folderState(ff))
-		if *args.Allow && !can.SetFraming {
-			return nil, &Refusal{Code: RefuseNotAllowedNow, SubjectID: ff.ID}
-		}
-		return one(Effect{Type: a.Type, FolderID: ff.ID, On: *args.Allow})
 	case "program.removeAccess":
 		if args.ProgramID != AIEditProgram {
 			return nil, &Refusal{Code: RefuseUnknownAction}

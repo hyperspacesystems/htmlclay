@@ -8,12 +8,14 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/panphora/htmlclay/internal/appcore"
 	"github.com/panphora/htmlclay/internal/folderlock"
+	"github.com/panphora/htmlclay/internal/platform"
 	"github.com/panphora/htmlclay/internal/session"
 )
 
@@ -208,11 +210,20 @@ func TestServedRefusals(t *testing.T) {
 	if _, refusal, err := a.serveFolder(home, "home"); err != nil || refusal == nil || refusal.Code != appcore.RefuseIsHome {
 		t.Fatalf("serving home: refusal=%+v err=%v, want is-home", refusal, err)
 	}
-	if _, refusal, err := a.serveFolder(notes, "notes"); err != nil || refusal != nil {
+	first, refusal, err := a.serveFolder(notes, "notes")
+	if err != nil || refusal != nil {
 		t.Fatalf("serving notes: refusal=%+v err=%v", refusal, err)
 	}
-	if _, refusal, err := a.serveFolder(notes, "another-name"); err != nil || refusal == nil || refusal.Code != appcore.RefuseOverlapsServed {
-		t.Fatalf("serving notes twice: refusal=%+v err=%v, want overlaps-served", refusal, err)
+	// Adding a folder that is already served, as trusting it already does,
+	// answers the same entry under its own name rather than refusing it.
+	if again, refusal, err := a.serveFolder(notes, "another-name"); err != nil || refusal != nil || again.ID != first.ID || again.Name != "notes" {
+		t.Fatalf("serving notes twice = %+v, refusal=%+v err=%v, want the same notes entry", again, refusal, err)
+	}
+	if checked, refusal := a.checkServe(notes, "another-name"); refusal != nil || checked.ID != first.ID {
+		t.Fatalf("checking notes again = %+v, refusal=%+v, want the same notes entry", checked, refusal)
+	}
+	if n := len(a.rt.cfg.ServedFolderList()); n != 1 {
+		t.Fatalf("%d served folders after serving notes twice, want 1", n)
 	}
 	if _, refusal, err := a.serveFolder(other, "notes"); err != nil || refusal == nil || refusal.Code != appcore.RefuseNameTaken {
 		t.Fatalf("serving other as notes: refusal=%+v err=%v, want name-taken", refusal, err)
@@ -318,7 +329,7 @@ func TestServedResolveDocument(t *testing.T) {
 	writeTestFile(t, loose, servedTestDocument)
 
 	a := newServedTestApp(t, home, t.TempDir())
-	if err := a.trustFolder(trusted); err != nil {
+	if err := a.trustFolderOnlyForTest(trusted); err != nil {
 		t.Fatalf("trustFolder: %v", err)
 	}
 	entry, refusal, err := a.serveFolder(served, "notes")
@@ -390,7 +401,7 @@ func TestServedRegistrationRefused(t *testing.T) {
 	writeTestFile(t, servedFile, servedTestDocument)
 
 	a := newServedTestApp(t, home, t.TempDir())
-	if err := a.trustFolder(proj); err != nil {
+	if err := a.trustFolderOnlyForTest(proj); err != nil {
 		t.Fatalf("trustFolder: %v", err)
 	}
 	s := liveSite(t, a, proj)
@@ -453,7 +464,7 @@ func TestServedOldAddressRedirects(t *testing.T) {
 	writeTestFile(t, page, servedTestDocument)
 
 	a := newServedTestApp(t, home, t.TempDir())
-	if err := a.trustFolder(proj); err != nil {
+	if err := a.trustFolderOnlyForTest(proj); err != nil {
 		t.Fatalf("trustFolder: %v", err)
 	}
 	s, rel := a.openForTest(t, page)
@@ -537,7 +548,7 @@ func TestServedClosesOlderSites(t *testing.T) {
 	writeTestFile(t, page, servedTestDocument)
 
 	a := newServedTestApp(t, home, t.TempDir())
-	if err := a.trustFolder(proj); err != nil {
+	if err := a.trustFolderOnlyForTest(proj); err != nil {
 		t.Fatalf("trustFolder: %v", err)
 	}
 	s, rel := a.openForTest(t, page)
@@ -759,5 +770,57 @@ func TestAStrangerPageInAServedFolderIsSandboxed(t *testing.T) {
 	}
 	if got := servedRequest(t, a, http.MethodGet, host, "/own.html", "", nil).Header().Get("Content-Security-Policy"); got == "sandbox" {
 		t.Fatal("the person's own page in a served folder was sandboxed")
+	}
+}
+
+// A folder in HTML Clay is trusted and served together (David, 2026-11-30).
+// Bug that fails it: trustFolder no longer calling serveTrustedFolder, which
+// leaves a trusted folder with no address and nothing in Settings to give it one.
+func TestTrustingAFolderServesIt(t *testing.T) {
+	home := evalTempHome(t)
+	dir := filepath.Join(home, "notes")
+	writeTestFile(t, filepath.Join(dir, "index.html"), servedTestDocument)
+
+	a := newServedTestApp(t, home, t.TempDir())
+	if err := a.trustFolder(dir); err != nil {
+		t.Fatalf("trustFolder: %v", err)
+	}
+	entry, ok := a.rt.cfg.ServedFolderForPath(dir)
+	if !ok || !entry.Serving {
+		t.Fatalf("after trusting %s the served entry is %+v (found %v), want it served", dir, entry, ok)
+	}
+	if rec := servedRequest(t, a, http.MethodGet, servedHostName(entry.Name, a.rt.port), "/index.html", "", nil); rec.Code != http.StatusOK {
+		t.Fatalf("GET index.html at %s = %d, want 200", a.servedAddress(entry), rec.Code)
+	}
+}
+
+// A folder trusted before trust and serve became one step is served at the
+// next launch; one the serve rules refuse (here, outside the home folder) stays
+// trusted. Bug that fails it: startServed mounting only the served entries.
+func TestLaunchServesAFolderThatWasOnlyTrusted(t *testing.T) {
+	home := evalTempHome(t)
+	dir := filepath.Join(home, "notes")
+	writeTestFile(t, filepath.Join(dir, "index.html"), servedTestDocument)
+	outside, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	a := buildTestApp(t, home, t.TempDir())
+	for _, path := range []string{dir, outside} {
+		a.rt.cfg.AddTrustedFolder(path, platform.DirIdentity(path))
+	}
+	a.rt.port = servedTestPort
+	a.startServed()
+	t.Cleanup(func() { a.served.Close() })
+
+	if entry, ok := a.rt.cfg.ServedFolderForPath(dir); !ok || !entry.Serving {
+		t.Fatalf("after launch the served entry for %s is %+v (found %v), want it served", dir, entry, ok)
+	}
+	if _, ok := a.rt.cfg.ServedFolderForPath(outside); ok {
+		t.Fatalf("%s is outside the home folder but was served", outside)
+	}
+	if paths := trustedFolderPaths(a); !slices.Contains(paths, outside) {
+		t.Fatalf("trusted folders after launch are %v, want %s still trusted", paths, outside)
 	}
 }

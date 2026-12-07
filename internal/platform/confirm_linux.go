@@ -69,7 +69,9 @@ func zenityConfirmArgs(title, message string, labels ConfirmLabels) []string {
 		"--title", title,
 		"--text", message,
 		"--ok-label", labels.Allow,
-		"--extra-button", labels.Always,
+	}
+	if labels.Always != "" {
+		args = append(args, "--extra-button", labels.Always)
 	}
 	if labels.Later == "" {
 		return append(args, "--cancel-label", labels.denyLabel(), "--default-cancel")
@@ -82,11 +84,14 @@ func kdialogConfirmArgs(title, message string, labels ConfirmLabels) []string {
 	if labels.Later != "" {
 		args = append(args, "later", labels.Later, "off")
 	}
-	return append(args,
+	args = append(args,
 		"deny", labels.denyLabel(), "off",
 		"once", labels.Allow, "off",
-		"always", labels.Always, "off",
 	)
+	if labels.Always != "" {
+		args = append(args, "always", labels.Always, "off")
+	}
+	return args
 }
 
 // confirmTwoButtons shows a two-button prompt via zenity, falling back to

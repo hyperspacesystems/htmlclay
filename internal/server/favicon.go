@@ -31,9 +31,9 @@ var faviconSVG []byte
 // Freshness comes from Cache-Control, and the bytes change only when the binary does.
 var faviconModTime = time.Time{}
 
-// serveAppFavicon answers the request and reports true when the path is one of
+// ServeAppFavicon answers the request and reports true when the path is one of
 // the origin's root favicon paths. Any other path is left alone.
-func serveAppFavicon(w http.ResponseWriter, r *http.Request, path string) bool {
+func ServeAppFavicon(w http.ResponseWriter, r *http.Request, path string) bool {
 	var body []byte
 	var ctype string
 	switch path {

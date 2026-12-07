@@ -338,3 +338,23 @@ func TestConfirmWithButtonsLinuxKeepsReturnOnDeny(t *testing.T) {
 		t.Fatal("zenity two-button dialog must keep Return on Deny")
 	}
 }
+
+// A question that offers no wider grant draws no third choice: an empty label
+// would be a blank button in zenity and a blank row in kdialog.
+func TestConfirmLinuxDrawsNoEmptyChoice(t *testing.T) {
+	labels := ConfirmLabels{Allow: "Allow for this HTML file", Deny: "Don't allow"}
+	for name, args := range map[string][]string{
+		"zenity":  zenityConfirmArgs("Title", "Message", labels),
+		"kdialog": kdialogConfirmArgs("Title", "Message", labels),
+	} {
+		for i, arg := range args {
+			if arg == "" {
+				t.Errorf("%s gets an empty argument at %d: %q", name, i, args)
+			}
+		}
+	}
+	labels.Always = "Trust it like a file I made"
+	if args := zenityConfirmArgs("Title", "Message", labels); !strings.Contains(strings.Join(args, "\n"), "--extra-button\nTrust it like a file I made") {
+		t.Errorf("zenity lost the wider grant: %q", args)
+	}
+}

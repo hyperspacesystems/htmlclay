@@ -213,7 +213,7 @@ type uploadedView struct {
 func trustedDashboard(t *testing.T, home, dir string) (*app, *dashboardNoService, string) {
 	t.Helper()
 	a := newTestAppWithConfigDir(t, home, t.TempDir())
-	if err := a.trustFolder(dir); err != nil {
+	if err := a.trustFolderOnlyForTest(dir); err != nil {
 		t.Fatalf("trust %s: %v", dir, err)
 	}
 	a.startSites()

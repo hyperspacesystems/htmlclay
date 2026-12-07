@@ -130,7 +130,7 @@ func TestUsabilityDiagnosticsOccupiedPortAsksThenLogsTheMove(t *testing.T) {
 
 	cfgBase := t.TempDir()
 	first := newTestAppWithConfigDir(t, home, cfgBase)
-	if err := first.trustFolder(proj); err != nil {
+	if err := first.trustFolderOnlyForTest(proj); err != nil {
 		t.Fatal(err)
 	}
 	first.openForTest(t, page)
@@ -255,12 +255,12 @@ func TestUsabilityDiagnosticsShadowedOriginLogsBothAnchorsWithoutRequests(t *tes
 
 	cfgBase := t.TempDir()
 	first := newTestAppWithConfigDir(t, home, cfgBase)
-	if err := first.trustFolder(sub); err != nil {
+	if err := first.trustFolderOnlyForTest(sub); err != nil {
 		t.Fatal(err)
 	}
 	s, rel := first.openForTest(t, page)
 	subHost := s.host
-	if err := first.trustFolder(proj); err != nil {
+	if err := first.trustFolderOnlyForTest(proj); err != nil {
 		t.Fatal(err)
 	}
 	saveAsBeforeOwnAddress(t, first, sub)

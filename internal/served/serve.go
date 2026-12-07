@@ -5,11 +5,11 @@ import (
 	"io/fs"
 	"net/http"
 	"net/http/httputil"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
-	"sync/atomic"
 
 	"github.com/panphora/htmlclay/internal/clayruntime"
 	"github.com/panphora/htmlclay/internal/wire"
@@ -76,11 +76,9 @@ type rootServer struct {
 	tailwind *tailwindHost
 	// control is this root as the control listener and the watcher see it.
 	control *controlRoot
-	// allowFraming is the folder's choice (step 7.14): while it is false, every
-	// answer of this folder carries framePolicy.
-	allowFraming atomic.Bool
 	// framePolicy is the one frame rule this folder's answers carry: its own
-	// pages and the dashboard, never another site.
+	// pages, the dashboard and every other page HTML Clay serves on this
+	// computer (any *.localhost name on its port), never an outside site.
 	framePolicy string
 	// wire is this root's wire core, nil when the root carries none; wireMux is
 	// its handler.
@@ -145,6 +143,9 @@ func newRootServer(root rootSpec, cfg config) (*rootServer, error) {
 	framePolicy := "frame-ancestors 'self'"
 	if cfg.dashboard != "" {
 		framePolicy = "frame-ancestors 'self' " + cfg.dashboard
+		if u, err := url.Parse(cfg.dashboard); err == nil && u.Port() != "" {
+			framePolicy += " http://*.localhost:" + u.Port()
+		}
 	}
 	server := &rootServer{
 		id:              root.id,
@@ -174,7 +175,6 @@ func newRootServer(root rootSpec, cfg config) (*rootServer, error) {
 		control:         newControlRoot(root.id, baseDir, registry, host, cfg.events),
 		framePolicy:     framePolicy,
 	}
-	server.allowFraming.Store(root.allowFraming)
 	if cfg.service != nil {
 		server.service = cfg.service
 		server.serviceProxy = newServiceProxy(cfg.service, root.id, cfg.dashboard)
@@ -197,9 +197,7 @@ func (s *rootServer) policy(r *http.Request) originPolicy {
 }
 
 func (s *rootServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if !s.allowFraming.Load() {
-		w.Header().Set("Content-Security-Policy", s.framePolicy)
-	}
+	w.Header().Set("Content-Security-Policy", s.framePolicy)
 	urlPath, marked, ok := gate(w, r, s.policy(r))
 	if !ok {
 		return

@@ -10,14 +10,13 @@ final class HostActionWireTests: XCTestCase {
         "id", "ids", "path", "name", "route", "key", "value", "on", "allow", "paused", "force",
         "programID", "documentID", "revision", "answer", "username", "folderIDs", "acknowledged",
         "destination", "keep", "choice", "port", "tool", "model", "command", "confirmed", "effort",
-        "templateID", "version", "pane", "root", "power", "run", "text", "prompt",
+        "version", "pane", "root", "power", "run", "text", "prompt",
     ]
 
     private static let everyAction: [HostAction] = [
         .setServed(folderID: "f1", on: true),
         .setServed(folderID: "f1", on: false),
         .setSynced(folderID: "f1", on: true),
-        .setFraming(folderID: "f1", on: true),
         .stopTrusting(folderID: "f1"),
         .mergeIntoParent(folderID: "f1"),
         .answer(requestID: "r1", revision: 3, answer: "choose-file", path: "/tmp/resize"),
@@ -89,7 +88,6 @@ final class HostActionWireTests: XCTestCase {
         .setHTMLOpenWith(true),
         .stopOpeningFiles,
         .openFile(path: "/tmp/file.html"),
-        .createFromTemplate(templateID: "kanban"),
         .openDashboard(route: "/folders"),
         .openSettings(pane: .aiEditing),
         .revealFolder(id: "f1"),

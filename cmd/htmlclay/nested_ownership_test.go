@@ -242,7 +242,7 @@ func TestM3NestedOwnership(t *testing.T) {
 		f.config(t, f.childOnly())
 
 		a := f.launch(t)
-		if err := a.trustFolder(f.parent); err != nil {
+		if err := a.trustFolderOnlyForTest(f.parent); err != nil {
 			t.Fatalf("trust the parent: %v", err)
 		}
 
@@ -279,7 +279,7 @@ func TestM3NestedOwnership(t *testing.T) {
 		childHost, parentHost := nestedHost("htmlclay1"), nestedHost("htmlclay2")
 		before := nestedEditable(t, a, childHost, f.address(f.cdoc))
 
-		if err := a.trustFolder(f.parent); err != nil {
+		if err := a.trustFolderOnlyForTest(f.parent); err != nil {
 			t.Fatalf("trust the parent: %v", err)
 		}
 
@@ -336,7 +336,7 @@ func TestM3NestedOwnership(t *testing.T) {
 		first := f.launch(t)
 		childHost := nestedHost("htmlclay1")
 		token := nestedEditable(t, first, childHost, f.address(f.cdoc))
-		if err := first.trustFolder(f.parent); err != nil {
+		if err := first.trustFolderOnlyForTest(f.parent); err != nil {
 			t.Fatalf("trust the parent: %v", err)
 		}
 		if !ownAddress(t, first, f.child) {
@@ -375,7 +375,7 @@ func TestM3NestedOwnership(t *testing.T) {
 		f.config(t, f.childOnly())
 
 		first := f.launch(t)
-		if err := first.trustFolder(f.parent); err != nil {
+		if err := first.trustFolderOnlyForTest(f.parent); err != nil {
 			t.Fatalf("trust the parent: %v", err)
 		}
 		first.shutdown()
@@ -425,7 +425,7 @@ func TestM3NestedOwnership(t *testing.T) {
 		f.config(t, f.childOnly())
 
 		first := f.launch(t)
-		if err := first.trustFolder(f.parent); err != nil {
+		if err := first.trustFolderOnlyForTest(f.parent); err != nil {
 			t.Fatalf("trust the parent: %v", err)
 		}
 		first.shutdown()

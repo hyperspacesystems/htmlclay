@@ -32,7 +32,7 @@ func newMergeFixture(t *testing.T) *mergeFixture {
 	f := newNestedFixture(t)
 	f.config(t, f.childOnly())
 	a := f.launch(t)
-	if err := a.trustFolder(f.parent); err != nil {
+	if err := a.trustFolderOnlyForTest(f.parent); err != nil {
 		t.Fatalf("trust the parent: %v", err)
 	}
 	childID := snapshotFolderAt(t, a.snapshot(), f.child).ID

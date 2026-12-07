@@ -157,14 +157,14 @@ func TestRecoveryNavigationMovesAnOldBookmarkToTheParentsOrigin(t *testing.T) {
 
 	cfgBase := t.TempDir()
 	first := newTestAppWithConfigDir(t, home, cfgBase)
-	if err := first.trustFolder(sub); err != nil {
+	if err := first.trustFolderOnlyForTest(sub); err != nil {
 		t.Fatal(err)
 	}
 	s, rel := first.openForTest(t, page)
 	bookmark := s.url(rel)
 	subHost := s.host
 	host := s.host
-	if err := first.trustFolder(proj); err != nil {
+	if err := first.trustFolderOnlyForTest(proj); err != nil {
 		t.Fatal(err)
 	}
 	saveAsBeforeOwnAddress(t, first, sub)
@@ -232,7 +232,7 @@ func TestRecoveryNavigationMovesAnUndeclaredRememberedAnchorToTheTrustedParent(t
 	first := newTestAppWithConfigDir(t, home, cfgBase)
 	s, rel := first.openForTest(t, page)
 	bookmark := s.url(rel)
-	if err := first.trustFolder(proj); err != nil {
+	if err := first.trustFolderOnlyForTest(proj); err != nil {
 		t.Fatal(err)
 	}
 	first.shutdown()
@@ -282,7 +282,7 @@ func TestRecoveryNavigationFollowsTrustAddedWhileRunning(t *testing.T) {
 		t.Fatalf("before the parent is trusted the port should hold the recovery page: %d", code)
 	}
 
-	if err := second.trustFolder(proj); err != nil {
+	if err := second.trustFolderOnlyForTest(proj); err != nil {
 		t.Fatal(err)
 	}
 	parent := liveSite(t, second, proj)
@@ -303,7 +303,7 @@ func TestRecoveryTargetRefusesAnythingButAnEligibleNavigation(t *testing.T) {
 	writeTestFile(t, filepath.Join(sub, "index.htmlclay"), "<html><body>index</body></html>")
 
 	a := newTestApp(t, home)
-	if err := a.trustFolder(proj); err != nil {
+	if err := a.trustFolderOnlyForTest(proj); err != nil {
 		t.Fatal(err)
 	}
 	parent := liveSite(t, a, proj)
@@ -404,7 +404,7 @@ func TestParkedPortRefusesAForeignHost(t *testing.T) {
 	writeTestFile(t, filepath.Join(sub, "index.htmlclay"), "<html><body>index</body></html>")
 
 	a := newTestApp(t, home)
-	if err := a.trustFolder(proj); err != nil {
+	if err := a.trustFolderOnlyForTest(proj); err != nil {
 		t.Fatal(err)
 	}
 	liveSite(t, a, proj)
@@ -435,15 +435,15 @@ func TestLinkFromASiteToARetiredAddressRedirectsThenServes(t *testing.T) {
 
 	cfgBase := t.TempDir()
 	first := newTestAppWithConfigDir(t, home, cfgBase)
-	if err := first.trustFolder(sub); err != nil {
+	if err := first.trustFolderOnlyForTest(sub); err != nil {
 		t.Fatal(err)
 	}
-	if err := first.trustFolder(other); err != nil {
+	if err := first.trustFolderOnlyForTest(other); err != nil {
 		t.Fatal(err)
 	}
 	s, rel := first.openForTest(t, page)
 	retired := s.url(rel)
-	if err := first.trustFolder(proj); err != nil {
+	if err := first.trustFolderOnlyForTest(proj); err != nil {
 		t.Fatal(err)
 	}
 	saveAsBeforeOwnAddress(t, first, sub)
@@ -518,7 +518,7 @@ func TestRecoveryNavigationRefusesWhenTheDestinationCannotServe(t *testing.T) {
 		first := newTestAppWithConfigDir(t, home, cfgBase)
 		s, rel := first.openForTest(t, page)
 		bookmark := s.url(rel)
-		if err := first.trustFolder(proj); err != nil {
+		if err := first.trustFolderOnlyForTest(proj); err != nil {
 			t.Fatal(err)
 		}
 		first.shutdown()
@@ -581,7 +581,7 @@ func TestRecoveryNavigationRefusesWhenTheDestinationCannotServe(t *testing.T) {
 		first := newTestAppWithConfigDir(t, home, cfgBase)
 		s, rel := first.openForTest(t, page)
 		bookmark := s.url(rel)
-		if err := first.trustFolder(proj); err != nil {
+		if err := first.trustFolderOnlyForTest(proj); err != nil {
 			t.Fatal(err)
 		}
 		first.shutdown()
@@ -613,12 +613,12 @@ func TestRecoveryNavigationDoesNotReviveAnUntrustedHostname(t *testing.T) {
 
 	cfgBase := t.TempDir()
 	first := newTestAppWithConfigDir(t, home, cfgBase)
-	if err := first.trustFolder(sub); err != nil {
+	if err := first.trustFolderOnlyForTest(sub); err != nil {
 		t.Fatal(err)
 	}
 	s, rel := first.openForTest(t, page)
 	bookmark := s.url(rel)
-	if err := first.trustFolder(proj); err != nil {
+	if err := first.trustFolderOnlyForTest(proj); err != nil {
 		t.Fatal(err)
 	}
 	saveAsBeforeOwnAddress(t, first, sub)
@@ -661,7 +661,7 @@ func TestRecoveryLeavesALiveChildRegistrationAloneWhenAParentIsTrusted(t *testin
 	writeTestFile(t, page, "<html><body>index</body></html>")
 
 	a := newTestApp(t, home)
-	if err := a.trustFolder(sub); err != nil {
+	if err := a.trustFolderOnlyForTest(sub); err != nil {
 		t.Fatal(err)
 	}
 	s, rel := a.openForTest(t, page)
@@ -671,7 +671,7 @@ func TestRecoveryLeavesALiveChildRegistrationAloneWhenAParentIsTrusted(t *testin
 	}
 	token := f.Token
 
-	if err := a.trustFolder(proj); err != nil {
+	if err := a.trustFolderOnlyForTest(proj); err != nil {
 		t.Fatal(err)
 	}
 
@@ -706,13 +706,13 @@ func TestRecoveryDeadChildRelocatesOnlyAfterItsPinIsRestored(t *testing.T) {
 
 	cfgBase := t.TempDir()
 	first := newTestAppWithConfigDir(t, home, cfgBase)
-	if err := first.trustFolder(child); err != nil {
+	if err := first.trustFolderOnlyForTest(child); err != nil {
 		t.Fatal(err)
 	}
 	s, rel := first.openForTest(t, page)
 	childHost := s.host
 	bookmark := s.url(rel)
-	if err := first.trustFolder(proj); err != nil {
+	if err := first.trustFolderOnlyForTest(proj); err != nil {
 		t.Fatal(err)
 	}
 	saveAsBeforeOwnAddress(t, first, child)
@@ -730,7 +730,7 @@ func TestRecoveryDeadChildRelocatesOnlyAfterItsPinIsRestored(t *testing.T) {
 		t.Fatalf("a dead source pin relocated: %d, %q", code, header.Get("Location"))
 	}
 
-	if err := second.trustFolder(child); err != nil {
+	if err := second.trustFolderOnlyForTest(child); err != nil {
 		t.Fatal(err)
 	}
 	second.mu.Lock()
@@ -771,13 +771,13 @@ func TestRecoveryNavigationDoesNotReviveARetrustedChild(t *testing.T) {
 
 	cfgBase := t.TempDir()
 	first := newTestAppWithConfigDir(t, home, cfgBase)
-	if err := first.trustFolder(child); err != nil {
+	if err := first.trustFolderOnlyForTest(child); err != nil {
 		t.Fatal(err)
 	}
 	s, rel := first.openForTest(t, page)
 	childHost := s.host
 	bookmark := s.url(rel)
-	if err := first.trustFolder(proj); err != nil {
+	if err := first.trustFolderOnlyForTest(proj); err != nil {
 		t.Fatal(err)
 	}
 	saveAsBeforeOwnAddress(t, first, child)
@@ -798,7 +798,7 @@ func TestRecoveryNavigationDoesNotReviveARetrustedChild(t *testing.T) {
 	if err := second.untrustFolder(child); err != nil {
 		t.Fatal(err)
 	}
-	if err := second.trustFolder(child); err != nil {
+	if err := second.trustFolderOnlyForTest(child); err != nil {
 		t.Fatal(err)
 	}
 
@@ -829,13 +829,13 @@ func TestRecoveryUntrustingAParentBringsItsShadowedChildLive(t *testing.T) {
 
 		cfgBase = t.TempDir()
 		first := newTestAppWithConfigDir(t, home, cfgBase)
-		if err := first.trustFolder(child); err != nil {
+		if err := first.trustFolderOnlyForTest(child); err != nil {
 			t.Fatal(err)
 		}
 		s, rel := first.openForTest(t, page)
 		childHost = s.host
 		bookmark = s.url(rel)
-		if err := first.trustFolder(proj); err != nil {
+		if err := first.trustFolderOnlyForTest(proj); err != nil {
 			t.Fatal(err)
 		}
 		saveAsBeforeOwnAddress(t, first, child)
@@ -922,7 +922,7 @@ func TestRecoveryTargetForRequiresTheAnchorToDeclareItself(t *testing.T) {
 	writeTestFile(t, filepath.Join(child, "index.htmlclay"), "<html><body>index</body></html>")
 
 	a := newTestApp(t, home)
-	if err := a.trustFolder(proj); err != nil {
+	if err := a.trustFolderOnlyForTest(proj); err != nil {
 		t.Fatal(err)
 	}
 	parent := liveSite(t, a, proj)
@@ -956,7 +956,7 @@ func TestRecoveryPreservesLiteralPercentInFilename(t *testing.T) {
 	writeTestFile(t, filepath.Join(home, rel[1:]), "<html><body>literal percent filename</body></html>")
 
 	a := newTestApp(t, home)
-	if err := a.trustFolder(proj); err != nil {
+	if err := a.trustFolderOnlyForTest(proj); err != nil {
 		t.Fatal(err)
 	}
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -1012,7 +1012,7 @@ func TestRecoveryPreservesQueryThroughExistingChild(t *testing.T) {
 	second := newTestAppWithConfigDir(t, home, cfgBase)
 	second.startSites()
 	t.Cleanup(second.shutdown)
-	if err := second.trustFolder(child); err != nil {
+	if err := second.trustFolderOnlyForTest(child); err != nil {
 		t.Fatal(err)
 	}
 	liveChild, _ := second.openForTest(t, page)
@@ -1021,7 +1021,7 @@ func TestRecoveryPreservesQueryThroughExistingChild(t *testing.T) {
 		t.Fatal("the child site did not register the document")
 	}
 	token := registered.Token
-	if err := second.trustFolder(proj); err != nil {
+	if err := second.trustFolderOnlyForTest(proj); err != nil {
 		t.Fatal(err)
 	}
 
@@ -1073,7 +1073,7 @@ func TestRecoveryNavigationUsesTrustForTheRequestedFile(t *testing.T) {
 		t.Fatal("fixture did not use the broader ad hoc origin")
 	}
 	oldHost := opened.host
-	if err := first.trustFolder(project); err != nil {
+	if err := first.trustFolderOnlyForTest(project); err != nil {
 		t.Fatal(err)
 	}
 	first.shutdown()
@@ -1134,12 +1134,12 @@ func TestRecoveryDeadNestedSourceExplainsItsOwnReapproval(t *testing.T) {
 	writeTestFile(t, page, "<html><body>fixture</body></html>")
 	configDir := t.TempDir()
 	first := newTestAppWithConfigDir(t, home, configDir)
-	if err := first.trustFolder(child); err != nil {
+	if err := first.trustFolderOnlyForTest(child); err != nil {
 		t.Fatal(err)
 	}
 	site, rel := first.openForTest(t, page)
 	bookmark := site.url(rel)
-	if err := first.trustFolder(parent); err != nil {
+	if err := first.trustFolderOnlyForTest(parent); err != nil {
 		t.Fatal(err)
 	}
 	saveAsBeforeOwnAddress(t, first, child)
@@ -1157,11 +1157,11 @@ func TestRecoveryDeadNestedSourceExplainsItsOwnReapproval(t *testing.T) {
 		}
 	}
 	assertDead()
-	if err := current.trustFolder(parent); err != nil {
+	if err := current.trustFolderOnlyForTest(parent); err != nil {
 		t.Fatal(err)
 	}
 	assertDead()
-	if err := current.trustFolder(child); err != nil {
+	if err := current.trustFolderOnlyForTest(child); err != nil {
 		t.Fatal(err)
 	}
 	code, headers, body := do(t, browserClient(), navRequest(t, bookmark))
@@ -1208,11 +1208,11 @@ func TestRecoveryRevokedChildHostnameSurvivesParentRemoval(t *testing.T) {
 	writeTestFile(t, filepath.Join(child, "page.htmlclay"), "<!doctype html><body>fixture</body>")
 	cfgBase := t.TempDir()
 	first := newTestAppWithConfigDir(t, home, cfgBase)
-	if err := first.trustFolder(child); err != nil {
+	if err := first.trustFolderOnlyForTest(child); err != nil {
 		t.Fatal(err)
 	}
 	oldHost := revokedTestSite(first, child).host
-	if err := first.trustFolder(parent); err != nil {
+	if err := first.trustFolderOnlyForTest(parent); err != nil {
 		t.Fatal(err)
 	}
 	first.shutdown()
@@ -1222,7 +1222,7 @@ func TestRecoveryRevokedChildHostnameSurvivesParentRemoval(t *testing.T) {
 	if err := a.untrustFolder(child); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.trustFolder(child); err != nil {
+	if err := a.trustFolderOnlyForTest(child); err != nil {
 		t.Fatal(err)
 	}
 	bookmark := fileURL(oldHost, "project/child/page.htmlclay")
@@ -1250,14 +1250,14 @@ func TestRecoveryRevokedHostnameSurvivesRetrustingTheSameFolder(t *testing.T) {
 	folder := filepath.Join(home, "proj")
 	writeTestFile(t, filepath.Join(folder, "page.htmlclay"), "<!doctype html><body>fixture</body>")
 	a := newTestAppWithConfigDir(t, home, t.TempDir())
-	if err := a.trustFolder(folder); err != nil {
+	if err := a.trustFolderOnlyForTest(folder); err != nil {
 		t.Fatal(err)
 	}
 	oldHost := revokedTestSite(a, folder).host
 	if err := a.untrustFolder(folder); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.trustFolder(folder); err != nil {
+	if err := a.trustFolderOnlyForTest(folder); err != nil {
 		t.Fatal(err)
 	}
 	s := revokedTestSite(a, folder)
@@ -1281,7 +1281,7 @@ func TestLegacyPortForADeadFolderAnswersTheDeadPage(t *testing.T) {
 
 	cfgBase := t.TempDir()
 	first := newTestAppWithConfigDir(t, home, cfgBase)
-	if err := first.trustFolder(proj); err != nil {
+	if err := first.trustFolderOnlyForTest(proj); err != nil {
 		t.Fatal(err)
 	}
 	first.openForTest(t, page)
@@ -1317,7 +1317,7 @@ func TestUntrustingAFolderTurnsItsLegacyPortRevoked(t *testing.T) {
 
 	cfgBase := t.TempDir()
 	first := newTestAppWithConfigDir(t, home, cfgBase)
-	if err := first.trustFolder(proj); err != nil {
+	if err := first.trustFolderOnlyForTest(proj); err != nil {
 		t.Fatal(err)
 	}
 	first.openForTest(t, page)

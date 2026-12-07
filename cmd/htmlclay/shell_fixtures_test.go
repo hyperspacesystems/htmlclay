@@ -209,7 +209,9 @@ func recordShellEvents(t *testing.T, home string) []string {
 	if folderID == "" {
 		t.Fatalf("the snapshot does not list %s", notes)
 	}
-	do("2", "folder.setFraming", map[string]any{"id": folderID, "allow": true})
+	// A preference change keeps the stream at the five revisions the Mac app's
+	// stream tests name, between serving the folder and answering the request.
+	do("2", "prefs.set", map[string]any{"key": "yourName", "value": "Sam"})
 	do("3", "request.answer", map[string]any{"id": request.ID, "revision": request.Revision, "answer": helperAnswerDeny})
 
 	close(done)

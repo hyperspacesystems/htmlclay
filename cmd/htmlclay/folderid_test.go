@@ -30,7 +30,7 @@ func TestM3FolderIDStaysWhenServed(t *testing.T) {
 		writeTestFile(t, filepath.Join(dir, "index.html"), servedTestDocument)
 
 		a := newServedTestApp(t, home, t.TempDir())
-		if err := a.trustFolder(dir); err != nil {
+		if err := a.trustFolderOnlyForTest(dir); err != nil {
 			t.Fatalf("trustFolder(%s): %v", dir, err)
 		}
 		trusted := trustedFolderIDFor(t, a, dir)
@@ -70,7 +70,7 @@ func TestM3FolderIDStaysWhenServed(t *testing.T) {
 		writeTestFile(t, filepath.Join(dir, "index.html"), servedTestDocument)
 
 		a := newServedTestApp(t, home, t.TempDir())
-		if err := a.trustFolder(dir); err != nil {
+		if err := a.trustFolderOnlyForTest(dir); err != nil {
 			t.Fatalf("trustFolder(%s): %v", dir, err)
 		}
 		entry, refusal, err := a.serveFolder(dir, "proj")
@@ -123,7 +123,7 @@ func TestM3FolderIDStaysWhenServed(t *testing.T) {
 
 		cfgBase := t.TempDir()
 		first := newServedTestApp(t, home, cfgBase)
-		if err := first.trustFolder(dir); err != nil {
+		if err := first.trustFolderOnlyForTest(dir); err != nil {
 			t.Fatalf("trustFolder(%s): %v", dir, err)
 		}
 		entry, refusal, err := first.serveFolder(dir, "proj")

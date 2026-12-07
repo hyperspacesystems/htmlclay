@@ -143,6 +143,8 @@ func TestThePageWithASession(t *testing.T) {
 	for _, want := range []string{
 		`<meta name="workspace-token" content="` + s.token + `">`,
 		`<meta name="workspace-product" content="HTML Clay">`,
+		`<title>HTML Clay Dashboard</title>`,
+		`<link rel="icon" href="/favicon.svg" type="image/svg+xml">`,
 		`<link rel="stylesheet" href="/` + s.manifest.Entry.CSS[0] + `">`,
 		`<script type="module" src="/` + s.manifest.Entry.JavaScript + `">`,
 		`<div id="workspace-root">`,
@@ -150,6 +152,10 @@ func TestThePageWithASession(t *testing.T) {
 		if !strings.Contains(body, want) {
 			t.Fatalf("page lacks %s", want)
 		}
+	}
+	// The tab shows the app's icon: the link above must answer on this origin.
+	if icon := do(s, "GET", "/favicon.svg", nil); icon.Code != http.StatusOK || icon.Header().Get("Content-Type") != "image/svg+xml" {
+		t.Fatalf("GET /favicon.svg = %d %q", icon.Code, icon.Header().Get("Content-Type"))
 	}
 	h := w.Header()
 	if h.Get("Content-Security-Policy") != "frame-ancestors 'none'" || h.Get("X-Frame-Options") != "DENY" ||

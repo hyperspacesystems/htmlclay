@@ -7,7 +7,6 @@ struct FolderRow: View {
     @Environment(\.kiln) private var kiln
     @Environment(\.openURL) private var openURL
     @State private var expanded = false
-    @State private var showAdvanced = false
     @State private var hoveringAddress = false
     @State private var alert: FolderAlert?
     private let folder: Folder
@@ -22,27 +21,10 @@ struct FolderRow: View {
         self.actions = actions
     }
 
-    static func pills(for folder: Folder) -> [KilnPillLevel] {
-        var levels: [KilnPillLevel] = [.trusted]
-        if folder.served { levels.append(.served) }
-        if folder.synced { levels.append(.synced) }
-        return levels
-    }
-
-    private func pillLabel(for level: KilnPillLevel) -> String {
-        switch level {
-        case .trusted: return Strings.Levels.trusted
-        case .served: return Strings.Levels.served
-        case .synced: return Strings.Levels.synced
-        case .warn: return Strings.Levels.warning
-        case .err: return Strings.Levels.error
-        }
-    }
-
     var body: some View {
         if folder.onThisMac {
             VStack(alignment: .leading, spacing: 0) {
-                HStack(alignment: .center, spacing: 11) {
+                HStack(alignment: .top, spacing: 11) {
                     leading
                     VStack(alignment: .leading, spacing: 0) {
                         HStack(spacing: 6) {
@@ -62,16 +44,21 @@ struct FolderRow: View {
                             .help(Strings.Folders.copyPathHelp(folder.path))
                             .accessibilityLabel(Text(Strings.Folders.copyPathLabel(folder.name)))
                         }
-                        HStack(spacing: 6) {
-                            ForEach(Array(Self.pills(for: folder).enumerated()), id: \.offset) { item in
-                                KilnPill(item.element, text: pillLabel(for: item.element))
+                        subtitleView
+                        Button {
+                            expanded.toggle()
+                        } label: {
+                            HStack(spacing: 4) {
+                                Image(systemName: expanded ? Symbols.chevronDown : Symbols.chevronRight)
+                                    .font(.system(size: 10, weight: .semibold))
+                                Text(Strings.Folders.more)
                             }
                         }
-                        .padding(.top, 5)
-                        subtitleView
+                        .buttonStyle(KilnButtonStyle(.plain))
+                        .padding(.top, 10)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    HStack(alignment: .center, spacing: 8) {
+                    HStack(alignment: .top, spacing: 8) {
                         badge
                         VStack(alignment: .trailing, spacing: 6) {
                             Button {
@@ -90,17 +77,6 @@ struct FolderRow: View {
                                 }
                                 .buttonStyle(KilnButtonStyle(.plain))
                             }
-                            Button {
-                                expanded.toggle()
-                            } label: {
-                                HStack(spacing: 4) {
-                                    Image(systemName: expanded ? Symbols.chevronDown : Symbols.chevronRight)
-                                        .font(.system(size: 10, weight: .semibold))
-                                    Text(Strings.Folders.more)
-                                }
-                                .frame(maxWidth: .infinity)
-                            }
-                            .buttonStyle(KilnButtonStyle(.plain))
                         }
                         .fixedSize(horizontal: true, vertical: false)
                     }
@@ -146,22 +122,16 @@ struct FolderRow: View {
                 viewerRow
                 KilnRowDivider()
             }
-            trustedRow
-            KilnRowDivider()
-            servedRow
             if folder.served {
-                KilnRowDivider()
                 syncRow
+                KilnRowDivider()
             }
             let children = model.snapshot.children(of: folder.id)
             if !children.isEmpty {
-                KilnRowDivider()
                 childrenSection(children)
-            }
-            if folder.served {
                 KilnRowDivider()
-                advancedDisclosure
             }
+            removeRow
         }
         .background(kiln.card2)
     }
@@ -192,51 +162,22 @@ struct FolderRow: View {
         }
     }
 
-    private var trustedRow: some View {
-        let trusted = FolderControls.trusted(folder: folder)
-        return KilnRow(title: Strings.FolderPage.trusted, subtitle: trusted.note ?? Strings.FolderPage.trustedSub) {
-            Toggle(isOn: Binding(
-                get: { folder.onThisMac },
-                set: { on in
-                    if !on {
-                        handleStopTrusting()
-                    }
-                }
-            )) {
-                Text(Strings.FolderPage.trusted)
+    private var removeRow: some View {
+        let removable = FolderControls.trusted(folder: folder)
+        return HStack(spacing: 10) {
+            Button(Strings.Folders.removeFolder) {
+                alert = FolderAlert(kind: folder.synced ? .stopTrustingSync : .stopTrusting)
             }
-            .toggleStyle(KilnSwitchStyle())
-            .disabled(!trusted.enabled)
-        }
-    }
-
-    private var servedRow: some View {
-        let served = FolderControls.served(folder: folder, pending: model.pendingServed(folder.id))
-        let sub = served.note ?? (folder.served && !folder.address.isEmpty ? folder.address : Strings.FolderPage.serveSubOff)
-        return KilnRow(title: Strings.Folders.serveLocally, subtitle: sub) {
-            HStack(spacing: 8) {
-                if folder.served && !folder.address.isEmpty {
-                    Button(Strings.Folders.copy) {
-                        copyAddress()
-                    }
-                    .buttonStyle(KilnButtonStyle(.plain))
-                }
-                Toggle(isOn: Binding(
-                    get: { served.value },
-                    set: { on in
-                        if on {
-                            model.send(.setServed(folderID: folder.id, on: true))
-                        } else {
-                            alert = FolderAlert(kind: .stopServing)
-                        }
-                    }
-                )) {
-                    Text(Strings.Folders.serveLocally)
-                }
-                .toggleStyle(KilnSwitchStyle())
-                .disabled(!served.enabled)
+            .buttonStyle(KilnButtonStyle(.danger))
+            .disabled(!removable.enabled)
+            if let note = removable.note {
+                Text(note)
+                    .font(.system(size: 12))
+                    .foregroundStyle(kiln.muted)
             }
         }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
     }
 
     @ViewBuilder private var syncRow: some View {
@@ -299,68 +240,6 @@ struct FolderRow: View {
                             MergeFlow.open(childID: child.id, model: model)
                         }
                         .buttonStyle(KilnButtonStyle(.plain))
-                    }
-                }
-            }
-        }
-    }
-
-    private var advancedDisclosure: some View {
-        let framing = FolderControls.framing(folder: folder,
-                                             pending: model.pendingFraming(folder.id),
-                                             hostCan: model.can(HostActionType.setFraming))
-        return VStack(alignment: .leading, spacing: 0) {
-            Button {
-                showAdvanced.toggle()
-            } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: showAdvanced ? Symbols.chevronDown : Symbols.chevronRight)
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(kiln.muted)
-                    Text(Strings.Folders.advanced)
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(kiln.ink2)
-                    if framing.value {
-                        KilnPill(.warn, text: Strings.Folders.framingOnPill)
-                    }
-                    Spacer(minLength: 0)
-                }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 9)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            if showAdvanced {
-                KilnRowDivider()
-                KilnRow(title: Strings.FolderPage.framing, subtitle: Strings.FolderPage.framingSub) {
-                    Toggle(isOn: Binding(
-                        get: { framing.value },
-                        set: { model.send(.setFraming(folderID: folder.id, on: $0)) }
-                    )) {
-                        Text(Strings.FolderPage.framing)
-                    }
-                    .toggleStyle(KilnSwitchStyle())
-                    .disabled(!framing.enabled)
-                }
-                KilnNoteRow(Strings.FolderPage.framingNote)
-            }
-        }
-    }
-
-    private func handleStopTrusting() {
-        switch FolderControls.stopTrustingDecision(for: folder) {
-        case .confirmSync:
-            alert = FolderAlert(kind: .stopTrustingSync)
-        case .immediate:
-            Task {
-                let outcome = await model.submit(.stopTrusting(folderID: folder.id))
-                if case let .refused(refusal) = outcome {
-                    if refusal.code == HostRefusal.confirmSyncStop {
-                        alert = FolderAlert(kind: .stopTrustingSync)
-                    } else if refusal.code == HostRefusal.unsavedEdits {
-                        alert = FolderAlert(kind: .stopTrustingUnsaved(refusal.documents))
-                    } else if !refusal.text.isEmpty {
-                        model.say(refusal.text)
                     }
                 }
             }
@@ -473,7 +352,23 @@ struct FolderRow: View {
                     .foregroundStyle(kiln.faint)
             }
             Squircle(squircleColor, symbol: Symbols.folder)
+                .overlay(alignment: .bottomTrailing) {
+                    if folder.synced { syncBadge }
+                }
         }
+    }
+
+    // David (2026-11-30): a synced folder shows the sync icon on a blue circle at the
+    // bottom right of its folder icon, in place of the Trusted, Served and Synced tags.
+    private var syncBadge: some View {
+        Image(systemName: Symbols.sync)
+            .font(.system(size: 6.5, weight: .bold))
+            .foregroundStyle(KilnFixed.squircleInk)
+            .frame(width: 13, height: 13)
+            .background(Circle().fill(KilnFixed.squircleSky[0]))
+            .overlay(Circle().stroke(kiln.card2, lineWidth: 1.5))
+            .offset(x: 4, y: 4)
+            .accessibilityLabel(Text(Strings.Levels.synced))
     }
 
     @ViewBuilder private var badge: some View {

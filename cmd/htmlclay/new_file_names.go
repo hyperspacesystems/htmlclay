@@ -6,54 +6,14 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"strings"
 
 	"github.com/panphora/htmlclay/internal/appcore"
 	"github.com/panphora/htmlclay/internal/session"
-	"github.com/panphora/htmlclay/internal/tier"
-	servicefiles "github.com/panphora/htmlclay/service"
 )
 
-// maxTemplateNameTries is how many free names template.create tries:
+// maxTemplateNameTries is how many free names a new file tries:
 // kanban.htmlclay, then kanban-2.htmlclay up to kanban-99.htmlclay.
 const maxTemplateNameTries = 99
-
-func templateSlug(templateID string) string {
-	switch strings.ToLower(templateID) {
-	case "blank":
-		return "untitled"
-	case "blockeditor":
-		return "block-editor"
-	default:
-		return strings.ToLower(templateID)
-	}
-}
-
-// createFromTemplate is template.create: it writes one of the app's own
-// single-file templates to a free name in ~/htmlclay and opens it. The page
-// names only the template, never a path or the content, and no file is ever
-// replaced, so the action is safe for a page to send. The folder is not trusted.
-func (a *app) createFromTemplate(templateID string) *appcore.Refusal {
-	data, ok := servicefiles.Template(templateID)
-	if !ok {
-		return &appcore.Refusal{Code: appcore.RefuseBadArguments, Field: "templateID"}
-	}
-	slug := templateSlug(templateID)
-	dir, refusal := a.newFileDir()
-	if refusal != nil {
-		return refusal
-	}
-	path, err := createFreeDocument(dir, numberedName(slug, "-", ".htmlclay"), data)
-	if err != nil {
-		a.rt.logger.Printf("Could not create a document from the %s template: %v", templateID, err)
-		return &appcore.Refusal{Code: appcore.RefuseFailed}
-	}
-	a.rt.logger.Printf("Created %s from the %s template", path, templateID)
-	if err := a.recordMadeDocument(path, tier.HowCreated); err != nil {
-		a.rt.logger.Printf("Could not record %s as yours: %v", path, err)
-	}
-	return a.openPath(path)
-}
 
 // newFileDir is ~/htmlclay, made if missing, and refused when it leads outside
 // home, where HTML Clay could not open what it writes.

@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -215,7 +216,7 @@ func TestDashboardFramedDocument(t *testing.T) {
 		t.Fatalf("the framed load = %d, bridged %v", res.StatusCode, strings.Contains(page, "data-hyperclay-bridge"))
 	}
 	csp := res.Header.Values("Content-Security-Policy")
-	if len(csp) != 2 || csp[0] != "frame-ancestors 'self' "+a.dashboardOrigin() || csp[1] != "frame-ancestors "+a.dashboardOrigin() {
+	if len(csp) != 2 || csp[0] != "frame-ancestors 'self' "+a.dashboardOrigin()+" http://*.localhost:"+strconv.Itoa(a.rt.port) || csp[1] != "frame-ancestors "+a.dashboardOrigin() {
 		t.Fatalf("the framed load's frame headers = %q", csp)
 	}
 	res, page = load(fmt.Sprintf("/index.html?workspace-frame=%d", doc.WireID+100))

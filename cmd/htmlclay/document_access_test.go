@@ -44,7 +44,7 @@ func newDocumentAccessFixture(t *testing.T) *documentAccessFixture {
 	if refusal != nil {
 		t.Fatalf("serveFolder refused: %+v", refusal)
 	}
-	if err := a.trustFolder(trustedDir); err != nil {
+	if err := a.trustFolderOnlyForTest(trustedDir); err != nil {
 		t.Fatalf("trustFolder: %v", err)
 	}
 	a.openForTest(t, loosePath)

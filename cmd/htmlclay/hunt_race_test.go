@@ -461,7 +461,7 @@ func TestHuntSaveRaces(t *testing.T) {
 		writeTestFile(t, page, servedTestDocument)
 
 		a := newServiceTestApp(t, home, t.TempDir())
-		if err := a.trustFolder(proj); err != nil {
+		if err := a.trustFolderOnlyForTest(proj); err != nil {
 			t.Fatalf("trustFolder: %v", err)
 		}
 		s, rel := a.openForTest(t, page)

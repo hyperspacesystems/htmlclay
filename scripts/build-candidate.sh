@@ -3,12 +3,13 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 BUILD="${HTMLCLAY_CANDIDATE_CACHE:-$HOME/scratch/htmlclay-candidate-cache}"
 ID="com.htmlclay.HTMLClayCandidate"
-USAGE="usage: scripts/build-candidate.sh (--unsigned | --developer-id) --output <dir> [--version X.Y.Z] [--bundle-id <id>] [--name <app name>] [--home <absolute dir>]"
+USAGE="usage: scripts/build-candidate.sh (--unsigned | --developer-id) --output <dir> [--version X.Y.Z] [--bundle-id <id>] [--name <app name>] [--home <absolute dir>] [--sync-server <url>]"
 IDENTITY="Hyperspace Systems LLC (JC7YGGXYKH)"
 UNSIGNED=""
 DEVELOPER_ID=""
 NAME="HTML Clay Candidate"
 FIXED_HOME=""
+SYNC_SERVER=""
 OUT=""
 VERSION="0.0.1"
 while [ $# -gt 0 ]; do
@@ -24,6 +25,9 @@ while [ $# -gt 0 ]; do
     --output)
       [ $# -ge 2 ] || { echo "$USAGE" >&2; exit 1; }
       OUT="$2"; shift 2 ;;
+    --sync-server)
+      [ $# -ge 2 ] || { echo "$USAGE" >&2; exit 1; }
+      SYNC_SERVER="$2"; shift 2 ;;
     --version)
       [ $# -ge 2 ] || { echo "$USAGE" >&2; exit 1; }
       VERSION="$2"; shift 2 ;;
@@ -38,6 +42,10 @@ done
 [[ "$NAME" =~ ^[A-Za-z0-9\ ]+$ ]] || { echo "BUILD FAILED: --name takes letters, digits and spaces ($NAME)" >&2; exit 1; }
 [ -z "$FIXED_HOME" ] || [[ "$FIXED_HOME" = /* ]] || { echo "BUILD FAILED: --home must be an absolute path ($FIXED_HOME)" >&2; exit 1; }
 [ -n "$OUT" ] || { echo "$USAGE" >&2; exit 1; }
+# --sync-server points sync at a local Hyperclay (such as http://127.0.0.1:9999 for localhyperclay.com): the host is built with the synctest tag, the only build that reads HTMLCLAY_SYNC_SERVER (cmd/htmlclay/sync_server_synctest.go). The service takes https, or plain http only on loopback.
+[ -z "$SYNC_SERVER" ] || [[ "$SYNC_SERVER" =~ ^(https://[A-Za-z0-9.-]+|http://(127\.0\.0\.1|localhost))(:[0-9]+)?$ ]] || { echo "BUILD FAILED: --sync-server takes https://<host>[:port] or http://127.0.0.1:<port> ($SYNC_SERVER)" >&2; exit 1; }
+TAGS="tailwind_bundle service_bundle"
+[ -z "$SYNC_SERVER" ] || TAGS="$TAGS synctest"
 [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "BUILD FAILED: --version must be X.Y.Z ($VERSION)" >&2; exit 1; }
 [ "$ID" != "com.htmlclay.HTMLClay" ] || { echo "BUILD FAILED: a candidate never uses the installed app's id (com.htmlclay.HTMLClay)" >&2; exit 1; }
 case "$OUT" in
@@ -72,8 +80,8 @@ cp "$(dirname "$BIN")/HTMLFileApp" "$STAGE/Contents/Helpers/HTMLFileApp"
 # The release's bundles and 14.0 deployment target (packaging/macos/build.sh): without the service the dashboard has no folders, and without -mmacosx-version-min=14.0 a build on macOS 26 stamps minos 26.0 onto htmlclay-host and refuses to run on macOS 14 and 15.
 (cd "$ROOT" && node service/build.mjs --goos darwin --goarch "$GOARCH_HOST")
 (cd "$ROOT" && GOOS= GOARCH= go run ./cmd/fetchtailwind -goos darwin -goarch "$GOARCH_HOST")
-(cd "$ROOT" && MACOSX_DEPLOYMENT_TARGET=14.0 CGO_CFLAGS="-O2 -g -mmacosx-version-min=14.0" CGO_LDFLAGS="-mmacosx-version-min=14.0" CGO_ENABLED=1 GOOS=darwin GOARCH="$GOARCH_HOST" go build -tags "tailwind_bundle service_bundle" -trimpath -ldflags "-X main.version=$VERSION" -o "$STAGE/Contents/MacOS/htmlclay-host" ./cmd/htmlclay)
-go version -m "$STAGE/Contents/MacOS/htmlclay-host" | grep -q -- '-tags=tailwind_bundle,service_bundle' || { echo "BUILD FAILED: the host was built without the Tailwind and service bundles" >&2; exit 1; }
+(cd "$ROOT" && MACOSX_DEPLOYMENT_TARGET=14.0 CGO_CFLAGS="-O2 -g -mmacosx-version-min=14.0" CGO_LDFLAGS="-mmacosx-version-min=14.0" CGO_ENABLED=1 GOOS=darwin GOARCH="$GOARCH_HOST" go build -tags "$TAGS" -trimpath -ldflags "-X main.version=$VERSION" -o "$STAGE/Contents/MacOS/htmlclay-host" ./cmd/htmlclay)
+go version -m "$STAGE/Contents/MacOS/htmlclay-host" | grep -q -- "-tags=${TAGS// /,}" || { echo "BUILD FAILED: the host was built without the Tailwind and service bundles" >&2; exit 1; }
 for bin in "$STAGE/Contents/MacOS/htmlclay" "$STAGE/Contents/MacOS/htmlclay-host" "$STAGE/Contents/Helpers/HTMLFileApp"; do
   otool -l "$bin" | grep -A4 LC_BUILD_VERSION | grep -q 'minos 14.0' || { echo "BUILD FAILED: $bin does not target macOS 14.0" >&2; exit 1; }
 done
@@ -84,9 +92,10 @@ plutil -replace CFBundleShortVersionString -string "$VERSION" "$STAGE/Contents/I
 plutil -replace CFBundleName -string "$NAME" "$STAGE/Contents/Info.plist"
 plutil -replace CFBundleDisplayName -string "$NAME" "$STAGE/Contents/Info.plist"
 # A fixed home keeps the candidate's settings across launches (CandidateHome.swift) while HOME stays the real one, so installed apps land where a release puts them. HTMLCLAY_CANDIDATE_FRESH lets the host seed its playground once (playground.go guards a second time), since the settings below exist before the first launch.
-if [ -n "$FIXED_HOME" ]; then
-  plutil -insert LSEnvironment -json "{\"HTMLCLAY_CANDIDATE_HOME\":\"$FIXED_HOME\",\"HTMLCLAY_CANDIDATE_REAL_HOME\":\"1\",\"HTMLCLAY_CANDIDATE_FRESH\":\"1\"}" "$STAGE/Contents/Info.plist"
-fi
+ENV_JSON=""
+[ -z "$FIXED_HOME" ] || ENV_JSON="\"HTMLCLAY_CANDIDATE_HOME\":\"$FIXED_HOME\",\"HTMLCLAY_CANDIDATE_REAL_HOME\":\"1\",\"HTMLCLAY_CANDIDATE_FRESH\":\"1\""
+[ -z "$SYNC_SERVER" ] || ENV_JSON="${ENV_JSON:+$ENV_JSON,}\"HTMLCLAY_SYNC_SERVER\":\"$SYNC_SERVER\""
+[ -z "$ENV_JSON" ] || plutil -insert LSEnvironment -json "{$ENV_JSON}" "$STAGE/Contents/Info.plist"
 find "$ROOT/macos/Resources" -type f ! -name Info.plist ! -name 'dashboard-preview*' ! -path '*/Candidate/*' -exec cp {} "$STAGE/Contents/Resources/" \;
 plutil -lint "$STAGE/Contents/Info.plist" >/dev/null
 for key in CFBundleDocumentTypes CFBundleURLTypes UTExportedTypeDeclarations; do

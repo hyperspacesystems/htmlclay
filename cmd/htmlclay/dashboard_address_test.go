@@ -325,19 +325,24 @@ func TestM3DashboardAtHTMLClay(t *testing.T) {
 		if got := a.rt.cfg.Writes(); got != 1 {
 			t.Fatalf("the upgrade wrote the config %d times, want exactly 1", got)
 		}
-		upgraded := f.bytes(t)
 		a.startSites()
 		a.startServed()
-		if after := f.bytes(t); after != upgraded {
-			t.Fatalf("building the sites changed the config again:\n%s\nwas\n%s", after, upgraded)
+		// Trust and serve are one step since 2026-11-30, so launch serves the
+		// trusted folder: an old link goes to the moved site's address first,
+		// and from there to the folder's served address.
+		served, ok := a.rt.cfg.ServedFolderForPath(f.docs)
+		if !ok || !served.Serving {
+			t.Fatalf("after launch %s is not served (%+v, found %v), want it served", f.docs, served, ok)
 		}
-
 		moved := nestedHost("htmlclay3")
 		for _, abs := range []string{f.doc, inner} {
-			nestedEditable(t, a, moved, f.rel(abs))
+			inFolder, err := filepath.Rel(f.docs, abs)
+			if err != nil {
+				t.Fatal(err)
+			}
 			nestedRedirect(t, a, dashboardAddress, f.rel(abs), fileURL(moved, f.rel(abs)))
+			nestedRedirect(t, a, moved, f.rel(abs), "http://"+servedHostName(served.Name, a.rt.port)+"/"+filepath.ToSlash(inFolder))
 		}
-		oneSiteAnchoredAt(t, a, f.docs)
 		dashboardAnswers(t, a)
 	})
 

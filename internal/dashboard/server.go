@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/panphora/htmlclay/internal/dashboard/assets"
+	"github.com/panphora/htmlclay/internal/server"
 	servicefiles "github.com/panphora/htmlclay/service"
 )
 
@@ -45,7 +46,7 @@ const TextHowToOpen = "To open the workspace, choose Open Workspace in the HTML 
 // request, or a trusted folder's files, plus the settings pages (the app's
 // settings on Windows and Linux, where no native settings window exists), plus
 // the Windows panel's page.
-var pagePath = regexp.MustCompile(`^/(roots/[^/]+/(files|document|new)|recent|needs-you|panel|recent/[^/]+/versions|trusted/[^/]+/files|synced/[^/]+/history|settings(/(general|ai|files|folders|programs|apps|updates|advanced|sync))?|settings/(folders|programs)/[^/]+)?$`)
+var pagePath = regexp.MustCompile(`^/(roots/[^/]+/(files|document|new)|recent|new|needs-you|panel|recent/[^/]+/versions|trusted/[^/]+/files|synced/[^/]+/history|settings(/(general|ai|files|folders|programs|apps|updates|advanced|sync))?|settings/(folders|programs)/[^/]+)?$`)
 
 // appAPIPrefix is the API the app answers in Go rather than through the service.
 // It is let in by the session the entry page set together with the entry page's
@@ -312,6 +313,8 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case p == "/enter":
 		s.enter(w, r)
+	case p == "/favicon.ico" || p == "/favicon.svg":
+		server.ServeAppFavicon(w, r, strings.TrimPrefix(p, "/"))
 	case pagePath.MatchString(p):
 		s.page(w, r)
 	case s.assetPaths[p]:
@@ -386,6 +389,7 @@ func (s *Server) page(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprintf(&b, `<meta name="workspace-token" content="%s">`, html.EscapeString(s.token))
 	}
 	fmt.Fprintf(&b, `<meta name="workspace-product" content="%s">`, html.EscapeString(s.product))
+	fmt.Fprintf(&b, `<title>%s</title><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="icon" href="/favicon.ico" sizes="any">`, html.EscapeString(strings.TrimSpace(s.product+" Dashboard")))
 	for _, css := range s.manifest.Entry.CSS {
 		fmt.Fprintf(&b, `<link rel="stylesheet" href="/%s">`, html.EscapeString(css))
 	}

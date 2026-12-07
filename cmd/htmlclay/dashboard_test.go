@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -22,7 +21,6 @@ import (
 	"github.com/panphora/htmlclay/internal/confirm"
 	"github.com/panphora/htmlclay/internal/dashboard"
 	"github.com/panphora/htmlclay/internal/platform"
-	"github.com/panphora/htmlclay/internal/tier"
 	servicefiles "github.com/panphora/htmlclay/service"
 )
 
@@ -289,79 +287,6 @@ func TestM3DashboardWithoutService(t *testing.T) {
 		}
 	})
 
-	t.Run("a template card creates a document in the htmlclay folder", func(t *testing.T) {
-		home := evalTempHome(t)
-		c := openDashboardWithNoService(t, home)
-		var opened []string
-		c.app.rt.launchBrowser = func(target string) error {
-			opened = append(opened, target)
-			return nil
-		}
-		if !c.snapshot().Host.Can["template.create"] {
-			t.Fatal("the dashboard does not offer template.create")
-		}
-		kanban, _ := servicefiles.Template("kanban")
-		dir := filepath.Join(home, "htmlclay")
-		if err := c.app.tierStore().SetDeveloper(false); err != nil {
-			t.Fatal(err)
-		}
-		if status, body := c.act("create-1", "template.create", map[string]any{"templateID": "kanban"}); status != http.StatusOK {
-			t.Fatalf("template.create = %d %s", status, body)
-		}
-		first := filepath.Join(dir, "kanban.htmlclay")
-		if got, err := os.ReadFile(first); err != nil || !bytes.Equal(got, kanban) {
-			t.Fatalf("%s holds %d bytes (%v), want the kanban template", first, len(got), err)
-		}
-		if len(opened) != 1 || !strings.Contains(opened[0], "kanban.htmlclay") {
-			t.Fatalf("opened %v, want the new document", opened)
-		}
-		if v := c.app.tierOf(first); v.Tier != tier.Mine {
-			t.Fatalf("a document HTML Clay made is %s %s, want the person's own", v.Tier, v.Reason)
-		}
-		copied := filepath.Join(t.TempDir(), "kanban.htmlclay")
-		writeTestFile(t, copied, string(kanban))
-		downloadedHere(t, c.app, copied)
-		if v := c.app.tierOf(copied); v.Tier != tier.Unknown {
-			t.Fatalf("a downloaded copy of the template code is %s %s, want unknown", v.Tier, v.Reason)
-		}
-		writeTestFile(t, first, "the person's own edits")
-		if status, body := c.act("create-2", "template.create", map[string]any{"templateID": "kanban"}); status != http.StatusOK {
-			t.Fatalf("a second template.create = %d %s", status, body)
-		}
-		if got, _ := os.ReadFile(first); string(got) != "the person's own edits" {
-			t.Fatal("a second card click replaced the first document")
-		}
-		if got, err := os.ReadFile(filepath.Join(dir, "kanban-2.htmlclay")); err != nil || !bytes.Equal(got, kanban) {
-			t.Fatalf("the second document = %d bytes (%v), want the template at kanban-2.htmlclay", len(got), err)
-		}
-		status, body := c.act("create-3", "template.create", map[string]any{"templateID": "blockeditor"})
-		if code := refusalOf(t, status, body); code != appcore.RefuseBadArguments {
-			t.Fatalf("template.create for the block editor = %s, want %s", code, appcore.RefuseBadArguments)
-		}
-		if entries, _ := os.ReadDir(dir); len(entries) != 2 {
-			t.Fatalf("%s holds %d files, want the two kanban documents", dir, len(entries))
-		}
-		if c.app.trustedLive(dir) {
-			t.Fatal("creating a document trusted the htmlclay folder")
-		}
-	})
-
-	t.Run("a template card refuses an htmlclay folder that links outside home, before writing", func(t *testing.T) {
-		home := evalTempHome(t)
-		outside := t.TempDir()
-		if err := os.Symlink(outside, filepath.Join(home, "htmlclay")); err != nil {
-			t.Skipf("cannot make a link here: %v", err)
-		}
-		c := openDashboardWithNoService(t, home)
-		status, body := c.act("create-out", "template.create", map[string]any{"templateID": "kanban"})
-		if code := refusalOf(t, status, body); code != appcore.RefuseFileOutsideHome {
-			t.Fatalf("template.create into a link outside home = %s, want %s", code, appcore.RefuseFileOutsideHome)
-		}
-		if entries, _ := os.ReadDir(outside); len(entries) != 0 {
-			t.Fatalf("the refused card still wrote %d files outside home", len(entries))
-		}
-	})
-
 	t.Run("a change arrives on the event stream", func(t *testing.T) {
 		c := openDashboardWithNoService(t, evalTempHome(t))
 		r, _ := http.NewRequest(http.MethodGet, c.server.URL+"/api/app/events", nil)
@@ -624,7 +549,7 @@ func TestM3DashboardRequests(t *testing.T) {
 		dir := filepath.Join(home, "notes")
 		writeTestFile(t, filepath.Join(dir, "index.html"), servedTestDocument)
 		c := openDashboardWithNoService(t, home)
-		if err := c.app.trustFolder(dir); err != nil {
+		if err := c.app.trustFolderOnlyForTest(dir); err != nil {
 			t.Fatalf("trust %s: %v", dir, err)
 		}
 		folderID := ""

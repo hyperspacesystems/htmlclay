@@ -189,12 +189,12 @@ func waiting(f Facts) []WaitingItem {
 	}
 	for _, p := range f.Programs {
 		if p.FileMissing {
-			add(p.ID, WaitingProgramFileMissing, fmt.Sprintf(TextWaitingProgramMissing, builtin.Title(p.Name)), displayPath(f.Home, p.Path), p.ID)
+			add(p.ID, WaitingProgramFileMissing, fmt.Sprintf(TextWaitingProgramMissing, builtin.Title(p.Name)), DisplayPath(f.Home, p.Path), p.ID)
 		}
 	}
 	for _, ff := range f.Folders {
 		if folderState(ff) == FolderMissing && ff.Trusted {
-			add(ff.ID, WaitingFolderMissing, fmt.Sprintf(TextWaitingFolderMissing, ff.Name), displayPath(f.Home, ff.Path), ff.ID)
+			add(ff.ID, WaitingFolderMissing, fmt.Sprintf(TextWaitingFolderMissing, ff.Name), DisplayPath(f.Home, ff.Path), ff.ID)
 		}
 	}
 	if f.Host.Service == ServiceFailed {

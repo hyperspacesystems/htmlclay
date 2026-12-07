@@ -170,7 +170,7 @@ final class CoreTests: XCTestCase {
         XCTAssertTrue(ServeRules.canServe(path: "~/Sites/blog", name: "blog", folderID: nil, in: teams))
         XCTAssertEqual(ServeRules.startName(folderID: "notes", in: teams), "notes")
         XCTAssertEqual(ServeRules.firstPick(in: SampleData.snapshot(for: .servedFolder)), 1)
-        XCTAssertEqual(ServeRules.pathProblem("~/HyperclayLocal/panphora", folderID: nil, in: SampleData.snapshot(for: .localUser)), "Hyperclay Local is still serving this folder. Move from Hyperclay Local first.")
+        XCTAssertEqual(ServeRules.pathProblem("~/HyperclayLocal/panphora", folderID: nil, in: SampleData.snapshot(for: .localUser)), "Hyperclay Local is still serving this folder. Use Add Hyperclay Local folders first.")
         XCTAssertEqual(TrustRules.firstPick(in: HostSnapshot())?.path, "~/Documents")
         XCTAssertEqual(TrustRules.pick(after: "~/Documents", in: HostSnapshot())?.path, "~/Documents/Notes")
         XCTAssertEqual(TrustRules.pick(after: "~/Documents", in: SampleData.snapshot(for: .trustedFolder))?.path, "~/Documents/Recipes")

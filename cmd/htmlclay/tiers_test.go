@@ -503,8 +503,9 @@ func TestTheDocumentDialogStoresOnlyTheDenyButton(t *testing.T) {
 
 	choice := platform.ConfirmDismissed
 	seen := platform.ConfirmLabels{}
+	var shown string
 	a.rt.confirmDocument = func(title, message string, labels platform.ConfirmLabels) (platform.ConfirmChoice, error) {
-		seen = labels
+		seen, shown = labels, message
 		return choice, nil
 	}
 	ask := func() {
@@ -528,6 +529,12 @@ func TestTheDocumentDialogStoresOnlyTheDenyButton(t *testing.T) {
 	}
 	if seen.Allow != documentDialogAllowLabel || seen.Always != wantAlways || seen.Deny != documentDialogDenyLabel {
 		t.Fatalf("the question offered %+v, want %s, %q and %s", seen, documentDialogAllowLabel, wantAlways, documentDialogDenyLabel)
+	}
+	// The body is short lines, not one paragraph: why, what the page could do
+	// as two bullets with the folder written from ~, and how long it holds.
+	if want := unknownDocumentReason(tier.ReasonDownloaded) + "\n\n" + documentDialogLead + "\n• " + documentDialogFolder + " ~/proj\n• " +
+		documentDialogNet + "\n\n" + documentDialogHolds; shown != want {
+		t.Fatalf("the question said\n%s\nwant\n%s", shown, want)
 	}
 
 	a.helperStateMu.Lock()

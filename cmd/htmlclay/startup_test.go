@@ -45,7 +45,7 @@ func TestBookmarkedURLSurvivesARestart(t *testing.T) {
 
 	cfgBase := t.TempDir()
 	first := newTestAppWithConfigDir(t, home, cfgBase)
-	if err := first.trustFolder(proj); err != nil {
+	if err := first.trustFolderOnlyForTest(proj); err != nil {
 		t.Fatalf("trust: %v", err)
 	}
 	s, rel := first.openForTest(t, page)
@@ -152,7 +152,7 @@ func TestTrustedFolderWithABrokenPinAnswersTheDeadPageWithoutServing(t *testing.
 
 	cfgBase := t.TempDir()
 	first := newTestAppWithConfigDir(t, home, cfgBase)
-	if err := first.trustFolder(proj); err != nil {
+	if err := first.trustFolderOnlyForTest(proj); err != nil {
 		t.Fatalf("trust: %v", err)
 	}
 	s, rel := first.openForTest(t, page)
@@ -225,12 +225,12 @@ func TestNestedTrustedFolderIsShadowedButItsHostnameRedirects(t *testing.T) {
 
 	cfgBase := t.TempDir()
 	first := newTestAppWithConfigDir(t, home, cfgBase)
-	if err := first.trustFolder(sub); err != nil {
+	if err := first.trustFolderOnlyForTest(sub); err != nil {
 		t.Fatalf("trust sub: %v", err)
 	}
 	s, rel := first.openForTest(t, page)
 	subBookmark := s.url(rel)
-	if err := first.trustFolder(proj); err != nil {
+	if err := first.trustFolderOnlyForTest(proj); err != nil {
 		t.Fatalf("trust proj: %v", err)
 	}
 	saveAsBeforeOwnAddress(t, first, sub)
@@ -274,7 +274,7 @@ func TestOpenAfterStartupJoinsTheBoundSite(t *testing.T) {
 
 	cfgBase := t.TempDir()
 	first := newTestAppWithConfigDir(t, home, cfgBase)
-	if err := first.trustFolder(proj); err != nil {
+	if err := first.trustFolderOnlyForTest(proj); err != nil {
 		t.Fatalf("trust: %v", err)
 	}
 	s, _ := first.openForTest(t, page)

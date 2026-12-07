@@ -42,7 +42,7 @@ func newM3RelinkFixture(t *testing.T) *m3RelinkFixture {
 // trust records the fixture's folder as trusted and answers the entry it keeps.
 func (f *m3RelinkFixture) trust(t *testing.T) config.TrustedFolder {
 	t.Helper()
-	if err := f.app.trustFolder(f.folder); err != nil {
+	if err := f.app.trustFolderOnlyForTest(f.folder); err != nil {
 		t.Fatal(err)
 	}
 	return m3RelinkEntry(t, f.app, f.folder)
@@ -180,17 +180,11 @@ func TestM3FolderRelink(t *testing.T) {
 				f.app.served.Close()
 			}
 		})
-		if _, err := f.app.rt.cfg.AddServedFolder(f.folder, platform.DirIdentity(f.folder), "docs"); err != nil {
-			t.Fatal(err)
-		}
+		// Launch serves the trusted folder as docs, because trust and serve are one step.
 		f.save(t)
 		before := m3RelinkFolder(t, f.app, entry.ID)
-		served, ok := f.app.rt.cfg.ServedFolderByID(entry.ID)
-		if !ok {
-			t.Fatalf("fixture: the folder has no served entry")
-		}
-		if err := f.app.mountServed(served); err != nil {
-			t.Fatalf("fixture: mounting the folder: %v", err)
+		if served, ok := f.app.rt.cfg.ServedFolderByID(entry.ID); !ok || !served.Serving || served.Name != "docs" {
+			t.Fatalf("fixture: the served entry is %+v (found %v), want docs served", served, ok)
 		}
 		host := servedHostName("docs", servedTestPort)
 		if rec := servedRequest(t, f.app, http.MethodGet, host, "/page.htmlclay", "", nil); rec.Code != http.StatusOK {
@@ -310,7 +304,7 @@ func TestM3FolderRelink(t *testing.T) {
 		if err := os.MkdirAll(other, 0o755); err != nil {
 			t.Fatal(err)
 		}
-		if err := f.app.trustFolder(other); err != nil {
+		if err := f.app.trustFolderOnlyForTest(other); err != nil {
 			t.Fatal(err)
 		}
 		if refusal := m3ProgramDo(t, f.app, ChannelShell, "folder.relink", map[string]any{

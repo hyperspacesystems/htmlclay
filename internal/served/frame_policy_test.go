@@ -19,7 +19,7 @@ const framePolicyHost = "frames.htmlclay.localhost:1212"
 // TestM3FramePolicy is step 7.13: every answer of a served folder refuses a frame
 // except its own pages and the dashboard, and a folder that allows frames stops.
 func TestM3FramePolicy(t *testing.T) {
-	wantPolicy := "frame-ancestors 'self' " + framePolicyDashboard
+	wantPolicy := "frame-ancestors 'self' " + framePolicyDashboard + " http://*.localhost:1212"
 	wantDashboardOnly := "frame-ancestors " + framePolicyDashboard
 
 	stub := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -124,17 +124,6 @@ func TestM3FramePolicy(t *testing.T) {
 		values := response.Header().Values("Content-Security-Policy")
 		if len(values) != 2 || values[0] != wantPolicy || values[1] != wantDashboardOnly {
 			t.Fatalf("a framed load carried %q, want both %q and %q", values, wantPolicy, wantDashboardOnly)
-		}
-	})
-
-	t.Run("frames allowed", func(t *testing.T) {
-		host.SetAllowFraming("frames", true)
-		response := answer(http.MethodGet, "/index.html", nil)
-		if response.Code != http.StatusOK {
-			t.Fatalf("GET index.html = %d: %s", response.Code, response.Body.String())
-		}
-		if got := frameHeader(response); strings.Contains(got, "frame-ancestors") {
-			t.Errorf("a folder that allows frames still carried %q", got)
 		}
 	})
 }

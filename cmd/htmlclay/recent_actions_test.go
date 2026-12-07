@@ -223,7 +223,7 @@ func TestM3RecentActions(t *testing.T) {
 		writeTestFile(t, file, servedTestDocument)
 
 		a := newServedTestApp(t, home, t.TempDir())
-		if err := a.trustFolder(dir); err != nil {
+		if err := a.trustFolderOnlyForTest(dir); err != nil {
 			t.Fatalf("trustFolder(%s): %v", dir, err)
 		}
 		a.rt.launchBrowser = func(string) error { return nil }

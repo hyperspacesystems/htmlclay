@@ -401,7 +401,7 @@ func (s *Server) handleServeFile(w http.ResponseWriter, r *http.Request) {
 	// Answered before any path or query work, because these two paths name the app
 	// itself rather than a file on disk. favicon.go has the reason they cannot be
 	// served the ordinary way.
-	if serveAppFavicon(w, r, rawPath) {
+	if ServeAppFavicon(w, r, rawPath) {
 		return
 	}
 

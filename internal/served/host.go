@@ -96,10 +96,9 @@ type Options struct {
 
 // RootSpec is one served folder.
 type RootSpec struct {
-	ID           string
-	Path         string
-	PublicHost   string
-	AllowFraming bool
+	ID         string
+	Path       string
+	PublicHost string
 	// WirePolicy turns the wire on for this root and decides what it grants.
 	// Nil leaves /_/wire/ unanswered, as before.
 	WirePolicy wire.Policy
@@ -167,7 +166,7 @@ func (h *Host) AddRoot(spec RootSpec) (http.Handler, error) {
 	if _, taken := h.byID[spec.ID]; taken {
 		return nil, fmt.Errorf("root %q is served twice", spec.ID)
 	}
-	server, err := newRootServer(rootSpec{id: spec.ID, path: spec.Path, publicHost: spec.PublicHost, allowFraming: spec.AllowFraming}, h.cfg)
+	server, err := newRootServer(rootSpec{id: spec.ID, path: spec.Path, publicHost: spec.PublicHost}, h.cfg)
 	if err != nil {
 		return nil, err
 	}
@@ -191,18 +190,6 @@ func (h *Host) AddRoot(spec RootSpec) (http.Handler, error) {
 		server.control.watcher.start()
 	}
 	return server, nil
-}
-
-// SetAllowFraming flips whether one root's answers may be framed by another site
-// (step 7.14). An unknown id changes nothing.
-func (h *Host) SetAllowFraming(rootID string, allow bool) {
-	h.mu.Lock()
-	server, ok := h.byID[rootID]
-	h.mu.Unlock()
-	if !ok {
-		return
-	}
-	server.allowFraming.Store(allow)
 }
 
 // Versions reads one page of a served document's kept versions, newest first,

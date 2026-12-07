@@ -352,44 +352,6 @@ func TestM3ExportedContract(t *testing.T) {
 		if ids[notes] == ids[writing] || ids[writing] == ids[drafts] || ids[notes] == ids[drafts] {
 			t.Fatalf("two folders share an id: %v", ids)
 		}
-		before, after := snapshotFolderAt(t, snapshotAtRev(t, snapshots, 1), notes), snapshotFolderAt(t, snapshotAtRev(t, snapshots, 3), notes)
-		if before.Served || !after.Served || after.Address == "" {
-			t.Fatalf("notes is served %v and then %v at %q, want it served from revision 3", before.Served, after.Served, after.Address)
-		}
-	})
-
-	t.Run("a served folder says whether other sites may frame it", func(t *testing.T) {
-		served := snapshotFolderAt(t, snapshotAtRev(t, snapshots, 3), notes)
-		if served.AllowsFraming || !served.Can.SetFraming {
-			t.Fatalf("the folder just served is %+v, want framing off and offered", served)
-		}
-		for _, rev := range []uint64{5, 7} {
-			if !snapshotFolderAt(t, snapshotAtRev(t, snapshots, rev), notes).AllowsFraming {
-				t.Fatalf("revision %d does not say notes may be framed", rev)
-			}
-		}
-		for _, snapshot := range snapshots {
-			for _, path := range []string{writing, drafts} {
-				if folder := snapshotFolderAt(t, snapshot, path); folder.AllowsFraming || folder.Can.SetFraming {
-					t.Fatalf("revision %d offers framing for %s, which is not served", snapshot.Rev, path)
-				}
-			}
-		}
-	})
-
-	t.Run("a folder trusted inside a trusted folder names the folder around it", func(t *testing.T) {
-		for _, snapshot := range snapshots {
-			around, inside := snapshotFolderAt(t, snapshot, writing), snapshotFolderAt(t, snapshot, drafts)
-			if inside.ParentID == nil || *inside.ParentID != around.ID {
-				t.Fatalf("revision %d gives drafts the parent %v, want %s", snapshot.Rev, inside.ParentID, around.ID)
-			}
-			if inside.Can.Merge {
-				t.Fatalf("revision %d offers to merge drafts into writing, which belongs to a team", snapshot.Rev)
-			}
-			if around.ParentID != nil || snapshotFolderAt(t, snapshot, notes).ParentID != nil {
-				t.Fatalf("revision %d gives a folder that is inside no other a parent", snapshot.Rev)
-			}
-		}
 	})
 
 	t.Run("the host sends the stored transcript today", func(t *testing.T) {

@@ -292,9 +292,19 @@ struct RequestBody: View {
     private var unknownDocumentContent: some View {
         VStack(alignment: .leading, spacing: 0) {
             titleLine(Strings.Request.unknownTitle(RequestControls.documentName(request)))
-            leadLine(Strings.Request.unknownLead(request.folder))
-            if !request.program.isEmpty { leadLine(Strings.Request.unknownProgram(request.program)) }
-            noteLine(RequestControls.unknownReason(request))
+            leadLine(RequestControls.unknownReason(request))
+            leadLine(Strings.Request.unknownLead)
+                .padding(.top, 8)
+            VStack(alignment: .leading, spacing: 8) {
+                canRow(Symbols.folder) {
+                    Text(Strings.Request.unknownCanFolder + " ")
+                        + Text(RequestControls.unknownFolder(request)).font(.system(size: 13, design: .monospaced))
+                }
+                canRow(Symbols.globe) { Text(Strings.Request.unknownCanInternet) }
+            }
+            .padding(.top, 8)
+            if !request.program.isEmpty { noteLine(Strings.Request.unknownProgram(request.program)) }
+            noteLine(Strings.Request.unknownHolds)
             stackedButtons {
                 if let allow = choice(RequestAnswer.allowDocument) { wideButton(allow) }
                 if let trust = choice(RequestAnswer.trustDocument) { wideButton(trust) }
@@ -516,6 +526,20 @@ struct RequestBody: View {
             .foregroundStyle(kiln.ink2)
             .fixedSize(horizontal: false, vertical: true)
             .padding(.top, 6)
+    }
+
+    /// One thing the page could do once allowed: an icon, then the words.
+    private func canRow(_ symbol: String, @ViewBuilder text: () -> Text) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: symbol)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(kiln.warnFg)
+                .frame(width: 16)
+            text()
+                .font(.system(size: 13.5))
+                .foregroundStyle(kiln.ink)
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 
     private func noteLine(_ text: String) -> some View {

@@ -127,7 +127,7 @@ func TestM3ConfirmationEntryPoints(t *testing.T) {
 			t.Fatal(err)
 		}
 		a := newShellTestApp(t, home)
-		if err := a.trustFolder(dir); err != nil {
+		if err := a.trustFolderOnlyForTest(dir); err != nil {
 			t.Fatal(err)
 		}
 		noDialog(t, a)

@@ -24,7 +24,6 @@
       "folder.relink",
       "folder.reveal",
       "folder.serve",
-      "folder.setFraming",
       "folder.stopServing",
       "folder.stopTrusting",
       "folder.trust",
@@ -41,7 +40,6 @@
       "request.answer",
       "request.show",
       "service.restart",
-      "template.create",
       "waiting.markSeen"
     ]
   },

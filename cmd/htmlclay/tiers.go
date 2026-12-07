@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/panphora/htmlclay/internal/appcore"
@@ -33,8 +34,11 @@ const (
 	documentAnswerDeny    = "deny-document"
 	documentAnswerTrust   = "trust-document"
 	documentAnswerClaim   = "claim-document"
-	documentDialogTitle   = "Make sure you trust %s before allowing it"
-	documentDialogDetail  = "Once allowed, this page can read and change the files in %s, and send anything it sees anywhere on the internet. Allowing this HTML file holds until the page's code changes."
+	documentDialogTitle   = "Allow %s?"
+	documentDialogLead    = "If you allow it, this page can:"
+	documentDialogFolder  = "Read and change every file in"
+	documentDialogNet     = "Send what it reads to any website"
+	documentDialogHolds   = "HTML Clay remembers your choice until this file's code changes."
 	teamCodeDialogTitle   = "Let %s run its new code?"
 	teamCodeDialogMessage = "This HTML file is in %s, a team folder, and its code changed since you last allowed it. Allowing holds until its code changes again."
 )
@@ -607,7 +611,7 @@ const closeChoice = "close"
 
 func (d documentDialog) Ask(_ context.Context, ask confirm.Ask) (confirm.Reply, error) {
 	title := fmt.Sprintf(documentDialogTitle, filepath.Base(ask.Document))
-	message := fmt.Sprintf(documentDialogDetail, ask.Path)
+	message := unknownDocumentMessage(ask.Detail, appcore.DisplayPath(d.app.rt.home, ask.Path))
 	labels := platform.ConfirmLabels{
 		Allow:  documentDialogAllowLabel,
 		Always: documentDialogTrustLabel,
@@ -655,6 +659,38 @@ func (d documentDialog) Ask(_ context.Context, ask confirm.Ask) (confirm.Reply, 
 }
 
 func (documentDialog) Close(string) {}
+
+// unknownDocumentMessage is the warning's body as short lines: why HTML Clay
+// cannot vouch for the file, what allowing it lets the page do, and how long
+// the answer holds. A plain dialog has no layout, so the lines and the two
+// bullets are the layout.
+func unknownDocumentMessage(reason, folder string) string {
+	lines := []string{}
+	if why := unknownDocumentReason(reason); why != "" {
+		lines = append(lines, why, "")
+	}
+	lines = append(lines,
+		documentDialogLead,
+		"• "+documentDialogFolder+" "+folder,
+		"• "+documentDialogNet,
+		"",
+		documentDialogHolds,
+	)
+	return strings.Join(lines, "\n")
+}
+
+// unknownDocumentReason is the line that says why HTML Clay cannot vouch for
+// the file, the same line the Mac app and the dashboard show.
+func unknownDocumentReason(reason string) string {
+	switch reason {
+	case tier.ReasonDownloaded:
+		return "This file was downloaded from the internet."
+	case tier.ReasonBrokenSignature:
+		return "This file's signature does not match its code."
+	default:
+		return "HTML Clay has no record of where this file came from."
+	}
+}
 
 // scopeOf is what a program decision about document is stored and read as. The
 // folder identity is the one the identity pin uses, so a team folder is still

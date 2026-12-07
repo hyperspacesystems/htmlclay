@@ -29,8 +29,6 @@ public enum HostActionWire {
             return WireActionRequest(type: "folder.serve", args: ["path": .string(path), "name": .string(name)])
         case let .setSynced(folderID, on):
             return WireActionRequest(type: "folder.setSynced", args: ["id": .string(folderID), "on": .bool(on)])
-        case let .setFraming(folderID, on):
-            return WireActionRequest(type: "folder.setFraming", args: ["id": .string(folderID), "allow": .bool(on)])
         case let .stopTrusting(folderID, confirmed, force):
             var args: [String: WireValue] = ["id": .string(folderID)]
             if confirmed { args["confirmed"] = .bool(true) }
@@ -124,8 +122,6 @@ public enum HostActionWire {
             return WireActionRequest(type: "fileTypes.stopOpening", args: [:])
         case let .openFile(path):
             return WireActionRequest(type: "file.open", args: ["path": .string(path)])
-        case let .createFromTemplate(templateID):
-            return WireActionRequest(type: "template.create", args: ["templateID": .string(templateID)])
         case let .openDashboard(route):
             return WireActionRequest(type: "dashboard.open", args: route.isEmpty ? [:] : ["route": .string(route)])
         case let .openSettings(pane):

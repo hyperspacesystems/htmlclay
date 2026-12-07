@@ -184,7 +184,7 @@ func TestM3ExportedContract(t *testing.T) {
 
 	t.Run("folder ids, frames and the folder around a folder reach the Mac app", func(t *testing.T) {
 		ids := map[string]string{}
-		var framed, inside int
+		var inside int
 		for _, event := range written {
 			folders := listed(event, "folders")
 			if len(folders) == 0 {
@@ -200,16 +200,10 @@ func TestM3ExportedContract(t *testing.T) {
 					t.Fatalf("the folder at %s is %s and then %s", path, before, id)
 				}
 				ids[path] = id
-				if folder["allowsFraming"] == true {
-					framed++
-				}
 				if parent, _ := folder["parentID"].(string); parent != "" {
 					inside++
 				}
 			}
-		}
-		if framed == 0 {
-			t.Fatal("no line the door wrote says a folder allows frames")
 		}
 		if inside == 0 {
 			t.Fatal("no line the door wrote names the folder around a folder")

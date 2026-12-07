@@ -78,7 +78,7 @@ func Build(f Facts) Snapshot {
 		doc := Document{
 			ID:           d.ID,
 			Name:         d.Name,
-			Place:        displayPath(f.Home, filepath.Dir(d.Path)),
+			Place:        DisplayPath(f.Home, filepath.Dir(d.Path)),
 			FolderID:     optionalText(d.FolderID),
 			URL:          d.URL,
 			OpenNow:      d.OpenNow,
@@ -96,12 +96,11 @@ func Build(f Facts) Snapshot {
 			ID:            ff.ID,
 			Name:          ff.Name,
 			Path:          ff.Path,
-			DisplayPath:   displayPath(f.Home, ff.Path),
+			DisplayPath:   DisplayPath(f.Home, ff.Path),
 			Origin:        ff.Origin,
 			ParentID:      optionalText(ff.ParentID),
 			Trusted:       ff.Trusted,
 			Served:        ff.Served,
-			AllowsFraming: ff.AllowsFraming,
 			Synced:        ff.Synced,
 			DocumentCount: ff.DocumentCount,
 			StorageBytes:  ff.StorageBytes,
@@ -130,7 +129,7 @@ func Build(f Facts) Snapshot {
 	}
 	for _, r := range f.ReadAccess {
 		access := r
-		access.Place = displayPath(f.Home, access.Folder)
+		access.Place = DisplayPath(f.Home, access.Folder)
 		if access.Pages == nil {
 			access.Pages = []string{}
 		}
@@ -240,9 +239,9 @@ func folderFact(folders []FolderFact, id string) (FolderFact, bool) {
 	return FolderFact{}, false
 }
 
-// displayPath writes path the way a person reads it: the home folder and anything
+// DisplayPath writes path the way a person reads it: the home folder and anything
 // under it start with ~, other paths stay as they are, and an empty path stays empty.
-func displayPath(home, path string) string {
+func DisplayPath(home, path string) string {
 	if path == "" || home == "" {
 		return path
 	}

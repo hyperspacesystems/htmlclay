@@ -61,14 +61,6 @@ final class SettingsTests: XCTestCase {
         XCTAssertEqual(model.route, .pane(.general))
     }
 
-    func testFolderRowShowsEveryActiveLevelPill() {
-        let snapshot = SampleData.snapshot(for: .syncedWithTeams)
-        guard let panphora = snapshot.folder("panphora") else { return XCTFail("missing panphora") }
-        XCTAssertEqual(FolderRow.pills(for: panphora), [.trusted, .served, .synced])
-        guard let notes = snapshot.folder("notes") else { return XCTFail("missing notes") }
-        XCTAssertEqual(FolderRow.pills(for: notes), [.trusted])
-    }
-
     func testSyncPane() async throws {
         _ = NSApplication.shared
         let snapshot = SampleData.snapshot(for: .syncedWithTeams)

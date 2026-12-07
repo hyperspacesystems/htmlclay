@@ -35,7 +35,7 @@ func TestM5ReviewNestedTrustedStaysWithLocal(t *testing.T) {
 	studio := filepath.Join(a.rt.home, "Studio")
 	writeTestFile(t, filepath.Join(studio, "board.html"), "<p>board</p>")
 	writeTestFile(t, filepath.Join(studio, "projects", "plan.htmlclay"), "<p>plan</p>")
-	if err := a.trustFolder(filepath.Join(studio, "projects")); err != nil {
+	if err := a.trustFolderOnlyForTest(filepath.Join(studio, "projects")); err != nil {
 		t.Fatal(err)
 	}
 	marker := filepath.Join(studio, ".hyperclay", "sync-root.json")
@@ -119,7 +119,7 @@ func TestM5ReviewAlreadyTrustedSamePath(t *testing.T) {
 	writeTestFile(t, filepath.Join(studio, "board.htmlclay"), "<p>board</p>")
 	writeTestFile(t, filepath.Join(oldTeam, "index.htmlclay"), "<p>old</p>")
 	for _, dir := range []string{studio, oldTeam} {
-		if err := a.trustFolder(dir); err != nil {
+		if err := a.trustFolderOnlyForTest(dir); err != nil {
 			t.Fatal(err)
 		}
 	}

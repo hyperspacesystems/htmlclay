@@ -180,7 +180,7 @@ func TestLegacyPortRedirectsToTheHostname(t *testing.T) {
 
 	cfgBase := t.TempDir()
 	first := newTestAppWithConfigDir(t, home, cfgBase)
-	if err := first.trustFolder(proj); err != nil {
+	if err := first.trustFolderOnlyForTest(proj); err != nil {
 		t.Fatal(err)
 	}
 	first.openForTest(t, page)
@@ -405,7 +405,7 @@ func TestBareHostServesAScriptsDataAPIRequestFromTheFolderThatServesIt(t *testin
 `)
 
 	a := newTestApp(t, home)
-	if err := a.trustFolder(proj); err != nil {
+	if err := a.trustFolderOnlyForTest(proj); err != nil {
 		t.Fatal(err)
 	}
 	liveSite(t, a, proj)
@@ -465,7 +465,7 @@ func TestRouterRefusesASiteClosedBetweenLookupAndArm(t *testing.T) {
 	writeTestFile(t, page, "<html><body>REVIEW_CANARY</body></html>")
 
 	a := newTestApp(t, home)
-	if err := a.trustFolder(proj); err != nil {
+	if err := a.trustFolderOnlyForTest(proj); err != nil {
 		t.Fatal(err)
 	}
 	s := liveSite(t, a, proj)
@@ -514,7 +514,7 @@ func TestBareHostSendsAStrangerItsOwnSite(t *testing.T) {
 
 	a := newTestApp(t, home)
 	a.tierStore().SetDeveloper(false)
-	if err := a.trustFolder(proj); err != nil {
+	if err := a.trustFolderOnlyForTest(proj); err != nil {
 		t.Fatal(err)
 	}
 	liveSite(t, a, proj)

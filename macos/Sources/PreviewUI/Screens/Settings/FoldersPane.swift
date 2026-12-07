@@ -85,25 +85,8 @@ struct FoldersPane: View {
                     .buttonStyle(KilnButtonStyle(.primary))
                 }
             }
-            KilnCard {
-                KilnRow(title: Strings.Folders.trustCardTitle, subtitle: Strings.Folders.trustCardSub) {
-                    Button(Strings.Folders.trustMenu) {
-                        chooseToTrust()
-                    }
-                    .buttonStyle(KilnButtonStyle(.plain))
-                }
-            }
         }
         .padding(.bottom, 8)
-    }
-
-    private func chooseToTrust() {
-        Task {
-            if let path = await model.folderChooser?.chooseToTrust(after: nil, in: model.snapshot) {
-                let sample = SampleData.trustCandidates.first { $0.path == path }
-                model.sheet = .trustFolder(name: sample?.name ?? (path as NSString).lastPathComponent, path: path)
-            }
-        }
     }
 
     private var moveCard: some View {

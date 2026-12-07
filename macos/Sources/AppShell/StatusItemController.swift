@@ -81,6 +81,9 @@ public final class StatusItemController: NSObject, NSWindowDelegate {
         let title = oneMenuTitle(for: row)
         let menuItem = NSMenuItem(title: title, action: nil, keyEquivalent: oneMenuKey(for: row.id))
         menuItem.target = self
+        if let symbol = oneMenuSymbol(for: row.id) {
+            menuItem.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+        }
         if let children = row.children {
             let submenu = NSMenu()
             for child in children {
@@ -117,10 +120,16 @@ public final class StatusItemController: NSObject, NSWindowDelegate {
     }
 
     private func oneMenuKey(for id: String) -> String {
+        id == "quit" ? "q" : ""
+    }
+
+    /// Set on both rows because macOS 26 draws its own gear beside a standard Settings… item but
+    /// nothing beside Check for updates….
+    private func oneMenuSymbol(for id: String) -> String? {
         switch id {
-        case "settings": return ","
-        case "quit": return "q"
-        default: return ""
+        case "settings": return "gearshape"
+        case "checkForUpdates": return "arrow.triangle.2.circlepath"
+        default: return nil
         }
     }
 

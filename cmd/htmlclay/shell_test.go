@@ -184,7 +184,7 @@ func TestShellCheckTrust(t *testing.T) {
 		t.Fatalf("warnings = %+v, want a personal-folder warning", preview.Warnings)
 	}
 
-	if err := a.trustFolder(inner); err != nil {
+	if err := a.trustFolderOnlyForTest(inner); err != nil {
 		t.Fatalf("trustFolder(%s): %v", inner, err)
 	}
 	before := a.rt.cfg.TrustedFolderList()
@@ -314,7 +314,7 @@ func TestShellCheckServeNeverServedFolderMatchesServe(t *testing.T) {
 			a.served.Close()
 		}
 	})
-	if err := a.trustFolder(notes); err != nil {
+	if err := a.trustFolderOnlyForTest(notes); err != nil {
 		t.Fatalf("trustFolder: %v", err)
 	}
 	backend := shellBackend{a}
@@ -369,7 +369,7 @@ func TestShellCheckServeFreeFolderNumberMatchesServe(t *testing.T) {
 	if _, refusal, err := a.serveFolder(work, "notes"); err != nil || refusal != nil {
 		t.Fatalf("serveFolder(Work/notes): refusal=%+v err=%v", refusal, err)
 	}
-	if err := a.trustFolder(personal); err != nil {
+	if err := a.trustFolderOnlyForTest(personal); err != nil {
 		t.Fatalf("trustFolder: %v", err)
 	}
 	backend := shellBackend{a}
@@ -423,7 +423,7 @@ func TestShellCheckServeFolderInsideServedIsRefused(t *testing.T) {
 	if _, refusal, err := a.serveFolder(work, "work"); err != nil || refusal != nil {
 		t.Fatalf("serveFolder(Work): refusal=%+v err=%v", refusal, err)
 	}
-	if err := a.trustFolder(inner); err != nil {
+	if err := a.trustFolderOnlyForTest(inner); err != nil {
 		t.Fatalf("trustFolder: %v", err)
 	}
 	backend := shellBackend{a}

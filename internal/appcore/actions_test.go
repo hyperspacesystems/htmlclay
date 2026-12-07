@@ -170,8 +170,6 @@ func TestPlan(t *testing.T) {
 		{"turn off all trusted folders for a program", synced, "program.setAllTrusted", `{"programID":"todo-search","on":false}`, "", RefuseUnknownAction},
 		{"remove a built-in program", builtins, "program.remove", `{"programID":"file-search"}`, "", RefuseUnknownAction},
 		{"switch a built-in program on", builtins, "program.setOn", `{"programID":"file-search","on":true}`, "", RefuseUnknownAction},
-		{"create a document from a template", newPerson, "template.create", `{"templateID":"kanban"}`, "template.create", ""},
-		{"create from a template with no id", newPerson, "template.create", `{}`, "", RefuseBadArguments},
 		{"start a new app", newPerson, "app.new", `{"prompt":"a focus timer"}`, "app.new", ""},
 		{"start a new app with no sentence", newPerson, "app.new", `{}`, "", RefuseBadArguments},
 		{"disconnect", synced, "sync.disconnect", `{}`, "sync.disconnect", ""},

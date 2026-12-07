@@ -84,10 +84,10 @@ func TestCoreFactsListServedAndTrusted(t *testing.T) {
 	}
 
 	a := newServedTestApp(t, home, t.TempDir())
-	if err := a.trustFolder(trustedDir); err != nil {
+	if err := a.trustFolderOnlyForTest(trustedDir); err != nil {
 		t.Fatalf("trustFolder(%s): %v", trustedDir, err)
 	}
-	if err := a.trustFolder(innerDir); err != nil {
+	if err := a.trustFolderOnlyForTest(innerDir); err != nil {
 		t.Fatalf("trustFolder(%s): %v", innerDir, err)
 	}
 	entry, refusal, err := a.serveFolder(servedDir, "notes")
@@ -421,7 +421,7 @@ func TestCoreMarkSeenClearsDot(t *testing.T) {
 	}
 
 	a := buildTestApp(t, home, t.TempDir())
-	if err := a.trustFolder(gone); err != nil {
+	if err := a.trustFolderOnlyForTest(gone); err != nil {
 		t.Fatalf("trustFolder: %v", err)
 	}
 	if err := os.RemoveAll(gone); err != nil {
@@ -849,7 +849,7 @@ func TestCoreDocumentCount(t *testing.T) {
 	writeTestFile(t, filepath.Join(dir, ".hyperclay", "versions", "a", "1.html"), servedTestDocument)
 
 	a := newServedTestApp(t, home, t.TempDir())
-	if err := a.trustFolder(dir); err != nil {
+	if err := a.trustFolderOnlyForTest(dir); err != nil {
 		t.Fatalf("trustFolder: %v", err)
 	}
 	folder := snapshotFolderAt(t, a.snapshot(), dir)
@@ -864,7 +864,7 @@ func TestCoreWatcherPublishesUnannouncedChange(t *testing.T) {
 	writeTestFile(t, filepath.Join(dir, "a.html"), servedTestDocument)
 
 	a := newServedTestApp(t, home, t.TempDir())
-	if err := a.trustFolder(dir); err != nil {
+	if err := a.trustFolderOnlyForTest(dir); err != nil {
 		t.Fatalf("trustFolder: %v", err)
 	}
 	a.core.watchEvery = 50 * time.Millisecond

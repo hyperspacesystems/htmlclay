@@ -137,55 +137,9 @@ final class M3ExportedContractTests: XCTestCase {
         }
         XCTAssertEqual(Set(ids.values.flatMap { $0 }).count, 3)
 
-        XCTAssertFalse(try wireFolder(notesPath, in: sent[1]).served)
-        XCTAssertTrue(try wireFolder(notesPath, in: sent[2]).served)
         let snapshots = try shown()
         XCTAssertEqual(try folder(notesPath, in: snapshots[1]).id, try folder(notesPath, in: snapshots[2]).id)
         XCTAssertEqual(try folder(notesPath, in: snapshots[2]).id, try wireFolder(notesPath, in: sent[2]).id)
-    }
-
-    func testAServedFolderSaysWhetherOtherSitesMayFrameIt() throws {
-        let sent = try wire()
-        let snapshots = try shown()
-        XCTAssertEqual(try sent.map { try wireFolder(notesPath, in: $0).allowsFraming },
-                       [false, false, false, true, true])
-        XCTAssertEqual(try sent.map { try wireFolder(notesPath, in: $0).can.setFraming },
-                       [false, false, true, true, true])
-        XCTAssertEqual(try snapshots.map { try folder(notesPath, in: $0).allowsFraming },
-                       [false, false, false, true, true])
-
-        let served = try folder(notesPath, in: snapshots[2])
-        XCTAssertTrue(served.served)
-        XCTAssertEqual(FolderControls.framing(folder: served, pending: nil,
-                                              hostCan: snapshots[2].hostCan(HostActionType.setFraming)),
-                       FolderToggle(value: false, enabled: true))
-        let framed = try folder(notesPath, in: snapshots[3])
-        XCTAssertEqual(FolderControls.framing(folder: framed, pending: nil,
-                                              hostCan: snapshots[3].hostCan(HostActionType.setFraming)),
-                       FolderToggle(value: true, enabled: true))
-        let unserved = try folder(writingPath, in: snapshots[3])
-        XCTAssertFalse(FolderControls.framing(folder: unserved, pending: nil,
-                                              hostCan: snapshots[3].hostCan(HostActionType.setFraming)).enabled)
-        for snapshot in sent {
-            XCTAssertEqual(try wireFolder(writingPath, in: snapshot).allowsFraming, false)
-            XCTAssertEqual(try wireFolder(draftsPath, in: snapshot).allowsFraming, false)
-        }
-    }
-
-    func testAFolderInsideATrustedFolderNamesTheFolderAroundIt() throws {
-        let sent = try wire()
-        for (index, snapshot) in try shown().enumerated() {
-            let writing = try folder(writingPath, in: snapshot)
-            let drafts = try folder(draftsPath, in: snapshot)
-            let notes = try folder(notesPath, in: snapshot)
-            XCTAssertEqual(try wireFolder(draftsPath, in: sent[index]).parentID, writing.id)
-            XCTAssertEqual(drafts.parentID, writing.id)
-            XCTAssertNil(writing.parentID)
-            XCTAssertNil(notes.parentID)
-            XCTAssertEqual(snapshot.children(of: writing.id).map(\.id), [drafts.id])
-            XCTAssertEqual(snapshot.children(of: notes.id), [])
-            XCTAssertFalse(FolderControls.showsMerge(child: drafts, hostCan: snapshot.hostCan(HostActionType.merge)))
-        }
     }
 
     func testTheHostOffersWhatTheMilestoneBuilt() throws {
@@ -203,7 +157,6 @@ final class M3ExportedContractTests: XCTestCase {
             .openRecoveredChanges,
             .openDashboard(route: String()),
             .relinkFolder(folderID: "f", path: "/tmp/f"),
-            .setFraming(folderID: "f", on: true),
             .mergeIntoParent(folderID: "f"),
         ]
         let types = try built.map { try XCTUnwrap(HostActionWire.wire($0)).type }

@@ -358,8 +358,38 @@ func (a *app) startServed() {
 		}
 		a.rt.logger.Printf("Serving folder %s at %s", f.Path, a.servedAddress(f))
 	}
+	for _, tf := range a.rt.cfg.TrustedFolderList() {
+		if info, err := os.Stat(tf.Path); err != nil || !info.IsDir() || !trust.IdentityOK(tf.Path, tf.Identity, a.rt.home) {
+			continue
+		}
+		a.serveTrustedFolder(tf.Path)
+	}
 	a.served.Start()
 	a.service.want()
+}
+
+// serveTrustedFolder serves a trusted folder at its own address, because a folder in
+// HTML Clay is trusted and served together (David, 2026-11-30). It runs after
+// every trust and, at launch, for each trusted folder trusted before this. A
+// folder the serve rules refuse (the home folder or one outside it, a protected
+// folder, one nested in another trusted folder, one Hyperclay Local still holds
+// or another HTML Clay serves) stays trusted only, and the log says why.
+func (a *app) serveTrustedFolder(path string) {
+	if a.served == nil {
+		return
+	}
+	if entry, ok := a.rt.cfg.ServedFolderForPath(path); ok && entry.Serving {
+		return
+	}
+	entry, refusal, err := a.serveFolderNamed(path, "")
+	switch {
+	case err != nil:
+		a.rt.logger.Printf("Could not serve trusted folder %s: %v", path, err)
+	case refusal != nil:
+		a.rt.logger.Printf("Trusted folder %s stays unserved: %s", path, refusal.Code)
+	default:
+		a.rt.logger.Printf("Serving trusted folder %s at %s", path, a.servedAddress(entry))
+	}
 }
 
 // mountServed takes the folder's lock, then adds its handler to the host and
@@ -387,13 +417,12 @@ func (a *app) servedFolderLock(folder string) (*folderlock.Lock, error) {
 func (a *app) mountServedHeld(f config.ServedFolder, lock *folderlock.Lock) error {
 	host := servedHostName(f.Name, a.rt.port)
 	handler, err := a.served.AddRoot(served.RootSpec{
-		ID:           f.ID,
-		Path:         f.Path,
-		PublicHost:   host,
-		AllowFraming: f.AllowFraming,
-		WirePolicy:   servedWirePolicy{a},
-		WireError:    server.WriteError,
-		WireLogger:   a.rt.logger,
+		ID:         f.ID,
+		Path:       f.Path,
+		PublicHost: host,
+		WirePolicy: servedWirePolicy{a},
+		WireError:  server.WriteError,
+		WireLogger: a.rt.logger,
 	})
 	if err != nil {
 		return err
@@ -508,6 +537,9 @@ func (a *app) checkServe(path, name string) (config.ServedFolder, *appcore.Refus
 	if err != nil {
 		return config.ServedFolder{}, &appcore.Refusal{Code: appcore.RefuseNotAFolder}
 	}
+	if served, ok := a.rt.cfg.ServedFolderForPath(resolved); ok && served.Serving {
+		return served, nil
+	}
 	entry := config.ServedFolder{Path: resolved, Name: name}
 	_, refusal := a.serveFacts(resolved, name)
 	return entry, refusal
@@ -525,7 +557,12 @@ func (a *app) serveFolder(path, name string) (config.ServedFolder, *appcore.Refu
 
 	// A folder that was stopped keeps its entry, and so its name, in the config:
 	// serving it again resumes that entry instead of adding a second one.
-	if entry, ok := a.rt.cfg.ServedFolderForPath(resolved); ok && !entry.Serving {
+	// A folder already served answers its entry as it is, so adding a folder
+	// that trusting already served is not refused as overlapping itself.
+	if entry, ok := a.rt.cfg.ServedFolderForPath(resolved); ok {
+		if entry.Serving {
+			return entry, nil, nil
+		}
 		return a.resumeServedFolder(entry)
 	}
 

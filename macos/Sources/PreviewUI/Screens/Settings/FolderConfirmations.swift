@@ -5,7 +5,6 @@ enum FolderAlertKind: Equatable {
     case stopTrusting
     case stopTrustingSync
     case stopTrustingUnsaved([String])
-    case stopServing
     case disconnect
 }
 
@@ -25,32 +24,23 @@ struct FolderConfirmations: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .alert(Strings.FolderPage.stopTrustingTitle(folder.name),
+            .alert(Strings.FolderPage.removeTitle(folder.name),
                    isPresented: presentingStopTrusting) {
                 Button(Strings.FolderPage.cancel, role: .cancel) {}
-                Button(Strings.FolderPage.stopTrusting, role: .destructive) {
+                Button(Strings.Folders.remove, role: .destructive) {
                     Task { await runStopTrusting(confirmed: true, force: false) }
                 }
             } message: {
                 Text(stopTrustingMessage)
             }
-            .alert(Strings.FolderPage.unsavedStopTrustingTitle,
+            .alert(Strings.FolderPage.unsavedRemoveTitle(folder.name),
                    isPresented: presentingUnsaved) {
                 Button(Strings.FolderPage.cancel, role: .cancel) {}
-                Button(Strings.Folders.discardAndStopTrusting, role: .destructive) {
+                Button(Strings.FolderPage.discardAndRemove, role: .destructive) {
                     Task { await runStopTrusting(confirmed: true, force: true) }
                 }
             } message: {
-                Text(Strings.FolderPage.unsavedStopTrustingMessage(unsavedDocuments))
-            }
-            .alert(Strings.FolderPage.stopServingTitle(folder.name),
-                   isPresented: presenting(.stopServing)) {
-                Button(Strings.FolderPage.cancel, role: .cancel) {}
-                Button(Strings.FolderPage.stopServing) {
-                    model.send(.setServed(folderID: folder.id, on: false))
-                }
-            } message: {
-                Text(Strings.FolderPage.stopServingMessage(folder.name))
+                Text(Strings.FolderPage.unsavedRemoveMessage(unsavedDocuments))
             }
             .alert(Strings.FolderPage.disconnectTitle(folder.name),
                    isPresented: presenting(.disconnect)) {
@@ -87,9 +77,9 @@ struct FolderConfirmations: ViewModifier {
 
     private var stopTrustingMessage: String {
         if alert?.kind == .stopTrustingSync {
-            return Strings.FolderPage.stopTrustingSyncMessage
+            return Strings.FolderPage.removeSyncedMessage
         }
-        return Strings.FolderPage.stopTrustingMessage(folder.name)
+        return Strings.FolderPage.removeMessage
     }
 
     private var presentingUnsaved: Binding<Bool> {

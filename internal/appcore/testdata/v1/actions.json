@@ -166,10 +166,6 @@
       "class": "grant"
     },
     {
-      "type": "folder.setFraming",
-      "class": "grant"
-    },
-    {
       "type": "folder.setSynced",
       "class": "grant"
     },
@@ -255,10 +251,6 @@
     },
     {
       "type": "sync.setPaused",
-      "class": "safe"
-    },
-    {
-      "type": "template.create",
       "class": "safe"
     },
     {

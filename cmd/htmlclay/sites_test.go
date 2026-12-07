@@ -91,6 +91,14 @@ func newTestAppAs(t *testing.T, home, cfgBase string, shell bool) *app {
 	return a
 }
 
+// trustFolderOnlyForTest trusts dir without serving it: the trusted-only
+// folder these tests were written for, which the product still has for a folder
+// the serve rules refuse (one outside the home folder, for example).
+func (a *app) trustFolderOnlyForTest(dir string) error {
+	_, err := a.trustFolderOnly(dir)
+	return err
+}
+
 // buildTestApp builds an app whose config lives in a caller-chosen
 // directory, so two app instances can share one config.json and a restart can
 // be simulated.
@@ -154,6 +162,9 @@ func buildTestApp(t *testing.T, home, cfgBase string) *app {
 		return platform.ConfirmDeny, nil
 	}
 	a.rt.portOwner = func(int) (int, string, bool) { return 0, "", false }
+	// A test never puts a real dialog on the screen of the Mac it runs on: every
+	// question a test does not answer itself is refused, as a closed dialog is.
+	a.rt.dialogAttempt = func(string) {}
 	a.rt.quitProcess = func(int, bool) error { return nil }
 	t.Cleanup(func() {
 		// Closing the sites below wakes the kept-token writer, which must not write
@@ -749,7 +760,7 @@ func TestFileOpenedFromTrustedFolderServesTreeWithoutPrompt(t *testing.T) {
 	writeTestFile(t, asset, "console.log('lib')")
 
 	a := newTestApp(t, home)
-	if err := a.trustFolder(sitesDir); err != nil {
+	if err := a.trustFolderOnlyForTest(sitesDir); err != nil {
 		t.Fatalf("trust: %v", err)
 	}
 
@@ -785,7 +796,7 @@ func TestFileOpenedOutsideTrustedFoldersGetsNoTrustedReads(t *testing.T) {
 	writeTestFile(t, page, "<html><body>sketchy</body></html>")
 
 	a := newTestApp(t, home)
-	if err := a.trustFolder(sitesDir); err != nil {
+	if err := a.trustFolderOnlyForTest(sitesDir); err != nil {
 		t.Fatalf("trust: %v", err)
 	}
 
@@ -836,7 +847,7 @@ func TestTrustFolderBelowOpenSiteGrantsImmediately(t *testing.T) {
 			before.StatusCode, strings.Contains(string(beforeBody), "savetoken"))
 	}
 
-	if err := a.trustFolder(review); err != nil {
+	if err := a.trustFolderOnlyForTest(review); err != nil {
 		t.Fatalf("trust: %v", err)
 	}
 
@@ -872,7 +883,7 @@ func TestUntrustFolderLiveRevokesFromOpenSite(t *testing.T) {
 	writeTestFile(t, page, "<html><body>app</body></html>")
 
 	a := newTestApp(t, home)
-	if err := a.trustFolder(sitesDir); err != nil {
+	if err := a.trustFolderOnlyForTest(sitesDir); err != nil {
 		t.Fatalf("trust: %v", err)
 	}
 	s, rel := a.openForTest(t, page)
@@ -963,7 +974,7 @@ func TestPromptCannotTrustDownloads(t *testing.T) {
 		}
 	}
 
-	if err := a.trustFolder(downloads); err != nil {
+	if err := a.trustFolderOnlyForTest(downloads); err != nil {
 		t.Fatalf("the tray route must still be able to trust Downloads: %v", err)
 	}
 	if !hasFolder(a.rt.cfg.TrustedFolderList(), downloads) {
@@ -1130,7 +1141,7 @@ func TestUntrustFolderClearsConfigAndRevokesServe(t *testing.T) {
 
 	cfgBase := t.TempDir()
 	a := newTestAppWithConfigDir(t, home, cfgBase)
-	if err := a.trustFolder(sitesDir); err != nil {
+	if err := a.trustFolderOnlyForTest(sitesDir); err != nil {
 		t.Fatalf("trust: %v", err)
 	}
 	s, rel := a.openForTest(t, page)
@@ -1650,7 +1661,7 @@ func TestWorkspaceLinksOpenEditableInPlace(t *testing.T) {
 		return false, nil
 	}
 
-	if err := a.trustFolder(ws); err != nil {
+	if err := a.trustFolderOnlyForTest(ws); err != nil {
 		t.Fatal(err)
 	}
 	s, _ := a.openForTest(t, index)
@@ -1723,7 +1734,7 @@ func TestWorkspaceFileNeverRegisteredInTwoSites(t *testing.T) {
 	if siteA == siteB {
 		t.Fatal("disjoint folders should be separate sites before the trusted folder exists")
 	}
-	if err := a.trustFolder(ws); err != nil {
+	if err := a.trustFolderOnlyForTest(ws); err != nil {
 		t.Fatal(err)
 	}
 
@@ -2026,7 +2037,7 @@ func TestWorkspaceRefusalListByIdentity(t *testing.T) {
 
 	// The tray route ignores the list: a deliberate picker choice of a
 	// protected folder still works.
-	if err := a.trustFolder(filepath.Join(home, "Downloads")); err != nil {
+	if err := a.trustFolderOnlyForTest(filepath.Join(home, "Downloads")); err != nil {
 		t.Errorf("tray route must not consult the refusal list: %v", err)
 	}
 }
@@ -2045,7 +2056,7 @@ func TestRemoveWorkspaceEndsCapability(t *testing.T) {
 	writeTestFile(t, week, "<html><body>week</body></html>")
 
 	a := newTestApp(t, home)
-	if err := a.trustFolder(ws); err != nil {
+	if err := a.trustFolderOnlyForTest(ws); err != nil {
 		t.Fatal(err)
 	}
 	s, _ := a.openForTest(t, index)
@@ -2080,7 +2091,7 @@ func TestRemoveWorkspaceEndsCapability(t *testing.T) {
 
 	// Accumulated provenance survives the untrust: a file both OS-opened and
 	// trusted-folder-covered keeps its registration.
-	if err := a.trustFolder(ws); err != nil {
+	if err := a.trustFolderOnlyForTest(ws); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, ok := a.route(week, session.ViaOsOpen); !ok {
@@ -2225,7 +2236,7 @@ func TestUntrustMovesTheSurvivorToANewAddress(t *testing.T) {
 	writeTestFile(t, mine, "<html><body>mine</body></html>")
 
 	a := newTestApp(t, home)
-	if err := a.trustFolder(proj); err != nil {
+	if err := a.trustFolderOnlyForTest(proj); err != nil {
 		t.Fatalf("trust: %v", err)
 	}
 	s, _ := a.openForTest(t, mine)
@@ -2265,7 +2276,7 @@ func TestUntrustSaveFailureRestoresTheEntryVerbatim(t *testing.T) {
 
 	cfgBase := t.TempDir()
 	a := newTestAppWithConfigDir(t, home, cfgBase)
-	if err := a.trustFolder(proj); err != nil {
+	if err := a.trustFolderOnlyForTest(proj); err != nil {
 		t.Fatalf("trust: %v", err)
 	}
 	// A pin no recomputation could ever produce, standing in for an entry whose
@@ -2339,7 +2350,7 @@ func TestTrustingAParkedFolderMakesItsAddressWorkWithoutARestart(t *testing.T) {
 		t.Fatalf("precondition: the remembered address should answer the recovery page, got %d", code)
 	}
 
-	if err := second.trustFolder(proj); err != nil {
+	if err := second.trustFolderOnlyForTest(proj); err != nil {
 		t.Fatalf("trust: %v", err)
 	}
 
@@ -2387,10 +2398,10 @@ func TestTrustingANestedFolderBindsNoSecondSite(t *testing.T) {
 
 	a := newTestAppWithConfigDir(t, home, t.TempDir())
 	defer a.shutdown()
-	if err := a.trustFolder(outer); err != nil {
+	if err := a.trustFolderOnlyForTest(outer); err != nil {
 		t.Fatalf("trust outer: %v", err)
 	}
-	if err := a.trustFolder(inner); err != nil {
+	if err := a.trustFolderOnlyForTest(inner); err != nil {
 		t.Fatalf("trust inner: %v", err)
 	}
 
@@ -2428,10 +2439,10 @@ func TestAShadowedTrustedFolderIsLabelledAndItsDialogTellsTheTruth(t *testing.T)
 
 	a := newTestAppWithConfigDir(t, home, t.TempDir())
 	defer a.shutdown()
-	if err := a.trustFolder(outer); err != nil {
+	if err := a.trustFolderOnlyForTest(outer); err != nil {
 		t.Fatalf("trust outer: %v", err)
 	}
-	if err := a.trustFolder(inner); err != nil {
+	if err := a.trustFolderOnlyForTest(inner); err != nil {
 		t.Fatalf("trust inner: %v", err)
 	}
 
@@ -2509,7 +2520,7 @@ func TestTrustingOnceQuittingHasStartedBuildsNothing(t *testing.T) {
 	}
 	a.mu.Unlock()
 
-	if err := a.trustFolder(proj); err != nil {
+	if err := a.trustFolderOnlyForTest(proj); err != nil {
 		t.Fatalf("trust: %v", err)
 	}
 

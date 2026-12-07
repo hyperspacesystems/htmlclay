@@ -124,12 +124,10 @@ func TestDashboardGrantDoesNothingWhenThePersonSaysNo(t *testing.T) {
 
 func TestDashboardGrantWithAnIDIsConfirmedWithTheHostsOwnWords(t *testing.T) {
 	c, dir := grantDashboard(t)
-	c.app.rt.selectFolder = func(string) (string, bool, error) { return dir, true, nil }
-	if status, body := c.act("g1", "folder.trust", nil); status != http.StatusAccepted {
-		t.Fatalf("folder.trust = %d %s", status, body)
+	// A folder trusted but not served, as one the serve rules refused once is.
+	if err := c.app.trustFolderOnlyForTest(dir); err != nil {
+		t.Fatal(err)
 	}
-	grantWait(t, "the folder to be trusted", func() bool { return len(c.app.rt.cfg.TrustedFolderList()) == 1 })
-	grantWait(t, "the dialog to be done", func() bool { return !c.app.grantOpen.Load() })
 	var id string
 	for _, f := range c.app.snapshot().Folders {
 		if f.Path == dir {

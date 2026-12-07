@@ -25,7 +25,7 @@ func TestTrustedFolderSurvivesADeviceRenumbering(t *testing.T) {
 
 	cfgBase := t.TempDir()
 	first := newTestAppWithConfigDir(t, home, cfgBase)
-	if err := first.trustFolder(proj); err != nil {
+	if err := first.trustFolderOnlyForTest(proj); err != nil {
 		t.Fatalf("trust: %v", err)
 	}
 	s, rel := first.openForTest(t, page)

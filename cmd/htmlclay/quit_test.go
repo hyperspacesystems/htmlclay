@@ -324,7 +324,7 @@ func TestStopServingWaitsForUnsavedTabs(t *testing.T) {
 		added = filepath.Join(home, "PROJ")
 	}
 	a := newServedTestApp(t, home, t.TempDir())
-	if err := a.trustFolder(added); err != nil {
+	if err := a.trustFolderOnlyForTest(added); err != nil {
 		t.Fatalf("trustFolder(%s): %v", added, err)
 	}
 	entry, refusal, err := a.serveFolder(added, "notes")
@@ -352,7 +352,7 @@ func TestUntrustForgetsItsTabsReports(t *testing.T) {
 	doc := filepath.Join(dir, "index.html")
 	writeTestFile(t, doc, "<html><body>notes</body></html>")
 	a := newTestApp(t, home)
-	if err := a.trustFolder(dir); err != nil {
+	if err := a.trustFolderOnlyForTest(dir); err != nil {
 		t.Fatalf("trustFolder(%s): %v", dir, err)
 	}
 	a.openForTest(t, doc)

@@ -16,6 +16,7 @@ func TestM3PagePath(t *testing.T) {
 	t.Run("the new pages are admitted", func(t *testing.T) {
 		for _, to := range []string{
 			"/recent",
+			"/new",
 			"/needs-you",
 			"/recent/d0123456789abcd/versions",
 			"/trusted/d0123456789abcd/files",

@@ -31,7 +31,6 @@ type grantArgs struct {
 	ProgramID  string `json:"programID"`
 	DocumentID string `json:"documentID"`
 	On         *bool  `json:"on"`
-	Allow      *bool  `json:"allow"`
 	Existing   bool   `json:"existing"`
 	Name       string `json:"name"`
 	Command    string `json:"command"`
@@ -48,22 +47,21 @@ type grantArgs struct {
 // it in the host's own dialog. The other grant actions stay refused here: a
 // document's request is answered by the dialog the document already raises.
 var grantFields = map[string][]string{
-	"aiEdit.setCustom":  {"command"},
-	"file.open":         {},
-	"folder.merge":      {"id"},
-	"folder.relink":     {"id"},
-	"folder.serve":      {"id"},
-	"folder.setFraming": {"id", "allow"},
-	"folder.setSynced":  {"id", "on"},
-	"folder.setUpTeam":  {"id", "existing"},
-	"folder.trust":      {},
-	"move.start":        {"folderIDs"},
-	"program.askAgain":  {"programID", "documentID"},
-	"app.locate":        {"id"},
-	"app.allowAsking":   {"id", "power"},
-	"app.setAskAI":      {"id", "on"},
-	"app.new":           {"prompt"},
-	"sync.connect":      {},
+	"aiEdit.setCustom": {"command"},
+	"file.open":        {},
+	"folder.merge":     {"id"},
+	"folder.relink":    {"id"},
+	"folder.serve":     {"id"},
+	"folder.setSynced": {"id", "on"},
+	"folder.setUpTeam": {"id", "existing"},
+	"folder.trust":     {},
+	"move.start":       {"folderIDs"},
+	"program.askAgain": {"programID", "documentID"},
+	"app.locate":       {"id"},
+	"app.allowAsking":  {"id", "power"},
+	"app.setAskAI":     {"id", "on"},
+	"app.new":          {"prompt"},
+	"sync.connect":     {},
 }
 
 // dashboardGrant answers a grant action that came from a dashboard page. It
@@ -205,7 +203,7 @@ func (a *app) grantFlow(typ string, args grantArgs, raw map[string]any) func() {
 			return nil
 		}
 		return func() { a.grantTeamFolder(f.ID, args.Existing) }
-	case "folder.setSynced", "folder.setFraming", "folder.merge":
+	case "folder.setSynced", "folder.merge":
 		f, ok := folder()
 		if !ok {
 			return nil
@@ -215,8 +213,6 @@ func (a *app) grantFlow(typ string, args grantArgs, raw map[string]any) func() {
 			return a.confirmedGrant(typ, raw, fmt.Sprintf(appcore.TextGrantMerge, f.Path), appcore.TextGrantMergeYes)
 		case typ == "folder.setSynced" && on(args.On):
 			return a.confirmedGrant(typ, raw, fmt.Sprintf(appcore.TextGrantSync, f.Path), appcore.TextGrantSyncYes)
-		case typ == "folder.setFraming" && on(args.Allow):
-			return a.confirmedGrant(typ, raw, fmt.Sprintf(appcore.TextGrantFraming, f.Path), appcore.TextGrantFramingYes)
 		}
 		// Turning access off needs no question.
 		return func() { a.runGrant(typ, raw) }

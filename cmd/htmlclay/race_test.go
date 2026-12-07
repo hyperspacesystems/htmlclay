@@ -21,7 +21,7 @@ func TestClosedSiteNeverServesAfterALateArm(t *testing.T) {
 	page := filepath.Join(proj, "index.htmlclay")
 	writeTestFile(t, page, "<html><body>REVIEW_CANARY</body></html>")
 	a := newTestApp(t, home)
-	if err := a.trustFolder(proj); err != nil {
+	if err := a.trustFolderOnlyForTest(proj); err != nil {
 		t.Fatal(err)
 	}
 	s := liveSite(t, a, proj)

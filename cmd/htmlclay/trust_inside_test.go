@@ -31,7 +31,7 @@ func newInsideFixture(t *testing.T) *insideFixture {
 	t.Helper()
 	f := newNestedFixture(t)
 	a := f.launch(t)
-	if err := a.trustFolder(f.parent); err != nil {
+	if err := a.trustFolderOnlyForTest(f.parent); err != nil {
 		t.Fatalf("trust the folder around: %v", err)
 	}
 	in := &insideFixture{nestedFixture: f, a: a, aroundHost: nestedHost(a.rt.cfg.SiteSlug(f.parent)), rel: f.address(f.cdoc)}
@@ -208,7 +208,7 @@ func TestM3TrustInsideTrusted(t *testing.T) {
 		}
 		cfgBase := t.TempDir()
 		a := buildTestApp(t, home, cfgBase)
-		if err := a.trustFolder(notes); err != nil {
+		if err := a.trustFolderOnlyForTest(notes); err != nil {
 			t.Fatalf("trustFolder(%s): %v", notes, err)
 		}
 		listed := a.rt.cfg.TrustedFolderList()
@@ -294,7 +294,7 @@ func TestM3TrustInsideTrusted(t *testing.T) {
 	t.Run("a folder with no document open answers at its new address at once", func(t *testing.T) {
 		f := newNestedFixture(t)
 		a := f.launch(t)
-		if err := a.trustFolder(f.parent); err != nil {
+		if err := a.trustFolderOnlyForTest(f.parent); err != nil {
 			t.Fatalf("trust the folder around: %v", err)
 		}
 		sent := 0

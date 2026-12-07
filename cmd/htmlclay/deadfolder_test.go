@@ -16,10 +16,10 @@ func TestDeadFolderNeverTakesALiveFoldersHostname(t *testing.T) {
 
 	cfgBase := t.TempDir()
 	first := newTestAppWithConfigDir(t, home, cfgBase)
-	if err := first.trustFolder(dead); err != nil {
+	if err := first.trustFolderOnlyForTest(dead); err != nil {
 		t.Fatal(err)
 	}
-	if err := first.trustFolder(live); err != nil {
+	if err := first.trustFolderOnlyForTest(live); err != nil {
 		t.Fatal(err)
 	}
 	s, rel := first.openForTest(t, page)
@@ -49,7 +49,7 @@ func TestUntrustingADeadFolderSwapsItsPage(t *testing.T) {
 
 	cfgBase := t.TempDir()
 	first := newTestAppWithConfigDir(t, home, cfgBase)
-	if err := first.trustFolder(proj); err != nil {
+	if err := first.trustFolderOnlyForTest(proj); err != nil {
 		t.Fatal(err)
 	}
 	s, rel := first.openForTest(t, page)

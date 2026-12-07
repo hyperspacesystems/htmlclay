@@ -37,7 +37,11 @@ func confirmDialog(title, message string, labels ConfirmLabels) (ConfirmChoice, 
 func confirmDialogScript(title, message string, labels ConfirmLabels) string {
 	script := "display dialog " + appleScriptString(message) +
 		" with title " + appleScriptString(title) +
-		" buttons {" + appleScriptString(labels.denyLabel()) + ", " + appleScriptString(labels.Allow) + ", " + appleScriptString(labels.Always) + "}"
+		" buttons {" + appleScriptString(labels.denyLabel()) + ", " + appleScriptString(labels.Allow)
+	if labels.Always != "" {
+		script += ", " + appleScriptString(labels.Always)
+	}
+	script += "}"
 	if labels.Later == "" {
 		script += " default button " + appleScriptString(labels.denyLabel()) + " cancel button " + appleScriptString(labels.denyLabel())
 	}

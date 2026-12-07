@@ -235,6 +235,12 @@ public enum RequestControls {
         fixes(request).contains { $0.action == "copy" } ? "copy" : "pin"
     }
 
+    /// The folder an unknown HTML file could reach, as a person reads it:
+    /// the home folder written as ~, and the folder's name when no path came.
+    public static func unknownFolder(_ request: ProgramRequest) -> String {
+        request.path.isEmpty ? request.folder : (request.path as NSString).abbreviatingWithTildeInPath
+    }
+
     /// Why HTML Clay cannot vouch for an unknown document, from the reason the
     /// host sends in detail.
     public static func unknownReason(_ request: ProgramRequest) -> String {

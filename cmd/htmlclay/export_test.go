@@ -29,7 +29,7 @@ func TestExportDocumentRowsListEveryOpenDocumentWithoutHelperFiltering(t *testin
 	writeTestFile(t, never, `<!doctype html><head></head>`)
 
 	a := newTestApp(t, home)
-	if err := a.trustFolder(folder); err != nil {
+	if err := a.trustFolderOnlyForTest(folder); err != nil {
 		t.Fatal(err)
 	}
 	s := liveSite(t, a, folder)

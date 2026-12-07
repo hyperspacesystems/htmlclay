@@ -64,7 +64,6 @@ var implementedActions = []string{
 	"folder.relink",
 	"folder.reveal",
 	"folder.serve",
-	"folder.setFraming",
 	"folder.setSynced",
 	"folder.setUpTeam",
 	"folder.stopServing",
@@ -85,7 +84,6 @@ var implementedActions = []string{
 	"sync.disconnect",
 	"sync.setPaused",
 	"sync.revealLog",
-	"template.create",
 	"update.check",
 	"update.start",
 	"update.prepared",
@@ -168,8 +166,6 @@ func (a *app) runEffect(ctx context.Context, e appcore.Effect) *appcore.Refusal 
 		return a.setUpSyncFolder(e)
 	case "folder.setSynced":
 		return a.setFolderSynced(e.FolderID, e.On)
-	case "folder.setFraming":
-		return a.setFolderAllowFraming(e)
 	case "folder.stopServing":
 		if err := a.stopServing(e.FolderID); err != nil {
 			var unsaved errUnsavedEdits
@@ -222,8 +218,6 @@ func (a *app) runEffect(ctx context.Context, e appcore.Effect) *appcore.Refusal 
 		return a.runFileTypeEffect(e)
 	case "host.setPort":
 		return a.setPort(ctx, e.Port, e.Confirmed)
-	case "template.create":
-		return a.createFromTemplate(e.TemplateID)
 	case "app.new":
 		return a.startNewApp(e.Prompt)
 	case "app.newStop":
@@ -494,27 +488,6 @@ func (a *app) recoverDocument(e appcore.Effect) *appcore.Refusal {
 	}
 
 	return a.openPath(destination)
-}
-
-// setFolderAllowFraming runs folder.setFraming: the choice is saved first, then the
-// serving host follows it, so a save that failed changes neither.
-func (a *app) setFolderAllowFraming(e appcore.Effect) *appcore.Refusal {
-	previous, ok := a.rt.cfg.ServedFolderByID(e.FolderID)
-	if !ok {
-		return &appcore.Refusal{Code: appcore.RefuseNoSuchFolder, SubjectID: e.FolderID}
-	}
-	if !a.rt.cfg.SetServedAllowFraming(e.FolderID, e.On) {
-		return &appcore.Refusal{Code: appcore.RefuseNoSuchFolder, SubjectID: e.FolderID}
-	}
-	if err := a.rt.cfg.Save(); err != nil {
-		a.rt.cfg.SetServedAllowFraming(e.FolderID, previous.AllowFraming)
-		a.rt.logger.Printf("Could not change whether folder %s may be framed: %v", e.FolderID, err)
-		return &appcore.Refusal{Code: appcore.RefuseFailed}
-	}
-	if a.served != nil {
-		a.served.SetAllowFraming(e.FolderID, e.On)
-	}
-	return nil
 }
 
 // askProgramAgain runs program.askAgain for the unknown HTML file warning: the

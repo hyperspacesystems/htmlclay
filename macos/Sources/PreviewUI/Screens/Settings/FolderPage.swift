@@ -14,7 +14,6 @@ struct FolderPage: View {
     @Environment(AppModel.self) private var model
     @Environment(\.kiln) private var kiln
     @State private var alert: FolderAlert?
-    @State private var showAdvanced = false
     private let folderID: String
     private let actions: SettingsActions
 
@@ -157,37 +156,33 @@ struct FolderPage: View {
     }
 
     private func settingsCard(_ folder: Folder) -> some View {
-        let trusted = FolderControls.trusted(folder: folder)
-        let served = FolderControls.served(folder: folder, pending: model.pendingServed(folder.id))
+        let removable = FolderControls.trusted(folder: folder)
         let children = model.snapshot.children(of: folder.id)
         return KilnCard {
-            KilnRow(title: Strings.FolderPage.trusted, subtitle: trusted.note ?? Strings.FolderPage.trustedSub) {
-                Toggle(isOn: trustedBinding(folder)) {
-                    Text(Strings.FolderPage.trusted)
-                }
-                .toggleStyle(KilnSwitchStyle())
-                .disabled(!trusted.enabled)
-            }
             if !children.isEmpty {
-                KilnRowDivider()
                 childRows(folder, children: children)
-            }
-            KilnRowDivider()
-            KilnRow(title: Strings.FolderPage.serve, subtitle: served.note ?? serveSub(folder)) {
-                Toggle(isOn: servedBinding) {
-                    Text(Strings.FolderPage.serve)
-                }
-                .toggleStyle(KilnSwitchStyle())
-                .disabled(!served.enabled)
+                KilnRowDivider()
             }
             if folder.served {
-                KilnRowDivider()
                 addressRow(folder)
                 KilnRowDivider()
                 syncSection(folder)
                 KilnRowDivider()
-                advancedSection(folder)
             }
+            HStack(spacing: 10) {
+                Button(Strings.Folders.removeFolder) {
+                    alert = FolderAlert(kind: folder.synced ? .stopTrustingSync : .stopTrusting)
+                }
+                .buttonStyle(KilnButtonStyle(.danger))
+                .disabled(!removable.enabled)
+                if let note = removable.note {
+                    Text(note)
+                        .font(.system(size: 12))
+                        .foregroundStyle(kiln.muted)
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
         }
     }
 
@@ -306,115 +301,12 @@ struct FolderPage: View {
         }
     }
 
-    private func advancedSection(_ folder: Folder) -> some View {
-        let framing = FolderControls.framing(folder: folder,
-                                             pending: model.pendingFraming(folder.id),
-                                             hostCan: model.can(HostActionType.setFraming))
-        return VStack(alignment: .leading, spacing: 0) {
-            Button {
-                showAdvanced.toggle()
-            } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: showAdvanced ? Symbols.chevronDown : Symbols.chevronRight)
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(kiln.muted)
-                    Text(Strings.Folders.advanced)
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(kiln.ink2)
-                    if framing.value {
-                        KilnPill(.warn, text: Strings.Folders.framingOnPill)
-                    }
-                    Spacer(minLength: 0)
-                }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 9)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            if showAdvanced {
-                KilnRowDivider()
-                KilnRow(title: Strings.FolderPage.framing, subtitle: Strings.FolderPage.framingSub) {
-                    Toggle(isOn: framingBinding) {
-                        Text(Strings.FolderPage.framing)
-                    }
-                    .toggleStyle(KilnSwitchStyle())
-                    .disabled(!framing.enabled)
-                }
-                KilnNoteRow(Strings.FolderPage.framingNote)
-            }
-        }
-    }
-
     private func syncTitle(_ folder: Folder) -> String {
         switch folder.origin {
         case .local: return folder.name
         case let .account(username): return Strings.FolderPage.accountTitle(username: username)
         case let .team(name): return name
         }
-    }
-
-    private func serveSub(_ folder: Folder) -> String {
-        if folder.served { return Strings.FolderPage.serveSubOn }
-        let base = Strings.FolderPage.serveSubOff
-        if case .local = folder.origin { return base + Strings.FolderPage.serveSubOnlyOnThisMac }
-        return base
-    }
-
-    private func trustedBinding(_ folder: Folder) -> Binding<Bool> {
-        Binding(
-            get: { model.snapshot.folder(folderID)?.onThisMac ?? false },
-            set: { on in
-                guard !on else { return }
-                switch FolderControls.stopTrustingDecision(for: folder) {
-                case .confirmSync:
-                    alert = FolderAlert(kind: .stopTrustingSync)
-                case .immediate:
-                    Task {
-                        let outcome = await model.submit(.stopTrusting(folderID: folder.id))
-                        if case let .refused(refusal) = outcome {
-                            if refusal.code == HostRefusal.confirmSyncStop {
-                                alert = FolderAlert(kind: .stopTrustingSync)
-                            } else if refusal.code == HostRefusal.unsavedEdits {
-                                alert = FolderAlert(kind: .stopTrustingUnsaved(refusal.documents))
-                            } else if !refusal.text.isEmpty {
-                                model.say(refusal.text)
-                            }
-                        }
-                    }
-                }
-            }
-        )
-    }
-
-    private var servedBinding: Binding<Bool> {
-        Binding(
-            get: {
-                guard let folder = model.snapshot.folder(folderID) else { return false }
-                return FolderControls.served(folder: folder, pending: model.pendingServed(folderID)).value
-            },
-            set: { on in
-                guard model.snapshot.folder(folderID) != nil else { return }
-                if on {
-                    model.send(.setServed(folderID: folderID, on: true))
-                } else {
-                    alert = FolderAlert(kind: .stopServing)
-                }
-            }
-        )
-    }
-
-    private var framingBinding: Binding<Bool> {
-        Binding(
-            get: {
-                guard let folder = model.snapshot.folder(folderID) else { return false }
-                return FolderControls.framing(folder: folder,
-                                              pending: model.pendingFraming(folderID),
-                                              hostCan: model.can(HostActionType.setFraming)).value
-            },
-            set: { on in
-                model.send(.setFraming(folderID: folderID, on: on))
-            }
-        )
     }
 
     private var syncedBinding: Binding<Bool> {

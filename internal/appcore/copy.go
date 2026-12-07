@@ -29,7 +29,7 @@ const (
 	TextQuitCancel         = "Keep open"                                                                                                                                                            // copy: quit dialog button that keeps the app open, max 16 chars
 	TextQuitNotQuitting    = "HTML Clay is still open because edits aren't saved yet: %s. Save any open browser tabs (Ctrl+S), then try quitting again."
 	TextQuitNoAnswer       = "Pages edited live that HTML Clay could not check"                   // copy: quit dialog list line when the service could not be asked, max 60 chars
-	TextServeAFolder       = "Serve a folder…"                                                    // copy: tray row that opens the folder picker, max 24 chars
+	TextServeAFolder       = "Add a folder…"                                                      // copy: tray row that opens the folder picker, max 24 chars
 	TextServedFolders      = "Served folders"                                                     // copy: tray submenu title, max 24 chars
 	TextNoServedFolders    = "No served folders yet"                                              // copy: tray, disabled row when the list is empty, max 32 chars
 	TextOpenServed         = "Open workspace"                                                     // copy: tray, per folder, max 24 chars
@@ -172,34 +172,34 @@ var TextPortMoved = "HTML Clay moved to %s. Copy any new edits, then reload this
 // RefusalText is the one-line "what happened, and what to do" for each refusal code.
 // %s, where present, is the other folder (OtherPath, or OtherName when set).
 var RefusalText = map[string]string{
-	RefuseNotAFolder:         "That is not a folder. Pick a folder instead.",                                                                              // copy: refusal, max 140 chars
-	RefuseOutsideHome:        "Only folders inside your home folder can be served. Pick a folder inside it.",                                              // copy: refusal, max 140 chars
-	RefuseIsHome:             "Your whole home folder can't be served. Pick a folder inside it.",                                                          // copy: refusal, max 140 chars
-	RefuseProtectedFolder:    "HTML Clay keeps its own files in this folder, so it can't be served. Pick another folder.",                                 // copy: refusal, max 140 chars
-	RefuseOverlapsServed:     "This folder overlaps %s, which is already served. Stop serving that one first.",                                            // copy: refusal, max 140 chars
-	RefuseServedByLocal:      "Hyperclay Local is serving this folder now. Stop it there first.",                                                          // copy: refusal, max 140 chars
-	RefuseBoundToLocalSync:   "This folder syncs with Hyperclay Local. Disconnect it there first.",                                                        // copy: refusal, max 140 chars
-	RefuseNestedTrusted:      "This folder overlaps the trusted folder %s. Stop trusting one of them first.",                                              // copy: refusal, max 140 chars
-	RefuseNameInvalid:        "That name can't be used. Use lowercase letters, numbers and hyphens.",                                                      // copy: refusal, max 140 chars
-	RefuseNameTaken:          "Another served folder already uses that name. Pick another.",                                                               // copy: refusal, max 140 chars
-	RefuseNameRetired:        "That name was used before and can't be used again. Pick another.",                                                          // copy: refusal, max 140 chars
-	RefuseUnknownAction:      "HTML Clay doesn't know that action. Update HTML Clay and try again.",                                                       // copy: refusal, max 140 chars
-	RefuseBadArguments:       "Something was missing from that request. Try again.",                                                                       // copy: refusal, max 140 chars
-	RefuseNoSuchFolder:       "That folder is no longer listed. Add it again if you still want to use it.",                                                // copy: refusal, max 140 chars
-	RefuseNoSuchProgram:      "That program is no longer listed. Look at the list again.",                                                                 // copy: refusal, max 140 chars
-	RefuseNoSuchDocument:     "That HTML file is no longer listed. Open it again if you still need it.",                                                   // copy: refusal, max 140 chars
-	RefuseFileMissing:        "That file isn't there anymore. It may have moved, or you may have deleted it.",                                             // copy: refusal, max 140 chars
-	RefuseFileOutsideHome:    "HTML Clay only opens files inside your home folder. Move the file there and open it again.",                                // copy: refusal, max 140 chars
-	RefuseDestinationExists:  "A file with that name is already there. Choose another name.",                                                              // copy: refusal, max 140 chars
-	RefuseNoSuchRequest:      "That request has ended. Try again if you still need it.",                                                                   // copy: refusal, max 140 chars
-	RefuseRequestChanged:     "That request changed while you were answering. Look at it again.",                                                          // copy: refusal, max 140 chars
-	RefuseAnswerNotOffered:   "That answer isn't one this request offers. Choose one of the options shown.",                                               // copy: refusal, max 140 chars
-	RefuseNotAllowedNow:      "That isn't possible for this folder right now. Check the folder in HTML Clay and try again.",                               // copy: refusal, max 140 chars
-	RefuseUnknownPreference:  "HTML Clay doesn't have that setting. Check the setting name or update HTML Clay.",                                          // copy: refusal, max 140 chars
-	RefuseNothingMoved:       "No folders moved. They stay in Hyperclay Local, which keeps serving and syncing them. Check each folder below to see why.", // copy: refusal, max 140 chars
-	RefuseNothingToMove:      "There is nothing to move from Hyperclay Local. Pick a folder to serve instead.",                                            // copy: refusal, max 140 chars
-	RefuseNotConnected:       "Your Hyperclay account isn't connected. Connect it in HTML Clay first.",                                                    // copy: refusal, max 140 chars
-	RefuseLocalRunning:       "Hyperclay Local is still open. Quit it, then move your folders.",
+	RefuseNotAFolder:         "That is not a folder. Pick a folder instead.",                                                                            // copy: refusal, max 140 chars
+	RefuseOutsideHome:        "Only folders inside your home folder can be served. Pick a folder inside it.",                                            // copy: refusal, max 140 chars
+	RefuseIsHome:             "Your whole home folder can't be served. Pick a folder inside it.",                                                        // copy: refusal, max 140 chars
+	RefuseProtectedFolder:    "HTML Clay keeps its own files in this folder, so it can't be served. Pick another folder.",                               // copy: refusal, max 140 chars
+	RefuseOverlapsServed:     "This folder overlaps %s, which is already served. Stop serving that one first.",                                          // copy: refusal, max 140 chars
+	RefuseServedByLocal:      "Hyperclay Local is serving this folder now. Stop it there first.",                                                        // copy: refusal, max 140 chars
+	RefuseBoundToLocalSync:   "This folder syncs with Hyperclay Local. Disconnect it there first.",                                                      // copy: refusal, max 140 chars
+	RefuseNestedTrusted:      "This folder overlaps the trusted folder %s. Stop trusting one of them first.",                                            // copy: refusal, max 140 chars
+	RefuseNameInvalid:        "That name can't be used. Use lowercase letters, numbers and hyphens.",                                                    // copy: refusal, max 140 chars
+	RefuseNameTaken:          "Another served folder already uses that name. Pick another.",                                                             // copy: refusal, max 140 chars
+	RefuseNameRetired:        "That name was used before and can't be used again. Pick another.",                                                        // copy: refusal, max 140 chars
+	RefuseUnknownAction:      "HTML Clay doesn't know that action. Update HTML Clay and try again.",                                                     // copy: refusal, max 140 chars
+	RefuseBadArguments:       "Something was missing from that request. Try again.",                                                                     // copy: refusal, max 140 chars
+	RefuseNoSuchFolder:       "That folder is no longer listed. Add it again if you still want to use it.",                                              // copy: refusal, max 140 chars
+	RefuseNoSuchProgram:      "That program is no longer listed. Look at the list again.",                                                               // copy: refusal, max 140 chars
+	RefuseNoSuchDocument:     "That HTML file is no longer listed. Open it again if you still need it.",                                                 // copy: refusal, max 140 chars
+	RefuseFileMissing:        "That file isn't there anymore. It may have moved, or you may have deleted it.",                                           // copy: refusal, max 140 chars
+	RefuseFileOutsideHome:    "HTML Clay only opens files inside your home folder. Move the file there and open it again.",                              // copy: refusal, max 140 chars
+	RefuseDestinationExists:  "A file with that name is already there. Choose another name.",                                                            // copy: refusal, max 140 chars
+	RefuseNoSuchRequest:      "That request has ended. Try again if you still need it.",                                                                 // copy: refusal, max 140 chars
+	RefuseRequestChanged:     "That request changed while you were answering. Look at it again.",                                                        // copy: refusal, max 140 chars
+	RefuseAnswerNotOffered:   "That answer isn't one this request offers. Choose one of the options shown.",                                             // copy: refusal, max 140 chars
+	RefuseNotAllowedNow:      "That isn't possible for this folder right now. Check the folder in HTML Clay and try again.",                             // copy: refusal, max 140 chars
+	RefuseUnknownPreference:  "HTML Clay doesn't have that setting. Check the setting name or update HTML Clay.",                                        // copy: refusal, max 140 chars
+	RefuseNothingMoved:       "No folders were added to HTML Clay. Hyperclay Local keeps serving and syncing them. Check each folder below to see why.", // copy: refusal, max 140 chars
+	RefuseNothingToMove:      "There are no Hyperclay Local folders to add. Choose a folder to trust and serve instead.",                                // copy: refusal, max 140 chars
+	RefuseNotConnected:       "Your Hyperclay account isn't connected. Connect it in HTML Clay first.",                                                  // copy: refusal, max 140 chars
+	RefuseLocalRunning:       "Hyperclay Local is still open. Quit it, then add your folders.",
 	RefuseSyncKeyShape:       "That isn't a complete sync key. Paste the full key starting with hcsk_.",
 	RefuseSyncKeyRefused:     "Hyperclay didn't accept that sync key. Get a new one on hyperclay.com.",
 	RefuseSyncWrongAccount:   "That sync key is for another account. Check the username or paste another key.",
@@ -303,15 +303,13 @@ const (
 	TextGrantSyncYes           = "Sync"
 	TextGrantMerge             = "Merge this folder into the trusted folder around it?\n\n%s\n\nIts HTML files move to the outer folder's address, and anything they saved in your browser stays at the old address. Your files on disk do not move."
 	TextGrantMergeYes          = "Merge"
-	TextGrantFraming           = "Let other websites show this folder's pages inside their own pages?\n\n%s\n\nTurn this on only for pages you mean to share with another site."
-	TextGrantFramingYes        = "Allow"
 	TextGrantAllTrusted        = "Let all HTML files in your trusted folders use %s? Team folders still ask one HTML file at a time."
 	TextGrantAllTrustedYes     = "Allow"
 	TextGrantAskAgain          = "Let this HTML file ask to use %s again?\n\n%s"
 	TextGrantAskDocumentAgain  = "Let this HTML file ask for permission again?\n\n%s"
 	TextGrantAskAgainYes       = "Allow again"
-	TextGrantMove              = "Move your folders from Hyperclay Local into HTML Clay?"
-	TextGrantMoveYes           = "Move folders"
+	TextGrantMove              = "Add your Hyperclay Local folders to HTML Clay?"
+	TextGrantMoveYes           = "Add folders"
 	TextGrantRelinkWarn        = "Use this folder in place of the one that moved?\n\n%s\n\n%s"
 	TextGrantRelinkYes         = "Use this folder"
 	TextGrantSyncExisting      = "Sync into this folder? It already has files.\n\n%s\n\n%d to upload, %d to download, %d different. You choose in Needs you. Nothing is deleted."

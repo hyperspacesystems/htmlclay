@@ -22,8 +22,8 @@ func TestDisplayPath(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			// The system's own paths: Windows spells these with backslashes.
 			c.home, c.path, c.want = filepath.FromSlash(c.home), filepath.FromSlash(c.path), filepath.FromSlash(c.want)
-			if got := displayPath(c.home, c.path); got != c.want {
-				t.Fatalf("displayPath(%q, %q) = %q, want %q", c.home, c.path, got, c.want)
+			if got := DisplayPath(c.home, c.path); got != c.want {
+				t.Fatalf("DisplayPath(%q, %q) = %q, want %q", c.home, c.path, got, c.want)
 			}
 		})
 	}

@@ -100,7 +100,7 @@ func newAgentLaneFixture(t *testing.T) *agentLaneFixture {
 	if _, refusal, err := a.serveFolder(servedDir, "notes"); err != nil || refusal != nil {
 		t.Fatalf("serveFolder: refusal=%+v err=%v", refusal, err)
 	}
-	if err := a.trustFolder(trustedDir); err != nil {
+	if err := a.trustFolderOnlyForTest(trustedDir); err != nil {
 		t.Fatalf("trustFolder: %v", err)
 	}
 	a.openForTest(t, openPath)
@@ -355,7 +355,7 @@ func TestM3AgentListStopsAtTheLimit(t *testing.T) {
 		writeTestFile(t, filepath.Join(dir, fmt.Sprintf("p%d.html", i)), documentAccessDocument)
 	}
 	a := newServedTestApp(t, home, t.TempDir())
-	if err := a.trustFolder(dir); err != nil {
+	if err := a.trustFolderOnlyForTest(dir); err != nil {
 		t.Fatal(err)
 	}
 	var walked int

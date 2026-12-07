@@ -126,3 +126,16 @@ func TestUserCancelledReadsTheRefusingButton(t *testing.T) {
 		t.Error("other osascript errors are failures")
 	}
 }
+
+// A question that offers no wider grant draws two buttons: an empty label in
+// display dialog is a blank button that answers nothing.
+func TestConfirmDarwinDrawsNoEmptyButton(t *testing.T) {
+	two := confirmDialogScript("Title", "Message", ConfirmLabels{Allow: "Allow for this HTML file", Deny: "Don't allow"})
+	if !strings.Contains(two, `buttons {"Don't allow", "Allow for this HTML file"}`) {
+		t.Fatalf("want exactly the two labelled buttons:\n%s", two)
+	}
+	three := confirmDialogScript("Title", "Message", ConfirmLabels{Allow: "Allow for this HTML file", Always: "Trust it like a file I made", Deny: "Don't allow"})
+	if !strings.Contains(three, `buttons {"Don't allow", "Allow for this HTML file", "Trust it like a file I made"}`) {
+		t.Fatalf("want the three labelled buttons:\n%s", three)
+	}
+}

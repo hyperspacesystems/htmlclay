@@ -86,7 +86,7 @@ func newAgentDataFixture(t *testing.T) *agentDataFixture {
 	if _, refusal, err := fx.app.serveFolder(filepath.Dir(fx.served), "notes"); err != nil || refusal != nil {
 		t.Fatalf("serveFolder: refusal=%+v err=%v", refusal, err)
 	}
-	if err := fx.app.trustFolder(filepath.Dir(fx.trusted)); err != nil {
+	if err := fx.app.trustFolderOnlyForTest(filepath.Dir(fx.trusted)); err != nil {
 		t.Fatalf("trustFolder: %v", err)
 	}
 	for _, path := range []string{fx.open, fx.openPlain, fx.sheet} {

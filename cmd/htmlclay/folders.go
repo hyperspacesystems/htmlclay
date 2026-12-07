@@ -17,12 +17,25 @@ import (
 	"github.com/panphora/htmlclay/internal/trust"
 )
 
-// trustFolder records dir as a trusted folder and brings it live. It returns a
-// human-readable error for the caller to surface, nil on success.
+// trustFolder trusts dir and then serves it, because a folder in HTML Clay is
+// trusted and served together. A folder the serve rules refuse stays trusted
+// only (see serveTrustedFolder). It returns a human-readable error for the
+// caller to surface, nil on success.
 func (a *app) trustFolder(dir string) error {
-	canonical, err := a.rt.policy.Canonical(dir)
+	canonical, err := a.trustFolderOnly(dir)
 	if err != nil {
 		return err
+	}
+	a.serveTrustedFolder(canonical)
+	return nil
+}
+
+// trustFolderOnly records dir as a trusted folder and brings it live, without
+// serving it, and answers the canonical path it trusted.
+func (a *app) trustFolderOnly(dir string) (string, error) {
+	canonical, err := a.rt.policy.Canonical(dir)
+	if err != nil {
+		return "", err
 	}
 	identity := platform.DirIdentity(canonical)
 
@@ -59,7 +72,7 @@ func (a *app) trustFolder(dir string) error {
 			a.rt.cfg.SetTrustedOwnAddress(path, false)
 		}
 		a.mu.Unlock()
-		return fmt.Errorf("could not save config: %w", sErr)
+		return "", fmt.Errorf("could not save config: %w", sErr)
 	}
 	a.adoptLocked(canonical)
 	a.mu.Unlock()
@@ -69,7 +82,7 @@ func (a *app) trustFolder(dir string) error {
 		a.rt.logger.Printf("Trusted folder %s is covered by %s; remembered bookmarks use that origin after current folder approval", canonical, anchor)
 	}
 	a.bringLive(canonical)
-	return nil
+	return canonical, nil
 }
 
 // takeOwnAddress keeps every trusted folder inside the newly trusted dir at the

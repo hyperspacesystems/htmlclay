@@ -62,7 +62,6 @@ public final class AppModel {
         case .connect: return "sync.connect"
         case let .setServed(id, _): return "folder.served." + id
         case let .setSynced(id, _): return "folder.synced." + id
-        case let .setFraming(id, _): return "folder.framing." + id
         default: return nil
         }
     }
@@ -81,7 +80,6 @@ public final class AppModel {
     public func pendingSynced(_ folderID: String) -> HostAction? { pending("folder.synced." + folderID) }
 
     /// The newest frames value a folder's switch is waiting on, if any.
-    public func pendingFraming(_ folderID: String) -> HostAction? { pending("folder.framing." + folderID) }
 
     /// True for the preview's sample data: only sample data carries no host can list.
     public var isSample: Bool { snapshot.isSample }

@@ -84,7 +84,6 @@ public enum Strings {
         public static let localTitle = "Reshape files with your local AI agent"
         public static let localSub = "No account needed. It works offline."
         public static let moreTitle = "Local sites and folder sync"
-        public static let moreSub = "Serve a folder as a local site, or sync with Hyperclay. Both are in Settings."
         public static let openDashboard = "Open Dashboard"
         // copy: the welcome screen's secondary button, left of Open Dashboard (David's wording, 2026-11-26)
         public static let openFile = "Open .htmlclay file"
@@ -271,11 +270,9 @@ public enum Strings {
     }
     public enum Folders {
         public static let title = "Folders"
-        public static let intro = "Choose folders on this Mac to run as local sites or trust for standalone files."
-        public static let serveCardTitle = "Run a project folder as a local site"
-        public static let serveCardSub = "Gives a folder its own localhost address so HTML files can save and share assets."
-        public static let trustCardTitle = "Let standalone HTML files save and link"
-        public static let trustCardSub = "For a folder of loose HTML files on this Mac, so files count as yours and save changes to disk without asking."
+        public static let intro = "Choose folders on this Mac to open in your dashboard, serve locally or sync."
+        public static let serveCardTitle = "Trust and serve a folder"
+        public static let serveCardSub = "Gives a folder its own local web address so HTML files save changes to disk and share assets."
         public static let addFolder = "Add Folder…"
         public static let open = "Open"
         public static let openInDashboard = "Open in Dashboard"
@@ -283,6 +280,10 @@ public enum Strings {
         public static let finder = "Finder"
         public static let more = "More"
         public static let less = "Less"
+        // David's wording (2026-11-30): removes the folder from HTML Clay, which stops trusting, serving and syncing it
+        public static let remove = "Remove"
+        // David (2026-11-30): the button under More
+        public static let removeFolder = "Remove folder"
         public static let openLink = "Open Link"
         public static let copyAddress = "Copy Address"
         public static let httpPrefix = "http://"
@@ -295,22 +296,17 @@ public enum Strings {
         public static func copyPathHelp(_ path: String) -> String { "Copy full path (\(path))" }
         public static func copiedPath(_ path: String) -> String { "Copied \(path) to the clipboard." }
         public static func insideParent(_ parent: String) -> String { "Inside \(parent)" }
-        public static let advanced = "Advanced"
         public static let serveLocally = "Serve on this Mac"
         public static let copy = "Copy"
         public static let stopSyncing = "Stop Syncing"
         public static let syncNotConnected = "Not connected"
         public static let connectHyperclay = "Connect Hyperclay…"
-        public static let discardAndStopTrusting = "Discard & Stop Trusting"
-        public static let framingOnPill = "Embedding on"
         public static let elbow = "└"
-        public static let trustMenu = "Trust a folder…"
-        public static let serveMenu = "Serve a folder…"
+        public static let serveMenu = "Add a folder…"
         public static let connectMenu = "Connect Hyperclay…"
         public static let openHyperclayNote = "Build 1: this would open your folders on Hyperclay."
         public static let emptyTitle = "Add a folder to open and save HTML files"
         public static let emptySub = "HTML files in an added folder save changes to disk and can link to each other."
-        public static let serveLink = "Building a site or an app? Serve a folder…"
         public static let readAccessTitle = "Read access"
         public static let readAccessHelp = "Folders you allowed a page to read. Removing one makes the page ask again."
         public static let readAccessRemove = "Remove access"
@@ -319,9 +315,9 @@ public enum Strings {
             guard let first = pages.first.map(ProgramControls.documentLabel) else { return "No HTML files open right now" }
             return pages.count == 1 ? "Readable by \(first)" : "Readable by \(first) and \(pages.count - 1) more"
         }
-        public static let moveTitle = "Move from Hyperclay Local"
-        public static let moveSub = "Your Hyperclay Local folders were found. Bring them into HTML Clay."
-        public static let move = "Move…"
+        public static let moveTitle = "Add Hyperclay Local folders"
+        public static let moveSub = "Trust and serve your existing folders in HTML Clay. Your files stay where they are."
+        public static let move = "Add folders…"
         public static let onThisMac = "On this Mac"
         public static let onlyOnThisMac = "Only on this Mac"
         public static let setUp = "Set up…"
@@ -399,9 +395,6 @@ public enum Strings {
         public static let serveSubOn = "Local web address and .html saving enabled."
         public static let serveSubOnlyOnThisMac = " · Only on this Mac"
         public static let address = "Address"
-        public static let framing = "Allow other sites to embed pages"
-        public static let framingSub = "Other websites can show these pages inside their own pages."
-        public static let framingNote = "Turn this on only for pages you mean to share with another site. You can turn it back off only in the Mac app."
         public static let copy = "Copy address"
         public static let versions = "Versions and uploads"
         public static let show = "Show"
@@ -412,8 +405,6 @@ public enum Strings {
         public static let connect = "Connect…"
         public static let folderHistory = "Folder history"
         public static let cancel = "Cancel"
-        public static let stopTrusting = "Stop Trusting"
-        public static let stopServing = "Stop serving"
         public static let disconnect = "Disconnect"
         public static func pathLine(path: String, documents: Int) -> String { "\(path) · \(documents) HTML files" }
         public static func childrenTitle(count: Int, parent: String) -> String { "\(count) trusted folders inside \(parent) keep their own address" }
@@ -422,16 +413,15 @@ public enum Strings {
         public static func versionsSub(size: String) -> String { "Kept in this folder · \(size)" }
         public static func versionsNote(folder: String) -> String { "Build 1: this would list the versions and uploads kept in \(folder)." }
         public static func accountTitle(username: String) -> String { "@\(username)" }
-        public static func stopTrustingTitle(_ name: String) -> String { "Stop trusting \(name)?" }
-        public static func stopTrustingMessage(_ name: String) -> String { "HTML files open from \(name) stop saving now, and \(name) leaves your Folders list. Files there save again only when you open them yourself." }
-        public static let stopTrustingSyncMessage = "Syncing with Hyperclay and local serving will stop. Your HTML files stay safely on this Mac."
-        public static let unsavedStopTrustingTitle = "Unsaved edits in open files"
-        public static func unsavedStopTrustingMessage(_ documents: [String]) -> String {
-            let names = documents.isEmpty ? "An open file" : documents.joined(separator: ", ")
-            return "\(names) has unsaved edits in your browser. Stop trusting anyway and discard unsaved changes, or Cancel to save first."
+        // Carbon High, copy-trust-serve-move/carbon-remove.json (2026-11-30)
+        public static func removeTitle(_ name: String) -> String { "Remove \(name) from HTML Clay?" }
+        public static let removeMessage = "HTML Clay stops serving this folder. Open HTML files there stop saving until you open them in HTML Clay or add the folder again. Your files stay on this Mac."
+        public static let removeSyncedMessage = "HTML Clay stops serving and syncing this folder. Open HTML files there stop saving. Your files stay on this Mac, and the copy on Hyperclay is not deleted."
+        public static func unsavedRemoveTitle(_ name: String) -> String { "Unsaved edits in \(name)" }
+        public static func unsavedRemoveMessage(_ documents: [String]) -> String {
+            "Open HTML files with unsaved edits: \(documents.joined(separator: ", ")). Save them in their browser tabs first, or discard those edits and remove this folder."
         }
-        public static func stopServingTitle(_ name: String) -> String { "Stop serving \(name)?" }
-        public static func stopServingMessage(_ name: String) -> String { "Its address stops working and .html files there stop saving. The folder stays trusted and keeps its name for later." }
+        public static let discardAndRemove = "Discard edits and remove"
         public static func disconnectTitle(_ name: String) -> String { "Disconnect \(name)?" }
         public static func disconnectMessage(_ name: String, team: Bool) -> String {
             let base = "Your files stay on this Mac and keep being served. Changes no longer sync."
@@ -941,10 +931,11 @@ public enum Strings {
         /// The folder question's lead for a page's own program at the level it was given: "change" lets it edit files.
         public static func programFolderLead(level: String) -> String { level == "change" ? programFolderChangeLead : programFolderLead }
         public static let chooseAFolder = "Choose a folder…"
-        public static func unknownTitle(_ document: String) -> String { "Make sure you trust \(document) before allowing it" }
-        public static func unknownLead(_ folder: String) -> String {
-            "Once allowed, this page can read and change the files in \(folder), and send anything it sees anywhere on the internet. Allowing this HTML file holds until the page's code changes."
-        }
+        public static func unknownTitle(_ document: String) -> String { "Allow \(document)?" }
+        public static let unknownLead = "If you allow it, this page can:"
+        public static let unknownCanFolder = "Read and change every file in"
+        public static let unknownCanInternet = "Send what it reads to any website"
+        public static let unknownHolds = "HTML Clay remembers your choice until this file's code changes."
         public static func unknownProgram(_ name: String) -> String { "If you allow this page, the question about running “\(name)” comes next." }
         public static let unknownDownloaded = "This file was downloaded from the internet."
         public static let unknownUnrecorded = "HTML Clay has no record of where this file came from."
@@ -1002,15 +993,15 @@ public enum Strings {
         public static func taken(_ name: String) -> String { "“\(name)” is already taken. Try another name." }
     }
     public enum ServeSheet {
-        public static let title = "Serve a folder"
-        public static let leadStart = "It gets an address on this Mac, "
+        public static let title = "Trust and serve a folder"
+        public static let leadStart = "It gets a local address on this Mac, and regular "
         public static let leadMono = ".html"
-        public static let leadEnd = " files save too, and the dashboard can create, rename and move files. This also trusts the folder."
+        public static let leadEnd = " files save without asking too. The dashboard can create, rename and move files."
         public static let folder = "Folder"
         public static let name = "Name"
         public static let addressPrefix = "Address: "
         public static let serve = "Serve"
-        public static let localStillServing = "Hyperclay Local is still serving this folder. Move from Hyperclay Local first."
+        public static let localStillServing = "Hyperclay Local is still serving this folder. Use Add Hyperclay Local folders first."
         public static func insideServed(_ parent: String) -> String { "This is inside \(parent), which is already served." }
         public static func alreadyServed(_ name: String) -> String { "\(name) is already served." }
     }
@@ -1201,9 +1192,9 @@ public enum Strings {
         public static let beforeYouUse = "Before you use it"
     }
     public enum Move {
-        public static let title = "Move your folders from Hyperclay Local"
+        public static let title = "Add your Hyperclay Local folders"
         public static func mapping(port: Int, address: String) -> String { "localhost:\(port) → \(address)" }
-        public static let beforeYouMove = "Before you move"
+        public static let beforeYouMove = "Before you add them"
         public static let localRunning = "Hyperclay Local is still running."
         public static let quitLocal = "Quit Hyperclay Local"
         public static func unsaved(_ document: String) -> String { "\(document) has unsaved changes in Hyperclay Local." }
@@ -1211,30 +1202,30 @@ public enum Strings {
         public static let comesAlong = "Comes along"
         public static func comesAlongText(conflicts: Int) -> String { "Versions and \(conflicts) open conflicts come along, still waiting for you. Old bookmarks redirect. Anything a page kept only in browser storage stays at the old address." }
         public static let notNow = "Not now"
-        public static let moveFolders = "Move folders"
+        public static let moveFolders = "Add folders"
         // copy: move sheet, what comes along, when the number of conflicts is not known, max 200 chars
         public static let comesAlongLive = "Versions and open conflicts come along. Old bookmarks redirect. Anything a page kept only in browser storage stays at the old address."
         // copy: move sheet, under a folder that stayed with Hyperclay Local after a move, max 90 chars each
         public static func stayed(_ code: String) -> String {
             switch code {
             case "": return ""
-            case "not-connected": return "Stayed: your sync key doesn't reach this account. Connect it in Sync, then move again."
+            case "not-connected": return "Stayed: your sync key doesn't reach this account. Connect it in Sync, then try again."
             case "local-first-download-unfinished": return "Stayed: Hyperclay Local hasn't finished its first download. Open it and let it finish."
-            case "folder-missing": return "Stayed: this folder can't be found where it was. Put it back, then move again."
-            case "folder-in-use": return "Stayed: another app is using this folder. Close that app, then move again."
+            case "folder-missing": return "Stayed: this folder can't be found where it was. Put it back, then try again."
+            case "folder-in-use": return "Stayed: another app is using this folder. Close that app, then try again."
             case "account-already-synced": return "Stayed: this account already syncs to another folder here. Disconnect that one first."
-            case "local-running": return "Stayed: Hyperclay Local opened during the move. Quit it, then move again."
+            case "local-running": return "Stayed: Hyperclay Local opened during the move. Quit it, then try again."
             // copy: the four reasons below, from the milestone 5 review (copy pass 5)
-            case "folder-trusted-here": return "HTML Clay already has this folder. Remove it from Folders in Settings and move again."
-            case "nested-trusted": return "A folder in Folders is inside or contains this one. Remove that folder and move again."
-            case "overlaps-served": return "HTML Clay serves a folder in or containing this one. Stop serving that one and move again."
+            case "folder-trusted-here": return "HTML Clay already has this folder. Remove it from Folders in Settings and try again."
+            case "nested-trusted": return "A folder in Folders is inside or contains this one. Remove that folder and try again."
+            case "overlaps-served": return "HTML Clay serves a folder in or containing this one. Stop serving that one and try again."
             case "account-gone": return "This folder synced with a team your sync key cannot reach. It stays in Hyperclay Local."
-            default: return "Stayed with Hyperclay Local. Try moving again, or check the app log in Settings."
+            default: return "Stayed with Hyperclay Local. Try adding it again, or check the app log in Settings."
             }
         }
         public static let wouldQuitLocal = "Build 1: this would quit Hyperclay Local after it saves."
         public static func wouldShowUnsaved(_ document: String) -> String { "Build 1: this would show \(document) in Hyperclay Local." }
-        public static let movedTitle = "Your folders moved"
+        public static let movedTitle = "Folders added to HTML Clay"
         public static let switchesTitle = "Serve and sync switches"
         public static let switchesWhere = "Settings › Folders"
         public static let noticesTitle = "Notices"
