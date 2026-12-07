@@ -14,6 +14,13 @@ public struct FolderToggle: Equatable, Sendable {
     }
 }
 
+/// The question a shared switch asks before it turns off.
+public struct SharedOffQuestion: Equatable, Sendable {
+    public let title: String
+    public let message: String
+    public let confirm: String
+}
+
 /// The host action types a page or panel asks about, so no view writes them as text.
 public enum HostActionType {
     public static let appOpenRecoveredChanges = "app.openRecoveredChanges"
@@ -118,6 +125,20 @@ public enum FolderControls {
         default: break
         }
         return FolderToggle(value: value, enabled: hostCan)
+    }
+
+    /// The question before a shared switch moves, or nil when it moves at once.
+    /// Turning one off asks first, as the host does on Windows and Linux;
+    /// turning one on runs at once.
+    public static func questionBeforeShared(on: Bool, folderPath: String, service: String) -> SharedOffQuestion? {
+        on ? nil : sharedOffQuestion(folderPath: folderPath, service: service)
+    }
+
+    /// The question before a shared switch turns off.
+    public static func sharedOffQuestion(folderPath: String, service: String) -> SharedOffQuestion {
+        SharedOffQuestion(title: Strings.FolderPage.sharedOffTitle,
+                          message: Strings.FolderPage.sharedOffMessage(folderPath, service),
+                          confirm: Strings.FolderPage.sharedOffConfirm)
     }
 
     public static func showsMerge(child: Folder, hostCan: Bool) -> Bool {

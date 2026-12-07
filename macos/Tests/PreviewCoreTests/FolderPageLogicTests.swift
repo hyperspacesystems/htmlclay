@@ -90,6 +90,48 @@ final class FolderPageLogicTests: XCTestCase {
         XCTAssertEqual(FolderControls.shared(shared, pending: .setAppShared(id: "a1", on: true), hostCan: true)?.value, true)
     }
 
+    // Guards end-list item 79: turning a shared switch off asks first on the
+    // Mac, as the host asks on Windows and Linux; turning one on does not ask.
+    // An app's switch names the folder that holds its file, as the host does.
+    // Bug that fails it: the switch turning off on one click.
+    func testTurningASharedSwitchOffAsksFirst() {
+        XCTAssertNil(FolderControls.questionBeforeShared(on: true, folderPath: "~/Dropbox/notes", service: "Dropbox"))
+        let asked = FolderControls.questionBeforeShared(on: false, folderPath: "~/Dropbox/notes", service: "Dropbox")
+        XCTAssertEqual(asked, SharedOffQuestion(title: Strings.FolderPage.sharedOffTitle,
+                                                message: Strings.FolderPage.sharedOffMessage("~/Dropbox/notes", "Dropbox"),
+                                                confirm: Strings.FolderPage.sharedOffConfirm))
+        XCTAssertTrue(asked?.message.contains("~/Dropbox/notes") == true)
+
+        var app = InstalledApp(id: "a1", name: "Todo", path: "/Users/me/Dropbox/apps/todo.html")
+        XCTAssertNil(AppsControls.sharedOffQuestion(app, on: false), "an app nothing shares has no switch")
+        app.shared = FolderShared(service: "Dropbox", on: true)
+        XCTAssertNil(AppsControls.sharedOffQuestion(app, on: true))
+        XCTAssertEqual(AppsControls.sharedOffQuestion(app, on: false)?.message,
+                       Strings.FolderPage.sharedOffMessage("/Users/me/Dropbox/apps", "Dropbox"))
+    }
+
+    // Guards that the Mac asks in the host's words: its title, message and
+    // button put back together are the host's TextGrantSharedOff and
+    // TextGrantSharedOffYes (internal/appcore/copy.go), the "COPY: " draft
+    // markers aside. Bug that fails it: one side's sentence changed alone.
+    func testTheSharedOffQuestionUsesTheHostsWords() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let copy = try String(contentsOf: root.appendingPathComponent("internal/appcore/copy.go"), encoding: .utf8)
+        func host(_ name: String) throws -> String {
+            let line = try XCTUnwrap(copy.split(separator: "\n").first { $0.contains("\t" + name + " ") && $0.contains("= \"") },
+                                     "\(name) not in copy.go")
+            let start = line.index(after: try XCTUnwrap(line.firstIndex(of: "\"")))
+            let end = try XCTUnwrap(line.lastIndex(of: "\""))
+            return String(line[start..<end]).replacingOccurrences(of: "\\n", with: "\n")
+        }
+        let unmarked = { (s: String) in s.replacingOccurrences(of: "COPY: ", with: "") }
+        let question = FolderControls.sharedOffQuestion(folderPath: "~/Dropbox/notes", service: "Dropbox")
+        let hostMessage = String(format: try host("TextGrantSharedOff").replacingOccurrences(of: "%s", with: "%@"), "~/Dropbox/notes", "Dropbox")
+        XCTAssertEqual(unmarked(question.title + "\n\n" + question.message), unmarked(hostMessage))
+        XCTAssertEqual(unmarked(question.confirm), unmarked(try host("TextGrantSharedOffYes")))
+    }
+
     func testCascadingStopTrustingRequiresConfirmOnlyWhenSynced() {
         XCTAssertEqual(FolderControls.stopTrustingDecision(for: folder(served: false, synced: false)), .immediate)
         XCTAssertEqual(FolderControls.stopTrustingDecision(for: folder(served: true, synced: false)), .immediate)

@@ -6,6 +6,7 @@ enum FolderAlertKind: Equatable {
     case stopTrustingSync
     case stopTrustingUnsaved([String])
     case disconnect
+    case sharedOff
 }
 
 struct FolderAlert: Equatable {
@@ -51,6 +52,18 @@ struct FolderConfirmations: ViewModifier {
             } message: {
                 Text(Strings.FolderPage.disconnectMessage(folder.name, team: isTeam))
             }
+            .alert(sharedOffQuestion.title, isPresented: presenting(.sharedOff)) {
+                Button(Strings.FolderPage.cancel, role: .cancel) {}
+                Button(sharedOffQuestion.confirm) {
+                    model.send(.setShared(folderID: folder.id, on: false))
+                }
+            } message: {
+                Text(sharedOffQuestion.message)
+            }
+    }
+
+    private var sharedOffQuestion: SharedOffQuestion {
+        FolderControls.sharedOffQuestion(folderPath: folder.path, service: folder.shared?.service ?? String())
     }
 
     private func runStopTrusting(confirmed: Bool, force: Bool) async {

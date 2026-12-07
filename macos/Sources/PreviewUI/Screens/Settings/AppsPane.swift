@@ -12,6 +12,7 @@ struct AppsPane: View {
     @State private var locating: InstalledApp?
     @State private var revoking: InstalledApp?
     @State private var removingPage: PageGrant?
+    @State private var sharedOffApp: InstalledApp?
     @State private var activityFilter: Set<String> = []
 
     var body: some View {
@@ -131,6 +132,15 @@ struct AppsPane: View {
         } message: {
             Text(Strings.Apps.revokeAllBody)
         }
+        .alert(sharedOffAppQuestion?.title ?? String(), isPresented: Binding(get: { sharedOffApp != nil }, set: { if !$0 { sharedOffApp = nil } })) {
+            Button(Strings.FolderPage.cancel, role: .cancel) { sharedOffApp = nil }
+            Button(sharedOffAppQuestion?.confirm ?? String()) {
+                if let app = sharedOffApp { model.send(.setAppShared(id: app.id, on: false)) }
+                sharedOffApp = nil
+            }
+        } message: {
+            Text(sharedOffAppQuestion?.message ?? String())
+        }
         .alert(Strings.Apps.pageRemoveTitle(removingPage?.name ?? String()), isPresented: Binding(get: { removingPage != nil }, set: { if !$0 { removingPage = nil } })) {
             Button(Strings.Apps.pageRemoveConfirm, role: .destructive) {
                 if let page = removingPage { model.send(.revokePage(id: page.id)) }
@@ -230,12 +240,20 @@ struct AppsPane: View {
         }
     }
 
+    private var sharedOffAppQuestion: SharedOffQuestion? {
+        sharedOffApp.flatMap { AppsControls.sharedOffQuestion($0, on: false) }
+    }
+
     @ViewBuilder private func sharedSection(_ app: InstalledApp) -> some View {
         if let shared = app.shared,
            let toggle = FolderControls.shared(shared, pending: model.pendingAppShared(app.id),
                                               hostCan: model.isSample || model.can(HostActionType.appSetShared)) {
             SharedSwitchRow(shared: shared, toggle: toggle, subtitle: Strings.FolderPage.sharedAppSub) { on in
-                model.send(.setAppShared(id: app.id, on: on))
+                if AppsControls.sharedOffQuestion(app, on: on) != nil {
+                    sharedOffApp = app
+                } else {
+                    model.send(.setAppShared(id: app.id, on: on))
+                }
             }
         }
     }

@@ -16,6 +16,14 @@ public struct AppCodeStateRow: Equatable, Sendable {
 }
 
 public enum AppsControls {
+    /// The question before an app's shared switch moves, naming the folder that
+    /// holds the app's file as the host does; nil when it moves at once.
+    public static func sharedOffQuestion(_ app: InstalledApp, on: Bool) -> SharedOffQuestion? {
+        guard let shared = app.shared else { return nil }
+        let folder = URL(fileURLWithPath: app.path).deletingLastPathComponent().path
+        return FolderControls.questionBeforeShared(on: on, folderPath: folder, service: shared.service)
+    }
+
     public static let htmlTypes: [UTType] = [.html] + [UTType(filenameExtension: "htmlclay")].compactMap { $0 }
 
     /// A Running now row's subtitle: what the item does and for how long.

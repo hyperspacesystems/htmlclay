@@ -438,6 +438,14 @@ public enum Strings {
         public static func sharedTitle(_ service: String) -> String { "COPY: Ask before new code from \(service) runs" }
         public static let sharedSub = "COPY: Apps in this folder ask you before running code that changed somewhere other than this computer."
         public static let sharedAppSub = "COPY: For every app in the folder that holds this app's file."
+        /// The question before a shared switch turns off: the host's words
+        /// (TextGrantSharedOff and TextGrantSharedOffYes in internal/appcore/copy.go),
+        /// which Windows and Linux ask in a dialog of their own.
+        public static let sharedOffTitle = "COPY: Stop asking before new code runs in this folder?"
+        public static func sharedOffMessage(_ path: String, _ service: String) -> String {
+            "\(path)\n\nCOPY: Apps here will run code that arrives through \(service) without asking you first."
+        }
+        public static let sharedOffConfirm = "COPY: Stop asking"
         public static let cancel = "Cancel"
         public static let disconnect = "Disconnect"
         public static func pathLine(path: String, documents: Int) -> String { "\(path) · \(documents) HTML files" }

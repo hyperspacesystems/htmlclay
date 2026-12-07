@@ -307,7 +307,11 @@ struct FolderPage: View {
            let toggle = FolderControls.shared(shared, pending: model.pendingShared(folder.id),
                                               hostCan: model.isSample || model.can(HostActionType.setShared)) {
             SharedSwitchRow(shared: shared, toggle: toggle, subtitle: Strings.FolderPage.sharedSub) { on in
-                model.send(.setShared(folderID: folder.id, on: on))
+                if FolderControls.questionBeforeShared(on: on, folderPath: folder.path, service: shared.service) != nil {
+                    alert = FolderAlert(kind: .sharedOff)
+                } else {
+                    model.send(.setShared(folderID: folder.id, on: on))
+                }
             }
             KilnRowDivider()
         }
