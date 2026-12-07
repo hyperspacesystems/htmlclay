@@ -1051,9 +1051,9 @@
     }
     return false;
   }
-  function ownedChanged(region, only2) {
+  function ownedChanged(region, only3) {
     const roots = [];
-    for (const root4 of only2 ? [only2] : document.querySelectorAll(region.selector)) {
+    for (const root4 of only3 ? [only3] : document.querySelectorAll(region.selector)) {
       know(root4, region);
       if (regionFor(root4) === region) roots.push(root4);
     }
@@ -2914,12 +2914,12 @@
     reportedHooks.add(hook);
     console.error(`clayjs: a ${kind2} callback threw; the save goes on without it`, err);
   }
-  function runHook(kind2, hook, clone3, call) {
+  function runHook(kind2, hook, clone3, call2) {
     const watch2 = typeof MutationObserver === "function" ? new MutationObserver(() => {
     }) : null;
     watch2?.observe(clone3, { subtree: true, childList: true, attributes: true, characterData: true });
     try {
-      call();
+      call2();
     } catch (err) {
       if (!watch2 || watch2.takeRecords().length > 0) throw err;
       reportHookError(kind2, hook, err);
@@ -3769,8 +3769,8 @@
         actions[name] = { href: href.href };
         continue;
       }
-      const post3 = httpUrl(block2[name]?.post);
-      if (post3 && post3.origin === location.origin) actions[name] = { post: post3.href };
+      const post4 = httpUrl(block2[name]?.post);
+      if (post4 && post4.origin === location.origin) actions[name] = { post: post4.href };
     }
     return actions;
   }
@@ -11379,24 +11379,24 @@
   }) {
     return new Promise((resolve4) => {
       let operation = null;
-      const done = (result2) => {
+      const done2 = (result2) => {
         releaseDocumentOperation(operation);
         if (typeof callback === "function") callback(result2);
         resolve4(result2);
       };
-      if (!isEditMode) return done(skippedResult("Not in edit mode"));
-      if (operationKind()) return done(skippedResult("Another document operation is in progress"));
-      if (saveInProgress) return done(skippedResult("Save already in progress"));
-      if (isDraftMode) return done(false);
+      if (!isEditMode) return done2(skippedResult("Not in edit mode"));
+      if (operationKind()) return done2(skippedResult("Another document operation is in progress"));
+      if (saveInProgress) return done2(skippedResult("Save already in progress"));
+      if (isDraftMode) return done2(false);
       operation = claimDocumentOperation("replace");
       fetch(new URL(url, window.location.href).href).then((res) => {
         if (!res.ok) {
           throw new Error(`Template fetch failed: HTTP ${res.status} ${res.statusText}`);
         }
         return res.text();
-      }).then((html) => saveHtml(html)).then(done).catch((err) => {
+      }).then((html) => saveHtml(html)).then(done2).catch((err) => {
         console.error("Failed to fetch template:", err);
-        done(errorResult(err));
+        done2(errorResult(err));
       });
     });
   }
@@ -11929,7 +11929,7 @@
     let again = false;
     let watching3 = null;
     const listeners8 = [];
-    const listen3 = (target, type, fn7, options) => {
+    const listen4 = (target, type, fn7, options) => {
       target.addEventListener(type, fn7, options);
       listeners8.push(() => target.removeEventListener(type, fn7, options));
     };
@@ -11946,7 +11946,7 @@
         return true;
       }
     }
-    function post3(unsaved2, { keepalive = false, frozen: frozen3 = false } = {}) {
+    function post4(unsaved2, { keepalive = false, frozen: frozen3 = false } = {}) {
       const token2 = saveToken2();
       seq += 1;
       wireUnsaved = unsaved2;
@@ -11980,7 +11980,7 @@
       const mine = seq + 1;
       let res;
       try {
-        res = await post3(unsaved2);
+        res = await post4(unsaved2);
       } catch {
         res = null;
       }
@@ -12038,38 +12038,38 @@
     }
     const soon = () => schedule2();
     const typed2 = () => schedule2(sent ? TYPING_RECHECK_MS : SETTLE_MS);
-    listen3(document, "input", typed2, true);
-    listen3(document, "change", typed2, true);
+    listen4(document, "input", typed2, true);
+    listen4(document, "change", typed2, true);
     for (const type of ["clay:dirty", "clay:unsaved-state-changed", "clay:saves-soon", "clay:sync-applied", "clay:modechange"]) {
-      listen3(document, type, soon);
+      listen4(document, type, soon);
     }
-    listen3(document, "clay:save-saved", () => check());
-    listen3(document, "clay:clean", () => check());
-    listen3(document, "visibilitychange", () => {
+    listen4(document, "clay:save-saved", () => check());
+    listen4(document, "clay:clean", () => check());
+    listen4(document, "visibilitychange", () => {
       if (document.visibilityState === "hidden" && timer) check();
     });
-    listen3(window, "blur", () => {
+    listen4(window, "blur", () => {
       if (timer) check();
     });
-    listen3(window, "pagehide", () => {
+    listen4(window, "pagehide", () => {
       hidden = true;
       clearTimeout(timer);
       timer = null;
       const told = sent || wireUnsaved;
       sent = null;
       sentAt = 0;
-      if (told) post3(false, { keepalive: true }).catch(() => {
+      if (told) post4(false, { keepalive: true }).catch(() => {
       });
     });
-    listen3(document, "freeze", () => {
-      if (sent) post3(true, { keepalive: true, frozen: true }).catch(() => {
+    listen4(document, "freeze", () => {
+      if (sent) post4(true, { keepalive: true, frozen: true }).catch(() => {
       });
     });
-    listen3(document, "resume", () => {
+    listen4(document, "resume", () => {
       if (sent) sentAt = 0;
       check();
     });
-    listen3(window, "pageshow", (event) => {
+    listen4(window, "pageshow", (event) => {
       if (!event.persisted) return;
       hidden = false;
       schedule2();
@@ -14940,13 +14940,13 @@
     return new Promise((resolve4) => {
       const started5 = monotonic3();
       let timer = null;
-      const done = () => {
+      const done2 = () => {
         document.removeEventListener("clay:sync-applied", bump);
         resolve4();
       };
       const bump = () => {
         clearTimeout(timer);
-        timer = setTimeout(done, Math.max(0, Math.min(quietMs, maxMs - (monotonic3() - started5))));
+        timer = setTimeout(done2, Math.max(0, Math.min(quietMs, maxMs - (monotonic3() - started5))));
       };
       document.addEventListener("clay:sync-applied", bump);
       bump();
@@ -15188,14 +15188,14 @@
       if (!isEditMode && !window.clay?.testMode) {
         if (explicit) clearExplicitSave();
         const skipped = skipped_("Not in edit mode");
-        takeSoonQueued().forEach((done) => done(skipped));
+        takeSoonQueued().forEach((done2) => done2(skipped));
         callback(skipped);
         return resolve4(skipped);
       }
       if (!savesAdmitted(permit)) {
         parkedAutosave = true;
         const skipped = sessionClosed("Save session is quiesced");
-        if (explicit) takeSoonQueued().forEach((done) => done(skipped));
+        if (explicit) takeSoonQueued().forEach((done2) => done2(skipped));
         callback(skipped);
         return resolve4(skipped);
       }
@@ -15203,14 +15203,14 @@
         if (explicit) clearExplicitSave();
         const refused7 = forbidden_();
         setSaveState("error", refused7.msg, "", { code: refused7.code, status: refused7.status, sent: false });
-        takeSoonQueued().forEach((done) => done(refused7));
+        takeSoonQueued().forEach((done2) => done2(refused7));
         callback(refused7);
         return resolve4(refused7);
       }
       if (explicit) {
         const held = heldForPreview(callback, resolve4);
         if (held) {
-          takeSoonQueued().forEach((done) => done(held));
+          takeSoonQueued().forEach((done2) => done2(held));
           return;
         }
         if (isSaveInProgress()) {
@@ -15251,7 +15251,7 @@
         return;
       }
       const soonQueued = explicit ? takeSoonQueued() : [];
-      const settleSoonQueued = (result2) => soonQueued.forEach((done) => done(result2));
+      const settleSoonQueued = (result2) => soonQueued.forEach((done2) => done2(result2));
       const wasOffline = !navigator.onLine;
       if (wasOffline) {
         setOfflineStateQuiet();
@@ -15325,32 +15325,32 @@
     return new Promise((resolve4) => {
       if (!isEditMode && !window.clay?.testMode) {
         const skipped = skipped_("Not in edit mode");
-        takeSoonQueued().forEach((done) => done(skipped));
+        takeSoonQueued().forEach((done2) => done2(skipped));
         callback(skipped);
         return resolve4(skipped);
       }
       if (!savesAdmitted(permit) || permit && !permitHolds(permit)) {
         const skipped = sessionClosed("Save session is quiesced");
-        takeSoonQueued().forEach((done) => done(skipped));
+        takeSoonQueued().forEach((done2) => done2(skipped));
         callback(skipped);
         return resolve4(skipped);
       }
       if (refusesSave()) {
         const refused7 = forbidden_();
         setSaveState("error", refused7.msg, "", { code: refused7.code, status: refused7.status, sent: false });
-        takeSoonQueued().forEach((done) => done(refused7));
+        takeSoonQueued().forEach((done2) => done2(refused7));
         callback(refused7);
         return resolve4(refused7);
       }
       const held = heldForPreview(callback, resolve4);
       if (held) {
-        takeSoonQueued().forEach((done) => done(held));
+        takeSoonQueued().forEach((done2) => done2(held));
         return;
       }
       if (isSaveInProgress()) {
         pendingSave = true;
         const skipped = skipped_("Save already in progress");
-        takeSoonQueued().forEach((done) => done(skipped));
+        takeSoonQueued().forEach((done2) => done2(skipped));
         callback(skipped);
         return resolve4(skipped);
       }
@@ -15365,7 +15365,7 @@
         return;
       }
       const soonQueued = takeSoonQueued();
-      const settleSoonQueued = (result2) => soonQueued.forEach((done) => done(result2));
+      const settleSoonQueued = (result2) => soonQueued.forEach((done2) => done2(result2));
       if (preparesSliced()) {
         if (startSlicedSave({
           explicit: true,
@@ -15546,7 +15546,7 @@
       savePage();
       return;
     }
-    savePage().then((result2) => waiters.forEach((done) => done(result2)));
+    savePage().then((result2) => waiters.forEach((done2) => done2(result2)));
   }
   function savePageSoon() {
     const now3 = Date.now();
@@ -28517,7 +28517,7 @@
     let lease = null;
     let heartbeat = null;
     let running2 = false;
-    function post3(message2) {
+    function post4(message2) {
       if (!channel3) return;
       channel3.post({ type: PRESENCE_TYPE, from: sessionId, ...message2 });
     }
@@ -28546,12 +28546,12 @@
       const said = Number.isSafeInteger(message2.n) && message2.n >= 0 ? message2.n : 0;
       if (known3 && said < known3.n) return;
       peers.set(message2.from, { id: message2.from, n: said, editing: editing2, seenAt: Date.now() });
-      if (message2.op === "hello" && !known3) post3({ op: "hello", n: n4, editing: target, label: name });
+      if (message2.op === "hello" && !known3) post4({ op: "hello", n: n4, editing: target, label: name });
       publish2();
     }
     function tick() {
       if (!running2) return;
-      post3({ op: "beat", n: n4 });
+      post4({ op: "beat", n: n4 });
       const at10 = Date.now();
       let dropped = false;
       for (const [id2, peer] of peers) {
@@ -28565,7 +28565,7 @@
       const editing2 = body3 && typeof body3 === "object" && "editing" in body3 ? body3.editing : null;
       target = readEditing(editing2);
       n4 += 1;
-      post3({ op: "update", n: n4, editing: target });
+      post4({ op: "update", n: n4, editing: target });
       publish2();
       return true;
     }
@@ -28578,7 +28578,7 @@
         channel3 = shared ?? localChannel(channelKey);
         unsubscribe = channel3.subscribe("presence", onMessage);
         lease = store4.attachTransport({ send: send3 });
-        post3({ op: "hello", n: n4, editing: target, label: name });
+        post4({ op: "hello", n: n4, editing: target, label: name });
         publish2();
         heartbeat = setInterval(tick, RENEW_MS);
         return lease;
@@ -28589,7 +28589,7 @@
         running2 = false;
         if (heartbeat !== null) clearInterval(heartbeat);
         heartbeat = null;
-        post3({ op: "bye" });
+        post4({ op: "bye" });
         peers.clear();
         unsubscribe?.();
         unsubscribe = null;
@@ -32341,8 +32341,8 @@
       if (op2.kind !== "reorder") continue;
       const container = kidsOf(op2.parent);
       const participants = op2.order.filter((n4) => n4.parentNode === container);
-      const queue2 = participants.slice();
-      const target = [...container.childNodes].map((n4) => participants.includes(n4) ? queue2.shift() : n4);
+      const queue3 = participants.slice();
+      const target = [...container.childNodes].map((n4) => participants.includes(n4) ? queue3.shift() : n4);
       let ref2 = null;
       for (let i3 = target.length - 1; i3 >= 0; i3--) {
         const n4 = target[i3];
@@ -34163,10 +34163,10 @@ ${entry.now}`;
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "visible" && Date.now() - current6.lastRead >= VISIBLE_GAP_MS) read2(current6);
     }, { signal });
-    const done = storage.session.get(DONE_KEY);
-    if (done) {
+    const done2 = storage.session.get(DONE_KEY);
+    if (done2) {
       storage.session.remove(DONE_KEY);
-      say(done === "restore" || done === "put-back" ? "Your saved data is back." : "The earlier version is back.", "success");
+      say(done2 === "restore" || done2 === "put-back" ? "Your saved data is back." : "The earlier version is back.", "success");
     }
     read2(current6);
   }
@@ -40269,29 +40269,29 @@ In order to be iterable, non-array objects must have a [Symbol.iterator]() metho
     return node;
   }
   function track2(root4, ops) {
-    const done = [];
+    const done2 = [];
     try {
       for (const op2 of ops) {
         const rec = applyTracked(root4, op2);
         if (rec) {
-          done.push(rec);
+          done2.push(rec);
           root4 = rec.root;
         }
       }
-      return done;
+      return done2;
     } catch {
-      untrack(done);
+      untrack(done2);
       return null;
     }
   }
-  function untrack(done) {
+  function untrack(done2) {
     let root4;
-    for (let i3 = done.length - 1; i3 >= 0; i3--) root4 = undoTracked(done[i3]);
+    for (let i3 = done2.length - 1; i3 >= 0; i3--) root4 = undoTracked(done2[i3]);
     return root4;
   }
-  function slotsOf(done, pending9, state2) {
+  function slotsOf(done2, pending9, state2) {
     const slots = [];
-    for (const rec of done) {
+    for (const rec of done2) {
       if (rec.at === null || Array.isArray(rec.at)) return null;
       const slot3 = slots.find((x9) => x9.path.length === rec.path.length && overlaps(x9.path, rec.path));
       if (slot3) {
@@ -40337,7 +40337,7 @@ In order to be iterable, non-array objects must have a [Symbol.iterator]() metho
     const state2 = cloneJson(value);
     let coherent = true;
     let pending9 = [];
-    let nextId3 = 1;
+    let nextId4 = 1;
     let batch = null;
     let mode3 = "file";
     const listeners8 = /* @__PURE__ */ new Set();
@@ -40399,10 +40399,10 @@ In order to be iterable, non-array objects must have a [Symbol.iterator]() metho
       if (!sameLive(before2, state2)) emit4(source3, null);
       return true;
     }
-    function priorOf(done) {
+    function priorOf(done2) {
       const copy13 = cloneJson(authoritative);
-      for (let i3 = done.length - 1; i3 >= 0; i3--) {
-        const rec = done[i3];
+      for (let i3 = done2.length - 1; i3 >= 0; i3--) {
+        const rec = done2[i3];
         undoTracked({ ...rec, at: readPath(copy13, rec.path.slice(0, -1)) });
       }
       return copy13;
@@ -40427,7 +40427,7 @@ In order to be iterable, non-array objects must have a [Symbol.iterator]() metho
       if (ops.length === 1) checkOp(state2, ops[0]);
       else applyOps(cloneJson(state2), ops);
       for (const op2 of ops) applyInPlace(state2, op2);
-      pending9.push(...ops.map((op2) => ({ id: nextId3++, op: op2 })));
+      pending9.push(...ops.map((op2) => ({ id: nextId4++, op: op2 })));
       if (batch) batch.push(...ops);
       else publish2(ops);
     }
@@ -40519,7 +40519,7 @@ In order to be iterable, non-array objects must have a [Symbol.iterator]() metho
         if (batch) return fn7(data);
         batch = [];
         const mark2 = pending9.length;
-        const markId = nextId3;
+        const markId = nextId4;
         let result2;
         try {
           result2 = fn7(data);
@@ -40529,15 +40529,15 @@ In order to be iterable, non-array objects must have a [Symbol.iterator]() metho
         } catch (err) {
           batch = null;
           pending9.length = mark2;
-          nextId3 = markId;
+          nextId4 = markId;
           rebuild();
           throw err;
         }
         const ops = coalesce(batch);
         batch = null;
         pending9.length = mark2;
-        nextId3 = markId;
-        pending9.push(...ops.map((op2) => ({ id: nextId3++, op: op2 })));
+        nextId4 = markId;
+        pending9.push(...ops.map((op2) => ({ id: nextId4++, op: op2 })));
         if (ops.length) publish2(ops);
         return result2;
       },
@@ -40580,7 +40580,7 @@ In order to be iterable, non-array objects must have a [Symbol.iterator]() metho
       },
       // The id of the newest op this store has committed (0 before the first).
       get mark() {
-        return nextId3 - 1;
+        return nextId4 - 1;
       },
       setMode(next) {
         mode3 = next;
@@ -40630,9 +40630,9 @@ In order to be iterable, non-array objects must have a [Symbol.iterator]() metho
         } catch {
           return null;
         }
-        const done = track2(authoritative, checked);
-        if (!done) return null;
-        untrack(done);
+        const done2 = track2(authoritative, checked);
+        if (!done2) return null;
+        untrack(done2);
         return checked;
       },
       // rebase(authoritative with checked ops applied, options), without copying
@@ -40643,15 +40643,15 @@ In order to be iterable, non-array objects must have a [Symbol.iterator]() metho
       // for what one path held. next is authoritative itself, changed in place by
       // later frames: a listener copies what it keeps; prev is its own copy.
       rebaseOps(ops, { source: source3 = "remote", confirmed = 0, through: through3, frame = null, room = null, cause = null } = {}) {
-        const done = track2(authoritative, ops);
-        if (!done) return false;
+        const done2 = track2(authoritative, ops);
+        if (!done2) return false;
         const kept3 = through3 === void 0 ? pending9.slice(confirmed) : pending9.filter((entry) => entry.id > through3);
         const dropped = pending9.length - kept3.length;
-        const whole = done.some((rec) => rec.at === null);
+        const whole = done2.some((rec) => rec.at === null);
         const own2 = coherent && !whole && dropped === ops.length && ops.every((op2, i3) => sameOp(op2, pending9[i3].op));
-        const slots = coherent && !own2 && dropped === 0 ? slotsOf(done, kept3, state2) : null;
+        const slots = coherent && !own2 && dropped === 0 ? slotsOf(done2, kept3, state2) : null;
         if (!own2 && !slots) {
-          untrack(done);
+          untrack(done2);
           return rebase2(applyOps(cloneJson(authoritative), ops), { source: source3, confirmed, through: through3, frame, room, cause });
         }
         pending9 = kept3;
@@ -40671,11 +40671,11 @@ In order to be iterable, non-array objects must have a [Symbol.iterator]() metho
           }
         }
         let prior = null;
-        const prev = () => prior ??= priorOf(done);
-        const shifted = done.some((rec) => Array.isArray(rec.at) && rec.kind !== "put");
+        const prev = () => prior ??= priorOf(done2);
+        const shifted = done2.some((rec) => Array.isArray(rec.at) && rec.kind !== "put");
         const before2 = (path) => {
           if (shifted) return readPath(prev(), path);
-          for (const rec of done) {
+          for (const rec of done2) {
             if (!overlaps(rec.path, path)) continue;
             if (rec.path.length > path.length) return readPath(prev(), path);
             return readPath(rec.old, path.slice(rec.path.length));
@@ -40946,7 +40946,7 @@ In order to be iterable, non-array objects must have a [Symbol.iterator]() metho
       let body3 = html;
       let hash = null;
       let terminal = false;
-      function call(fn7, arg) {
+      function call2(fn7, arg) {
         try {
           if (typeof fn7 === "function") fn7(arg);
         } catch (err) {
@@ -40964,12 +40964,12 @@ In order to be iterable, non-array objects must have a [Symbol.iterator]() metho
       function apply3(saveId, requestHash) {
         if (terminal) return;
         finish3();
-        call(onApplied, { captureId, saveId, requestHash });
+        call2(onApplied, { captureId, saveId, requestHash });
       }
       function giveUp3(reason) {
         if (terminal) return;
         finish3();
-        call(onUnknown, { captureId, reason });
+        call2(onUnknown, { captureId, reason });
       }
       function addTimer(fn7, delay) {
         let id2 = null;
@@ -41256,7 +41256,7 @@ In order to be iterable, non-array objects must have a [Symbol.iterator]() metho
     let buffered = [];
     let fetching = false;
     let stopped2 = false;
-    let inFlight4 = false;
+    let inFlight5 = false;
     let flying = null;
     let lastSentAt = -Infinity;
     let holdUntil = 0;
@@ -41308,7 +41308,7 @@ In order to be iterable, non-array objects must have a [Symbol.iterator]() metho
       onApplied();
     }
     function schedule2() {
-      if (timer !== null || inFlight4 || stopped2) return;
+      if (timer !== null || inFlight5 || stopped2) return;
       const t3 = now3();
       const delay = Math.max(0, lastSentAt + MIN_GAP_MS2 - t3, holdUntil - t3);
       timer = setTimer(() => {
@@ -41342,7 +41342,7 @@ In order to be iterable, non-array objects must have a [Symbol.iterator]() metho
       return null;
     }
     async function flush2() {
-      if (inFlight4 || stopped2 || !connected2 || !synced || conn === null) return;
+      if (inFlight5 || stopped2 || !connected2 || !synced || conn === null) return;
       const next = nextFrame();
       if (!next) return;
       const { name, lane, frame } = next;
@@ -41355,7 +41355,7 @@ In order to be iterable, non-array objects must have a [Symbol.iterator]() metho
       frame.sent = true;
       tell3(name, { phase: "sent", n: frame.n, first: frame.first, through: frame.through });
       frame.refused = false;
-      inFlight4 = true;
+      inFlight5 = true;
       flying = frame;
       lastSentAt = now3();
       let result2;
@@ -41364,7 +41364,7 @@ In order to be iterable, non-array objects must have a [Symbol.iterator]() metho
       } catch {
         result2 = null;
       }
-      inFlight4 = false;
+      inFlight5 = false;
       flying = null;
       if (stopped2) return;
       if (frame.undecided) decide2(name, lane, frame, result2 || { status: 0 });
@@ -46146,15 +46146,15 @@ ${n4.toString()}`);
     localTransport: () => localTransport
   });
   function applyAll(value, ops) {
-    const done = [];
+    const done2 = [];
     const undo2 = () => {
-      for (let i3 = done.length - 1; i3 >= 0; i3--) undoTracked(done[i3]);
+      for (let i3 = done2.length - 1; i3 >= 0; i3--) undoTracked(done2[i3]);
     };
     try {
       for (const op2 of ops) {
         const rec = applyTracked(value, op2);
         if (rec) {
-          done.push(rec);
+          done2.push(rec);
           value = rec.root;
         }
       }
@@ -46199,7 +46199,7 @@ ${n4.toString()}`);
     const retired2 = /* @__PURE__ */ new Set();
     const kept3 = /* @__PURE__ */ new Map();
     let mirror = { epoch: null, seq: 0, sequencer: null, closedBy: null, stale: false, seen: /* @__PURE__ */ new Map(), stores: /* @__PURE__ */ new Map() };
-    function post3(message2) {
+    function post4(message2) {
       channel3?.post({ ...message2, version: VERSION2 });
     }
     function pushLog(m8, entry) {
@@ -46300,7 +46300,7 @@ ${n4.toString()}`);
     }
     function announce4() {
       const state2 = roomState();
-      post3({ type: "data-state", state: state2 });
+      post4({ type: "data-state", state: state2 });
       handlers2.state(state2);
     }
     function renewEpoch() {
@@ -46359,7 +46359,7 @@ ${n4.toString()}`);
     }
     function closeRoom() {
       if (!room) return;
-      post3({ type: "closed", from: clientId, state: roomState() });
+      post4({ type: "closed", from: clientId, state: roomState() });
       room = null;
       releaseLock?.();
       releaseLock = null;
@@ -46472,11 +46472,11 @@ ${n4.toString()}`);
       const data = { epoch: room.epoch, seq: room.seq, name: "blockeditor", ops, from: "compactor", n: 0, kind: plan.kind };
       advance(data);
       if (clean3) m8.landed = room.seq;
-      post3({ type: "data", data });
+      post4({ type: "data", data });
       handlers2.frame(cloneJson(data));
       if (clean3) {
         tellLanded(["blockeditor"]);
-        post3({ type: "landed", name: "blockeditor", at: { epoch: room.epoch, seq: room.seq } });
+        post4({ type: "landed", name: "blockeditor", at: { epoch: room.epoch, seq: room.seq } });
       }
       const shape2 = pageShape(m8.value.y, COMPACTION);
       if (shape2.loose >= COMPACTION.soft || !shape2.normal) due();
@@ -46521,7 +46521,7 @@ ${n4.toString()}`);
       room.lastN.set(nKey, { n: frame.n, seq: room.seq });
       const data = { epoch: room.epoch, seq: room.seq, name: frame.name, ops, from, n: frame.n };
       advance(data);
-      post3({ type: "data", data });
+      post4({ type: "data", data });
       handlers2.frame(cloneJson(data));
       if (admission2) {
         host2.deletesSince += admission2.deleted;
@@ -46657,7 +46657,7 @@ ${n4.toString()}`);
           ownPosts.delete(id2);
           resolve4(result2);
         });
-        post3({ ...message2, from: clientId, rid: id2 });
+        post4({ ...message2, from: clientId, rid: id2 });
       });
     }
     function onData(data) {
@@ -46692,7 +46692,7 @@ ${n4.toString()}`);
         return;
       }
       if (!room && m8.type === "data-state" && m8.state?.epoch === mirror.epoch && m8.state.writer !== mirror.sequencer && Number.isInteger(m8.state.seq) && m8.state.seq < mirror.seq) {
-        post3({ type: "forked", epoch: mirror.epoch, to: m8.state.writer });
+        post4({ type: "forked", epoch: mirror.epoch, to: m8.state.writer });
         return;
       }
       if (m8.type === "forked") {
@@ -46710,9 +46710,9 @@ ${n4.toString()}`);
       } else if (m8.type === "answer") {
         if (m8.to === clientId) waiting.get(m8.rid)?.(m8.result);
       } else if (room && m8.type === "post") {
-        if (m8.epoch === room.epoch) post3({ type: "answer", to: m8.from, rid: m8.rid, result: roomApply(m8.from, m8.frame) });
+        if (m8.epoch === room.epoch) post4({ type: "answer", to: m8.from, rid: m8.rid, result: roomApply(m8.from, m8.frame) });
       } else if (room && m8.type === "state-request") {
-        post3({ type: "answer", to: m8.from, rid: m8.rid, result: roomState(m8.since) });
+        post4({ type: "answer", to: m8.from, rid: m8.rid, result: roomState(m8.since) });
       }
     }
     function onPageHide() {
@@ -46801,7 +46801,7 @@ ${n4.toString()}`);
       landed(name, at10) {
         if (stopped2 || !at10) return;
         if (applyLanded(name, at10)) tellLanded([name]);
-        post3({ type: "landed", name, at: { epoch: at10.epoch, seq: at10.seq } });
+        post4({ type: "landed", name, at: { epoch: at10.epoch, seq: at10.seq } });
       },
       get isSequencer() {
         return room !== null;
@@ -47752,13 +47752,13 @@ ${Object.entries(inner).map(([k13, v9]) => `${serializeLive(k13)}:${serializeLiv
   async function requestExitCheckpoint({ name, needsSave, permit, deadline, signal = null, keepalive = false }) {
     const over = () => signal?.aborted || Date.now() >= deadline;
     const pause = () => new Promise((resolve4) => {
-      const done = () => {
+      const done2 = () => {
         clearTimeout(timer);
-        signal?.removeEventListener("abort", done);
+        signal?.removeEventListener("abort", done2);
         resolve4();
       };
-      const timer = setTimeout(done, 5);
-      signal?.addEventListener("abort", done, { once: true });
+      const timer = setTimeout(done2, 5);
+      signal?.addEventListener("abort", done2, { once: true });
     });
     const failed4 = (code) => ({ ok: false, code });
     for (; ; ) {
@@ -61381,9 +61381,9 @@ ${parts.join("\n")}
           if (m8?.update) items = items.map((it8) => it8.id === m8.update.id ? { ...it8, ...m8.update } : it8);
           if (m8?.placed) {
             const { id: id2, at: at10, size, blockId } = m8.placed;
-            const done = value.items.find((it8) => it8.id === id2);
-            items = items.filter((it8) => it8.id !== id2).map((it8) => done && it8.pos === at10 && it8.group === done.group && it8.order > done.order ? { ...it8, pos: it8.pos + size } : it8);
-            if (done) placed2 = { ...placed2, [done.group]: [...placed2[done.group] || [], blockId] };
+            const done2 = value.items.find((it8) => it8.id === id2);
+            items = items.filter((it8) => it8.id !== id2).map((it8) => done2 && it8.pos === at10 && it8.group === done2.group && it8.order > done2.order ? { ...it8, pos: it8.pos + size } : it8);
+            if (done2) placed2 = { ...placed2, [done2.group]: [...placed2[done2.group] || [], blockId] };
           }
           if (m8?.remove) items = items.filter((it8) => it8.id !== m8.remove);
           for (const g9 of Object.keys(placed2)) if (!items.some((it8) => it8.group === g9)) {
@@ -63036,10 +63036,10 @@ ${parts.join("\n")}
           remove5.dataset.action = "remove";
           remove5.innerHTML = TRASH_ICON;
           remove5.append("Remove");
-          const done = element(doc, "button", "blockeditor-chart-done", "Done");
-          done.type = "button";
-          done.dataset.action = "done";
-          foot.append(remove5, done);
+          const done2 = element(doc, "button", "blockeditor-chart-done", "Done");
+          done2.type = "button";
+          done2.dataset.action = "done";
+          foot.append(remove5, done2);
           this.panel.append(foot);
           this.unsaved = registerUnsavedState({
             id: "chart-title",
@@ -63357,12 +63357,12 @@ ${parts.join("\n")}
 
   // src/page/placeholder.js
   function titlePlaceholder(doc) {
-    let done = false;
+    let done2 = false;
     let decoration = null;
     doc.forEach((node, offset) => {
-      if (done) return;
+      if (done2) return;
       if (node.type !== schema.nodes.heading || node.attrs.level !== 1 || (node.attrs.parent ?? null) !== null) return;
-      done = true;
+      done2 = true;
       if (!node.content.size) decoration = Decoration2.node(offset, offset + node.nodeSize, { class: "blockeditor-title-placeholder", "data-placeholder": TITLE_PLACEHOLDER });
     });
     return decoration;
@@ -65279,10 +65279,10 @@ ${INDENTS.map((n4) => `:where(article[data-blockeditor], .blockeditor-editor) .b
       box.style.setProperty("--blockeditor-pop-y", `${rect2.bottom - shellBox.top + 6}px`);
     }
     shell2.append(box);
-    let done = false;
+    let done2 = false;
     const close = (commit3, refocus = true) => {
-      if (done) return;
-      done = true;
+      if (done2) return;
+      done2 = true;
       const value = input.value.trim();
       box.remove();
       const i3 = indexOfId3(view5.state.doc, id2);
@@ -65336,14 +65336,14 @@ ${INDENTS.map((n4) => `:where(article[data-blockeditor], .blockeditor-editor) .b
   }
   function copyBlockLink(id2) {
     if (!id2) return;
-    const done = () => toast_lazy_default("Link copied");
+    const done2 = () => toast_lazy_default("Link copied");
     const failed4 = () => toast_lazy_default("Could not copy the link.", "error");
     const write3 = globalThis.navigator?.clipboard?.writeText;
     if (!write3) {
       failed4();
       return;
     }
-    globalThis.navigator.clipboard.writeText(blockLink(id2)).then(done, failed4);
+    globalThis.navigator.clipboard.writeText(blockLink(id2)).then(done2, failed4);
   }
   function wholeLines(st12) {
     const { $from, $to, empty } = st12.selection;
@@ -68615,9 +68615,9 @@ ${INDENTS.map((n4) => `:where(article[data-blockeditor], .blockeditor-editor) .b
           });
         }
         act(target, command2, said) {
-          const done = runOn(this.view, target, command2);
-          announce(this.view, done ? said : UNAVAILABLE);
-          return done;
+          const done2 = runOn(this.view, target, command2);
+          announce(this.view, done2 ? said : UNAVAILABLE);
+          return done2;
         }
         // What a menu opened now acts on: the caret's cell of this table, by id.
         cellTarget(table2 = this.node) {
@@ -68895,9 +68895,9 @@ ${INDENTS.map((n4) => `:where(article[data-blockeditor], .blockeditor-editor) .b
           return true;
         }
         command(colId, command2) {
-          const done = runOn(this.view, { tableId: this.node.attrs.id, colId }, command2);
+          const done2 = runOn(this.view, { tableId: this.node.attrs.id, colId }, command2);
           this.view.focus();
-          return done;
+          return done2;
         }
         fit(colId) {
           let widest = 0;
@@ -69034,9 +69034,9 @@ ${INDENTS.map((n4) => `:where(article[data-blockeditor], .blockeditor-editor) .b
             const found = tableById(this.view.state.doc, target.tableId);
             if (!found) return;
             const at10 = (command2, said) => () => {
-              const done = runOn(this.view, target, command2);
-              announce(this.view, done ? said : UNAVAILABLE);
-              return done;
+              const done2 = runOn(this.view, target, command2);
+              announce(this.view, done2 ? said : UNAVAILABLE);
+              return done2;
             };
             const row = Math.max(0, rowIndexOf(found.table, target.rowId));
             const count3 = found.table.childCount;
@@ -72074,13 +72074,13 @@ ${text6}`;
       const s4 = { from: view5.state.selection.from, to: view5.state.selection.to, picker: null, listen: [] };
       s4.picker = createMentionPicker({ document: doc, label: "Insert an emoji", empty: "No emoji found", onPick: (index) => choose2(index) });
       session12 = s4;
-      const listen3 = (target, type, fn7, options) => {
+      const listen4 = (target, type, fn7, options) => {
         target.addEventListener(type, fn7, options);
         s4.listen.push([target, type, fn7, options]);
       };
-      listen3(doc, "keydown", (event) => key3(event), true);
-      listen3(view5.dom, "input", () => close());
-      listen3(doc, "mousedown", (event) => {
+      listen4(doc, "keydown", (event) => key3(event), true);
+      listen4(view5.dom, "input", () => close());
+      listen4(doc, "mousedown", (event) => {
         if (!s4.picker.el.contains(event.target)) close();
       }, true);
       (view5.dom.parentElement ?? doc.body).appendChild(s4.picker.el);
@@ -72230,13 +72230,13 @@ ${text6}`;
       const s4 = { owner: titleOf2(view5.state.doc)?.node.attrs.id ?? null, picker: null, listen: [] };
       s4.picker = createMentionPicker({ document: doc, label: "Choose a page icon", empty: "No emoji found", onPick: (index) => choose2(index) });
       session12 = s4;
-      const listen3 = (target, type, fn7, options) => {
+      const listen4 = (target, type, fn7, options) => {
         target.addEventListener(type, fn7, options);
         s4.listen.push([target, type, fn7, options]);
       };
-      listen3(doc, "keydown", (event) => key3(event), true);
-      listen3(view5.dom, "input", () => close());
-      listen3(doc, "mousedown", (event) => {
+      listen4(doc, "keydown", (event) => key3(event), true);
+      listen4(view5.dom, "input", () => close());
+      listen4(doc, "mousedown", (event) => {
         if (!s4.picker.el.contains(event.target)) close();
       }, true);
       (view5.dom.parentElement ?? doc.body).appendChild(s4.picker.el);
@@ -72606,7 +72606,7 @@ ${text6}`;
             width = Math.max(MIN_WIDTH2, Math.min(Math.floor(col) || MIN_WIDTH2, Math.round(start13 + dx)));
             this.frame.style.width = `${width}px`;
           };
-          const done = (commit3) => {
+          const done2 = (commit3) => {
             target.removeEventListener("pointermove", move2);
             target.removeEventListener("pointerup", up2);
             target.removeEventListener("pointercancel", cancel2);
@@ -72614,8 +72614,8 @@ ${text6}`;
             if (commit3 && pos != null && width !== this.node.attrs.width) this.view.dispatch(asStep(this.view.state.tr.setNodeMarkup(pos, null, { ...this.node.attrs, width })));
             else this.frame.style.width = this.node.attrs.width ? `${this.node.attrs.width}px` : "";
           };
-          const up2 = () => done(true);
-          const cancel2 = () => done(false);
+          const up2 = () => done2(true);
+          const cancel2 = () => done2(false);
           target.addEventListener("pointermove", move2);
           target.addEventListener("pointerup", up2);
           target.addEventListener("pointercancel", cancel2);
@@ -73352,15 +73352,15 @@ ${text6}`;
         s4.saved = [];
       }
       session12 = s4;
-      const listen3 = (target, type, fn7, options) => {
+      const listen4 = (target, type, fn7, options) => {
         target.addEventListener(type, fn7, options);
         s4.listen.push([target, type, fn7, options]);
       };
-      listen3(doc, "keydown", (event) => key3(event), true);
-      listen3(view5.dom, "input", () => refresh4());
-      listen3(view5.dom, "keyup", () => refresh4());
-      listen3(view5.dom, "compositionend", () => refresh4());
-      listen3(doc, "mousedown", (event) => {
+      listen4(doc, "keydown", (event) => key3(event), true);
+      listen4(view5.dom, "input", () => refresh4());
+      listen4(view5.dom, "keyup", () => refresh4());
+      listen4(view5.dom, "compositionend", () => refresh4());
+      listen4(doc, "mousedown", (event) => {
         if (!s4.picker.el.contains(event.target)) close();
       }, true);
       (view5.dom.parentElement ?? doc.body).appendChild(picker2.el);
@@ -73511,13 +73511,13 @@ ${text6}`;
       const s4 = { from: view5.state.selection.from, days: earlyDays(localISODate()), picker: null, listen: [] };
       s4.picker = createMentionPicker({ document: doc, label: "Insert a date", empty: "No date to insert", onPick: (index) => choose2(index) });
       session12 = s4;
-      const listen3 = (target, type, fn7, options) => {
+      const listen4 = (target, type, fn7, options) => {
         target.addEventListener(type, fn7, options);
         s4.listen.push([target, type, fn7, options]);
       };
-      listen3(doc, "keydown", (event) => key3(event), true);
-      listen3(view5.dom, "input", () => close());
-      listen3(doc, "mousedown", (event) => {
+      listen4(doc, "keydown", (event) => key3(event), true);
+      listen4(view5.dom, "input", () => close());
+      listen4(doc, "mousedown", (event) => {
         if (!s4.picker.el.contains(event.target)) close();
       }, true);
       (view5.dom.parentElement ?? doc.body).appendChild(s4.picker.el);
@@ -73601,7 +73601,7 @@ ${text6}`;
       s4.stopPick?.();
       if (s4.state === "position") restore3(s4);
     }
-    const listen3 = (s4, target, type, fn7, options) => {
+    const listen4 = (s4, target, type, fn7, options) => {
       target.addEventListener(type, fn7, options);
       s4.listen.push([target, type, fn7, options]);
     };
@@ -73644,7 +73644,7 @@ ${text6}`;
       }
     }
     function decide2(s4) {
-      listen3(s4, s4.panel, "click", (event) => {
+      listen4(s4, s4.panel, "click", (event) => {
         const b8 = event.target.closest?.("[data-act]");
         if (!b8) return;
         event.preventDefault();
@@ -73680,14 +73680,14 @@ ${text6}`;
         (view5.dom.parentElement ?? doc.body).appendChild(input);
         s4.input = input;
         s4.stopPick = () => resolve4(null);
-        let done = false;
+        let done2 = false;
         const finish3 = (file) => {
-          if (done) return;
-          done = true;
+          if (done2) return;
+          done2 = true;
           resolve4(file);
         };
-        listen3(s4, input, "change", () => finish3([...input.files ?? []][0] ?? null));
-        listen3(s4, input, "cancel", () => finish3(null));
+        listen4(s4, input, "change", () => finish3([...input.files ?? []][0] ?? null));
+        listen4(s4, input, "cancel", () => finish3(null));
         input.click();
       });
     }
@@ -73759,7 +73759,7 @@ ${text6}`;
       close();
       const s4 = { id: newId2("c"), owner: titleOf3(view5.state.doc)?.node.attrs.id ?? null, state: "uploading", percent: 0, message: "Choosing a cover", listen: [] };
       session12 = s4;
-      listen3(s4, doc, "keydown", (event) => {
+      listen4(s4, doc, "keydown", (event) => {
         if (session12 !== s4 || event.key !== "Escape") return;
         event.preventDefault();
         event.stopPropagation();
@@ -73806,7 +73806,7 @@ ${text6}`;
       session12 = s4;
       draw2(s4);
       decide2(s4);
-      listen3(s4, doc, "keydown", (event) => {
+      listen4(s4, doc, "keydown", (event) => {
         const stop7 = () => {
           event.preventDefault();
           event.stopPropagation();
@@ -73836,17 +73836,17 @@ ${text6}`;
         }
       }, true);
       const img = coverImg2();
-      if (img) listen3(s4, img, "pointerdown", (event) => {
+      if (img) listen4(s4, img, "pointerdown", (event) => {
         const rect2 = img.getBoundingClientRect();
         if (!rect2.width || !rect2.height) return;
         event.preventDefault();
         const at10 = { px: event.clientX, py: event.clientY, x: s4.x, y: s4.y };
-        listen3(s4, doc, "pointermove", (move2) => {
+        listen4(s4, doc, "pointermove", (move2) => {
           s4.x = clamp2(at10.x + (move2.clientX - at10.px) / rect2.width * 100);
           s4.y = clamp2(at10.y + (move2.clientY - at10.py) / rect2.height * 100);
           preview3(s4);
         });
-        listen3(s4, doc, "pointerup", () => apply3(s4));
+        listen4(s4, doc, "pointerup", () => apply3(s4));
       });
       return { ok: true, position: true };
     }
@@ -74141,8 +74141,8 @@ li > input[type="checkbox"] { margin-right: 0.4em; }
     const chunks = [];
     try {
       for (; ; ) {
-        const { done, value } = await reader2.read();
-        if (done) break;
+        const { done: done2, value } = await reader2.read();
+        if (done2) break;
         const part2 = bytesOf2(value);
         task.bytes += part2.byteLength;
         budget.live += part2.byteLength;
@@ -74206,16 +74206,16 @@ li > input[type="checkbox"] { margin-right: 0.4em; }
       run6.signal.removeEventListener("abort", onCancel);
     }
   }
-  async function pool(tasks2, inFlight4, worker) {
-    const queue2 = tasks2.slice();
+  async function pool(tasks2, inFlight5, worker) {
+    const queue3 = tasks2.slice();
     const run6 = async () => {
       for (; ; ) {
-        const task = queue2.shift();
+        const task = queue3.shift();
         if (!task) return;
         await worker(task);
       }
     };
-    await Promise.all(Array.from({ length: Math.max(1, Math.min(inFlight4, queue2.length)) }, run6));
+    await Promise.all(Array.from({ length: Math.max(1, Math.min(inFlight5, queue3.length)) }, run6));
   }
   function rewrite(html, hits, base2) {
     const parsed2 = new DOMParser().parseFromString(String(html ?? ""), "text/html");
@@ -74409,7 +74409,7 @@ ${parsed2.documentElement.outerHTML}`;
     const doc = view5.dom.ownerDocument;
     let session12 = null;
     let disposed = false;
-    const listen3 = (s4, target, type, fn7) => {
+    const listen4 = (s4, target, type, fn7) => {
       target.addEventListener(type, fn7);
       s4.listen.push([target, type, fn7]);
     };
@@ -74470,7 +74470,7 @@ ${parsed2.documentElement.outerHTML}`;
       (s4.ready ? first : box).focus?.();
     }
     function decide2(s4) {
-      listen3(s4, s4.panel, "click", async (event) => {
+      listen4(s4, s4.panel, "click", async (event) => {
         const b8 = event.target.closest?.("[data-act]");
         if (!b8) return;
         event.preventDefault();
@@ -74478,7 +74478,7 @@ ${parsed2.documentElement.outerHTML}`;
         else if (b8.dataset.act === "download") await save3(s4);
         else if (b8.dataset.act === "retry") run6().catch((error2) => console.error("clayjs: the reading copy could not be made", error2));
       });
-      listen3(s4, doc, "keydown", (event) => {
+      listen4(s4, doc, "keydown", (event) => {
         if (event.key !== "Escape" || session12 !== s4) return;
         event.preventDefault();
         event.stopPropagation();
@@ -76503,12 +76503,12 @@ Please report this to https://github.com/markedjs/marked.`, r46) {
         input.accept = ".md,.markdown,text/markdown,text/plain";
         input.hidden = true;
         input.className = "blockeditor-markdown-input";
-        const done = (file) => {
+        const done2 = (file) => {
           input.remove();
           resolve4(file);
         };
-        input.addEventListener("change", () => done(input.files?.[0] ?? null));
-        input.addEventListener("cancel", () => done(null));
+        input.addEventListener("change", () => done2(input.files?.[0] ?? null));
+        input.addEventListener("cancel", () => done2(null));
         (view5.dom.parentElement ?? doc.body).appendChild(input);
         input.click();
       });
@@ -76521,12 +76521,12 @@ Please report this to https://github.com/markedjs/marked.`, r46) {
       panel2.setAttribute("aria-label", "Import Markdown");
       s4.panel = panel2;
       session12 = s4;
-      const listen3 = (target, type, fn7, options) => {
+      const listen4 = (target, type, fn7, options) => {
         target.addEventListener(type, fn7, options);
         s4.listen.push([target, type, fn7, options]);
       };
-      listen3(doc, "keydown", (event) => key3(event), true);
-      listen3(doc, "mousedown", (event) => {
+      listen4(doc, "keydown", (event) => key3(event), true);
+      listen4(doc, "mousedown", (event) => {
         if (!s4.panel.contains(event.target)) cancel2();
       }, true);
       (view5.dom.parentElement ?? doc.body).appendChild(panel2);
@@ -77067,12 +77067,12 @@ ${mark2}`;
       panel2.setAttribute("aria-label", "Export Markdown");
       const s4 = { report: report3, name, panel: panel2, notice: null, listen: [] };
       session12 = s4;
-      const listen3 = (target, type, fn7, options) => {
+      const listen4 = (target, type, fn7, options) => {
         target.addEventListener(type, fn7, options);
         s4.listen.push([target, type, fn7, options]);
       };
-      listen3(doc, "keydown", (event) => key3(event), true);
-      listen3(doc, "mousedown", (event) => {
+      listen4(doc, "keydown", (event) => key3(event), true);
+      listen4(doc, "mousedown", (event) => {
         if (!s4.panel.contains(event.target)) cancel2();
       }, true);
       (view5.dom.parentElement ?? doc.body).appendChild(panel2);
@@ -77083,11 +77083,11 @@ ${mark2}`;
     function composed() {
       if (!view5.composing) return Promise.resolve();
       return new Promise((resolve4) => {
-        const done = () => {
-          view5.dom.removeEventListener("compositionend", done);
+        const done2 = () => {
+          view5.dom.removeEventListener("compositionend", done2);
           resolve4();
         };
-        view5.dom.addEventListener("compositionend", done);
+        view5.dom.addEventListener("compositionend", done2);
       });
     }
     async function run6() {
@@ -77385,10 +77385,10 @@ ${mark2}`;
   function settleBranches(inst, branches) {
     return new Promise((resolve4) => {
       const signal = inst.controller.signal;
-      let done = false;
+      let done2 = false;
       const finish3 = (outcome4) => {
-        if (done) return;
-        done = true;
+        if (done2) return;
+        done2 = true;
         resolve4(outcome4);
       };
       if (signal.aborted) return finish3({ cancelled: true });
@@ -77397,7 +77397,7 @@ ${mark2}`;
       let left = branches.length;
       branches.forEach((branch2, index) => {
         branch2.then((result2) => {
-          if (done) return;
+          if (done2) return;
           if (!result2.ok) return finish3({ result: result2, branch: branch2 });
           results[index] = result2;
           left -= 1;
@@ -78192,7 +78192,7 @@ ${mark2}`;
       if (seen.size > 20) seen.delete(seen.keys().next().value);
     };
     if (disk) record6(disk);
-    let queue2 = Promise.resolve();
+    let queue3 = Promise.resolve();
     let disposed = false;
     let cancel2;
     const cancelled3 = new Promise((resolve4) => cancel2 = resolve4);
@@ -78289,7 +78289,7 @@ ${mark2}`;
     }
     let bootOutcome = null;
     function run6(file, boot3 = false) {
-      queue2 = queue2.then(() => attempt2(file)).then((outcome4) => {
+      queue3 = queue3.then(() => attempt2(file)).then((outcome4) => {
         if (boot3) bootOutcome = outcome4;
         if (!outcome4.ok || outcome4.outcome !== "adopted") return outcome4;
         requestCheckpoint2();
@@ -78297,7 +78297,7 @@ ${mark2}`;
         doc.dispatchEvent(new CustomEvent("clay:blockeditor-adopted", { detail: outcome4.counts }));
         return outcome4;
       });
-      return queue2;
+      return queue3;
     }
     function onFrame(event) {
       const html = event.detail?.html;
@@ -78313,7 +78313,7 @@ ${mark2}`;
       // Resolves once everything queued so far has been attempted, with the boot
       // file's own outcome: landed, unchanged, stopped, refused or failed.
       idle: async () => {
-        await queue2;
+        await queue3;
         return bootOutcome;
       },
       // A save of this tab landed: the file holds what it sent, so that article is
@@ -80977,14 +80977,14 @@ ${b8}`);
       const end2 = Math.min(deadline ?? Infinity, Date.now() + timeoutMs);
       const over = () => signal?.aborted || Date.now() >= end2;
       return new Promise((resolve4) => {
-        let done = false, timer = null, wake = null;
+        let done2 = false, timer = null, wake = null;
         const waiter = {
           check() {
             wake?.();
           },
           finish(result2) {
-            if (done) return;
-            done = true;
+            if (done2) return;
+            done2 = true;
             waiters.delete(waiter);
             clearTimer(timer);
             signal?.removeEventListener("abort", aborted);
@@ -81011,13 +81011,13 @@ ${b8}`);
               keepalive,
               needsSave: () => debt.pending()
             });
-            if (done) return;
+            if (done2) return;
             if (!result2?.ok) {
               waiter.finish(result2?.ok === false ? result2 : { ok: false, code: "checkpoint-failed" });
               return;
             }
           }
-          while (!done) {
+          while (!done2) {
             if (!exitPending()) {
               waiter.finish({ ok: true });
               return;
@@ -81039,17 +81039,17 @@ ${b8}`);
       if (permit) return flushExit({ permit, deadline: exitDeadline, keepalive, signal, timeoutMs });
       return new Promise((resolve4) => {
         const deadline = Date.now() + timeoutMs;
-        let done = false, checking = false, checkpointing = false, timer = null;
+        let done2 = false, checking = false, checkpointing = false, timer = null;
         const waiter = { check, finish: finish3 };
         function finish3(result2) {
-          if (done) return;
-          done = true;
+          if (done2) return;
+          done2 = true;
           waiters.delete(waiter);
           clearTimer(timer);
           resolve4(result2);
         }
         function check() {
-          if (done || checking || checkpointing) return;
+          if (done2 || checking || checkpointing) return;
           checking = true;
           try {
             provider.settle();
@@ -81063,7 +81063,7 @@ ${b8}`);
               return;
             }
             Promise.resolve().then(() => {
-              if (!done) return requestCheckpoint2({ timeoutMs: Math.max(0, deadline - Date.now()) });
+              if (!done2) return requestCheckpoint2({ timeoutMs: Math.max(0, deadline - Date.now()) });
             }).then(finish3, (error2) => finish3({ ok: false, code: "checkpoint-failed", message: error2?.message || String(error2) }));
           } catch (error2) {
             finish3({ ok: false, code: "flush-failed", message: error2?.message || String(error2) });
@@ -81207,13 +81207,13 @@ ${b8}`);
       panel2.replaceChildren();
       const head = el9(doc, "div", "blockeditor-recover-head");
       head.append(doc.createTextNode("Recover changes"));
-      const done = el9(doc, "button", "", { type: "button" });
-      done.textContent = "Close";
-      done.addEventListener("click", () => {
+      const done2 = el9(doc, "button", "", { type: "button" });
+      done2.textContent = "Close";
+      done2.addEventListener("click", () => {
         close();
         button4.focus();
       });
-      head.append(done);
+      head.append(done2);
       const note = el9(doc, "p", "blockeditor-recover-note");
       note.textContent = "Text typed while its block was moved or removed. Restore puts it back as a new block.";
       panel2.append(head, note);
@@ -82532,11 +82532,11 @@ ${b8}`);
       const head = el10(doc, "div", "blockeditor-recovery-head");
       head.append(doc.createTextNode("Recover work"));
       head.append(rowButton("Download", download2));
-      const done = rowButton("Close", () => {
+      const done2 = rowButton("Close", () => {
         close();
         button4.focus();
       });
-      head.append(done);
+      head.append(done2);
       const note = el10(doc, "p", "blockeditor-recovery-note");
       note.textContent = REVIEW_TEXT;
       panel2.append(head, note);
@@ -83701,7 +83701,7 @@ ${b8}`);
             id: pending9.requestId,
             send: (hooks = {}) => {
               onStatus2 = typeof hooks.onStatus === "function" ? hooks.onStatus : null;
-              const done = client.wait(pending9).then(
+              const done2 = client.wait(pending9).then(
                 (result2) => {
                   candidate = { id: toolId, rev: null, artifact: result2.artifact, state: result2.state };
                   return { state: "done", result: result2 };
@@ -83711,7 +83711,7 @@ ${b8}`);
                   return { state: "error", error: error2?.message || error2?.code || "the helper reported an error", code: error2?.code ?? null };
                 }
               );
-              return { done, cancel: () => {
+              return { done: done2, cancel: () => {
                 resumeTool();
                 client.discard(pending9);
               } };
@@ -83942,8 +83942,8 @@ ${b8}`);
     const template = dom.createElement("template");
     template.innerHTML = replyHtml ?? "";
     const elements3 = [...template.content.children];
-    const only2 = elements3.length === 1 ? elements3[0] : null;
-    const wrapper = only2 && only2.tagName === "DIV" && (only2.hasAttribute("data-clay-area") || !only2.hasAttribute("data-id")) ? only2 : null;
+    const only3 = elements3.length === 1 ? elements3[0] : null;
+    const wrapper = only3 && only3.tagName === "DIV" && (only3.hasAttribute("data-clay-area") || !only3.hasAttribute("data-id")) ? only3 : null;
     const article = dom.createElement("article");
     article.append(...wrapper ? wrapper.childNodes : template.content.childNodes);
     let items = parseArticle(article);
@@ -84156,13 +84156,13 @@ ${b8}`);
             send: (hooks = {}) => {
               let live3 = true;
               let handle = null;
-              const done = (async () => {
+              const done2 = (async () => {
                 if (payload.page) await window.clay?.save?.();
                 if (!live3) return { state: "cancelled" };
                 handle = wire2.send(payload, { helper: HELPER, onStatus: hooks.onStatus });
                 return handle.done;
               })();
-              return { done, cancel() {
+              return { done: done2, cancel() {
                 live3 = false;
                 handle?.cancel();
               } };
@@ -85213,8 +85213,8 @@ ${doc.documentElement.outerHTML}`);
       inst2.store = store4;
       let flushFailed = false;
       let registered4 = null;
-      const trackFlush = async (call) => {
-        const result2 = await call();
+      const trackFlush = async (call2) => {
+        const result2 = await call2();
         flushFailed = result2?.ok === false;
         registered4?.changed();
         return result2;
@@ -85432,10 +85432,10 @@ ${doc.documentElement.outerHTML}`);
       return new Promise((resolve4) => {
         let off = null;
         let timer = null;
-        let done = false;
+        let done2 = false;
         const finish3 = (result2) => {
-          if (done) return;
-          done = true;
+          if (done2) return;
+          done2 = true;
           if (timer) clearTimeout(timer);
           timer = null;
           off?.();
@@ -89968,8 +89968,8 @@ ${doc.documentElement.outerHTML}`);
         keepRefused({ ok: false, code, entryId, label, direction, description });
       };
       recoveryLoad = null;
-      withRecovery = (call, fallback2) => (...args) => loadRecovery().then(
-        (module3) => module3 ? module3[call](...args) : fallback2,
+      withRecovery = (call2, fallback2) => (...args) => loadRecovery().then(
+        (module3) => module3 ? module3[call2](...args) : fallback2,
         () => fallback2
       );
       keepApp = withRecovery("keep", { ok: false, code: "unavailable" });
@@ -97173,10 +97173,10 @@ tr.hcms-shell.hcms-inline-ghost { display: table-row; }
         if (busy2()) return builtinAdapter.open(opts);
         const { content, confirmLabel, onConfirm, onCancel } = opts;
         ensureStyles();
-        let done = false;
+        let done2 = false;
         const finish3 = (fn7) => {
-          if (done) return;
-          done = true;
+          if (done2) return;
+          done2 = true;
           document.removeEventListener("keydown", onKey2, true);
           fn7();
         };
@@ -97205,8 +97205,8 @@ tr.hcms-shell.hcms-inline-ghost { display: table-row; }
         tm2.open();
         return {
           close() {
-            if (done) return;
-            done = true;
+            if (done2) return;
+            done2 = true;
             document.removeEventListener("keydown", onKey2, true);
             tm2.close();
           }
@@ -97576,10 +97576,10 @@ tr.hcms-shell.hcms-inline-ghost { display: table-row; }
         document.addEventListener("keydown", onKey2, true);
         const overflow = document.body.style.overflow;
         document.body.style.overflow = "hidden";
-        let done = false;
+        let done2 = false;
         const finish3 = () => {
-          if (done) return;
-          done = true;
+          if (done2) return;
+          done2 = true;
           document.removeEventListener("keydown", onKey2, true);
           document.body.style.overflow = overflow;
           root4.remove();
@@ -97629,9 +97629,9 @@ tr.hcms-shell.hcms-inline-ghost { display: table-row; }
     return RETRYABLE_CODES.has(snapshot2.result?.code ?? null);
   }
   async function flushUploads() {
-    const inFlight4 = [...tasks].filter((task) => task.state === "uploading").map((task) => task.result);
-    if (!inFlight4.length) return { ok: true };
-    await Promise.allSettled(inFlight4);
+    const inFlight5 = [...tasks].filter((task) => task.state === "uploading").map((task) => task.result);
+    if (!inFlight5.length) return { ok: true };
+    await Promise.allSettled(inFlight5);
     return { ok: !uploading() };
   }
   function nextId2() {
@@ -98496,10 +98496,10 @@ tr.hcms-shell.hcms-inline-ghost { display: table-row; }
         }
       };
       document.addEventListener("keydown", onKey2, true);
-      let done = false;
+      let done2 = false;
       function finish3(person) {
-        if (done) return;
-        done = true;
+        if (done2) return;
+        done2 = true;
         document.removeEventListener("keydown", onKey2, true);
         root4.remove();
         if (person) writeLocal(person);
@@ -99416,16 +99416,16 @@ tr.hcms-shell.hcms-inline-ghost { display: table-row; }
     if (!page3) return Promise.resolve(true);
     const start13 = Date.now();
     return new Promise((resolve4) => {
-      let done = false;
+      let done2 = false;
       const finish3 = (ok) => {
-        if (!done) {
-          done = true;
+        if (!done2) {
+          done2 = true;
           clearTimeout(timer);
           resolve4(ok);
         }
       };
       const tick = () => {
-        if (done) return;
+        if (done2) return;
         if (clay().blockeditor?.ai) return finish3(true);
         if (Date.now() - start13 >= ms6) return finish3(false);
         setTimeout(tick, 50);
@@ -99561,14 +99561,14 @@ tr.hcms-shell.hcms-inline-ghost { display: table-row; }
       label: "Download a copy",
       run: () => exportCurrentHtml(`${documentName()}.html`)
     });
-    async function askHost(url, done, failed4) {
+    async function askHost(url, done2, failed4) {
       let body3 = null;
       try {
         const response = await fetch(url, { method: "POST", credentials: "same-origin", headers: { "Document-URL": location.href } });
         body3 = await response.json().catch(() => null);
         if (response.ok && body3?.ok !== false) {
           if (typeof body3?.href === "string") window.open(body3.href, "_blank", "noopener");
-          done?.();
+          done2?.();
           return;
         }
       } catch {
@@ -101445,8 +101445,8 @@ tr.hcms-shell.hcms-inline-ghost { display: table-row; }
       robotNote.hidden = false;
     }
     async function checkUploads() {
-      const call = window.clay && window.clay.upload;
-      if (typeof call !== "function") return;
+      const call2 = window.clay && window.clay.upload;
+      if (typeof call2 !== "function") return;
       let meta = null;
       try {
         meta = await hostMeta();
@@ -101473,12 +101473,12 @@ tr.hcms-shell.hcms-inline-ghost { display: table-row; }
     fileInput.addEventListener("change", async () => {
       const file = fileInput.files && fileInput.files[0];
       if (!file) return;
-      const call = window.clay && window.clay.upload;
-      if (typeof call !== "function") return;
+      const call2 = window.clay && window.clay.upload;
+      if (typeof call2 !== "function") return;
       uploadButton.disabled = true;
       let result2;
       try {
-        result2 = await call(file);
+        result2 = await call2(file);
       } catch {
         result2 = null;
       }
@@ -102166,10 +102166,10 @@ textarea.clay-seo-input.is-short { min-height: 32px; }
   }
   function once(eventName, timeout) {
     return new Promise((resolve4) => {
-      let done = false;
+      let done2 = false;
       const settle12 = () => {
-        if (done) return;
-        done = true;
+        if (done2) return;
+        done2 = true;
         document.removeEventListener(eventName, settle12);
         resolve4();
       };
@@ -105624,11 +105624,11 @@ ${text6}`).join("\n\n"));
     function acknowledge(seq) {
       if (seq <= tab.acked) return false;
       tab.acked = seq;
-      const done = tab.ops.filter((op2) => op2.seq <= seq).length;
-      tab.ops.splice(0, done);
-      tab.sizes.splice(0, done);
+      const done2 = tab.ops.filter((op2) => op2.seq <= seq).length;
+      tab.ops.splice(0, done2);
+      tab.sizes.splice(0, done2);
       journal();
-      return done > 0;
+      return done2 > 0;
     }
     function drop2() {
       tab.ops.length = 0;
@@ -108659,7 +108659,7 @@ body:has(> .clay-intro) { height: auto !important; overflow: visible !important;
       if (disposed || !next || next === field) return;
       detach();
       field = next;
-      listen3();
+      listen4();
     }
     function onInput3() {
       input();
@@ -108673,7 +108673,7 @@ body:has(> .clay-intro) { height: auto !important; overflow: visible !important;
         input(true);
       }
     }
-    function listen3() {
+    function listen4() {
       field.addEventListener("input", onInput3);
       field.addEventListener("compositionstart", onCompositionStart);
       field.addEventListener("compositionend", onCompositionEnd);
@@ -108683,7 +108683,7 @@ body:has(> .clay-intro) { height: auto !important; overflow: visible !important;
       field.removeEventListener("compositionstart", onCompositionStart);
       field.removeEventListener("compositionend", onCompositionEnd);
     }
-    listen3();
+    listen4();
     return {
       open: open5,
       close,
@@ -117472,7 +117472,7 @@ ${e21.length > 0 ? `${e21.map(t3).join(`
     const scroller = scrollerOf(table2);
     const target = scroller ?? window;
     const measured = /* @__PURE__ */ new Map();
-    const done = /* @__PURE__ */ new Set();
+    const done2 = /* @__PURE__ */ new Set();
     let geometry = createGeometry(table2, { measured });
     let current6 = null;
     let appliedBefore = 0;
@@ -117490,8 +117490,8 @@ ${e21.length > 0 ? `${e21.map(t3).join(`
       let changed2 = false;
       let shift = 0;
       for (let g9 = current6.first - 1; g9 <= current6.last - 1; g9++) {
-        if (done.has(g9) || geometry.group(g9).offsetHeight === 0) continue;
-        done.add(g9);
+        if (done2.has(g9) || geometry.group(g9).offsetHeight === 0) continue;
+        done2.add(g9);
         const [start13, end2] = geometry.groupRows(g9);
         for (let i3 = start13; i3 < end2; i3++) {
           if (rowOutOfSight(geometry.row(i3))) continue;
@@ -117519,16 +117519,16 @@ ${e21.length > 0 ? `${e21.map(t3).join(`
       }
       if (measure2 && measureShown(top)) update2(false);
     }
-    const queue2 = () => {
+    const queue3 = () => {
       if (queued3 || disposed) return;
       queued3 = true;
       schedule2(() => update2());
     };
     function refresh4() {
       geometry = createGeometry(table2, { measured });
-      done.clear();
+      done2.clear();
       current6 = null;
-      queue2();
+      queue3();
     }
     function follow(event) {
       const cols = event.cols;
@@ -117538,11 +117538,11 @@ ${e21.length > 0 ? `${e21.map(t3).join(`
         const i3 = geometry.indexOf(id2);
         if (i3 === -1) continue;
         measured.delete(id2);
-        done.delete(geometry.groupOfRow(i3));
+        done2.delete(geometry.groupOfRow(i3));
       }
-      if (ids.size > 0) queue2();
+      if (ids.size > 0) queue3();
     }
-    const onScroll = () => queue2();
+    const onScroll = () => queue3();
     target.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("resize", onScroll);
     const resized = typeof ResizeObserver === "function" ? new ResizeObserver(onScroll) : null;
@@ -122839,12 +122839,12 @@ ${buffer.slice(end2)}`;
     }
     function onWinMouseUp() {
       if (!resizing) return;
-      const done = resizing;
+      const done2 = resizing;
       resizing = null;
       resizeGuide.hidden = true;
-      if (!done.moved) return;
-      if (done.axis === "col") onResizeCol?.(done.index, done.nextSize);
-      else onResizeRow?.(done.index, done.nextSize);
+      if (!done2.moved) return;
+      if (done2.axis === "col") onResizeCol?.(done2.index, done2.nextSize);
+      else onResizeRow?.(done2.index, done2.nextSize);
     }
     winObj.addEventListener("mousemove", onWinMouseMove);
     winObj.addEventListener("mouseup", onWinMouseUp);
@@ -124002,7 +124002,7 @@ ${buffer.slice(end2)}`;
     const confirmBtn = bevelButton(confirmLabel, { variant: confirmVariant, ...buttonOpts });
     confirmBtn.type = "submit";
     shell2.footer.append(cancelBtn, confirmBtn);
-    let done = false;
+    let done2 = false;
     let pressedBackdrop = false;
     const focusables = () => [...shell2.panel.querySelectorAll('input:not([disabled]), select:not([disabled]), button:not([disabled]), [tabindex="0"]')].filter(
       (el14) => !el14.hidden && el14.getAttribute("aria-disabled") !== "true"
@@ -124034,8 +124034,8 @@ ${buffer.slice(end2)}`;
     }
     let detach = null;
     function finish3() {
-      if (done) return false;
-      done = true;
+      if (done2) return false;
+      done2 = true;
       doc.removeEventListener("keydown", onKeyDown, true);
       detach?.();
       detach = null;
@@ -124815,8 +124815,8 @@ ${buffer.slice(end2)}`;
     }
     if (state2.filled.length === 0) return runWrite(() => grid2.merge(state2.area));
     if (state2.filled.length === 1) {
-      const [only2] = state2.filled;
-      return runWrite(() => mergeKeepingChoice(grid2, state2.box, state2.area, only2, history3, sel.tab));
+      const [only3] = state2.filled;
+      return runWrite(() => mergeKeepingChoice(grid2, state2.box, state2.area, only3, history3, sel.tab));
     }
     promptKeep(state2.filled, (chosen) => {
       runWrite(() => mergeKeepingChoice(grid2, state2.box, state2.area, chosen, history3, sel.tab));
@@ -127247,7 +127247,7 @@ ${buffer.slice(end2)}`;
     }
     shell2.body.append(stack2);
     shell2.body.tabIndex = 0;
-    let done = false;
+    let done2 = false;
     let pressedBackdrop = false;
     let detach = null;
     const closeBtn = bevelButton("Close", {
@@ -127287,8 +127287,8 @@ ${buffer.slice(end2)}`;
       }
     }
     function close() {
-      if (done) return;
-      done = true;
+      if (done2) return;
+      done2 = true;
       doc.removeEventListener("keydown", onKeyDown, true);
       detach?.();
       detach = null;
@@ -127527,33 +127527,33 @@ ${buffer.slice(end2)}`;
         if (stack2.length > 0) stack2.pop();
       }
     }
-    let call = null;
+    let call2 = null;
     for (let k13 = stack2.length - 1; k13 >= 0; k13--) {
       if (stack2[k13].fnName !== null) {
-        call = stack2[k13];
+        call2 = stack2[k13];
         break;
       }
     }
-    if (!call) return null;
-    const entry = FUNCTION_BY_NAME.get(call.fnName);
+    if (!call2) return null;
+    const entry = FUNCTION_BY_NAME.get(call2.fnName);
     if (!entry) return null;
     let activeArgIndex = -1;
     if (entry.args.length > 0) {
-      if (call.argIndex < entry.args.length) {
-        activeArgIndex = call.argIndex;
+      if (call2.argIndex < entry.args.length) {
+        activeArgIndex = call2.argIndex;
       } else {
         const last2 = entry.args[entry.args.length - 1];
         if (last2.includes("...")) {
           if (entry.args.length >= 2 && entry.args[entry.args.length - 2].includes("...")) {
             const base2 = entry.args.length - 2;
-            activeArgIndex = base2 + (call.argIndex - base2) % 2;
+            activeArgIndex = base2 + (call2.argIndex - base2) % 2;
           } else {
             activeArgIndex = entry.args.length - 1;
           }
         }
       }
     }
-    return { entry, argIndex: call.argIndex, activeArgIndex };
+    return { entry, argIndex: call2.argIndex, activeArgIndex };
   }
   function createFunctionHelp({
     isDocked = () => false,
@@ -154987,13 +154987,13 @@ ${buffer.slice(end2)}`;
         suppressTap = false;
       }, 1e3);
       if (handleDrag && event.pointerId === handleDrag.pointerId) {
-        const done = handleDrag;
+        const done2 = handleDrag;
         handleDrag = null;
-        const table2 = tabTable(workbook, done.tab);
-        const hit = done.moved ? null : overlays.cellAtPoint(table2, windowOf(table2), event.clientX ?? 0, event.clientY ?? 0);
-        if (hit && !isOnlySelectedCell({ ...hit, tab: done.tab })) {
-          actOnCellPointer({ ...hit, tab: done.tab });
-          touchTapCell = cellKey({ ...hit, tab: done.tab });
+        const table2 = tabTable(workbook, done2.tab);
+        const hit = done2.moved ? null : overlays.cellAtPoint(table2, windowOf(table2), event.clientX ?? 0, event.clientY ?? 0);
+        if (hit && !isOnlySelectedCell({ ...hit, tab: done2.tab })) {
+          actOnCellPointer({ ...hit, tab: done2.tab });
+          touchTapCell = cellKey({ ...hit, tab: done2.tab });
           return;
         }
         syncUI({ announce: true });
@@ -155177,14 +155177,14 @@ ${buffer.slice(end2)}`;
       const tick = pendingTick;
       pendingTick = null;
       if (chartDrag) {
-        const done = chartDrag;
+        const done2 = chartDrag;
         chartDrag = null;
         dragging = false;
-        if (done.moved && done.box) {
-          const table2 = tabTable(workbook, done.tab);
+        if (done2.moved && done2.box) {
+          const table2 = tabTable(workbook, done2.tab);
           const grid2 = gridOf(table2);
-          const rule = grid2?.rules?.().find((r46) => r46.kind === "chart" && r46.id === done.id) ?? null;
-          const nextRange = done.box.r0 === done.box.r1 && done.box.c0 === done.box.c1 ? a1(done.box.r0, done.box.c0) : `${a1(done.box.r0, done.box.c0)}:${a1(done.box.r1, done.box.c1)}`;
+          const rule = grid2?.rules?.().find((r46) => r46.kind === "chart" && r46.id === done2.id) ?? null;
+          const nextRange = done2.box.r0 === done2.box.r1 && done2.box.c0 === done2.box.c1 ? a1(done2.box.r0, done2.box.c0) : `${a1(done2.box.r0, done2.box.c0)}:${a1(done2.box.r1, done2.box.c1)}`;
           if (rule && nextRange !== rule.range && writeGrid(() => grid2.setRules({ set: [{ ...rule, range: nextRange }] }))) {
             refreshStatus();
           }
@@ -155194,16 +155194,16 @@ ${buffer.slice(end2)}`;
         return;
       }
       if (fillDrag) {
-        const done = fillDrag;
+        const done2 = fillDrag;
         fillDrag = null;
-        if (done.lastHit) {
+        if (done2.lastHit) {
           runLazy(fillTool, (f5) => {
-            const target = done.targetBox ?? f5.dragFillTarget(done.sourceBox, done.lastHit, {
-              dx: done.lastDx,
-              dy: done.lastDy,
-              view: viewOf(done.tab)
+            const target = done2.targetBox ?? f5.dragFillTarget(done2.sourceBox, done2.lastHit, {
+              dx: done2.lastDx,
+              dy: done2.lastDy,
+              view: viewOf(done2.tab)
             });
-            if (target) f5.applyFillAction(sharedCtx(), done.sourceBox, target);
+            if (target) f5.applyFillAction(sharedCtx(), done2.sourceBox, target);
             else syncUI({ announce: false });
             editor.focus();
           }, { guardSel: true });
@@ -155437,35 +155437,35 @@ ${buffer.slice(end2)}`;
       redraw();
     };
     const cleanups = [];
-    const listen3 = (el14, evt, fn7, opts) => {
+    const listen4 = (el14, evt, fn7, opts) => {
       el14.addEventListener(evt, fn7, opts);
       cleanups.push(() => el14.removeEventListener(evt, fn7, opts));
     };
-    listen3(win, "keydown", onWindowKeyDown, true);
-    listen3(editor.textarea, "keydown", runKey);
-    listen3(editor.textarea, "beforecopy", onBeforeClipboard);
-    listen3(editor.textarea, "beforecut", onBeforeClipboard);
-    listen3(editor.textarea, "copy", onCopy);
-    listen3(editor.textarea, "cut", onCut);
-    listen3(editor.textarea, "paste", onPaste);
-    listen3(chrome.formulaInput, "keydown", runKey);
-    listen3(workbook, "mousedown", onMouseDown);
-    listen3(win, "mousemove", onMouseMove);
-    listen3(win, "mouseup", onMouseUp);
-    listen3(workbook, "click", onClick3);
-    listen3(workbook, "dblclick", onDblClick);
-    listen3(workbook, "contextmenu", onContextMenu);
-    listen3(workbook, "pointerdown", onPointerDown);
-    listen3(win, "pointerdown", () => {
+    listen4(win, "keydown", onWindowKeyDown, true);
+    listen4(editor.textarea, "keydown", runKey);
+    listen4(editor.textarea, "beforecopy", onBeforeClipboard);
+    listen4(editor.textarea, "beforecut", onBeforeClipboard);
+    listen4(editor.textarea, "copy", onCopy);
+    listen4(editor.textarea, "cut", onCut);
+    listen4(editor.textarea, "paste", onPaste);
+    listen4(chrome.formulaInput, "keydown", runKey);
+    listen4(workbook, "mousedown", onMouseDown);
+    listen4(win, "mousemove", onMouseMove);
+    listen4(win, "mouseup", onMouseUp);
+    listen4(workbook, "click", onClick3);
+    listen4(workbook, "dblclick", onDblClick);
+    listen4(workbook, "contextmenu", onContextMenu);
+    listen4(workbook, "pointerdown", onPointerDown);
+    listen4(win, "pointerdown", () => {
       suppressTap = false;
     }, true);
-    listen3(win, "mousedown", swallowAfterLongPress, true);
-    listen3(win, "click", swallowAfterLongPress, true);
-    listen3(win, "pointermove", onPointerMove);
-    listen3(win, "pointerup", onPointerEnd);
-    listen3(win, "pointercancel", onPointerEnd);
-    listen3(scrollTarget, "scroll", onViewportMove, { passive: true });
-    listen3(win, "resize", onViewportMove);
+    listen4(win, "mousedown", swallowAfterLongPress, true);
+    listen4(win, "click", swallowAfterLongPress, true);
+    listen4(win, "pointermove", onPointerMove);
+    listen4(win, "pointerup", onPointerEnd);
+    listen4(win, "pointercancel", onPointerEnd);
+    listen4(scrollTarget, "scroll", onViewportMove, { passive: true });
+    listen4(win, "resize", onViewportMove);
     initSelection();
     subscribeGrids();
     const menuProxy = {
@@ -158322,11 +158322,11 @@ ${buffer.slice(end2)}`;
     return settled3;
   }
   function admitted3(tab, unplaced) {
-    const state2 = clone2(tab.state), done = /* @__PURE__ */ new Set(), settled3 = settledElsewhere(tab);
+    const state2 = clone2(tab.state), done2 = /* @__PURE__ */ new Set(), settled3 = settledElsewhere(tab);
     for (const held of tab.held)
       for (const frame of held.frames) {
         const id2 = frameId(frame);
-        frame.noop || done.has(id2) || (done.add(id2), !(resolved(tab.state, frame.c) >= frame.n || inLineage(state2, frame) || settled3.has(id2)) && (act(state2.wb, frame.action) || unplaced?.add(id2), state2.seen[frame.c] = [Math.max(resolved(state2, frame.c), frame.n), 0]));
+        frame.noop || done2.has(id2) || (done2.add(id2), !(resolved(tab.state, frame.c) >= frame.n || inLineage(state2, frame) || settled3.has(id2)) && (act(state2.wb, frame.action) || unplaced?.add(id2), state2.seen[frame.c] = [Math.max(resolved(state2, frame.c), frame.n), 0]));
       }
     return state2;
   }
@@ -159052,8 +159052,8 @@ ${buffer.slice(end2)}`;
         return "final";
       }
       if (!answer.ok) return false;
-      const { done = [] } = await answer.json();
-      if (!done.some((one) => one.e === mark2.e && one.kind === mark2.kind)) return false;
+      const { done: done2 = [] } = await answer.json();
+      if (!done2.some((one) => one.e === mark2.e && one.kind === mark2.kind)) return false;
       marks.set(markKey3(mark2), { copy: mark2.copy, e: mark2.e, kind: mark2.kind });
       return true;
     }
@@ -159199,7 +159199,7 @@ ${buffer.slice(end2)}`;
       keepRemovals: () => {
       },
       send: (_8, io5) => send3(io5),
-      post: (_8, frame) => queue2(frame),
+      post: (_8, frame) => queue3(frame),
       takeAnswer: (at10) => answers.splice(at10, 1)[0],
       scrambled: () => false,
       pick: () => 0,
@@ -159372,7 +159372,7 @@ ${buffer.slice(end2)}`;
         await settle12();
       });
     }
-    function queue2(frame) {
+    function queue3(frame) {
       if (batch) return batch.push(frame);
       batch = [frame];
       queueMicrotask(() => {
@@ -160206,12 +160206,12 @@ ${buffer.slice(end2)}`;
     let quietTimer = null;
     let capNoticed = false;
     let activeGroup = null;
-    const queue2 = [];
+    const queue3 = [];
     const stacks = /* @__PURE__ */ new Map();
     let committed2 = initialInner(book);
     function hasUnsaved() {
       if (!room) return false;
-      if (!ready13 && queue2.length > 0) return true;
+      if (!ready13 && queue3.length > 0) return true;
       const s4 = room.status;
       if (!s4) return false;
       return s4.pending > 0 || s4.unsaved > 0 || s4.unstored > 0 || Boolean(s4.unknownSave) || (s4.pendingMarks ?? 0) > 0;
@@ -160290,7 +160290,7 @@ ${buffer.slice(end2)}`;
     }
     function sendAction(action2, before2, tabId, collect = null) {
       if (!ready13) {
-        queue2.push({ action: action2, tab: tabId });
+        queue3.push({ action: action2, tab: tabId });
         unsavedHandle?.changed();
         return true;
       }
@@ -160784,7 +160784,7 @@ ${buffer.slice(end2)}`;
       if (ready13 || !room) return;
       ready13 = true;
       committedInner();
-      for (const item of queue2.splice(0)) {
+      for (const item of queue3.splice(0)) {
         const before2 = room.view();
         try {
           sendAction(item.action, before2, item.tab);
@@ -160856,9 +160856,9 @@ ${buffer.slice(end2)}`;
       unsavedHandle = null;
       win?.removeEventListener?.("beforeunload", onBeforeUnload);
       const closing2 = room;
-      const queuedTabs = !ready13 && queue2.length > 0 ? [...new Set(queue2.map((one) => one.tab).filter(Boolean))] : [];
-      const hadQueued = !ready13 && queue2.length > 0;
-      queue2.length = 0;
+      const queuedTabs = !ready13 && queue3.length > 0 ? [...new Set(queue3.map((one) => one.tab).filter(Boolean))] : [];
+      const hadQueued = !ready13 && queue3.length > 0;
+      queue3.length = 0;
       room = null;
       ready13 = false;
       activeGroup = null;
@@ -163014,7 +163014,7 @@ ${document.documentElement.outerHTML}` : book.serialize({ purpose: "export" });
     }
     cancel2.addEventListener("click", close);
     let resolveDone;
-    const done = new Promise((resolve4) => {
+    const done2 = new Promise((resolve4) => {
       resolveDone = resolve4;
     });
     agree.addEventListener("click", async () => {
@@ -163032,7 +163032,7 @@ ${document.documentElement.outerHTML}` : book.serialize({ purpose: "export" });
       if (download2) download2.disabled = false;
       resolveDone(result2);
     });
-    return { root: root4, title, body: body3, status, cancel: cancel2, download: download2, upgrade: agree, close, done };
+    return { root: root4, title, body: body3, status, cancel: cancel2, download: download2, upgrade: agree, close, done: done2 };
   }
   var RAW_TEXT3, TAG_NAME2, TAG_ATTR2, TAG_CLOSE2, CODEC_RULE, rawRegionInner2, spliceRawRegion2, MANIFEST_FAILED, SAVE_FAILED3, CONFLICT, BUSY, UNDECLARED, PAGE_LOST, PAGE_STORE2;
   var init_upgrade_run = __esm({
@@ -168225,7 +168225,7 @@ https://github.com/highlightjs/highlight.js/issues/2277`), x9 = n4, E8 = a4), h2
     let onScreen = true;
     let queued3 = false;
     let queuedForce = false;
-    let done = false;
+    let done2 = false;
     const shown5 = () => onScreen && doc.visibilityState !== "hidden";
     const sync2 = () => {
       if (s4) shown5() ? s4.play() : s4.pause();
@@ -168242,15 +168242,15 @@ https://github.com/highlightjs/highlight.js/issues/2277`), x9 = n4, E8 = a4), h2
       width = 0;
     };
     const stop7 = () => {
-      if (done) return;
-      done = true;
+      if (done2) return;
+      done2 = true;
       clear2();
       ro4.disconnect();
       io5?.disconnect();
       doc.removeEventListener("visibilitychange", sync2);
     };
     const start13 = (force) => {
-      if (done) return;
+      if (done2) return;
       if (!stage.isConnected) return stop7();
       const w9 = stage.offsetWidth;
       if (!force && w9 === width) return;
@@ -168269,7 +168269,7 @@ https://github.com/highlightjs/highlight.js/issues/2277`), x9 = n4, E8 = a4), h2
         clear2();
       }
     };
-    const queue2 = (force) => {
+    const queue3 = (force) => {
       queuedForce = queuedForce || force;
       if (queued3) return;
       queued3 = true;
@@ -168280,7 +168280,7 @@ https://github.com/highlightjs/highlight.js/issues/2277`), x9 = n4, E8 = a4), h2
         start13(f5);
       });
     };
-    const ro4 = new ResizeObserver(() => stage.isConnected ? queue2(false) : stop7());
+    const ro4 = new ResizeObserver(() => stage.isConnected ? queue3(false) : stop7());
     ro4.observe(watch2);
     const io5 = typeof IntersectionObserver === "function" ? new IntersectionObserver((entries3) => {
       onScreen = entries3[entries3.length - 1].isIntersecting;
@@ -168288,7 +168288,7 @@ https://github.com/highlightjs/highlight.js/issues/2277`), x9 = n4, E8 = a4), h2
     }) : null;
     io5?.observe(stage);
     doc.addEventListener("visibilitychange", sync2);
-    if (doc.fonts && doc.fonts.status !== "loaded") doc.fonts.ready.then(() => queue2(true));
+    if (doc.fonts && doc.fonts.status !== "loaded") doc.fonts.ready.then(() => queue3(true));
     start13(false);
     return { stop: stop7, get scene() {
       return s4;
@@ -168961,13 +168961,235 @@ https://github.com/highlightjs/highlight.js/issues/2277`), x9 = n4, E8 = a4), h2
     }
   });
 
+  // src/core/app-bridge.js
+  var app_bridge_exports = {};
+  __export(app_bridge_exports, {
+    AppError: () => AppError,
+    appFeature: () => appFeature,
+    call: () => call,
+    inAppWindow: () => inAppWindow
+  });
+  function inAppWindow() {
+    try {
+      return window === window.top && typeof window.webkit?.messageHandlers?.clay?.postMessage === "function";
+    } catch {
+      return false;
+    }
+  }
+  function listen3() {
+    if (listening) return;
+    listening = true;
+    window.addEventListener("clayapp", (event) => {
+      const detail = event.detail;
+      if (!detail || typeof detail !== "object") return;
+      if (detail.kind === "event" && detail.name === "text") {
+        streams.get(String(detail.id))?.(typeof detail.data === "string" ? detail.data : "");
+      } else if (detail.kind === "revoke" && Array.isArray(detail.powers)) {
+        for (const handler of [...revokeHandlers]) {
+          try {
+            handler(detail.powers.slice());
+          } catch (error2) {
+            console.error(error2);
+          }
+        }
+      }
+    });
+  }
+  function post3(message2) {
+    return Promise.resolve().then(() => window.webkit.messageHandlers.clay.postMessage(message2));
+  }
+  function call(power, method, args = {}, { signal, onText } = {}) {
+    listen3();
+    return new Promise((resolve4, reject) => {
+      if (signal?.aborted) {
+        reject(new AppError("stopped"));
+        return;
+      }
+      const run6 = () => {
+        const id2 = String(++nextId3);
+        inFlight4++;
+        if (onText) streams.set(id2, onText);
+        const abort = () => {
+          post3({ cancel: id2 }).catch(() => {
+          });
+        };
+        signal?.addEventListener("abort", abort, { once: true });
+        post3({ id: id2, power, method, args }).then(
+          (reply) => {
+            if (reply && reply.ok === true) resolve4(reply.value);
+            else reject(new AppError(reply?.code || "io_error", reply?.message, reply?.url));
+          },
+          () => reject(new AppError("host_gone"))
+        ).finally(() => {
+          inFlight4--;
+          streams.delete(id2);
+          signal?.removeEventListener("abort", abort);
+          queue2.shift()?.();
+        });
+      };
+      if (inFlight4 < MAX_IN_FLIGHT) {
+        run6();
+        return;
+      }
+      queue2.push(run6);
+      signal?.addEventListener(
+        "abort",
+        () => {
+          const at10 = queue2.indexOf(run6);
+          if (at10 >= 0) {
+            queue2.splice(at10, 1);
+            reject(new AppError("stopped"));
+          }
+        },
+        { once: true }
+      );
+    });
+  }
+  async function appFeature(name) {
+    if (!BRIDGED.has(name) || !inAppWindow()) return null;
+    let info;
+    try {
+      info = await call(name, "use");
+    } catch {
+      return null;
+    }
+    if (name === "app") return makeApp(info);
+    if (name === "ai") return makeAI();
+    if (name === "files") return makeFiles();
+    return null;
+  }
+  function makeApp(info) {
+    const document2 = Object.freeze({
+      id: "document",
+      name: String(info?.document?.name ?? ""),
+      readText: () => call("app", "readDocument")
+    });
+    return Object.freeze({
+      platform: info?.platform ?? "macos",
+      document: document2,
+      setTitle: (title) => call("app", "setTitle", { title: String(title) }).then(done),
+      getBounds: () => call("app", "getBounds"),
+      setBounds: (b8 = {}) => {
+        const args = {};
+        for (const key3 of ["x", "y", "width", "height"]) if (b8[key3] != null) args[key3] = Number(b8[key3]);
+        return call("app", "setBounds", args).then(done);
+      },
+      setBadge: (text6) => call("app", "setBadge", { text: text6 == null ? null : String(text6) }).then(done),
+      setMenu: () => Promise.reject(new AppError("unavailable", "Custom app menus are not available in this version of HTML Clay, so keep controls inside the page for now.")),
+      onMenu: () => () => {
+      },
+      onRevoke: (handler) => {
+        if (typeof handler !== "function") throw new TypeError("Pass a callback function to app.onRevoke.");
+        listen3();
+        revokeHandlers.add(handler);
+        return () => revokeHandlers.delete(handler);
+      },
+      focus: () => call("app", "focus").then(done)
+    });
+  }
+  function makeAI() {
+    return Object.freeze({
+      ask(prompt2, o4 = {}) {
+        if (o4.read != null) return Promise.reject(new AppError("unavailable", "Ask AI cannot read files in this version of HTML Clay, so pass the text in prompt instead."));
+        const args = { prompt: String(prompt2) };
+        if (o4.system != null) args.system = String(o4.system);
+        if (o4.json) args.json = true;
+        return call("ai", "ask", args, { signal: o4.signal, onText: typeof o4.onText === "function" ? o4.onText : void 0 });
+      },
+      available: () => call("ai", "available")
+    });
+  }
+  function only2(o4, keys2) {
+    const out = {};
+    for (const key3 of keys2) if (o4?.[key3] != null) out[key3] = o4[key3];
+    return out;
+  }
+  function makeFiles() {
+    const wrap2 = (h2) => h2 && typeof h2 === "object" ? h2.kind === "directory" ? folderHandle(h2) : fileHandle(h2) : null;
+    return Object.freeze({
+      chooseFolder: (o4) => call("files", "chooseFolder", only2(o4, ["title", "keep"])).then(wrap2),
+      chooseFile: (o4) => call("files", "chooseFile", only2(o4, ["title", "extensions", "keep"])).then(wrap2),
+      saveFile: (o4) => call("files", "saveFile", only2(o4, ["suggestedName"])).then(wrap2),
+      kept: () => call("files", "kept").then((list4) => Array.isArray(list4) ? list4.map(wrap2).filter(Boolean) : [])
+    });
+  }
+  function fileHandle(h2) {
+    const op2 = (method, extra) => call("files", method, { handle: h2.id, ...extra });
+    return Object.freeze({
+      id: h2.id,
+      name: h2.name,
+      kind: "file",
+      readText: () => op2("readText"),
+      readBytes: () => op2("readBytes").then(fromBase64),
+      writeText: (text6) => op2("writeText", { text: String(text6) }).then(done),
+      writeBytes: (bytes5) => op2("writeBytes", { bytes: toBase642(bytes5) }).then(done)
+    });
+  }
+  function folderHandle(h2) {
+    const op2 = (method, rel, extra) => call("files", method, { handle: h2.id, path: rel == null ? "" : String(rel), ...extra });
+    return Object.freeze({
+      id: h2.id,
+      name: h2.name,
+      kind: "directory",
+      readText: (rel) => op2("readText", rel),
+      readBytes: (rel) => op2("readBytes", rel).then(fromBase64),
+      writeText: (rel, text6) => op2("writeText", rel, { text: String(text6) }).then(done),
+      writeBytes: (rel, bytes5) => op2("writeBytes", rel, { bytes: toBase642(bytes5) }).then(done),
+      list: (rel) => op2("list", rel),
+      stat: (rel) => op2("stat", rel),
+      mkdir: (rel) => op2("mkdir", rel).then(done),
+      remove: (rel) => op2("remove", rel).then(done)
+    });
+  }
+  function toBase642(bytes5) {
+    const view5 = bytes5 instanceof Uint8Array ? bytes5 : new Uint8Array(bytes5);
+    let text6 = "";
+    for (let i3 = 0; i3 < view5.length; i3 += 32768) text6 += String.fromCharCode(...view5.subarray(i3, i3 + 32768));
+    return btoa(text6);
+  }
+  function fromBase64(text6) {
+    const raw = atob(String(text6 ?? ""));
+    const out = new Uint8Array(raw.length);
+    for (let i3 = 0; i3 < raw.length; i3++) out[i3] = raw.charCodeAt(i3);
+    return out;
+  }
+  var MAX_IN_FLIGHT, BRIDGED, nextId3, inFlight4, queue2, streams, revokeHandlers, listening, AppError, done;
+  var init_app_bridge = __esm({
+    "src/core/app-bridge.js"() {
+      MAX_IN_FLIGHT = 8;
+      BRIDGED = /* @__PURE__ */ new Set(["app", "ai", "files"]);
+      nextId3 = 0;
+      inFlight4 = 0;
+      queue2 = [];
+      streams = /* @__PURE__ */ new Map();
+      revokeHandlers = /* @__PURE__ */ new Set();
+      listening = false;
+      AppError = class extends Error {
+        constructor(code, message2, url) {
+          super(message2 || code);
+          this.name = "AppError";
+          this.code = code;
+          if (url) this.url = url;
+        }
+      };
+      done = () => void 0;
+    }
+  });
+
   // src/core/use.js
   var use_exports = {};
   __export(use_exports, {
     use: () => use
   });
   async function use(name) {
-    if (typeof name !== "string" || APP_POWERS.has(name)) return null;
+    if (typeof name !== "string") return null;
+    if (APP_POWERS.has(name)) {
+      try {
+        return await (await Promise.resolve().then(() => (init_app_bridge(), app_bridge_exports))).appFeature(name) ?? null;
+      } catch {
+        return null;
+      }
+    }
     if (!HOST_FEATURES.has(name)) {
       if (!warned.has(name)) {
         warned.add(name);
@@ -172873,17 +173095,17 @@ ${t3}` : `"use strict"; return (${t3});`;
     const visited = /* @__PURE__ */ new Set();
     function checkDeep(root4) {
       if (!root4 || visited.has(root4)) return null;
-      const queue2 = [root4];
+      const queue3 = [root4];
       const localVisited = /* @__PURE__ */ new Set();
-      while (queue2.length > 0) {
-        const node = queue2.shift();
+      while (queue3.length > 0) {
+        const node = queue3.shift();
         if (!node || localVisited.has(node) || visited.has(node)) continue;
         visited.add(node);
         localVisited.add(node);
         if (node.matches(selector)) {
           return node;
         }
-        queue2.push(...node.children);
+        queue3.push(...node.children);
       }
       return null;
     }

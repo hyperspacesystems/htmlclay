@@ -70,7 +70,7 @@
     });
   }
   return { tree: tree, runtime: clay.__runtime };
-})({"dir":"m/","manifest":"manifest-57CF5405.js","edit":"manifest-edit-4CB8D376.js","preload":["ui/index-EH5XKSPH.js","c-VU2OCZIC.js","c-WXZ3HBLU.js","c-H6IW4762.js","c-XDR74PBZ.js","c-5RZNFTWD.js","c-A5LASUEZ.js","c-NUHP2XDB.js","c-PKCCHJ5X.js","c-QHWJ5ZIJ.js","c-4JZDZFF6.js","c-46XYM55L.js","c-IFHKEXJ5.js","c-CU64XBWR.js","c-65KMWBMM.js","c-HA6INT6J.js","c-WRBKEJD4.js","c-UL2YUY52.js","c-VKEDWYDF.js","c-5KXDKC5G.js","c-VHNSBD2M.js","manifest-57CF5405.js"]})
+})({"dir":"m/","manifest":"manifest-6F0FE98C.js","edit":"manifest-edit-3BC1AB60.js","preload":["ui/index-EH5XKSPH.js","c-VU2OCZIC.js","c-WXZ3HBLU.js","c-H6IW4762.js","c-XDR74PBZ.js","c-5RZNFTWD.js","c-A5LASUEZ.js","c-NUHP2XDB.js","c-PKCCHJ5X.js","c-QHWJ5ZIJ.js","c-4JZDZFF6.js","c-46XYM55L.js","c-IFHKEXJ5.js","c-CU64XBWR.js","c-65KMWBMM.js","c-HA6INT6J.js","c-WRBKEJD4.js","c-UL2YUY52.js","c-VKEDWYDF.js","c-5KXDKC5G.js","c-VHNSBD2M.js","manifest-6F0FE98C.js"]})
 
   // Toasts and dialogs append to document.body, so `loaded.ui` must not resolve
   // before the DOM is ready (same gate as clay-events).

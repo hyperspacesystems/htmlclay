@@ -5,7 +5,14 @@ const APP_POWERS = new Set(["app", "ai", "notifications", "clipboard", "shortcut
 const warned = new Set();
 
 export async function use(name) {
-  if (typeof name !== "string" || APP_POWERS.has(name)) return null;
+  if (typeof name !== "string") return null;
+  if (APP_POWERS.has(name)) {
+    try {
+      return (await (await import("./app-bridge.js")).appFeature(name)) ?? null;
+    } catch {
+      return null;
+    }
+  }
   if (!HOST_FEATURES.has(name)) {
     if (!warned.has(name)) {
       warned.add(name);
