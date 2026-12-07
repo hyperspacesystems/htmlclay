@@ -8,6 +8,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -907,19 +908,18 @@ func sitePageLoad(r *http.Request) bool {
 	return dest == "" || dest == "document"
 }
 
+// siteHTMLRel finds the document in a path the way a served folder's router
+// does (htmlRoutePattern in internal/served), so a check made here is about the
+// file that router serves: "notes.html.v2.html" names the whole name.
+var siteHTMLRel = regexp.MustCompile(`(?i)^(.*?\.html(?:clay)?)(?:/.*)?$`)
+
 func extractSiteHTMLRel(urlPath string) string {
 	trimmed := strings.TrimPrefix(urlPath, "/")
 	if trimmed == "" || strings.HasPrefix(trimmed, "_/") {
 		return ""
 	}
-	lower := strings.ToLower(trimmed)
-	for _, suffix := range []string{".htmlclay", ".html"} {
-		if idx := strings.Index(lower, suffix); idx >= 0 {
-			end := idx + len(suffix)
-			if end == len(trimmed) || trimmed[end] == '/' {
-				return trimmed[:end]
-			}
-		}
+	if m := siteHTMLRel.FindStringSubmatch(trimmed); m != nil {
+		return m[1]
 	}
 	return ""
 }

@@ -63,33 +63,42 @@ func NewFetcher(store *Store, dial func(ctx context.Context, network, addr strin
 	if dial == nil {
 		dial = egress.DialPublic
 	}
-	return &Fetcher{
+	f := &Fetcher{
 		Store: store,
 		slots: make(chan struct{}, fetchParallel),
-		client: &http.Client{
-			Transport: &http.Transport{
-				Proxy:                  nil,
-				DialContext:            dial,
-				ForceAttemptHTTP2:      true,
-				TLSHandshakeTimeout:    10 * time.Second,
-				ResponseHeaderTimeout:  fetchTimeout,
-				MaxResponseHeaderBytes: 64 << 10,
-			},
-			CheckRedirect: func(req *http.Request, via []*http.Request) error {
-				if len(via) >= maxRedirects {
-					return fmt.Errorf("more than %d redirects", maxRedirects)
-				}
-				if req.URL.Scheme != "http" && req.URL.Scheme != "https" {
-					return errors.New("a redirect to an address that is not http or https")
-				}
-				if req.URL.User != nil || req.URL.Hostname() == "" {
-					return errors.New("a redirect to an address with a login in it")
-				}
-				return nil
-			},
+	}
+	f.client = &http.Client{
+		Transport: &http.Transport{
+			Proxy:                  nil,
+			DialContext:            dial,
+			ForceAttemptHTTP2:      true,
+			TLSHandshakeTimeout:    10 * time.Second,
+			ResponseHeaderTimeout:  fetchTimeout,
+			MaxResponseHeaderBytes: 64 << 10,
+		},
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			if len(via) >= maxRedirects {
+				return fmt.Errorf("more than %d redirects", maxRedirects)
+			}
+			if req.URL.Scheme != "http" && req.URL.Scheme != "https" {
+				return errors.New("a redirect to an address that is not http or https")
+			}
+			if req.URL.User != nil || req.URL.Hostname() == "" {
+				return errors.New("a redirect to an address with a login in it")
+			}
+			// Each hop is checked as the first address was, so a listed site's
+			// redirect never takes an app past its network limit.
+			if origin, ok := req.Context().Value(fetchOriginKey{}).(string); ok && f.Allow != nil && !f.Allow(origin, req.URL.String()) {
+				return ErrNotAllowed
+			}
+			return nil
 		},
 	}
+	return f
 }
+
+// fetchOriginKey carries the origin a fetch is for to its redirect check.
+type fetchOriginKey struct{}
 
 // Hints are the request headers a page's own request carried that change what a
 // server sends back (Google Fonts answers per browser).
@@ -165,7 +174,7 @@ func (f *Fetcher) getAndStore(ctx context.Context, origin, key string, h Hints, 
 	if f.off() {
 		return Entry{}, false, errOff
 	}
-	ctx, cancel := context.WithCancel(ctx)
+	ctx, cancel := context.WithCancel(context.WithValue(ctx, fetchOriginKey{}, origin))
 	defer cancel()
 	idle := time.AfterFunc(fetchIdle, cancel)
 	defer idle.Stop()

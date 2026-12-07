@@ -431,12 +431,13 @@ func (g *Grants) Delete(match func(Grant) bool) ([]Grant, error) {
 	return gone, nil
 }
 
-// DropForNewFile removes appID's allow rows for full access and for the
-// folders and files it keeps, the grants Locate File on a different file must
-// not carry over, and returns the powers it removed, sorted. Never rows stay.
+// DropForNewFile removes appID's allow rows for full access, for the folders
+// and files it keeps and for reading the clipboard, the grants Locate File on a
+// different file must not carry over, and returns the powers it removed,
+// sorted. Never rows stay.
 func (g *Grants) DropForNewFile(appID string) ([]string, error) {
 	gone, err := g.Delete(func(r Grant) bool {
-		return r.AppID == appID && r.Answer == AnswerAllow && (r.Power == "full-access" || r.Power == "files")
+		return r.AppID == appID && r.Answer == AnswerAllow && (r.Power == "full-access" || r.Power == "files" || r.Power == KeyClipboardRead)
 	})
 	var powers []string
 	for _, r := range gone {

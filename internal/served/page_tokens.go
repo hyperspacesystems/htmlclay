@@ -433,6 +433,13 @@ func (s *rootServer) tokenMatchesPrevRel(tok, targetRel string) bool {
 	return s.tokens.matchesPrev(tok, targetRel)
 }
 
+// namesTokenPage reports whether rel names the page tok is bound to (boundRel),
+// or a name that page had before it was renamed: a browser tab open across the
+// rename keeps sending its old address.
+func (s *rootServer) namesTokenPage(tok, boundRel, rel string) bool {
+	return sameDocRel(s.baseDir, boundRel, rel) || s.tokenMatchesPrevRel(tok, rel)
+}
+
 // fromService reports whether r carries the attached JS service's own bearer
 // secret (service/shell.cjs goFetch for dashboard source saves and restores).
 // Never honoured on an app's word-address alias host.
@@ -556,8 +563,7 @@ func (s *rootServer) authorizePageTarget(r *http.Request, pathToken, targetRel, 
 		if !hrefIsThisOrigin(r, cand) || strings.Contains(cand, `\`) || hasDotDotSegment(cand) {
 			return "", false
 		}
-		hrefRel := resolveResourceFromHref(cand)
-		if !sameDocRel(s.baseDir, boundRel, hrefRel) && !s.tokenMatchesPrevRel(tok, hrefRel) {
+		if !s.namesTokenPage(tok, boundRel, resolveResourceFromHref(cand)) {
 			return "", false
 		}
 	}

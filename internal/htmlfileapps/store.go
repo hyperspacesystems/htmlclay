@@ -405,6 +405,8 @@ type Pick struct {
 	FolderBookmark []byte
 	Owner          Owner
 	Mark           string
+	// Claimed is a downloaded file the person already said they made.
+	Claimed bool
 	// Reach is the picked file's network limit when it is not yours.
 	Reach []string
 }
@@ -451,7 +453,7 @@ func (s *Store) Locate(id string, pick Pick, drop func() ([]string, error)) (Loc
 			return LocateResult{}, err
 		}
 		res.Owner, res.Dropped = pick.Owner, dropped
-		r.Owner, r.Claimed, r.Mark = pick.Owner, false, pick.Mark
+		r.Owner, r.Claimed, r.Mark = pick.Owner, pick.Claimed, pick.Mark
 		r.Code = CodeState{}
 		r.Code.Accept(pick.Code)
 		r.Code.Reach = slices.Clone(pick.Reach)

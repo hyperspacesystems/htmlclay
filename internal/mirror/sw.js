@@ -1,5 +1,8 @@
 // /_/offline/sw.js, served by the HTML Clay host. Version: {{VERSION}}
-// It carries no app's network limit: the page's limit stops a request first.
+// It carries no app's network limit as a policy: the page's limit stops a
+// request first. REACH is that limit's list ("*" for none), written into the
+// script so a wider reach changes its bytes and the browser installs it again;
+// the worker checks it only where a redirect could carry an answer past it.
 const FIRST_WAIT_MS = 4000;
 const SHORT_WAIT_MS = 800;
 const DOWN_MS = 30000;
@@ -9,6 +12,7 @@ const KEEP_IMAGES = Number('{{IMAGES}}') === 1;
 const KEEP_VIDEO = Number('{{VIDEO}}') === 1;
 const KEEP_AUDIO = Number('{{AUDIO}}') === 1;
 const TEST_UPSTREAMS = '{{TEST_UPSTREAMS}}'.split(',').filter(Boolean);
+const REACH = '{{REACH}}'.split(' ').filter(Boolean);
 const downUntil = new Map();
 const handedAt = new Map();
 
@@ -166,6 +170,25 @@ function due(url, tag) {
   return true;
 }
 
+// reachable reports whether a page under this worker's limit may reach url:
+// the same rule as the host's netlimit.Allows (an exact origin, or a
+// "scheme://*.base" entry for its subdomains).
+function reachable(url) {
+  if (REACH.includes('*')) return true;
+  let u;
+  try { u = new URL(url); } catch { return false; }
+  const target = u.protocol + '//' + u.host;
+  return REACH.some((entry) => {
+    if (entry === target) return true;
+    const m = /^([a-z][a-z0-9+.-]*:)\/\/\*\.([^:]+)(?::(\d+))?$/.exec(entry);
+    return !!m && m[1] === u.protocol && (m[3] || '') === u.port && u.hostname.endsWith('.' + m[2]);
+  });
+}
+
+// A redirected answer is kept only when it ended where the page may reach, or
+// the copy would hand the page an answer from past its limit.
+const keepable = (res) => !res.redirected || reachable(res.url);
+
 async function handOver(req, res) {
   if (res.type === 'opaque') {
     // The browser could not read this answer, so reading the bytes takes a second
@@ -173,12 +196,12 @@ async function handOver(req, res) {
     if (!due(req.url, '')) return;
     const src = await fetch(req.url, { mode: 'cors', credentials: 'omit' }).catch(() => null);
     if (!src) return send(req, null, '');
-    if (src.status !== 200 || tooBig(src)) return;
+    if (src.status !== 200 || tooBig(src) || !keepable(src)) return;
     const body = await capped(src);
     if (body) return send(req, body, src.headers.get('content-type') || '');
     return;
   }
-  if (res.status !== 200 || tooBig(res) || !due(req.url, validator(res))) return;
+  if (res.status !== 200 || tooBig(res) || !keepable(res) || !due(req.url, validator(res))) return;
   const body = await capped(res);
   if (body) return send(req, body, res.headers.get('content-type') || '');
 }

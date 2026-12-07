@@ -340,6 +340,16 @@ func TestWriteNamesAnotherPage(t *testing.T) {
 			t.Fatalf("%s leaked savetoken: %s", tc.name, w.Body.String())
 		}
 	}
+	// A sibling page's form POST to a page's address is a document load too,
+	// and the app redirect only sends GETs to the word address: it gets no token.
+	formPost := do(root, folderHost, http.MethodPost, "/"+bRel, map[string]string{
+		"Origin": "http://" + folderHost, "Sec-Fetch-Site": "same-origin",
+		"Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "document",
+		"Content-Type": "application/x-www-form-urlencoded",
+	}, "x=1")
+	if strings.Contains(formPost.Body.String(), "savetoken") || strings.Contains(formPost.Body.String(), tokB) {
+		t.Fatalf("a form POST to a page got its savetoken (%d): %s", formPost.Code, formPost.Body.String())
+	}
 
 	// Seed a kept version for both app.html and other.html via valid own saves so
 	// restore targets real versions on disk.
@@ -612,6 +622,17 @@ func TestWriteNamesAnotherPage(t *testing.T) {
 	}
 	if got, err := os.ReadFile(filepath.Join(dir, "c3.html")); err != nil || !strings.Contains(string(got), "AfterTwoRenames") {
 		t.Fatalf("the save after two renames left c3.html %q (%v)", got, err)
+	}
+	// The same tab's reads after each save follow it too: its data-loss notices
+	// and the host facts its Quit warning depends on.
+	for _, route := range []string{"/_/meta/", "/_/data-loss/", "/_/blockeditor-state/"} {
+		w := do(root, folderHost, http.MethodGet, route+tokC, map[string]string{
+			"Origin": "http://" + folderHost, "Sec-Fetch-Site": "same-origin",
+			"Document-URL": "http://" + folderHost + "/c.html",
+		}, "")
+		if w.Code == http.StatusForbidden || w.Code == http.StatusUnauthorized {
+			t.Fatalf("GET %s from the tab open across two renames = %d (%s), want answered", route, w.Code, w.Body.String())
+		}
 	}
 	structure("trash", "c3.html", ".trash/c3.html")
 	if err := os.WriteFile(filepath.Join(dir, "c3.html"), []byte(makeDoc("NewC3")), 0o644); err != nil {

@@ -3,6 +3,7 @@ package syncdetect
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -77,6 +78,28 @@ func TestDetectIgnoresAGitRepositoryAtHome(t *testing.T) {
 	}
 	if service, _ := Detect(filepath.Join(home, "Dropbox", "apps"), home); service != "Dropbox" {
 		t.Errorf("Detect(Dropbox/apps) = %q under a dotfiles repository at home, want Dropbox", service)
+	}
+}
+
+// TestDetectFoldsCaseWhereTheFileSystemDoes finds a Dropbox folder when the
+// home path is spelled in another case, as a Mac or Windows path can be.
+// Bug: the home check compared case, so the folder read as not shared.
+func TestDetectFoldsCaseWhereTheFileSystemDoes(t *testing.T) {
+	home := filepath.Join(t.TempDir(), "Ann")
+	dir := filepath.Join(home, "Dropbox", "apps")
+	write(t, filepath.Join(dir, "a.html"), "")
+	otherCase := strings.ToUpper(home)
+	old := goos
+	t.Cleanup(func() { goos = old })
+	goos = "linux"
+	if _, ok := Detect(dir, otherCase); ok {
+		t.Fatal("linux folded case")
+	}
+	for _, g := range []string{"darwin", "windows"} {
+		goos = g
+		if service, ok := Detect(dir, otherCase); !ok || service != "Dropbox" {
+			t.Fatalf("%s: Detect with home in another case = %q, %v; want Dropbox", g, service, ok)
+		}
 	}
 }
 

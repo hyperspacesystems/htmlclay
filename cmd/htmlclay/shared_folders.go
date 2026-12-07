@@ -87,7 +87,7 @@ func (a *app) turnOnShared(path string) {
 // folder's own row was removed), so the person can always turn it off.
 func (a *app) appShared(doc string) *appcore.FolderShared {
 	dir := filepath.Dir(doc)
-	service, _ := syncdetect.Detect(dir, a.rt.home)
+	service := a.sharedService(dir)
 	rec, found := a.rt.cfg.NearestShared(dir, platform.DirIdentity)
 	if service == "" && found && rec.On {
 		service = rec.Service

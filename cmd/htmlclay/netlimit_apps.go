@@ -240,19 +240,37 @@ button{font:inherit;padding:.4rem 1rem;border-radius:4px;border:1px solid light-
 // offline route is served under) the host fetches only the origins on the
 // app's reach list, the same limit its policy puts on the page.
 func (a *app) offlineFetchAllowed(origin, rawURL string) bool {
-	address, ok := strings.CutSuffix(strings.ToLower(origin), ".localhost")
-	if !ok {
-		return true
-	}
-	rec, found := a.appRecordByAddress(address)
-	if !found || rec.Owner == htmlfileapps.OwnerYours {
+	reach, limited := a.offlineReach(origin)
+	if !limited {
 		return true
 	}
 	u, err := url.Parse(rawURL)
 	if err != nil || u.Host == "" {
 		return false
 	}
-	return netlimit.Allows(rec.Code.Reach, strings.ToLower(u.Scheme+"://"+u.Host))
+	return netlimit.Allows(reach, strings.ToLower(u.Scheme+"://"+u.Host))
+}
+
+// offlineReach is the network limit of the page at origin (the hostname the
+// offline routes are served under): limited only at the word address of an app
+// that is not yours, with its reach list.
+func (a *app) offlineReach(origin string) ([]string, bool) {
+	address, ok := strings.CutSuffix(strings.ToLower(origin), ".localhost")
+	if !ok {
+		return nil, false
+	}
+	rec, found := a.appRecordByAddress(address)
+	if !found || rec.Owner == htmlfileapps.OwnerYours {
+		return nil, false
+	}
+	return slices.DeleteFunc(slices.Clone(rec.Code.Reach), func(o string) bool { return !netlimit.ValidOrigin(o) }), true
+}
+
+// warmSkips is the offline warmer's Skip: an installed app that is not yours
+// writes its own references, so the host never fetches them for it.
+func (a *app) warmSkips(path string) bool {
+	rec, ok := a.installedAppAtPath(path)
+	return ok && rec.Owner != htmlfileapps.OwnerYours
 }
 
 // policyWriter adds one Content-Security-Policy to every response, whatever

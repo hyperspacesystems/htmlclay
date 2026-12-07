@@ -96,7 +96,7 @@ func TestWorkerIsServedForScopeRootAndUnregistersWhenOff(t *testing.T) {
 		t.Fatal("the worker does not carry networkFirst")
 	}
 	if strings.Contains(body, "{{VERSION}}") || strings.Contains(body, "{{MAX_BYTES}}") ||
-		strings.Contains(body, "{{IMAGES}}") || strings.Contains(body, "{{VIDEO}}") || strings.Contains(body, "{{AUDIO}}") {
+		strings.Contains(body, "{{IMAGES}}") || strings.Contains(body, "{{VIDEO}}") || strings.Contains(body, "{{AUDIO}}") || strings.Contains(body, "{{REACH}}") {
 		t.Fatal("the worker was served with a placeholder left in it")
 	}
 	if !strings.Contains(body, "const MAX_BYTES = Number('26214400');") {

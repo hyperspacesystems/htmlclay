@@ -211,6 +211,7 @@ func (a *app) installHTMLFileApp(absPath string) error {
 	if choice == installAnswerMine && owner == htmlfileapps.OwnerElsewhere {
 		record.Owner, record.Claimed = htmlfileapps.OwnerYours, true
 	}
+	record.Claimed = record.Claimed || facts.claimed
 	record.Code.Accept(facts.code)
 	if record.Owner != htmlfileapps.OwnerYours {
 		record.Code.Reach = facts.reach
@@ -250,6 +251,7 @@ type installFacts struct {
 	origin  string
 	owner   htmlfileapps.Owner
 	mark    string
+	claimed bool
 	code    string
 	reach   []string
 	powers  []string
@@ -261,16 +263,9 @@ func (a *app) readInstallFacts(absPath string) (installFacts, error) {
 	if err != nil {
 		return installFacts{}, err
 	}
-	var owner htmlfileapps.Owner
-	var mark string
-	if a.madeByHTMLClay(absPath) {
-		owner = htmlfileapps.OwnerYours
-	} else {
-		first, _ := a.firstSight(absPath)
-		owner, mark, err = htmlfileapps.DecideOwner(absPath, first)
-		if err != nil {
-			return installFacts{}, err
-		}
+	owner, mark, claimed, err := a.decideAppOwner(absPath)
+	if err != nil {
+		return installFacts{}, err
 	}
 	declaration, _ := htmlfileapps.ParseDeclaration(data)
 	f := installFacts{
@@ -279,6 +274,7 @@ func (a *app) readInstallFacts(absPath string) (installFacts, error) {
 		origin:  ownerOrigin(owner),
 		owner:   owner,
 		mark:    mark,
+		claimed: claimed,
 		powers:  declaration.Powers(),
 		ignored: declaration.Ignored,
 	}
@@ -1098,24 +1094,39 @@ func (a *app) pickFor(path string) (htmlfileapps.Pick, error) {
 	if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() && info.Size() <= codeset.MaxDocument {
 		data, _ = os.ReadFile(path)
 	}
-	var owner htmlfileapps.Owner
-	var mark string
-	if a.madeByHTMLClay(path) {
-		owner = htmlfileapps.OwnerYours
-	} else {
-		first, _ := a.firstSight(path)
-		var err error
-		owner, mark, err = htmlfileapps.DecideOwner(path, first)
-		if err != nil {
-			return htmlfileapps.Pick{}, err
-		}
+	owner, mark, claimed, err := a.decideAppOwner(path)
+	if err != nil {
+		return htmlfileapps.Pick{}, err
 	}
-	pick := htmlfileapps.Pick{Path: path, DocumentID: htmlutil.ReadHTMLClayID(data), Owner: owner, Mark: mark, Reach: appReach(owner, data)}
+	pick := htmlfileapps.Pick{Path: path, DocumentID: htmlutil.ReadHTMLClayID(data), Owner: owner, Mark: mark, Claimed: claimed, Reach: appReach(owner, data)}
 	if set, err := codeset.Of(data); err == nil && data != nil {
 		pick.Code = set.HashV2
 	}
 	pick.Bookmark, pick.FolderBookmark = a.bookmarksFor(path)
 	return pick, nil
+}
+
+// decideAppOwner decides whose app a file makes, for install and Locate File.
+// A file HTML Clay made is yours. A file from somewhere else that the person
+// already said they made (This File Is Mine in a tab, which for a download is
+// the only answer that records it, or `htmlclay trust`) is yours too, as that
+// question promises, and claimed, so its first full access still asks for the
+// typed phrase.
+func (a *app) decideAppOwner(path string) (owner htmlfileapps.Owner, mark string, claimed bool, err error) {
+	if a.madeByHTMLClay(path) {
+		return htmlfileapps.OwnerYours, "", false, nil
+	}
+	first, _ := a.firstSight(path)
+	owner, mark, err = htmlfileapps.DecideOwner(path, first)
+	if err != nil || owner != htmlfileapps.OwnerElsewhere {
+		return owner, mark, false, err
+	}
+	if store := a.tierStore(); store != nil {
+		if rec, ok := store.PathTrust(closedPath(path)); ok && (rec.How == tier.HowAnswer || rec.How == tier.HowCommand) {
+			return htmlfileapps.OwnerYours, mark, true, nil
+		}
+	}
+	return owner, mark, false, nil
 }
 
 // firstSight is the tier store's first sight of path, which says whether the

@@ -62,6 +62,9 @@ type Handler struct {
 	// TestUpstreams are host:port addresses on this computer that the offline
 	// copies end-to-end test uses as its internet. Every real launch has none.
 	TestUpstreams []string
+	// Reach names the origins a page at origin may reach, when it has a network
+	// limit; limited is false for a page with none. Nil reads as no limit.
+	Reach func(origin string) (reach []string, limited bool)
 
 	jobsOnce  sync.Once
 	jobs      chan struct{}
@@ -138,6 +141,13 @@ func (h *Handler) Wait() { h.running.Wait() }
 
 func (h *Handler) off() bool { return h.Off != nil && h.Off() }
 
+// allowed reports whether origin's page may read a copy of rawURL: the fetch
+// limit applies to reads too, since the shared copies hold what other pages
+// loaded.
+func (h *Handler) allowed(origin, rawURL string) bool {
+	return h.Fetch == nil || h.Fetch.Allow == nil || h.Fetch.Allow(origin, rawURL)
+}
+
 // Serve answers r for origin, the hostname the document is served at.
 func (h *Handler) Serve(w http.ResponseWriter, r *http.Request, origin string) {
 	origin = strings.ToLower(origin)
@@ -147,7 +157,7 @@ func (h *Handler) Serve(w http.ResponseWriter, r *http.Request, origin string) {
 	}
 	path := strings.TrimPrefix(r.URL.Path, Prefix)
 	if path == "sw.js" {
-		h.serveWorker(w, r)
+		h.serveWorker(w, r, origin)
 		return
 	}
 	if path == "boot.js" {
@@ -173,7 +183,7 @@ func (h *Handler) Serve(w http.ResponseWriter, r *http.Request, origin string) {
 	}
 }
 
-func (h *Handler) serveWorker(w http.ResponseWriter, r *http.Request) {
+func (h *Handler) serveWorker(w http.ResponseWriter, r *http.Request, origin string) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		w.Header().Set("Allow", "GET, HEAD")
 		http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
@@ -203,6 +213,13 @@ func (h *Handler) serveWorker(w http.ResponseWriter, r *http.Request) {
 	body = bytes.Replace(body, []byte("{{VIDEO}}"), flag(p.Video), 1)
 	body = bytes.Replace(body, []byte("{{AUDIO}}"), flag(p.Audio), 1)
 	body = bytes.Replace(body, []byte("{{TEST_UPSTREAMS}}"), []byte(strings.Join(h.TestUpstreams, ",")), 1)
+	reach := "*"
+	if h.Reach != nil {
+		if list, limited := h.Reach(origin); limited {
+			reach = strings.Join(list, " ")
+		}
+	}
+	body = bytes.Replace(body, []byte("{{REACH}}"), []byte(reach), 1)
 	w.Write(body)
 }
 
@@ -416,7 +433,12 @@ func (h *Handler) serveCopy(w http.ResponseWriter, r *http.Request, origin strin
 		http.NotFound(w, r)
 		return
 	}
-	entry, f, ok := h.Store.Reader(origin, r.URL.Query().Get("url"))
+	rawURL := r.URL.Query().Get("url")
+	if !h.allowed(origin, rawURL) {
+		http.NotFound(w, r)
+		return
+	}
+	entry, f, ok := h.Store.Reader(origin, rawURL)
 	if !ok {
 		http.NotFound(w, r)
 		return
@@ -439,7 +461,7 @@ func (h *Handler) serveHas(w http.ResponseWriter, r *http.Request, origin string
 	}
 	held := 0
 	if !h.off() {
-		held = h.Store.Held(origin, urls)
+		held = h.Store.Held(origin, slices.DeleteFunc(urls, func(u string) bool { return !h.allowed(origin, u) }))
 	}
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]int{"held": held})

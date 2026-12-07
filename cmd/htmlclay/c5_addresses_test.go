@@ -320,6 +320,25 @@ func TestAppAddressServedFolderAndRouter(t *testing.T) {
 	if folderNav.Code != http.StatusFound || folderNav.Header().Get("Location") != boardURL {
 		t.Fatalf("GET %s = %d Location=%q, want 302 %q", folderBoardURL, folderNav.Code, folderNav.Header().Get("Location"), boardURL)
 	}
+	// An app whose name holds ".html" earlier on is sent away too: the redirect
+	// reads the path the way the folder's router does, which serves the whole name.
+	dotted := filepath.Join(servedDir, "notes.html.v2.html")
+	writeTestFile(t, dotted, `<!DOCTYPE html><html><head><title>Notes</title></head><body>notes</body></html>`)
+	go answerInstall(t, a, installAnswerInstall)
+	if err := a.installHTMLFileApp(dotted); err != nil {
+		t.Fatalf("install notes.html.v2.html: %v", err)
+	}
+	dottedURL, refusal := a.documentURL(dotted)
+	if refusal != nil {
+		t.Fatalf("documentURL(notes.html.v2.html): %+v", refusal)
+	}
+	dottedNav := doHostReq(t, a, http.MethodGet, a.servedAddress(entry)+"/notes.html.v2.html", nil, func(r *http.Request) {
+		r.Header.Set("Sec-Fetch-Dest", "document")
+		r.Header.Set("Sec-Fetch-Mode", "navigate")
+	})
+	if dottedNav.Code != http.StatusFound || dottedNav.Header().Get("Location") != dottedURL {
+		t.Fatalf("GET notes.html.v2.html on the folder host = %d Location=%q, want 302 %q", dottedNav.Code, dottedNav.Header().Get("Location"), dottedURL)
+	}
 	// Plain uninstalled sibling still answers 200 on the folder host.
 	folderPlainURL := a.servedAddress(entry) + "/about.html"
 	plainW := doHostReq(t, a, http.MethodGet, folderPlainURL, nil, func(r *http.Request) {

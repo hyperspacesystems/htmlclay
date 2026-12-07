@@ -72,7 +72,7 @@ func (s *rootServer) serveDataLossGet(w http.ResponseWriter, r *http.Request, pa
 			if candidate == "" {
 				continue
 			}
-			if !hrefIsThisOrigin(r, candidate) || !sameDocRel(s.baseDir, boundRel, resolveResourceFromHref(candidate)) {
+			if !hrefIsThisOrigin(r, candidate) || !s.namesTokenPage(pathToken, boundRel, resolveResourceFromHref(candidate)) {
 				return dataLossAnswer(w, r, http.StatusForbidden, orderedObject{{Key: "error", Value: "Save token does not match this document."}})
 			}
 		}
@@ -141,7 +141,8 @@ func (s *rootServer) serveDataLossPost(w http.ResponseWriter, r *http.Request, t
 			if candidate == "" {
 				continue
 			}
-			if !hrefIsThisOrigin(r, candidate) || !sameDocRel(s.baseDir, boundName, resolveResourceFromHref(candidate)) {
+			tok, _ := requestToken(r, pathToken)
+			if !hrefIsThisOrigin(r, candidate) || !s.namesTokenPage(tok, boundName, resolveResourceFromHref(candidate)) {
 				return dataLossAnswer(w, r, http.StatusForbidden, orderedObject{{Key: "error", Value: "Save token does not match this document."}})
 			}
 		}

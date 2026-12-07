@@ -21,6 +21,7 @@ import (
 	"github.com/panphora/htmlclay/internal/htmlfileapps"
 	"github.com/panphora/htmlclay/internal/pagecall"
 	"github.com/panphora/htmlclay/internal/pagegrants"
+	"github.com/panphora/htmlclay/internal/platform"
 	"github.com/panphora/htmlclay/internal/procsweep"
 )
 
@@ -254,6 +255,38 @@ func TestNeverRefusesWithoutAsking(t *testing.T) {
 	}
 	if third := runPage(t, a, page, "", "0000000000000002", "printf", "hi"); third["code"] != "never" {
 		t.Fatalf("the third run = %v, want never", third)
+	}
+	noQuestion(t, a)
+}
+
+// TestASharedFolderSwitchTurnsPageCommandsOff refuses an allowed page while its
+// folder's shared switch is on, and runs it on the kept answer once it is off.
+// Bug: page commands ignoring the switch, so code someone else changed in a
+// shared folder runs under the person's old answer.
+func TestASharedFolderSwitchTurnsPageCommandsOff(t *testing.T) {
+	a, page := pageTestApp(t)
+	answerAsks(t, a, askStep{appcore.RequestAppFullAccess, "allow", ""})
+	if reply := runPage(t, a, page, "", "0000000000000001", "printf", "hi"); reply["ok"] != true {
+		t.Fatalf("run = %v, want ok", reply)
+	}
+
+	dir := filepath.Dir(page)
+	if err := a.rt.cfg.SetShared(dir, "Dropbox", true, platform.DirIdentity); err != nil {
+		t.Fatal(err)
+	}
+	if reply := runPage(t, a, page, "", "0000000000000002", "printf", "hi"); reply["code"] != "shared_folder" {
+		t.Fatalf("run with the switch on = %v, want shared_folder", reply)
+	}
+	if use := callPage(t, a, pageRef(page, ""), `{"method":"use"}`); use["code"] != "shared_folder" {
+		t.Fatalf("use with the switch on = %v, want shared_folder", use)
+	}
+	noQuestion(t, a)
+
+	if err := a.rt.cfg.SetShared(dir, "Dropbox", false, platform.DirIdentity); err != nil {
+		t.Fatal(err)
+	}
+	if reply := runPage(t, a, page, "", "0000000000000003", "printf", "hi"); reply["ok"] != true {
+		t.Fatalf("run with the switch off = %v, want ok on the kept answer", reply)
 	}
 	noQuestion(t, a)
 }

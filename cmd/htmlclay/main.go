@@ -903,7 +903,7 @@ func (a *app) mirrorHandler(store *mirror.Store, dial func(ctx context.Context, 
 	fetch := mirror.NewFetcher(store, dial)
 	fetch.Off = off
 	fetch.Allow = a.offlineFetchAllowed
-	return &mirror.Handler{Store: store, Fetch: fetch, Off: off}
+	return &mirror.Handler{Store: store, Fetch: fetch, Off: off, Reach: a.offlineReach}
 }
 
 // offlinePolicy maps the offline settings to what the mirror keeps.
@@ -986,7 +986,7 @@ func (a *app) startWarming() {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	a.stopWarming = cancel
-	w := &mirror.Warmer{Fetch: a.rt.mirror.Fetch, Folders: a.warmFolders, Off: a.rt.mirror.Off}
+	w := &mirror.Warmer{Fetch: a.rt.mirror.Fetch, Folders: a.warmFolders, Off: a.rt.mirror.Off, Skip: a.warmSkips}
 	a.warmer = w
 	go w.Run(ctx)
 }

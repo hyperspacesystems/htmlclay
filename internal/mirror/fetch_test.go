@@ -2,6 +2,7 @@ package mirror_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -330,6 +331,10 @@ func TestAllowGuardsEveryHostFetch(t *testing.T) {
 		mu.Lock()
 		paths = append(paths, r.URL.Path)
 		mu.Unlock()
+		if r.URL.Path == "/bounce" {
+			http.Redirect(w, r, "/collect?d=secret", http.StatusFound)
+			return
+		}
 		b, ok := bodies[r.URL.Path]
 		if !ok {
 			http.NotFound(w, r)
@@ -345,7 +350,7 @@ func TestAllowGuardsEveryHostFetch(t *testing.T) {
 	var asked []string
 	f.Allow = func(origin, rawURL string) bool {
 		asked = append(asked, origin+" "+rawURL)
-		return strings.HasSuffix(rawURL, "/css/style.css") || strings.HasSuffix(rawURL, "/img/b.png")
+		return strings.HasSuffix(rawURL, "/css/style.css") || strings.HasSuffix(rawURL, "/img/b.png") || strings.HasSuffix(rawURL, "/bounce")
 	}
 	if err := f.Fetch(context.Background(), "a.localhost", cdn.URL+"/collect?d=secret", mirror.Hints{}, "host"); err != mirror.ErrNotAllowed {
 		t.Fatalf("Fetch of a refused address = %v, want ErrNotAllowed", err)
@@ -353,10 +358,17 @@ func TestAllowGuardsEveryHostFetch(t *testing.T) {
 	if err := f.Fetch(context.Background(), "a.localhost", cdn.URL+"/css/style.css", mirror.Hints{}, "host"); err != nil {
 		t.Fatalf("Fetch: %v", err)
 	}
+	// An allowed address that redirects to a refused one: each hop is checked.
+	if err := f.Fetch(context.Background(), "a.localhost", cdn.URL+"/bounce", mirror.Hints{}, "host"); !errors.Is(err, mirror.ErrNotAllowed) {
+		t.Fatalf("Fetch of an allowed address redirecting to a refused one = %v, want ErrNotAllowed", err)
+	}
+	if _, ok := store.Lookup("a.localhost", cdn.URL+"/bounce"); ok {
+		t.Fatal("the refused redirect's answer was kept under the allowed address")
+	}
 	mu.Lock()
 	defer mu.Unlock()
-	if !slices.Equal(paths, []string{"/css/style.css", "/img/b.png"}) {
-		t.Fatalf("the CDN was asked for %v, want only the allowed stylesheet and image", paths)
+	if !slices.Equal(paths, []string{"/css/style.css", "/img/b.png", "/bounce"}) {
+		t.Fatalf("the CDN was asked for %v, want only the allowed stylesheet, image and redirect", paths)
 	}
 	if len(asked) == 0 || !strings.HasPrefix(asked[0], "a.localhost ") {
 		t.Fatalf("Allow was asked %v, want the page's origin with each address", asked)

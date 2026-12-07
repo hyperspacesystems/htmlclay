@@ -43,7 +43,7 @@ func (s *rootServer) servePageState(w http.ResponseWriter, r *http.Request, path
 		if !ok {
 			return refuse(http.StatusUnauthorized, "invalid-token", "")
 		}
-		if href != "" && (!hrefIsThisOrigin(r, href) || !sameDocRel(s.baseDir, rel, resolveResourceFromHref(href))) {
+		if href != "" && (!hrefIsThisOrigin(r, href) || !s.namesTokenPage(pathToken, rel, resolveResourceFromHref(href))) {
 			return refuse(http.StatusForbidden, "token-mismatch", "")
 		}
 		name = rel

@@ -164,6 +164,29 @@ func TestInstallWritesRecordV2(t *testing.T) {
 	if after, _ := a.htmlFileApps.store.Get(shared.ID); after.Owner != htmlfileapps.OwnerYours || !after.Claimed {
 		t.Fatalf("a launch after This File Is Mine left the app %+v, want it yours and claimed", after)
 	}
+
+	// This File Is Mine said before the install: the question promises an app
+	// installed from the file runs as yours, so install does not ask again or
+	// put it under the network limit. It stays claimed, so its first full
+	// access still asks for the typed phrase.
+	earlier := filepath.Join(filepath.Dir(downloaded), "earlier.htmlclay")
+	if err := os.WriteFile(earlier, []byte(`<!DOCTYPE html><title>Earlier</title><img src="https://img.example.com/a.png">`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	markDownloaded(t, earlier)
+	if err := a.claimDocument(earlier); err != nil {
+		t.Fatal(err)
+	}
+	go func() { offers <- answerInstallOffers(t, a, installAnswerInstall) }()
+	if err := a.installHTMLFileApp(earlier); err != nil {
+		t.Fatal(err)
+	}
+	if got := <-offers; slices.Contains(got, installAnswerMine) {
+		t.Fatalf("a file already claimed was offered %v, want no I made this", got)
+	}
+	if rec := installedFor(t, a, earlier); rec.Owner != htmlfileapps.OwnerYours || !rec.Claimed || len(rec.Code.Reach) != 0 {
+		t.Fatalf("a file claimed before its install installed as %+v, want yours, claimed, no reach", rec)
+	}
 }
 
 // An app of yours whose file is gone is never moved by documentid onto a

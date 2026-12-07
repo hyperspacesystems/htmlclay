@@ -59,7 +59,10 @@ func (s *rootServer) serveHtml(w http.ResponseWriter, r *http.Request, filePath,
 			} else {
 				served = htmlutil.StripAppID(served)
 			}
-			if s.publicHost != "" && !(aliasHost(r) == "" && s.strangerPage(filePath)) {
+			// Only a page load gets the token: a form POST to a page's address is a
+			// document request too, and must not hand an installed app's token to
+			// the shared folder address its GET is sent away from.
+			if s.publicHost != "" && r.Method == http.MethodGet && !(aliasHost(r) == "" && s.strangerPage(filePath)) {
 				if tok := s.tokenFor(name); tok != "" {
 					served = htmlutil.InjectToken(served, tok)
 				}

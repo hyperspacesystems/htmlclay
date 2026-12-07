@@ -9,6 +9,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -346,6 +347,39 @@ func TestOfflineCopiesKeepTheNetworkLimit(t *testing.T) {
 	}
 	if got := nominate(mine, "https://other.example/b.png"); len(got) != 1 {
 		t.Fatalf("your own app's offline copy dialed %v, want other.example", got)
+	}
+
+	// The background warmer never fetches the references an app from elsewhere
+	// writes into its own file; yours it still warms.
+	if !a.warmSkips(elsewhere.DocumentPath) || a.warmSkips(mine.DocumentPath) {
+		t.Fatalf("warmSkips = %v for the app from elsewhere and %v for yours, want true and false", a.warmSkips(elsewhere.DocumentPath), a.warmSkips(mine.DocumentPath))
+	}
+	offline := func(rec htmlfileapps.Record, route string) *httptest.ResponseRecorder {
+		t.Helper()
+		appURL, _ := a.documentURL(rec.DocumentPath)
+		au, _ := url.Parse(appURL)
+		return doHostReq(t, a, http.MethodGet, "http://"+au.Host+mirror.Prefix+route, nil, func(r *http.Request) {
+			r.Header.Set("Sec-Fetch-Site", "same-origin")
+		})
+	}
+	// The shared copies hold what other pages loaded: an app from elsewhere
+	// reads only those its reach names.
+	if err := store.Put(mirror.Shared, "https://evil.example/x.js", "text/javascript", []byte("x"), "warm"); err != nil {
+		t.Fatal(err)
+	}
+	if w := offline(elsewhere, "copy?url="+url.QueryEscape("https://evil.example/x.js")); w.Code != http.StatusNotFound {
+		t.Fatalf("an app from elsewhere read a shared copy past its reach: %d", w.Code)
+	}
+	if w := offline(mine, "copy?url="+url.QueryEscape("https://evil.example/x.js")); w.Code != http.StatusOK {
+		t.Fatalf("your app's read of a shared copy = %d, want 200", w.Code)
+	}
+	// The worker carries the reach in its bytes, so a wider reach or "I made
+	// this" installs it again, and it keeps no redirected answer past it.
+	if body := offline(elsewhere, "sw.js").Body.String(); !strings.Contains(body, "const REACH = 'https://api.example.com https://img.example.com'") {
+		t.Fatalf("the worker at an app from elsewhere lacks its reach: %.300q", body)
+	}
+	if body := offline(mine, "sw.js").Body.String(); !strings.Contains(body, "const REACH = '*'") {
+		t.Fatalf("the worker at your app carries a limit: %.300q", body)
 	}
 }
 

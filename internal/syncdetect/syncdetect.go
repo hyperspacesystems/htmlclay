@@ -195,7 +195,12 @@ func urlHost(raw string) string {
 	return strings.ToLower(before)
 }
 
+// within uses samePath's case rule, so a home spelled /users/Ann still holds
+// /Users/ann/Dropbox on a Mac.
 func within(dir, home string) bool {
+	if slices.Contains([]string{"darwin", "windows"}, goos) {
+		dir, home = strings.ToLower(dir), strings.ToLower(home)
+	}
 	rel, err := filepath.Rel(home, dir)
 	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel)
 }

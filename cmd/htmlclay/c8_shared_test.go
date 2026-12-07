@@ -11,6 +11,7 @@ import (
 
 	"github.com/panphora/htmlclay/internal/appcore"
 	"github.com/panphora/htmlclay/internal/codeset"
+	"github.com/panphora/htmlclay/internal/config"
 	"github.com/panphora/htmlclay/internal/htmlfileapps"
 	"github.com/panphora/htmlclay/internal/platform"
 	"github.com/panphora/htmlclay/internal/tray"
@@ -277,6 +278,18 @@ func TestSharedSwitchOnAppsAndAfterDetection(t *testing.T) {
 	}
 	if a.sharedOn(doc) {
 		t.Fatal("the app's switch is still on after off")
+	}
+
+	// An app in a Hyperclay team folder has the switch on its own row while it
+	// is off, as the team folder's row does.
+	team := filepath.Join(a.rt.home, "Teams", "design")
+	teamDoc := filepath.Join(team, "board.htmlclay")
+	writeTestFile(t, teamDoc, string(page("team")))
+	if err := a.rt.cfg.MarkTeamFolder(config.TeamFolder{Path: real(t, team), Identity: platform.DirIdentity(real(t, team)), Kind: config.TeamFolderKindTeam, Key: "design"}); err != nil {
+		t.Fatal(err)
+	}
+	if s := a.appShared(real(t, teamDoc)); s == nil || s.Service != teamService || s.On {
+		t.Fatalf("an app in a team folder shows switch %+v, want %s and off", s, teamService)
 	}
 
 	project := filepath.Join(a.rt.home, "code", "notes")

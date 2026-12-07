@@ -242,7 +242,7 @@ func (s *rootServer) serveMeta(w http.ResponseWriter, r *http.Request, pathToken
 			return nil
 		}
 		if href := documentURLHeader(r); href != "" {
-			if !hrefIsThisOrigin(r, href) || !sameDocRel(s.baseDir, rel, resolveResourceFromHref(href)) {
+			if !hrefIsThisOrigin(r, href) || !s.namesTokenPage(pathToken, rel, resolveResourceFromHref(href)) {
 				encoded, err := jsonStringify(orderedObject{{Key: "error", Value: "Save token does not match this document."}})
 				if err != nil {
 					return err

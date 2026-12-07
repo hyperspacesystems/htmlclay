@@ -62,6 +62,7 @@ const (
 	pageFolderCannotAskText  = "COPY: Commands are off in this folder while it holds %s, a downloaded file HTML Clay cannot ask you about. Move it out of the folder to run commands here."
 	pageFolderAppText        = "COPY: Commands are off in this folder while it holds %s, an app you installed from elsewhere. Move it out of the folder to run commands here."
 	pageInstalledAppText     = "COPY: This HTML file is an installed app, so it runs commands from its own window."
+	pageSharedFolderText     = "Commands are off for pages in this folder while HTML Clay asks before new code here runs, because someone else can change the files. Turn that off in Settings › Folders to run commands."
 	pageGrantsUnreadableText = "COPY: HTML Clay cannot read its list of pages that may run commands, so no page can run one. Move %s aside and HTML Clay starts a new list."
 	pageUnpinnedText         = "COPY: This page loads %s from another site in a way HTML Clay cannot keep a copy of, so it cannot run commands. Load it with a plain script tag from an https address, or save it beside the page."
 )
@@ -179,6 +180,9 @@ func (p *pageScripts) call(ctx context.Context, page pagecall.Ref, body []byte) 
 		if _, ok := p.a.installedAppAtPath(path); ok {
 			return http.StatusOK, pageFail("invalid", pageInstalledAppText)
 		}
+		if p.a.sharedOn(path) {
+			return http.StatusOK, pageFail("shared_folder", pageSharedFolderText)
+		}
 		if row, ok := p.grants.Get(path); ok && row.Answer == pagegrants.AnswerNever {
 			return http.StatusOK, pageFail("never", "")
 		}
@@ -275,6 +279,13 @@ func (p *pageScripts) gate(ctx context.Context, page pagecall.Ref, path, action 
 	// through a tab's (D10), on whichever route its page reached HTML Clay.
 	if _, ok := p.a.installedAppAtPath(path); ok {
 		return "invalid", pageInstalledAppText
+	}
+	// In a folder whose shared switch is on, someone else can change what runs
+	// under this page's answer: the page itself, a script beside it, or a
+	// sibling page that opens it and reads its token. So no page there runs
+	// commands until the person turns the switch off (design 2.10).
+	if p.a.sharedOn(path) {
+		return "shared_folder", pageSharedFolderText
 	}
 	row, hasRow := p.grants.Get(path)
 	if hasRow && row.Answer == pagegrants.AnswerNever {

@@ -37,6 +37,10 @@ type Warmer struct {
 	Folders func() []string
 	Off     func() bool
 	Hints   Hints
+	// Skip reports a file whose references the host must not fetch: a page
+	// under a network limit writes its own references, so warming them would
+	// fetch for it what its limit refuses.
+	Skip func(path string) bool
 
 	mu   sync.Mutex
 	seen map[string]fileStamp
@@ -197,6 +201,9 @@ func warmable(name string) bool {
 // run fetches only references the shared index lacks or got more than a day ago, so a
 // restart does not refetch everything.
 func (w *Warmer) warmFile(ctx context.Context, path string, changed bool) bool {
+	if w.Skip != nil && w.Skip(path) {
+		return true
+	}
 	// Only regular files: a FIFO or a link to a device named .html would block or never
 	// end.
 	info, err := os.Stat(path)
