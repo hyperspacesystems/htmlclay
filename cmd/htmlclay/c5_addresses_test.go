@@ -645,6 +645,13 @@ func TestAdoptAddressAndMigration(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// The pre-C5 record's word slug is reserved before anything here allocates a
+	// word label: the allocator draws from the same list, so one drawn as
+	// htmlclay-meadow would leave step 3's migration nothing to adopt.
+	legacyDoc := filepath.Join(looseDir, "legacy.htmlclay")
+	writeTestFile(t, legacyDoc, page)
+	a.rt.cfg.RememberSiteSlug(real(t, legacyDoc), "htmlclay-meadow")
+
 	_, tabURL := openSiteURLForTest(t, a, looseDoc)
 	tu, tabSlug := hostSlug(t, tabURL)
 	if !config.IsWordSlug(tabSlug) {
@@ -760,9 +767,6 @@ func TestAdoptAddressAndMigration(t *testing.T) {
 	}
 
 	// 3. Pre-C5 records with Address=="" migrate on initHTMLFileAppAddresses.
-	legacyDoc := filepath.Join(looseDir, "legacy.htmlclay")
-	writeTestFile(t, legacyDoc, page)
-	a.rt.cfg.RememberSiteSlug(real(t, legacyDoc), "htmlclay-meadow")
 	legacyID := htmlfileapps.NewID()
 	if err := a.htmlFileApps.store.Put(htmlfileapps.Record{
 		ID:           legacyID,

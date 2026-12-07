@@ -534,13 +534,10 @@ func TestM3AIEditTeamDocument(t *testing.T) {
 		case <-time.After(100 * time.Millisecond):
 		}
 		release <- platform.ConfirmAllowOnce
-		deadline := time.Now().Add(3 * time.Second)
-		for len(s.a.rt.cfg.AIEditDocumentList()) == 0 {
-			if time.Now().After(deadline) {
-				t.Fatal("Allow stored nothing")
-			}
-			time.Sleep(5 * time.Millisecond)
-		}
+		waitFor(t, "the allow to reach the document and the code it was granted for", func() bool {
+			on, _ := s.a.aiEditFor(s.document)
+			return on
+		})
 		s.requireRuns(t, s.document, "e3")
 	})
 
