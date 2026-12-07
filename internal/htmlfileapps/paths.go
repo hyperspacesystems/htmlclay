@@ -168,7 +168,11 @@ func libraryRefused(real string) string {
 	if err != nil {
 		return "" // a save target not made yet contains nothing
 	}
-	for p := filepath.Dir(lib); ; p = filepath.Dir(p) {
+	home := filepath.Dir(lib)
+	if resolved, err := filepath.EvalSymlinks(home); err == nil {
+		home = resolved
+	}
+	for p := home; ; p = filepath.Dir(p) {
 		if info, err := os.Stat(p); err == nil && os.SameFile(info, realInfo) {
 			return RefusedHome
 		}

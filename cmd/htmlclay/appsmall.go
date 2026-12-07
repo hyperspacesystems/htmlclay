@@ -93,7 +93,7 @@ func menuItemsOK(items []menuItemArgs) bool {
 		}
 		if it.Accelerator != "" {
 			a, ok := htmlfileapps.ParseAccelerator(it.Accelerator)
-			if !ok || !a.MenuAllowed() {
+			if !ok || !a.MenuAllowedOn(runtime.GOOS) {
 				return false
 			}
 		}

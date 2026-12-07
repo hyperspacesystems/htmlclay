@@ -64,7 +64,11 @@ var unshifted = map[uint32]uint32{
 // (MenuAllowed), so plain typing never matches; Caps Lock and Num Lock are
 // ignored, and Super, Hyper or Meta make it another key.
 func match(accels map[accel]string, keyval, state uint32) (string, bool) {
-	if state&modCtrl == 0 || state&(modMod4|modSuper|modHyper|modMeta) != 0 {
+	blocked := uint32(modMod4 | modSuper | modHyper | modMeta)
+	if state&modAlt != 0 {
+		blocked &^= modMeta
+	}
+	if state&modCtrl == 0 || state&blocked != 0 {
 		return "", false
 	}
 	mods := state & (modShift | modCtrl | modAlt)

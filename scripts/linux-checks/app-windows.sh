@@ -20,7 +20,7 @@ has() { case " $STEPS " in *" $1 "*) return 0 ;; esac; return 1; }
 # exists to run what the plain suite skips.
 xrun() {
   local name="$1"; shift
-  if go test -count=1 -v "$@" > "$OUT/$name.log" 2>&1 && ! grep -q -- '--- SKIP' "$OUT/$name.log"; then
+  if go test -count=1 -v "$@" > "$OUT/$name.log" 2>&1 && ! grep -q -- '--- SKIP' "$OUT/$name.log" && ! grep -q 'procsweep: left ' "$OUT/$name.log"; then
     echo "PASS $name" >> "$SUMMARY"
   else
     echo "FAIL $name" >> "$SUMMARY"

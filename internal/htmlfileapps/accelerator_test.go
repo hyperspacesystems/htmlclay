@@ -68,3 +68,25 @@ func TestGlobalShortcutsOutsideTheMacNeedTwoModifiers(t *testing.T) {
 		}
 	}
 }
+
+func TestMenuShortcutsOutsideTheMacRefuseCtrlReservedKeys(t *testing.T) {
+	for text, want := range map[string]bool{
+		"Ctrl+Q": false, "Ctrl+W": false, "Ctrl+H": false, "Ctrl+M": false,
+		"Cmd+Q": false, "CmdOrCtrl+W": false, "Alt+S": false, "Shift+S": false,
+		"Ctrl+S": true, "Ctrl+Shift+Q": true, "Ctrl+Alt+W": true,
+	} {
+		a, ok := ParseAccelerator(text)
+		if !ok {
+			t.Fatalf("%s did not parse", text)
+		}
+		if got := a.MenuAllowedOn("linux"); got != want {
+			t.Errorf("MenuAllowedOn(linux) for %s = %v, want %v", text, got, want)
+		}
+	}
+	for _, text := range []string{"Ctrl+Q", "Cmd+Q", "Ctrl+S"} {
+		a, _ := ParseAccelerator(text)
+		if a.MenuAllowedOn("darwin") != a.MenuAllowed() {
+			t.Errorf("the Mac's menu rule changed for %s", text)
+		}
+	}
+}

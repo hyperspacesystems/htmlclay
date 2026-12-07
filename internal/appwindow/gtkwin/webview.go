@@ -64,6 +64,7 @@ func (d *Driver) newView(s winapi.Spec) error {
 	wkAddScript(d.ucm, script)
 	wkUserScriptUnref(script)
 	connect(d.view, "load-changed", cb.loadChanged, 0)
+	connect(d.view, "load-failed", cb.loadFailed, 0)
 	connect(d.view, "decide-policy", cb.decide, 0)
 	connect(d.view, "web-process-terminated", cb.crashed, 0)
 	return nil
@@ -248,4 +249,21 @@ func (d *Driver) Deliver(detailJSON string) {
 	literal, _ := json.Marshal(detailJSON)
 	script := `window.dispatchEvent(new CustomEvent("clayapp", { detail: JSON.parse(` + string(literal) + `) }))`
 	wkEvaluateJavascript(d.view, script, -1, 0, 0, 0, 0, 0)
+}
+
+// onLoadFailed stops a failed off-origin link click (such as an offline click)
+// from replacing the HTML file app with WebKitGTK's error page, while still
+// handing a clicked http or https address to the browser.
+func onLoadFailed(view, event, failingURI, gerr, data uintptr) uintptr {
+	d := cur
+	if d.ev == nil {
+		return 0
+	}
+	uri := cString(failingURI)
+	gesture := time.Since(d.gestureAt) < 5*time.Second
+	d.gestureAt = time.Time{}
+	if !d.ev.Navigate(uri, true, gesture) {
+		return 1
+	}
+	return 0
 }

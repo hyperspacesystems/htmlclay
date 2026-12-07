@@ -158,7 +158,7 @@ func entryItem(e entryArgs, prefixID string) MenuItem {
 		on := *e.Checked
 		item.Checked = &on
 	}
-	if acc, ok := htmlfileapps.ParseAccelerator(e.Accelerator); ok && acc.MenuAllowed() {
+	if acc, ok := htmlfileapps.ParseAccelerator(e.Accelerator); ok && acc.MenuAllowedOn(runtime.GOOS) {
 		item.Accelerator = e.Accelerator
 	}
 	return item

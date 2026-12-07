@@ -108,7 +108,8 @@ func New(id string) (*Driver, error) {
 // cb holds every C callback, made once per process.
 var cb struct {
 	once                                                        sync.Once
-	idle, activate, reply, loadChanged, decide, crashed         uintptr
+	idle, activate, reply, loadChanged, loadFailed, decide      uintptr
+	crashed                                                     uintptr
 	close4, delete3, key4, key3                                 uintptr
 	alertClick, alertClose4, alertDelete3, alertKey4, alertKey3 uintptr
 	pick, eval, clip4, clip3                                    uintptr
@@ -121,6 +122,7 @@ func makeCallbacks() {
 		cb.activate = purego.NewCallback(onActivate)
 		cb.reply = purego.NewCallback(onReply)
 		cb.loadChanged = purego.NewCallback(onLoadChanged)
+		cb.loadFailed = purego.NewCallback(onLoadFailed)
 		cb.decide = purego.NewCallback(onDecide)
 		cb.crashed = purego.NewCallback(onCrashed)
 		cb.close4 = purego.NewCallback(onClose4)

@@ -147,6 +147,22 @@ func (a Accelerator) MenuAllowed() bool {
 	return true
 }
 
+// MenuAllowedOn is MenuAllowed for goos. Outside the Mac, Cmd means Ctrl, so
+// Ctrl+Q, Ctrl+W, Ctrl+H and Ctrl+M are refused along with Cmd+Q/W/H/M.
+func (a Accelerator) MenuAllowedOn(goos string) bool {
+	if goos == "darwin" {
+		return a.MenuAllowed()
+	}
+	ctrl := a.Ctrl || a.Cmd
+	if !ctrl {
+		return false
+	}
+	if !a.Alt && !a.Shift && strings.Contains("QWHM", a.Key) && len(a.Key) == 1 {
+		return false
+	}
+	return true
+}
+
 // SmallPowerKeys are the grant keys of milestone 5's smaller powers, which
 // Settings lists with a Revoke button each.
 var SmallPowerKeys = []string{"notifications", "clipboard", KeyClipboardRead, "shortcuts", "menu-bar", "always-on-top"}

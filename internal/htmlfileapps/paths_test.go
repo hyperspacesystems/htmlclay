@@ -212,4 +212,23 @@ func TestAPickNeverReachesHomeWithoutLibrary(t *testing.T) {
 			t.Errorf("%s: RootAllowed = %v, want RefusedHome", c.name, err)
 		}
 	}
+
+	// Symlinked home (/home -> /var/home on atomic Linux desktops): /var above
+	// the resolved home must also be refused as RefusedHome.
+	varHome := filepath.Join(base, "var", "home", "sam")
+	if err := os.MkdirAll(filepath.Join(varHome, "Notes"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(base, "var", "home"), filepath.Join(base, "symhome")); err != nil {
+		t.Fatal(err)
+	}
+	homeLibrary = func() string { return filepath.Join(base, "symhome", "sam", "Library") }
+	if _, err := RootAllowed(filepath.Join(base, "var"), PickFolder, config); err == nil {
+		t.Fatal("folder above a symlinked home was allowed")
+	} else {
+		var why *PathRefusal
+		if !errors.As(err, &why) || why.Reason != RefusedHome {
+			t.Fatalf("folder above a symlinked home = %v, want RefusedHome", err)
+		}
+	}
 }
