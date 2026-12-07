@@ -373,7 +373,7 @@ func (a *app) runningWork() int {
 	for _, core := range a.servedWireCores() {
 		n += core.RunningWork()
 	}
-	for _, item := range a.docApps.runningNow() {
+	for _, item := range a.htmlFileApps.runningNow() {
 		if item.Kind != "menu-bar" {
 			n++
 		}

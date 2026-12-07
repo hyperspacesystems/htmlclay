@@ -10,7 +10,7 @@ import (
 	"github.com/panphora/htmlclay/internal/appcore"
 	"github.com/panphora/htmlclay/internal/appworker"
 	"github.com/panphora/htmlclay/internal/confirm"
-	"github.com/panphora/htmlclay/internal/docapps"
+	"github.com/panphora/htmlclay/internal/htmlfileapps"
 )
 
 // handle is what the page holds for a folder or file.
@@ -34,14 +34,14 @@ type fileArgs struct {
 	Bytes  string `json:"bytes"` // base64
 }
 
-var pickKinds = map[string]string{"chooseFolder": docapps.PickFolder, "chooseFile": docapps.PickFile, "saveFile": docapps.PickSave}
+var pickKinds = map[string]string{"chooseFolder": htmlfileapps.PickFolder, "chooseFile": htmlfileapps.PickFile, "saveFile": htmlfileapps.PickSave}
 
 var fileCalls = map[string]string{
 	"readText": "read", "readBytes": "read", "writeText": "write", "writeBytes": "write",
 	"list": "list", "stat": "stat", "mkdir": "mkdir", "remove": "remove",
 }
 
-func (s *appSession) filesCall(ctx context.Context, c *appCall, f docapps.Frame) {
+func (s *appSession) filesCall(ctx context.Context, c *appCall, f htmlfileapps.Frame) {
 	switch {
 	case f.Method == "use":
 		s.use(c, "files")
@@ -58,13 +58,13 @@ func (s *appSession) filesCall(ctx context.Context, c *appCall, f docapps.Frame)
 
 // pick lets the launcher show the system panel, then checks what the person
 // picked. The panel is the consent; the checks refuse what no pick may name.
-func (s *appSession) pick(ctx context.Context, c *appCall, f docapps.Frame) {
+func (s *appSession) pick(ctx context.Context, c *appCall, f htmlfileapps.Frame) {
 	var args pickArgs
 	if len(f.Args) > 0 && json.Unmarshal(f.Args, &args) != nil || len(args.Title) > 200 || len(args.SuggestedName) > 255 || len(args.Extensions) > 32 {
 		s.fail(c.id, "invalid")
 		return
 	}
-	if out := s.check(ctx, "files", ""); out.step != docapps.StepGo {
+	if out := s.check(ctx, "files", ""); out.step != htmlfileapps.StepGo {
 		s.refuse(ctx, c, out)
 		return
 	}
@@ -77,7 +77,7 @@ func (s *appSession) pick(ctx context.Context, c *appCall, f docapps.Frame) {
 		delete(s.natives, c.id)
 		s.mu.Unlock()
 	}()
-	s.send(docapps.Frame{Type: "reply", ID: c.id, OK: true, Native: true})
+	s.send(htmlfileapps.Frame{Type: "reply", ID: c.id, OK: true, Native: true})
 	var path string
 	select {
 	case path = <-wait:
@@ -90,13 +90,13 @@ func (s *appSession) pick(ctx context.Context, c *appCall, f docapps.Frame) {
 		return
 	}
 	kind := pickKinds[f.Method]
-	real, err := docapps.RootAllowed(path, kind, s.a.rt.configDir)
+	real, err := htmlfileapps.RootAllowed(path, kind, s.a.rt.configDir)
 	if err != nil {
 		s.fail(c.id, "permission_denied")
 		return
 	}
-	root := docapps.Root{ID: newHandleID(), Kind: "file", Path: real, Writable: true}
-	if kind == docapps.PickFolder {
+	root := htmlfileapps.Root{ID: newHandleID(), Kind: "file", Path: real, Writable: true}
+	if kind == htmlfileapps.PickFolder {
 		root.Kind = "directory"
 	}
 	s.mu.Lock()
@@ -115,7 +115,7 @@ func (s *appSession) pick(ctx context.Context, c *appCall, f docapps.Frame) {
 
 // native delivers the path a panel returned to the pick that asked for it. A
 // native frame for an id the host did not approve is ignored.
-func (s *appSession) native(f docapps.Frame) {
+func (s *appSession) native(f htmlfileapps.Frame) {
 	s.mu.Lock()
 	wait := s.natives[f.ID]
 	s.mu.Unlock()
@@ -137,19 +137,19 @@ func (s *appSession) native(f docapps.Frame) {
 // keep asks the keep question for a folder or file picked in this load. The
 // pick works this load whatever the answer; the answer decides only whether it
 // comes back on the next launch.
-func (s *appSession) keep(ctx context.Context, root docapps.Root) {
-	out := s.check(ctx, docapps.KeyFilesKeep, root.ID)
-	if out.step != docapps.StepAskPower {
+func (s *appSession) keep(ctx context.Context, root htmlfileapps.Root) {
+	out := s.check(ctx, htmlfileapps.KeyFilesKeep, root.ID)
+	if out.step != htmlfileapps.StepAskPower {
 		return
 	}
 	choice, _ := s.ask(ctx, out.rec, confirm.Ask{
 		Kind:   appcore.RequestAppPower,
-		Scope:  docapps.KeyFilesKeep,
-		Power:  docapps.KeyFilesKeep,
+		Scope:  htmlfileapps.KeyFilesKeep,
+		Power:  htmlfileapps.KeyFilesKeep,
 		Target: filepath.Base(root.Path),
 		Loads:  scriptHosts(out.in.Loaded.Unpinned),
 	})
-	d := s.a.docApps
+	d := s.a.htmlFileApps
 	at := time.Now().UTC()
 	verdict, data := s.a.readTier(out.rec.DocumentPath)
 	switch choice {
@@ -158,22 +158,22 @@ func (s *appSession) keep(ctx context.Context, root docapps.Root) {
 			return // the file's code changed while the question was open
 		}
 		root.Bookmark, _ = bookmarkFor(root.Path)
-		row := docapps.Grant{AppID: out.rec.ID, Power: "files", Scope: root.ID, Answer: docapps.AnswerAllow,
+		row := htmlfileapps.Grant{AppID: out.rec.ID, Power: "files", Scope: root.ID, Answer: htmlfileapps.AnswerAllow,
 			Code: verdict.Code, Tier: verdict.Tier.String(), Root: &root, At: at}
-		d.grants.Delete(func(g docapps.Grant) bool {
+		d.grants.Delete(func(g htmlfileapps.Grant) bool {
 			return g.AppID == out.rec.ID && g.Power == "files" && g.Root != nil && g.Root.Path == root.Path
 		})
 		if d.grants.Put(row) != nil {
 			return
 		}
-		decl, _ := docapps.ParseDeclaration(data)
-		if snap, err := docapps.TakeSnapshot(data, verdict.Code, decl.Powers()); err == nil {
+		decl, _ := htmlfileapps.ParseDeclaration(data)
+		if snap, err := htmlfileapps.TakeSnapshot(data, verdict.Code, decl.Powers()); err == nil {
 			s.a.saveSnapshot(out.rec.ID, snap)
 		}
-		s.a.logApp(out.rec.ID, docapps.Activity{Kind: "grant", Power: "files", Root: root.Path, Code: verdict.Code, Tier: verdict.Tier.String()})
+		s.a.logApp(out.rec.ID, htmlfileapps.Activity{Kind: "grant", Power: "files", Root: root.Path, Code: verdict.Code, Tier: verdict.Tier.String()})
 	case "never":
-		d.grants.Put(docapps.Grant{AppID: out.rec.ID, Power: docapps.KeyFilesKeep, Answer: docapps.AnswerNever, Tier: verdict.Tier.String(), At: at})
-		s.a.logApp(out.rec.ID, docapps.Activity{Kind: "never", Power: docapps.KeyFilesKeep, Tier: verdict.Tier.String()})
+		d.grants.Put(htmlfileapps.Grant{AppID: out.rec.ID, Power: htmlfileapps.KeyFilesKeep, Answer: htmlfileapps.AnswerNever, Tier: verdict.Tier.String(), At: at})
+		s.a.logApp(out.rec.ID, htmlfileapps.Activity{Kind: "never", Power: htmlfileapps.KeyFilesKeep, Tier: verdict.Tier.String()})
 	}
 }
 
@@ -189,8 +189,8 @@ func (s *appSession) kept(ctx context.Context, c *appCall) {
 	hash := s.loaded.Hash
 	s.mu.Unlock()
 	scope := ""
-	for _, r := range s.a.docApps.grants.Rows(rec.ID) {
-		if r.Power == "files" && r.Answer == docapps.AnswerAllow && r.Root != nil {
+	for _, r := range s.a.htmlFileApps.grants.Rows(rec.ID) {
+		if r.Power == "files" && r.Answer == htmlfileapps.AnswerAllow && r.Root != nil {
 			scope = r.Scope
 			if r.Code == hash {
 				break
@@ -203,7 +203,7 @@ func (s *appSession) kept(ctx context.Context, c *appCall) {
 	}
 	out := s.check(ctx, "files", scope)
 	switch {
-	case out.step == docapps.StepGo:
+	case out.step == htmlfileapps.StepGo:
 	case out.reload || ctx.Err() != nil:
 		s.refuse(ctx, c, out)
 		return
@@ -212,8 +212,8 @@ func (s *appSession) kept(ctx context.Context, c *appCall) {
 		return
 	}
 	list := []handle{}
-	for _, r := range s.a.docApps.grants.Rows(rec.ID) {
-		if r.Power != "files" || r.Answer != docapps.AnswerAllow || r.Root == nil || r.Code != hash {
+	for _, r := range s.a.htmlFileApps.grants.Rows(rec.ID) {
+		if r.Power != "files" || r.Answer != htmlfileapps.AnswerAllow || r.Root == nil || r.Code != hash {
 			continue
 		}
 		if root, ok := s.a.followRoot(rec.ID, r); ok {
@@ -227,7 +227,7 @@ func (s *appSession) kept(ctx context.Context, c *appCall) {
 // follows a move in Finder), checks the new place like a fresh pick, and
 // records it. A root that is gone, or moved somewhere no pick may name, is
 // skipped and stays in Settings until the person removes it.
-func (a *app) followRoot(appID string, r docapps.Grant) (docapps.Root, bool) {
+func (a *app) followRoot(appID string, r htmlfileapps.Grant) (htmlfileapps.Root, bool) {
 	root := *r.Root
 	path := root.Path
 	if len(root.Bookmark) > 0 {
@@ -235,25 +235,25 @@ func (a *app) followRoot(appID string, r docapps.Grant) (docapps.Root, bool) {
 			path = moved
 		}
 	}
-	kind := docapps.PickFolder
+	kind := htmlfileapps.PickFolder
 	if root.Kind == "file" {
-		kind = docapps.PickFile
+		kind = htmlfileapps.PickFile
 	}
-	real, err := docapps.RootAllowed(path, kind, a.rt.configDir)
+	real, err := htmlfileapps.RootAllowed(path, kind, a.rt.configDir)
 	if err != nil {
-		return docapps.Root{}, false
+		return htmlfileapps.Root{}, false
 	}
 	if real != root.Path {
 		root.Path = real
 		row := r
 		row.Root = &root
-		a.docApps.grants.Put(row)
+		a.htmlFileApps.grants.Put(row)
 	}
 	return root, true
 }
 
 // fileOp runs one operation on a handle through the worker.
-func (s *appSession) fileOp(ctx context.Context, c *appCall, f docapps.Frame) {
+func (s *appSession) fileOp(ctx context.Context, c *appCall, f htmlfileapps.Frame) {
 	var args fileArgs
 	if json.Unmarshal(f.Args, &args) != nil {
 		s.fail(c.id, "invalid")
@@ -271,11 +271,11 @@ func (s *appSession) fileOp(ctx context.Context, c *appCall, f docapps.Frame) {
 		return
 	}
 	out := s.check(ctx, "files", scope)
-	if out.step == docapps.StepAskPower {
+	if out.step == htmlfileapps.StepAskPower {
 		s.fail(c.id, "revoked") // a kept root whose rows Settings removed
 		return
 	}
-	if out.step != docapps.StepGo {
+	if out.step != htmlfileapps.StepGo {
 		s.refuse(ctx, c, out)
 		return
 	}
@@ -288,11 +288,11 @@ func (s *appSession) fileOp(ctx context.Context, c *appCall, f docapps.Frame) {
 		}
 		opRoot, rel = filepath.Dir(root.Path), filepath.Base(root.Path)
 	} else {
-		if rel == "" && call != "list" && call != "stat" || rel != "" && !docapps.SafeRel(rel) {
+		if rel == "" && call != "list" && call != "stat" || rel != "" && !htmlfileapps.SafeRel(rel) {
 			s.fail(c.id, "permission_denied")
 			return
 		}
-		if docapps.InsideConfig(filepath.Join(root.Path, filepath.FromSlash(rel)), s.a.rt.configDir) {
+		if htmlfileapps.InsideConfig(filepath.Join(root.Path, filepath.FromSlash(rel)), s.a.rt.configDir) {
 			s.fail(c.id, "permission_denied")
 			return
 		}
@@ -336,7 +336,7 @@ func (s *appSession) fileOp(ctx context.Context, c *appCall, f docapps.Frame) {
 			s.ok(c.id, base64.StdEncoding.EncodeToString(data))
 		}
 	case "list", "stat":
-		s.send(docapps.Frame{Type: "reply", ID: c.id, OK: true, Value: res.Value})
+		s.send(htmlfileapps.Frame{Type: "reply", ID: c.id, OK: true, Value: res.Value})
 	default:
 		s.ok(c.id, nil)
 	}
@@ -344,7 +344,7 @@ func (s *appSession) fileOp(ctx context.Context, c *appCall, f docapps.Frame) {
 
 // handleRoot finds a handle: a pick in this load (scope "") or a root the app
 // keeps (scope: the root's id), which check then requires a row for.
-func (s *appSession) handleRoot(id string) (docapps.Root, string, bool) {
+func (s *appSession) handleRoot(id string) (htmlfileapps.Root, string, bool) {
 	s.mu.Lock()
 	root, ok := s.picks[id]
 	s.mu.Unlock()
@@ -352,17 +352,17 @@ func (s *appSession) handleRoot(id string) (docapps.Root, string, bool) {
 		return root, "", true
 	}
 	if len(id) != 32 {
-		return docapps.Root{}, "", false
+		return htmlfileapps.Root{}, "", false
 	}
-	for _, r := range s.a.docApps.grants.Rows(s.id) {
-		if r.Power == "files" && r.Answer == docapps.AnswerAllow && r.Scope == id && r.Root != nil {
+	for _, r := range s.a.htmlFileApps.grants.Rows(s.id) {
+		if r.Power == "files" && r.Answer == htmlfileapps.AnswerAllow && r.Scope == id && r.Root != nil {
 			if root, ok := s.a.followRoot(s.id, r); ok {
 				return root, id, true
 			}
-			return docapps.Root{}, "", false
+			return htmlfileapps.Root{}, "", false
 		}
 	}
-	return docapps.Root{}, "", false
+	return htmlfileapps.Root{}, "", false
 }
 
 type workerResult = appworker.Result
@@ -395,7 +395,7 @@ func (s *appSession) workerOp(ctx context.Context, op appworker.Op) (workerResul
 		s.mu.Unlock()
 	}()
 	data, err := json.Marshal(op)
-	if err != nil || !s.send(docapps.Frame{Type: "worker", Data: data}) {
+	if err != nil || !s.send(htmlfileapps.Frame{Type: "worker", Data: data}) {
 		return workerResult{}, "io_error"
 	}
 	timer := time.NewTimer(workerWait)
@@ -412,7 +412,7 @@ func (s *appSession) workerOp(ctx context.Context, op appworker.Op) (workerResul
 
 // workerFrame takes one line from the worker, or the launcher's word that the
 // worker exited (Name "gone"), which fails every op waiting.
-func (s *appSession) workerFrame(f docapps.Frame) {
+func (s *appSession) workerFrame(f htmlfileapps.Frame) {
 	if f.Name == "gone" {
 		s.failWorker()
 		return

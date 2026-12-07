@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 
 	"github.com/panphora/htmlclay/internal/carried"
-	"github.com/panphora/htmlclay/internal/docapps"
+	"github.com/panphora/htmlclay/internal/htmlfileapps"
 	"github.com/panphora/htmlclay/internal/htmlutil"
 	"github.com/panphora/htmlclay/internal/wire"
 )
@@ -17,7 +17,7 @@ import (
 type programsHost struct{ a *app }
 
 func (a *app) programsHost() wire.ProgramsHost {
-	if docapps.Available() {
+	if htmlfileapps.Available() {
 		return nil
 	}
 	return programsHost{a}

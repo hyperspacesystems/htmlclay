@@ -498,7 +498,7 @@
         "command": "my-agent {prompt}"
       }
     ],
-    "documentApps": true,
+    "htmlFileApps": true,
     "offlineCopies": false,
     "offlineSpace": ""
   },

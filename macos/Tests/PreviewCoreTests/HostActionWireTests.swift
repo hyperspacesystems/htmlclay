@@ -24,7 +24,7 @@ final class HostActionWireTests: XCTestCase {
         .setSyncPaused(true),
         .setOpenAtLogin(true),
         .setAIEditing(false),
-        .setDocumentApps(true),
+        .setHTMLFileApps(true),
         .dismissProgramsRetiredNotice,
         .setOfflineCopies(false),
         .setOfflineSpace(.unlimited),
@@ -140,9 +140,9 @@ final class HostActionWireTests: XCTestCase {
         let appearance = try XCTUnwrap(HostActionWire.wire(.setAppearance(.dark)))
         XCTAssertEqual(String(decoding: try HostActionWire.body(id: "a1", appearance), as: UTF8.self),
                        #"{"args":{"key":"appearance","value":"dark"},"id":"a1","type":"prefs.set"}"#)
-        let documentApps = try XCTUnwrap(HostActionWire.wire(.setDocumentApps(true)))
-        XCTAssertEqual(String(decoding: try HostActionWire.body(id: "a1", documentApps), as: UTF8.self),
-                       #"{"args":{"key":"documentApps","value":true},"id":"a1","type":"prefs.set"}"#)
+        let htmlFileApps = try XCTUnwrap(HostActionWire.wire(.setHTMLFileApps(true)))
+        XCTAssertEqual(String(decoding: try HostActionWire.body(id: "a1", htmlFileApps), as: UTF8.self),
+                       #"{"args":{"key":"htmlFileApps","value":true},"id":"a1","type":"prefs.set"}"#)
         let offlineCopies = try XCTUnwrap(HostActionWire.wire(.setOfflineCopies(false)))
         XCTAssertEqual(String(decoding: try HostActionWire.body(id: "a1", offlineCopies), as: UTF8.self),
                        #"{"args":{"key":"offlineCopies","value":false},"id":"a1","type":"prefs.set"}"#)

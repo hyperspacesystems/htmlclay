@@ -52,10 +52,10 @@ final class CoreTests: XCTestCase {
         }
     }
 
-    func testDocumentAppsSwitchInTheSampleHost() {
+    func testHTMLFileAppsSwitchInTheSampleHost() {
         let s = SampleData.snapshot(for: .newPerson)
-        XCTAssertTrue(s.preferences.documentApps)
-        XCTAssertFalse(SampleReducer.apply(.setDocumentApps(false), to: s).preferences.documentApps)
+        XCTAssertTrue(s.preferences.htmlFileApps)
+        XCTAssertFalse(SampleReducer.apply(.setHTMLFileApps(false), to: s).preferences.htmlFileApps)
     }
 
     func testStopServingAlsoStopsSync() {

@@ -40,8 +40,8 @@ struct AppsPane: View {
             KilnCard {
                 KilnRow(title: Strings.Apps.showInstall, subtitle: Strings.Apps.showInstallSub) {
                     Toggle(isOn: Binding(
-                        get: { model.snapshot.preferences.documentApps },
-                        set: { model.send(.setDocumentApps($0)) }
+                        get: { model.snapshot.preferences.htmlFileApps },
+                        set: { model.send(.setHTMLFileApps($0)) }
                     )) {
                         Text(Strings.Apps.showInstall)
                     }

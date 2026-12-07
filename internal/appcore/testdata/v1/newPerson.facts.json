@@ -70,7 +70,7 @@
     "finishing": false
   },
   "preferences": {
-    "documentApps": true,
+    "htmlFileApps": true,
     "openAtLogin": true,
     "openAtLoginChosen": true,
     "aiEditing": true,

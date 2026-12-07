@@ -9,7 +9,7 @@ import (
 
 	"github.com/panphora/htmlclay/internal/clayruntime"
 	"github.com/panphora/htmlclay/internal/codeset"
-	"github.com/panphora/htmlclay/internal/docapps"
+	"github.com/panphora/htmlclay/internal/htmlfileapps"
 	"github.com/panphora/htmlclay/internal/mirror"
 )
 
@@ -19,7 +19,7 @@ const testAppDocumentURL = "http://127.0.0.1:1212/timer.htmlclay"
 // appServed names the code of the stored bytes, but only for a file an installed
 // app opens. Bug that fails it: minting a nonce for any file.
 func TestAppServedRecordsTheStoredCode(t *testing.T) {
-	a, doc, _ := docAppsTestApp(t)
+	a, doc, _ := htmlFileAppsTestApp(t)
 	html := []byte(`<!DOCTYPE html><html><head><title>Timer</title><script type="text/x-clay-app">{"can":["files"]}</script></head><body></body></html>`)
 	if err := os.WriteFile(doc, html, 0o644); err != nil {
 		t.Fatal(err)
@@ -28,14 +28,14 @@ func TestAppServedRecordsTheStoredCode(t *testing.T) {
 		t.Fatalf("a file with no app got the nonce %q", nonce)
 	}
 	go answerInstall(t, a, installAnswerInstall)
-	if err := a.installDocumentApp(doc); err != nil {
+	if err := a.installHTMLFileApp(doc); err != nil {
 		t.Fatal(err)
 	}
 	nonce, _ := a.appServed(doc, html, html, testAppDocumentURL)
 	if nonce == "" {
 		t.Fatal("an installed app's file got no nonce")
 	}
-	loaded, ok := a.docApps.served.Claim(nonce, canonicalPath(doc))
+	loaded, ok := a.htmlFileApps.served.Claim(nonce, canonicalPath(doc))
 	if !ok {
 		t.Fatal("the nonce did not claim for its own file")
 	}
@@ -78,13 +78,13 @@ func fullAccessPage(clayjs string) []byte {
 // set, so the clayjs.com tag counts as unpinned and full access is refused for
 // every ClayJS app.
 func TestFullAccessWindowGetsThePolicy(t *testing.T) {
-	a, doc, _ := docAppsTestApp(t)
+	a, doc, _ := htmlFileAppsTestApp(t)
 	html := fullAccessPage("https://clayjs.com/v1/clay.js")
 	if err := os.WriteFile(doc, html, 0o644); err != nil {
 		t.Fatal(err)
 	}
 	go answerInstall(t, a, installAnswerInstall)
-	if err := a.installDocumentApp(doc); err != nil {
+	if err := a.installHTMLFileApp(doc); err != nil {
 		t.Fatal(err)
 	}
 	served := projectForTest(t, html)
@@ -92,11 +92,11 @@ func TestFullAccessWindowGetsThePolicy(t *testing.T) {
 	if nonce == "" {
 		t.Fatal("the app window got no nonce")
 	}
-	want := docapps.ScriptPolicy(testAppDocumentURL, []string{"https://cdn.example/lib@1.2.3/lib.min.js"})
+	want := htmlfileapps.ScriptPolicy(testAppDocumentURL, []string{"https://cdn.example/lib@1.2.3/lib.min.js"})
 	if policy != want {
 		t.Fatalf("policy =\n%q\nwant\n%q", policy, want)
 	}
-	loaded, ok := a.docApps.served.Claim(nonce, canonicalPath(doc))
+	loaded, ok := a.htmlFileApps.served.Claim(nonce, canonicalPath(doc))
 	if !ok {
 		t.Fatal("the nonce did not claim for its own file")
 	}
@@ -113,13 +113,13 @@ func TestFullAccessWindowGetsThePolicy(t *testing.T) {
 // is not an unpinned script. Guards A2. Bug that fails it: the boot tag counted
 // as unpinned, so full access is refused for every file with offline copies on.
 func TestFullAccessWindowWithOfflineCopiesKeepsTheBootTagOutOfUnpinned(t *testing.T) {
-	a, doc, _ := docAppsTestApp(t)
+	a, doc, _ := htmlFileAppsTestApp(t)
 	html := fullAccessPage("https://clayjs.com/v1/clay.js")
 	if err := os.WriteFile(doc, html, 0o644); err != nil {
 		t.Fatal(err)
 	}
 	go answerInstall(t, a, installAnswerInstall)
-	if err := a.installDocumentApp(doc); err != nil {
+	if err := a.installHTMLFileApp(doc); err != nil {
 		t.Fatal(err)
 	}
 	served := mirror.Inject(projectForTest(t, html))
@@ -127,7 +127,7 @@ func TestFullAccessWindowWithOfflineCopiesKeepsTheBootTagOutOfUnpinned(t *testin
 	if nonce == "" || policy == "" {
 		t.Fatalf("the app window got nonce %q and policy %q", nonce, policy)
 	}
-	loaded, ok := a.docApps.served.Claim(nonce, canonicalPath(doc))
+	loaded, ok := a.htmlFileApps.served.Claim(nonce, canonicalPath(doc))
 	if !ok {
 		t.Fatal("the nonce did not claim for its own file")
 	}
@@ -144,18 +144,18 @@ func TestFullAccessWindowWithOfflineCopiesKeepsTheBootTagOutOfUnpinned(t *testin
 // site, so full access is refused. Guards D8. Bug that fails it: AppUnpinned
 // reading only the code set's unpinned list, never its excused one.
 func TestFullAccessUnpinnedWhenTheHostCannotServeThatClayJS(t *testing.T) {
-	a, doc, _ := docAppsTestApp(t)
+	a, doc, _ := htmlFileAppsTestApp(t)
 	html := fullAccessPage("https://clayjs.com/9.99.999/clay.js")
 	if err := os.WriteFile(doc, html, 0o644); err != nil {
 		t.Fatal(err)
 	}
 	go answerInstall(t, a, installAnswerInstall)
-	if err := a.installDocumentApp(doc); err != nil {
+	if err := a.installHTMLFileApp(doc); err != nil {
 		t.Fatal(err)
 	}
 	served := projectForTest(t, html)
 	nonce, _ := a.appServed(doc, html, served, testAppDocumentURL)
-	loaded, ok := a.docApps.served.Claim(nonce, canonicalPath(doc))
+	loaded, ok := a.htmlFileApps.served.Claim(nonce, canonicalPath(doc))
 	if !ok {
 		t.Fatal("the nonce did not claim for its own file")
 	}

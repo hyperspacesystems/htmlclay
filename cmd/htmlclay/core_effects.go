@@ -15,7 +15,7 @@ import (
 	"github.com/panphora/htmlclay/internal/browser"
 	"github.com/panphora/htmlclay/internal/builtin"
 	"github.com/panphora/htmlclay/internal/config"
-	"github.com/panphora/htmlclay/internal/docapps"
+	"github.com/panphora/htmlclay/internal/htmlfileapps"
 	"github.com/panphora/htmlclay/internal/mirror"
 	"github.com/panphora/htmlclay/internal/platform"
 	"github.com/panphora/htmlclay/internal/recents"
@@ -110,7 +110,7 @@ var implementedActions = []string{
 func (a *app) implemented() []string {
 	out := make([]string, 0, len(implementedActions))
 	for _, typ := range implementedActions {
-		if docapps.Available() && strings.HasPrefix(typ, "program.") && !appcore.KeptProgramActions[typ] {
+		if htmlfileapps.Available() && strings.HasPrefix(typ, "program.") && !appcore.KeptProgramActions[typ] {
 			continue
 		}
 		if typ == "request.answer" && !a.shell {
@@ -125,7 +125,7 @@ func (a *app) implemented() []string {
 		if (typ == "app.open" || typ == "app.reveal" || typ == "app.revealFile" || typ == "app.rename" || typ == "app.uninstall" || typ == "app.locate" ||
 			typ == "app.removeFolder" || typ == "app.revokeAll" || typ == "app.stop" || typ == "app.allowAsking" || typ == "app.setAskAI" || typ == "app.clearActivity" ||
 			typ == "app.new" || typ == "app.newStop" ||
-			typ == "app.revokePower" || typ == "app.unfollow") && a.docApps == nil {
+			typ == "app.revokePower" || typ == "app.unfollow") && a.htmlFileApps == nil {
 			continue
 		}
 		// The Mac app checks for updates through Sparkle; only it reports what
@@ -958,13 +958,13 @@ func (a *app) setPreference(e appcore.Effect) *appcore.Refusal {
 			a.cancelAIEdits()
 		}
 		return nil
-	case "documentApps":
+	case "htmlFileApps":
 		var on bool
 		if json.Unmarshal(e.Value, &on) != nil {
 			return &appcore.Refusal{Code: appcore.RefuseBadArguments, Field: "value"}
 		}
-		a.rt.cfg.SetDocumentAppsEnabled(on)
-		a.saveConfig("preference documentApps")
+		a.rt.cfg.SetHTMLFileAppsEnabled(on)
+		a.saveConfig("preference htmlFileApps")
 		return nil
 	case "programsRetiredNotice":
 		var dismissed bool
@@ -1091,7 +1091,7 @@ func (a *app) setLoginItem(on bool) error {
 
 // runAppEffect runs one of Settings' app actions against the install store.
 func (a *app) runAppEffect(e appcore.Effect) *appcore.Refusal {
-	d := a.docApps
+	d := a.htmlFileApps
 	if d == nil {
 		return &appcore.Refusal{Code: appcore.RefuseAppFailed}
 	}
@@ -1119,22 +1119,22 @@ func (a *app) runAppEffect(e appcore.Effect) *appcore.Refusal {
 		}
 		return nil
 	case "app.rename":
-		return appRefusal(a.renameDocApp(r.ID, e.Name))
+		return appRefusal(a.renameHTMLFileApp(r.ID, e.Name))
 	case "app.uninstall":
-		return appRefusal(a.uninstallDocAppByID(r.ID))
+		return appRefusal(a.uninstallHTMLFileAppByID(r.ID))
 	case "app.locate":
-		return appRefusal(a.locateDocAppAt(r.ID, e.Path))
+		return appRefusal(a.locateHTMLFileAppAt(r.ID, e.Path))
 	case "app.removeFolder":
-		return appRefusal(a.revokeGrants(r.ID, func(g docapps.Grant) bool {
+		return appRefusal(a.revokeGrants(r.ID, func(g htmlfileapps.Grant) bool {
 			return g.Power == "files" && g.Scope == e.Root
 		}, false))
 	case "app.revokeAll":
-		return appRefusal(a.revokeGrants(r.ID, func(g docapps.Grant) bool {
-			return g.Answer == docapps.AnswerAllow
+		return appRefusal(a.revokeGrants(r.ID, func(g htmlfileapps.Grant) bool {
+			return g.Answer == htmlfileapps.AnswerAllow
 		}, true))
 	case "app.revokePower":
-		return appRefusal(a.revokeGrants(r.ID, func(g docapps.Grant) bool {
-			return g.Answer == docapps.AnswerAllow && g.Power == e.Key
+		return appRefusal(a.revokeGrants(r.ID, func(g htmlfileapps.Grant) bool {
+			return g.Answer == htmlfileapps.AnswerAllow && g.Power == e.Key
 		}, false))
 	case "app.unfollow":
 		return appRefusal(a.unfollowFullAccess(r.ID))
@@ -1143,7 +1143,7 @@ func (a *app) runAppEffect(e appcore.Effect) *appcore.Refusal {
 	case "app.allowAsking":
 		return appRefusal(a.allowAppAsking(r.ID, e.Key))
 	case "app.clearActivity":
-		if err := docapps.ClearActivity(a.rt.configDir, r.ID); err != nil {
+		if err := htmlfileapps.ClearActivity(a.rt.configDir, r.ID); err != nil {
 			a.rt.logger.Printf("Could not clear %s's activity log: %v", r.Name, err)
 			return &appcore.Refusal{Code: appcore.RefuseAppFailed}
 		}

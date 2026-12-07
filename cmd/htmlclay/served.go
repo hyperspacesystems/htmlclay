@@ -76,8 +76,8 @@ func (a *app) newServedHost() *served.Host {
 		OnRetire:        a.noteServedRetire,
 		InternalDir:     a.rt.configDir,
 		HeldCopy:        a.heldCopyFor,
-		DocumentApp: func(absPath string, inApp bool) string {
-			switch a.documentAppOffer(absPath, inApp) {
+		HTMLFileApp: func(absPath string, inApp bool) string {
+			switch a.htmlFileAppOffer(absPath, inApp) {
 			case server.AppOfferInstall:
 				return "install"
 			case server.AppOfferOpen:
@@ -85,8 +85,8 @@ func (a *app) newServedHost() *served.Host {
 			}
 			return ""
 		},
-		InstallApp: a.servedAppAction(a.installDocumentApp),
-		OpenApp:    a.servedAppAction(a.openDocumentApp),
+		InstallApp: a.servedAppAction(a.installHTMLFileApp),
+		OpenApp:    a.servedAppAction(a.openHTMLFileApp),
 		AppServed:  a.appServed,
 	})
 }

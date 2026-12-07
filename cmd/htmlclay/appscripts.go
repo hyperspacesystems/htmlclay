@@ -25,8 +25,8 @@ import (
 	"github.com/panphora/htmlclay/internal/appcore"
 	"github.com/panphora/htmlclay/internal/codeset"
 	"github.com/panphora/htmlclay/internal/confirm"
-	"github.com/panphora/htmlclay/internal/docapps"
 	"github.com/panphora/htmlclay/internal/egress"
+	"github.com/panphora/htmlclay/internal/htmlfileapps"
 	"github.com/panphora/htmlclay/internal/shellapi"
 	"github.com/panphora/htmlclay/internal/tier"
 )
@@ -50,7 +50,7 @@ var (
 
 // scriptFix is a ScriptFix with what applying it needs.
 type scriptFix struct {
-	docapps.ScriptFix
+	htmlfileapps.ScriptFix
 	integrity string
 	body      []byte
 }
@@ -59,8 +59,8 @@ type scriptFix struct {
 // file that is the person's and still holds the loaded code, it offers to fix
 // the scripts; anyone else's file gets the sentence and the list only, because
 // changing a stranger's code to unlock full access is the author's job.
-func (s *appSession) offerScriptFix(rec docapps.Record) {
-	d := s.a.docApps
+func (s *appSession) offerScriptFix(rec htmlfileapps.Record) {
+	d := s.a.htmlFileApps
 	if d.isQuiet(rec.ID, "unpinned-offer") {
 		return
 	}
@@ -77,7 +77,7 @@ func (s *appSession) offerScriptFix(rec docapps.Record) {
 		fixes = planScriptFixes(ctx, data, loaded.Unpinned, rec.DocumentPath, s.a.appOrigin(rec))
 	} else {
 		for _, src := range loaded.Unpinned {
-			fixes = append(fixes, scriptFix{ScriptFix: docapps.ScriptFix{Src: src, Action: "cannot", Why: "not-yours"}})
+			fixes = append(fixes, scriptFix{ScriptFix: htmlfileapps.ScriptFix{Src: src, Action: "cannot", Why: "not-yours"}})
 		}
 	}
 	origin := verdict.Tier.String()
@@ -105,7 +105,7 @@ func (s *appSession) offerScriptFix(rec docapps.Record) {
 }
 
 // showNotice tells the person the script update could not be saved.
-func (a *app) showNotice(rec docapps.Record) {
+func (a *app) showNotice(rec htmlfileapps.Record) {
 	a.notice(shellapi.Notice{ID: "scripts-not-fixed-" + rec.ID, Kind: noticeScriptsNotFixed, Name: rec.Name})
 }
 
@@ -116,7 +116,7 @@ func planScriptFixes(ctx context.Context, doc []byte, unpinned []string, documen
 	tags := scriptTags(doc)
 	fixes := make([]scriptFix, 0, len(unpinned))
 	for i, src := range unpinned {
-		f := scriptFix{ScriptFix: docapps.ScriptFix{Src: src, Action: "cannot"}}
+		f := scriptFix{ScriptFix: htmlfileapps.ScriptFix{Src: src, Action: "cannot"}}
 		tag, found := tags[src]
 		u, err := url.Parse(strings.TrimSpace(src))
 		switch {
@@ -278,7 +278,7 @@ func attrOf(tok html.Token, key string) (string, bool) {
 // fixScripts writes the fixed file through the normal save path, so the change
 // gets a version history entry and live sync, and only while the file still
 // holds exactly the bytes the panel was planned from.
-func (a *app) fixScripts(ctx context.Context, rec docapps.Record, planned []byte, fixes []scriptFix) error {
+func (a *app) fixScripts(ctx context.Context, rec htmlfileapps.Record, planned []byte, fixes []scriptFix) error {
 	access, err := a.documentAccess(rec.DocumentPath)
 	if err != nil {
 		return err
@@ -449,7 +449,7 @@ func checkFixed(fixed []byte, fixes []scriptFix) error {
 
 // appOrigin is the origin the launch answer gives an app's window, which is
 // what the fix sends as the fetch's Origin.
-func (a *app) appOrigin(rec docapps.Record) string {
+func (a *app) appOrigin(rec htmlfileapps.Record) string {
 	target, refusal := a.documentURL(rec.DocumentPath)
 	if refusal != nil {
 		return ""

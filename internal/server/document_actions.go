@@ -24,8 +24,8 @@ import (
 func (s *Server) documentActions(r *http.Request, absPath string) *documentActions {
 	token := r.PathValue("token")
 	offer := AppOfferNone
-	if s.hooks.DocumentApp != nil {
-		offer = s.hooks.DocumentApp(absPath, strings.Contains(r.UserAgent(), AppWindowUserAgent))
+	if s.hooks.HTMLFileApp != nil {
+		offer = s.hooks.HTMLFileApp(absPath, strings.Contains(r.UserAgent(), AppWindowUserAgent))
 	}
 	if s.hooks.Reveal == nil && s.hooks.OpenFolder == nil && s.hooks.ExportDocument == nil && s.hooks.NewDocument == nil && offer == AppOfferNone {
 		return nil

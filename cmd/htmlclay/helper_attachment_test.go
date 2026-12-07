@@ -19,7 +19,7 @@ import (
 
 	"github.com/panphora/htmlclay/internal/carried"
 	"github.com/panphora/htmlclay/internal/config"
-	"github.com/panphora/htmlclay/internal/docapps"
+	"github.com/panphora/htmlclay/internal/htmlfileapps"
 	"github.com/panphora/htmlclay/internal/platform"
 	"github.com/panphora/htmlclay/internal/procsweep"
 )
@@ -59,7 +59,7 @@ func TestMain(m *testing.M) {
 	// reads HTMLCLAY_LOCAL_USERDATA, so it names a folder that does not exist.
 	// Existing tests check programs as Windows and Linux keep them; a test of
 	// the Mac, where apps retired programs, sets this true itself.
-	docapps.SetAvailableForTest(false)
+	htmlfileapps.SetAvailableForTest(false)
 	if os.Getenv("HTMLCLAY_LOCAL_USERDATA") == "" {
 		os.Setenv("HTMLCLAY_LOCAL_USERDATA", filepath.Join(os.TempDir(), "htmlclay-test-no-local-"+strconv.Itoa(os.Getpid())))
 	}

@@ -350,14 +350,14 @@ func TestNewDocumentHandsTheCopyToTheHostAndAnswersWhereItServes(t *testing.T) {
 // The menu offers Install, or Open in app once installed, from the host's hook,
 // and nothing inside the app's own window. Bugs that fail it: ignoring the hook's
 // answer, offering both, or not passing inApp from the user agent.
-func TestDocumentAppActionInMeta(t *testing.T) {
+func TestHTMLFileAppActionInMeta(t *testing.T) {
 	srv, f, _ := setupHandlerTest(t)
 	offer := AppOfferInstall
 	var sawInApp []bool
 	srv.SetHooks(Hooks{
-		DocumentApp: func(absPath string, inApp bool) AppOffer {
+		HTMLFileApp: func(absPath string, inApp bool) AppOffer {
 			if absPath != f.AbsPath {
-				t.Errorf("DocumentApp asked about %s, want %s", absPath, f.AbsPath)
+				t.Errorf("HTMLFileApp asked about %s, want %s", absPath, f.AbsPath)
 			}
 			sawInApp = append(sawInApp, inApp)
 			if inApp {
@@ -405,7 +405,7 @@ func TestInstallAndOpenAppPosts(t *testing.T) {
 	srv, f, _ := setupHandlerTest(t)
 	var installed, opened []string
 	srv.SetHooks(Hooks{
-		DocumentApp: func(string, bool) AppOffer { return AppOfferInstall },
+		HTMLFileApp: func(string, bool) AppOffer { return AppOfferInstall },
 		InstallApp: func(p string) error {
 			installed = append(installed, p)
 			if len(installed) == 2 {

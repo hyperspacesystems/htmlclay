@@ -16,11 +16,11 @@ import (
 	"github.com/panphora/htmlclay/internal/appcore"
 	"github.com/panphora/htmlclay/internal/builtin"
 	"github.com/panphora/htmlclay/internal/config"
-	"github.com/panphora/htmlclay/internal/docapps"
+	"github.com/panphora/htmlclay/internal/htmlfileapps"
 )
 
 func TestRetiredNoticeShowsOnceForPeopleWhoHadPrograms(t *testing.T) {
-	t.Cleanup(docapps.SetAvailableForTest(true))
+	t.Cleanup(htmlfileapps.SetAvailableForTest(true))
 
 	home := t.TempDir()
 	cfgBase := t.TempDir()
@@ -69,7 +69,7 @@ func TestRetiredNoticeShowsOnceForPeopleWhoHadPrograms(t *testing.T) {
 }
 
 func TestNoPageRunsAProgramWhereAppsReplacedThem(t *testing.T) {
-	t.Cleanup(docapps.SetAvailableForTest(true))
+	t.Cleanup(htmlfileapps.SetAvailableForTest(true))
 
 	home := t.TempDir()
 	a := newTestApp(t, home)
@@ -100,15 +100,15 @@ func TestNoPageRunsAProgramWhereAppsReplacedThem(t *testing.T) {
 		t.Fatalf("builtinFor = %q, want retired", access.State)
 	}
 
-	docapps.SetAvailableForTest(false)
+	htmlfileapps.SetAvailableForTest(false)
 	if !a.helperGranted(document, "search", program.ID) {
 		t.Fatal("without apps the same helper is not granted")
 	}
-	docapps.SetAvailableForTest(true)
+	htmlfileapps.SetAvailableForTest(true)
 }
 
 func TestTheMacSnapshotHasNoPrograms(t *testing.T) {
-	t.Cleanup(docapps.SetAvailableForTest(true))
+	t.Cleanup(htmlfileapps.SetAvailableForTest(true))
 
 	home := t.TempDir()
 	a := newTestApp(t, home)
@@ -147,10 +147,10 @@ func TestTheMacSnapshotHasNoPrograms(t *testing.T) {
 }
 
 func TestARunningAppCountsAsWorkARestartStops(t *testing.T) {
-	t.Cleanup(docapps.SetAvailableForTest(true))
+	t.Cleanup(htmlfileapps.SetAvailableForTest(true))
 
 	r := newBridgeRig(t, smallPowersHTML)
-	r.a.docApps.startRun(r.rec, nil, "command", "", "reading")
+	r.a.htmlFileApps.startRun(r.rec, nil, "command", "", "reading")
 	if got := r.a.runningWork(); got != 1 {
 		t.Fatalf("runningWork = %d, want 1", got)
 	}
@@ -159,7 +159,7 @@ func TestARunningAppCountsAsWorkARestartStops(t *testing.T) {
 	}
 
 	menu := newBridgeRig(t, smallPowersHTML)
-	menu.a.docApps.startRun(menu.rec, nil, "menu-bar", "", "timer")
+	menu.a.htmlFileApps.startRun(menu.rec, nil, "menu-bar", "", "timer")
 	if got := menu.a.runningWork(); got != 0 {
 		t.Fatalf("a kept menu bar item counts as work: runningWork = %d", got)
 	}
@@ -169,7 +169,7 @@ func TestARunningAppCountsAsWorkARestartStops(t *testing.T) {
 }
 
 func TestProgramsRedirectsToSettingsWithoutATicket(t *testing.T) {
-	t.Cleanup(docapps.SetAvailableForTest(true))
+	t.Cleanup(htmlfileapps.SetAvailableForTest(true))
 
 	a := newProgramsApp(t)
 	origin := "http://127.0.0.1:" + strconv.Itoa(a.rt.port)
@@ -201,7 +201,7 @@ func TestProgramsRedirectsToSettingsWithoutATicket(t *testing.T) {
 }
 
 func TestTheFileWarningStaysForAStrangerReadOnTheMac(t *testing.T) {
-	t.Cleanup(docapps.SetAvailableForTest(true))
+	t.Cleanup(htmlfileapps.SetAvailableForTest(true))
 
 	a := newShellTestApp(t, t.TempDir())
 	t.Cleanup(a.stopRequests)
@@ -230,10 +230,10 @@ func TestTheFileWarningStaysForAStrangerReadOnTheMac(t *testing.T) {
 }
 
 func TestPortChangeNamesWhatStopsOnTheMac(t *testing.T) {
-	t.Cleanup(docapps.SetAvailableForTest(true))
+	t.Cleanup(htmlfileapps.SetAvailableForTest(true))
 
 	r := newBridgeRig(t, smallPowersHTML)
-	r.a.docApps.startRun(r.rec, nil, "command", "", "reading")
+	r.a.htmlFileApps.startRun(r.rec, nil, "command", "", "reading")
 	refusal := r.a.runEffect(context.Background(), appcore.Effect{Type: "host.setPort", Port: freeLoopbackPort(t)})
 	if refusal == nil || refusal.Code != appcore.RefuseRestartStopsWork {
 		t.Fatalf("host.setPort = %+v, want %s", refusal, appcore.RefuseRestartStopsWork)

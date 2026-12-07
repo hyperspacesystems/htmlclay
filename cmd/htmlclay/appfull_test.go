@@ -18,7 +18,7 @@ import (
 	"github.com/panphora/htmlclay/internal/appworker"
 	"github.com/panphora/htmlclay/internal/codeset"
 	"github.com/panphora/htmlclay/internal/confirm"
-	"github.com/panphora/htmlclay/internal/docapps"
+	"github.com/panphora/htmlclay/internal/htmlfileapps"
 	"github.com/panphora/htmlclay/internal/procsweep"
 	"github.com/panphora/htmlclay/internal/tier"
 )
@@ -122,10 +122,10 @@ func TestTypedWarningForSomeoneElsesFile(t *testing.T) {
 	s.mu.Lock()
 	loaded := s.loaded
 	s.mu.Unlock()
-	out := gateOut{rec: r.rec, in: docapps.Input{
+	out := gateOut{rec: r.rec, in: htmlfileapps.Input{
 		Verdict: tier.Verdict{Tier: tier.Unknown}, Loaded: codeset.Set{Hash: loaded.Hash}, Declared: loaded.Can, Key: "full-access",
 		Rows: r.rows(),
-	}, decision: docapps.Decision{Kind: docapps.AskTyped}}
+	}, decision: htmlfileapps.Decision{Kind: htmlfileapps.AskTyped}}
 	done := make(chan struct{})
 	go func() {
 		s.askFullAccess(context.Background(), out, "/bin/echo hi", "")
@@ -251,7 +251,7 @@ func TestReloadStopsTheOldLoadsCommands(t *testing.T) {
 	r.call("1.1", "full-access", "run", map[string]any{"command": "/bin/sh", "args": []string{"-c", "exec -a sleep-" + m + " /bin/sleep 300"}})
 	r.answer(appcore.RequestAppFullAccess, "allow")
 	pid := r.waitCommandStart("1.1")
-	r.sess.Frame(docapps.Frame{Type: "page", ID: "2"})
+	r.sess.Frame(htmlfileapps.Frame{Type: "page", ID: "2"})
 	reply := r.replyWithin("1.1", 20*time.Second)
 	var out runReply
 	json.Unmarshal(reply.Value, &out)
@@ -271,8 +271,8 @@ func TestRevokingFullAccessStopsCommands(t *testing.T) {
 	r.call("1.1", "full-access", "run", map[string]any{"command": "/bin/sh", "args": []string{"-c", "exec -a sleep-" + m + " /bin/sleep 300"}})
 	r.answer(appcore.RequestAppFullAccess, "allow")
 	pid := r.waitCommandStart("1.1")
-	if err := r.a.revokeGrants(r.rec.ID, func(g docapps.Grant) bool {
-		return g.Answer == docapps.AnswerAllow && g.Power == "full-access"
+	if err := r.a.revokeGrants(r.rec.ID, func(g htmlfileapps.Grant) bool {
+		return g.Answer == htmlfileapps.AnswerAllow && g.Power == "full-access"
 	}, false); err != nil {
 		t.Fatal(err)
 	}
@@ -292,9 +292,9 @@ func (r *bridgeRig) waitCommandStart(id string) int {
 				r.t.Fatalf("the command answered %+v before it started", f)
 			}
 		}
-		for _, run := range r.a.docApps.runningNow() {
+		for _, run := range r.a.htmlFileApps.runningNow() {
 			if run.Kind == "command" {
-				for _, act := range docapps.RecentActivity(r.a.rt.configDir, r.rec.ID, 20) {
+				for _, act := range htmlfileapps.RecentActivity(r.a.rt.configDir, r.rec.ID, 20) {
 					if act.Kind == "command" && act.Phase == "start" && act.PID > 1 {
 						return act.PID
 					}
@@ -312,7 +312,7 @@ func (r *bridgeRig) waitRunningID() string {
 	r.t.Helper()
 	deadline := time.Now().Add(10 * time.Second)
 	for time.Now().Before(deadline) {
-		for _, run := range r.a.docApps.runningNow() {
+		for _, run := range r.a.htmlFileApps.runningNow() {
 			if run.Kind == "command" {
 				return run.ID
 			}
@@ -408,7 +408,7 @@ func TestAskUsesAHandConfiguredEngineOnlyWithFullAccess(t *testing.T) {
 	if before.Ready {
 		t.Fatal("a hand-configured engine was ready with no full-access row")
 	}
-	if err := r.a.docApps.grants.Put(docapps.Grant{AppID: r.rec.ID, Power: "full-access", Answer: docapps.AnswerAllow,
+	if err := r.a.htmlFileApps.grants.Put(htmlfileapps.Grant{AppID: r.rec.ID, Power: "full-access", Answer: htmlfileapps.AnswerAllow,
 		Code: r.loadedCode(), Tier: "mine", At: time.Now().UTC()}); err != nil {
 		t.Fatal(err)
 	}
@@ -434,8 +434,8 @@ func TestAskUsesAHandConfiguredEngineOnlyWithFullAccess(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("the ask never reached the engine")
 	}
-	if err := r.a.revokeGrants(r.rec.ID, func(g docapps.Grant) bool {
-		return g.Answer == docapps.AnswerAllow && g.Power == "full-access"
+	if err := r.a.revokeGrants(r.rec.ID, func(g htmlfileapps.Grant) bool {
+		return g.Answer == htmlfileapps.AnswerAllow && g.Power == "full-access"
 	}, false); err != nil {
 		t.Fatal(err)
 	}
@@ -446,7 +446,7 @@ func TestAskUsesAHandConfiguredEngineOnlyWithFullAccess(t *testing.T) {
 
 // replyWithin waits for the reply to one call id, giving a stopped command its
 // killWait to answer.
-func (r *bridgeRig) replyWithin(id string, wait time.Duration) docapps.Frame {
+func (r *bridgeRig) replyWithin(id string, wait time.Duration) htmlfileapps.Frame {
 	r.t.Helper()
 	deadline := time.Now().Add(wait)
 	for time.Now().Before(deadline) {
@@ -458,7 +458,7 @@ func (r *bridgeRig) replyWithin(id string, wait time.Duration) docapps.Frame {
 		time.Sleep(5 * time.Millisecond)
 	}
 	r.t.Fatalf("no reply to %s", id)
-	return docapps.Frame{}
+	return htmlfileapps.Frame{}
 }
 
 // processAlive reports whether pid exists.

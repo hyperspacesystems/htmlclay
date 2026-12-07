@@ -351,7 +351,7 @@ func doFS(f FSOp) (json.RawMessage, string) {
 	return nil, CodeInvalid
 }
 
-// safeRel is docapps.SafeRel, repeated so the worker trusts nothing the host sent.
+// safeRel is htmlfileapps.SafeRel, repeated so the worker trusts nothing the host sent.
 func safeRel(rel string) bool {
 	if len(rel) > 1024 || filepath.IsAbs(rel) || strings.ContainsRune(rel, 0) || strings.Contains(rel, "\\") {
 		return false

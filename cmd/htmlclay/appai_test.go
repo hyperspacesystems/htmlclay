@@ -14,7 +14,7 @@ import (
 	"github.com/panphora/htmlclay/internal/aiedit"
 	"github.com/panphora/htmlclay/internal/aitools"
 	"github.com/panphora/htmlclay/internal/appcore"
-	"github.com/panphora/htmlclay/internal/docapps"
+	"github.com/panphora/htmlclay/internal/htmlfileapps"
 )
 
 // fakeAsk replaces the engine for one test and puts the real one back.
@@ -173,31 +173,31 @@ func TestAskStopsWhenThePageCancels(t *testing.T) {
 	})
 	r.call("1.1", "ai", "ask", map[string]string{"prompt": "think"})
 	deadline := time.Now().Add(5 * time.Second)
-	for time.Now().Before(deadline) && len(r.a.docApps.runningNow()) == 0 {
+	for time.Now().Before(deadline) && len(r.a.htmlFileApps.runningNow()) == 0 {
 		time.Sleep(2 * time.Millisecond)
 	}
-	if n := len(r.a.docApps.runningNow()); n != 1 {
+	if n := len(r.a.htmlFileApps.runningNow()); n != 1 {
 		t.Fatalf("%d running items, want 1", n)
 	}
-	r.sess.Frame(docapps.Frame{Type: "cancel", ID: "1.1"})
+	r.sess.Frame(htmlfileapps.Frame{Type: "cancel", ID: "1.1"})
 	if reply := r.reply("1.1"); reply.Code != "stopped" {
 		t.Fatalf("a cancelled ask = %+v, want stopped", reply)
 	}
 	deadline = time.Now().Add(5 * time.Second)
-	for time.Now().Before(deadline) && len(r.a.docApps.runningNow()) > 0 {
+	for time.Now().Before(deadline) && len(r.a.htmlFileApps.runningNow()) > 0 {
 		time.Sleep(2 * time.Millisecond)
 	}
-	if n := len(r.a.docApps.runningNow()); n != 0 {
+	if n := len(r.a.htmlFileApps.runningNow()); n != 0 {
 		t.Fatalf("%d running items after the cancel, want none", n)
 	}
 	found := false
-	for _, act := range docapps.RecentActivity(r.a.rt.configDir, r.rec.ID, 20) {
+	for _, act := range htmlfileapps.RecentActivity(r.a.rt.configDir, r.rec.ID, 20) {
 		if act.Kind == "ai" && act.End == "stopped" {
 			found = true
 		}
 	}
 	if !found {
-		t.Fatalf("activity = %+v, want an ai record that ended stopped", docapps.RecentActivity(r.a.rt.configDir, r.rec.ID, 20))
+		t.Fatalf("activity = %+v, want an ai record that ended stopped", htmlfileapps.RecentActivity(r.a.rt.configDir, r.rec.ID, 20))
 	}
 }
 
@@ -230,7 +230,7 @@ func TestAskJSON(t *testing.T) {
 // engine never runs. Bug that fails it: the gate skipping Decide.
 func TestAskWithTheSwitchOffIsNever(t *testing.T) {
 	r := aiRig(t)
-	if err := r.a.docApps.grants.Put(docapps.Grant{AppID: r.rec.ID, Power: "ai", Answer: docapps.AnswerNever, At: time.Now()}); err != nil {
+	if err := r.a.htmlFileApps.grants.Put(htmlfileapps.Grant{AppID: r.rec.ID, Power: "ai", Answer: htmlfileapps.AnswerNever, At: time.Now()}); err != nil {
 		t.Fatal(err)
 	}
 	ran := false
@@ -275,7 +275,7 @@ func TestAskAttachesTheDocumentAndAPickedFile(t *testing.T) {
 	if !strings.Contains(got.System, "The files the app attached") {
 		t.Fatalf("system = %q, want the attached-files preamble", got.System)
 	}
-	records := docapps.RecentActivity(r.a.rt.configDir, r.rec.ID, 20)
+	records := htmlfileapps.RecentActivity(r.a.rt.configDir, r.rec.ID, 20)
 	if len(records) == 0 || records[0].Kind != "ai" || records[0].Files != 2 {
 		t.Fatalf("activity = %+v, want the newest ai record with 2 files", records)
 	}
@@ -350,7 +350,7 @@ func TestAskReadsAPickedFolderThroughAITools(t *testing.T) {
 	if parts := r.textEvents("1.2"); len(parts) != 1 || parts[0] != "three notes" {
 		t.Fatalf("streamed %v, want three notes", parts)
 	}
-	records := docapps.RecentActivity(r.a.rt.configDir, r.rec.ID, 20)
+	records := htmlfileapps.RecentActivity(r.a.rt.configDir, r.rec.ID, 20)
 	if len(records) == 0 || records[0].Kind != "ai" || records[0].Root != real(t, folder) {
 		t.Fatalf("activity = %+v, want the newest ai record rooted at the folder", records)
 	}

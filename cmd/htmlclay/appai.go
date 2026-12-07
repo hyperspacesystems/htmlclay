@@ -16,7 +16,7 @@ import (
 	"github.com/panphora/htmlclay/internal/aitools"
 	"github.com/panphora/htmlclay/internal/appworker"
 	"github.com/panphora/htmlclay/internal/codeset"
-	"github.com/panphora/htmlclay/internal/docapps"
+	"github.com/panphora/htmlclay/internal/htmlfileapps"
 )
 
 // Ask AI limits (01-design.md, "Ask AI reading files" and "Powers").
@@ -119,13 +119,13 @@ type askFile struct {
 	text string
 }
 
-func askRefusal(code string) gateOut { return gateOut{step: docapps.StepRefuse, code: code} }
+func askRefusal(code string) gateOut { return gateOut{step: htmlfileapps.StepRefuse, code: code} }
 
 // resolveRead turns the page's read option into what the agent reads. Only
 // what the app already holds counts: its own file, handles picked in this
 // load, roots it keeps for its loaded code, and a path when it holds full
 // access. A refusal comes back as a gateOut for refuse.
-func (s *appSession) resolveRead(ctx context.Context, rec docapps.Record, raw json.RawMessage) (askInput, gateOut, bool) {
+func (s *appSession) resolveRead(ctx context.Context, rec htmlfileapps.Record, raw json.RawMessage) (askInput, gateOut, bool) {
 	var r askRead
 	if json.Unmarshal(raw, &r) != nil {
 		return askInput{}, askRefusal("invalid"), false
@@ -202,32 +202,32 @@ func (s *appSession) resolveRead(ctx context.Context, rec docapps.Record, raw js
 // readRoot finds a handle the page passed: a pick in this load, or a root the
 // app keeps for its loaded code. A kept root whose row Settings removed
 // answers revoked, as a file call on it does.
-func (s *appSession) readRoot(ctx context.Context, id string) (docapps.Root, gateOut, bool) {
+func (s *appSession) readRoot(ctx context.Context, id string) (htmlfileapps.Root, gateOut, bool) {
 	root, scope, ok := s.handleRoot(id)
 	if !ok {
 		if len(id) == 32 {
-			return docapps.Root{}, askRefusal("revoked"), false
+			return htmlfileapps.Root{}, askRefusal("revoked"), false
 		}
-		return docapps.Root{}, askRefusal("invalid"), false
+		return htmlfileapps.Root{}, askRefusal("invalid"), false
 	}
 	out := s.check(ctx, "files", scope)
 	switch out.step {
-	case docapps.StepGo:
+	case htmlfileapps.StepGo:
 		return root, gateOut{}, true
-	case docapps.StepAskPower:
-		return docapps.Root{}, askRefusal("revoked"), false
+	case htmlfileapps.StepAskPower:
+		return htmlfileapps.Root{}, askRefusal("revoked"), false
 	}
-	return docapps.Root{}, out, false
+	return htmlfileapps.Root{}, out, false
 }
 
 // readPath reads a path the page named, which only an app holding full access
 // for its loaded code may do: a folder goes to the agent, a file is attached.
-func (s *appSession) readPath(ctx context.Context, rec docapps.Record, path string) (askInput, gateOut, bool) {
+func (s *appSession) readPath(ctx context.Context, rec htmlfileapps.Record, path string) (askInput, gateOut, bool) {
 	if !filepath.IsAbs(path) {
 		return askInput{}, askRefusal("invalid"), false
 	}
 	path = filepath.Clean(path)
-	if !s.holdsFullAccess() || docapps.InsideConfig(path, s.a.rt.configDir) {
+	if !s.holdsFullAccess() || htmlfileapps.InsideConfig(path, s.a.rt.configDir) {
 		return askInput{}, askRefusal("permission_denied"), false
 	}
 	res, code := s.workerOp(ctx, appworker.Op{Op: "fs", FS: &appworker.FSOp{Call: "stat", Path: path, Deny: s.a.rt.configDir, Full: true}})
@@ -275,7 +275,7 @@ func (s *appSession) askFolder(path string) (string, bool) {
 	if c, err := filepath.EvalSymlinks(config); err == nil {
 		config = c
 	}
-	if holdsPath(real, config) || docapps.InsideConfig(real, s.a.rt.configDir) {
+	if holdsPath(real, config) || htmlfileapps.InsideConfig(real, s.a.rt.configDir) {
 		return "", false
 	}
 	return real, true
@@ -354,13 +354,13 @@ func askErrorCode(err error, asJSON bool) string {
 	return "unavailable"
 }
 
-func (s *appSession) aiCall(ctx context.Context, c *appCall, f docapps.Frame) {
+func (s *appSession) aiCall(ctx context.Context, c *appCall, f htmlfileapps.Frame) {
 	switch f.Method {
 	case "use":
 		s.use(c, "ai")
 	case "available":
-		if rec, ok := s.record(); ok && slices.ContainsFunc(s.a.docApps.grants.Rows(rec.ID), func(g docapps.Grant) bool {
-			return g.Power == "ai" && g.Answer == docapps.AnswerNever
+		if rec, ok := s.record(); ok && slices.ContainsFunc(s.a.htmlFileApps.grants.Rows(rec.ID), func(g htmlfileapps.Grant) bool {
+			return g.Power == "ai" && g.Answer == htmlfileapps.AnswerNever
 		}) {
 			s.ok(c.id, map[string]any{"ready": false, "engine": ""})
 			return
@@ -375,7 +375,7 @@ func (s *appSession) aiCall(ctx context.Context, c *appCall, f docapps.Frame) {
 	}
 }
 
-func (s *appSession) askAI(ctx context.Context, c *appCall, f docapps.Frame) {
+func (s *appSession) askAI(ctx context.Context, c *appCall, f htmlfileapps.Frame) {
 	var args askArgs
 	if json.Unmarshal(f.Args, &args) != nil || strings.TrimSpace(args.Prompt) == "" {
 		s.fail(c.id, "invalid")
@@ -386,7 +386,7 @@ func (s *appSession) askAI(ctx context.Context, c *appCall, f docapps.Frame) {
 		return
 	}
 	out := s.check(ctx, "ai", "")
-	if out.step != docapps.StepGo {
+	if out.step != htmlfileapps.StepGo {
 		s.refuse(ctx, c, out)
 		return
 	}
@@ -433,7 +433,7 @@ func (s *appSession) askAI(ctx context.Context, c *appCall, f docapps.Frame) {
 		name = "claude"
 	}
 	s.a.setNotice("")
-	release, code := s.a.docApps.asks.take(out.rec.ID, time.Now())
+	release, code := s.a.htmlFileApps.asks.take(out.rec.ID, time.Now())
 	if code != "" {
 		s.fail(c.id, code)
 		return
@@ -450,10 +450,10 @@ func (s *appSession) askAI(ctx context.Context, c *appCall, f docapps.Frame) {
 	if in.folder != "" {
 		label = filepath.Base(in.folder)
 	}
-	run := s.a.docApps.startRun(out.rec, c, "ai", name, label)
+	run := s.a.htmlFileApps.startRun(out.rec, c, "ai", name, label)
 	s.a.changed()
 	defer func() {
-		s.a.docApps.endRun(run)
+		s.a.htmlFileApps.endRun(run)
 		s.a.changed()
 	}()
 
@@ -470,7 +470,7 @@ func (s *appSession) askAI(ctx context.Context, c *appCall, f docapps.Frame) {
 			return
 		}
 		data, _ := json.Marshal(chunk)
-		s.send(docapps.Frame{Type: "event", ID: c.id, Name: "text", Data: data})
+		s.send(htmlfileapps.Frame{Type: "event", ID: c.id, Name: "text", Data: data})
 	}
 	var result aiedit.AskResult
 	var err error
@@ -515,7 +515,7 @@ func (s *appSession) askAI(ctx context.Context, c *appCall, f docapps.Frame) {
 		}
 		s.ok(c.id, reply)
 	}
-	s.a.logApp(out.rec.ID, docapps.Activity{Kind: "ai", Engine: result.Engine, Model: result.Model, Root: in.folder, Files: len(in.files),
+	s.a.logApp(out.rec.ID, htmlfileapps.Activity{Kind: "ai", Engine: result.Engine, Model: result.Model, Root: in.folder, Files: len(in.files),
 		In: len(args.Prompt) + len(args.System), Out: sent, Ms: time.Since(started).Milliseconds(), End: end})
 }
 
@@ -532,14 +532,14 @@ func (s *appSession) holdsFullAccess() bool {
 	loaded := s.loaded
 	s.mu.Unlock()
 	verdict, _ := s.a.readTier(rec.DocumentPath)
-	in := docapps.Input{
+	in := htmlfileapps.Input{
 		Verdict:  verdict,
 		Loaded:   codeset.Set{Hash: loaded.Hash, Unpinned: loaded.Unpinned},
 		Declared: loaded.Can,
 		Key:      "full-access",
-		Rows:     s.a.docApps.grants.Rows(rec.ID),
+		Rows:     s.a.htmlFileApps.grants.Rows(rec.ID),
 	}
-	return docapps.Judge(in, verdict.Code, false).Step == docapps.StepGo
+	return htmlfileapps.Judge(in, verdict.Code, false).Step == htmlfileapps.StepGo
 }
 
 // askPreamble is the fixed start of every Ask AI system prompt that attaches

@@ -11,11 +11,11 @@ import (
 	"time"
 
 	"github.com/panphora/htmlclay/internal/appcore"
-	"github.com/panphora/htmlclay/internal/docapps"
+	"github.com/panphora/htmlclay/internal/htmlfileapps"
 )
 
 // waitNative waits for the host's native step for one call id.
-func (r *bridgeRig) waitNative(id string) docapps.Frame {
+func (r *bridgeRig) waitNative(id string) htmlfileapps.Frame {
 	r.t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
@@ -27,7 +27,7 @@ func (r *bridgeRig) waitNative(id string) docapps.Frame {
 		time.Sleep(2 * time.Millisecond)
 	}
 	r.t.Fatalf("no native step for %s; frames %+v", id, r.sent())
-	return docapps.Frame{}
+	return htmlfileapps.Frame{}
 }
 
 // answerPick waits for the host's native step and reports a panel's choice.
@@ -35,18 +35,18 @@ func (r *bridgeRig) answerPick(id, path string) {
 	r.t.Helper()
 	r.waitNative(id)
 	if path == "" {
-		r.sess.Frame(docapps.Frame{Type: "native", ID: id, Value: json.RawMessage("null")})
+		r.sess.Frame(htmlfileapps.Frame{Type: "native", ID: id, Value: json.RawMessage("null")})
 		return
 	}
 	value, err := json.Marshal(map[string]string{"path": path})
 	if err != nil {
 		r.t.Fatal(err)
 	}
-	r.sess.Frame(docapps.Frame{Type: "native", ID: id, Value: value})
+	r.sess.Frame(htmlfileapps.Frame{Type: "native", ID: id, Value: value})
 }
 
 // finalReply waits for the answer to a call that had a native step first.
-func (r *bridgeRig) finalReply(id string) docapps.Frame {
+func (r *bridgeRig) finalReply(id string) htmlfileapps.Frame {
 	r.t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
@@ -58,7 +58,7 @@ func (r *bridgeRig) finalReply(id string) docapps.Frame {
 		time.Sleep(2 * time.Millisecond)
 	}
 	r.t.Fatalf("no answer for %s; frames %+v", id, r.sent())
-	return docapps.Frame{}
+	return htmlfileapps.Frame{}
 }
 
 // handleOf reads the handle a pick answered with.
@@ -130,7 +130,7 @@ func TestAPickThatNamesAForbiddenPlaceIsRefused(t *testing.T) {
 func TestANativeFrameNobodyAskedForIsIgnored(t *testing.T) {
 	r := newBridgeRig(t, appBridgeHTML)
 	r.freshLoad()
-	r.sess.Frame(docapps.Frame{Type: "native", ID: "9.9", Value: json.RawMessage(`{"path":"/tmp"}`)})
+	r.sess.Frame(htmlfileapps.Frame{Type: "native", ID: "9.9", Value: json.RawMessage(`{"path":"/tmp"}`)})
 	folder := t.TempDir()
 	r.call("1.1", "files", "chooseFolder", nil)
 	r.answerPick("1.1", folder)
@@ -174,24 +174,24 @@ func TestKeepAsksOnceAndComesBackNextLaunch(t *testing.T) {
 	r.call("1.1", "files", "chooseFolder", map[string]any{"keep": true})
 	r.answerPick("1.1", folder)
 	ask := r.answer(appcore.RequestAppPower, "allow")
-	if ask.Power != docapps.KeyFilesKeep || ask.Target != filepath.Base(folder) {
+	if ask.Power != htmlfileapps.KeyFilesKeep || ask.Target != filepath.Base(folder) {
 		t.Fatalf("the keep question = %+v", ask)
 	}
 	h := r.handleOf("1.1")
-	var row docapps.Grant
+	var row htmlfileapps.Grant
 	for _, candidate := range r.rows() {
 		if candidate.Power == "files" && candidate.Scope == h.ID {
 			row = candidate
 		}
 	}
-	if row.Answer != docapps.AnswerAllow || row.Code != r.loadedCode() || row.Root == nil || len(row.Root.Bookmark) == 0 {
+	if row.Answer != htmlfileapps.AnswerAllow || row.Code != r.loadedCode() || row.Root == nil || len(row.Root.Bookmark) == 0 {
 		t.Fatalf("the kept row = %+v", row)
 	}
 	next := r.newSession(1)
 	data := mustReadFile(t, r.doc)
 	nonce, _ := r.a.appServed(r.doc, data, data, "http://127.0.0.1:1212/"+filepath.Base(r.doc))
-	next.Frame(docapps.Frame{Type: "page", ID: "7", Served: nonce})
-	next.Frame(docapps.Frame{Type: "call", ID: "7.1", Power: "files", Method: "kept"})
+	next.Frame(htmlfileapps.Frame{Type: "page", ID: "7", Served: nonce})
+	next.Frame(htmlfileapps.Frame{Type: "call", ID: "7.1", Power: "files", Method: "kept"})
 	r.drop()
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) && r.count("reply", "") == 0 {
@@ -239,7 +239,7 @@ func TestNeverKeepingLeavesPicksWorking(t *testing.T) {
 	h := r.handleOf("1.1")
 	kept := false
 	for _, row := range r.rows() {
-		if row.Power == docapps.KeyFilesKeep && row.Answer == docapps.AnswerNever {
+		if row.Power == htmlfileapps.KeyFilesKeep && row.Answer == htmlfileapps.AnswerNever {
 			kept = true
 		}
 		if row.Power == "files" {
@@ -287,16 +287,16 @@ func TestRemovedFolderStopsAtTheNextCall(t *testing.T) {
 	next := r.newSession(2)
 	data := mustReadFile(t, r.doc)
 	nonce, _ := r.a.appServed(r.doc, data, data, "http://127.0.0.1:1212/"+filepath.Base(r.doc))
-	next.Frame(docapps.Frame{Type: "page", ID: "7", Served: nonce})
+	next.Frame(htmlfileapps.Frame{Type: "page", ID: "7", Served: nonce})
 	r.drop()
-	next.Frame(docapps.Frame{Type: "call", ID: "7.1", Power: "files", Method: "readText", Args: argsJSON(t, map[string]any{"handle": kept.ID, "path": "a.txt"})})
+	next.Frame(htmlfileapps.Frame{Type: "call", ID: "7.1", Power: "files", Method: "readText", Args: argsJSON(t, map[string]any{"handle": kept.ID, "path": "a.txt"})})
 	if f := r.reply("7.1"); !f.OK {
 		t.Fatalf("read before the removal = %+v", f)
 	}
-	if err := r.a.revokeGrants(r.rec.ID, func(g docapps.Grant) bool { return g.Power == "files" && g.Scope == kept.ID }, false); err != nil {
+	if err := r.a.revokeGrants(r.rec.ID, func(g htmlfileapps.Grant) bool { return g.Power == "files" && g.Scope == kept.ID }, false); err != nil {
 		t.Fatal(err)
 	}
-	next.Frame(docapps.Frame{Type: "call", ID: "7.2", Power: "files", Method: "readText", Args: argsJSON(t, map[string]any{"handle": kept.ID, "path": "a.txt"})})
+	next.Frame(htmlfileapps.Frame{Type: "call", ID: "7.2", Power: "files", Method: "readText", Args: argsJSON(t, map[string]any{"handle": kept.ID, "path": "a.txt"})})
 	if f := r.reply("7.2"); f.Code != "revoked" {
 		t.Fatalf("read after the removal = %+v, want revoked", f)
 	}
@@ -305,10 +305,10 @@ func TestRemovedFolderStopsAtTheNextCall(t *testing.T) {
 	r.answerPick("7.3", folder)
 	r.answer(appcore.RequestAppPower, "allow")
 	picked := r.handleOf("7.3")
-	if err := r.a.revokeGrants(r.rec.ID, func(g docapps.Grant) bool { return g.Power == "files" && g.Scope == picked.ID }, false); err != nil {
+	if err := r.a.revokeGrants(r.rec.ID, func(g htmlfileapps.Grant) bool { return g.Power == "files" && g.Scope == picked.ID }, false); err != nil {
 		t.Fatal(err)
 	}
-	next.Frame(docapps.Frame{Type: "call", ID: "7.4", Power: "files", Method: "readText", Args: argsJSON(t, map[string]any{"handle": picked.ID, "path": "a.txt"})})
+	next.Frame(htmlfileapps.Frame{Type: "call", ID: "7.4", Power: "files", Method: "readText", Args: argsJSON(t, map[string]any{"handle": picked.ID, "path": "a.txt"})})
 	if f := r.reply("7.4"); f.Code != "revoked" {
 		t.Fatalf("read in the window that picked and kept it, after the removal = %+v, want revoked", f)
 	}
@@ -329,7 +329,7 @@ func TestTheWorkerGoingAwayFailsWaitingOps(t *testing.T) {
 	for time.Now().Before(deadline) && !r.sentWorkerOp() {
 		time.Sleep(2 * time.Millisecond)
 	}
-	r.sess.Frame(docapps.Frame{Type: "worker", Name: "gone"})
+	r.sess.Frame(htmlfileapps.Frame{Type: "worker", Name: "gone"})
 	if f := r.reply("1.2"); f.Code != "io_error" {
 		t.Fatalf("the waiting op answered %+v, want io_error", f)
 	}

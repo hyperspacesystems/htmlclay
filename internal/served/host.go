@@ -74,10 +74,10 @@ type Options struct {
 	// InternalDir is the app's own data folder. Nothing under it, and nothing
 	// under a dot-prefixed folder of a root, is a wire target.
 	InternalDir string
-	// DocumentApp says what the page menu offers for running a document as its
+	// HTMLFileApp says what the page menu offers for running a document as its
 	// own app: "install", "open" or "". inApp is a request from the app's own
 	// window, which gets neither.
-	DocumentApp func(absPath string, inApp bool) string
+	HTMLFileApp func(absPath string, inApp bool) string
 	// AppServed is asked for each document response to an HTML Clay app window.
 	// It records the code the served bytes hold and returns the nonce for
 	// X-Clay-Served and, when the document declares full-access, the window's
@@ -142,7 +142,7 @@ func NewHost(o Options) *Host {
 		onRetire:        o.OnRetire,
 		internalDir:     o.InternalDir,
 		heldCopy:        o.HeldCopy,
-		documentApp:     o.DocumentApp,
+		htmlFileApp:     o.HTMLFileApp,
 		appServed:       o.AppServed,
 		installApp:      o.InstallApp,
 		openApp:         o.OpenApp,

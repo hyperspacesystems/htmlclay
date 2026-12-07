@@ -3,7 +3,7 @@ package appcore
 import (
 	"time"
 
-	"github.com/panphora/htmlclay/internal/docapps"
+	"github.com/panphora/htmlclay/internal/htmlfileapps"
 )
 
 // SnapshotVersion is the wire format's version. A shell refuses a snapshot whose v
@@ -354,15 +354,15 @@ type Request struct {
 	// Power, Target and Loads belong to an app window's questions: the power
 	// asked for, the folder or file it names, and the hosts of the loaded code's
 	// unpinned outside scripts. CodeChange is the code-change question's diff.
-	Power      string          `json:"power,omitempty"`
-	Target     string          `json:"target,omitempty"`
-	Loads      []string        `json:"loads,omitempty"`
-	CodeChange *docapps.Change `json:"codeChange,omitempty"`
+	Power      string               `json:"power,omitempty"`
+	Target     string               `json:"target,omitempty"`
+	Loads      []string             `json:"loads,omitempty"`
+	CodeChange *htmlfileapps.Change `json:"codeChange,omitempty"`
 	// Typed asks for the typed phrase, Action is what the app is trying to do,
 	// and Fixes are the unpinned scripts the refusal panel lists.
-	Typed  bool                `json:"typed,omitempty"`
-	Action string              `json:"action,omitempty"`
-	Fixes  []docapps.ScriptFix `json:"fixes,omitempty"`
+	Typed  bool                     `json:"typed,omitempty"`
+	Action string                   `json:"action,omitempty"`
+	Fixes  []htmlfileapps.ScriptFix `json:"fixes,omitempty"`
 }
 
 // Waiting kinds: the preview's eight, and a removal sync holds (08-sync.md 8.34).
@@ -475,9 +475,9 @@ type Preferences struct {
 	// "codex", or a custom command's name.
 	AIEditTool  string       `json:"aiEditTool"`
 	AIEditTools []AIEditTool `json:"aiEditTools"`
-	// DocumentApps shows "Install as app" in document menus. Off only hides the
+	// HTMLFileApps shows "Install as app" in document menus. Off only hides the
 	// item; installed apps keep opening.
-	DocumentApps bool `json:"documentApps"`
+	HTMLFileApps bool `json:"htmlFileApps"`
 	// OfflineCopies is whether HTML Clay keeps offline copies of the files documents
 	// load; OfflineSpace is the space they may take (OfflineSpace500 and the rest).
 	OfflineCopies bool   `json:"offlineCopies"`

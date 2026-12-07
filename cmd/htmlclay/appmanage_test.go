@@ -11,7 +11,7 @@ import (
 
 	"github.com/panphora/htmlclay/internal/aiedit"
 	"github.com/panphora/htmlclay/internal/appcore"
-	"github.com/panphora/htmlclay/internal/docapps"
+	"github.com/panphora/htmlclay/internal/htmlfileapps"
 )
 
 // TestRevokeAllStopsAndTellsTheWindow: taking every power back stops the calls
@@ -33,11 +33,11 @@ func TestRevokeAllStopsAndTellsTheWindow(t *testing.T) {
 	})
 	r.call("1.2", "ai", "ask", map[string]string{"prompt": "think"})
 	deadline := time.Now().Add(5 * time.Second)
-	for time.Now().Before(deadline) && len(r.a.docApps.runningNow()) == 0 {
+	for time.Now().Before(deadline) && len(r.a.htmlFileApps.runningNow()) == 0 {
 		time.Sleep(2 * time.Millisecond)
 	}
 	r.drop()
-	if err := r.a.revokeGrants(r.rec.ID, func(g docapps.Grant) bool { return g.Answer == docapps.AnswerAllow }, true); err != nil {
+	if err := r.a.revokeGrants(r.rec.ID, func(g htmlfileapps.Grant) bool { return g.Answer == htmlfileapps.AnswerAllow }, true); err != nil {
 		t.Fatal(err)
 	}
 	if reply := r.reply("1.2"); reply.Code != "revoked" {
@@ -52,7 +52,7 @@ func TestRevokeAllStopsAndTellsTheWindow(t *testing.T) {
 		t.Fatalf("the picked handle after Revoke All = %+v, want revoked", reply)
 	}
 	kinds := map[string]int{}
-	for _, act := range docapps.RecentActivity(r.a.rt.configDir, r.rec.ID, 20) {
+	for _, act := range htmlfileapps.RecentActivity(r.a.rt.configDir, r.rec.ID, 20) {
 		kinds[act.Kind]++
 	}
 	if kinds["revoke"] == 0 {
@@ -72,7 +72,7 @@ func TestTurningAskAIOffStopsTheRunningAsk(t *testing.T) {
 	})
 	r.call("1.1", "ai", "ask", map[string]string{"prompt": "think"})
 	deadline := time.Now().Add(5 * time.Second)
-	for time.Now().Before(deadline) && len(r.a.docApps.runningNow()) == 0 {
+	for time.Now().Before(deadline) && len(r.a.htmlFileApps.runningNow()) == 0 {
 		time.Sleep(2 * time.Millisecond)
 	}
 	if err := r.a.setAppAskAI(r.rec.ID, false); err != nil {
@@ -120,16 +120,16 @@ func TestTurningAskAIOffStopsTheRunningAsk(t *testing.T) {
 func TestUninstallForgetsGrantsAndActivity(t *testing.T) {
 	r := newBridgeRig(t, appBridgeHTML)
 	r.freshLoad()
-	root := docapps.Root{ID: newHandleID(), Kind: "directory", Path: t.TempDir()}
+	root := htmlfileapps.Root{ID: newHandleID(), Kind: "directory", Path: t.TempDir()}
 	r.keepRoot(root, r.loadedCode())
-	r.a.logApp(r.rec.ID, docapps.Activity{Kind: "install"})
-	if err := r.a.uninstallDocAppByID(r.rec.ID); err != nil {
+	r.a.logApp(r.rec.ID, htmlfileapps.Activity{Kind: "install"})
+	if err := r.a.uninstallHTMLFileAppByID(r.rec.ID); err != nil {
 		t.Fatal(err)
 	}
-	if rows := r.a.docApps.grants.Rows(r.rec.ID); len(rows) != 0 {
+	if rows := r.a.htmlFileApps.grants.Rows(r.rec.ID); len(rows) != 0 {
 		t.Fatalf("uninstall left %+v", rows)
 	}
-	if _, err := os.Stat(docapps.AppDir(r.a.rt.configDir, r.rec.ID)); !os.IsNotExist(err) {
+	if _, err := os.Stat(htmlfileapps.AppDir(r.a.rt.configDir, r.rec.ID)); !os.IsNotExist(err) {
 		t.Fatalf("uninstall left the app's folder: %v", err)
 	}
 }
@@ -145,7 +145,7 @@ func TestStopInRunningNow(t *testing.T) {
 	})
 	r.call("1.1", "ai", "ask", map[string]string{"prompt": "think"})
 	deadline := time.Now().Add(5 * time.Second)
-	for time.Now().Before(deadline) && len(r.a.docApps.runningNow()) == 0 {
+	for time.Now().Before(deadline) && len(r.a.htmlFileApps.runningNow()) == 0 {
 		time.Sleep(2 * time.Millisecond)
 	}
 	items := r.a.runningNowFacts()
@@ -166,7 +166,7 @@ func TestStopInRunningNow(t *testing.T) {
 		t.Fatalf("%d Running now items after Stop, want none", n)
 	}
 	found := false
-	for _, act := range docapps.RecentActivity(r.a.rt.configDir, r.rec.ID, 20) {
+	for _, act := range htmlfileapps.RecentActivity(r.a.rt.configDir, r.rec.ID, 20) {
 		if act.Kind == "stop" {
 			found = true
 		}

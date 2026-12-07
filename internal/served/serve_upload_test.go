@@ -206,7 +206,7 @@ func TestServedDocumentOffersItsApp(t *testing.T) {
 	host := NewHost(Options{
 		Assets:          assets.ProductFS(),
 		CompileTailwind: func(string) (string, error) { return "", nil },
-		DocumentApp: func(absPath string, inApp bool) string {
+		HTMLFileApp: func(absPath string, inApp bool) string {
 			gotPath, gotInApp = absPath, inApp
 			return offer
 		},
@@ -274,7 +274,7 @@ func TestServedDocumentOffersItsApp(t *testing.T) {
 		t.Fatalf("actions = %v", actions)
 	}
 	if gotPath != docPath || gotInApp {
-		t.Fatalf("DocumentApp got %q inApp %v", gotPath, gotInApp)
+		t.Fatalf("HTMLFileApp got %q inApp %v", gotPath, gotInApp)
 	}
 
 	offer = ""

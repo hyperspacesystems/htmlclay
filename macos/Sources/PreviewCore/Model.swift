@@ -464,23 +464,23 @@ public struct PreferenceState: Codable, Equatable, Sendable {
     /// The AI tools this Mac has, as the host found them.
     public var aiEditTools: [AIEditTool]
     /// Shows Install as app in document menus. On by default; off only hides the item.
-    public var documentApps: Bool
+    public var htmlFileApps: Bool
     /// Whether HTML Clay keeps offline copies of the files HTML files load.
     public var offlineCopies: Bool
     /// The space the copies may take.
     public var offlineSpace: OfflineSpace
-    public init(openAtLogin: Bool = true, aiEditing: Bool = true, appearance: Appearance = .system, yourName: String = "", useName: Bool = false, openAtLoginChosen: Bool = true, aiEditTool: String = "", aiEditTools: [AIEditTool] = [], documentApps: Bool = true, offlineCopies: Bool = true, offlineSpace: OfflineSpace = .mb500) {
+    public init(openAtLogin: Bool = true, aiEditing: Bool = true, appearance: Appearance = .system, yourName: String = "", useName: Bool = false, openAtLoginChosen: Bool = true, aiEditTool: String = "", aiEditTools: [AIEditTool] = [], htmlFileApps: Bool = true, offlineCopies: Bool = true, offlineSpace: OfflineSpace = .mb500) {
         self.useName = useName
         self.openAtLogin = openAtLogin; self.aiEditing = aiEditing; self.appearance = appearance; self.yourName = yourName
         self.openAtLoginChosen = openAtLoginChosen
         self.aiEditTool = aiEditTool; self.aiEditTools = aiEditTools
-        self.documentApps = documentApps
+        self.htmlFileApps = htmlFileApps
         self.offlineCopies = offlineCopies; self.offlineSpace = offlineSpace
     }
 
     private enum CodingKeys: String, CodingKey {
         case openAtLogin, aiEditing, appearance, yourName, useName, openAtLoginChosen, aiEditTool, aiEditTools,
-             documentApps, offlineCopies, offlineSpace
+             htmlFileApps, offlineCopies, offlineSpace
     }
 
     public init(from decoder: Decoder) throws {
@@ -493,7 +493,7 @@ public struct PreferenceState: Codable, Equatable, Sendable {
         openAtLoginChosen = try container.decode(Bool.self, forKey: .openAtLoginChosen)
         aiEditTool = try container.decode(String.self, forKey: .aiEditTool)
         aiEditTools = try container.decode([AIEditTool].self, forKey: .aiEditTools)
-        documentApps = try container.decodeIfPresent(Bool.self, forKey: .documentApps) ?? true
+        htmlFileApps = try container.decodeIfPresent(Bool.self, forKey: .htmlFileApps) ?? true
         offlineCopies = try container.decodeIfPresent(Bool.self, forKey: .offlineCopies) ?? true
         let space = try container.decodeIfPresent(String.self, forKey: .offlineSpace) ?? ""
         offlineSpace = OfflineSpace(rawValue: space) ?? .mb500
@@ -771,7 +771,7 @@ public enum HostAction: Equatable, Sendable {
     case setSyncPaused(Bool)
     case setOpenAtLogin(Bool)
     case setAIEditing(Bool)
-    case setDocumentApps(Bool)
+    case setHTMLFileApps(Bool)
     case dismissProgramsRetiredNotice
     case setOfflineCopies(Bool)
     case setOfflineSpace(OfflineSpace)

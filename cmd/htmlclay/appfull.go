@@ -15,7 +15,7 @@ import (
 	"github.com/panphora/htmlclay/internal/appcore"
 	"github.com/panphora/htmlclay/internal/appworker"
 	"github.com/panphora/htmlclay/internal/confirm"
-	"github.com/panphora/htmlclay/internal/docapps"
+	"github.com/panphora/htmlclay/internal/htmlfileapps"
 	"github.com/panphora/htmlclay/internal/runner"
 	"github.com/panphora/htmlclay/internal/tier"
 )
@@ -166,7 +166,7 @@ func checkFile(method string, raw json.RawMessage, configDir string) (*appworker
 
 // fullAccessCall is every full-access call: the checks, the gate, then a
 // command or one file operation through the worker.
-func (s *appSession) fullAccessCall(ctx context.Context, c *appCall, f docapps.Frame) {
+func (s *appSession) fullAccessCall(ctx context.Context, c *appCall, f htmlfileapps.Frame) {
 	if f.Method == "use" {
 		s.use(c, "full-access")
 		return
@@ -197,7 +197,7 @@ func (s *appSession) fullAccessCall(ctx context.Context, c *appCall, f docapps.F
 		action, target = fsop.Call, fsop.Path
 	}
 	out := s.fullAccessGate(ctx, action, target)
-	if out.step != docapps.StepGo {
+	if out.step != htmlfileapps.StepGo {
 		if out.code == "unpinned_script" {
 			go s.offerScriptFix(rec)
 		}
@@ -217,7 +217,7 @@ func (s *appSession) fullAccessCall(ctx context.Context, c *appCall, f docapps.F
 func (s *appSession) fullAccessGate(ctx context.Context, action, target string) gateOut {
 	for round := 0; round < 3; round++ {
 		out := s.check(ctx, "full-access", "")
-		if out.step != docapps.StepAskPower {
+		if out.step != htmlfileapps.StepAskPower {
 			return out
 		}
 		next, again := s.askFullAccess(ctx, out, action, target)
@@ -225,7 +225,7 @@ func (s *appSession) fullAccessGate(ctx context.Context, action, target string) 
 			return next
 		}
 	}
-	return gateOut{step: docapps.StepRefuse, code: "dismissed"}
+	return gateOut{step: htmlfileapps.StepRefuse, code: "dismissed"}
 }
 
 // askFullAccess asks the one question Decide chose for the loaded code: one
@@ -234,9 +234,9 @@ func (s *appSession) fullAccessGate(ctx context.Context, action, target string) 
 // name with its path in target. It writes the answer; again means check should
 // run once more.
 func (s *appSession) askFullAccess(ctx context.Context, out gateOut, action, target string) (gateOut, bool) {
-	d := s.a.docApps
+	d := s.a.htmlFileApps
 	rec, in, dec := out.rec, out.in, out.decision
-	typed := dec.Kind == docapps.AskTyped
+	typed := dec.Kind == htmlfileapps.AskTyped
 	answers := []string{"deny", "never", "allow"}
 	if dec.Checkbox {
 		answers = append(answers, "allow-follow")
@@ -245,7 +245,7 @@ func (s *appSession) askFullAccess(ctx context.Context, out gateOut, action, tar
 		Origin: in.Verdict.Tier.String(), Action: action, Target: target, Typed: typed, Answers: answers}
 	snap, have := s.loadedCode(rec, in.Loaded.Hash)
 	if have {
-		whole := docapps.Compare(docapps.Snapshot{}, true, snap, nil)
+		whole := htmlfileapps.Compare(htmlfileapps.Snapshot{}, true, snap, nil)
 		q.CodeChange = &whole
 	}
 	choice, text := s.ask(ctx, rec, q)
@@ -258,43 +258,43 @@ func (s *appSession) askFullAccess(ctx context.Context, out gateOut, action, tar
 	switch choice {
 	case "allow", "allow-follow":
 		if typed && !confirm.PhraseOK(text) {
-			return gateOut{step: docapps.StepRefuse, code: "dismissed"}, false
+			return gateOut{step: htmlfileapps.StepRefuse, code: "dismissed"}, false
 		}
-		row := docapps.Grant{AppID: rec.ID, Power: "full-access", Answer: docapps.AnswerAllow,
+		row := htmlfileapps.Grant{AppID: rec.ID, Power: "full-access", Answer: htmlfileapps.AnswerAllow,
 			Code: in.Loaded.Hash, Tier: tierName, Typed: typed, At: at}
 		follow := choice == "allow-follow" && dec.Checkbox && now.Tier == tier.Mine && now.Code == in.Loaded.Hash
 		if follow {
-			row.Follow = docapps.FollowMine
+			row.Follow = htmlfileapps.FollowMine
 		}
 		if err := d.grants.Put(row); err != nil {
-			return gateOut{step: docapps.StepRefuse, code: "io_error"}, false
+			return gateOut{step: htmlfileapps.StepRefuse, code: "io_error"}, false
 		}
 		if have {
 			s.a.saveSnapshot(rec.ID, snap)
 		}
-		s.a.logApp(rec.ID, docapps.Activity{Kind: "grant", Power: "full-access", Code: in.Loaded.Hash,
+		s.a.logApp(rec.ID, htmlfileapps.Activity{Kind: "grant", Power: "full-access", Code: in.Loaded.Hash,
 			Tier: tierName, Typed: typed, Follow: follow})
 		return gateOut{}, true
 	case "never":
-		d.grants.Put(docapps.Grant{AppID: rec.ID, Power: "full-access", Answer: docapps.AnswerNever, Tier: tierName, At: at})
-		s.a.logApp(rec.ID, docapps.Activity{Kind: "never", Power: "full-access", Code: in.Loaded.Hash, Tier: tierName})
-		return gateOut{step: docapps.StepRefuse, code: "never"}, false
+		d.grants.Put(htmlfileapps.Grant{AppID: rec.ID, Power: "full-access", Answer: htmlfileapps.AnswerNever, Tier: tierName, At: at})
+		s.a.logApp(rec.ID, htmlfileapps.Activity{Kind: "never", Power: "full-access", Code: in.Loaded.Hash, Tier: tierName})
+		return gateOut{step: htmlfileapps.StepRefuse, code: "never"}, false
 	}
-	return gateOut{step: docapps.StepRefuse, code: "dismissed"}, false
+	return gateOut{step: htmlfileapps.StepRefuse, code: "dismissed"}, false
 }
 
 // loadedCode is the loaded code's snapshot: the saved one, or one taken from
 // the file while it still holds that code.
-func (s *appSession) loadedCode(rec docapps.Record, hash string) (docapps.Snapshot, bool) {
-	if snap, ok := docapps.LoadSnapshot(s.a.rt.configDir, rec.ID, hash); ok {
+func (s *appSession) loadedCode(rec htmlfileapps.Record, hash string) (htmlfileapps.Snapshot, bool) {
+	if snap, ok := htmlfileapps.LoadSnapshot(s.a.rt.configDir, rec.ID, hash); ok {
 		return snap, true
 	}
 	verdict, data := s.a.readTier(rec.DocumentPath)
 	if data == nil || verdict.Code != hash {
-		return docapps.Snapshot{}, false
+		return htmlfileapps.Snapshot{}, false
 	}
-	decl, _ := docapps.ParseDeclaration(data)
-	snap, err := docapps.TakeSnapshot(data, hash, decl.Powers())
+	decl, _ := htmlfileapps.ParseDeclaration(data)
+	snap, err := htmlfileapps.TakeSnapshot(data, hash, decl.Powers())
 	return snap, err == nil
 }
 
@@ -307,10 +307,10 @@ func (s *appSession) noteFollowedCode(out gateOut) {
 		return
 	}
 	for _, r := range out.in.Rows {
-		if r.Power != "full-access" || r.Answer != docapps.AnswerAllow || r.Follow != docapps.FollowMine || r.Code == hash {
+		if r.Power != "full-access" || r.Answer != htmlfileapps.AnswerAllow || r.Follow != htmlfileapps.FollowMine || r.Code == hash {
 			continue
 		}
-		d := s.a.docApps
+		d := s.a.htmlFileApps
 		d.followMu.Lock()
 		seen := d.followSeen[out.rec.ID] == hash
 		if !seen {
@@ -321,7 +321,7 @@ func (s *appSession) noteFollowedCode(out gateOut) {
 		}
 		d.followMu.Unlock()
 		if !seen {
-			s.a.logApp(out.rec.ID, docapps.Activity{Kind: "code-change", Code: hash, Tier: "mine", Follow: true})
+			s.a.logApp(out.rec.ID, htmlfileapps.Activity{Kind: "code-change", Code: hash, Tier: "mine", Follow: true})
 		}
 		return
 	}
@@ -337,7 +337,7 @@ type runReply struct {
 // runCommand runs one approved command, retrying once with a fresh login PATH
 // when the command was not found, and answers the page with how it ended.
 func (s *appSession) runCommand(ctx context.Context, c *appCall, out gateOut, r runCall) {
-	d, rec := s.a.docApps, out.rec
+	d, rec := s.a.htmlFileApps, out.rec
 	run := d.startRun(rec, c, "command", "", commandLine(r.argv()))
 	s.a.changed()
 	defer func() {
@@ -358,7 +358,7 @@ func (s *appSession) runCommand(ctx context.Context, c *appCall, out gateOut, r 
 		if d.closing.Load() {
 			end = "host-gone"
 		}
-		s.a.logApp(rec.ID, docapps.Activity{Kind: "command", Phase: "end", Run: run, Argv: cutArgv(r.argv()), End: end, Ms: time.Since(started).Milliseconds()})
+		s.a.logApp(rec.ID, htmlfileapps.Activity{Kind: "command", Phase: "end", Run: run, Argv: cutArgv(r.argv()), End: end, Ms: time.Since(started).Milliseconds()})
 		s.fail(c.id, "host_gone")
 	case res.Code == appworker.CodeNotFound:
 		s.failWith(c.id, "invalid", commandNotFound)
@@ -369,7 +369,7 @@ func (s *appSession) runCommand(ctx context.Context, c *appCall, out gateOut, r 
 		if end == "" {
 			end = "stopped" // the worker died under it
 		}
-		s.a.logApp(rec.ID, docapps.Activity{Kind: "command", Phase: "end", Run: run, Argv: cutArgv(r.argv()), Exit: res.Exit, End: end, Ms: time.Since(started).Milliseconds()})
+		s.a.logApp(rec.ID, htmlfileapps.Activity{Kind: "command", Phase: "end", Run: run, Argv: cutArgv(r.argv()), Exit: res.Exit, End: end, Ms: time.Since(started).Milliseconds()})
 		var v appworker.ExecValue
 		json.Unmarshal(res.Value, &v)
 		if end == "code-change" || end == "reload" || end == "quit" {
@@ -409,7 +409,7 @@ func (s *appSession) execute(ctx context.Context, c *appCall, out gateOut, run s
 	start := func(pid int) {
 		if !logged {
 			logged = true
-			s.a.logApp(out.rec.ID, docapps.Activity{Kind: "command", Phase: "start", Run: run, Argv: cutArgv(e.Argv),
+			s.a.logApp(out.rec.ID, htmlfileapps.Activity{Kind: "command", Phase: "start", Run: run, Argv: cutArgv(e.Argv),
 				Dir: e.Dir, PID: pid, Code: out.in.Loaded.Hash, Tier: out.in.Verdict.Tier.String()})
 		}
 	}
@@ -423,7 +423,7 @@ func (s *appSession) execute(ctx context.Context, c *appCall, out gateOut, run s
 			}
 			if r.Stream != "" && e.Stream {
 				data, _ := json.Marshal(strings.ToValidUTF8(string(r.Chunk), "\uFFFD"))
-				s.send(docapps.Frame{Type: "event", ID: c.id, Name: r.Stream, Data: data})
+				s.send(htmlfileapps.Frame{Type: "event", ID: c.id, Name: r.Stream, Data: data})
 			}
 			if r.Done {
 				if r.Code != "" && logged {
@@ -477,7 +477,7 @@ func (s *appSession) fullFile(ctx context.Context, c *appCall, out gateOut, meth
 			s.ok(c.id, base64.StdEncoding.EncodeToString(data))
 		}
 	case "list", "stat":
-		s.send(docapps.Frame{Type: "reply", ID: c.id, OK: true, Value: res.Value})
+		s.send(htmlfileapps.Frame{Type: "reply", ID: c.id, OK: true, Value: res.Value})
 	default:
 		s.ok(c.id, nil)
 	}
@@ -485,7 +485,7 @@ func (s *appSession) fullFile(ctx context.Context, c *appCall, out gateOut, meth
 
 func (s *appSession) sendWorker(op appworker.Op) bool {
 	data, err := json.Marshal(op)
-	return err == nil && s.send(docapps.Frame{Type: "worker", Data: data})
+	return err == nil && s.send(htmlfileapps.Frame{Type: "worker", Data: data})
 }
 
 // commandLine is a command as Running now and the questions show it: the

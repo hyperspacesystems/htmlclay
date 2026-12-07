@@ -18,7 +18,7 @@ import (
 
 	"github.com/panphora/htmlclay/internal/browser"
 	"github.com/panphora/htmlclay/internal/config"
-	"github.com/panphora/htmlclay/internal/docapps"
+	"github.com/panphora/htmlclay/internal/htmlfileapps"
 	"github.com/panphora/htmlclay/internal/platform"
 )
 
@@ -172,7 +172,7 @@ func programsHeaders(w http.ResponseWriter, nonce string) {
 
 // servePrograms answers every /programs path on the bare 127.0.0.1 host.
 func (a *app) servePrograms(w http.ResponseWriter, r *http.Request) {
-	if docapps.Available() {
+	if htmlfileapps.Available() {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			w.Header().Set("Allow", "GET, HEAD")
 			http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)

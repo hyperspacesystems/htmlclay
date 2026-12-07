@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/panphora/htmlclay/internal/appcore"
-	"github.com/panphora/htmlclay/internal/docapps"
+	"github.com/panphora/htmlclay/internal/htmlfileapps"
 	"github.com/panphora/htmlclay/internal/server"
 	"github.com/panphora/htmlclay/internal/update"
 )
@@ -71,7 +71,7 @@ func (a *app) setPort(ctx context.Context, port int, confirmed bool) *appcore.Re
 	if !confirmed {
 		if running := a.workARestartStops(); len(running) > 0 {
 			refusal := &appcore.Refusal{Code: appcore.RefuseRestartStopsWork, Running: running}
-			if docapps.Available() {
+			if htmlfileapps.Available() {
 				refusal.Text = appcore.TextRefuseRestartStopsWorkApps
 			}
 			return refusal

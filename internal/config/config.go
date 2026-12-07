@@ -145,9 +145,9 @@ type Config struct {
 	// been created and served on a fresh install, so deleting or untrusting it
 	// never recreates it on later launches.
 	PlaygroundSeeded bool `json:"playgroundSeeded,omitempty"`
-	// DocumentApps shows "Install as app" in every document's menu. Nil means on;
+	// HTMLFileApps shows "Install as app" in every document's menu. Nil means on;
 	// turning it off only hides the item, and installed apps keep opening.
-	DocumentApps *bool `json:"documentApps,omitempty"`
+	HTMLFileApps *bool `json:"htmlFileApps,omitempty"`
 	// ProgramsRetiredNotice is true once the person dismissed the one-time
 	// banner saying installed HTML file apps replaced programs.
 	ProgramsRetiredNotice bool `json:"programsRetiredNotice,omitempty"`
@@ -1227,19 +1227,19 @@ func (c *Config) SetAIEditEnabled(v bool) {
 	c.AIEdit.Enabled = &v
 }
 
-// DocumentAppsEnabled reports under the lock whether documents offer "Install as
+// HTMLFileAppsEnabled reports under the lock whether documents offer "Install as
 // app". On unless the person turned it off.
-func (c *Config) DocumentAppsEnabled() bool {
+func (c *Config) HTMLFileAppsEnabled() bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return c.DocumentApps == nil || *c.DocumentApps
+	return c.HTMLFileApps == nil || *c.HTMLFileApps
 }
 
-// SetDocumentAppsEnabled records under the lock whether documents offer "Install as app".
-func (c *Config) SetDocumentAppsEnabled(v bool) {
+// SetHTMLFileAppsEnabled records under the lock whether documents offer "Install as app".
+func (c *Config) SetHTMLFileAppsEnabled(v bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.DocumentApps = &v
+	c.HTMLFileApps = &v
 }
 
 // ProgramsRetiredNoticeDismissed reports whether the person dismissed the

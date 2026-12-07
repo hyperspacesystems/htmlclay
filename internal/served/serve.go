@@ -28,9 +28,9 @@ type rootServer struct {
 	// edits (Options.OnUnsavedReport). inApp is a tab inside an HTML Clay app
 	// window. Nil hears nothing.
 	onUnsavedReport func(absPath, tab string, seq int64, unsaved, frozen, inApp bool)
-	// documentApp is what the page menu offers for running a document as its
-	// own app (Options.DocumentApp).
-	documentApp func(absPath string, inApp bool) string
+	// htmlFileApp is what the page menu offers for running a document as its
+	// own app (Options.HTMLFileApp).
+	htmlFileApp func(absPath string, inApp bool) string
 	// appServed names the code an app window's document response carries
 	// (Options.AppServed). Nil names nothing.
 	appServed func(absPath string, stored, served []byte, documentURL string) (nonce, policy string)
@@ -154,7 +154,7 @@ func newRootServer(root rootSpec, cfg config) (*rootServer, error) {
 		onPageLoad:      cfg.onPageLoad,
 		onUnsavedReport: cfg.onUnsavedReport,
 		heldCopy:        cfg.heldCopy,
-		documentApp:     cfg.documentApp,
+		htmlFileApp:     cfg.htmlFileApp,
 		appServed:       cfg.appServed,
 		installApp:      cfg.installApp,
 		openApp:         cfg.openApp,

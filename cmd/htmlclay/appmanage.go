@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/panphora/htmlclay/internal/appcore"
-	"github.com/panphora/htmlclay/internal/docapps"
+	"github.com/panphora/htmlclay/internal/htmlfileapps"
 	"github.com/panphora/htmlclay/internal/tier"
 )
 
@@ -27,11 +27,11 @@ type runningItem struct {
 }
 
 // logApp appends one record to the app's activity log.
-func (a *app) logApp(appID string, act docapps.Activity) {
-	if a.docApps == nil {
+func (a *app) logApp(appID string, act htmlfileapps.Activity) {
+	if a.htmlFileApps == nil {
 		return
 	}
-	if err := docapps.Log(a.rt.configDir, appID, act); err != nil {
+	if err := htmlfileapps.Log(a.rt.configDir, appID, act); err != nil {
 		a.rt.logger.Printf("Could not write %s's activity log: %v", appID, err)
 		return
 	}
@@ -40,17 +40,17 @@ func (a *app) logApp(appID string, act docapps.Activity) {
 
 // saveSnapshot keeps the code an approval covered, so the next code-change
 // question can show what changed. A failure is logged and never fails the answer.
-func (a *app) saveSnapshot(appID string, snap docapps.Snapshot) {
-	if a.docApps == nil {
+func (a *app) saveSnapshot(appID string, snap htmlfileapps.Snapshot) {
+	if a.htmlFileApps == nil {
 		return
 	}
 	var codes []string
-	for _, r := range a.docApps.grants.Rows(appID) {
-		if r.Answer == docapps.AnswerAllow && r.Code != "" && !slices.Contains(codes, r.Code) {
+	for _, r := range a.htmlFileApps.grants.Rows(appID) {
+		if r.Answer == htmlfileapps.AnswerAllow && r.Code != "" && !slices.Contains(codes, r.Code) {
 			codes = append(codes, r.Code)
 		}
 	}
-	if err := docapps.SaveSnapshot(a.rt.configDir, appID, snap, codes); err != nil {
+	if err := htmlfileapps.SaveSnapshot(a.rt.configDir, appID, snap, codes); err != nil {
 		a.rt.logger.Printf("Could not save %s's code snapshot: %v", appID, err)
 	}
 }
@@ -66,7 +66,7 @@ type fileCounts struct {
 // countFiles adds one operation to a kept root's counters and writes one
 // `files` record per root at most every five seconds; Close writes the rest.
 func (a *app) countFiles(appID, root, call string) {
-	d := a.docApps
+	d := a.htmlFileApps
 	if d == nil {
 		return
 	}
@@ -92,19 +92,19 @@ func (a *app) countFiles(appID, root, call string) {
 		return
 	}
 	c.written = time.Now()
-	a.logApp(appID, docapps.Activity{Kind: "files", Root: root, Reads: c.reads, Writes: c.writes, Trashed: c.trashed})
+	a.logApp(appID, htmlfileapps.Activity{Kind: "files", Root: root, Reads: c.reads, Writes: c.writes, Trashed: c.trashed})
 	c.reads, c.writes, c.trashed = 0, 0, 0
 }
 
 // flushFileCounts writes every counter an app still holds, for the records a
 // load that just ended did not reach five seconds for.
 func (a *app) flushFileCounts(appID string) {
-	d := a.docApps
+	d := a.htmlFileApps
 	if d == nil {
 		return
 	}
 	d.countMu.Lock()
-	var ready []docapps.Activity
+	var ready []htmlfileapps.Activity
 	for key, c := range d.counts {
 		if len(key) < len(appID) || key[:len(appID)] != appID || key[len(appID)] != 0 {
 			continue
@@ -113,7 +113,7 @@ func (a *app) flushFileCounts(appID string) {
 			delete(d.counts, key)
 			continue
 		}
-		ready = append(ready, docapps.Activity{Kind: "files", Root: key[len(appID)+1:], Reads: c.reads, Writes: c.writes, Trashed: c.trashed})
+		ready = append(ready, htmlfileapps.Activity{Kind: "files", Root: key[len(appID)+1:], Reads: c.reads, Writes: c.writes, Trashed: c.trashed})
 		delete(d.counts, key)
 	}
 	d.countMu.Unlock()
@@ -123,7 +123,7 @@ func (a *app) flushFileCounts(appID string) {
 }
 
 // addRun records one thing an app runs, for Running now.
-func (d *docAppsHost) addRun(item *runningItem) string {
+func (d *htmlFileAppsHost) addRun(item *runningItem) string {
 	item.ID = newHandleID()[:16]
 	item.Started = time.Now()
 	if item.call != nil {
@@ -139,7 +139,7 @@ func (d *docAppsHost) addRun(item *runningItem) string {
 }
 
 // startRun records one call an app started, for Running now.
-func (d *docAppsHost) startRun(rec docapps.Record, c *appCall, kind, engine, label string) string {
+func (d *htmlFileAppsHost) startRun(rec htmlfileapps.Record, c *appCall, kind, engine, label string) string {
 	item := &runningItem{AppID: rec.ID, AppName: rec.Name, Kind: kind, Engine: engine, Label: label, call: c}
 	if v, ok := d.sessions.Load(rec.ID); ok {
 		item.session = v.(*appSession)
@@ -148,14 +148,14 @@ func (d *docAppsHost) startRun(rec docapps.Record, c *appCall, kind, engine, lab
 }
 
 // endRun drops a finished run from Running now.
-func (d *docAppsHost) endRun(id string) {
+func (d *htmlFileAppsHost) endRun(id string) {
 	d.runMu.Lock()
 	delete(d.runs, id)
 	d.runMu.Unlock()
 }
 
 // runningNow lists what every app runs now, oldest first.
-func (d *docAppsHost) runningNow() []runningItem {
+func (d *htmlFileAppsHost) runningNow() []runningItem {
 	if d == nil {
 		return nil
 	}
@@ -170,7 +170,7 @@ func (d *docAppsHost) runningNow() []runningItem {
 }
 
 // notice is the one line the menu bar panel shows about the apps, or "".
-func (d *docAppsHost) notice() string {
+func (d *htmlFileAppsHost) notice() string {
 	if d == nil {
 		return ""
 	}
@@ -181,18 +181,18 @@ func (d *docAppsHost) notice() string {
 
 // setNotice sets or clears the panel's app notice and refreshes the shell.
 func (a *app) setNotice(code string) {
-	if a.docApps == nil || a.docApps.notice() == code {
+	if a.htmlFileApps == nil || a.htmlFileApps.notice() == code {
 		return
 	}
-	a.docApps.noticeMu.Lock()
-	a.docApps.lastNotice = code
-	a.docApps.noticeMu.Unlock()
+	a.htmlFileApps.noticeMu.Lock()
+	a.htmlFileApps.lastNotice = code
+	a.htmlFileApps.noticeMu.Unlock()
 	a.changed()
 }
 
 // stopRun cancels one running call. Its reply is stopped.
 func (a *app) stopRun(appID, run string) bool {
-	d := a.docApps
+	d := a.htmlFileApps
 	if d == nil {
 		return false
 	}
@@ -204,7 +204,7 @@ func (a *app) stopRun(appID, run string) bool {
 	}
 	if item.stop != nil {
 		item.stop()
-		a.logApp(appID, docapps.Activity{Kind: "stop", Run: run, Power: item.Kind})
+		a.logApp(appID, htmlfileapps.Activity{Kind: "stop", Run: run, Power: item.Kind})
 		return true
 	}
 	if item.session == nil {
@@ -221,7 +221,7 @@ func (a *app) stopRun(appID, run string) bool {
 	if item.Kind == "command" {
 		power = "full-access"
 	}
-	a.logApp(appID, docapps.Activity{Kind: "stop", Run: run, Power: power})
+	a.logApp(appID, htmlfileapps.Activity{Kind: "stop", Run: run, Power: power})
 	return true
 }
 
@@ -238,19 +238,19 @@ func (s *appSession) callsByRun(run string) *appCall {
 // revokeGrants deletes the rows match accepts for appID, records each, tells
 // the open window which powers it lost, and stops the calls using them.
 // forgetPicks also drops the folders and files picked in this load (Revoke All).
-func (a *app) revokeGrants(appID string, match func(docapps.Grant) bool, forgetPicks bool) error {
-	d := a.docApps
+func (a *app) revokeGrants(appID string, match func(htmlfileapps.Grant) bool, forgetPicks bool) error {
+	d := a.htmlFileApps
 	if d == nil {
 		return errNoSuchApp
 	}
-	gone, err := d.grants.Delete(func(g docapps.Grant) bool { return g.AppID == appID && match(g) })
+	gone, err := d.grants.Delete(func(g htmlfileapps.Grant) bool { return g.AppID == appID && match(g) })
 	if err != nil {
 		return err
 	}
 	var powers []string
 	var dropPicks []string
 	for _, g := range gone {
-		if g.Answer == docapps.AnswerAllow && !slices.Contains(powers, g.Power) {
+		if g.Answer == htmlfileapps.AnswerAllow && !slices.Contains(powers, g.Power) {
 			powers = append(powers, g.Power)
 		}
 		if g.Power == "files" && g.Scope != "" {
@@ -260,7 +260,7 @@ func (a *app) revokeGrants(appID string, match func(docapps.Grant) bool, forgetP
 		if g.Root != nil {
 			root = g.Root.Path
 		}
-		a.logApp(appID, docapps.Activity{Kind: "revoke", Power: g.Power, Code: g.Code, Root: root})
+		a.logApp(appID, htmlfileapps.Activity{Kind: "revoke", Power: g.Power, Code: g.Code, Root: root})
 	}
 	if forgetPicks {
 		// Revoke All takes back the powers that need no row too: Ask AI and the
@@ -295,7 +295,7 @@ func (s *appSession) revoke(powers []string, forgetPicks bool, dropPicks []strin
 		}
 	}
 	if forgetPicks {
-		s.picks = map[string]docapps.Root{}
+		s.picks = map[string]htmlfileapps.Root{}
 	}
 	for _, id := range dropPicks {
 		delete(s.picks, id)
@@ -310,7 +310,7 @@ func (s *appSession) revoke(powers []string, forgetPicks bool, dropPicks []strin
 	for _, c := range stop {
 		c.cancel()
 	}
-	s.send(docapps.Frame{Type: "push", Name: "revoke", Powers: powers})
+	s.send(htmlfileapps.Frame{Type: "push", Name: "revoke", Powers: powers})
 }
 
 // dropOutsideWindow has the launcher drop the global shortcuts, the menu bar
@@ -320,19 +320,19 @@ func (s *appSession) revoke(powers []string, forgetPicks bool, dropPicks []strin
 func (s *appSession) dropOutsideWindow() {
 	powers := []string{"shortcuts", "menu-bar", "always-on-top"}
 	s.endMenuBarRun()
-	s.send(docapps.Frame{Type: "push", Name: "revoke", Powers: powers})
+	s.send(htmlfileapps.Frame{Type: "push", Name: "revoke", Powers: powers})
 }
 
 // setAppAskAI turns Ask AI off for an app, so its next ask answers never, and
 // stops the one running; on deletes that row.
 func (a *app) setAppAskAI(appID string, on bool) error {
-	d := a.docApps
+	d := a.htmlFileApps
 	if d == nil {
 		return errNoSuchApp
 	}
 	if on {
-		_, err := d.grants.Delete(func(g docapps.Grant) bool {
-			return g.AppID == appID && g.Power == "ai" && g.Answer == docapps.AnswerNever
+		_, err := d.grants.Delete(func(g htmlfileapps.Grant) bool {
+			return g.AppID == appID && g.Power == "ai" && g.Answer == htmlfileapps.AnswerNever
 		})
 		if err == nil {
 			a.changed()
@@ -340,11 +340,11 @@ func (a *app) setAppAskAI(appID string, on bool) error {
 		return err
 	}
 	at := time.Now().UTC()
-	verdict, _ := a.readTier(docAppPath(d, appID))
-	if err := d.grants.Put(docapps.Grant{AppID: appID, Power: "ai", Answer: docapps.AnswerNever, Tier: verdict.Tier.String(), At: at}); err != nil {
+	verdict, _ := a.readTier(htmlFileAppPath(d, appID))
+	if err := d.grants.Put(htmlfileapps.Grant{AppID: appID, Power: "ai", Answer: htmlfileapps.AnswerNever, Tier: verdict.Tier.String(), At: at}); err != nil {
 		return err
 	}
-	a.logApp(appID, docapps.Activity{Kind: "never", Power: "ai", Tier: verdict.Tier.String()})
+	a.logApp(appID, htmlfileapps.Activity{Kind: "never", Power: "ai", Tier: verdict.Tier.String()})
 	if v, ok := d.sessions.Load(appID); ok {
 		v.(*appSession).revoke([]string{"ai"}, false, nil)
 	}
@@ -353,12 +353,12 @@ func (a *app) setAppAskAI(appID string, on bool) error {
 
 // allowAppAsking deletes the never row for one power, so the app asks again.
 func (a *app) allowAppAsking(appID, power string) error {
-	d := a.docApps
+	d := a.htmlFileApps
 	if d == nil {
 		return errNoSuchApp
 	}
-	if _, err := d.grants.Delete(func(g docapps.Grant) bool {
-		return g.AppID == appID && g.Answer == docapps.AnswerNever && (g.Power == power || g.Power == docapps.GrantKey(power, ""))
+	if _, err := d.grants.Delete(func(g htmlfileapps.Grant) bool {
+		return g.AppID == appID && g.Answer == htmlfileapps.AnswerNever && (g.Power == power || g.Power == htmlfileapps.GrantKey(power, ""))
 	}); err != nil {
 		return err
 	}
@@ -366,8 +366,8 @@ func (a *app) allowAppAsking(appID, power string) error {
 	return nil
 }
 
-// docAppPath is the HTML file an app opens, or empty.
-func docAppPath(d *docAppsHost, appID string) string {
+// htmlFileAppPath is the HTML file an app opens, or empty.
+func htmlFileAppPath(d *htmlFileAppsHost, appID string) string {
 	r, ok := d.store.Get(appID)
 	if !ok {
 		return ""
@@ -378,7 +378,7 @@ func docAppPath(d *docAppsHost, appID string) string {
 // runningNowFacts is what Settings and the panel show as Running now.
 func (a *app) runningNowFacts() []appcore.RunningItem {
 	out := []appcore.RunningItem{}
-	for _, item := range a.docApps.runningNow() {
+	for _, item := range a.htmlFileApps.runningNow() {
 		out = append(out, appcore.RunningItem{ID: item.ID, AppID: item.AppID, AppName: item.AppName,
 			Kind: item.Kind, Engine: item.Engine, Label: item.Label, Started: item.Started.UTC().Format(time.RFC3339)})
 	}
@@ -389,7 +389,7 @@ func (a *app) runningNowFacts() []appcore.RunningItem {
 // becomes a plain row for the file's code as it is now, so the next code
 // change asks. A file that is no longer the person's keeps nothing.
 func (a *app) unfollowFullAccess(appID string) error {
-	d := a.docApps
+	d := a.htmlFileApps
 	if d == nil {
 		return errNoSuchApp
 	}
@@ -397,29 +397,29 @@ func (a *app) unfollowFullAccess(appID string) error {
 	if !ok {
 		return errNoSuchApp
 	}
-	gone, err := d.grants.Delete(func(g docapps.Grant) bool {
-		return g.AppID == appID && g.Power == "full-access" && g.Follow == docapps.FollowMine
+	gone, err := d.grants.Delete(func(g htmlfileapps.Grant) bool {
+		return g.AppID == appID && g.Power == "full-access" && g.Follow == htmlfileapps.FollowMine
 	})
 	if err != nil || len(gone) == 0 {
 		return err
 	}
 	verdict, data := a.readTier(rec.DocumentPath)
 	if verdict.Tier != tier.Mine || data == nil {
-		a.logApp(appID, docapps.Activity{Kind: "revoke", Power: "full-access", Tier: verdict.Tier.String()})
+		a.logApp(appID, htmlfileapps.Activity{Kind: "revoke", Power: "full-access", Tier: verdict.Tier.String()})
 		if v, ok := d.sessions.Load(appID); ok {
 			v.(*appSession).revoke([]string{"full-access"}, false, nil)
 		}
 		return nil
 	}
 	at := time.Now().UTC()
-	if err := d.grants.Put(docapps.Grant{AppID: appID, Power: "full-access", Answer: docapps.AnswerAllow,
+	if err := d.grants.Put(htmlfileapps.Grant{AppID: appID, Power: "full-access", Answer: htmlfileapps.AnswerAllow,
 		Code: verdict.Code, Tier: verdict.Tier.String(), At: at}); err != nil {
 		return err
 	}
-	decl, _ := docapps.ParseDeclaration(data)
-	if snap, err := docapps.TakeSnapshot(data, verdict.Code, decl.Powers()); err == nil {
+	decl, _ := htmlfileapps.ParseDeclaration(data)
+	if snap, err := htmlfileapps.TakeSnapshot(data, verdict.Code, decl.Powers()); err == nil {
 		a.saveSnapshot(appID, snap)
 	}
-	a.logApp(appID, docapps.Activity{Kind: "grant", Power: "full-access", Code: verdict.Code, Tier: verdict.Tier.String()})
+	a.logApp(appID, htmlfileapps.Activity{Kind: "grant", Power: "full-access", Code: verdict.Code, Tier: verdict.Tier.String()})
 	return nil
 }

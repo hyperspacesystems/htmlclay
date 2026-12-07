@@ -10,7 +10,7 @@ import (
 	"github.com/panphora/htmlclay/internal/aitools"
 	"github.com/panphora/htmlclay/internal/appcore"
 	"github.com/panphora/htmlclay/internal/confirm"
-	"github.com/panphora/htmlclay/internal/docapps"
+	"github.com/panphora/htmlclay/internal/htmlfileapps"
 	"github.com/panphora/htmlclay/internal/platform"
 	"github.com/panphora/htmlclay/internal/runner"
 	"github.com/panphora/htmlclay/internal/tier"
@@ -67,7 +67,7 @@ func (a *app) closeAITools() {
 type aiToolsHost struct{ a *app }
 
 func (a *app) aiToolsHost() wire.AIToolsHost {
-	if docapps.Available() {
+	if htmlfileapps.Available() {
 		return nil
 	}
 	return aiToolsHost{a}

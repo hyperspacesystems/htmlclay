@@ -9,7 +9,7 @@ import (
 	"github.com/panphora/htmlclay/internal/aitools"
 	"github.com/panphora/htmlclay/internal/codeset"
 	"github.com/panphora/htmlclay/internal/config"
-	"github.com/panphora/htmlclay/internal/docapps"
+	"github.com/panphora/htmlclay/internal/htmlfileapps"
 	"github.com/panphora/htmlclay/internal/platform"
 	"github.com/panphora/htmlclay/internal/tier"
 )
@@ -75,7 +75,7 @@ func runTrust(storeDir, home string, args []string, stdout, stderr io.Writer) in
 	case "developer-mode":
 		return switchCmd(args, []string{"on", "off"}, store.SetDeveloper, store.Developer, home, stdout, stderr)
 	case "programs":
-		if docapps.Available() {
+		if htmlfileapps.Available() {
 			fmt.Fprintln(stderr, programsRetiredCLIText)
 			return trustExitFailed
 		}
@@ -160,7 +160,7 @@ func switchCmd(args, words []string, set func(bool) error, get func() bool, home
 			fmt.Fprintf(stderr, "htmlclay %s: %v\n", args[0], err)
 			return trustExitFailed
 		}
-		if args[1] == words[0] && !docapps.Available() {
+		if args[1] == words[0] && !htmlfileapps.Available() {
 			if err := os.MkdirAll(programsFolder(home), 0o755); err != nil {
 				fmt.Fprintf(stderr, "htmlclay %s: cannot create %s: %v\n", args[0], programsFolder(home), err)
 				return trustExitFailed
@@ -169,7 +169,7 @@ func switchCmd(args, words []string, set func(bool) error, get func() bool, home
 	}
 	on := get()
 	switch {
-	case args[0] == "developer-mode" && on && docapps.Available():
+	case args[0] == "developer-mode" && on && htmlfileapps.Available():
 		fmt.Fprintln(stdout, developerModeOnAppsText)
 	case args[0] == "developer-mode" && on:
 		fmt.Fprintf(stdout, "Developer mode is on. Local files you open that were not downloaded count as yours, and programs in %s can run.\n", programsFolder(home))

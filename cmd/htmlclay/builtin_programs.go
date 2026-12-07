@@ -17,7 +17,7 @@ import (
 	"github.com/panphora/htmlclay/internal/appcore"
 	"github.com/panphora/htmlclay/internal/builtin"
 	"github.com/panphora/htmlclay/internal/confirm"
-	"github.com/panphora/htmlclay/internal/docapps"
+	"github.com/panphora/htmlclay/internal/htmlfileapps"
 	"github.com/panphora/htmlclay/internal/platform"
 	"github.com/panphora/htmlclay/internal/session"
 	"github.com/panphora/htmlclay/internal/tier"
@@ -37,7 +37,7 @@ const (
 // document warning, and asks otherwise. A team document runs while the person
 // allowed both the program for it and its current code, and asks otherwise.
 func (a *app) builtinFor(document, program string) builtin.Access {
-	if docapps.Available() {
+	if htmlfileapps.Available() {
 		return builtin.Access{State: builtin.Retired}
 	}
 	if !builtin.Is(program) || !a.rt.cfg.BuiltinOn(program) {

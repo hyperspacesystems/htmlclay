@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/panphora/htmlclay/internal/config"
-	"github.com/panphora/htmlclay/internal/docapps"
+	"github.com/panphora/htmlclay/internal/htmlfileapps"
 	"github.com/panphora/htmlclay/internal/htmlutil"
 	"github.com/panphora/htmlclay/internal/platform"
 	"github.com/panphora/htmlclay/internal/session"
@@ -98,7 +98,7 @@ func (a *app) helpersForNavigation(document string) helperOpenPlan {
 // that one name, reattaches the document's helpers, and reports whether name is
 // now allowed.
 func (a *app) askHelperForUse(document, name string) bool {
-	if docapps.Available() {
+	if htmlfileapps.Available() {
 		return false
 	}
 	plan := a.helpersForUseWith(document, name, a.systemHelperApprovalDialogs())
@@ -273,7 +273,7 @@ func (a *app) servedWireCores() []*wire.Core {
 // code change, developer mode turned off, or an access the person removed,
 // stops the process.
 func (a *app) helperGranted(file, name, programID string) bool {
-	if docapps.Available() {
+	if htmlfileapps.Available() {
 		return false
 	}
 	view := a.helperViewOf(file, []string{name})
@@ -529,7 +529,7 @@ func registeredAtPath(programs []config.HelperProgram, path string) (config.Help
 }
 
 func (a *app) applyHelperPlan(core *wire.Core, document string, plan helperOpenPlan) {
-	if docapps.Available() {
+	if htmlfileapps.Available() {
 		plan = helperOpenPlan{}
 	}
 	var view helperView

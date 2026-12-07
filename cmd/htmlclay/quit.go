@@ -19,7 +19,7 @@ import (
 // known to be saved; the tabs' documents are still named.
 func (a *app) unsavedDocuments() (names []string, answered bool) {
 	paths := map[string]bool{}
-	for _, p := range a.flushDocApps() {
+	for _, p := range a.flushHTMLFileApps() {
 		paths[p] = true
 	}
 	answered = true

@@ -184,10 +184,10 @@ type Hooks struct {
 	// An ActionRefusal is shown to the page as written. Nil hides the action.
 	NewDocument func(source string, via session.Provenance, html []byte) (url string, err error)
 
-	// DocumentApp says what the page menu offers for running this document as
+	// HTMLFileApp says what the page menu offers for running this document as
 	// its own app: install it, open the app already installed, or nothing. inApp
 	// is true when the asking page is that app's own window. Nil offers nothing.
-	DocumentApp func(absPath string, inApp bool) AppOffer
+	HTMLFileApp func(absPath string, inApp bool) AppOffer
 
 	// InstallApp asks the person, installs the document as its own app and opens
 	// it. OpenApp opens the app already installed. An ActionRefusal is shown to

@@ -253,7 +253,7 @@ public enum HostSnapshotAdapter {
                            modelEfforts: $0.modelEfforts,
                            command: $0.command ?? "")
             },
-            documentApps: wire.documentApps ?? true,
+            htmlFileApps: wire.htmlFileApps ?? true,
             offlineCopies: wire.offlineCopies ?? true,
             offlineSpace: OfflineSpace(rawValue: wire.offlineSpace ?? "") ?? .mb500
         )

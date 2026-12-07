@@ -323,7 +323,7 @@ const appWindowUserAgent = "HTMLClayApp/"
 // appActions is the page menu's app item for a served document: Install as app,
 // or Open in app once installed.
 func (s *rootServer) appActions(r *http.Request, href string) orderedObject {
-	hook := s.documentApp
+	hook := s.htmlFileApp
 	if hook == nil {
 		return nil
 	}

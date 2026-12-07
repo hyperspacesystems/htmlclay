@@ -18,7 +18,7 @@ import (
 
 	"github.com/panphora/htmlclay/internal/appcore"
 	"github.com/panphora/htmlclay/internal/confirm"
-	"github.com/panphora/htmlclay/internal/docapps"
+	"github.com/panphora/htmlclay/internal/htmlfileapps"
 	"github.com/panphora/htmlclay/internal/pathrel"
 	"github.com/panphora/htmlclay/internal/platform"
 	"github.com/panphora/htmlclay/internal/recents"
@@ -199,7 +199,7 @@ func (a *app) facts() appcore.Facts {
 		OS:            runtime.GOOS,
 		Port:          a.rt.port,
 		Service:       a.service.state(),
-		AppsAvailable: docapps.Available(),
+		AppsAvailable: htmlfileapps.Available(),
 		Implemented:   a.implemented(),
 	}
 	f.Requests = a.requestFacts()
@@ -217,7 +217,7 @@ func (a *app) facts() appcore.Facts {
 	}
 	f.Folders = append(f.Folders, syncFolders...)
 	f.Documents = a.documentFacts()
-	if !docapps.Available() {
+	if !htmlfileapps.Available() {
 		f.Programs = a.programFacts()
 	} else if aiEditing, ok := a.aiEditProgramFact(); ok {
 		f.Programs = []appcore.Program{aiEditing}
@@ -226,8 +226,8 @@ func (a *app) facts() appcore.Facts {
 	f.InstalledApps = a.installedAppFacts()
 	f.RunningNow = a.runningNowFacts()
 	f.NewApp = a.newAppFacts()
-	if a.docApps != nil {
-		f.Notice = a.docApps.notice()
+	if a.htmlFileApps != nil {
+		f.Notice = a.htmlFileApps.notice()
 	}
 	f.Update = appcore.UpdateState{
 		Current:   version,
@@ -244,7 +244,7 @@ func (a *app) facts() appcore.Facts {
 		UseName:           profile.Enabled,
 		AIEditTool:        a.aiEditTool(),
 		AIEditTools:       a.aiEditTools(),
-		DocumentApps:      a.rt.cfg.DocumentAppsEnabled(),
+		HTMLFileApps:      a.rt.cfg.HTMLFileAppsEnabled(),
 		OfflineCopies:     a.rt.cfg.OfflineCopies(),
 		OfflineSpace:      a.rt.cfg.OfflineSpace(),
 	}
@@ -279,7 +279,7 @@ func (a *app) hasAIToolsFolders() bool {
 // replaced programs here, the person has not dismissed it, and they had
 // registered programs or let a page use AI tools in a folder.
 func (a *app) shouldShowProgramsRetiredNotice() bool {
-	if !docapps.Available() || a.rt.cfg.ProgramsRetiredNoticeDismissed() {
+	if !htmlfileapps.Available() || a.rt.cfg.ProgramsRetiredNoticeDismissed() {
 		return false
 	}
 	return len(a.rt.cfg.HelperProgramList()) > 0 || a.hasAIToolsFolders()

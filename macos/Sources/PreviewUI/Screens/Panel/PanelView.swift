@@ -44,7 +44,7 @@ public struct PanelView: View {
                 KilnGroupTitle(Strings.Panel.panelRunningNowTitle)
                 runningCard
             }
-            if model.snapshot.preferences.documentApps {
+            if model.snapshot.preferences.htmlFileApps {
                 newAppCard
             }
             if !model.snapshot.installedApps.isEmpty {

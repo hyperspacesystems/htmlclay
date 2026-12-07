@@ -556,7 +556,7 @@ public struct WirePreferences: Codable, Equatable, Sendable {
     /// The AI tools this Mac has. Nil from a host older than this round.
     public var aiEditTools: [WireAIEditTool]?
     /// Whether a document's menu offers to install it as an app. Nil from an older host.
-    public var documentApps: Bool?
+    public var htmlFileApps: Bool?
     /// Whether HTML Clay keeps offline copies. Nil from a host older than this round.
     public var offlineCopies: Bool?
     /// The space the copies may take: "500mb", "2gb", "10gb" or "unlimited". Empty

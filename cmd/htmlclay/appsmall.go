@@ -10,7 +10,7 @@ import (
 
 	"github.com/panphora/htmlclay/internal/appcore"
 	"github.com/panphora/htmlclay/internal/confirm"
-	"github.com/panphora/htmlclay/internal/docapps"
+	"github.com/panphora/htmlclay/internal/htmlfileapps"
 )
 
 // Developer sentences for the smaller powers (Carbon's copy, milestone 5).
@@ -74,7 +74,7 @@ func menuItemsOK(items []menuItemArgs) bool {
 			return false
 		}
 		if it.Accelerator != "" {
-			a, ok := docapps.ParseAccelerator(it.Accelerator)
+			a, ok := htmlfileapps.ParseAccelerator(it.Accelerator)
 			if !ok || !a.MenuAllowed() {
 				return false
 			}
@@ -107,7 +107,7 @@ func setMenuOK(raw json.RawMessage) bool {
 
 // parseSmall checks one call's arguments and names the grant it needs. A
 // non-empty code refuses the call with message (or the code's own sentence).
-func parseSmall(f docapps.Frame) (call smallCall, code, message string) {
+func parseSmall(f htmlfileapps.Frame) (call smallCall, code, message string) {
 	var a smallArgs
 	if len(f.Args) > 0 && string(f.Args) != "null" && json.Unmarshal(f.Args, &a) != nil {
 		return smallCall{}, "invalid", ""
@@ -124,9 +124,9 @@ func parseSmall(f docapps.Frame) (call smallCall, code, message string) {
 		}
 		return smallCall{key: "clipboard"}, "", ""
 	case "clipboard.readText":
-		return smallCall{key: docapps.GrantKey("clipboard", "readText")}, "", ""
+		return smallCall{key: htmlfileapps.GrantKey("clipboard", "readText")}, "", ""
 	case "shortcuts.register":
-		acc, ok := docapps.ParseAccelerator(a.Accelerator)
+		acc, ok := htmlfileapps.ParseAccelerator(a.Accelerator)
 		if !ok || !acc.GlobalAllowed() {
 			return smallCall{}, "invalid", msgShortcutReserved
 		}
@@ -155,7 +155,7 @@ func parseSmall(f docapps.Frame) (call smallCall, code, message string) {
 // smallPowerCall answers a call of a smaller power. The host decides, asking
 // the person when Decide says so; the launcher then acts on the call it
 // recorded, so the reply only says native.
-func (s *appSession) smallPowerCall(ctx context.Context, c *appCall, f docapps.Frame) {
+func (s *appSession) smallPowerCall(ctx context.Context, c *appCall, f htmlfileapps.Frame) {
 	if f.Method == "use" {
 		s.use(c, f.Power)
 		return
@@ -184,16 +184,16 @@ func (s *appSession) smallPowerCall(ctx context.Context, c *appCall, f docapps.F
 	}
 	if call.key != "" {
 		out := s.check(ctx, call.key, call.scope)
-		if out.step == docapps.StepAskPower && call.key == "menu-bar" && call.scope == "" {
+		if out.step == htmlfileapps.StepAskPower && call.key == "menu-bar" && call.scope == "" {
 			// An app allowed to keep running may show a plain item too.
-			if kept := s.check(ctx, call.key, keepRunningScope); kept.step == docapps.StepGo {
+			if kept := s.check(ctx, call.key, keepRunningScope); kept.step == htmlfileapps.StepGo {
 				out = kept
 			}
 		}
-		if out.step == docapps.StepAskPower {
+		if out.step == htmlfileapps.StepAskPower {
 			out = s.askSmallPower(ctx, out, call)
 		}
-		if out.step != docapps.StepGo {
+		if out.step != htmlfileapps.StepGo {
 			s.refuse(ctx, c, out)
 			return
 		}
@@ -211,7 +211,7 @@ func (s *appSession) smallPowerCall(ctx context.Context, c *appCall, f docapps.F
 			s.endMenuBarRun()
 		}
 	}
-	s.send(docapps.Frame{Type: "reply", ID: c.id, OK: true, Native: true})
+	s.send(htmlfileapps.Frame{Type: "reply", ID: c.id, OK: true, Native: true})
 }
 
 // askSmallPower asks the power question and writes the answer: Allow keeps a
@@ -221,7 +221,7 @@ func (s *appSession) askSmallPower(ctx context.Context, out gateOut, call smallC
 	unlock := s.lockSmallAsk(call.key, call.scope)
 	defer unlock()
 	// Two quick calls ask once: the one that waited sees the first answer.
-	if out = s.check(ctx, call.key, call.scope); out.step != docapps.StepAskPower {
+	if out = s.check(ctx, call.key, call.scope); out.step != htmlfileapps.StepAskPower {
 		return out
 	}
 	q := confirm.Ask{
@@ -235,36 +235,36 @@ func (s *appSession) askSmallPower(ctx context.Context, out gateOut, call smallC
 		q.Action = "keep-running"
 	}
 	choice, _ := s.ask(ctx, out.rec, q)
-	d := s.a.docApps
+	d := s.a.htmlFileApps
 	at := time.Now().UTC()
 	verdict, data := s.a.readTier(out.rec.DocumentPath)
 	switch choice {
 	case "allow":
 		if verdict.Code != out.in.Loaded.Hash {
-			return gateOut{step: docapps.StepRefuse, code: "code_changed", reload: true}
+			return gateOut{step: htmlfileapps.StepRefuse, code: "code_changed", reload: true}
 		}
-		d.grants.Delete(func(g docapps.Grant) bool {
-			return g.AppID == out.rec.ID && g.Power == call.key && g.Scope == call.scope && g.Answer == docapps.AnswerAllow
+		d.grants.Delete(func(g htmlfileapps.Grant) bool {
+			return g.AppID == out.rec.ID && g.Power == call.key && g.Scope == call.scope && g.Answer == htmlfileapps.AnswerAllow
 		})
-		if d.grants.Put(docapps.Grant{AppID: out.rec.ID, Power: call.key, Scope: call.scope, Answer: docapps.AnswerAllow,
+		if d.grants.Put(htmlfileapps.Grant{AppID: out.rec.ID, Power: call.key, Scope: call.scope, Answer: htmlfileapps.AnswerAllow,
 			Code: verdict.Code, Tier: verdict.Tier.String(), At: at}) != nil {
-			return gateOut{step: docapps.StepRefuse, code: "io_error"}
+			return gateOut{step: htmlfileapps.StepRefuse, code: "io_error"}
 		}
-		decl, _ := docapps.ParseDeclaration(data)
-		if snap, err := docapps.TakeSnapshot(data, verdict.Code, decl.Powers()); err == nil {
+		decl, _ := htmlfileapps.ParseDeclaration(data)
+		if snap, err := htmlfileapps.TakeSnapshot(data, verdict.Code, decl.Powers()); err == nil {
 			s.a.saveSnapshot(out.rec.ID, snap)
 		}
-		s.a.logApp(out.rec.ID, docapps.Activity{Kind: "grant", Power: call.key, Code: verdict.Code, Tier: verdict.Tier.String()})
-		return gateOut{step: docapps.StepGo, rec: out.rec, in: out.in}
+		s.a.logApp(out.rec.ID, htmlfileapps.Activity{Kind: "grant", Power: call.key, Code: verdict.Code, Tier: verdict.Tier.String()})
+		return gateOut{step: htmlfileapps.StepGo, rec: out.rec, in: out.in}
 	case "never":
-		d.grants.Put(docapps.Grant{AppID: out.rec.ID, Power: call.key, Answer: docapps.AnswerNever, Tier: verdict.Tier.String(), At: at})
-		s.a.logApp(out.rec.ID, docapps.Activity{Kind: "never", Power: call.key, Tier: verdict.Tier.String()})
+		d.grants.Put(htmlfileapps.Grant{AppID: out.rec.ID, Power: call.key, Answer: htmlfileapps.AnswerNever, Tier: verdict.Tier.String(), At: at})
+		s.a.logApp(out.rec.ID, htmlfileapps.Activity{Kind: "never", Power: call.key, Tier: verdict.Tier.String()})
 		// Never covers the whole power, so what this load already holds
 		// (shortcuts allowed earlier, a menu bar item) stops now.
 		s.revoke([]string{call.key}, false, nil)
-		return gateOut{step: docapps.StepRefuse, code: "never"}
+		return gateOut{step: htmlfileapps.StepRefuse, code: "never"}
 	}
-	return gateOut{step: docapps.StepRefuse, code: "dismissed"}
+	return gateOut{step: htmlfileapps.StepRefuse, code: "dismissed"}
 }
 
 // lockSmallAsk waits for any question this load has open for the same key
@@ -296,8 +296,8 @@ func (s *appSession) startMenuBarRun() {
 		s.mu.Unlock()
 		return
 	}
-	s.menuBar = s.a.docApps.addRun(&runningItem{AppID: rec.ID, AppName: rec.Name, Kind: "menu-bar", session: s,
-		stop: func() { s.send(docapps.Frame{Type: "push", Name: "quit"}) }})
+	s.menuBar = s.a.htmlFileApps.addRun(&runningItem{AppID: rec.ID, AppName: rec.Name, Kind: "menu-bar", session: s,
+		stop: func() { s.send(htmlfileapps.Frame{Type: "push", Name: "quit"}) }})
 	s.mu.Unlock()
 	s.a.changed()
 }
@@ -309,7 +309,7 @@ func (s *appSession) endMenuBarRun() {
 	s.menuBar = ""
 	s.mu.Unlock()
 	if id != "" {
-		s.a.docApps.endRun(id)
+		s.a.htmlFileApps.endRun(id)
 		s.a.changed()
 	}
 }

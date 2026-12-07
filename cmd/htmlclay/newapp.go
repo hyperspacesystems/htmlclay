@@ -68,8 +68,8 @@ var (
 
 // startNewApp is app.new: it starts writing, or says why it cannot.
 func (a *app) startNewApp(sentence string) *appcore.Refusal {
-	d := a.docApps
-	if d == nil || !a.rt.cfg.DocumentAppsEnabled() {
+	d := a.htmlFileApps
+	if d == nil || !a.rt.cfg.HTMLFileAppsEnabled() {
 		return &appcore.Refusal{Code: appcore.RefuseAppFailed}
 	}
 	sentence = strings.TrimSpace(sentence)
@@ -101,7 +101,7 @@ func (a *app) startNewApp(sentence string) *appcore.Refusal {
 
 // stopNewApp is the card's Stop: the engine stops and nothing is saved.
 func (a *app) stopNewApp() {
-	d := a.docApps
+	d := a.htmlFileApps
 	if d == nil {
 		return
 	}
@@ -118,7 +118,7 @@ func (a *app) stopNewApp() {
 
 // newAppFacts is the card's state for the snapshot: nil when nothing runs.
 func (a *app) newAppFacts() *appcore.NewAppRun {
-	d := a.docApps
+	d := a.htmlFileApps
 	if d == nil {
 		return nil
 	}
@@ -148,7 +148,7 @@ func (a *app) makeNewApp(ctx context.Context, run *newAppRun) {
 			path, err = a.saveNewApp(doc)
 		}
 	}
-	d := a.docApps
+	d := a.htmlFileApps
 	d.newAppMu.Lock()
 	stopped := run.stopped
 	if d.newApp == run {
@@ -168,7 +168,7 @@ func (a *app) makeNewApp(ctx context.Context, run *newAppRun) {
 	// declining Install keeps it there and opens nothing; an install that
 	// failed opens the file, so what the engine wrote is in view.
 	a.noteOpen(path, recents.HowFile, true)
-	if err := a.installDocumentApp(path); err != nil {
+	if err := a.installHTMLFileApp(path); err != nil {
 		var declined server.ActionRefusal
 		if errors.As(err, &declined) {
 			return

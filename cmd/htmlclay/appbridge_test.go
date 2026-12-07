@@ -16,7 +16,7 @@ import (
 	"github.com/panphora/htmlclay/internal/appcore"
 	"github.com/panphora/htmlclay/internal/appworker"
 	"github.com/panphora/htmlclay/internal/confirm"
-	"github.com/panphora/htmlclay/internal/docapps"
+	"github.com/panphora/htmlclay/internal/htmlfileapps"
 )
 
 // bridgeRig is one installed app with one connected window, and every frame the
@@ -25,10 +25,10 @@ type bridgeRig struct {
 	t      *testing.T
 	a      *app
 	doc    string
-	rec    docapps.Record
+	rec    htmlfileapps.Record
 	sess   *appSession
 	mu     sync.Mutex
-	frames []docapps.Frame
+	frames []htmlfileapps.Frame
 
 	workerIn io.WriteCloser
 }
@@ -41,16 +41,16 @@ const appBridgeHTML = `<!DOCTYPE html><html><head><title>Journal</title>` +
 
 func newBridgeRig(t *testing.T, html string) *bridgeRig {
 	t.Helper()
-	a, doc, _ := docAppsTestApp(t)
+	a, doc, _ := htmlFileAppsTestApp(t)
 	if err := os.WriteFile(doc, []byte(html), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	go answerInstall(t, a, installAnswerInstall)
-	if err := a.installDocumentApp(doc); err != nil {
+	if err := a.installHTMLFileApp(doc); err != nil {
 		t.Fatal(err)
 	}
-	var rec docapps.Record
-	for _, r := range a.docApps.store.List() {
+	var rec htmlfileapps.Record
+	for _, r := range a.htmlFileApps.store.List() {
 		if canonicalPath(r.DocumentPath) == canonicalPath(doc) {
 			rec = r
 		}
@@ -58,14 +58,14 @@ func newBridgeRig(t *testing.T, html string) *bridgeRig {
 	if rec.ID == "" {
 		t.Fatal("the install left no record")
 	}
-	t.Cleanup(func() { a.docApps.listener.Close() })
+	t.Cleanup(func() { a.htmlFileApps.listener.Close() })
 	r := &bridgeRig{t: t, a: a, doc: doc, rec: rec}
 	r.sess = a.openAppSession(rec, 4242, r.send).(*appSession)
 	t.Cleanup(r.sess.Close)
 	return r
 }
 
-func (r *bridgeRig) send(f docapps.Frame) bool {
+func (r *bridgeRig) send(f htmlfileapps.Frame) bool {
 	r.mu.Lock()
 	worker := r.workerIn
 	r.frames = append(r.frames, f)
@@ -87,10 +87,10 @@ func (r *bridgeRig) newSession(pid int) *appSession {
 }
 
 // sent is every frame so far.
-func (r *bridgeRig) sent() []docapps.Frame {
+func (r *bridgeRig) sent() []htmlfileapps.Frame {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return append([]docapps.Frame(nil), r.frames...)
+	return append([]htmlfileapps.Frame(nil), r.frames...)
 }
 
 // drop forgets the frames so far, so a test can wait for what comes next.
@@ -122,7 +122,7 @@ func (r *bridgeRig) loadedCode() string {
 
 // load starts a load whose response carried the nonce for the file as it is now.
 func (r *bridgeRig) load(nonce string) {
-	r.sess.Frame(docapps.Frame{Type: "page", ID: "1", Served: nonce})
+	r.sess.Frame(htmlfileapps.Frame{Type: "page", ID: "1", Served: nonce})
 }
 
 // freshLoad serves the file's current bytes and starts a load from their nonce.
@@ -146,11 +146,11 @@ func (r *bridgeRig) call(id, power, method string, args any) {
 		}
 		raw = data
 	}
-	r.sess.Frame(docapps.Frame{Type: "call", ID: id, Power: power, Method: method, Args: raw})
+	r.sess.Frame(htmlfileapps.Frame{Type: "call", ID: id, Power: power, Method: method, Args: raw})
 }
 
 // reply waits for the reply to one call id.
-func (r *bridgeRig) reply(id string) docapps.Frame {
+func (r *bridgeRig) reply(id string) htmlfileapps.Frame {
 	r.t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
@@ -162,7 +162,7 @@ func (r *bridgeRig) reply(id string) docapps.Frame {
 		time.Sleep(2 * time.Millisecond)
 	}
 	r.t.Fatalf("no reply to %s; frames %+v", id, r.sent())
-	return docapps.Frame{}
+	return htmlfileapps.Frame{}
 }
 
 // count counts the frames of one type, and one push name when name is set.
@@ -209,7 +209,7 @@ func (r *bridgeRig) answer(kind, choice string) confirm.Ask {
 }
 
 // rows is every grant row the app holds.
-func (r *bridgeRig) rows() []docapps.Grant { return r.a.docApps.grants.Rows(r.rec.ID) }
+func (r *bridgeRig) rows() []htmlfileapps.Grant { return r.a.htmlFileApps.grants.Rows(r.rec.ID) }
 
 // TestACallBeforeAnyLoadedCodeIsCodeChangedAndReloads: a page whose nonce the
 // host never minted has no loaded code, so every gated call answers
@@ -242,7 +242,7 @@ func TestAnOldLoadsCallsStopAtTheNextPage(t *testing.T) {
 	for len(r.sess.snapshotCalls()) == 0 && time.Now().Before(deadline) {
 		time.Sleep(2 * time.Millisecond)
 	}
-	r.sess.Frame(docapps.Frame{Type: "page", ID: "2"})
+	r.sess.Frame(htmlfileapps.Frame{Type: "page", ID: "2"})
 	if reply := r.reply("1.1"); reply.Code != "stopped" {
 		t.Fatalf("the old load's call answered %+v, want stopped", reply)
 	}
@@ -268,8 +268,8 @@ func TestUseNeverAsks(t *testing.T) {
 	if n := len(r.a.registry().Pending()); n != 0 {
 		t.Fatalf("%d questions for a use", n)
 	}
-	root := docapps.Root{ID: newHandleID(), Kind: "directory", Path: t.TempDir(), Writable: true}
-	if err := r.a.docApps.grants.Put(docapps.Grant{AppID: r.rec.ID, Power: "files", Scope: root.ID, Answer: docapps.AnswerAllow,
+	root := htmlfileapps.Root{ID: newHandleID(), Kind: "directory", Path: t.TempDir(), Writable: true}
+	if err := r.a.htmlFileApps.grants.Put(htmlfileapps.Grant{AppID: r.rec.ID, Power: "files", Scope: root.ID, Answer: htmlfileapps.AnswerAllow,
 		Code: r.loadedCode(), Root: &root, At: time.Now()}); err != nil {
 		t.Fatal(err)
 	}
@@ -281,7 +281,7 @@ func TestUseNeverAsks(t *testing.T) {
 	if n := len(r.a.registry().Pending()); n != 0 {
 		t.Fatalf("%d questions for a use in a drifted window", n)
 	}
-	if err := r.a.docApps.grants.Put(docapps.Grant{AppID: r.rec.ID, Power: "files", Answer: docapps.AnswerNever, At: time.Now()}); err != nil {
+	if err := r.a.htmlFileApps.grants.Put(htmlfileapps.Grant{AppID: r.rec.ID, Power: "files", Answer: htmlfileapps.AnswerNever, At: time.Now()}); err != nil {
 		t.Fatal(err)
 	}
 	r.drop()
@@ -314,18 +314,18 @@ const appBridgeHTML2 = `<!DOCTYPE html><html><head><title>Journal</title>` +
 
 // keepRoot gives the app a files row for one folder, for code, and keeps the
 // code's snapshot the way the keep question does, so a later change has a diff.
-func (r *bridgeRig) keepRoot(root docapps.Root, code string) {
+func (r *bridgeRig) keepRoot(root htmlfileapps.Root, code string) {
 	r.t.Helper()
 	root.Writable = true
-	row := docapps.Grant{AppID: r.rec.ID, Power: "files", Scope: root.ID, Answer: docapps.AnswerAllow, Code: code, Root: &root, At: time.Now()}
-	if err := r.a.docApps.grants.Put(row); err != nil {
+	row := htmlfileapps.Grant{AppID: r.rec.ID, Power: "files", Scope: root.ID, Answer: htmlfileapps.AnswerAllow, Code: code, Root: &root, At: time.Now()}
+	if err := r.a.htmlFileApps.grants.Put(row); err != nil {
 		r.t.Fatal(err)
 	}
 	data, err := os.ReadFile(r.doc)
 	if err != nil {
 		r.t.Fatal(err)
 	}
-	snap, err := docapps.TakeSnapshot(data, code, []string{"files"})
+	snap, err := htmlfileapps.TakeSnapshot(data, code, []string{"files"})
 	if err != nil {
 		r.t.Fatal(err)
 	}
@@ -347,7 +347,7 @@ func (r *bridgeRig) startWorker() {
 			if err != nil {
 				return
 			}
-			r.sess.Frame(docapps.Frame{Type: "worker", Data: json.RawMessage(line)})
+			r.sess.Frame(htmlfileapps.Frame{Type: "worker", Data: json.RawMessage(line)})
 		}
 	}()
 }
@@ -358,7 +358,7 @@ func (r *bridgeRig) startWorker() {
 func TestCodeChangeQuestionOnAFreshLoadCopiesTheRows(t *testing.T) {
 	r := newBridgeRig(t, appBridgeHTML)
 	r.startWorker()
-	root := docapps.Root{ID: newHandleID(), Kind: "directory", Path: t.TempDir()}
+	root := htmlfileapps.Root{ID: newHandleID(), Kind: "directory", Path: t.TempDir()}
 	if err := os.WriteFile(filepath.Join(root.Path, "note.txt"), []byte("kept"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -391,7 +391,7 @@ func TestCodeChangeQuestionOnAFreshLoadCopiesTheRows(t *testing.T) {
 	code := r.loadedCode()
 	found = false
 	for _, row := range r.rows() {
-		if row.Code == code && row.Scope == root.ID && row.Answer == docapps.AnswerAllow {
+		if row.Code == code && row.Scope == root.ID && row.Answer == htmlfileapps.AnswerAllow {
 			found = true
 		}
 	}
@@ -407,7 +407,7 @@ func TestCodeChangeQuestionOnAFreshLoadCopiesTheRows(t *testing.T) {
 func TestADriftedWindowWithARowIsAskedThenReloaded(t *testing.T) {
 	r := newBridgeRig(t, appBridgeHTML)
 	r.startWorker()
-	root := docapps.Root{ID: newHandleID(), Kind: "directory", Path: t.TempDir()}
+	root := htmlfileapps.Root{ID: newHandleID(), Kind: "directory", Path: t.TempDir()}
 	if err := os.WriteFile(filepath.Join(root.Path, "note.txt"), []byte("kept"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -423,7 +423,7 @@ func TestADriftedWindowWithARowIsAskedThenReloaded(t *testing.T) {
 	code := r.loadedCode()
 	found := false
 	for _, row := range r.rows() {
-		if row.Code == code && row.Scope == root.ID && row.Answer == docapps.AnswerAllow {
+		if row.Code == code && row.Scope == root.ID && row.Answer == htmlfileapps.AnswerAllow {
 			found = true
 		}
 	}
@@ -438,7 +438,7 @@ func TestADriftedWindowWithARowIsAskedThenReloaded(t *testing.T) {
 func TestNotNowIsQuietForAMinute(t *testing.T) {
 	r := newBridgeRig(t, appBridgeHTML)
 	r.startWorker()
-	root := docapps.Root{ID: newHandleID(), Kind: "directory", Path: t.TempDir()}
+	root := htmlfileapps.Root{ID: newHandleID(), Kind: "directory", Path: t.TempDir()}
 	r.keepRoot(root, r.loadedCode())
 	r.freshLoad()
 	r.rewrite(appBridgeHTML2)
@@ -463,7 +463,7 @@ func TestNotNowIsQuietForAMinute(t *testing.T) {
 func TestAnAnswerForCodeThatChangedMeanwhileIsAskedAgain(t *testing.T) {
 	r := newBridgeRig(t, appBridgeHTML)
 	r.startWorker()
-	root := docapps.Root{ID: newHandleID(), Kind: "directory", Path: t.TempDir()}
+	root := htmlfileapps.Root{ID: newHandleID(), Kind: "directory", Path: t.TempDir()}
 	r.keepRoot(root, r.loadedCode())
 	r.freshLoad()
 	second := r.rewrite(appBridgeHTML2)
@@ -531,8 +531,8 @@ func (r *bridgeRig) waitPending(kind string, n int) []confirm.Pending {
 func TestOneQuestionPerAppAtATime(t *testing.T) {
 	r := newBridgeRig(t, appBridgeHTML)
 	r.startWorker()
-	first := docapps.Root{ID: newHandleID(), Kind: "directory", Path: t.TempDir()}
-	second := docapps.Root{ID: newHandleID(), Kind: "directory", Path: t.TempDir()}
+	first := htmlfileapps.Root{ID: newHandleID(), Kind: "directory", Path: t.TempDir()}
+	second := htmlfileapps.Root{ID: newHandleID(), Kind: "directory", Path: t.TempDir()}
 	r.keepRoot(first, r.loadedCode())
 	r.keepRoot(second, r.loadedCode())
 	r.freshLoad()

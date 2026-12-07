@@ -11,7 +11,7 @@ import (
 
 	"github.com/panphora/htmlclay/internal/browser"
 	"github.com/panphora/htmlclay/internal/config"
-	"github.com/panphora/htmlclay/internal/docapps"
+	"github.com/panphora/htmlclay/internal/htmlfileapps"
 	"github.com/panphora/htmlclay/internal/recents"
 	"github.com/panphora/htmlclay/internal/server"
 	"github.com/panphora/htmlclay/internal/session"
@@ -249,7 +249,7 @@ func (a *app) buildSite(anchor, key string, trusted bool) *site {
 	srv.AddPrivateDir(a.rt.mirrorDir)
 	srv.SetSiteLabel(filepath.Base(anchor))
 	askHelper := a.askHelperForUse
-	if docapps.Available() {
+	if htmlfileapps.Available() {
 		askHelper = nil
 	}
 	srv.SetHooks(server.Hooks{
@@ -285,9 +285,9 @@ func (a *app) buildSite(anchor, key string, trusted bool) *site {
 		OpenFolder:       browser.OpenURL,
 		ExportDocument:   a.exportForPage,
 		NewDocument:      a.newDocumentForPage,
-		DocumentApp:      a.documentAppOffer,
-		InstallApp:       a.installDocumentApp,
-		OpenApp:          a.openDocumentApp,
+		HTMLFileApp:      a.htmlFileAppOffer,
+		InstallApp:       a.installHTMLFileApp,
+		OpenApp:          a.openHTMLFileApp,
 		AppServed:        a.appServed,
 		UnsavedReport:    a.noteUnsavedReport,
 		OfflineBoot:      a.offlineBoot,
@@ -633,7 +633,7 @@ func (a *app) shutdownNow() {
 	parkedPorts := append([]*parked(nil), a.parked...)
 	a.parked = nil
 	a.mu.Unlock()
-	a.closeDocApps()
+	a.closeHTMLFileApps()
 
 	a.stopRequests()
 	a.closeAITools()

@@ -75,7 +75,7 @@ func newAppFiles(t *testing.T, a *app) []string {
 // the file not recorded as the person's own, or a tab opened after Don't
 // Install.
 func TestNewAppSavesMyFileAndOffersInstall(t *testing.T) {
-	a, _, _ := docAppsTestApp(t)
+	a, _, _ := htmlFileAppsTestApp(t)
 	opened := make(chan string, 1)
 	a.rt.launchBrowser = func(target string) error { opened <- target; return nil }
 	answer := "Here it is:\n```html\n<!DOCTYPE html><html lang=\"en\" autosave><head><title>Focus Timer</title></head><body><p>25:00</p></body></html>\n```\nEnjoy."
@@ -124,7 +124,7 @@ func TestNewAppSavesMyFileAndOffersInstall(t *testing.T) {
 // writes nothing and shows HTML Clay's notification. Bug that fails it: a
 // non-HTML answer written to a file.
 func TestNewAppThatGetsNoHTMLSavesNothingAndSaysSo(t *testing.T) {
-	a, _, _ := docAppsTestApp(t)
+	a, _, _ := htmlFileAppsTestApp(t)
 	fakeAsk(t, func(context.Context, aiedit.AskRequest, aiedit.AskOptions, func(string)) (aiedit.AskResult, error) {
 		return aiedit.AskResult{Text: "Sorry, I can't make that.", Engine: "claude"}, nil
 	})
@@ -155,7 +155,7 @@ func TestNewAppThatGetsNoHTMLSavesNothingAndSaysSo(t *testing.T) {
 // TestNewAppStopSavesNothingAndStaysQuiet: Stop ends the write, saves nothing,
 // and shows no failure notice. Bug that fails it: a Stop reported as a failure.
 func TestNewAppStopSavesNothingAndStaysQuiet(t *testing.T) {
-	a, _, _ := docAppsTestApp(t)
+	a, _, _ := htmlFileAppsTestApp(t)
 	fakeAsk(t, func(ctx context.Context, _ aiedit.AskRequest, _ aiedit.AskOptions, _ func(string)) (aiedit.AskResult, error) {
 		<-ctx.Done()
 		return aiedit.AskResult{}, ctx.Err()

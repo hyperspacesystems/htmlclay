@@ -54,9 +54,9 @@ type config struct {
 	offlineBoot func(html []byte) []byte
 	// onRetire hears about a completed structure step that retired a name.
 	onRetire func(rootID, name string, isDir bool)
-	// documentApp says what the page menu offers for running a document as its
+	// htmlFileApp says what the page menu offers for running a document as its
 	// own app: "install", "open" or "". installApp and openApp do what it says.
-	documentApp func(absPath string, inApp bool) string
+	htmlFileApp func(absPath string, inApp bool) string
 	// appServed names the code an app window's document response carries
 	// (Options.AppServed). Nil names nothing.
 	appServed  func(absPath string, stored, served []byte, documentURL string) (nonce, policy string)

@@ -238,12 +238,12 @@ final class HostSnapshotAdapterTests: XCTestCase {
         XCTAssertEqual(agy.efforts(for: "gemini-4-neon"), ["low", "medium", "high", "xhigh"])
     }
 
-    func testDocumentAppsPreferenceMapsFromWire() throws {
+    func testHTMLFileAppsPreferenceMapsFromWire() throws {
         var wire = try wire("syncedWithTeams")
-        wire.preferences.documentApps = false
-        XCTAssertFalse(HostSnapshotAdapter.snapshot(from: wire).preferences.documentApps)
-        wire.preferences.documentApps = nil
-        XCTAssertTrue(HostSnapshotAdapter.snapshot(from: wire).preferences.documentApps)
+        wire.preferences.htmlFileApps = false
+        XCTAssertFalse(HostSnapshotAdapter.snapshot(from: wire).preferences.htmlFileApps)
+        wire.preferences.htmlFileApps = nil
+        XCTAssertTrue(HostSnapshotAdapter.snapshot(from: wire).preferences.htmlFileApps)
     }
 
     func testSampleSnapshotsUnchanged() {

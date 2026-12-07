@@ -175,7 +175,7 @@ var preferenceKeys = map[string]string{
 	// Offline copies of the files documents load: the switch, and the space choice.
 	"offlineCopies": "bool",
 	"offlineSpace":  "offlineSpace",
-	"documentApps":  "bool",
+	"htmlFileApps":  "bool",
 
 	"programsRetiredNotice": "bool",
 }

@@ -19,8 +19,8 @@ import (
 
 	"github.com/panphora/htmlclay/internal/appcore"
 	"github.com/panphora/htmlclay/internal/codeset"
-	"github.com/panphora/htmlclay/internal/docapps"
 	"github.com/panphora/htmlclay/internal/egress"
+	"github.com/panphora/htmlclay/internal/htmlfileapps"
 )
 
 // fixURL is the address the fix tests hand their own server.
@@ -205,12 +205,12 @@ func TestFixRefusedWhenTheFileChanged(t *testing.T) {
 	r := newBridgeRig(t, html)
 	r.a.openForTest(t, r.doc)
 	planned := []byte(html)
-	fixed, err := applyScriptFixes(planned, []scriptFix{{ScriptFix: docapps.ScriptFix{Src: src, Action: "copy"}, body: []byte("var x = 1;\n")}})
+	fixed, err := applyScriptFixes(planned, []scriptFix{{ScriptFix: htmlfileapps.ScriptFix{Src: src, Action: "copy"}, body: []byte("var x = 1;\n")}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	r.rewrite(string(fixed))
-	f := []scriptFix{{ScriptFix: docapps.ScriptFix{Src: src, Action: "pin"}, integrity: "sha384-x"}}
+	f := []scriptFix{{ScriptFix: htmlfileapps.ScriptFix{Src: src, Action: "pin"}, integrity: "sha384-x"}}
 	if err := r.a.fixScripts(context.Background(), r.rec, planned, f); !errors.Is(err, errCannotFix) {
 		t.Fatalf("fixScripts = %v, want errCannotFix", err)
 	}

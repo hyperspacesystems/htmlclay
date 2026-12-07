@@ -15,7 +15,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/panphora/htmlclay/internal/docapps"
+	"github.com/panphora/htmlclay/internal/htmlfileapps"
 )
 
 // Answer errors. Each of them means nothing was decided: the request is still
@@ -87,7 +87,7 @@ type Ask struct {
 	Power      string
 	Target     string
 	Loads      []string
-	CodeChange *docapps.Change
+	CodeChange *htmlfileapps.Change
 	Answers    []string
 	// Typed asks for the typed phrase, and Action is what the app is trying to
 	// do, for the full-access question.
@@ -95,7 +95,7 @@ type Ask struct {
 	Action string
 	// Fixes are the unpinned scripts the refusal panel lists, and what fixing
 	// would do to each.
-	Fixes []docapps.ScriptFix
+	Fixes []htmlfileapps.ScriptFix
 	// Raise brings the request window to the front for this question: a new
 	// request starts raised, and asking an open one again raises it again.
 	Raise bool

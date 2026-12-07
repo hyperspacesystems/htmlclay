@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/panphora/htmlclay/internal/appcore"
-	"github.com/panphora/htmlclay/internal/docapps"
+	"github.com/panphora/htmlclay/internal/htmlfileapps"
 )
 
 const smallPowersHTML = `<!DOCTYPE html><html><head><title>Focus Timer</title>` +
@@ -126,7 +126,7 @@ func TestClipboardReadAsksEvenOnMyFile(t *testing.T) {
 		t.Fatalf("writeText = %+v, want native yes", reply)
 	}
 	r.call("1.2", "clipboard", "readText", map[string]any{})
-	if q := r.answer(appcore.RequestAppPower, "never"); q.Power != docapps.KeyClipboardRead {
+	if q := r.answer(appcore.RequestAppPower, "never"); q.Power != htmlfileapps.KeyClipboardRead {
 		t.Fatalf("question = %+v, want the clipboard-read power", q)
 	}
 	if reply := r.reply("1.2"); reply.Code != "never" {
@@ -202,7 +202,7 @@ func TestAMenuBarItemKeptRunningIsInRunningNowAndStopQuitsIt(t *testing.T) {
 	if reply := r.reply("1.1"); !reply.OK || !reply.Native {
 		t.Fatalf("menu-bar.set = %+v, want native yes", reply)
 	}
-	items := r.a.docApps.runningNow()
+	items := r.a.htmlFileApps.runningNow()
 	if len(items) != 1 || items[0].Kind != "menu-bar" {
 		t.Fatalf("running now = %+v, want one menu-bar item", items)
 	}
@@ -214,17 +214,17 @@ func TestAMenuBarItemKeptRunningIsInRunningNowAndStopQuitsIt(t *testing.T) {
 	if reply := r.reply("1.2"); !reply.OK {
 		t.Fatalf("menu-bar.set with keepRunning false = %+v, want yes", reply)
 	}
-	if items := r.a.docApps.runningNow(); len(items) != 0 {
+	if items := r.a.htmlFileApps.runningNow(); len(items) != 0 {
 		t.Fatalf("running now = %+v after the item left, want none", items)
 	}
 
 	r.call("1.3", "menu-bar", "set", map[string]any{"title": "25:00", "keepRunning": true})
 	r.reply("1.3")
-	if items := r.a.docApps.runningNow(); len(items) != 1 {
+	if items := r.a.htmlFileApps.runningNow(); len(items) != 1 {
 		t.Fatalf("running now = %+v after keeping running again, want one", items)
 	}
 	r.sess.revoke([]string{"menu-bar"}, false, nil)
-	if items := r.a.docApps.runningNow(); len(items) != 0 {
+	if items := r.a.htmlFileApps.runningNow(); len(items) != 0 {
 		t.Fatalf("running now = %+v after a revoke, want none", items)
 	}
 }
@@ -253,7 +253,7 @@ func TestKeepRunningAsksItsOwnQuestion(t *testing.T) {
 	if reply := r.reply("1.3"); !reply.OK || !reply.Native {
 		t.Fatalf("a title update = %+v, want native yes", reply)
 	}
-	if items := r.a.docApps.runningNow(); len(items) != 1 || items[0].Kind != "menu-bar" {
+	if items := r.a.htmlFileApps.runningNow(); len(items) != 1 || items[0].Kind != "menu-bar" {
 		t.Fatalf("running now = %+v after a title update, want the kept item", items)
 	}
 }
