@@ -5,14 +5,15 @@
 // event handler and framework attributes, script URLs, srcdoc, and the tags
 // that load or frame other content. Everything else is data, and editing data
 // never changes the hash. HTML Clay's trust list and the ecosystem signature
-// both key on this hash, and ClayJS computes the same one from the same
-// definition, pinned by the vectors in testdata/vectors.json.
+// both key on the version 1 hash, pinned by the vectors in testdata/vectors.json.
+// Installed apps key on the version 2 hash (v2.go), whose code list ClayJS owns.
 package codeset
 
 import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"net/url"
 	"regexp"
 	"slices"
@@ -63,10 +64,25 @@ type Set struct {
 	// Pinned are the sources of scripts whose integrity a browser checks, in
 	// document order.
 	Pinned []string
+	// HashV2 is the lowercase hex SHA-256 of the version 2 code set.
+	HashV2 string
+	// PartsV2 is how many distinct code parts HashV2 covers.
+	PartsV2 int
+	// UnpinnedV2 are the script sources version 2 cannot cover: no integrity a
+	// browser checks, and not a ClayJS release path, in document order.
+	UnpinnedV2 []string
 }
+
+// ErrUTF16 is returned for a file that starts with a UTF-16 byte order mark. A
+// browser decodes such a file as UTF-16 whatever the header says, so reading it
+// as UTF-8 would hash different code from the code that runs.
+var ErrUTF16 = errors.New("codeset: the file starts with a UTF-16 byte order mark")
 
 // Of reads data as HTML the way a browser does and returns its code set.
 func Of(data []byte) (Set, error) {
+	if IsUTF16(data) {
+		return Set{}, ErrUTF16
+	}
 	doc, err := html.Parse(bytes.NewReader(data))
 	if err != nil {
 		return Set{}, err
@@ -78,8 +94,10 @@ func Of(data []byte) (Set, error) {
 	for _, p := range w.parts {
 		h.Write(field(string(p)))
 	}
+	hashV2, partsV2, unpinnedV2 := ofV2(doc)
 	return Set{Hash: hex.EncodeToString(h.Sum(nil)), Parts: len(w.parts), Signatures: w.signatures,
-		Unpinned: w.unpinned, Excused: w.excused, Pinned: w.pinned}, nil
+		Unpinned: w.unpinned, Excused: w.excused, Pinned: w.pinned,
+		HashV2: hashV2, PartsV2: partsV2, UnpinnedV2: unpinnedV2}, nil
 }
 
 type walker struct {
@@ -164,7 +182,7 @@ func scriptSources(n *html.Node) (pinned, unpinned, excused []string) {
 		}
 	}
 	if n.Namespace == "" {
-		for _, token := range strings.Fields(attr(n, "integrity")) {
+		for _, token := range sriTokens(attr(n, "integrity")) {
 			if sriToken.MatchString(token) {
 				return sources, nil, nil
 			}
@@ -192,6 +210,20 @@ func (w *walker) add(fields ...string) {
 	}
 	w.parts = append(w.parts, b.Bytes())
 	w.fields = append(w.fields, fields)
+}
+
+// sriTokens splits an integrity value the way a browser does, on ASCII
+// whitespace only. A no-break space or a vertical tab is part of a token, so
+// "\u00a0sha384-..." is an unknown hash name and the browser checks nothing.
+func sriTokens(s string) []string {
+	return strings.FieldsFunc(s, func(r rune) bool {
+		return r == ' ' || r == '\t' || r == '\n' || r == '\f' || r == '\r'
+	})
+}
+
+// IsUTF16 reports whether data starts with a UTF-16 byte order mark.
+func IsUTF16(data []byte) bool {
+	return bytes.HasPrefix(data, []byte{0xFE, 0xFF}) || bytes.HasPrefix(data, []byte{0xFF, 0xFE})
 }
 
 // field writes s as its byte length, a colon, its bytes and a comma, so no

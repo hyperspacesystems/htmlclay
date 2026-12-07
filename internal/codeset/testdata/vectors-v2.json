@@ -1,0 +1,160 @@
+{
+  "version": "clay-codeset-v2",
+  "vectors": [
+    {
+      "file": "app-saved.html",
+      "hash": "d03181bf503eb239361bb8b0a6e4459e6b5d32ad2c9e33a71d1a1ea1120649ab",
+      "parts": 13
+    },
+    {
+      "file": "app.html",
+      "hash": "d03181bf503eb239361bb8b0a6e4459e6b5d32ad2c9e33a71d1a1ea1120649ab",
+      "parts": 13
+    },
+    {
+      "file": "framework-attrs.html",
+      "hash": "12a3af48a03ae947906a4264c466fb624c9475d120b8a68270306faa30c21f21",
+      "parts": 6
+    },
+    {
+      "file": "math-noscript-script.html",
+      "hash": "22168dc9402c6431f00b28c54f3d85b2be8d3a0f1814c9a9d60ae696958b59e5",
+      "parts": 1
+    },
+    {
+      "file": "plain.html",
+      "hash": "1bb3016903c1050f91ed87276427d9226391ea8418f33b6f1ebde520890077e4",
+      "parts": 0
+    },
+    {
+      "file": "same-data-type-params.html",
+      "hash": "d03181bf503eb239361bb8b0a6e4459e6b5d32ad2c9e33a71d1a1ea1120649ab",
+      "parts": 13
+    },
+    {
+      "file": "select-button-onclick.html",
+      "hash": "9a9befd7f2e7bcfaf55f83100788834c683d5e4e17b2623e752a2a9b40efafcb",
+      "parts": 1
+    },
+    {
+      "file": "signed-handler-added.html",
+      "hash": "e7643b94d35ca2d2b7e117cb842924a6c7ea78fb85ab972223b41dc29beeb7f6",
+      "parts": 14
+    },
+    {
+      "file": "signed-moved-to-body.html",
+      "hash": "d03181bf503eb239361bb8b0a6e4459e6b5d32ad2c9e33a71d1a1ea1120649ab",
+      "parts": 13
+    },
+    {
+      "file": "signed-other-app.html",
+      "hash": "d03181bf503eb239361bb8b0a6e4459e6b5d32ad2c9e33a71d1a1ea1120649ab",
+      "parts": 13
+    },
+    {
+      "file": "signed-pinned-script.html",
+      "hash": "5ce1404560626bf15cad91912c8bfd9732fea21069a11344840835a76de59949",
+      "parts": 14
+    },
+    {
+      "file": "signed-relative-script.html",
+      "hash": "1bc7d7e7b277b305a40dd300e137bb082ba05751617a3e0800ea67f88606dce4",
+      "parts": 14
+    },
+    {
+      "file": "signed-saved.html",
+      "hash": "d03181bf503eb239361bb8b0a6e4459e6b5d32ad2c9e33a71d1a1ea1120649ab",
+      "parts": 13
+    },
+    {
+      "file": "signed-svg-script.html",
+      "hash": "488de327a440c0e11d7bf10c1175909709c4ffdcb42009df01e61f0b855fbbc5",
+      "parts": 14
+    },
+    {
+      "file": "signed-twice.html",
+      "hash": "d03181bf503eb239361bb8b0a6e4459e6b5d32ad2c9e33a71d1a1ea1120649ab",
+      "parts": 13
+    },
+    {
+      "file": "signed-unpinned-script.html",
+      "hash": "187c74a21bd82197e1f14516e9680ed282b118d1836def59b891a9f3ad382fec",
+      "parts": 14
+    },
+    {
+      "file": "signed-unreadable-integrity.html",
+      "hash": "ac9fca5ad0584da29984a3055a3a599f3736735e1c59da4bf02c3adfe74b3595",
+      "parts": 14
+    },
+    {
+      "file": "signed.html",
+      "hash": "d03181bf503eb239361bb8b0a6e4459e6b5d32ad2c9e33a71d1a1ea1120649ab",
+      "parts": 13
+    },
+    {
+      "file": "svg-noscript-onerror.html",
+      "hash": "6eedfa3861ff1f3ab4c99508c26524de9e3a8bf98f3c760538fc038d59c1b848",
+      "parts": 1
+    },
+    {
+      "file": "svg-noscript-script.html",
+      "hash": "22168dc9402c6431f00b28c54f3d85b2be8d3a0f1814c9a9d60ae696958b59e5",
+      "parts": 1
+    },
+    {
+      "file": "t-data-script-becomes-code.html",
+      "hash": "1caa87612698aa310027d136be641ea02bea5e357c174af98f1a1e38dc0f7bfd",
+      "parts": 14
+    },
+    {
+      "file": "t-handler-in-data.html",
+      "hash": "e7643b94d35ca2d2b7e117cb842924a6c7ea78fb85ab972223b41dc29beeb7f6",
+      "parts": 14
+    },
+    {
+      "file": "t-hx-vals-added.html",
+      "hash": "a280e3c2605ef00d46bf7a9a63b488dd4e6fb4a21dbb95efb244b4da6cd27a0c",
+      "parts": 14
+    },
+    {
+      "file": "t-inline-script-added.html",
+      "hash": "46d27925e11a14e4a70e326a905fbcd1175d516119cde73ac7f309dbfdf1268e",
+      "parts": 14
+    },
+    {
+      "file": "t-instructions-edited.html",
+      "hash": "2825b375d687900e0ff87a9227a08535f88c7e9b721a3fcdcba010df653e2003",
+      "parts": 13
+    },
+    {
+      "file": "t-program-edited.html",
+      "hash": "1cb94f8cdd77b9d92faa5201fc89214d6e8491bfe28b7bd6df3b0a141338c18b",
+      "parts": 13
+    },
+    {
+      "file": "t-script-in-template.html",
+      "hash": "46d27925e11a14e4a70e326a905fbcd1175d516119cde73ac7f309dbfdf1268e",
+      "parts": 14
+    },
+    {
+      "file": "t-scripts-reordered.html",
+      "hash": "d03181bf503eb239361bb8b0a6e4459e6b5d32ad2c9e33a71d1a1ea1120649ab",
+      "parts": 13
+    },
+    {
+      "file": "t-signature-meta-acts.html",
+      "hash": "721a9dd5371854c4823993dbb16814dea04a7fe201944b41ef505951a2e62c9a",
+      "parts": 14
+    },
+    {
+      "file": "t-src-swapped.html",
+      "hash": "78808ffb49f4b8afa7a480e0151c1ddd6e87f5de0484e9726599f3f9025deb85",
+      "parts": 13
+    },
+    {
+      "file": "t-tab-javascript-url.html",
+      "hash": "5ef5d19509921a9dd9d106bfca615bc5d7a397811b07af84af728892233da8b4",
+      "parts": 14
+    }
+  ]
+}

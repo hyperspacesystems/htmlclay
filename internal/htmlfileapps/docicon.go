@@ -48,9 +48,12 @@ func DocumentIcon(docPath string, doc []byte) *image.NRGBA {
 	return nil
 }
 
+// iconScan is how much of a file iconHrefs reads: icon links sit in the head.
+const iconScan = 512 << 10
+
 func iconHrefs(doc []byte) []string {
-	if len(doc) > declarationScan {
-		doc = doc[:declarationScan]
+	if len(doc) > iconScan {
+		doc = doc[:iconScan]
 	}
 	var touch, plain []string
 	z := html.NewTokenizer(bytes.NewReader(doc))

@@ -7,11 +7,13 @@ import (
 	"strings"
 
 	"golang.org/x/net/html"
+
+	"github.com/panphora/htmlclay/internal/codeset"
 )
 
 const (
 	declarationType  = "text/x-clay-app"
-	declarationScan  = 512 << 10
+	declarationScan  = codeset.MaxDocument
 	declarationLimit = 16 << 10
 	windowMin        = 200
 	windowMax        = 4000
@@ -43,9 +45,13 @@ type WindowSpec struct {
 
 // ParseDeclaration reads the declaration from the saved file, never the DOM.
 // ok is false when there is none, there are two or more (both are ignored), or
-// its JSON is not one object of at most 16 KiB. Only the first 512 KiB are
-// read, and a tag inside <template> is not a declaration.
+// its JSON is not one object of at most 16 KiB. The whole file is read, up to
+// HTML Clay's save limit, so a large data block ahead of the tag never hides
+// it, and a tag inside <template> is not a declaration.
 func ParseDeclaration(doc []byte) (d Declaration, ok bool) {
+	if codeset.IsUTF16(doc) {
+		return Declaration{}, false
+	}
 	if len(doc) > declarationScan {
 		doc = doc[:declarationScan]
 	}
