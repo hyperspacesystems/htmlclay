@@ -75,6 +75,7 @@ var implementedActions = []string{
 	"host.quit",
 	"host.setPort",
 	"offline.clear",
+	"page.revoke",
 	"prefs.set",
 	"program.askAgain",
 	"program.removeAccess",
@@ -115,7 +116,7 @@ func (a *app) implemented() []string {
 			continue
 		}
 		if (typ == "app.open" || typ == "app.reveal" || typ == "app.revealFile" || typ == "app.rename" || typ == "app.uninstall" || typ == "app.locate" ||
-			typ == "app.removeFolder" || typ == "app.revokeAll" || typ == "app.stop" || typ == "app.allowAsking" || typ == "app.setAskAI" || typ == "app.setShared" || typ == "app.clearActivity" ||
+			typ == "app.removeFolder" || typ == "app.revokeAll" || typ == "app.allowAsking" || typ == "app.setAskAI" || typ == "app.setShared" || typ == "app.clearActivity" ||
 			typ == "app.new" || typ == "app.newStop" ||
 			typ == "app.revokePower" || typ == "app.unfollow" || typ == "app.claimFile" || typ == "app.install") && a.htmlFileApps == nil {
 			continue
@@ -326,6 +327,12 @@ func (a *app) runEffect(ctx context.Context, e appcore.Effect) *appcore.Refusal 
 		"app.removeFolder", "app.revokeAll", "app.stop", "app.allowAsking", "app.setAskAI", "app.setShared", "app.clearActivity",
 		"app.revokePower", "app.unfollow", "app.claimFile":
 		return a.runAppEffect(e)
+	case "page.revoke":
+		if err := a.pageCommands().revoke(e.DocumentID); err != nil {
+			a.rt.logger.Printf("Could not remove a page's command answer: %v", err)
+			return &appcore.Refusal{Code: appcore.RefuseAppFailed}
+		}
+		return nil
 	case "document.open":
 		for _, doc := range a.facts().Documents {
 			if doc.ID != e.DocumentID {
@@ -791,6 +798,10 @@ func (a *app) setLoginItem(on bool) error {
 
 // runAppEffect runs one of Settings' app actions against the install store.
 func (a *app) runAppEffect(e appcore.Effect) *appcore.Refusal {
+	if e.Type == "app.stop" && strings.HasPrefix(e.DocumentID, "page-") {
+		a.pageCommands().stop(e.DocumentID, e.Key)
+		return nil
+	}
 	d := a.htmlFileApps
 	if d == nil {
 		return &appcore.Refusal{Code: appcore.RefuseAppFailed}

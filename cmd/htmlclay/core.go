@@ -230,6 +230,7 @@ func (a *app) facts() appcore.Facts {
 	f.ReadAccess = a.readAccessFacts()
 	f.InstalledApps = a.installedAppFacts()
 	f.RunningNow = a.runningNowFacts()
+	f.PageGrants = a.pageGrantFacts()
 	f.NewApp = a.newAppFacts()
 	if a.htmlFileApps != nil {
 		f.Notice = a.htmlFileApps.notice()

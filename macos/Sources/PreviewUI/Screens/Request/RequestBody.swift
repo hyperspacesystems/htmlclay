@@ -324,6 +324,9 @@ struct RequestBody: View {
     private var claimDocumentContent: some View {
         VStack(alignment: .leading, spacing: 0) {
             titleLine(Strings.Request.claimTitle(RequestControls.documentName(request)))
+            if let why = request.action, !why.isEmpty {
+                leadLine(why)
+            }
             leadLine(Strings.Request.claimLead)
             noteLine(Strings.Request.claimLimit)
             phraseField

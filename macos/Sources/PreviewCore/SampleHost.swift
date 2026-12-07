@@ -228,6 +228,8 @@ public enum SampleReducer {
             next.installedApps[i].activity = []
         case let .stopRun(_, run):
             next.runningNow.removeAll { $0.id == run }
+        case let .revokePage(id):
+            next.pageGrants.removeAll { $0.id == id }
         case .openApp, .revealApp, .revealAppFile:
             return snapshot
         case .newApp, .stopNewApp, .installApp, .openDocument, .revealDocument, .openFile, .openDashboard, .openSettings,

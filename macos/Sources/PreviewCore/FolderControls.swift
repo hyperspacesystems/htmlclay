@@ -37,6 +37,7 @@ public enum HostActionType {
     public static let appNew = "app.new"
     public static let appNewStop = "app.newStop"
     public static let appInstall = "app.install"
+    public static let pageRevoke = "page.revoke"
     public static let setPort = "host.setPort"
     public static let relinkFolder = "folder.relink"
     public static let setSynced = "folder.setSynced"

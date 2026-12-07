@@ -251,7 +251,7 @@ func (a *app) buildSite(anchor, key string, trusted bool) *site {
 	srv.SetInternalDir(a.rt.configDir)
 	srv.AddPrivateDir(a.rt.mirrorDir)
 	srv.SetSiteLabel(filepath.Base(anchor))
-	srv.SetHooks(server.Hooks{
+	hooks := server.Hooks{
 		Confirm:          a.readConfirmer().Ask,
 		MainFolder:       a.isMainFolder,
 		TrustedCovers:    a.trustedCovers,
@@ -288,7 +288,13 @@ func (a *app) buildSite(anchor, key string, trusted bool) *site {
 		AppID:            a.installedAppID,
 		UnsavedReport:    a.noteUnsavedReport,
 		OfflineBoot:      a.offlineBoot,
-	})
+	}
+	// Page commands run only for a loose file at its own address; pages that
+	// share a trusted folder's address get none (page scripts P2).
+	if key != anchor {
+		hooks.PageCall, hooks.PageEvents = a.pageCall, a.pageEvents
+	}
+	srv.SetHooks(hooks)
 	s.srv = srv
 	return s
 }
@@ -650,6 +656,7 @@ func (a *app) shutdownNow() {
 	a.mu.Unlock()
 	a.stopCore()
 	a.closeHTMLFileApps()
+	a.closePageCommands()
 
 	a.stopRequests()
 	a.closeAITools()

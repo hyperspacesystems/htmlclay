@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/panphora/htmlclay/internal/htmlutil"
+	"github.com/panphora/htmlclay/internal/pagecall"
 	"github.com/panphora/htmlclay/internal/session"
 )
 
@@ -27,7 +28,7 @@ func (s *Server) documentActions(r *http.Request, absPath string) *documentActio
 	if s.hooks.HTMLFileApp != nil {
 		offer = s.hooks.HTMLFileApp(absPath, strings.Contains(r.UserAgent(), AppWindowUserAgent))
 	}
-	if s.hooks.Reveal == nil && s.hooks.OpenFolder == nil && s.hooks.ExportDocument == nil && s.hooks.NewDocument == nil && s.hooks.OpenPath == nil && offer == AppOfferNone {
+	if s.hooks.Reveal == nil && s.hooks.OpenFolder == nil && s.hooks.ExportDocument == nil && s.hooks.NewDocument == nil && s.hooks.OpenPath == nil && s.hooks.PageCall == nil && offer == AppOfferNone {
 		return nil
 	}
 	var actions documentActions
@@ -42,6 +43,9 @@ func (s *Server) documentActions(r *http.Request, absPath string) *documentActio
 	}
 	if s.hooks.OpenPath != nil {
 		actions.Open = &postAction{Post: "/_/open/" + token}
+	}
+	if s.hooks.PageCall != nil && s.hooks.PageEvents != nil && !pagecall.FromAppWindow(r) {
+		actions.Commands = &postAction{Post: "/_/page-call/" + token}
 	}
 	if s.hooks.OpenFolder != nil {
 		actions.Versions = &postAction{Post: "/_/versions-folder/" + token}

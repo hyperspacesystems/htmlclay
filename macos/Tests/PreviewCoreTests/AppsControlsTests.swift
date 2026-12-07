@@ -191,6 +191,26 @@ final class AppsControlsTests: XCTestCase {
         XCTAssertFalse(AppsControls.showsClaim(baseApp, in: disallowed))
     }
 
+    /// Behaviour guarded: `AppsControls.pageSubtitle` says which answer the
+    /// person gave and where the page is, and `canRevokePage` offers Remove only
+    /// when the host takes `page.revoke`. Bugs that fail it: a never page shown
+    /// as allowed, or Remove shown when the host would refuse it.
+    func testPageSubtitleNamesTheAnswerAndRemoveFollowsTheHost() {
+        let allowed = PageGrant(id: "page-01", name: "Budget", path: "/Users/sam/budget", answer: "allow")
+        XCTAssertEqual(AppsControls.pageSubtitle(allowed),
+                       Strings.Apps.pageAllowed + " · /Users/sam/budget")
+        var never = allowed
+        never.answer = "never"
+        XCTAssertEqual(AppsControls.pageSubtitle(never),
+                       Strings.Apps.pageNever + " · /Users/sam/budget")
+        var snapshot = HostSnapshot()
+        XCTAssertFalse(AppsControls.canRevokePage(snapshot))
+        snapshot.host.can = [HostActionType.pageRevoke: true]
+        XCTAssertTrue(AppsControls.canRevokePage(snapshot))
+        snapshot.host.can = [HostActionType.pageRevoke: false]
+        XCTAssertFalse(AppsControls.canRevokePage(snapshot))
+    }
+
     /// Behaviour guarded: `AppsControls.installLines` shows the `owner` line,
     /// cleaned `addresses`, `clipboardBackground`, and `mayAskFor` in order,
     /// omitting empty `addresses` and false `clipboardBackground`, while sample

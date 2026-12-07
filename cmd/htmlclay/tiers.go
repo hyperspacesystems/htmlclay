@@ -544,17 +544,18 @@ func (a *app) claimable(path string, v tier.Verdict) bool {
 	return v.Tier == tier.Unknown && v.Code != "" && a.scopeOf(closedPath(path)).Kind == config.ScopeLocal
 }
 
-// askClaim asks the typed question behind This File Is Mine and, after I
-// UNDERSTAND, records the file at path as the person's own. It reports
-// whether the file is theirs now.
-func (a *app) askClaim(ctx context.Context, path string) bool {
+// askClaimFor asks the typed question behind This File Is Mine and, after I
+// UNDERSTAND, records the file at path as the person's own. why is the reason
+// shown above the question ("" for none). It reports whether the file is
+// theirs now.
+func (a *app) askClaimFor(ctx context.Context, path, why string) bool {
 	v, data := a.readTier(path)
 	if data == nil || !a.claimable(path, v) || !(a.shell || (a.nativeGrants && htmlfileapps.Available())) {
 		return false
 	}
 	folder := filepath.Dir(path)
 	q := confirm.Ask{Kind: appcore.RequestClaimDocument, Document: path, Folder: filepath.Base(folder), Path: folder,
-		Detail: v.Reason, Typed: true, Answers: appcore.AnswersFor(appcore.RequestClaimDocument), Raise: true}
+		Detail: v.Reason, Typed: true, Action: why, Answers: appcore.AnswersFor(appcore.RequestClaimDocument), Raise: true}
 	decl, _ := htmlfileapps.ParseDeclaration(data)
 	if snap, err := htmlfileapps.TakeSnapshot(data, v.Code, decl.Powers()); err == nil {
 		whole := htmlfileapps.Compare(htmlfileapps.Snapshot{}, true, snap, nil)
@@ -578,6 +579,9 @@ func (a *app) askClaim(ctx context.Context, path string) bool {
 	}
 	return true
 }
+
+// askClaim is askClaimFor with no reason shown.
+func (a *app) askClaim(ctx context.Context, path string) bool { return a.askClaimFor(ctx, path, "") }
 
 // claimDocument records path as the person's own, the way htmlclay trust
 // records it, but for this path only: the same code elsewhere is still

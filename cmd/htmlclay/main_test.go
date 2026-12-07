@@ -20,6 +20,9 @@ func TestMain(m *testing.M) {
 	if os.Getenv(appChildHelperMode) != "" {
 		os.Exit(runFakeAppChild())
 	}
+	if len(os.Args) > 1 && os.Args[1] == appworker.PageArg {
+		os.Exit(appworker.PageMain())
+	}
 	if len(os.Args) > 2 && os.Args[1] == appwindow.Arg {
 		appworker.Trash = workerTrash
 		appworker.Bookmark = workerBookmark

@@ -118,6 +118,20 @@ final class RequestFlowTests: XCTestCase {
                        Strings.Request.neverForThisApp)
     }
 
+    /// A served page's question says Never for This Page, while an installed
+    /// app's full-access question keeps Never for This App. Bugs that fail it: a
+    /// page told it is an app, or every full-access question given the page words.
+    func testAPagesNeverAnswerNamesThePage() {
+        let page = ProgramRequest(id: "r1", kind: .appFullAccess, document: "", program: "page-0123456789abcdef",
+                                  detail: "Budget", answers: ["deny", "never", "allow"])
+        XCTAssertEqual(RequestControls.choice(RequestAnswer.never, in: page, isSample: false)?.title,
+                       Strings.Request.neverForThisPage)
+        let app = ProgramRequest(id: "r2", kind: .appFullAccess, document: "/tmp/focus.htmlclay", program: "app-1",
+                                 detail: "Focus Timer", answers: ["deny", "never", "allow"])
+        XCTAssertEqual(RequestControls.choice(RequestAnswer.never, in: app, isSample: false)?.title,
+                       Strings.Request.neverForThisApp)
+    }
+
     /// A full-access question and an unpinned refusal decode every field the
     /// host sends. Bug that fails it: fixes decoded with snake_case keys, so
     /// noVersion comes back nil.

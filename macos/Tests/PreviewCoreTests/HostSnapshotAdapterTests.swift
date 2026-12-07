@@ -178,6 +178,36 @@ final class HostSnapshotAdapterTests: XCTestCase {
         XCTAssertTrue(snapshot.waiting.isEmpty)
     }
 
+    /// Settings, Apps lists the pages the person answered about in the host's
+    /// order, each with its own answer. Bugs that fail it: page grants dropped
+    /// on the way to the view model, or a field taken from its neighbor.
+    func testPagesThatCanRunCommandsMapInOrder() throws {
+        let data = try Data(contentsOf: Self.fixtures.appendingPathComponent("servedFolder.snapshot.json"))
+        var root = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        root["pageGrants"] = [
+            ["id": "page-01", "name": "Budget", "path": "/tmp/budget/index.html", "answer": "allow",
+             "owner": "yours", "typed": false, "at": "2026-01-01T10:00:00Z"],
+            ["id": "page-02", "name": "Notes", "path": "/tmp/notes/index.html", "answer": "never",
+             "owner": "elsewhere", "typed": true, "at": "2026-01-01T11:00:00Z"],
+        ]
+        let wire = try HostWireCoding.decoder().decode(WireSnapshot.self, from: try JSONSerialization.data(withJSONObject: root))
+        XCTAssertEqual(HostSnapshotAdapter.snapshot(from: wire).pageGrants, [
+            PageGrant(id: "page-01", name: "Budget", path: "/tmp/budget/index.html", answer: "allow"),
+            PageGrant(id: "page-02", name: "Notes", path: "/tmp/notes/index.html", answer: "never"),
+        ])
+    }
+
+    /// A host older than page commands sends no pageGrants key, and Settings,
+    /// Apps shows no page group. Bug that fails it: a missing key decoded as an
+    /// error, or as a page list the settings pane would show.
+    func testAPageListMissingFromAnOlderHostIsEmpty() throws {
+        let data = try Data(contentsOf: Self.fixtures.appendingPathComponent("servedFolder.snapshot.json"))
+        var root = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        root.removeValue(forKey: "pageGrants")
+        let wire = try HostWireCoding.decoder().decode(WireSnapshot.self, from: try JSONSerialization.data(withJSONObject: root))
+        XCTAssertTrue(HostSnapshotAdapter.snapshot(from: wire).pageGrants.isEmpty)
+    }
+
     func testTimesFormat() throws {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "UTC"))

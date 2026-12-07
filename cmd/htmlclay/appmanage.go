@@ -467,7 +467,9 @@ func htmlFileAppPath(d *htmlFileAppsHost, appID string) string {
 // runningNowFacts is what Settings and the panel show as Running now.
 func (a *app) runningNowFacts() []appcore.RunningItem {
 	out := []appcore.RunningItem{}
-	for _, item := range a.htmlFileApps.runningNow() {
+	items := append(a.htmlFileApps.runningNow(), a.pageCommands().runningNow()...)
+	slices.SortStableFunc(items, func(a, b runningItem) int { return a.Started.Compare(b.Started) })
+	for _, item := range items {
 		out = append(out, appcore.RunningItem{ID: item.ID, AppID: item.AppID, AppName: item.AppName,
 			Kind: item.Kind, Engine: item.Engine, Label: item.Label, Started: item.Started.UTC().Format(time.RFC3339),
 			StopNotice: item.StopNotice})

@@ -52,6 +52,9 @@ public struct RequestChoice: Equatable, Sendable {
 /// folder. A host snapshot carries the list; sample data has none, so its kind
 /// decides.
 public enum RequestControls {
+    /// The id a page's question carries in program, page scripts P2.
+    static let pagePrefix = "page-"
+
     private static func isSpaceBreakScalar(_ scalar: Unicode.Scalar) -> Bool {
         switch scalar.value {
         case 0x0009, 0x000A, 0x000B, 0x000C, 0x000D, 0x0085, 0x2028, 0x2029:
@@ -235,7 +238,8 @@ public enum RequestControls {
         switch (request.kind, answer) {
         case (.appFullAccess, RequestAnswer.deny):
             return needsPhrase(request) ? Strings.Request.keepLimited : Strings.Request.notNow
-        case (.appFullAccess, RequestAnswer.never): return Strings.Request.neverForThisApp
+        case (.appFullAccess, RequestAnswer.never):
+            return request.program.hasPrefix(pagePrefix) ? Strings.Request.neverForThisPage : Strings.Request.neverForThisApp
         case (.appFullAccess, RequestAnswer.allow): return Strings.Request.allowFullAccess
         case (.appUnpinned, RequestAnswer.deny):
             return RequestControls.offersFixScripts(request) ? Strings.Request.notNowUnpinned : Strings.Request.ok

@@ -231,3 +231,16 @@ func TestRunningFromFindsAProcessByItsFolder(t *testing.T) {
 		t.Fatal("RunningFrom of an empty folder = true")
 	}
 }
+
+// TestPageWorkerSweeperNeverUsesTheCoalitionRules keeps the page worker from
+// sweeping HTML Clay's own coalition: its launcher is HTML Clay itself.
+// Bug: building the page worker's sweeper with ForWorker().
+func TestPageWorkerSweeperNeverUsesTheCoalitionRules(t *testing.T) {
+	s := ForPageWorker()
+	if s.Coalition != 0 || s.Responsible != 0 {
+		t.Fatalf("page worker sweeper uses the coalition rules: %+v", s)
+	}
+	if s.Self != os.Getpid() || s.Launcher != os.Getppid() || s.Descendants != descendantsAvailable {
+		t.Fatalf("page worker sweeper is %+v, want self %d and launcher %d", s, os.Getpid(), os.Getppid())
+	}
+}

@@ -64,6 +64,7 @@
       "move.quitLocal": false,
       "move.start": false,
       "offline.clear": false,
+      "page.revoke": false,
       "prefs.set": true,
       "program.askAgain": true,
       "program.removeAccess": true,
@@ -213,5 +214,6 @@
     "files": 0
   },
   "installedApps": [],
-  "runningNow": []
+  "runningNow": [],
+  "pageGrants": []
 }

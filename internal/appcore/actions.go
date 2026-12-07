@@ -102,6 +102,7 @@ var ActionClasses = map[string]Class{
 	"app.removeFolder":        ClassRevoke,
 	"app.revokeAll":           ClassRevoke,
 	"app.stop":                ClassRevoke,
+	"page.revoke":             ClassRevoke,
 	"app.allowAsking":         ClassGrant,
 	"app.setAskAI":            ClassGrant,
 	"app.new":                 ClassGrant,
@@ -331,6 +332,18 @@ func Plan(f Facts, a Action) ([]Effect, *Refusal) {
 	}
 	one := func(e Effect) ([]Effect, *Refusal) { return []Effect{e}, nil }
 
+	// A page's run (page scripts P2) is stopped with app.stop and the page's
+	// id, which is never an installed app's.
+	if a.Type == "app.stop" && strings.HasPrefix(args.ID, "page-") {
+		if args.Run == "" {
+			return bad("run")
+		}
+		if !slices.ContainsFunc(f.RunningNow, func(x RunningItem) bool { return x.AppID == args.ID && x.ID == args.Run }) {
+			return nil, &Refusal{Code: RefuseAppFailed, SubjectID: args.ID}
+		}
+		return one(Effect{Type: a.Type, DocumentID: args.ID, Key: args.Run})
+	}
+
 	switch a.Type {
 	case "document.open", "document.reveal", "document.forget", "document.export", "document.versions":
 		if args.ID == "" {
@@ -338,6 +351,14 @@ func Plan(f Facts, a Action) ([]Effect, *Refusal) {
 		}
 		if !hasDocument(f, args.ID) {
 			return nil, &Refusal{Code: RefuseNoSuchDocument, SubjectID: args.ID}
+		}
+		return one(Effect{Type: a.Type, DocumentID: args.ID})
+	case "page.revoke":
+		if args.ID == "" {
+			return bad("id")
+		}
+		if !slices.ContainsFunc(f.PageGrants, func(g PageGrant) bool { return g.ID == args.ID }) {
+			return nil, &Refusal{Code: RefuseAppFailed, SubjectID: args.ID}
 		}
 		return one(Effect{Type: a.Type, DocumentID: args.ID})
 	case "app.setShared":

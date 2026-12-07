@@ -218,6 +218,10 @@
       "class": "safe"
     },
     {
+      "type": "page.revoke",
+      "class": "revoke"
+    },
+    {
       "type": "prefs.set",
       "class": "safe"
     },

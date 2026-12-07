@@ -68,6 +68,7 @@ final class HostActionWireTests: XCTestCase {
         .claimFile(id: "a1"),
         .clearActivity(id: "a1"),
         .stopRun(id: "a1", run: "run1"),
+        .revokePage(id: "page-1"),
         .newApp(prompt: "a focus timer"),
         .stopNewApp,
         .installApp(path: "/tmp/timer.htmlclay"),
@@ -204,6 +205,14 @@ final class HostActionWireTests: XCTestCase {
         let app = try XCTUnwrap(HostActionWire.wire(.setAppShared(id: "a1", on: true)))
         XCTAssertEqual(app.type, "app.setShared")
         XCTAssertEqual(app.args, ["id": .string("a1"), "on": .bool(true)])
+    }
+
+    /// Remove in Settings, Apps takes a page's answer away on the host. Bug
+    /// that fails it: Remove sending the app revoke action, or no id at all.
+    func testRevokePageSendsThePageAndItsId() throws {
+        let wire = try XCTUnwrap(HostActionWire.wire(.revokePage(id: "page-1")))
+        XCTAssertEqual(wire.type, "page.revoke")
+        XCTAssertEqual(wire.args, ["id": .string("page-1")])
     }
 
     func testSampleOnlyActionsDoNotMap() {

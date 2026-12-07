@@ -2,6 +2,7 @@ package served
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -15,6 +16,7 @@ import (
 	"testing"
 
 	"github.com/panphora/htmlclay/internal/htmlfileapps"
+	"github.com/panphora/htmlclay/internal/pagecall"
 	"github.com/panphora/htmlclay/internal/served/assets"
 )
 
@@ -712,5 +714,197 @@ func TestServedMetaOffersOpenWithTheToken(t *testing.T) {
 	open, _ := actions["open"].(map[string]any)
 	if open["post"] != "/_/open/"+rig.tok {
 		t.Fatalf("actions = %v", actions)
+	}
+}
+
+// pageCommandRig is a served folder whose pages offer commands, with the host
+// hooks recording each call they receive.
+type pageCommandRig struct {
+	server *httptest.Server
+	dir    string
+	doc    string
+	tok    string
+	tok2   string
+	calls  []string
+}
+
+func newPageCommandRig(t *testing.T, publicHost string) *pageCommandRig {
+	t.Helper()
+	rig := &pageCommandRig{}
+	host := NewHost(Options{
+		Assets:          assets.ProductFS(),
+		CompileTailwind: func(string) (string, error) { return "", nil },
+		PageCall: func(ctx context.Context, page pagecall.Ref, body []byte) (int, []byte) {
+			rig.calls = append(rig.calls, "call|"+page.Path+"|"+page.Root+"|"+string(body))
+			return http.StatusOK, []byte(`{"ok":true,"value":null}`)
+		},
+		PageEvents: func(ctx context.Context, page pagecall.Ref, send func([]byte) bool) {
+			rig.calls = append(rig.calls, "events|"+page.Path+"|"+page.Root)
+		},
+	})
+	t.Cleanup(host.Close)
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	rig.dir = dir
+	spec := RootSpec{ID: "root-page-call", Path: dir}
+	if publicHost != "" {
+		spec.PublicHost = publicHost
+	}
+	handler, err := host.AddRoot(spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rig.server = httptest.NewServer(handler)
+	t.Cleanup(rig.server.Close)
+	rig.doc = filepath.Join(dir, "notes.htmlclay")
+	if err := os.WriteFile(rig.doc, []byte("<!DOCTYPE html><html><head><title>Notes</title></head><body></body></html>"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	other := filepath.Join(dir, "other.htmlclay")
+	if err := os.WriteFile(other, []byte("<!DOCTYPE html><html><head><title>Other</title></head><body></body></html>"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if publicHost != "" {
+		rig.tok = rig.token(t, publicHost, "notes.htmlclay")
+		rig.tok2 = rig.token(t, publicHost, "other.htmlclay")
+	}
+	return rig
+}
+
+func (r *pageCommandRig) token(t *testing.T, host, name string) string {
+	t.Helper()
+	req, err := http.NewRequest(http.MethodGet, r.server.URL+"/"+name, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if host != "" {
+		req.Host = host
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	return extractSaveToken(t, string(raw))
+}
+
+func (r *pageCommandRig) send(t *testing.T, host, path, documentURL, body string, headers map[string]string) (int, map[string]any) {
+	t.Helper()
+	method := http.MethodPost
+	if strings.HasPrefix(path, "/_/meta") || strings.HasPrefix(path, "/_/page-events") {
+		method = http.MethodGet
+	}
+	req, err := http.NewRequest(method, r.server.URL+path, strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if host != "" {
+		req.Host = host
+		req.Header.Set("Origin", "http://"+host)
+		req.Header.Set("Sec-Fetch-Site", "same-origin")
+	}
+	if documentURL != "" {
+		req.Header.Set("Document-URL", documentURL)
+	}
+	for name, value := range headers {
+		req.Header.Set(name, value)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	raw, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out map[string]any
+	_ = json.Unmarshal(raw, &out)
+	return resp.StatusCode, out
+}
+
+// A served folder's page reaches its commands with the folder as the Ref's
+// Root, and only with its own token. Bug that fails it: commands reachable
+// without the page's own token.
+func TestServedPageCallReachesTheHookWithTheFolderAsRoot(t *testing.T) {
+	rig := newPageCommandRig(t, guardV2Host)
+	docURL := "http://" + guardV2Host + "/notes.htmlclay"
+
+	status, body := rig.send(t, guardV2Host, "/_/page-call/"+rig.tok, docURL, `{"method":"use"}`, nil)
+	if status != http.StatusOK || body["ok"] != true {
+		t.Fatalf("POST /_/page-call/<tok> = %d %v", status, body)
+	}
+	want := "call|" + rig.doc + "|" + rig.dir + "|" + `{"method":"use"}`
+	if len(rig.calls) != 1 || rig.calls[0] != want {
+		t.Fatalf("hook calls = %v, want [%s]", rig.calls, want)
+	}
+
+	status, body = rig.send(t, guardV2Host, "/_/meta/"+rig.tok, docURL, "", nil)
+	if status != http.StatusOK {
+		t.Fatalf("GET /_/meta/<tok> = %d", status)
+	}
+	document, _ := body["document"].(map[string]any)
+	actions, _ := document["actions"].(map[string]any)
+	commands, _ := actions["commands"].(map[string]any)
+	if commands["post"] != "/_/page-call/"+rig.tok {
+		t.Fatalf("actions = %v, want commands to the page's own token", actions)
+	}
+
+	if status, _ := rig.send(t, guardV2Host, "/_/page-call/"+rig.tok, docURL, `{"method":"use"}`, map[string]string{"Sec-Fetch-Site": "cross-site"}); status != http.StatusForbidden {
+		t.Errorf("a cross-site call = %d, want 403", status)
+	}
+	if status, _ := rig.send(t, guardV2Host, "/_/page-call/"+rig.tok2, docURL, `{"method":"use"}`, nil); status != http.StatusForbidden {
+		t.Errorf("a neighbour's token = %d, want 403", status)
+	}
+	if status, _ := rig.send(t, guardV2Host, "/_/page-call/"+rig.tok, docURL, `{"method":"use"}`, map[string]string{"User-Agent": "Mozilla/5.0 " + appWindowUserAgent + "2"}); status != http.StatusNotFound {
+		t.Errorf("an app window = %d, want 404", status)
+	}
+	if len(rig.calls) != 1 {
+		t.Fatalf("a refused request reached the hook: %v", rig.calls)
+	}
+}
+
+// The trial host mints no page tokens, so it has no command routes at all.
+func TestTrialHostHasNoPageCommands(t *testing.T) {
+	rig := newPageCommandRig(t, "")
+
+	for _, c := range []struct{ method, path string }{
+		{http.MethodPost, "/_/page-call/x"},
+		{http.MethodGet, "/_/page-events/x"},
+	} {
+		req, err := http.NewRequest(c.method, rig.server.URL+c.path, strings.NewReader(`{"method":"use"}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Sec-Fetch-Site", "same-origin")
+		req.Header.Set("Document-URL", rig.server.URL+"/notes.htmlclay")
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusNotFound {
+			t.Errorf("%s %s on the trial host = %d, want 404", c.method, c.path, resp.StatusCode)
+		}
+	}
+	if len(rig.calls) != 0 {
+		t.Fatalf("the trial host reached the hooks: %v", rig.calls)
+	}
+
+	req, err := http.NewRequest(http.MethodGet, rig.server.URL+"/_/meta", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if strings.Contains(string(raw), `"commands"`) {
+		t.Errorf("the trial host offers page commands: %q", raw)
 	}
 }

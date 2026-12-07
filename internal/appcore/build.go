@@ -48,6 +48,7 @@ func Build(f Facts) Snapshot {
 		FileTypes:        f.FileTypes,
 		InstalledApps:    append([]InstalledApp{}, f.InstalledApps...),
 		RunningNow:       append([]RunningItem{}, f.RunningNow...),
+		PageGrants:       append([]PageGrant{}, f.PageGrants...),
 		NewApp:           f.NewApp,
 		Offline:          f.Offline,
 	}

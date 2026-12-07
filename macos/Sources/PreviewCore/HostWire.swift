@@ -64,6 +64,8 @@ public struct WireSnapshot: Codable, Equatable, Sendable {
     public var installedApps: [WireInstalledApp]?
     /// What apps run now, oldest first. Nil from a host older than this round.
     public var runningNow: [WireRunningItem]?
+    /// The pages the person answered about running commands. Nil from a host older than page commands.
+    public var pageGrants: [WirePageGrant]? = nil
     /// New App writing a file, when one runs. Nil from a host older than this round.
     public var newApp: WireNewAppRun?
     /// A code for one line the panel shows about the apps. Nil when there is none.
@@ -74,7 +76,7 @@ public struct WireSnapshot: Codable, Equatable, Sendable {
     public var programsRetiredNotice: Bool?
 
     enum CodingKeys: String, CodingKey {
-        case v, rev, epoch, host, documents, folders, programs, requests, waiting, counts, sync, update, preferences, move, recoveredChanges, fileTypes, readAccess, deniedDocuments, installedApps, runningNow, newApp, notice, offline, programsRetiredNotice
+        case v, rev, epoch, host, documents, folders, programs, requests, waiting, counts, sync, update, preferences, move, recoveredChanges, fileTypes, readAccess, deniedDocuments, installedApps, runningNow, pageGrants, newApp, notice, offline, programsRetiredNotice
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -99,6 +101,7 @@ public struct WireSnapshot: Codable, Equatable, Sendable {
         try container.encodeIfPresent(deniedDocuments, forKey: .deniedDocuments)
         try container.encodeIfPresent(installedApps, forKey: .installedApps)
         try container.encodeIfPresent(runningNow, forKey: .runningNow)
+        try container.encodeIfPresent(pageGrants, forKey: .pageGrants)
         try container.encodeIfPresent(newApp, forKey: .newApp)
         try container.encodeIfPresent(notice, forKey: .notice)
         try container.encodeIfPresent(offline, forKey: .offline)
@@ -228,6 +231,16 @@ public struct WireAllowedPower: Codable, Equatable, Sendable {
 public struct WireNewAppRun: Codable, Equatable, Sendable {
     public var sentence: String
     public var started: String
+}
+
+public struct WirePageGrant: Codable, Equatable, Sendable {
+    public var id: String
+    public var name: String
+    public var path: String
+    public var answer: String
+    public var owner: String
+    public var typed: Bool
+    public var at: String
 }
 
 public struct WireRunningItem: Codable, Equatable, Sendable {

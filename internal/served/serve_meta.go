@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/panphora/htmlclay/internal/helper"
+	"github.com/panphora/htmlclay/internal/pagecall"
 	"github.com/panphora/htmlclay/internal/specwire"
 	"github.com/panphora/htmlclay/internal/unsavedreport"
 )
@@ -360,6 +361,9 @@ func (s *rootServer) appActions(r *http.Request, name, pathToken string) ordered
 	var actions orderedObject
 	if s.openPath != nil && s.publicHost != "" && pathToken != "" {
 		actions = append(actions, kv{Key: "open", Value: orderedObject{{Key: "post", Value: "/_/open/" + pathToken}}})
+	}
+	if s.pageCall != nil && s.pageEvents != nil && s.publicHost != "" && pathToken != "" && !pagecall.FromAppWindow(r) {
+		actions = append(actions, kv{Key: "commands", Value: orderedObject{{Key: "post", Value: "/_/page-call/" + pathToken}}})
 	}
 	hook := s.htmlFileApp
 	if hook == nil {

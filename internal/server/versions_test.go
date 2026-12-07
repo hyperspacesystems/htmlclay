@@ -924,6 +924,8 @@ func TestRedactPathHidesTokensOnVersionRoutes(t *testing.T) {
 		"/_/blockeditor-state/SECRET": "/_/blockeditor-state/<redacted>",
 		"/_/data-loss/SECRET":         "/_/data-loss/<redacted>",
 		"/_/open/SECRET":              "/_/open/<redacted>",
+		"/_/page-call/SECRET":         "/_/page-call/<redacted>",
+		"/_/page-events/SECRET":       "/_/page-events/<redacted>",
 		"/_/sync":                     "/_/sync",
 		"/_/open-request":             "/_/open-request",
 		"/notes.htmlclay":             "/notes.htmlclay",

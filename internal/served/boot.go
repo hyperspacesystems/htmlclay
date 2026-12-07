@@ -6,6 +6,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/panphora/htmlclay/internal/pagecall"
 )
 
 const (
@@ -74,6 +76,10 @@ type config struct {
 	openApp        func(absPath string) (string, error)
 	// openPath is a page's safe action on a path in home (Options.OpenPath).
 	openPath func(pageFile, kind, path string) string
+	// pageCall and pageEvents are a page's commands (Options.PageCall and
+	// Options.PageEvents).
+	pageCall   func(ctx context.Context, page pagecall.Ref, body []byte) (status int, reply []byte)
+	pageEvents func(ctx context.Context, page pagecall.Ref, send func(line []byte) bool)
 	// internalDir is the app's own data folder (Options.InternalDir).
 	internalDir string
 	// events is the process's one frame stream: every root's commits and

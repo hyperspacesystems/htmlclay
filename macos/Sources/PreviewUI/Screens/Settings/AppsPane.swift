@@ -11,6 +11,7 @@ struct AppsPane: View {
     @State private var uninstalling: InstalledApp?
     @State private var locating: InstalledApp?
     @State private var revoking: InstalledApp?
+    @State private var removingPage: PageGrant?
     @State private var activityFilter: Set<String> = []
 
     var body: some View {
@@ -87,6 +88,20 @@ struct AppsPane: View {
                     row(app)
                 }
             }
+            if !model.snapshot.pageGrants.isEmpty {
+                KilnGroupTitle(Strings.Apps.pagesTitle)
+                KilnCard {
+                    ForEach(Array(model.snapshot.pageGrants.enumerated()), id: \.element.id) { index, page in
+                        if index > 0 { KilnRowDivider() }
+                        KilnRow(title: page.name, subtitle: AppsControls.pageSubtitle(page)) {
+                            if AppsControls.canRevokePage(model.snapshot) {
+                                Button(Strings.Apps.pageRemove) { removingPage = page }
+                                    .buttonStyle(KilnButtonStyle(.plain))
+                            }
+                        }
+                    }
+                }
+            }
         }
         .alert(Strings.Apps.renameTitle(renaming.map(AppsControls.appName) ?? String()), isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
             TextField(Strings.Apps.renameField, text: $newName)
@@ -115,6 +130,15 @@ struct AppsPane: View {
             Button(Strings.Apps.revokeAllCancel, role: .cancel) { revoking = nil }
         } message: {
             Text(Strings.Apps.revokeAllBody)
+        }
+        .alert(Strings.Apps.pageRemoveTitle(removingPage?.name ?? String()), isPresented: Binding(get: { removingPage != nil }, set: { if !$0 { removingPage = nil } })) {
+            Button(Strings.Apps.pageRemoveConfirm, role: .destructive) {
+                if let page = removingPage { model.send(.revokePage(id: page.id)) }
+                removingPage = nil
+            }
+            Button(Strings.Apps.pageRemoveCancel, role: .cancel) { removingPage = nil }
+        } message: {
+            Text(Strings.Apps.pageRemoveBody)
         }
         .fileImporter(isPresented: Binding(get: { locating != nil }, set: { if !$0 { locating = nil } }),
                       allowedContentTypes: AppsControls.htmlTypes) { result in

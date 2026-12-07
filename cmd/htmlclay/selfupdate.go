@@ -378,6 +378,7 @@ func (a *app) runningWork() int {
 			n++
 		}
 	}
+	n += len(a.pageCommands().runningNow())
 	return n
 }
 

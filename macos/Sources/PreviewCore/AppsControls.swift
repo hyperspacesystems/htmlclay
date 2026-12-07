@@ -290,4 +290,14 @@ public enum AppsControls {
         [RequestAnswer.deny, RequestAnswer.install, RequestAnswer.installMine]
             .compactMap { RequestControls.choice($0, in: request, isSample: isSample) }
     }
+
+    /// The line under a page in Settings, Apps: its answer and where it is.
+    public static func pageSubtitle(_ page: PageGrant) -> String {
+        "\(page.answer == "never" ? Strings.Apps.pageNever : Strings.Apps.pageAllowed) · \(page.path)"
+    }
+
+    /// Whether the host takes Remove for a page now.
+    public static func canRevokePage(_ snapshot: HostSnapshot) -> Bool {
+        snapshot.host.can[HostActionType.pageRevoke] == true
+    }
 }

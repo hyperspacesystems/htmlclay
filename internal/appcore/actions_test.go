@@ -97,6 +97,12 @@ func TestPlan(t *testing.T) {
 	builtins := fixtureFacts(t, "syncedWithTeams")
 	served := fixtureFacts(t, "servedFolder")
 	appID := served.InstalledApps[0].ID
+	pageID := "page-0123456789abcdef"
+	pageRun := newPerson
+	pageRun.InstalledApps = nil
+	pageRun.RunningNow = []RunningItem{{ID: "0000000000000001", AppID: pageID, AppName: "page.html", Kind: "command", Label: "npm run dev"}}
+	granted := newPerson
+	granted.PageGrants = []PageGrant{{ID: pageID, Name: "page.html", Path: "/Users/sam/page.html", Answer: "allow", Owner: "yours", At: "2026-11-12T14:58:00Z"}}
 	reading := synced
 	reading.ReadAccess = []ReadAccess{{ID: "a1b2", Folder: "/Users/x/Receipts", Pages: []string{"/Users/x/notes/receipts.htmlclay"}}}
 	builtins.Programs = append(builtins.Programs,
@@ -200,6 +206,10 @@ func TestPlan(t *testing.T) {
 		{"start a move with nothing offered", synced, "move.start", `{}`, "", RefuseNothingToMove},
 		{"quit Local before the move", local, "move.quitLocal", `{}`, "move.quitLocal", ""},
 		{"quit Local with nothing offered", synced, "move.quitLocal", `{}`, "", RefuseNothingToMove},
+		{"stop a page's run", pageRun, "app.stop", `{"id":"` + pageID + `","run":"0000000000000001"}`, "app.stop", ""},
+		{"stop a page's run that is not running", pageRun, "app.stop", `{"id":"` + pageID + `","run":"0000000000000009"}`, "", RefuseAppFailed},
+		{"remove a page's command answer", granted, "page.revoke", `{"id":"` + pageID + `"}`, "page.revoke", ""},
+		{"remove a page's command answer the list does not have", granted, "page.revoke", `{"id":"page-ffffffffffffffff"}`, "", RefuseAppFailed},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

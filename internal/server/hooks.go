@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/panphora/htmlclay/internal/confirm"
+	"github.com/panphora/htmlclay/internal/pagecall"
 	"github.com/panphora/htmlclay/internal/session"
 )
 
@@ -154,6 +155,11 @@ type Hooks struct {
 	// request was taken. What the disk says never reaches the page. Nil hides the
 	// action.
 	OpenPath func(pageFile, kind, path string) (refusal string)
+
+	// PageCall and PageEvents are a page's commands (page scripts P2): one call
+	// from the page's tab, and the stream of its runs' output. Nil hides both.
+	PageCall   func(ctx context.Context, page pagecall.Ref, body []byte) (status int, reply []byte)
+	PageEvents func(ctx context.Context, page pagecall.Ref, send func(line []byte) bool)
 
 	// ExportDocument zips a document with its uploads into Downloads and shows it.
 	// Nil hides the action.

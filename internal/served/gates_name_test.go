@@ -2,6 +2,7 @@ package served
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"mime/multipart"
@@ -14,6 +15,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/panphora/htmlclay/internal/pagecall"
 	"github.com/panphora/htmlclay/internal/served/assets"
 )
 
@@ -717,5 +719,73 @@ func TestWordAddressRefusesANeighboursTokenForOpen(t *testing.T) {
 	}
 	if want := filepath.Join(dir, aRel) + "|folder|~/Docs"; len(opened) != 1 || opened[0] != want {
 		t.Fatalf("hook calls = %v, want [%s]", opened, want)
+	}
+}
+
+// An installed app's word address never answers a page's command routes, so a
+// tab there cannot run commands beside the app window's own grants. Bug that
+// fails it: the lens forwarding page commands to the folder host.
+func TestPageCommandsNeverReachAnAppThroughTheLens(t *testing.T) {
+	const (
+		folderHost = "call-folder.htmlclay.localhost:1212"
+		appHost    = "call-word.htmlclay.localhost:1212"
+		aRel       = "app.html"
+	)
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc := `<!DOCTYPE html><html><head><title>app</title></head><body></body></html>`
+	if err := os.WriteFile(filepath.Join(dir, aRel), []byte(doc), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var calls []string
+	host := NewHost(Options{
+		Assets:          assets.ProductFS(),
+		CompileTailwind: func(string) (string, error) { return "", nil },
+		PageCall: func(ctx context.Context, page pagecall.Ref, body []byte) (int, []byte) {
+			calls = append(calls, "call|"+page.Path)
+			return http.StatusOK, []byte(`{"ok":true}`)
+		},
+		PageEvents: func(ctx context.Context, page pagecall.Ref, send func([]byte) bool) {
+			calls = append(calls, "events|"+page.Path)
+		},
+	})
+	t.Cleanup(host.Close)
+	root, err := host.AddRoot(RootSpec{ID: "page-call-lanes", Path: dir, PublicHost: folderHost})
+	if err != nil {
+		t.Fatalf("AddRoot: %v", err)
+	}
+	lens := AppLens(root, AppLensOptions{FolderHost: folderHost, AliasHost: appHost, AppRel: aRel, SiblingAssets: true})
+
+	do := func(h http.Handler, hostName, method, target string, headers map[string]string, body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, "http://"+hostName+target, strings.NewReader(body))
+		req.Host = hostName
+		for k, v := range headers {
+			req.Header.Set(k, v)
+		}
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		return w
+	}
+	nav := map[string]string{"Sec-Fetch-Site": "none", "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "document"}
+	getA := do(root, folderHost, http.MethodGet, "/"+aRel, nav, "")
+	if getA.Code != http.StatusOK {
+		t.Fatalf("GET %s = %d", aRel, getA.Code)
+	}
+	tok := extractSaveToken(t, getA.Body.String())
+
+	pageHeaders := map[string]string{
+		"Origin": "http://" + appHost, "Sec-Fetch-Site": "same-origin",
+		"Document-URL": "http://" + appHost + "/" + aRel,
+	}
+	if w := do(lens, appHost, http.MethodPost, "/_/page-call/"+tok, pageHeaders, `{"method":"use"}`); w.Code != http.StatusForbidden {
+		t.Errorf("POST /_/page-call/<tok> at the word address = %d (%s), want 403", w.Code, w.Body.String())
+	}
+	if w := do(lens, appHost, http.MethodGet, "/_/page-events/"+tok, pageHeaders, ""); w.Code != http.StatusForbidden {
+		t.Errorf("GET /_/page-events/<tok> at the word address = %d (%s), want 403", w.Code, w.Body.String())
+	}
+	if len(calls) != 0 {
+		t.Fatalf("an app's tab reached the page command hooks: %v", calls)
 	}
 }

@@ -302,6 +302,10 @@ type app struct {
 	// pageOpens counts each page's recent safe actions, so a hostile page cannot
 	// open a hundred windows (pageopen_host.go).
 	pageOpens openLimit
+	// pages runs the commands of pages open in a browser tab (pagecmd.go),
+	// made on first use.
+	pages     *pageScripts
+	pagesOnce sync.Once
 	// openDenials holds the names refused at a document's last direct open. A
 	// refusal is never stored in config, so every re-resolve during that open
 	// applies it from here; the next direct open clears it and asks again.
@@ -468,6 +472,11 @@ func main() {
 		appworker.Bookmark = workerBookmark
 		appworker.ResolveBookmark = workerResolveBookmark
 		os.Exit(appworker.Main())
+	}
+	// A page worker is this binary started by HTML Clay to run the commands of
+	// one page open in a browser tab (page scripts P2).
+	if len(os.Args) > 1 && os.Args[1] == appworker.PageArg {
+		os.Exit(appworker.PageMain())
 	}
 	// An app window is this binary started by HTML Clay on Windows and Linux
 	// to show one installed app.

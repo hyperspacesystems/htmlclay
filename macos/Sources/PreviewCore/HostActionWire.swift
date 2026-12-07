@@ -88,6 +88,8 @@ public enum HostActionWire {
             return WireActionRequest(type: HostActionType.appClearActivity, args: ["id": .string(id)])
         case let .stopRun(id, run):
             return WireActionRequest(type: HostActionType.appStop, args: ["id": .string(id), "run": .string(run)])
+        case let .revokePage(id):
+            return WireActionRequest(type: HostActionType.pageRevoke, args: ["id": .string(id)])
         case let .newApp(prompt):
             return WireActionRequest(type: HostActionType.appNew, args: ["prompt": .string(prompt)])
         case .stopNewApp:

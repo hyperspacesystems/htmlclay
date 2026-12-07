@@ -12,6 +12,7 @@ import (
 	"sync"
 
 	"github.com/panphora/htmlclay/internal/logging"
+	"github.com/panphora/htmlclay/internal/pagecall"
 	"github.com/panphora/htmlclay/internal/specwire"
 	"github.com/panphora/htmlclay/internal/wire"
 )
@@ -107,6 +108,10 @@ type Options struct {
 	// request was taken. What the disk says never reaches the page. Nil hides the
 	// action.
 	OpenPath func(pageFile, kind, path string) (refusal string)
+	// PageCall and PageEvents are a page's commands (page scripts P2), with the
+	// served folder as the Ref's Root. Nil hides both.
+	PageCall   func(ctx context.Context, page pagecall.Ref, body []byte) (status int, reply []byte)
+	PageEvents func(ctx context.Context, page pagecall.Ref, send func(line []byte) bool)
 	// HeldCopy answers where sync kept the server's version of rel while a
 	// conflict over it is held: the record's remoteCopy, relative to the root.
 	// GET /_/sync/theirs/<rel> serves it. Nil serves nothing there.
@@ -182,6 +187,8 @@ func NewHost(o Options) *Host {
 		installApp:      o.InstallApp,
 		openApp:         o.OpenApp,
 		openPath:        o.OpenPath,
+		pageCall:        o.PageCall,
+		pageEvents:      o.PageEvents,
 		events:          newEventRing(),
 	}
 	if o.Service {

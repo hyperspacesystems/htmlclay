@@ -64,6 +64,7 @@
       "move.quitLocal": false,
       "move.start": false,
       "offline.clear": false,
+      "page.revoke": false,
       "prefs.set": true,
       "program.askAgain": true,
       "program.removeAccess": true,
@@ -505,5 +506,6 @@
       "engine": "claude-code",
       "started": "2026-11-12T14:58:00Z"
     }
-  ]
+  ],
+  "pageGrants": []
 }

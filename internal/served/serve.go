@@ -14,6 +14,7 @@ import (
 
 	"github.com/panphora/htmlclay/internal/clayruntime"
 	"github.com/panphora/htmlclay/internal/htmlfileapps"
+	"github.com/panphora/htmlclay/internal/pagecall"
 	"github.com/panphora/htmlclay/internal/wire"
 )
 
@@ -47,6 +48,10 @@ type rootServer struct {
 	openApp    func(absPath string) (string, error)
 	// openPath is a page's safe action on a path in home (Options.OpenPath).
 	openPath func(pageFile, kind, path string) string
+	// pageCall and pageEvents are a page's commands (Options.PageCall and
+	// Options.PageEvents).
+	pageCall   func(ctx context.Context, page pagecall.Ref, body []byte) (status int, reply []byte)
+	pageEvents func(ctx context.Context, page pagecall.Ref, send func(line []byte) bool)
 	// heldCopy finds a held conflict's kept server copy (Options.HeldCopy).
 	heldCopy        func(rootID, rel string) (string, bool)
 	onExternalWrite func(absPath string, data []byte)
@@ -195,6 +200,8 @@ func newRootServer(root rootSpec, cfg config) (*rootServer, error) {
 		installApp:      cfg.installApp,
 		openApp:         cfg.openApp,
 		openPath:        cfg.openPath,
+		pageCall:        cfg.pageCall,
+		pageEvents:      cfg.pageEvents,
 		beforePage:      cfg.beforePage,
 		baseDir:         baseDir,
 		publicHost:      root.publicHost,
@@ -305,6 +312,8 @@ func (s *rootServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	installAppToken, hasInstallAppToken := singleSegmentTail(urlPath, "/install-app/")
 	openAppToken, hasOpenAppToken := singleSegmentTail(urlPath, "/open-app/")
 	openToken, hasOpenToken := singleSegmentTail(urlPath, "/open/")
+	pageCallToken, hasPageCallToken := singleSegmentTail(urlPath, "/page-call/")
+	pageEventsToken, hasPageEventsToken := singleSegmentTail(urlPath, "/page-events/")
 	docActionBase, docActionToken, hasDocAction := matchDocumentActionPath(urlPath)
 	// Express matches its routes non-strictly, so `/upload` answers `/upload/` too.
 	systemPath := strings.TrimSuffix(urlPath, "/")
@@ -347,6 +356,10 @@ func (s *rootServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		err = s.serveAppAction(w, r, false, openAppToken)
 	case marked && r.Method == http.MethodPost && hasOpenToken:
 		err = s.serveOpenPath(w, r, openToken)
+	case marked && r.Method == http.MethodPost && hasPageCallToken:
+		err = s.servePageCall(w, r, pageCallToken)
+	case marked && r.Method == http.MethodGet && hasPageEventsToken:
+		err = s.servePageEvents(w, r, pageEventsToken)
 	case marked && r.Method == http.MethodPost && hasDocAction:
 		_ = docActionBase
 		err = s.serveDocumentAction(w, r, docActionToken)

@@ -187,6 +187,14 @@ public enum Strings {
         public static let revokeAllBody = "Every kept folder and file and every permission you allowed will be removed, and the app will ask again next time. Your Ask AI setting and Never choices stay as they are."
         public static let revokeAllCancel = "Cancel"
         public static let revokeAllConfirm = "Revoke All"
+        public static let pagesTitle = "COPY: Pages that can run commands"
+        public static let pageAllowed = "COPY: Can run commands on this Mac"
+        public static let pageNever = "COPY: Never asks to run commands"
+        public static let pageRemove = "Remove…"
+        public static func pageRemoveTitle(_ page: String) -> String { "COPY: Remove \(page)?" }
+        public static let pageRemoveBody = "COPY: Commands it started stop now, and it asks again the next time it runs one."
+        public static let pageRemoveCancel = "Cancel"
+        public static let pageRemoveConfirm = "Remove"
         public static let activityTitle = "Recent activity"
         public static let clearActivity = "Clear"
         public static let activityEmpty = "No activity yet."
@@ -838,6 +846,7 @@ public enum Strings {
         }
         public static let notNow = "Not Now"
         public static let neverForThisApp = "Never for This App"
+        public static let neverForThisPage = "COPY: Never for This Page"
         public static func codeChangeTitle(_ app: String) -> String { "The code in \(app) changed since you last allowed it. Keep its access?" }
         public static func codeChangeCovers(_ held: [String]) -> String { held.isEmpty ? "" : "This answer covers: \(held.map(powerName).joined(separator: ", "))." }
         public static func codeChangeAdded(_ added: [String]) -> String { added.isEmpty ? "" : "It now also asks for: \(added.map(powerName).joined(separator: ", "))." }

@@ -70,6 +70,16 @@ func ForWindow() Sweeper {
 	return Sweeper{Self: os.Getpid(), Launcher: os.Getppid(), Descendants: descendantsAvailable}
 }
 
+// ForPageWorker is the sweeper of htmlclay --page-worker, the command worker of
+// one page HTML Clay serves in a browser tab: Self is the worker, and HTML
+// Clay, its parent, is never touched. It never uses ForWorker's coalition and
+// responsibility rules: the worker's parent is HTML Clay itself, so those rules
+// would reach HTML Clay and everything in its coalition. On Linux, after
+// BecomeSubreaper, it also stops what the commands left behind.
+func ForPageWorker() Sweeper {
+	return Sweeper{Self: os.Getpid(), Launcher: os.Getppid(), Descendants: descendantsAvailable}
+}
+
 // Inherited wraps the session pipe's write end, which HTML Clay passed this
 // window process as fd. It is marked close-on-exec, so only commands (which
 // get it as an extra descriptor) hold it, never the web view's helpers. ok is

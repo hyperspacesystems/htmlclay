@@ -707,6 +707,19 @@ public struct RunningItem: Codable, Equatable, Identifiable, Sendable {
     }
 }
 
+/// A page HTML Clay serves in a browser tab that the person answered about
+/// running commands, for Settings, Apps.
+public struct PageGrant: Codable, Equatable, Identifiable, Sendable {
+    public var id: String
+    public var name: String
+    public var path: String
+    /// "allow" or "never".
+    public var answer: String
+    public init(id: String, name: String, path: String, answer: String) {
+        self.id = id; self.name = name; self.path = path; self.answer = answer
+    }
+}
+
 /// New App writing a file: the person's sentence and when it began.
 public struct NewAppRun: Codable, Equatable, Sendable {
     public var sentence: String
@@ -778,6 +791,8 @@ public struct HostSnapshot: Codable, Equatable, Sendable {
     public var installedApps: [InstalledApp]
     /// What apps run now, oldest first, for Settings and the panel.
     public var runningNow: [RunningItem]
+    /// Pages that may run commands, or never may, for Settings, Apps.
+    public var pageGrants: [PageGrant]
     /// New App writing a file, when one is running. Nil otherwise.
     public var newApp: NewAppRun?
     /// A code for one line the menu bar panel shows about the apps, like an
@@ -791,11 +806,11 @@ public struct HostSnapshot: Codable, Equatable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case documents, folders, programs, requests, waiting, sync, update, preferences,
              localMoveOffer, hostStopped, rev, epoch, host, hostCounts, moveFolders, moveBlockers,
-             recoveredChanges, readAccess, deniedDocuments, installedApps, runningNow, newApp, notice, offline,
+             recoveredChanges, readAccess, deniedDocuments, installedApps, runningNow, pageGrants, newApp, notice, offline,
              programsRetiredNotice
     }
 
-    public init(documents: [RecentDocument] = [], folders: [Folder] = [], programs: [Program] = [], requests: [ProgramRequest] = [], waiting: [WaitingItem] = [], sync: SyncState = SyncState(), update: UpdateState = UpdateState(), preferences: PreferenceState = PreferenceState(), localMoveOffer: Bool = false, hostStopped: Bool = false, rev: Int = 0, epoch: String = "", host: HostInfo = HostInfo(), hostCounts: WaitCounts? = nil, moveFolders: [MoveFolderInfo] = [], moveBlockers: MoveBlockers = MoveBlockers(), isSample: Bool = false, recoveredChanges: Int = 0, readAccess: [ReadAccess] = [], deniedDocuments: [String] = [], installedApps: [InstalledApp] = [], runningNow: [RunningItem] = [], newApp: NewAppRun? = nil, notice: String? = nil, offline: OfflineState = OfflineState(), programsRetiredNotice: Bool = false) {
+    public init(documents: [RecentDocument] = [], folders: [Folder] = [], programs: [Program] = [], requests: [ProgramRequest] = [], waiting: [WaitingItem] = [], sync: SyncState = SyncState(), update: UpdateState = UpdateState(), preferences: PreferenceState = PreferenceState(), localMoveOffer: Bool = false, hostStopped: Bool = false, rev: Int = 0, epoch: String = "", host: HostInfo = HostInfo(), hostCounts: WaitCounts? = nil, moveFolders: [MoveFolderInfo] = [], moveBlockers: MoveBlockers = MoveBlockers(), isSample: Bool = false, recoveredChanges: Int = 0, readAccess: [ReadAccess] = [], deniedDocuments: [String] = [], installedApps: [InstalledApp] = [], runningNow: [RunningItem] = [], pageGrants: [PageGrant] = [], newApp: NewAppRun? = nil, notice: String? = nil, offline: OfflineState = OfflineState(), programsRetiredNotice: Bool = false) {
         self.documents = documents; self.folders = folders; self.programs = programs; self.requests = requests
         self.waiting = waiting; self.sync = sync; self.update = update; self.preferences = preferences
         self.localMoveOffer = localMoveOffer
@@ -809,6 +824,7 @@ public struct HostSnapshot: Codable, Equatable, Sendable {
         self.deniedDocuments = deniedDocuments
         self.installedApps = installedApps
         self.runningNow = runningNow
+        self.pageGrants = pageGrants
         self.newApp = newApp
         self.notice = notice
         self.offline = offline
@@ -839,6 +855,7 @@ public struct HostSnapshot: Codable, Equatable, Sendable {
         deniedDocuments = try container.decodeIfPresent([String].self, forKey: .deniedDocuments) ?? []
         installedApps = try container.decodeIfPresent([InstalledApp].self, forKey: .installedApps) ?? []
         runningNow = try container.decodeIfPresent([RunningItem].self, forKey: .runningNow) ?? []
+        pageGrants = try container.decodeIfPresent([PageGrant].self, forKey: .pageGrants) ?? []
         newApp = try container.decodeIfPresent(NewAppRun.self, forKey: .newApp)
         notice = try container.decodeIfPresent(String.self, forKey: .notice)
         offline = try container.decodeIfPresent(OfflineState.self, forKey: .offline) ?? OfflineState()
@@ -924,6 +941,8 @@ public enum HostAction: Equatable, Sendable {
     case claimFile(id: String)
     case clearActivity(id: String)
     case stopRun(id: String, run: String)
+    /// Removes a page's answer about running commands and stops its commands.
+    case revokePage(id: String)
     case newApp(prompt: String)
     case stopNewApp
     /// Asks the install question for the HTML file at path, as the page's Install as App… does.

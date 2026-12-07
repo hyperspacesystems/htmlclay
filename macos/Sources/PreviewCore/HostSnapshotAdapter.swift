@@ -43,6 +43,7 @@ public enum HostSnapshotAdapter {
             deniedDocuments: wire.deniedDocuments ?? [],
             installedApps: apps,
             runningNow: running,
+            pageGrants: (wire.pageGrants ?? []).map { PageGrant(id: $0.id, name: $0.name, path: $0.path, answer: $0.answer) },
             newApp: wire.newApp.map { NewAppRun(sentence: $0.sentence, started: $0.started) },
             notice: wire.notice,
             offline: wire.offline.map { OfflineState(available: $0.available, bytes: $0.bytes, files: $0.files) } ?? OfflineState(),

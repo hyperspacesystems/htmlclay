@@ -60,8 +60,10 @@ func TestOriginAllowed(t *testing.T) {
 // could open files during a background recalc.
 func TestHiddenBrowserNeverReachesPageOpen(t *testing.T) {
 	const host = "htmlclay1.localhost:1212"
-	if ok, _ := originAllowed("http://htmlclay1.localhost:1212/_/open/tok", host); ok {
-		t.Error("the hidden browser reached /_/open/, want it refused")
+	for _, path := range []string{"/_/open/tok", "/_/page-call/x", "/_/page-events/x"} {
+		if ok, _ := originAllowed("http://htmlclay1.localhost:1212"+path, host); ok {
+			t.Errorf("the hidden browser reached %s, want it refused", path)
+		}
 	}
 }
 

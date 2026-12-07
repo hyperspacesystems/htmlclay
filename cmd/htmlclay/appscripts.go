@@ -31,6 +31,7 @@ import (
 	"github.com/panphora/htmlclay/internal/confirm"
 	"github.com/panphora/htmlclay/internal/egress"
 	"github.com/panphora/htmlclay/internal/htmlfileapps"
+	"github.com/panphora/htmlclay/internal/pagegrants"
 	"github.com/panphora/htmlclay/internal/session"
 	"github.com/panphora/htmlclay/internal/shellapi"
 )
@@ -473,30 +474,48 @@ func (a *app) appOrigin(rec htmlfileapps.Record) string {
 	return u.Scheme + "://" + u.Host
 }
 
-// projectAppScripts pins classic outside scripts by content for installed apps:
-// each eligible <script src="..."> is fetched once into <configDir>/apps/scripts/
-// and served from /_/appscript/<key>.js without modifying the saved HTML file.
-// Module scripts are left at their original addresses so relative imports keep
-// working. When a later check finds different bytes at the remote address, HTML
-// Clay keeps serving its original copy and raises a one-time notice.
+// projectAppScripts pins classic outside scripts by content for installed apps,
+// and for pages that may run commands in a tab (page scripts P2): each eligible
+// <script src="..."> is fetched once into <configDir>/apps/scripts/ and served
+// from /_/appscript/<key>.js without modifying the saved HTML file. Module
+// scripts are left at their original addresses so relative imports keep
+// working. When a later check finds different bytes at an app's remote
+// address, HTML Clay keeps serving its original copy and raises a one-time
+// notice.
 func (a *app) projectAppScripts(ctx context.Context, absPath string, served []byte, documentURL string) []byte {
-	d := a.htmlFileApps
-	if d == nil || d.closing.Load() {
-		return served
-	}
-	rec, ok := d.store.ForDocument(canonicalPath(absPath))
-	if !ok || htmlfileapps.NeedsAnswer(rec) {
-		return served
-	}
-	allowURL := func(u *url.URL) bool {
-		if u == nil || u.Scheme != "https" || u.Host == "" || u.User != nil {
-			return false
+	path := canonicalPath(absPath)
+	if d := a.htmlFileApps; d != nil && !d.closing.Load() {
+		if rec, ok := d.store.ForDocument(path); ok {
+			if htmlfileapps.NeedsAnswer(rec) {
+				return served
+			}
+			allowURL := func(u *url.URL) bool {
+				if u == nil || u.Scheme != "https" || u.Host == "" || u.User != nil {
+					return false
+				}
+				if rec.Owner == htmlfileapps.OwnerYours {
+					return true
+				}
+				return originInReach(u, rec.Code.Reach)
+			}
+			return a.pinOutsideScripts(ctx, served, documentURL, allowURL, &rec)
 		}
-		if rec.Owner == htmlfileapps.OwnerYours {
-			return true
-		}
-		return originInReach(u, rec.Code.Reach)
 	}
+	if row, ok := a.pageCommands().grants.Get(path); ok && row.Answer == pagegrants.AnswerAllow {
+		return a.pinOutsideScripts(ctx, served, documentURL, httpsScript, nil)
+	}
+	return served
+}
+
+// httpsScript admits any https address with no user name, as for an app of yours.
+func httpsScript(u *url.URL) bool {
+	return u != nil && u.Scheme == "https" && u.Host != "" && u.User == nil
+}
+
+// pinOutsideScripts serves HTML Clay's copy of each classic outside script
+// allowURL admits, fetching it the first time. rec is the installed app whose
+// copies are checked against their remote address later, or nil for a page.
+func (a *app) pinOutsideScripts(ctx context.Context, served []byte, documentURL string, allowURL func(*url.URL) bool, rec *htmlfileapps.Record) []byte {
 	origin := ""
 	if base, err := url.Parse(documentURL); err == nil && base.Scheme != "" && base.Host != "" {
 		origin = base.Scheme + "://" + base.Host
@@ -517,8 +536,8 @@ func (a *app) projectAppScripts(ctx context.Context, absPath string, served []by
 		localPath := htmlfileapps.AppScriptPrefix + key + ".js"
 		liveOnly := htmlfileapps.IsLiveScriptProjection(ctx)
 		if _, meta, cached := htmlfileapps.ReadCachedScript(a.rt.configDir, key); cached {
-			if !liveOnly {
-				a.schedulePinnedScriptCheck(rec, key, fetchURL, origin, meta, allowURL)
+			if !liveOnly && rec != nil {
+				a.schedulePinnedScriptCheck(*rec, key, fetchURL, origin, meta, allowURL)
 			}
 			return localPath, true
 		}

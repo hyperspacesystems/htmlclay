@@ -46,6 +46,9 @@ type Snapshot struct {
 	InstalledApps []InstalledApp `json:"installedApps"`
 	// RunningNow is what every app runs now, oldest first.
 	RunningNow []RunningItem `json:"runningNow"`
+	// PageGrants are the pages the person answered about running commands,
+	// always an array on the wire.
+	PageGrants []PageGrant `json:"pageGrants"`
 	// NewApp is New App writing a file, or nil.
 	NewApp *NewAppRun `json:"newApp,omitempty"`
 	// Notice is a code for one line the menu bar panel shows about the apps,
@@ -90,6 +93,18 @@ type InstalledApp struct {
 	// set when something shares that folder or a switch above it is on, so
 	// an app installed outside any listed folder has one too.
 	Shared *FolderShared `json:"shared"`
+}
+
+// PageGrant is one page HTML Clay serves in a browser tab that the person
+// answered about running commands (page scripts P2), for Settings.
+type PageGrant struct {
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	Path   string `json:"path"`
+	Answer string `json:"answer"` // "allow" | "never"
+	Owner  string `json:"owner"`  // "yours" | "elsewhere"
+	Typed  bool   `json:"typed"`
+	At     string `json:"at"`
 }
 
 // KeptRoot is one folder or file an app keeps.
