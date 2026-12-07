@@ -96,4 +96,27 @@ func TestWindowsCOMDialogAndTaskbarGUIDs(t *testing.T) {
 		h := newComHandler(iidUnknown, func(this, a, b uintptr) uintptr { return a + b })
 		releaseComHandler(h)
 	}
+
+	// Verify the four WebView2 profile COM IIDs are distinct non-zero GUIDs and
+	// ControllerCompletedHandler answers QueryInterface on its own IID.
+	profileIIDs := []windows.GUID{iidEnvironment10, iidControllerCompletedHandler, iidCoreWebView2_13, iidCoreWebView2Profile8}
+	for i, g := range profileIIDs {
+		if g == (windows.GUID{}) {
+			t.Fatalf("profile IID[%d] is zero", i)
+		}
+		for j := i + 1; j < len(profileIIDs); j++ {
+			if g == profileIIDs[j] {
+				t.Fatalf("profile IID[%d] duplicates IID[%d]: %v", i, j, g)
+			}
+		}
+	}
+	ctrlDone := newOneShotComHandler(iidControllerCompletedHandler, func(this, code, ptr uintptr) uintptr { return 0 })
+	ctrlDonePtr := uintptr(unsafe.Pointer(ctrlDone))
+	var qiOut uintptr
+	if hr := comCall(ctrlDonePtr, 0, uintptr(unsafe.Pointer(&iidControllerCompletedHandler)), uintptr(unsafe.Pointer(&qiOut))); hr != 0 || qiOut != ctrlDonePtr {
+		t.Fatalf("ControllerCompletedHandler QueryInterface = hr %#x, out %#x", hr, qiOut)
+	}
+	comCall(ctrlDonePtr, 2)
+	comCall(ctrlDonePtr, 2)
+	runtime.KeepAlive(ctrlDone)
 }

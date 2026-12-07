@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import Foundation
 import PreviewCore
@@ -40,6 +41,8 @@ struct RequestBody: View {
     @State private var showDiff = false
     @State private var followMine = false
     @State private var phrase = ""
+    @StateObject private var arming = RequestArming()
+    @State private var focusCount = 0
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -52,6 +55,8 @@ struct RequestBody: View {
             .padding(.bottom, 18)
         }
         .frame(width: 460)
+        .task(id: "\(request.id)#\(request.revision)#\(focusCount)") { await arming.rearm() }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in focusCount += 1 }
     }
 
     @ViewBuilder private var variant: some View {
@@ -97,6 +102,7 @@ struct RequestBody: View {
                 if let allow = choice(RequestAnswer.allow) {
                     Button(allow.title) { send(allowedAnswer, text: phrase) }
                         .buttonStyle(KilnButtonStyle(.plain))
+                        .disabled(isAnswerDelayed(allowedAnswer))
                 }
             }
         }
@@ -134,7 +140,7 @@ struct RequestBody: View {
                 if let allow = choice(RequestAnswer.allow) {
                     Button(allow.title) { send(allowedAnswer, text: phrase) }
                         .buttonStyle(KilnButtonStyle(.plain))
-                        .disabled(needsPhrase && !RequestControls.phraseOK(phrase))
+                        .disabled(isAnswerDelayed(allowedAnswer) || (needsPhrase && !RequestControls.phraseOK(phrase)))
                 }
             }
         }
@@ -166,7 +172,7 @@ struct RequestBody: View {
                 if let allow = choice(RequestAnswer.allow) {
                     Button(allow.title) { send(allowedAnswer, text: phrase) }
                         .buttonStyle(KilnButtonStyle(.plain))
-                        .disabled(needsPhrase && !RequestControls.phraseOK(phrase))
+                        .disabled(isAnswerDelayed(allowedAnswer) || (needsPhrase && !RequestControls.phraseOK(phrase)))
                 }
             }
         }
@@ -329,7 +335,7 @@ struct RequestBody: View {
                 if let allow = choice(RequestAnswer.allow) {
                     Button(allow.title) { send(allow.answer, text: phrase) }
                         .buttonStyle(KilnButtonStyle(.plain))
-                        .disabled(!RequestControls.phraseOK(phrase))
+                        .disabled(isAnswerDelayed(allow.answer) || !RequestControls.phraseOK(phrase))
                 }
             }
         }
@@ -595,17 +601,23 @@ struct RequestBody: View {
         return RequestChoice(answer: answer, title: RequestControls.optionTitle(answer, in: request))
     }
 
+    private func isAnswerDelayed(_ answer: String) -> Bool {
+        !arming.allows(answer)
+    }
+
     private func button(_ choice: RequestChoice, sending answer: String? = nil) -> some View {
-        Button(choice.title) {
+        let effective = answer ?? choice.answer
+        return Button(choice.title) {
             if choice.answer == RequestAnswer.chooseFile {
                 chooseFile()
             } else if choice.answer == RequestAnswer.chooseFolder {
                 chooseFolder()
             } else {
-                send(answer ?? choice.answer)
+                send(effective)
             }
         }
         .buttonStyle(choice.look == .large ? KilnButtonStyle(.large) : KilnButtonStyle(.plain))
+        .disabled(isAnswerDelayed(effective))
     }
 
     private func wideButton(_ choice: RequestChoice) -> some View {
@@ -620,23 +632,29 @@ struct RequestBody: View {
                 .frame(maxWidth: .infinity)
         }
         .buttonStyle(KilnButtonStyle(.large))
+        .disabled(isAnswerDelayed(choice.answer))
     }
 
     private func send(_ answer: String, path: String = String(), text: String = String()) {
+        guard arming.allows(answer) else { return }
+        deliver(answer, path: path, text: text)
+    }
+
+    private func deliver(_ answer: String, path: String = String(), text: String = String()) {
         actions.answer(item, request, answer, path, text)
     }
 
     private func chooseFolder() {
         Task {
             guard let path = await model.folderChooser?.choose(after: nil, in: model.snapshot), !path.isEmpty else { return }
-            send(RequestAnswer.chooseFolder, path: path)
+            deliver(RequestAnswer.chooseFolder, path: path)
         }
     }
 
     private func chooseFile() {
         Task {
             guard let path = await model.folderChooser?.chooseProgram(), !path.isEmpty else { return }
-            send(RequestAnswer.chooseFile, path: path)
+            deliver(RequestAnswer.chooseFile, path: path)
         }
     }
 

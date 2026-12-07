@@ -581,6 +581,8 @@ func (d *Driver) SetStatusItem(item *winapi.StatusItem) {
 	}
 }
 
+func (d *Driver) DeleteProfile() {}
+
 // Lacks: what this desktop cannot give at all, asked each time because a
 // panel or a notification service can start after the window.
 func (d *Driver) Lacks(power string) bool {

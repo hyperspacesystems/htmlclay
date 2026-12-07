@@ -349,3 +349,150 @@ func TestDocumentScriptsAndClipboardAndWindowCookie(t *testing.T) {
 		t.Fatalf("WindowCookieSpec = %+v, %v", cs, ok)
 	}
 }
+
+type fakeProfileCOM struct {
+	refs         map[uintptr]int
+	noEnv10      bool
+	profilePath  string
+	putName      string
+	createdHWND  uintptr
+	createdOpts  uintptr
+	createdHdlr  uintptr
+	deletedCount int
+}
+
+func newFakeProfileCOM(profilePath string) *fakeProfileCOM {
+	return &fakeProfileCOM{refs: map[uintptr]int{}, profilePath: profilePath}
+}
+
+const (
+	fakeEnvPtr      uintptr = 0x1000
+	fakeEnv10Ptr    uintptr = 0x1010
+	fakeOptsPtr     uintptr = 0x1020
+	fakeWVPtr       uintptr = 0x2000
+	fakeWV13Ptr     uintptr = 0x2013
+	fakeProfilePtr  uintptr = 0x2100
+	fakeProfile8Ptr uintptr = 0x2108
+)
+
+func (f *fakeProfileCOM) QueryInterface(obj uintptr, iid string) (uintptr, bool) {
+	switch {
+	case obj == fakeEnvPtr && iid == "{EE0EB9DF-6F12-46CE-B53F-3F47B9C928E0}" && !f.noEnv10:
+		f.refs[fakeEnv10Ptr]++
+		return fakeEnv10Ptr, true
+	case obj == fakeWVPtr && iid == "{F75F09A8-667E-4983-88D6-C8773F315E84}":
+		f.refs[fakeWV13Ptr]++
+		return fakeWV13Ptr, true
+	case obj == fakeProfilePtr && iid == "{FBF70C2F-EB1F-4383-85A0-163E92044011}":
+		f.refs[fakeProfile8Ptr]++
+		return fakeProfile8Ptr, true
+	default:
+		return 0, false
+	}
+}
+
+func (f *fakeProfileCOM) Release(obj uintptr) {
+	f.refs[obj]--
+}
+
+func (f *fakeProfileCOM) OutPtr(obj uintptr, slot int) (uintptr, bool) {
+	switch {
+	case obj == fakeEnv10Ptr && slot == 20:
+		f.refs[fakeOptsPtr]++
+		return fakeOptsPtr, true
+	case obj == fakeWV13Ptr && slot == 105:
+		f.refs[fakeProfilePtr]++
+		return fakeProfilePtr, true
+	default:
+		return 0, false
+	}
+}
+
+func (f *fakeProfileCOM) OutString(obj uintptr, slot int) (string, bool) {
+	if obj == fakeProfilePtr && slot == 5 {
+		return f.profilePath, true
+	}
+	return "", false
+}
+
+func (f *fakeProfileCOM) PutString(obj uintptr, slot int, value string) bool {
+	if obj == fakeOptsPtr && slot == 4 {
+		f.putName = value
+		return true
+	}
+	return false
+}
+
+func (f *fakeProfileCOM) Call(obj uintptr, slot int, args ...uintptr) bool {
+	switch {
+	case obj == fakeEnv10Ptr && slot == 21 && len(args) == 3:
+		f.createdHWND, f.createdOpts, f.createdHdlr = args[0], args[1], args[2]
+		return true
+	case obj == fakeProfile8Ptr && slot == 24 && len(args) == 0:
+		f.deletedCount++
+		return true
+	default:
+		return false
+	}
+}
+
+// TestWebViewProfileCOMSequenceAndValidation guards W3.2's raw COM vtable
+// orchestration for WebView2 profiles:
+//   - ValidWebViewProfileName accepts "app-<16hex>" and rejects empty, >64-char,
+//     slash/colon or trailing-dot/space names that make put_ProfileName fail.
+//   - CreateControllerWithProfile calls Environment10 slots 20 and 21, sets
+//     ControllerOptions slot 4, passes HWND by value, releases Environment10
+//     and ControllerOptions, and signals legacy per-app fallback when
+//     Environment10 is absent instead of sharing Default.
+//   - ReadWebViewProfilePath queries ICoreWebView2_13, calls GetProfile (slot
+//     105) and GetProfilePath (slot 5), and DeleteWebViewProfile queries
+//     ICoreWebView2Profile8 on the profile (never on ICoreWebView2) and calls
+//     Delete (slot 24), releasing every queried COM pointer.
+//
+// Bugs that fail it: calling slot 3 instead of slot 20 on Environment10 (the
+// go-webview2 vtable bug), querying Profile8 on ICoreWebView2 instead of
+// ICoreWebView2Profile, leaking COM references, or dropping legacy fallback.
+func TestWebViewProfileCOMSequenceAndValidation(t *testing.T) {
+	if !ValidWebViewProfileName("app-0123456789abcdef") {
+		t.Fatal("ValidWebViewProfileName rejected valid app-<id>")
+	}
+	for _, bad := range []string{"", strings.Repeat("a", 65), "app.", "app ", "app/1", `app\1`, "app:1"} {
+		if ValidWebViewProfileName(bad) {
+			t.Fatalf("ValidWebViewProfileName accepted %q", bad)
+		}
+	}
+
+	com := newFakeProfileCOM(`C:\Users\sam\AppData\Local\htmlclay-apps\webview\EBWebView\app-0123456789abcdef`)
+	started, fallback := CreateControllerWithProfile(com, fakeEnvPtr, 0xABCD, "app-0123456789abcdef", 0x9999)
+	if !started || fallback {
+		t.Fatalf("CreateControllerWithProfile = (%v, %v), want (true, false)", started, fallback)
+	}
+	if com.putName != "app-0123456789abcdef" || com.createdHWND != 0xABCD || com.createdOpts != fakeOptsPtr || com.createdHdlr != 0x9999 {
+		t.Fatalf("CreateControllerWithProfile args = (%q, %#x, %#x, %#x)", com.putName, com.createdHWND, com.createdOpts, com.createdHdlr)
+	}
+	for ptr, count := range com.refs {
+		if count != 0 {
+			t.Fatalf("CreateControllerWithProfile leaked ref on %#x: %d", ptr, count)
+		}
+	}
+
+	gotPath := ReadWebViewProfilePath(com, fakeWVPtr)
+	if gotPath != com.profilePath {
+		t.Fatalf("ReadWebViewProfilePath = %q, want %q", gotPath, com.profilePath)
+	}
+	if !DeleteWebViewProfile(com, fakeWVPtr) || com.deletedCount != 1 {
+		t.Fatalf("DeleteWebViewProfile = deleted %d, want 1", com.deletedCount)
+	}
+	for ptr, count := range com.refs {
+		if count != 0 {
+			t.Fatalf("profile COM helpers leaked ref on %#x: %d", ptr, count)
+		}
+	}
+
+	older := newFakeProfileCOM("")
+	older.noEnv10 = true
+	started, fallback = CreateControllerWithProfile(older, fakeEnvPtr, 0xABCD, "app-0123456789abcdef", 0x9999)
+	if started || !fallback {
+		t.Fatalf("missing Environment10 = (%v, %v), want (false, true)", started, fallback)
+	}
+}

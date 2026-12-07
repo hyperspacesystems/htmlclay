@@ -321,8 +321,28 @@ func (a *app) endAppWindows() {
 	}
 }
 
+// reopenAppsPath names the restart reopen list.
 func reopenAppsPath(configDir string) string {
 	return filepath.Join(configDir, "app-windows-reopen.json")
+}
+
+// sweepWindowsWebViewProfiles cleans leftover app-<id> profile folders from a
+// prior uninstall whose shared WebView2 process was still open, while keeping
+// every installed app's profile, Default, Local State and legacy per-app data.
+// Only the account's own HTML Clay sweeps: a candidate build or a test host on
+// HTMLCLAY_CONFIG_BASE has its own app list but shares the WebView2 folder.
+func (a *app) sweepWindowsWebViewProfiles() {
+	d := a.htmlFileApps
+	if standard := standardConfigDir(); d == nil || d.store == nil || standard == "" || a.rt.configDir != standard {
+		return
+	}
+	d.building.Lock()
+	defer d.building.Unlock()
+	installed := map[string]bool{}
+	for _, r := range d.store.List() {
+		installed[r.ID] = true
+	}
+	htmlfileapps.SweepWindowsWebViewProfiles(a.rt.home, installed)
 }
 
 // reopenAppWindows opens the windows the last HTML Clay closed to restart. A

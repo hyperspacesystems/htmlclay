@@ -22,4 +22,35 @@ final class RenderSmokeTests: XCTestCase {
         }
         XCTAssertGreaterThanOrEqual(count, Persona.allCases.count * 3)
     }
+
+    /// Behaviour guarded: `PanelView` renders the `Installed apps` section with
+    /// the install button even when `installedApps` is empty (adding vertical
+    /// height over a snapshot where `app.install` is disabled), and stays within
+    /// the 382 pt panel width. Bug that fails it: gating the entire `appsCard`
+    /// on `!installedApps.isEmpty` so a person with zero installed apps never
+    /// sees the install button on the panel.
+    func testPanelShowsInstallEntryWhenNoAppsAreInstalledYet() {
+        _ = NSApplication.shared
+        var withInstall = SampleData.snapshot(for: .newPerson)
+        withInstall.installedApps = []
+        withInstall.preferences.htmlFileApps = true
+        withInstall.host.can = [HostActionType.appInstall: true]
+
+        var withoutInstall = withInstall
+        withoutInstall.host.can = [HostActionType.appInstall: false]
+
+        let host = SampleHost(persona: .newPerson)
+        let viewWith = NSHostingView(rootView: KilnRoot {
+            PanelView()
+        }.environment(AppModel(host: host, initial: withInstall)))
+        viewWith.layoutSubtreeIfNeeded()
+
+        let viewWithout = NSHostingView(rootView: KilnRoot {
+            PanelView()
+        }.environment(AppModel(host: host, initial: withoutInstall)))
+        viewWithout.layoutSubtreeIfNeeded()
+
+        XCTAssertEqual(viewWith.fittingSize.width, 382, accuracy: 1)
+        XCTAssertGreaterThan(viewWith.fittingSize.height, viewWithout.fittingSize.height + 30)
+    }
 }

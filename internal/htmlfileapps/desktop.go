@@ -49,8 +49,9 @@ func desktopIconFor(folder, id string) string {
 func DesktopIconPath(home, id string) string { return desktopIconFor(DesktopAppsFolder(home), id) }
 
 // WindowDataDirs are the data and cache folders of one app's window: WebKitGTK's
-// under XDG's folders, and on Windows the app's own folder under local AppData,
-// which holds its WebView2 profile.
+// under XDG's folders, and on Windows the app's own folder under local AppData
+// (its icon, window state and any pre-W3 WebView2 data; post-W3 WebView2
+// profiles live under WindowsWebViewSharedDir).
 func WindowDataDirs(home, id string) (data, cache string) {
 	if runtime.GOOS == "windows" {
 		dir := WindowsAppDataDir(home, id)

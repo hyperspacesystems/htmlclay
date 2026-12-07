@@ -260,7 +260,6 @@ func (d *driver) Open(spec winapi.Spec, ev winapi.Events) error {
 	d.loadIcon(filepath.Join(spec.DataDir, "app.ico"))
 
 	d.chromium = edge.NewChromium()
-	d.chromium.DataPath = spec.DataDir
 	d.chromium.SetErrorCallback(d.webViewError)
 	d.chromium.MessageCallback = d.webViewMessage
 	d.chromium.ProcessFailedCallback = func(*edge.ICoreWebView2, *edge.ICoreWebView2ProcessFailedEventArgs) {
@@ -270,7 +269,7 @@ func (d *driver) Open(spec winapi.Spec, ev winapi.Events) error {
 	d.mu.Lock()
 	d.embedding = true
 	d.mu.Unlock()
-	ok := d.chromium.Embed(uintptr(d.hwnd))
+	ok := d.embedWebView(spec)
 	d.mu.Lock()
 	d.embedding = false
 	pending := d.quitPend
@@ -288,6 +287,128 @@ func (d *driver) Open(spec winapi.Spec, ev winapi.Events) error {
 	}
 	d.Post(func() {}) // let the queue run now that the web view is up
 	return nil
+}
+
+type webviewEnvCompleted struct {
+	fn func(webviewloader.HRESULT, *webviewloader.ICoreWebView2Environment) webviewloader.HRESULT
+}
+
+func (h *webviewEnvCompleted) EnvironmentCompleted(res webviewloader.HRESULT, env *webviewloader.ICoreWebView2Environment) webviewloader.HRESULT {
+	return h.fn(res, env)
+}
+
+// embedWebView opens WebView2 in the shared user-data folder under
+// spec.WebViewProfile when set, or in spec.DataDir when opening a pre-W3 app's
+// existing folder (or falling back on an older WebView2 runtime that lacks
+// ICoreWebView2Environment10).
+func (d *driver) embedWebView(spec winapi.Spec) bool {
+	dataDir := spec.WebViewDataDir
+	if dataDir == "" {
+		dataDir = spec.DataDir
+	}
+	if spec.WebViewProfile == "" {
+		d.chromium.DataPath = dataDir
+		return d.chromium.Embed(uintptr(d.hwnd))
+	}
+	if !ValidWebViewProfileName(spec.WebViewProfile) {
+		return false
+	}
+	_ = os.MkdirAll(dataDir, 0o700)
+	var (
+		done     bool
+		failed   bool
+		fallback bool
+	)
+	wake := func() {
+		procPostMessageW.Call(uintptr(d.hwnd), wmAppRun, 0, 0)
+	}
+	err := webviewloader.CreateCoreWebView2EnvironmentWithOptions(
+		&webviewEnvCompleted{fn: func(res webviewloader.HRESULT, env *webviewloader.ICoreWebView2Environment) webviewloader.HRESULT {
+			if res < 0 || env == nil {
+				failed = true
+				done = true
+				wake()
+				return res
+			}
+			handler := newOneShotComHandler(iidControllerCompletedHandler, func(this, code, controllerPtr uintptr) uintptr {
+				if comFailed(code) || controllerPtr == 0 {
+					failed = true
+					done = true
+					wake()
+					return 0
+				}
+				d.chromium.CreateCoreWebView2ControllerCompleted(
+					code,
+					(*edge.ICoreWebView2Controller)(pointerFromWord(controllerPtr)),
+				)
+				done = true
+				wake()
+				return 0
+			})
+			started, needLegacy := CreateControllerWithProfile(
+				winProfileCOM{},
+				uintptr(unsafe.Pointer(env)),
+				uintptr(d.hwnd),
+				spec.WebViewProfile,
+				uintptr(unsafe.Pointer(handler)),
+			)
+			comCall(uintptr(unsafe.Pointer(handler)), 2) // hand ownership to WebView2's AddRef, or release on failure
+			runtime.KeepAlive(handler)
+			if needLegacy {
+				fallback = true
+				done = true
+				wake()
+				return 0
+			}
+			if !started {
+				failed = true
+				done = true
+				wake()
+			}
+			return 0
+		}},
+		webviewloader.WithUserDataFolder(dataDir),
+	)
+	if err != nil {
+		return false
+	}
+	var m msg
+	for !done {
+		r, _, _ := procGetMessageW.Call(uintptr(unsafe.Pointer(&m)), 0, 0, 0)
+		if int32(r) <= 0 {
+			if int32(r) == 0 {
+				procPostQuitMessage.Call(m.WParam)
+			}
+			return false
+		}
+		procTranslateMessage.Call(uintptr(unsafe.Pointer(&m)))
+		procDispatchMessageW.Call(uintptr(unsafe.Pointer(&m)))
+	}
+	if fallback {
+		d.chromium.DataPath = spec.DataDir
+		return d.chromium.Embed(uintptr(d.hwnd))
+	}
+	if failed || d.chromium.GetController() == nil {
+		return false
+	}
+	d.chromium.Init("window.external={invoke:s=>window.chrome.webview.postMessage(s)}")
+	return true
+}
+
+// DeleteProfile asks WebView2 to delete this app's profile from the shared
+// user-data folder before the window closes on uninstall. Pre-W3 apps on their
+// own per-app folder use Default and are deleted whole after the process exits.
+func (d *driver) DeleteProfile() {
+	d.Post(func() {
+		d.mu.Lock()
+		profile := d.spec.WebViewProfile
+		wv := d.wv
+		d.mu.Unlock()
+		if profile == "" || wv == nil {
+			return
+		}
+		DeleteWebViewProfile(winProfileCOM{}, uintptr(unsafe.Pointer(wv)))
+	})
 }
 
 // afterEmbed finishes what WebView2 needs once its controller exists: settings,
@@ -313,6 +434,12 @@ func (d *driver) afterEmbed() error {
 	spec := d.spec
 	secret := d.bridgeSecret
 	d.mu.Unlock()
+
+	if spec.WebViewProfile != "" && spec.DataDir != "" && spec.WebViewDataDir != "" {
+		if profilePath := ReadWebViewProfilePath(winProfileCOM{}, uintptr(unsafe.Pointer(wv))); profilePath != "" {
+			_ = htmlfileapps.WindowsRecordProfilePath(spec.DataDir, spec.WebViewDataDir, d.id, profilePath)
+		}
+	}
 
 	if settings, err := d.chromium.GetSettings(); err == nil {
 		_ = settings.PutIsStatusBarEnabled(false)

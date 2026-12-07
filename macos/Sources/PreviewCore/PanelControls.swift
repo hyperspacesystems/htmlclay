@@ -53,6 +53,12 @@ public enum PanelControls {
     /// Answer a program request on the panel.
     public static func showsAnswer(can: Bool) -> Bool { can }
 
+    /// Install an HTML file as an app from the panel: offered when HTML file
+    /// apps are enabled and the host supports app.install (or in sample data).
+    public static func showsInstallApp(in snapshot: HostSnapshot) -> Bool {
+        snapshot.preferences.htmlFileApps && (snapshot.isSample || snapshot.hostCan(HostActionType.appInstall))
+    }
+
     /// The app log has no host action yet, so only sample data offers it.
     public static func showsAppLog(isSample: Bool) -> Bool { isSample }
 

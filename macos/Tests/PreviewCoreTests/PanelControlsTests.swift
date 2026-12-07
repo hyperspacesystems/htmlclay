@@ -123,6 +123,88 @@ final class PanelControlsTests: XCTestCase {
         XCTAssertTrue(PanelControls.showsDocumentAction(HostActionType.documentOpen, in: model.snapshot))
         XCTAssertFalse(PanelControls.showsDocumentAction(HostActionType.documentForget, in: model.snapshot))
     }
+
+    /// Behaviour guarded: `PanelControls.showsInstallApp` offers the panel's
+    /// install button only when `preferences.htmlFileApps` is on and the host
+    /// supports `app.install` (or sample data), and `AppModel.chooseAppToInstall`
+    /// sends `.installApp(path:)` when a file is chosen and sends nothing when
+    /// the picker is cancelled, and hands a host refusal to `onInstallRefused`
+    /// (an alert) because the panel's note is gone once the picker opened.
+    /// Bugs that fail it: offering install when HTML file apps are turned off or
+    /// `app.install` is unavailable, sending `.openFile` instead of `.installApp`,
+    /// sending an empty path on cancel, or a refusal written only to the note.
+    func testPanelInstallAppVisibilityAndChooserAction() async {
+        let sample = sampleModel()
+        XCTAssertTrue(PanelControls.showsInstallApp(in: sample.snapshot))
+        sample.chooseAppToInstall()
+        XCTAssertEqual(sample.note, Strings.Preview.wouldInstallApp)
+
+        var snapshot = SampleData.snapshot(for: .fiveDocuments)
+        snapshot.preferences.htmlFileApps = true
+        snapshot.host.can = [HostActionType.appInstall: true]
+        let recorder = RecordingHostClient(initial: snapshot)
+        let model = AppModel(host: recorder, initial: snapshot)
+        let chooser = StubInstallChooser()
+        model.folderChooser = chooser
+
+        XCTAssertTrue(PanelControls.showsInstallApp(in: model.snapshot))
+
+        chooser.nextInstallPath = nil
+        model.chooseAppToInstall()
+        try? await Task.sleep(nanoseconds: 30_000_000)
+        XCTAssertEqual(recorder.performed, [])
+
+        chooser.nextInstallPath = "/Users/sam/Apps/budget.html"
+        model.chooseAppToInstall()
+        try? await Task.sleep(nanoseconds: 30_000_000)
+        XCTAssertEqual(recorder.performed, [.installApp(path: "/Users/sam/Apps/budget.html")])
+
+        var refused: [String] = []
+        model.onInstallRefused = { name, refusal in refused.append("\(name) \(refusal.code)") }
+        recorder.refusal = HostRefusal(code: "file-outside-home", text: "HTML Clay only installs files in your home folder.")
+        chooser.nextInstallPath = "/Volumes/USB/timer.html"
+        model.chooseAppToInstall()
+        try? await Task.sleep(nanoseconds: 30_000_000)
+        XCTAssertEqual(refused, ["timer.html file-outside-home"], "a refused install must reach an alert, not only the closed panel's note")
+
+        var appsOff = snapshot
+        appsOff.preferences.htmlFileApps = false
+        XCTAssertFalse(PanelControls.showsInstallApp(in: appsOff))
+
+        var cantInstall = snapshot
+        cantInstall.host.can = [HostActionType.appInstall: false]
+        XCTAssertFalse(PanelControls.showsInstallApp(in: cantInstall))
+    }
+}
+
+@MainActor
+private final class StubInstallChooser: FolderChooser {
+    var nextInstallPath: String?
+    func first(in snapshot: HostSnapshot) -> String? { nil }
+    func choose(after current: String?, in snapshot: HostSnapshot) async -> String? { nil }
+    func chooseToTrust(after current: String?, in snapshot: HostSnapshot) async -> String? { nil }
+    func chooseFile() async -> String? { "/Users/sam/wrong-chooser.html" }
+    func chooseFileToInstall() async -> String? { nextInstallPath }
+}
+
+@MainActor
+private final class RecordingHostClient: HostClient {
+    let current: HostSnapshot
+    var performed: [HostAction] = []
+    var refusal: HostRefusal?
+    init(initial: HostSnapshot) { self.current = initial }
+    func load() async throws -> HostSnapshot { current }
+    func subscribe(_ handler: @escaping @MainActor (HostSnapshot) -> Void) -> HostSubscription {
+        HostSubscription {}
+    }
+    func perform(_ action: HostAction) async -> HostOutcome {
+        performed.append(action)
+        if let refusal { return .refused(refusal) }
+        return .done(current)
+    }
+    func check(_ action: HostAction) async -> Result<HostCheckAnswer, HostRefusal> {
+        .success(HostCheckAnswer())
+    }
 }
 
 @MainActor

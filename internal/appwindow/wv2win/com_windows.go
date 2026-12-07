@@ -278,9 +278,72 @@ var (
 	iidResponseReceivedHandler    = mustGUID("{7DE9898A-24F5-40C3-A2DE-D4F458E69828}")
 	iidAccelKeyPressedHandler     = mustGUID("{B29C7E28-FA79-41A8-8E44-65811C76DCB2}")
 	iidDevToolsCompletedHandler   = mustGUID("{5C4889F0-5EF6-4C5A-952C-D8F1B92D0574}")
+	iidEnvironment10              = mustGUID(IIDEnvironment10)
+	iidControllerCompletedHandler = mustGUID(IIDControllerCompletedHandler)
+	iidCoreWebView2_13            = mustGUID(IIDCoreWebView2_13)
+	iidCoreWebView2Profile8       = mustGUID(IIDCoreWebView2Profile8)
 
 	headerClayServed = utf16("X-Clay-Served")
 )
+
+type winProfileCOM struct{}
+
+func (winProfileCOM) QueryInterface(obj uintptr, iidText string) (uintptr, bool) {
+	var iid windows.GUID
+	switch iidText {
+	case IIDEnvironment10:
+		iid = iidEnvironment10
+	case IIDCoreWebView2_13:
+		iid = iidCoreWebView2_13
+	case IIDCoreWebView2Profile8:
+		iid = iidCoreWebView2Profile8
+	default:
+		g, err := windows.GUIDFromString(iidText)
+		if err != nil {
+			return 0, false
+		}
+		iid = g
+	}
+	var out uintptr
+	hr := comCall(obj, 0, uintptr(unsafe.Pointer(&iid)), uintptr(unsafe.Pointer(&out)))
+	if comFailed(hr) || out == 0 {
+		return 0, false
+	}
+	return out, true
+}
+
+func (winProfileCOM) Release(obj uintptr) {
+	if obj != 0 {
+		comCall(obj, 2)
+	}
+}
+
+func (winProfileCOM) OutPtr(obj uintptr, slot int) (uintptr, bool) {
+	v := comOut(obj, slot)
+	return v, v != 0
+}
+
+func (winProfileCOM) OutString(obj uintptr, slot int) (string, bool) {
+	var p *uint16
+	if comFailed(comCall(obj, slot, uintptr(unsafe.Pointer(&p)))) {
+		return "", false
+	}
+	return takeString(p), true
+}
+
+func (winProfileCOM) PutString(obj uintptr, slot int, value string) bool {
+	p := utf16(value)
+	if p == nil {
+		return false
+	}
+	hr := comCall(obj, slot, uintptr(unsafe.Pointer(p)))
+	runtime.KeepAlive(p)
+	return !comFailed(hr)
+}
+
+func (winProfileCOM) Call(obj uintptr, slot int, args ...uintptr) bool {
+	return !comFailed(comCall(obj, slot, args...))
+}
 
 // comHandler is one COM event handler: a shared IUnknown vtable whose Invoke
 // dispatches by handler id, so creating handlers never allocates new

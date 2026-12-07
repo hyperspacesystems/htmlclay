@@ -14,6 +14,9 @@ public final class AppModel {
     public var folderChooser: FolderChooser?
     /// The real app opens files through this; the preview sends straight from sample data.
     public var fileOpener: FileOpener?
+    /// The real app shows an alert here when an install from the panel is refused,
+    /// because the panel has closed by then and its note would go unseen.
+    public var onInstallRefused: ((_ name: String, _ refusal: HostRefusal) -> Void)?
     /// The Mac app's file type: the .htmlclay files pane reads and changes it here.
     public var fileTypes: FileTypeSettings?
     /// The Mac app's own updater: the Updates pane and the one menu read Sparkle here.
@@ -94,6 +97,23 @@ public final class AppModel {
                 fileOpener.open([path])
             } else {
                 send(.openFile(path: path))
+            }
+        }
+    }
+
+    /// Asks the real app's chooser for an HTML file, then asks the host to
+    /// install it as an app (`app.install`). Sample data says what would happen.
+    public func chooseAppToInstall() {
+        guard !isSample else { return say(Strings.Preview.wouldInstallApp) }
+        Task {
+            guard let path = await folderChooser?.chooseFileToInstall(), !path.isEmpty else { return }
+            guard case let .refused(refusal) = await submit(.installApp(path: path)),
+                  refusal.code != "duplicate", refusal.code != "queued" else { return }
+            let name = (path as NSString).lastPathComponent
+            if let onInstallRefused {
+                onInstallRefused(name, refusal)
+            } else {
+                say(refusal.text)
             }
         }
     }

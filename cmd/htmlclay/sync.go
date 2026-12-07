@@ -50,17 +50,25 @@ func syncServerURL() string {
 // standard config folder, and a short hash of the folder for any other, such as
 // a candidate build or HTMLCLAY_CONFIG_BASE, so two installs never share a key.
 func syncProfile(configDir string) string {
-	if base, err := os.UserConfigDir(); err == nil {
-		standard := filepath.Join(base, "htmlclay")
-		if resolved, err := filepath.EvalSymlinks(standard); err == nil {
-			standard = resolved
-		}
-		if configDir == standard {
-			return "default"
-		}
+	if standard := standardConfigDir(); standard != "" && configDir == standard {
+		return "default"
 	}
 	sum := sha256.Sum256([]byte(configDir))
 	return "c" + hex.EncodeToString(sum[:6])
+}
+
+// standardConfigDir is the account's own HTML Clay config folder, or "" when the
+// system has none. A candidate build or HTMLCLAY_CONFIG_BASE uses another folder.
+func standardConfigDir() string {
+	base, err := os.UserConfigDir()
+	if err != nil {
+		return ""
+	}
+	standard := filepath.Join(base, "htmlclay")
+	if resolved, err := filepath.EvalSymlinks(standard); err == nil {
+		standard = resolved
+	}
+	return standard
 }
 
 // openSyncStore answers this install's secret store, or nil with the failure

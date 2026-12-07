@@ -13,10 +13,15 @@ public final class WindowManager: NSObject, NSWindowDelegate {
     private let model: AppModel
     private var settings: NSWindow?
     private(set) var welcome: NSWindow?
-    private var request: RequestPanel?
+    private(set) var request: RequestPanel?
     private var shownItemID: String?
     private var notice: NSPanel?
     private var pendingOpenDashboard = false
+    var askingWindowFrame: (String) -> NSRect? = RequestWindow.liveAskingWindowFrame
+    var visibleScreenFrames: () -> (screens: [NSRect], fallback: NSRect) = {
+        let screens = NSScreen.screens.map(\.visibleFrame)
+        return (screens, NSScreen.main?.visibleFrame ?? screens.first ?? .zero)
+    }
 
     public init(model: AppModel) {
         self.model = model
@@ -180,9 +185,19 @@ public final class WindowManager: NSObject, NSWindowDelegate {
     }
 
     public func showRequest(_ item: WaitingItem) {
-        guard PanelControls.showsAnswer(can: model.can(HostActionType.requestAnswer)) else { return }
+        guard let panel = prepareRequestPanel(item) else { return }
+        present(panel)
+    }
+
+    @discardableResult
+    func prepareRequestPanel(_ item: WaitingItem) -> NSPanel? {
+        guard PanelControls.showsAnswer(can: model.can(HostActionType.requestAnswer)) else { return nil }
         welcome?.close()
         shownItemID = item.id
+        let askingFrame = RequestWindow.askingAppID(for: item.id, in: model.snapshot)
+            .flatMap { askingWindowFrame($0) }
+        let screenFrames = visibleScreenFrames()
+        let visible = RequestWindow.visibleFrame(for: askingFrame, screens: screenFrames.screens, fallback: screenFrames.fallback)
         let hosting = NSHostingView(rootView: KilnRoot {
             RequestView(itemID: item.id, actions: RequestActions(
                 answer: { [weak self] answered, request, answer, path, text in
@@ -195,23 +210,25 @@ public final class WindowManager: NSObject, NSWindowDelegate {
             let top = panel.frame.maxY
             panel.contentView = hosting
             panel.setContentSize(hosting.fittingSize)
-            panel.setFrameOrigin(NSPoint(x: panel.frame.minX, y: top - panel.frame.height))
-            present(panel)
-            return
+            if visible != .zero {
+                panel.setFrame(RequestWindow.frame(panelSize: panel.frame.size, askingFrame: askingFrame, visibleFrame: visible), display: panel.isVisible)
+            } else {
+                panel.setFrameOrigin(NSPoint(x: panel.frame.minX, y: top - panel.frame.height))
+            }
+            return panel
         }
         let panel = RequestPanel(contentRect: .zero, styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
-        panel.title = Strings.Request.windowTitle
-        panel.titlebarAppearsTransparent = true
-        panel.titleVisibility = .hidden
-        panel.level = .floating
-        panel.hidesOnDeactivate = false
-        panel.isReleasedWhenClosed = false
+        RequestWindow.configure(panel)
         panel.delegate = self
         panel.contentView = hosting
         panel.setContentSize(hosting.fittingSize)
-        panel.center()
+        if visible != .zero {
+            panel.setFrame(RequestWindow.frame(panelSize: panel.frame.size, askingFrame: askingFrame, visibleFrame: visible), display: false)
+        } else {
+            panel.center()
+        }
         request = panel
-        present(panel)
+        return panel
     }
 
     private func answer(_ item: WaitingItem, request answered: ProgramRequest, answer: String, path: String, text: String) {

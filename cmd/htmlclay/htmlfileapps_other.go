@@ -5,6 +5,7 @@ package main
 import (
 	"errors"
 	"path/filepath"
+	"runtime"
 
 	"github.com/panphora/htmlclay/internal/htmlfileapps"
 	"github.com/panphora/htmlclay/internal/platform"
@@ -39,6 +40,9 @@ func (a *app) serveHTMLFileApps() {
 		return
 	}
 	d.server = a.appWindowServer()
+	if runtime.GOOS == "windows" {
+		a.sweepWindowsWebViewProfiles()
+	}
 	go a.repairHTMLFileAppLaunchers()
 	go a.reopenAppWindows()
 }

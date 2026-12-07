@@ -4,6 +4,8 @@ import (
 	"bufio"
 	"encoding/json"
 	"io"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -16,29 +18,31 @@ import (
 // fakeDriver records what the controller asked for. Post runs at once, so a
 // test runs on one goroutine.
 type fakeDriver struct {
-	mu        sync.Mutex
-	url       string
-	opened    *Spec
-	shown     []string
-	hidden    int
-	reloads   int
-	quit      *int
-	alerts    []Alert
-	answers   []func(int)
-	picks     []Pick
-	pickPath  string
-	evalOut   string
-	evalErr   error
-	title     string
-	bounds    Rect
-	status    *StatusItem
-	menus     []Menu
-	lacks     map[string]bool
-	delivered []string
-	shortcuts map[string]bool
-	onTop     bool
-	inactive  bool
-	attention int
+	mu             sync.Mutex
+	url            string
+	opened         *Spec
+	shown          []string
+	hidden         int
+	reloads        int
+	quit           *int
+	alerts         []Alert
+	answers        []func(int)
+	picks          []Pick
+	pickPath       string
+	evalOut        string
+	evalErr        error
+	title          string
+	bounds         Rect
+	status         *StatusItem
+	menus          []Menu
+	lacks          map[string]bool
+	delivered      []string
+	shortcuts      map[string]bool
+	onTop          bool
+	inactive       bool
+	attention      int
+	deletedProfile int
+	deleteBeforeQ  bool
 }
 
 func newFake() *fakeDriver {
@@ -94,7 +98,13 @@ func (f *fakeDriver) RegisterShortcut(id string, a htmlfileapps.Accelerator) (st
 func (f *fakeDriver) UnregisterShortcut(id string) { delete(f.shortcuts, id) }
 func (f *fakeDriver) SetAlwaysOnTop(on bool)       { f.onTop = on }
 func (f *fakeDriver) SetStatusItem(s *StatusItem)  { f.status = s }
-func (f *fakeDriver) Lacks(p string) bool          { return f.lacks[p] }
+func (f *fakeDriver) DeleteProfile() {
+	f.deletedProfile++
+	if f.quit == nil {
+		f.deleteBeforeQ = true
+	}
+}
+func (f *fakeDriver) Lacks(p string) bool { return f.lacks[p] }
 
 // answer clicks button on the oldest open alert.
 func (f *fakeDriver) answer(t *testing.T, button int) {
@@ -578,6 +588,64 @@ func TestMovedAndPushStateKeepTheWindowDocument(t *testing.T) {
 	r.w.reload()
 	if r.d.reloads != reloads+1 {
 		t.Fatalf("reload on the document: reloads %d, want %d", r.d.reloads, reloads+1)
+	}
+}
+
+// TestWindowsSpecAndUninstallProfileLifecycle guards W3.2's controller side:
+// on Windows, a post-W3 app opens with WebViewDataDir pointing at the shared
+// WebView2 folder and WebViewProfile "app-<id>", while a pre-W3 app that
+// already has <appDir>/EBWebView keeps its own folder and empty profile so zero
+// web storage or cookies are lost; and when HTML Clay answers "done" on
+// uninstall, the window calls DeleteProfile before Quit (never on normal quit).
+// Bugs that fail it: leaving WebViewProfile empty on new Windows apps, moving a
+// pre-W3 app away from its existing EBWebView folder, or forgetting to call
+// DeleteProfile before Quit on uninstall.
+func TestWindowsSpecAndUninstallProfileLifecycle(t *testing.T) {
+	localAppData := t.TempDir()
+	t.Setenv("LOCALAPPDATA", localAppData)
+
+	r := newRig(t)
+	r.w.goos = "windows"
+	r.launch()
+	if r.d.opened == nil {
+		t.Fatal("window was not opened")
+	}
+	wantShared := htmlfileapps.WindowsWebViewSharedDir(r.w.home)
+	if r.d.opened.WebViewDataDir != wantShared || r.d.opened.WebViewProfile != "app-"+r.w.id {
+		t.Fatalf("post-W3 Windows spec = (%q, %q), want (%q, %q)", r.d.opened.WebViewDataDir, r.d.opened.WebViewProfile, wantShared, "app-"+r.w.id)
+	}
+
+	// Normal quit does not delete the profile.
+	r.w.heard(&hostLine{Frame: htmlfileapps.Frame{Type: "push", Name: "quit"}})
+	if r.d.deletedProfile != 0 {
+		t.Fatalf("normal quit called DeleteProfile %d times, want 0", r.d.deletedProfile)
+	}
+
+	// Uninstall ("done") deletes the profile before Quit.
+	r2 := newRig(t)
+	r2.w.goos = "windows"
+	r2.launch()
+	r2.w.heard(&hostLine{Frame: htmlfileapps.Frame{Type: "done"}})
+	if r2.d.deletedProfile != 1 || !r2.d.deleteBeforeQ {
+		t.Fatalf("done: deletedProfile=%d deleteBeforeQuit=%v, want 1 and true", r2.d.deletedProfile, r2.d.deleteBeforeQ)
+	}
+	if r2.d.quit == nil || *r2.d.quit != 0 {
+		t.Fatalf("done quit = %v, want 0", r2.d.quit)
+	}
+
+	// Pre-W3 app with <appDir>/EBWebView keeps its own folder and empty profile.
+	rLegacy := newRig(t)
+	rLegacy.w.goos = "windows"
+	legacyDir := htmlfileapps.WindowsAppDataDir(rLegacy.w.home, rLegacy.w.id)
+	if err := os.MkdirAll(filepath.Join(legacyDir, "EBWebView", "Default"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	rLegacy.launch()
+	if rLegacy.d.opened == nil {
+		t.Fatal("legacy window was not opened")
+	}
+	if rLegacy.d.opened.WebViewDataDir != legacyDir || rLegacy.d.opened.WebViewProfile != "" {
+		t.Fatalf("legacy pre-W3 Windows spec = (%q, %q), want (%q, \"\")", rLegacy.d.opened.WebViewDataDir, rLegacy.d.opened.WebViewProfile, legacyDir)
 	}
 }
 

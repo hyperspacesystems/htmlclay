@@ -11,6 +11,7 @@ public enum Strings {
         public static let noDocumentsTitle = "No HTML files yet"
         public static let noDocumentsSub = "Double-click any .htmlclay file in Finder."
         public static let openAFile = "Open a file…"
+        public static let installAnApp = "COPY: Install an HTML file…"
         public static let startFromTemplate = "Start from a template"
         public static let review = "Review"
         public static let answer = "Answer"
@@ -1035,6 +1036,7 @@ public enum Strings {
         public static let menuTitle = "Preview"
         public static let pretend = "Pretend I am"
         public static let wouldOpenFile = "Build 1: this would ask you to choose a .htmlclay file."
+        public static let wouldInstallApp = "COPY: Build 1: this would ask you to choose an HTML file to install."
         public static let showRequest = "Show a request"
         public static func requestKind(_ kind: ProgramRequest.Kind) -> String {
             switch kind {
@@ -1269,6 +1271,8 @@ public enum Strings {
     public enum Open {
         public static func cantOpenTitle(_ name: String) -> String { "Can't open \"\(name)\"" }
         public static let cantOpenFallback = "Something went wrong. Try opening it again."
+        public static func cantInstallTitle(_ name: String) -> String { "COPY: Can't install \"\(name)\"" }
+        public static let cantInstallFallback = "COPY: Something went wrong. Try installing it again."
         public static let ok = "OK"
     }
     public enum Notify {

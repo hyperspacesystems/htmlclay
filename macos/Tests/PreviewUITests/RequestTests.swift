@@ -132,4 +132,130 @@ final class RequestTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(hosting.fittingSize.width, 460)
         XCTAssertGreaterThan(hosting.fittingSize.height, 120)
     }
+
+    /// Behaviour guarded: `RequestWindow.configure` sets the Mac question panel
+    /// strictly above `.floating` (the highest level an installed app window can
+    /// take via `always-on-top.set`) and keeps it at or below `NSOpenPanel`'s
+    /// `.modalPanel` level without `.fullScreenAuxiliary`. Bug that fails it:
+    /// leaving `panel.level = .floating` so an always-on-top app window covers
+    /// HTML Clay's question.
+    func testQuestionPanelLevelExceedsAlwaysOnTopAppWindows() {
+        _ = NSApplication.shared
+        let panel = NSPanel(contentRect: .zero, styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: true)
+        RequestWindow.configure(panel)
+        XCTAssertGreaterThan(panel.level.rawValue, NSWindow.Level.floating.rawValue)
+        XCTAssertEqual(panel.level, .modalPanel)
+        XCTAssertFalse(panel.collectionBehavior.contains(.fullScreenAuxiliary))
+    }
+
+    /// Behaviour guarded: `RequestWindow.frame` centers the question panel
+    /// horizontally over the asking app window, places its top edge inside the
+    /// asking window's 28 pt native title bar (where web content cannot draw),
+    /// clamps within the screen's `visibleFrame`, and falls back to centering
+    /// when no app window is on screen. Bugs that fail it: centering on screen
+    /// (`panel.center()`) instead of over the asking window, placing the panel
+    /// wholly inside the page's web content area below `maxY - 28`, or letting
+    /// the panel spill outside `visibleFrame`.
+    func testQuestionPanelOverlapsAskingWindowTitleBarAndClampsToScreen() {
+        let screen = NSRect(x: 0, y: 40, width: 1440, height: 860)
+        let asking = NSRect(x: 320, y: 200, width: 800, height: 600)
+        let size = NSSize(width: 460, height: 320)
+
+        let placed = RequestWindow.frame(panelSize: size, askingFrame: asking, visibleFrame: screen)
+        XCTAssertEqual(placed.midX, asking.midX, accuracy: 1)
+        let titleBarBand = NSRect(x: asking.minX, y: asking.maxY - RequestWindow.titleBarHeight, width: asking.width, height: RequestWindow.titleBarHeight)
+        XCTAssertTrue(placed.intersects(titleBarBand), "panel top must overlap the native title bar where the page cannot draw")
+        XCTAssertGreaterThan(placed.maxY, asking.maxY - RequestWindow.titleBarHeight)
+        XCTAssertLessThan(placed.maxY, asking.maxY)
+        XCTAssertTrue(screen.contains(placed))
+
+        let offRightAsking = NSRect(x: 1180, y: 50, width: 500, height: 220)
+        let clamped = RequestWindow.frame(panelSize: size, askingFrame: offRightAsking, visibleFrame: screen)
+        XCTAssertTrue(screen.contains(clamped))
+
+        let centered = RequestWindow.frame(panelSize: size, askingFrame: nil, visibleFrame: screen)
+        XCTAssertEqual(centered.midX, screen.midX, accuracy: 1)
+        XCTAssertEqual(centered.midY, screen.midY, accuracy: 1)
+    }
+
+    /// Behaviour guarded: `RequestWindow.askingAppID` resolves the 16-hex
+    /// install ID from `request.program` (app bridge questions) or installed
+    /// app path (`claimDocument`), and `firstAskingWindowFrame` converts
+    /// CoreGraphics top-left window bounds into AppKit bottom-left coordinates
+    /// while skipping non-matching PIDs, menu-bar status items, and tiny helper
+    /// windows. Bugs that fail it: forgetting to flip CoreGraphics Y
+    /// coordinates or matching a 24 pt status-bar window instead of the app's
+    /// main window.
+    func testAskingAppLookupAndCoreGraphicsWindowConversion() {
+        let appID = "a1b2c3d4e5f60718"
+        var power = SampleData.request(.appPower)
+        power.request.program = appID
+        var claim = SampleData.request(.claimDocument)
+        claim.request.program = ""
+        claim.request.document = "/Users/sam/Apps/notes.html"
+        let browser = SampleData.request(.builtinProgram)
+
+        let snapshot = HostSnapshot(
+            requests: [power.request, claim.request, browser.request],
+            waiting: [power.item, claim.item, browser.item],
+            installedApps: [InstalledApp(id: "0123456789abcdef", name: "Notes", path: "/Users/sam/Apps/notes.html")]
+        )
+        XCTAssertEqual(RequestWindow.askingAppID(for: power.item.id, in: snapshot), appID)
+        XCTAssertEqual(RequestWindow.askingAppID(for: claim.item.id, in: snapshot), "0123456789abcdef")
+        XCTAssertNil(RequestWindow.askingAppID(for: browser.item.id, in: snapshot))
+
+        let windows: [[String: Any]] = [
+            [
+                kCGWindowOwnerPID as String: 4242,
+                kCGWindowLayer as String: 25,
+                kCGWindowAlpha as String: 1.0,
+                kCGWindowBounds as String: ["X": 1200.0, "Y": 0.0, "Width": 28.0, "Height": 24.0]
+            ],
+            [
+                kCGWindowOwnerPID as String: 9999,
+                kCGWindowLayer as String: 0,
+                kCGWindowAlpha as String: 1.0,
+                kCGWindowBounds as String: ["X": 50.0, "Y": 50.0, "Width": 900.0, "Height": 700.0]
+            ],
+            [
+                kCGWindowOwnerPID as String: 4242,
+                kCGWindowLayer as String: NSWindow.Level.floating.rawValue,
+                kCGWindowAlpha as String: 1.0,
+                kCGWindowBounds as String: ["X": 300.0, "Y": 160.0, "Width": 800.0, "Height": 600.0]
+            ]
+        ]
+        let converted = RequestWindow.firstAskingWindowFrame(in: windows, pids: [4242], primaryScreenHeight: 1080)
+        XCTAssertEqual(converted, NSRect(x: 300, y: 320, width: 800, height: 600))
+    }
+
+    /// Behaviour guarded: every answer that grants, installs or changes
+    /// something waits 0.7 seconds after a question appears, while refusals work
+    /// at once, and the wait starts again when focus comes back to the question.
+    /// Bugs that fail it: classifying a grant (allow, install, choose a folder) as
+    /// a refusal, delaying Don't Allow, a model that starts armed, or a re-arm that
+    /// leaves grants enabled.
+    @MainActor
+    func testGrantingAnswersWaitAndRefusalsDoNot() async {
+        XCTAssertEqual(RequestWindow.buttonDelay, 0.7)
+        for refusal in [RequestAnswer.deny, RequestAnswer.denyDocument, RequestAnswer.never] {
+            XCTAssertFalse(RequestWindow.isGrantAnswer(refusal), refusal)
+        }
+        for grant in [RequestAnswer.allow, RequestAnswer.allowOnce, RequestAnswer.allowAnyway, RequestAnswer.trustFolder,
+                      RequestAnswer.chooseFolder, RequestAnswer.chooseFile, RequestAnswer.install, RequestAnswer.installMine,
+                      RequestAnswer.claimDocument, RequestAnswer.allowDocument, RequestAnswer.allowAllTrusted,
+                      RequestAnswer.trustDocument, RequestAnswer.allowFollow, RequestAnswer.fixScripts] {
+            XCTAssertTrue(RequestWindow.isGrantAnswer(grant), grant)
+        }
+
+        let arming = RequestArming(delay: 0.05)
+        XCTAssertFalse(arming.allows(RequestAnswer.allow))
+        XCTAssertTrue(arming.allows(RequestAnswer.deny))
+        await arming.rearm()
+        XCTAssertTrue(arming.allows(RequestAnswer.allow))
+        arming.disarm()
+        XCTAssertFalse(arming.allows(RequestAnswer.install), "focus coming back must start the delay again")
+        XCTAssertTrue(arming.allows(RequestAnswer.never))
+        await arming.rearm()
+        XCTAssertTrue(arming.allows(RequestAnswer.install))
+    }
 }

@@ -216,8 +216,17 @@ func TestWindowsPaths(t *testing.T) {
 	if got := WindowsAppID(lnkTestID); got != WindowsAppIDPrefix+lnkTestID {
 		t.Errorf("WindowsAppID = %q", got)
 	}
-	if got := AppDataPaths(home, WindowsAppID(lnkTestID)); len(got) != 1 || got[0] != data {
-		t.Errorf("AppDataPaths = %v, want [%s]", got, data)
+	shared := filepath.Join(home, "AppData", "Local", "htmlclay-apps", "webview")
+	if got := WindowsWebViewSharedDir(home); got != shared {
+		t.Errorf("WindowsWebViewSharedDir = %q, want %q", got, shared)
+	}
+	wantPaths := []string{
+		filepath.Join(shared, "EBWebView", "app-"+lnkTestID),
+		filepath.Join(shared, "app-"+lnkTestID),
+		data,
+	}
+	if got := AppDataPaths(home, WindowsAppID(lnkTestID)); len(got) != len(wantPaths) || got[0] != wantPaths[0] || got[1] != wantPaths[1] || got[2] != wantPaths[2] {
+		t.Errorf("AppDataPaths = %v, want %v", got, wantPaths)
 	}
 	if got := AppDataPaths(home, WindowsAppID("nope")); got != nil {
 		t.Errorf("AppDataPaths(foreign id) = %v, want nil", got)
@@ -314,5 +323,144 @@ func TestRepairLNKPointsAtTheRunningProgram(t *testing.T) {
 	}
 	if after, _ := os.ReadFile(path); !bytes.Equal(after, data) {
 		t.Fatal("a refused repair changed the shortcut")
+	}
+}
+
+// TestWindowsWebViewProfilesAndLegacyData guards W3.2's layout, zero-data-loss
+// rule for pre-W3 apps, profile deletion paths on uninstall, and startup sweep:
+//   - A new or icon-only app routes to WindowsWebViewSharedDir with profile
+//     "app-<id>".
+//   - A pre-W3 app that already has <appDir>/EBWebView or <appDir>/Default
+//     keeps its own folder (profile "") so localStorage, IndexedDB and
+//     DPAPI-encrypted cookies stay intact on first start after updating.
+//   - AppDataPaths includes a validated recorded profile directory and the
+//     app-<id> profile slots while rejecting Default, EBWebView, sharedDir,
+//     traversal and another app's profile.
+//   - SweepWindowsWebViewProfiles deletes only uninstalled app-<id> profile
+//     folders and never deletes an installed app's profile, Default, Local
+//     State, or legacy per-app folders.
+//
+// Bugs that fail it: routing a pre-W3 app to the shared folder without its old
+// storage (data loss), returning sharedDir or Default in AppDataPaths (wiping
+// sibling apps on uninstall), or sweeping an installed app's profile at startup.
+func TestWindowsWebViewProfilesAndLegacyData(t *testing.T) {
+	localAppData := t.TempDir()
+	t.Setenv("LOCALAPPDATA", localAppData)
+	home := t.TempDir()
+
+	const (
+		newID     = "0123456789abcdef"
+		legacyEB  = "1111222233334444"
+		legacyDef = "5555666677778888"
+		goneID    = "9999aaaabbbbcccc"
+	)
+
+	// An app folder holding only app.ico and window.json (no pre-W3 WebView2
+	// folder) uses the shared WebView2 folder with profile "app-<id>".
+	newAppDir := WindowsAppDataDir(home, newID)
+	if err := os.MkdirAll(newAppDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(newAppDir, "app.ico"), []byte("ico"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(newAppDir, "window.json"), []byte(`{"width":900}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	shared := WindowsWebViewSharedDir(home)
+	gotDir, gotProf, legacy := WindowsWebViewTarget(home, newID)
+	if gotDir != shared || gotProf != "app-"+newID || legacy {
+		t.Fatalf("new app target = (%q, %q, %v), want (%q, %q, false)", gotDir, gotProf, legacy, shared, "app-"+newID)
+	}
+
+	// Pre-W3 app with <appDir>/EBWebView keeps its own folder and cookies/IndexedDB/localStorage.
+	ebAppDir := WindowsAppDataDir(home, legacyEB)
+	ebStorage := filepath.Join(ebAppDir, "EBWebView", "Default", "Local Storage", "leveldb")
+	ebCookies := filepath.Join(ebAppDir, "EBWebView", "Default", "Network", "Cookies")
+	ebIDB := filepath.Join(ebAppDir, "EBWebView", "Default", "IndexedDB", "http_localhost.indexeddb.leveldb")
+	for _, dir := range []string{ebStorage, filepath.Dir(ebCookies), ebIDB} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(ebCookies, []byte("encrypted-cookie-db"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	gotDir, gotProf, legacy = WindowsWebViewTarget(home, legacyEB)
+	if gotDir != ebAppDir || gotProf != "" || !legacy {
+		t.Fatalf("pre-W3 EBWebView target = (%q, %q, %v), want (%q, \"\", true)", gotDir, gotProf, legacy, ebAppDir)
+	}
+
+	// Pre-W3 app with <appDir>/Default directly also keeps its own folder.
+	defAppDir := WindowsAppDataDir(home, legacyDef)
+	if err := os.MkdirAll(filepath.Join(defAppDir, "Default", "Local Storage"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	gotDir, gotProf, legacy = WindowsWebViewTarget(home, legacyDef)
+	if gotDir != defAppDir || gotProf != "" || !legacy {
+		t.Fatalf("pre-W3 Default target = (%q, %q, %v), want (%q, \"\", true)", gotDir, gotProf, legacy, defAppDir)
+	}
+
+	// Recorded profile validation accepts Profile N and app-<same id>, and rejects
+	// shared roots, Default, traversal, and another app's profile.
+	numbered := filepath.Join(shared, "EBWebView", "Profile 2")
+	if err := WindowsRecordProfilePath(newAppDir, shared, newID, numbered); err != nil {
+		t.Fatalf("WindowsRecordProfilePath(Profile 2): %v", err)
+	}
+	if got := WindowsRecordedProfilePath(home, newID); got != numbered {
+		t.Fatalf("WindowsRecordedProfilePath = %q, want %q", got, numbered)
+	}
+	paths := AppDataPaths(home, WindowsAppID(newID))
+	if len(paths) == 0 || paths[0] != numbered || paths[len(paths)-1] != newAppDir {
+		t.Fatalf("AppDataPaths with recorded profile = %v", paths)
+	}
+	for _, p := range paths {
+		if p == shared || p == filepath.Join(shared, "EBWebView") {
+			t.Fatalf("AppDataPaths named shared WebView2 root %q", p)
+		}
+	}
+	for _, bad := range []string{
+		shared,
+		filepath.Join(shared, "EBWebView"),
+		filepath.Join(shared, "EBWebView", "Default"),
+		filepath.Join(shared, "EBWebView", "Local State"),
+		filepath.Join(shared, "EBWebView", "app-"+legacyEB),
+		filepath.Join(shared, "EBWebView", "..", legacyEB),
+		"relative/Profile 1",
+	} {
+		if ValidAppProfileDir(shared, newID, bad) {
+			t.Fatalf("ValidAppProfileDir accepted %q", bad)
+		}
+	}
+
+	// Startup sweep removes uninstalled app-<goneID> profiles while preserving
+	// installed app-<newID>, Default, Local State, and legacy <ebAppDir>/EBWebView.
+	installedProf := filepath.Join(shared, "EBWebView", "app-"+newID)
+	goneProf := filepath.Join(shared, "EBWebView", "app-"+goneID)
+	defaultProf := filepath.Join(shared, "EBWebView", "Default")
+	localState := filepath.Join(shared, "EBWebView", "Local State")
+	for _, dir := range []string{installedProf, goneProf, defaultProf} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(localState, []byte(`{"os_crypt":{}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if removed := SweepWindowsWebViewProfiles(home, nil); len(removed) != 0 {
+		t.Fatalf("nil installed set removed %v", removed)
+	}
+	removed := SweepWindowsWebViewProfiles(home, map[string]bool{newID: true, legacyEB: true})
+	if len(removed) != 1 || removed[0] != goneProf {
+		t.Fatalf("SweepWindowsWebViewProfiles removed %v, want [%s]", removed, goneProf)
+	}
+	if _, err := os.Stat(goneProf); !os.IsNotExist(err) {
+		t.Fatalf("uninstalled profile %s survived startup sweep", goneProf)
+	}
+	for _, keep := range []string{installedProf, defaultProf, localState, ebCookies} {
+		if _, err := os.Stat(keep); err != nil {
+			t.Fatalf("startup sweep lost %s: %v", keep, err)
+		}
 	}
 }

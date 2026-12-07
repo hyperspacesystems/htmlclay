@@ -47,7 +47,7 @@ public struct PanelView: View {
             if model.snapshot.preferences.htmlFileApps {
                 newAppCard
             }
-            if !model.snapshot.installedApps.isEmpty {
+            if !model.snapshot.installedApps.isEmpty || PanelControls.showsInstallApp(in: model.snapshot) {
                 KilnGroupTitle(Strings.Panel.appsTitle)
                 appsCard
             }
@@ -345,6 +345,16 @@ public struct PanelView: View {
                 Button(Strings.Panel.moreApps(apps.count - shown.count)) { actions.openSettings(.apps) }
                     .buttonStyle(KilnButtonStyle(.plain))
                     .padding(.vertical, 6)
+            }
+            if PanelControls.showsInstallApp(in: model.snapshot) {
+                if !shown.isEmpty { KilnRowDivider() }
+                HStack(spacing: 8) {
+                    Button(Strings.Panel.installAnApp) { model.chooseAppToInstall() }
+                        .buttonStyle(KilnButtonStyle(.plain))
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
             }
         }
     }

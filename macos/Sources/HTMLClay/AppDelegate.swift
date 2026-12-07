@@ -64,6 +64,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         alerts = AppAlerts(model: model)
         let opener = FileOpener(model: model)
         opener.onRefused = { [weak self] name, refusal in self?.alerts.cantOpen(name: name, text: refusal.text) }
+        model.onInstallRefused = { [weak self] name, refusal in self?.alerts.cantInstall(name: name, text: refusal.text) }
         self.opener = opener
         model.fileOpener = opener
         let opens = pendingOpens

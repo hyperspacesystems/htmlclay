@@ -6,6 +6,7 @@ public enum KilnButtonKind {
 
 public struct KilnButtonStyle: ButtonStyle {
     @Environment(\.kiln) private var kiln
+    @Environment(\.isEnabled) private var isEnabled
     private let kind: KilnButtonKind
     public init(_ kind: KilnButtonKind = .plain) { self.kind = kind }
     public func makeBody(configuration: Configuration) -> some View {
@@ -17,7 +18,7 @@ public struct KilnButtonStyle: ButtonStyle {
             .frame(maxWidth: isFullWidth ? .infinity : nil)
             .background(fill, in: RoundedRectangle(cornerRadius: cornerRadius))
             .overlay(RoundedRectangle(cornerRadius: cornerRadius).strokeBorder(line, lineWidth: 1))
-            .opacity(configuration.isPressed ? 0.85 : 1)
+            .opacity(!isEnabled ? 0.45 : configuration.isPressed ? 0.85 : 1)
     }
     private var isFullWidth: Bool { kind == .openDashboard }
     private var fontSize: CGFloat {

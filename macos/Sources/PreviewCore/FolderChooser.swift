@@ -10,6 +10,8 @@ public protocol FolderChooser: AnyObject {
     func chooseToTrust(after current: String?, in snapshot: HostSnapshot) async -> String?
     /// The file the person picks to open, or nil when they cancel.
     func chooseFile() async -> String?
+    /// The HTML file the person picks to install as an app, or nil when they cancel.
+    func chooseFileToInstall() async -> String?
     /// The program file the person picks for a request, or nil when they cancel.
     func chooseProgram() async -> String?
     /// Where a missing document should be recovered, or nil when they cancel.
@@ -17,6 +19,8 @@ public protocol FolderChooser: AnyObject {
 }
 
 public extension FolderChooser {
+    /// Choosers that do not distinguish install from open reuse chooseFile().
+    func chooseFileToInstall() async -> String? { await chooseFile() }
     /// The preview has no program files, so a request's Choose a file… does nothing there.
     func chooseProgram() async -> String? { nil }
     /// The preview has no save panel, so a recovery there does nothing.

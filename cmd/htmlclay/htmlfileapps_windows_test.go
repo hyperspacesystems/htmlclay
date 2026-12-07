@@ -159,6 +159,20 @@ func TestWindowsInstallRenameUninstallShortcutLifecycle(t *testing.T) {
 		t.Fatalf("opened %v, want the app just installed", opened)
 	}
 
+	// Simulate WebView2 creating the app's profile inside the shared folder plus
+	// a sibling installed app's profile that must survive uninstalling this app.
+	shared := htmlfileapps.WindowsWebViewSharedDir(home)
+	ownProfile := filepath.Join(shared, "EBWebView", htmlfileapps.WindowsProfileName(record.ID))
+	siblingProfile := filepath.Join(shared, "EBWebView", "app-fedcba9876543210")
+	for _, dir := range []string{ownProfile, siblingProfile} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := htmlfileapps.WindowsRecordProfilePath(htmlfileapps.WindowsAppDataDir(home, record.ID), shared, record.ID, ownProfile); err != nil {
+		t.Fatal(err)
+	}
+
 	if refusal := a.runAppEffect(appcore.Effect{Type: "app.rename", DocumentID: record.ID, Name: "Renamed Timer"}); refusal != nil {
 		t.Fatalf("app.rename refused: %+v", refusal)
 	}
@@ -193,10 +207,14 @@ func TestWindowsInstallRenameUninstallShortcutLifecycle(t *testing.T) {
 		t.Fatal("the app's record is still there")
 	}
 	appData := filepath.Join(localAppData, "htmlclay-apps", record.ID)
-	waitFor(t, "the app's data folder to be removed", func() bool {
-		_, err := os.Stat(appData)
-		return os.IsNotExist(err)
+	waitFor(t, "the app's data folder and WebView2 profile to be removed", func() bool {
+		_, errApp := os.Stat(appData)
+		_, errProf := os.Stat(ownProfile)
+		return os.IsNotExist(errApp) && os.IsNotExist(errProf)
 	})
+	if _, err := os.Stat(siblingProfile); err != nil {
+		t.Fatalf("uninstall removed another app's WebView2 profile: %v", err)
+	}
 	after, err := os.ReadFile(doc)
 	if err != nil || string(after) != windowsAppPage {
 		t.Fatalf("the HTML file changed: %v", err)

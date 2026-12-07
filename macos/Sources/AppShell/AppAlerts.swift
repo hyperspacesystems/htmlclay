@@ -33,6 +33,11 @@ public final class AppAlerts: UpdatePresenter {
         _ = make(Strings.Open.cantOpenTitle(name), message, buttons: [Strings.Open.ok]).runModal()
     }
 
+    public func cantInstall(name: String, text: String) {
+        let message = text.isEmpty ? Strings.Open.cantInstallFallback : text
+        _ = make(Strings.Open.cantInstallTitle(name), message, buttons: [Strings.Open.ok]).runModal()
+    }
+
     public func portTaken(port: Int) {
         let alert = make(Strings.Quit.portTakenTitle(port), Strings.Quit.portTakenMessage, buttons: [Strings.Menu.quit])
         if alert.runModal() == .alertFirstButtonReturn { NSApp.terminate(nil) }

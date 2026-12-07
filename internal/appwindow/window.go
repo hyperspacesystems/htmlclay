@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -29,6 +30,7 @@ var zoomSteps = []float64{0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2,
 type window struct {
 	id      string
 	home    string
+	goos    string
 	d       Driver
 	link    *link
 	session *procsweep.Pipe
@@ -57,7 +59,7 @@ type window struct {
 }
 
 func newWindow(id, home string, d Driver, l *link, session *procsweep.Pipe) *window {
-	w := &window{id: id, home: home, d: d, link: l, session: session, name: words.defaultName, zoom: 1}
+	w := &window{id: id, home: home, goos: runtime.GOOS, d: d, link: l, session: session, name: words.defaultName, zoom: 1}
 	w.b = newBridge(w)
 	data, _ := htmlfileapps.WindowDataDirs(home, id)
 	w.store = openWindowStore(data)
@@ -108,6 +110,7 @@ func (w *window) heard(f *hostLine) {
 	case f.Type == "done":
 		w.uninstalled = true
 		w.closing = true
+		w.d.DeleteProfile()
 		w.finish(0)
 	case f.Type == "refuse":
 		w.notice(words.uninstallFailed)
@@ -159,6 +162,9 @@ func (w *window) spec(f *hostLine) Spec {
 	s := Spec{ID: w.id, Name: w.name, URL: f.URL, Origin: f.Origin, DataDir: data, CacheDir: cache,
 		UserAgent: userAgentName + "/" + userAgentVersion, Resizable: true, Width: w.store.Width, Height: w.store.Height,
 		DisableWebRTC: f.Owner == string(htmlfileapps.OwnerElsewhere), WindowKey: f.WindowKey}
+	if w.goos == "windows" {
+		s.WebViewDataDir, s.WebViewProfile, _ = htmlfileapps.WindowsWebViewTarget(w.home, w.id)
+	}
 	if ws := f.Window; ws != nil {
 		if ws.MinWidth > 0 || ws.MinHeight > 0 {
 			s.MinWidth, s.MinHeight = max(ws.MinWidth, 200), max(ws.MinHeight, 200)

@@ -13,7 +13,9 @@ public final class OpenPanelFolderChooser: FolderChooser {
 
     public func chooseToTrust(after current: String?, in snapshot: HostSnapshot) async -> String? { pickFolder() }
 
-    public func chooseFile() async -> String? { pickFile() }
+    public func chooseFile() async -> String? { pickFile(extensions: ["html", "htm", "htmlclay"]) }
+
+    public func chooseFileToInstall() async -> String? { pickFile(extensions: ["html", "htmlclay"], exact: true) }
 
     public func chooseProgram() async -> String? { pickProgram() }
 
@@ -28,14 +30,31 @@ public final class OpenPanelFolderChooser: FolderChooser {
         return panel.url?.path
     }
 
-    private func pickFile() -> String? {
+    private func pickFile(extensions: [String], exact: Bool = false) -> String? {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = false
         panel.canChooseFiles = true
         panel.allowsMultipleSelection = false
-        panel.allowedContentTypes = ["html", "htm", "htmlclay"].compactMap { UTType(filenameExtension: $0) }
-        guard panel.runModal() == .OK else { return nil }
+        panel.allowedContentTypes = extensions.compactMap { UTType(filenameExtension: $0) }
+        let filter = exact ? ExtensionFilter(extensions) : nil
+        panel.delegate = filter
+        NSApp.activate(ignoringOtherApps: true)
+        guard withExtendedLifetime(filter, { panel.runModal() }) == .OK else { return nil }
         return panel.url?.path
+    }
+
+    /// Allows exactly the named extensions: a content type such as `public.html`
+    /// also matches `.htm` and `.shtml`, which the host refuses to install.
+    final class ExtensionFilter: NSObject, NSOpenSavePanelDelegate {
+        let extensions: Set<String>
+
+        init(_ extensions: [String]) {
+            self.extensions = Set(extensions.map { $0.lowercased() })
+        }
+
+        func panel(_ sender: Any, shouldEnable url: URL) -> Bool {
+            url.hasDirectoryPath || extensions.contains(url.pathExtension.lowercased())
+        }
     }
 
     private func pickDestination(_ suggestedName: String) -> String? {

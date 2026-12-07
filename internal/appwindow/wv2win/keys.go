@@ -388,3 +388,135 @@ func FormatFileDialogSpec(kind string, extensions []string) (pattern, defaultExt
 func EscapeWin32MenuLabel(label string) string {
 	return strings.ReplaceAll(label, "&", "&&")
 }
+
+// WebView2 profile COM interface identifiers and vtable slot indices, counted
+// from IUnknown (0, 1, 2) across each interface's full inheritance chain.
+const (
+	IIDEnvironment10              = "{EE0EB9DF-6F12-46CE-B53F-3F47B9C928E0}"
+	IIDControllerCompletedHandler = "{6C4819F3-C9B7-4260-8127-C9F5BDE7F68C}"
+	IIDCoreWebView2_13            = "{F75F09A8-667E-4983-88D6-C8773F315E84}"
+	IIDCoreWebView2Profile8       = "{FBF70C2F-EB1F-4383-85A0-163E92044011}"
+
+	SlotEnv10CreateControllerOptions     = 20
+	SlotEnv10CreateControllerWithOptions = 21
+	SlotControllerOptsGetProfileName     = 3
+	SlotControllerOptsPutProfileName     = 4
+	SlotGetProfile                       = 105
+	SlotProfileGetName                   = 3
+	SlotProfileGetPath                   = 5
+	SlotProfile8Delete                   = 24
+)
+
+// ValidWebViewProfileName enforces Microsoft's ICoreWebView2ControllerOptions
+// put_ProfileName rules: 1..64 ASCII characters from [a-zA-Z0-9#@$()+_~.- ],
+// never ending in '.' or ' '.
+func ValidWebViewProfileName(name string) bool {
+	if len(name) == 0 || len(name) > 64 {
+		return false
+	}
+	if last := name[len(name)-1]; last == '.' || last == ' ' {
+		return false
+	}
+	for i := 0; i < len(name); i++ {
+		c := name[i]
+		if (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') {
+			continue
+		}
+		switch c {
+		case '#', '@', '$', '(', ')', '+', '-', '_', '~', '.', ' ':
+			continue
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+// ProfileCOM abstracts the raw COM vtable operations used to create, inspect
+// and delete a WebView2 profile so the exact IID and slot sequence is tested on
+// every platform.
+type ProfileCOM interface {
+	QueryInterface(obj uintptr, iid string) (uintptr, bool)
+	Release(obj uintptr)
+	OutPtr(obj uintptr, slot int) (uintptr, bool)
+	OutString(obj uintptr, slot int) (string, bool)
+	PutString(obj uintptr, slot int, value string) bool
+	Call(obj uintptr, slot int, args ...uintptr) bool
+}
+
+// CreateControllerWithProfile queries ICoreWebView2Environment10 on env,
+// allocates ICoreWebView2ControllerOptions, sets ProfileName, and calls
+// CreateCoreWebView2ControllerWithOptions with parentHWND passed by value.
+// When the installed WebView2 runtime predates Environment10, needLegacyFallback
+// is true so the caller opens the app's own isolated folder instead of sharing
+// Default across apps.
+func CreateControllerWithProfile(com ProfileCOM, env, parentHWND uintptr, profileName string, completedHandler uintptr) (started, needLegacyFallback bool) {
+	if com == nil || env == 0 || completedHandler == 0 || !ValidWebViewProfileName(profileName) {
+		return false, false
+	}
+	env10, ok := com.QueryInterface(env, IIDEnvironment10)
+	if !ok || env10 == 0 {
+		return false, true
+	}
+	defer com.Release(env10)
+	opts, ok := com.OutPtr(env10, SlotEnv10CreateControllerOptions)
+	if !ok || opts == 0 {
+		return false, false
+	}
+	defer com.Release(opts)
+	if !com.PutString(opts, SlotControllerOptsPutProfileName, profileName) {
+		return false, false
+	}
+	if !com.Call(env10, SlotEnv10CreateControllerWithOptions, parentHWND, opts, completedHandler) {
+		return false, false
+	}
+	return true, false
+}
+
+// ReadWebViewProfilePath queries ICoreWebView2_13 on wv, obtains its
+// ICoreWebView2Profile at slot 105, and returns get_ProfilePath (slot 5).
+func ReadWebViewProfilePath(com ProfileCOM, wv uintptr) string {
+	if com == nil || wv == 0 {
+		return ""
+	}
+	wv13, ok := com.QueryInterface(wv, IIDCoreWebView2_13)
+	if !ok || wv13 == 0 {
+		return ""
+	}
+	defer com.Release(wv13)
+	profile, ok := com.OutPtr(wv13, SlotGetProfile)
+	if !ok || profile == 0 {
+		return ""
+	}
+	defer com.Release(profile)
+	path, ok := com.OutString(profile, SlotProfileGetPath)
+	if !ok {
+		return ""
+	}
+	return path
+}
+
+// DeleteWebViewProfile queries ICoreWebView2_13 on wv, obtains its
+// ICoreWebView2Profile (slot 105), queries ICoreWebView2Profile8 on that
+// profile (never on wv itself), and calls Delete (slot 24).
+func DeleteWebViewProfile(com ProfileCOM, wv uintptr) bool {
+	if com == nil || wv == 0 {
+		return false
+	}
+	wv13, ok := com.QueryInterface(wv, IIDCoreWebView2_13)
+	if !ok || wv13 == 0 {
+		return false
+	}
+	defer com.Release(wv13)
+	profile, ok := com.OutPtr(wv13, SlotGetProfile)
+	if !ok || profile == 0 {
+		return false
+	}
+	defer com.Release(profile)
+	profile8, ok := com.QueryInterface(profile, IIDCoreWebView2Profile8)
+	if !ok || profile8 == 0 {
+		return false
+	}
+	defer com.Release(profile8)
+	return com.Call(profile8, SlotProfile8Delete)
+}

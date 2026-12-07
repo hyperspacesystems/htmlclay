@@ -36,16 +36,192 @@ func WindowsAppsFolder(home string) string {
 	return filepath.Join(base, "Microsoft", "Windows", "Start Menu", "Programs", "HTML Clay Apps")
 }
 
-// WindowsAppDataDir is the folder an installed app keeps its WebView2 profile,
-// its icon and its window's own data in, under the account's local AppData.
+// WindowsAppDataDir is the folder an installed app keeps its icon, its window
+// state and (for apps installed before W3 that already created WebView2 files
+// there) its legacy WebView2 folder in, under the account's local AppData.
 func WindowsAppDataDir(home, id string) string {
-	base := ""
+	return filepath.Join(windowsLocalAppData(home), "htmlclay-apps", id)
+}
+
+func windowsLocalAppData(home string) string {
 	if v := os.Getenv("LOCALAPPDATA"); filepath.IsAbs(v) {
-		base = v
-	} else {
-		base = filepath.Join(home, "AppData", "Local")
+		return v
 	}
-	return filepath.Join(base, "htmlclay-apps", id)
+	return filepath.Join(home, "AppData", "Local")
+}
+
+// WindowsWebViewSharedDir is the shared WebView2 user-data folder all post-W3
+// installed apps share on Windows, each isolated in its own profile.
+func WindowsWebViewSharedDir(home string) string {
+	return filepath.Join(windowsLocalAppData(home), "htmlclay-apps", "webview")
+}
+
+// WindowsProfileName is the WebView2 profile name for install id ("app-<id>"),
+// or empty when id is not a 16-hex install id.
+func WindowsProfileName(id string) string {
+	if !ValidID(id) {
+		return ""
+	}
+	return "app-" + id
+}
+
+// WindowsHasLegacyWebViewData reports whether appDir already holds pre-W3
+// per-app WebView2 storage (an EBWebView or Default subfolder). Keeping a
+// pre-W3 app on its existing user-data folder preserves its localStorage,
+// IndexedDB and DPAPI-encrypted cookies (whose os_crypt key lives in that
+// folder's Local State).
+func WindowsHasLegacyWebViewData(appDir string) bool {
+	if appDir == "" {
+		return false
+	}
+	for _, sub := range []string{"EBWebView", "Default"} {
+		if info, err := os.Stat(filepath.Join(appDir, sub)); err == nil && info.IsDir() {
+			return true
+		}
+	}
+	return false
+}
+
+// WindowsWebViewTarget chooses the WebView2 user-data folder and profile name
+// for app id on Windows. Pre-W3 apps with existing WebView2 data keep using
+// their own folder (profile == "", legacy == true) so zero storage or cookies
+// are lost; all other apps use WindowsWebViewSharedDir(home) with profile
+// "app-<id>".
+func WindowsWebViewTarget(home, id string) (dataDir, profile string, legacy bool) {
+	if !ValidID(id) {
+		return "", "", false
+	}
+	appDir := WindowsAppDataDir(home, id)
+	if WindowsHasLegacyWebViewData(appDir) {
+		return appDir, "", true
+	}
+	return WindowsWebViewSharedDir(home), WindowsProfileName(id), false
+}
+
+const windowsProfileRecordFile = "webview-profile.txt"
+
+// ValidAppProfileDir reports whether candidate is a per-app profile directory
+// belonging to app id inside sharedDir (either directly under sharedDir or
+// under sharedDir/EBWebView), and never sharedDir itself, EBWebView, Default,
+// Local State, or another app's profile.
+func ValidAppProfileDir(sharedDir, id, candidate string) bool {
+	if !ValidID(id) || !filepath.IsAbs(sharedDir) || !filepath.IsAbs(candidate) {
+		return false
+	}
+	cleanShared := filepath.Clean(sharedDir)
+	cleanCand := filepath.Clean(candidate)
+	parent := filepath.Dir(cleanCand)
+	ebRoot := filepath.Join(cleanShared, "EBWebView")
+	if !strings.EqualFold(parent, cleanShared) && !strings.EqualFold(parent, ebRoot) {
+		return false
+	}
+	base := strings.ToLower(filepath.Base(cleanCand))
+	if base == "app-"+id {
+		return true
+	}
+	if rest, ok := strings.CutPrefix(base, "profile "); ok && len(rest) > 0 && len(rest) <= 6 {
+		for i := 0; i < len(rest); i++ {
+			if rest[i] < '0' || rest[i] > '9' {
+				return false
+			}
+		}
+		return true
+	}
+	return false
+}
+
+// WindowsRecordProfilePath records the on-disk profile path WebView2 reported
+// for app id inside appDir, refusing any path outside sharedDir's profile slots.
+func WindowsRecordProfilePath(appDir, sharedDir, id, profilePath string) error {
+	if !ValidAppProfileDir(sharedDir, id, profilePath) {
+		return fmt.Errorf("htmlfileapps: invalid WebView2 profile path %q for %s", profilePath, id)
+	}
+	if err := os.MkdirAll(appDir, 0o700); err != nil {
+		return err
+	}
+	return writeFileAtomic(filepath.Join(appDir, windowsProfileRecordFile), []byte(filepath.Clean(profilePath)+"\n"), 0o600)
+}
+
+// WindowsRecordedProfilePath reads back the validated WebView2 profile folder
+// recorded for app id, or empty when none is recorded or valid.
+func WindowsRecordedProfilePath(home, id string) string {
+	if !ValidID(id) {
+		return ""
+	}
+	recFile := filepath.Join(WindowsAppDataDir(home, id), windowsProfileRecordFile)
+	info, err := os.Lstat(recFile)
+	if err != nil || !info.Mode().IsRegular() || info.Size() > 4096 {
+		return ""
+	}
+	data, err := os.ReadFile(recFile)
+	if err != nil {
+		return ""
+	}
+	candidate := strings.TrimSpace(string(data))
+	if !ValidAppProfileDir(WindowsWebViewSharedDir(home), id, candidate) {
+		return ""
+	}
+	return filepath.Clean(candidate)
+}
+
+func windowsAppDataPaths(home, id string) []string {
+	shared := WindowsWebViewSharedDir(home)
+	profile := WindowsProfileName(id)
+	candidates := []string{
+		WindowsRecordedProfilePath(home, id),
+		filepath.Join(shared, "EBWebView", profile),
+		filepath.Join(shared, profile),
+		WindowsAppDataDir(home, id),
+	}
+	var out []string
+	for _, p := range candidates {
+		if p == "" {
+			continue
+		}
+		dup := false
+		for _, seen := range out {
+			if strings.EqualFold(seen, p) {
+				dup = true
+				break
+			}
+		}
+		if !dup {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// SweepWindowsWebViewProfiles removes leftover app-<id> profile folders inside
+// the shared WebView2 folder whose 16-hex install id is not in installed. It
+// never touches an installed app's profile, Default, Local State, shared caches
+// or legacy per-app folders, and does nothing when installed is nil.
+func SweepWindowsWebViewProfiles(home string, installed map[string]bool) []string {
+	if installed == nil {
+		return nil
+	}
+	shared := WindowsWebViewSharedDir(home)
+	var removed []string
+	for _, root := range []string{filepath.Join(shared, "EBWebView"), shared} {
+		entries, err := os.ReadDir(root)
+		if err != nil {
+			continue
+		}
+		for _, entry := range entries {
+			if !entry.IsDir() {
+				continue
+			}
+			id, ok := strings.CutPrefix(strings.ToLower(entry.Name()), "app-")
+			if !ok || !ValidID(id) || installed[id] {
+				continue
+			}
+			target := filepath.Join(root, entry.Name())
+			if os.RemoveAll(target) == nil {
+				removed = append(removed, target)
+			}
+		}
+	}
+	return removed
 }
 
 // WindowsIconPath is the .ico a shortcut and its window show.

@@ -79,6 +79,9 @@ type Driver interface {
 	SetAlwaysOnTop(on bool)
 	// SetStatusItem shows, updates or (nil) removes the menu bar item.
 	SetStatusItem(s *StatusItem)
+	// DeleteProfile deletes this app's shared-engine profile before an
+	// uninstalling window closes; drivers without shared profiles do nothing.
+	DeleteProfile()
 	// Lacks reports a power this desktop cannot give at all.
 	Lacks(power string) bool
 }
@@ -113,21 +116,23 @@ type Events interface {
 
 // Spec is the window to build.
 type Spec struct {
-	ID            string
-	Name          string
-	URL           string
-	Origin        string
-	DataDir       string
-	CacheDir      string
-	UserAgent     string
-	Resizable     bool
-	Width         int
-	Height        int
-	MinWidth      int
-	MinHeight     int
-	Zoom          float64
-	DisableWebRTC bool
-	WindowKey     string
+	ID             string
+	Name           string
+	URL            string
+	Origin         string
+	DataDir        string
+	CacheDir       string
+	WebViewDataDir string
+	WebViewProfile string
+	UserAgent      string
+	Resizable      bool
+	Width          int
+	Height         int
+	MinWidth       int
+	MinHeight      int
+	Zoom           float64
+	DisableWebRTC  bool
+	WindowKey      string
 }
 
 // Rect is a window's place and size on screen.

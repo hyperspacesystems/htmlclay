@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
@@ -123,5 +124,108 @@ func TestAppChildIsServedFocusedAndCleanedUp(t *testing.T) {
 	d.childMu.Unlock()
 	if left != 0 || procsweep.Refused() != 0 {
 		t.Fatalf("children %d, refused %d", left, procsweep.Refused())
+	}
+}
+
+// TestWindowsWebViewSweepAndUninstallKeepsInstalledProfiles guards W3.2's host
+// rules: startup's sweepWindowsWebViewProfiles removes leftover app-<id>
+// profiles of uninstalled apps while preserving every installed app's profile,
+// Default, Local State and pre-W3 legacy per-app EBWebView storage; and
+// forgetHTMLFileApp deletes the uninstalled app's profile and per-app folder
+// without touching sibling apps' profiles or the shared WebView2 root.
+// Bugs that fail it: sweeping installed profiles on startup, wiping the shared
+// WebView2 folder on uninstall, or leaving an uninstalled app's profile behind.
+func TestWindowsWebViewSweepAndUninstallKeepsInstalledProfiles(t *testing.T) {
+	localAppData := t.TempDir()
+	t.Setenv("LOCALAPPDATA", localAppData)
+
+	a := newTestApp(t, t.TempDir())
+	store, err := htmlfileapps.OpenStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	grants, err := htmlfileapps.OpenGrants(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	keepRec := htmlfileapps.Record{
+		ID: "0123456789abcdef", Name: "Keep", DocumentPath: filepath.Join(a.rt.home, "keep.htmlclay"),
+		BundleID: htmlfileapps.WindowsAppID("0123456789abcdef"), InstalledAt: time.Now().UTC(),
+	}
+	dropRec := htmlfileapps.Record{
+		ID: "fedcba9876543210", Name: "Drop", DocumentPath: filepath.Join(a.rt.home, "drop.htmlclay"),
+		BundleID: htmlfileapps.WindowsAppID("fedcba9876543210"), InstalledAt: time.Now().UTC(),
+	}
+	legacyRec := htmlfileapps.Record{
+		ID: "1111222233334444", Name: "Legacy", DocumentPath: filepath.Join(a.rt.home, "legacy.htmlclay"),
+		BundleID: htmlfileapps.WindowsAppID("1111222233334444"), InstalledAt: time.Now().UTC(),
+	}
+	for _, r := range []htmlfileapps.Record{keepRec, dropRec, legacyRec} {
+		if err := store.Put(r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a.htmlFileApps = &htmlFileAppsHost{store: store, grants: grants, children: map[string]*appChild{}}
+
+	shared := htmlfileapps.WindowsWebViewSharedDir(a.rt.home)
+	keepProf := filepath.Join(shared, "EBWebView", "app-"+keepRec.ID)
+	dropProf := filepath.Join(shared, "EBWebView", "Profile 4")
+	orphanProf := filepath.Join(shared, "EBWebView", "app-9999aaaabbbbcccc")
+	localState := filepath.Join(shared, "EBWebView", "Local State")
+	legacyCookies := filepath.Join(htmlfileapps.WindowsAppDataDir(a.rt.home, legacyRec.ID), "EBWebView", "Default", "Network", "Cookies")
+	dropAppDir := htmlfileapps.WindowsAppDataDir(a.rt.home, dropRec.ID)
+
+	for _, dir := range []string{keepProf, dropProf, orphanProf, filepath.Dir(legacyCookies), dropAppDir} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(localState, []byte(`{"os_crypt":{}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(legacyCookies, []byte("pre-w3-cookies"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := htmlfileapps.WindowsRecordProfilePath(dropAppDir, shared, dropRec.ID, dropProf); err != nil {
+		t.Fatal(err)
+	}
+
+	// A host on its own config folder (HTMLCLAY_CONFIG_BASE, a candidate build)
+	// has its own app list, so it leaves the shared profiles alone.
+	a.sweepWindowsWebViewProfiles()
+	if _, err := os.Stat(orphanProf); err != nil {
+		t.Fatalf("a host on a test config folder swept %s: %v", orphanProf, err)
+	}
+
+	// Startup sweep removes orphanProf, keeps keepProf, dropProf, localState and legacyCookies.
+	standard := standardConfigDir()
+	if standard == "" {
+		t.Skip("no standard config folder on this system")
+	}
+	testConfigDir := a.rt.configDir
+	a.rt.configDir = standard
+	a.sweepWindowsWebViewProfiles()
+	a.rt.configDir = testConfigDir
+	if _, err := os.Stat(orphanProf); !os.IsNotExist(err) {
+		t.Fatalf("orphan profile %s survived startup sweep", orphanProf)
+	}
+	for _, preserved := range []string{keepProf, dropProf, localState, legacyCookies} {
+		if _, err := os.Stat(preserved); err != nil {
+			t.Fatalf("startup sweep deleted %s: %v", preserved, err)
+		}
+	}
+
+	// Uninstalling dropRec deletes its recorded profile and per-app folder while
+	// preserving keepProf, localState and legacyCookies.
+	a.forgetHTMLFileApp(dropRec)
+	for _, removed := range []string{dropProf, dropAppDir} {
+		if _, err := os.Stat(removed); !os.IsNotExist(err) {
+			t.Fatalf("uninstall left %s behind", removed)
+		}
+	}
+	for _, preserved := range []string{keepProf, localState, legacyCookies} {
+		if _, err := os.Stat(preserved); err != nil {
+			t.Fatalf("uninstall deleted sibling or shared file %s: %v", preserved, err)
+		}
 	}
 }
