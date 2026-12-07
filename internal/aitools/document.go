@@ -50,7 +50,7 @@ func HTMLCarriesAI(data []byte) bool {
 					switch a.Key {
 					case "type":
 						typ := strings.ToLower(strings.TrimSpace(a.Val))
-						if typ == "text/x-clay-instructions" || typ == "text/x-clay-program" {
+						if typ == "text/x-clay-instructions" || typ == "text/x-clay-program" || typ == "text/x-clay-app" {
 							return true
 						}
 					case "src", "href":

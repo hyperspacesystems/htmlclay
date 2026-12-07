@@ -30,6 +30,7 @@ func Build(f Facts) Snapshot {
 			Service:       f.Host.Service,
 			Stopped:       f.Host.Stopped,
 			AppsAvailable: f.Host.AppsAvailable,
+			AppsNeed:      f.Host.AppsNeed,
 			Can:           hostCan(f.Host.Implemented),
 		},
 		Documents:   make([]Document, 0, len(f.Documents)),

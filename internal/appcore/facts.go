@@ -48,7 +48,8 @@ type HostFacts struct {
 	Service string `json:"service"`
 	Stopped bool   `json:"stopped"`
 
-	AppsAvailable bool `json:"appsAvailable,omitempty"`
+	AppsAvailable bool   `json:"appsAvailable,omitempty"`
+	AppsNeed      string `json:"appsNeed,omitempty"`
 
 	// Implemented is every action type this host runs; Build marks the rest false in host.can.
 	Implemented []string `json:"implemented"`

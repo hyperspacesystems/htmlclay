@@ -184,15 +184,22 @@ func TestCountsBuiltinProgramTitle(t *testing.T) {
 func TestWaitingQuestionsMoveOutOfProgramsWhereAppsReplacedThem(t *testing.T) {
 	requests := []RequestFact{
 		{ID: "app", Kind: RequestInstallApp, Document: "timer.htmlclay", Detail: "Timer"},
+		{ID: "claim-app", Kind: RequestClaimDocument, Document: "/Users/sam/Apps/timer.htmlclay"},
+		{ID: "claim-folder", Kind: RequestClaimDocument, Document: "/Users/sam/Notes/other.htmlclay"},
 		{ID: "ai", Kind: RequestTeamDocument, Document: "roadmap.htmlclay", Program: AIEditProgram},
 		{ID: "read", Kind: RequestFolderRead, Document: "budget.htmlclay", Folder: "Receipts"},
 		{ID: "unknown", Kind: RequestUnknownDocument, Document: "stranger.htmlclay", Folder: "Downloads"},
 	}
-	s := Build(Facts{Host: HostFacts{AppsAvailable: true}, Requests: requests, ProgramsRetiredNotice: true})
-	if !s.Host.AppsAvailable || !s.ProgramsRetiredNotice {
-		t.Errorf("snapshot host.appsAvailable = %v, programsRetiredNotice = %v; the dashboard and the Mac app read both", s.Host.AppsAvailable, s.ProgramsRetiredNotice)
+	s := Build(Facts{
+		Host:                  HostFacts{AppsAvailable: true, AppsNeed: "Install WebKitGTK"},
+		InstalledApps:         []InstalledApp{{ID: "a1", Name: "Timer", Path: "/Users/sam/Apps/timer.htmlclay"}},
+		Requests:              requests,
+		ProgramsRetiredNotice: true,
+	})
+	if !s.Host.AppsAvailable || s.Host.AppsNeed != "Install WebKitGTK" || !s.ProgramsRetiredNotice {
+		t.Errorf("snapshot host.appsAvailable = %v, appsNeed = %q, programsRetiredNotice = %v", s.Host.AppsAvailable, s.Host.AppsNeed, s.ProgramsRetiredNotice)
 	}
-	want := map[string]int{PaneApps: 1, PaneAI: 1, PaneFolders: 2}
+	want := map[string]int{PaneApps: 2, PaneAI: 1, PaneFolders: 3}
 	for pane, n := range want {
 		if s.Counts.ByPane[pane] != n {
 			t.Errorf("pane %s = %d, want %d", pane, s.Counts.ByPane[pane], n)
@@ -203,7 +210,7 @@ func TestWaitingQuestionsMoveOutOfProgramsWhereAppsReplacedThem(t *testing.T) {
 	}
 
 	before := Build(Facts{Requests: requests})
-	if before.Counts.ByPane[PanePrograms] != 4 {
-		t.Errorf("without apps, Programs = %d, want 4", before.Counts.ByPane[PanePrograms])
+	if before.Counts.ByPane[PanePrograms] != 6 {
+		t.Errorf("without apps, Programs = %d, want 6", before.Counts.ByPane[PanePrograms])
 	}
 }

@@ -142,16 +142,18 @@ func (f *fakeDocs) Poke(doc Document)              { f.mu.Lock(); f.pokes++; f.m
 func (f *fakeDocs) Internal(absPath string) bool   { return false }
 
 type fakePolicy struct {
-	mu        sync.Mutex
-	aiOffered bool
-	aiOn      bool
-	aiAsk     bool
-	aiFiles   bool
-	asked     []string
+	mu           sync.Mutex
+	aiOffered    bool
+	aiOn         bool
+	aiAsk        bool
+	aiFiles      bool
+	appInstalled map[string]bool
+	asked        []string
 }
 
 func (p *fakePolicy) AIEditOffered() bool           { return p.aiOffered }
 func (p *fakePolicy) AIEditFor(string) (bool, bool) { return p.aiOn, p.aiAsk }
+func (p *fakePolicy) AppInstalled(doc string) bool  { return p.appInstalled[doc] }
 func (p *fakePolicy) AskAIEdit(document string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()

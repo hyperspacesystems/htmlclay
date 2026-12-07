@@ -263,12 +263,16 @@ function makeAlwaysOnTop() {
   });
 }
 
+function isAbsoluteAppPath(value) {
+  return typeof value === "string" && (value.startsWith("/") || /^[A-Za-z]:[\\/]/.test(value) || value.startsWith("\\\\"));
+}
+
 // readArg turns ai.ask's read option into its wire shape: one folder handle,
 // up to 20 file handles (the app's own file is the id "document"), or an
 // absolute path, which only an app with full access may pass.
 function readArg(read) {
   if (typeof read === "string") {
-    if (!read.startsWith("/")) throw new TypeError("Pass read an absolute path, a folder or file handle, or an array of file handles.");
+    if (!isAbsoluteAppPath(read)) throw new TypeError("Pass read an absolute path, a folder or file handle, or an array of file handles.");
     return { path: read };
   }
   const list = Array.isArray(read) ? read : [read];
@@ -305,7 +309,7 @@ const RUN_OUTPUT_KEPT = 4 * 1024 * 1024;
 
 function makeFullAccess() {
   const path = (p) => {
-    if (typeof p !== "string" || !p.startsWith("/")) throw new TypeError("Pass an absolute path, such as /Users/name/notes/today.md.");
+    if (!isAbsoluteAppPath(p)) throw new TypeError("Pass an absolute path, such as /Users/name/notes/today.md or C:\\Users\\name\\notes\\today.md.");
     return p;
   };
   return Object.freeze({

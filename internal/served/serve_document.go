@@ -59,7 +59,7 @@ func (s *rootServer) serveHtml(w http.ResponseWriter, r *http.Request, filePath,
 					w.Header().Set("X-Clay-Served", nonce)
 				}
 				if policy != "" {
-					w.Header().Set("Content-Security-Policy", policy)
+					w.Header().Add("Content-Security-Policy", policy)
 				}
 			}
 		}

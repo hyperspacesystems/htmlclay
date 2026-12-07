@@ -155,6 +155,10 @@ type Hooks struct {
 	// is true when the asking page is that app's own window. Nil offers nothing.
 	HTMLFileApp func(absPath string, inApp bool) AppOffer
 
+	// AppInstalled reports whether absPath is an installed HTML file app, even
+	// when Install as app is hidden in menus.
+	AppInstalled func(absPath string) bool
+
 	// InstallApp asks the person, installs the document as its own app and opens
 	// it. OpenApp opens the app already installed. An ActionRefusal is shown to
 	// the page as written.

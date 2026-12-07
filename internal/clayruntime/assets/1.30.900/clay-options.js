@@ -70,7 +70,7 @@
     });
   }
   return { tree: tree, runtime: clay.__runtime };
-})({"dir":"m/","manifest":"manifest-4179635B.js","edit":"manifest-edit-6E89D40A.js","preload":["options/options-5Z2U24HH.js","c-7SWMYKAI.js","c-YECX4ATP.js","c-IJUK2GPW.js","c-FJL6KJLW.js","c-2YYDMLNZ.js","c-65KMWBMM.js","c-HA6INT6J.js","c-WRBKEJD4.js","c-VHNSBD2M.js","manifest-4179635B.js"]})
+})({"dir":"m/","manifest":"manifest-4B5F1765.js","edit":"manifest-edit-6550188E.js","preload":["options/options-5Z2U24HH.js","c-7SWMYKAI.js","c-YECX4ATP.js","c-IJUK2GPW.js","c-FJL6KJLW.js","c-2YYDMLNZ.js","c-65KMWBMM.js","c-HA6INT6J.js","c-WRBKEJD4.js","c-VHNSBD2M.js","manifest-4B5F1765.js"]})
 
   // Subscribes to the mutation hub (observes document.body); wait for DOM ready.
   function domReady() {

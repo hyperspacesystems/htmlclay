@@ -151,7 +151,8 @@ type HostState struct {
 	Service      string `json:"service"`
 	Stopped      bool   `json:"stopped"`
 
-	AppsAvailable bool `json:"appsAvailable,omitempty"`
+	AppsAvailable bool   `json:"appsAvailable,omitempty"`
+	AppsNeed      string `json:"appsNeed,omitempty"`
 
 	// Can is every action type, true when this host runs it now.
 	Can map[string]bool `json:"can"`

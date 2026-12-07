@@ -210,6 +210,10 @@ func (l looseWire) AIEditFiles(document string) bool {
 	return l.s.hooks.AIEditFiles != nil && l.s.hooks.AIEditFiles(document)
 }
 
+func (l looseWire) AppInstalled(document string) bool {
+	return l.s.hooks.AppInstalled != nil && l.s.hooks.AppInstalled(document)
+}
+
 func (l looseWire) NoteAIEditResult(document, elementHTML, tag, resultHTML string) {
 	if l.s.hooks.NoteAIEditResult != nil {
 		l.s.hooks.NoteAIEditResult(document, elementHTML, tag, resultHTML)

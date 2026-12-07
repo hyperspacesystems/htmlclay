@@ -15,23 +15,32 @@ const programsUnavailableText = "HTML Clay no longer runs programs, so choose In
 
 const aiToolsUnavailableText = "This HTML file cannot ask an AI agent directly, so choose Install as app\u2026 in this HTML file's menu to use an HTML file app instead."
 
-// RelayBlockedText is live sync's refusal for a document RelayBlocked reports.
-const RelayBlockedText = "live sync is off for a document that runs programs or AI with tools"
+// RelayBlockedText is live sync's refusal for an HTML file RelayBlocked reports.
+const RelayBlockedText = "live sync relay is off for an HTML file app or an HTML file with wire helpers"
+
+type appInstalledPolicy interface {
+	AppInstalled(document string) bool
+}
+
+func (s *Core) appInstalled(path string) bool {
+	p, ok := s.policy.(appInstalledPolicy)
+	return ok && p.AppInstalled(path)
+}
 
 // RelayBlocked reports an HTML file live sync must not push a snapshot into:
-// one with helpers bound, or one that can run AI with tools or carries a
-// retired program tag on disk. A snapshot from another tab of the same origin
-// would otherwise run its scripts with that file's abilities. Block Editor
-// pages load none of these.
+// one with helpers bound, an installed HTML file app, or an HTML file that
+// declares app powers, AI tools or a retired program tag on disk. A snapshot
+// from another tab of the same origin would otherwise run its scripts with that
+// file's abilities. Block Editor pages load none of these.
 func (s *Core) RelayBlocked(path string) bool {
-	return s.HelpersBound(path) || aitools.DocumentCarriesAI(path)
+	return s.HelpersBound(path) || s.appInstalled(path) || aitools.DocumentCarriesAI(path)
 }
 
 // WhileRelayAllowed runs fn while path may take a relayed snapshot, holding the
 // helper bindings' lock across fn as WhileUnbound does, and reports whether it
 // ran.
 func (s *Core) WhileRelayAllowed(path string, fn func()) bool {
-	if aitools.DocumentCarriesAI(path) {
+	if s.appInstalled(path) || aitools.DocumentCarriesAI(path) {
 		return false
 	}
 	return s.WhileUnbound(path, fn)

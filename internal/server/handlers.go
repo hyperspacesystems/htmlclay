@@ -676,7 +676,7 @@ func (s *Server) serveRegistered(w http.ResponseWriter, r *http.Request, f *sess
 			w.Header().Set(AppServedHeader, nonce)
 		}
 		if policy != "" {
-			w.Header().Set("Content-Security-Policy", policy)
+			w.Header().Add("Content-Security-Policy", policy)
 		}
 	}
 
@@ -688,7 +688,7 @@ func (s *Server) serveRegistered(w http.ResponseWriter, r *http.Request, f *sess
 	if s.isHiddenRecalcRequest(r) {
 		// Defense in depth for the hidden browser: blocks WebSockets to other local ports,
 		// Worker/SharedWorker scripts, and cross-origin .localhost subframes at the engine level.
-		w.Header().Set("Content-Security-Policy", "connect-src 'self'; worker-src 'none'; child-src 'self' about: data: blob:; frame-src 'self' about: data: blob:; form-action 'self'")
+		w.Header().Add("Content-Security-Policy", "connect-src 'self'; worker-src 'none'; child-src 'self' about: data: blob:; frame-src 'self' about: data: blob:; form-action 'self'")
 	}
 	w.Write(served)
 }

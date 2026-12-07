@@ -169192,9 +169192,12 @@ https://github.com/highlightjs/highlight.js/issues/2277`), x9 = n4, E8 = a4), h2
       set: (on7) => call("always-on-top", "set", { on: Boolean(on7) }).then(done)
     });
   }
+  function isAbsoluteAppPath(value) {
+    return typeof value === "string" && (value.startsWith("/") || /^[A-Za-z]:[\\/]/.test(value) || value.startsWith("\\\\"));
+  }
   function readArg(read5) {
     if (typeof read5 === "string") {
-      if (!read5.startsWith("/")) throw new TypeError("Pass read an absolute path, a folder or file handle, or an array of file handles.");
+      if (!isAbsoluteAppPath(read5)) throw new TypeError("Pass read an absolute path, a folder or file handle, or an array of file handles.");
       return { path: read5 };
     }
     const list4 = Array.isArray(read5) ? read5 : [read5];
@@ -169225,7 +169228,7 @@ https://github.com/highlightjs/highlight.js/issues/2277`), x9 = n4, E8 = a4), h2
   }
   function makeFullAccess() {
     const path = (p7) => {
-      if (typeof p7 !== "string" || !p7.startsWith("/")) throw new TypeError("Pass an absolute path, such as /Users/name/notes/today.md.");
+      if (!isAbsoluteAppPath(p7)) throw new TypeError("Pass an absolute path, such as /Users/name/notes/today.md or C:\\Users\\name\\notes\\today.md.");
       return p7;
     };
     return Object.freeze({
