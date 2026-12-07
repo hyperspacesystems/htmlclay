@@ -1398,10 +1398,11 @@ func (a *app) installedAppFacts() []appcore.InstalledApp {
 		}
 		missing := !fileExists(r.DocumentPath)
 		codeState := "accepted"
-		if htmlfileapps.NeedsAnswer(r) && htmlfileapps.Checked(r.Owner, false) {
+		if htmlfileapps.NeedsAnswer(r) && htmlfileapps.Checked(r.Owner, a.sharedOn(r.DocumentPath)) {
 			codeState = "pending"
 		}
 		app := appcore.InstalledApp{
+			Shared:         a.appShared(r.DocumentPath),
 			ID:             r.ID,
 			Name:           r.Name,
 			Path:           r.DocumentPath,

@@ -31,6 +31,7 @@
       "app.revokeAll": false,
       "app.revokePower": false,
       "app.setAskAI": false,
+      "app.setShared": false,
       "app.stop": false,
       "app.unfollow": false,
       "app.uninstall": false,
@@ -483,7 +484,8 @@
         }
       ],
       "fullAccess": "allowed",
-      "fullAccessTyped": true
+      "fullAccessTyped": true,
+      "shared": null
     }
   ],
   "runningNow": [

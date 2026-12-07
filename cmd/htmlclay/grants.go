@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
@@ -62,6 +63,7 @@ var grantFields = map[string][]string{
 	"app.locate":       {"id"},
 	"app.allowAsking":  {"id", "power"},
 	"app.setAskAI":     {"id", "on"},
+	"app.setShared":    {"id", "on"},
 	"app.new":          {"prompt"},
 	"sync.connect":     {},
 }
@@ -264,6 +266,12 @@ func (a *app) grantFlow(typ string, args grantArgs, raw map[string]any) func() {
 			return nil
 		}
 		return a.confirmedGrant(typ, raw, fmt.Sprintf(appcore.TextGrantAppAllowAsking, app.Name, args.Power), appcore.TextGrantAppAllowAskingYes)
+	case "app.setShared":
+		app, ok := installedApp()
+		if !ok || app.Shared == nil || on(args.On) {
+			return nil
+		}
+		return a.confirmedGrant(typ, raw, fmt.Sprintf(appcore.TextGrantSharedOff, filepath.Dir(app.Path), app.Shared.Service), appcore.TextGrantSharedOffYes)
 	case "app.setAskAI":
 		app, ok := installedApp()
 		if !snap.Host.AppsAvailable || !ok || !on(args.On) {

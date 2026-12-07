@@ -45,6 +45,42 @@ func TestMenuRowsRules(t *testing.T) {
 		want  []rowShape
 	}{
 		{
+			// The install row shows only where the host can install and the
+			// person has HTML file apps on; with the switch off it would end in a
+			// failure.
+			name: "install row only with the apps switch on",
+			snap: Snapshot{Host: HostState{Can: map[string]bool{"app.install": true}}, Preferences: Preferences{HTMLFileApps: true}},
+			want: []rowShape{
+				{ID: MenuStatus, Kind: MenuStatusVersion},
+				{ID: MenuSeparator},
+				{ID: MenuOpenDashboard, Enabled: true},
+				{ID: MenuOpenFile, Enabled: true},
+				{ID: MenuInstallApp, Enabled: true},
+				{ID: MenuRecent, Enabled: true, Children: []rowShape{{ID: MenuNoRecent}}},
+				{ID: MenuSeparator},
+				{ID: MenuSettings, Enabled: true},
+				{ID: MenuCheckUpdates, Enabled: true},
+				{ID: MenuSeparator},
+				{ID: MenuQuit, Enabled: true},
+			},
+		},
+		{
+			name: "no install row with the apps switch off",
+			snap: Snapshot{Host: HostState{Can: map[string]bool{"app.install": true}}},
+			want: []rowShape{
+				{ID: MenuStatus, Kind: MenuStatusVersion},
+				{ID: MenuSeparator},
+				{ID: MenuOpenDashboard, Enabled: true},
+				{ID: MenuOpenFile, Enabled: true},
+				{ID: MenuRecent, Enabled: true, Children: []rowShape{{ID: MenuNoRecent}}},
+				{ID: MenuSeparator},
+				{ID: MenuSettings, Enabled: true},
+				{ID: MenuCheckUpdates, Enabled: true},
+				{ID: MenuSeparator},
+				{ID: MenuQuit, Enabled: true},
+			},
+		},
+		{
 			name: "an empty snapshot",
 			want: []rowShape{
 				{ID: MenuStatus, Kind: MenuStatusVersion},

@@ -41,7 +41,9 @@ func Detect(dir, home string) (service string, ok bool) {
 		if service, ok := byName(d, home); ok {
 			return service, true
 		}
-		if service, ok := byGit(d); ok {
+		// A git repository at home itself (dotfiles) shares only the files it
+		// tracks, not every folder below it.
+		if service, ok := byGit(d); ok && !samePath(d, home) {
 			return service, true
 		}
 		if samePath(d, home) || filepath.Dir(d) == d {
@@ -66,6 +68,11 @@ func byName(d, home string) (string, bool) {
 			if strings.HasPrefix(strings.ToLower(name), prefix) {
 				return name, true
 			}
+		}
+		// Dropbox with a personal and a team account names its two folders
+		// "Dropbox (Personal)" and "Dropbox (<Team>)".
+		if strings.HasPrefix(name, "Dropbox (") && strings.HasSuffix(name, ")") {
+			return name, true
 		}
 	}
 	if goos == "windows" {

@@ -503,7 +503,7 @@ func (a *app) noteAppWrite(path string, data []byte) {
 	}
 	for _, r := range apps {
 		mark, _ := platform.MarkDigest(r.DocumentPath)
-		if err := d.store.AppWrite(r.ID, code, mark); err != nil {
+		if err := d.store.AppWrite(r.ID, code, mark, a.sharedOn(r.DocumentPath)); err != nil {
 			a.rt.logger.Printf("HTML file apps: could not record an app's write on %s: %v", r.Name, err)
 		}
 	}

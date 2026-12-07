@@ -90,7 +90,7 @@ func MenuRows(s Snapshot, phase UpdatePhase) []MenuRow {
 	rows = append(rows, MenuRow{ID: MenuSeparator},
 		MenuRow{ID: MenuOpenDashboard, Enabled: true},
 		MenuRow{ID: MenuOpenFile, Enabled: true})
-	if s.Host.Can["app.install"] {
+	if s.Host.Can["app.install"] && s.Preferences.HTMLFileApps {
 		rows = append(rows, MenuRow{ID: MenuInstallApp, Enabled: true})
 	}
 	recent := MenuRow{ID: MenuRecent, Enabled: true}

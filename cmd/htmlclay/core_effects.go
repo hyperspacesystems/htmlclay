@@ -46,6 +46,7 @@ var implementedActions = []string{
 	"app.claimFile",
 	"app.install",
 	"app.setAskAI",
+	"app.setShared",
 	"app.stop",
 	"app.uninstall",
 	"app.revealLog",
@@ -114,7 +115,7 @@ func (a *app) implemented() []string {
 			continue
 		}
 		if (typ == "app.open" || typ == "app.reveal" || typ == "app.revealFile" || typ == "app.rename" || typ == "app.uninstall" || typ == "app.locate" ||
-			typ == "app.removeFolder" || typ == "app.revokeAll" || typ == "app.stop" || typ == "app.allowAsking" || typ == "app.setAskAI" || typ == "app.clearActivity" ||
+			typ == "app.removeFolder" || typ == "app.revokeAll" || typ == "app.stop" || typ == "app.allowAsking" || typ == "app.setAskAI" || typ == "app.setShared" || typ == "app.clearActivity" ||
 			typ == "app.new" || typ == "app.newStop" ||
 			typ == "app.revokePower" || typ == "app.unfollow" || typ == "app.claimFile" || typ == "app.install") && a.htmlFileApps == nil {
 			continue
@@ -322,7 +323,7 @@ func (a *app) runEffect(ctx context.Context, e appcore.Effect) *appcore.Refusal 
 		a.launchBrowser(entry)
 		return nil
 	case "app.open", "app.reveal", "app.revealFile", "app.rename", "app.uninstall", "app.locate",
-		"app.removeFolder", "app.revokeAll", "app.stop", "app.allowAsking", "app.setAskAI", "app.clearActivity",
+		"app.removeFolder", "app.revokeAll", "app.stop", "app.allowAsking", "app.setAskAI", "app.setShared", "app.clearActivity",
 		"app.revokePower", "app.unfollow", "app.claimFile":
 		return a.runAppEffect(e)
 	case "document.open":
@@ -841,6 +842,8 @@ func (a *app) runAppEffect(e appcore.Effect) *appcore.Refusal {
 		return appRefusal(a.claimApp(r.ID))
 	case "app.setAskAI":
 		return appRefusal(a.setAppAskAI(r.ID, e.On))
+	case "app.setShared":
+		return a.setFolderShared(appcore.Effect{Path: filepath.Dir(r.DocumentPath), Name: e.Name, On: e.On})
 	case "app.allowAsking":
 		return appRefusal(a.allowAppAsking(r.ID, e.Key))
 	case "app.clearActivity":

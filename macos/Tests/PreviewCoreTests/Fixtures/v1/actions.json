@@ -86,6 +86,10 @@
       "class": "grant"
     },
     {
+      "type": "app.setShared",
+      "class": "grant"
+    },
+    {
       "type": "app.stop",
       "class": "revoke"
     },

@@ -81,6 +81,10 @@ type InstalledApp struct {
 	Owner          string         `json:"owner,omitempty"`
 	CodeState      string         `json:"codeState,omitempty"`
 	ClipboardReads int            `json:"clipboardReads,omitempty"`
+	// Shared is the shared switch for the app file's folder (app.setShared):
+	// set when something shares that folder or a switch above it is on, so
+	// an app installed outside any listed folder has one too.
+	Shared *FolderShared `json:"shared"`
 }
 
 // KeptRoot is one folder or file an app keeps.

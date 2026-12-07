@@ -135,10 +135,10 @@ func (s *Store) OutsideEdit(id, code, mark string, reach []string, shared bool) 
 // AppWrite records code an app's full-access file call wrote into an installed
 // app's file. No person chose it, so on an app from elsewhere new code waits
 // for an answer even when nothing is pending; your app takes it as an outside
-// edit.
-func (s *Store) AppWrite(id, code, mark string) error {
+// edit, which waits too when its folder's shared switch is on.
+func (s *Store) AppWrite(id, code, mark string, shared bool) error {
 	_, err := s.change(id, func(r *Record) bool {
-		return r.outsideEdit(code, mark, nil, r.Owner != OwnerYours)
+		return r.outsideEdit(code, mark, nil, r.Owner != OwnerYours || shared)
 	})
 	return err
 }

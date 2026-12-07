@@ -44,6 +44,8 @@ func TestDetectNamesTheServiceThatSharesAFolder(t *testing.T) {
 		{"code/https-remote", "git: gitlab.com"},
 		{"scratch/wt/pages", "git: github.com"},
 		{"Dropbox/code/dev", "Dropbox"},
+		{"Dropbox (Acme)/apps", "Dropbox (Acme)"},
+		{"Dropbox (Personal)", "Dropbox (Personal)"},
 		{"code/local-only/pages", ""},
 		{"Sync/apps", ""},
 		{"Documents/apps", ""},
@@ -62,17 +64,34 @@ func TestDetectNamesTheServiceThatSharesAFolder(t *testing.T) {
 	}
 }
 
+// TestDetectIgnoresAGitRepositoryAtHome: dotfiles kept as a repository at home
+// share the files git tracks, not every folder below home. The bug that fails
+// it: byGit run on home itself, naming "git: github.com" for every folder.
+func TestDetectIgnoresAGitRepositoryAtHome(t *testing.T) {
+	home := t.TempDir()
+	write(t, filepath.Join(home, ".git", "config"), "[remote \"origin\"]\n\turl = git@github.com:someone/dotfiles.git\n")
+	for _, dir := range []string{"Documents/apps", "notes"} {
+		if service, ok := Detect(filepath.Join(home, filepath.FromSlash(dir)), home); ok {
+			t.Errorf("Detect(%s) = %q under a dotfiles repository at home, want none", dir, service)
+		}
+	}
+	if service, _ := Detect(filepath.Join(home, "Dropbox", "apps"), home); service != "Dropbox" {
+		t.Errorf("Detect(Dropbox/apps) = %q under a dotfiles repository at home, want Dropbox", service)
+	}
+}
+
 func TestDetectFollowsAMovedOneDriveOnWindows(t *testing.T) {
 	home := t.TempDir()
 	moved := filepath.Join(home, "Work", "Contoso files")
 	t.Setenv("OneDriveCommercial", moved)
 	dir := filepath.Join(moved, "apps")
-	if _, ok := Detect(dir, home); ok {
-		t.Fatalf("the Windows variable counted on %s", goos)
-	}
 	old := goos
-	goos = "windows"
 	t.Cleanup(func() { goos = old })
+	goos = "linux"
+	if _, ok := Detect(dir, home); ok {
+		t.Fatal("the Windows variable counted on linux")
+	}
+	goos = "windows"
 	if service, ok := Detect(dir, home); !ok || service != "OneDrive" {
 		t.Fatalf("Detect(moved OneDrive) = %q, %v; want OneDrive", service, ok)
 	}

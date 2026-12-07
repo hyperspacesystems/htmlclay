@@ -132,6 +132,7 @@ var ActionClasses = map[string]Class{
 	// The shared switch is the other way round: on makes apps ask more, so it
 	// is a revoke; off lets new code run without asking, a grant.
 	"folder.setShared": ClassGrant,
+	"app.setShared":    ClassGrant,
 }
 
 // ClassOf is the class of one action, reading the switch for the types whose class
@@ -146,7 +147,7 @@ func ClassOf(a Action) Class {
 			return ClassRevoke
 		}
 	}
-	if a.Type == "folder.setShared" {
+	if a.Type == "folder.setShared" || a.Type == "app.setShared" {
 		var args struct {
 			On bool `json:"on"`
 		}
@@ -339,6 +340,21 @@ func Plan(f Facts, a Action) ([]Effect, *Refusal) {
 			return nil, &Refusal{Code: RefuseNoSuchDocument, SubjectID: args.ID}
 		}
 		return one(Effect{Type: a.Type, DocumentID: args.ID})
+	case "app.setShared":
+		if args.ID == "" {
+			return bad("id")
+		}
+		if args.On == nil {
+			return bad("on")
+		}
+		i := slices.IndexFunc(f.InstalledApps, func(x InstalledApp) bool { return x.ID == args.ID })
+		if i < 0 {
+			return nil, &Refusal{Code: RefuseAppFailed, SubjectID: args.ID}
+		}
+		if f.InstalledApps[i].Shared == nil {
+			return nil, &Refusal{Code: RefuseNotAllowedNow, SubjectID: args.ID}
+		}
+		return one(Effect{Type: a.Type, DocumentID: args.ID, Name: f.InstalledApps[i].Shared.Service, On: *args.On})
 	case "app.open", "app.reveal", "app.revealFile", "app.rename", "app.uninstall", "app.locate",
 		"app.removeFolder", "app.revokeAll", "app.stop", "app.allowAsking", "app.setAskAI", "app.clearActivity",
 		"app.revokePower", "app.unfollow", "app.claimFile":

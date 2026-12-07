@@ -68,11 +68,18 @@ func (c *Config) SharedOn(documentPath string, identity func(string) string) boo
 // SharedFolderOn is SharedOn for the folder dir itself: its own switch, or the
 // nearest one above it.
 func (c *Config) SharedFolderOn(dir string, identity func(string) string) bool {
+	f, ok := c.NearestShared(dir, identity)
+	return ok && f.On
+}
+
+// NearestShared is the switch that applies to the folder dir: its own, or the
+// nearest one above it. Its recorded path follows a rename.
+func (c *Config) NearestShared(dir string, identity func(string) string) (SharedFolder, bool) {
 	c.mu.Lock()
 	empty := len(c.SharedFolders) == 0
 	c.mu.Unlock()
 	if empty {
-		return false
+		return SharedFolder{}, false
 	}
 	for d := filepath.Clean(dir); ; d = filepath.Dir(d) {
 		if id := identity(d); id != "" {
@@ -80,14 +87,15 @@ func (c *Config) SharedFolderOn(dir string, identity func(string) string) bool {
 			for i, f := range c.SharedFolders {
 				if f.Identity == id {
 					c.SharedFolders[i].Path = d
+					f.Path = d
 					c.mu.Unlock()
-					return f.On
+					return f, true
 				}
 			}
 			c.mu.Unlock()
 		}
 		if filepath.Dir(d) == d {
-			return false
+			return SharedFolder{}, false
 		}
 	}
 }

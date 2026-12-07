@@ -216,3 +216,86 @@ func slicesContainsRow(rows []tray.MenuItem, id string) bool {
 	}
 	return false
 }
+
+// TestSharedSwitchOnAppsAndAfterDetection guards the C8 review fixes: an app
+// installed outside any listed folder, in Dropbox, has the switch on its own
+// row; with it on, a full-access app's write of new code waits like any other
+// change, and Settings says the code waits; a folder whose switch is on keeps
+// it on screen after detection stops naming the service, so it can be turned
+// off. Bugs that fail it: no app row switch, AppWrite ignoring the switch,
+// Settings passing false for shared, the folder row dropping the stored
+// service.
+func TestSharedSwitchOnAppsAndAfterDetection(t *testing.T) {
+	a, _, _ := htmlFileAppsTestApp(t)
+	ctx := context.Background()
+
+	tools := filepath.Join(a.rt.home, "Dropbox", "tools")
+	doc := filepath.Join(tools, "timer.htmlclay")
+	page := func(v string) []byte {
+		return []byte(`<!DOCTYPE html><html><head><title>Timer</title></head><body><script>document.title = "` + v + `"</script></body></html>`)
+	}
+	writeTestFile(t, doc, string(page("v1")))
+	go answerInstall(t, a, installAnswerInstall)
+	if err := a.installHTMLFileApp(doc); err != nil {
+		t.Fatalf("install: %v", err)
+	}
+	rec, _ := a.htmlFileApps.store.ForDocument(doc)
+	appRow := func() appcore.InstalledApp {
+		t.Helper()
+		for _, x := range a.snapshot().InstalledApps {
+			if x.ID == rec.ID {
+				return x
+			}
+		}
+		t.Fatal("no Settings row for the app")
+		return appcore.InstalledApp{}
+	}
+	if s := appRow().Shared; s == nil || s.Service != "Dropbox" || s.On {
+		t.Fatalf("a loose app in Dropbox shows switch %+v, want Dropbox and off", s)
+	}
+	if _, refusal := a.do(ctx, coreAction(t, "app-shared-on", "app.setShared", map[string]any{"id": rec.ID, "on": true}), ChannelDashboard); refusal != nil {
+		t.Fatalf("turn the app's switch on: %+v", refusal)
+	}
+	if s := appRow().Shared; s == nil || !s.On {
+		t.Fatalf("after on the app's switch is %+v", s)
+	}
+
+	data := page("v2")
+	if err := os.WriteFile(doc, data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	a.noteAppWrite(doc, data)
+	set, _ := codeset.Of(data)
+	if got, _ := a.htmlFileApps.store.Get(rec.ID); got.Code.Pending != set.HashV2 {
+		t.Fatalf("with the switch on an app's write of new code does not wait: pending %q, want %q", got.Code.Pending, set.HashV2)
+	}
+	if cs := appRow().CodeState; cs != "pending" {
+		t.Fatalf("Settings says the code is %q while it waits, want pending", cs)
+	}
+	if _, refusal := a.do(ctx, coreAction(t, "app-shared-off", "app.setShared", map[string]any{"id": rec.ID, "on": false}), ChannelShell); refusal != nil {
+		t.Fatalf("turn the app's switch off: %+v", refusal)
+	}
+	if a.sharedOn(doc) {
+		t.Fatal("the app's switch is still on after off")
+	}
+
+	project := filepath.Join(a.rt.home, "code", "notes")
+	config := filepath.Join(project, ".git", "config")
+	writeTestFile(t, config, "[remote \"origin\"]\n\turl = https://github.com/someone/notes.git\n")
+	if _, refusal := a.do(ctx, coreAction(t, "trust-notes", "folder.trust", map[string]any{"path": project, "shared": true}), ChannelShell); refusal != nil {
+		t.Fatalf("trust with the switch on: %+v", refusal)
+	}
+	writeTestFile(t, config, "[core]\n\tbare = false\n")
+	var row appcore.Folder
+	for _, f := range a.snapshot().Folders {
+		if f.Path == project {
+			row = f
+		}
+	}
+	if row.Shared == nil || !row.Shared.On || row.Shared.Service != "git: github.com" {
+		t.Fatalf("after the remote is removed the folder's switch is %+v, want it still on screen and on", row.Shared)
+	}
+	if _, refusal := a.do(ctx, coreAction(t, "notes-off", "folder.setShared", map[string]any{"id": row.ID, "on": false}), ChannelShell); refusal != nil {
+		t.Fatalf("turn it off after the remote is removed: %+v", refusal)
+	}
+}

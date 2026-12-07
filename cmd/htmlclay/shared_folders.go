@@ -1,6 +1,8 @@
 package main
 
 import (
+	"path/filepath"
+
 	"github.com/panphora/htmlclay/internal/appcore"
 	"github.com/panphora/htmlclay/internal/platform"
 	"github.com/panphora/htmlclay/internal/syncdetect"
@@ -40,6 +42,12 @@ func (a *app) sharedFacts(ff *appcore.FolderFact) {
 	} else {
 		ff.SharedService, _ = syncdetect.Detect(ff.Path, a.rt.home)
 	}
+	// A switch left on stays on screen after detection stops naming the
+	// service (a renamed sync folder, a removed git remote), so the person
+	// can still turn it off.
+	if f, ok := a.rt.cfg.SharedFolderFor(ff.Path, platform.DirIdentity); ok && f.On && ff.SharedService == "" {
+		ff.SharedService = f.Service
+	}
 	if ff.SharedService != "" {
 		ff.SharedOn = a.rt.cfg.SharedFolderOn(ff.Path, platform.DirIdentity)
 	}
@@ -71,4 +79,21 @@ func (a *app) turnOnShared(path string) {
 		return
 	}
 	a.saveConfig("the shared folder switch")
+}
+
+// appShared is an installed app's shared switch, for the folder its file is
+// in: shown when something shares that folder, or when a switch that covers
+// the file is on (detection may have stopped naming the service, or the
+// folder's own row was removed), so the person can always turn it off.
+func (a *app) appShared(doc string) *appcore.FolderShared {
+	dir := filepath.Dir(doc)
+	service, _ := syncdetect.Detect(dir, a.rt.home)
+	rec, found := a.rt.cfg.NearestShared(dir, platform.DirIdentity)
+	if service == "" && found && rec.On {
+		service = rec.Service
+	}
+	if service == "" {
+		return nil
+	}
+	return &appcore.FolderShared{Service: service, On: found && rec.On}
 }
