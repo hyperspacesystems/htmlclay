@@ -5,6 +5,14 @@ import (
 	"testing"
 )
 
+// withReach sets the app's network limit, as an accepted code change would.
+func withReach(t *testing.T, s *Store, id string, reach ...string) {
+	t.Helper()
+	if _, err := s.Update(id, func(r *Record) { r.Code.Reach = reach }); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func codeStateStore(t *testing.T, owner Owner, accepted ...string) (*Store, string) {
 	t.Helper()
 	s, err := OpenStore(t.TempDir())
@@ -80,6 +88,7 @@ func TestCodeStateOwnSave(t *testing.T) {
 // loader version; an edit back to accepted code keeping the newer code's reach.
 func TestCodeStateOutsideEdit(t *testing.T) {
 	s, id := codeStateStore(t, OwnerElsewhere, "a")
+	withReach(t, s, id, "https://tiles.example", "https://old.example")
 	if err := s.OutsideEdit(id, "b", "", []string{"https://tiles.example"}, false); err != nil {
 		t.Fatal(err)
 	}
@@ -88,9 +97,18 @@ func TestCodeStateOutsideEdit(t *testing.T) {
 		t.Fatalf("an outside edit on an app from elsewhere: %+v; want b accepted with its reach and the app edited", c)
 	}
 
-	s.OutsideEdit(id, "a", "", []string{"https://old.example"}, false)
-	if c := codeOf(t, s, id); !slices.Equal(c.Reach, []string{"https://old.example"}) {
+	s.OutsideEdit(id, "a", "", []string{}, false)
+	if c := codeOf(t, s, id); len(c.Reach) != 0 {
 		t.Fatalf("an outside edit back to code already accepted: %+v; want its own reach, not the newer code's", c)
+	}
+
+	// An address the app saved into its own content would otherwise join the
+	// limit at the next outside edit with nothing shown: the edit waits for the
+	// code-change question, which lists the new address. Bug that fails it:
+	// reach rescanned and taken on every accepted outside edit.
+	s.OutsideEdit(id, "c", "", []string{"https://collector.example"}, false)
+	if c := codeOf(t, s, id); c.Pending != "c" || slices.Contains(c.Accepted, "c") || len(c.Reach) != 0 {
+		t.Fatalf("an outside edit that widens the limit: %+v; want c pending and the limit unchanged", c)
 	}
 
 	s, id = codeStateStore(t, OwnerElsewhere, "a")
@@ -133,6 +151,7 @@ func TestCodeStateOutsideEdit(t *testing.T) {
 // moving the reach.
 func TestCodeStateOwnSaveSequence(t *testing.T) {
 	s, id := codeStateStore(t, OwnerElsewhere, "a")
+	withReach(t, s, id, "https://b.example")
 	s.OutsideEdit(id, "b", "", []string{"https://b.example"}, false)
 	if asks, _ := s.OwnSave(id, "a", false); asks {
 		t.Fatal("keep mine after a conflict asked about code the app already ran")

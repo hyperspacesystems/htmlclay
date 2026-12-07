@@ -49,7 +49,11 @@ func (c *CodeState) ownSave(code string, owner Owner, shared bool) {
 // folder, and code already accepted, take the code and clear Pending. Other
 // new code waits when wait is set (the shared switch is on, or no person chose
 // the write) or an answer is already pending, and is accepted when not. Code
-// accepted here, new or already on the list, takes reach when it is not nil.
+// accepted here, new or already on the list, takes reach when it is not nil,
+// unless that reach adds an address: then the code waits too, so the
+// code-change question shows the new addresses and the limit never widens
+// unseen (an app could otherwise save an address into its own content and
+// have it join the limit at the next outside edit).
 func (r *Record) outsideEdit(code, mark string, reach []string, wait bool) bool {
 	c := &r.Code
 	current := c.Pending
@@ -65,6 +69,9 @@ func (r *Record) outsideEdit(code, mark string, reach []string, wait bool) bool 
 	}
 	switch {
 	case newMark && r.Owner != OwnerYours:
+		c.Pending = code
+		return true
+	case widens(reach, c.Reach):
 		c.Pending = code
 		return true
 	case !Checked(r.Owner, wait) || slices.Contains(c.Accepted, code):
@@ -83,6 +90,17 @@ func (r *Record) outsideEdit(code, mark string, reach []string, wait bool) bool 
 		r.Mark = mark
 	}
 	return true
+}
+
+// widens reports whether reach names an address the app's limit does not
+// hold yet.
+func widens(reach, current []string) bool {
+	for _, o := range reach {
+		if !slices.Contains(current, o) {
+			return true
+		}
+	}
+	return false
 }
 
 // change runs f on the record with id under the store's lock and writes the

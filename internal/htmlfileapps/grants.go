@@ -154,7 +154,17 @@ func openGrants(configDir string, readded []string) (*Grants, error) {
 	v1Path := filepath.Join(Dir(configDir), grantsV1Name)
 	data, err := os.ReadFile(g.path)
 	if errors.Is(err, os.ErrNotExist) {
-		return g, g.migrateV1(configDir, v1Path, func(string) bool { return true })
+		if err := g.migrateV1(configDir, v1Path, func(string) bool { return true }); err != nil {
+			return g, err
+		}
+		// The migration runs once: with nothing to carry over it still leaves
+		// a grants file, or a later start would migrate again against records
+		// that have changed since (an app claimed as yours would turn a
+		// dropped full-access row into a typed one).
+		if _, statErr := os.Stat(g.path); errors.Is(statErr, os.ErrNotExist) {
+			return g, g.writeLocked(nil)
+		}
+		return g, nil
 	}
 	if err != nil {
 		return nil, err

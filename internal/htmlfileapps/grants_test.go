@@ -355,6 +355,46 @@ func TestGrantsMigrate(t *testing.T) {
 // back. Bugs that fail it: migrating Follow mine full access untyped on a
 // claimed app, keeping the untyped row on an app from elsewhere, migrating only
 // when grants-v2.json is missing, or migrating every app without rows.
+// TestGrantsMigrateRunsOnce: a first start whose v1 rows all drop still
+// leaves a grants file, so a later start never migrates again against records
+// that changed since. Bug that fails it: the migration writing nothing when
+// nothing carried over, and running at every start.
+func TestGrantsMigrateRunsOnce(t *testing.T) {
+	config := t.TempDir()
+	appsDir := Dir(config)
+	if err := os.MkdirAll(appsDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	app := "4444444444444444"
+	installedV1, _ := json.MarshalIndent(storeFileV1{Version: 1, Apps: []recordV1{
+		{ID: app, Name: "Mine", DocumentPath: "/x/missing.html", LauncherPath: "/x/Mine.app", Origin: OriginMine},
+	}}, "", "  ")
+	if err := os.WriteFile(filepath.Join(appsDir, storeV1Name), installedV1, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	writeV1 := func(rows ...grantV1) {
+		t.Helper()
+		raw, _ := json.MarshalIndent(grantsFileV1{Version: 1, Grants: rows}, "", "  ")
+		if err := os.WriteFile(filepath.Join(appsDir, grantsV1Name), raw, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t0 := time.Date(2026, 11, 28, 10, 0, 0, 0, time.UTC)
+	writeV1(grantV1{AppID: app, Power: "files-keep", Answer: AnswerNever, Tier: "mine", At: t0})
+	if _, err := OpenGrants(config); err != nil {
+		t.Fatal(err)
+	}
+	// A row the migration would carry over, seen only if it runs again.
+	writeV1(grantV1{AppID: app, Power: "ai-hourly", Answer: AnswerNever, Tier: "mine", At: t0})
+	g, err := OpenGrants(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rows := g.Rows(app); len(rows) != 0 {
+		t.Fatalf("a second start migrated again: %+v", rows)
+	}
+}
+
 func TestGrantsMigrateKeepsWhatDecideReads(t *testing.T) {
 	config := t.TempDir()
 	if err := os.MkdirAll(Dir(config), 0o700); err != nil {
