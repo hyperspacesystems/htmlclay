@@ -146,7 +146,7 @@ func TestUnknownDocumentWarningGatesProgramsAndAI(t *testing.T) {
 		t.Fatalf("warning = %+v, want the folder it can reach and why", p.Ask)
 	}
 	wantAnswers := []string{"deny-document", "allow-document", "trust-document"}
-	if runtime.GOOS == "darwin" {
+	if htmlfileapps.AvailableOn(runtime.GOOS) {
 		wantAnswers = []string{"deny-document", "allow-document", "claim-document"}
 	}
 	if !slices.Equal(p.Ask.Answers, wantAnswers) {
@@ -171,8 +171,8 @@ func TestUnknownDocumentWarningGatesProgramsAndAI(t *testing.T) {
 }
 
 func TestTrustItLikeAFileIMade(t *testing.T) {
-	if runtime.GOOS == "darwin" {
-		t.Skip("on the Mac an installed app's full access needs the file's verdict, so the warning cannot trust it")
+	if htmlfileapps.AvailableOn(runtime.GOOS) {
+		t.Skip("where HTML file apps install, the warning cannot trust a file")
 	}
 	s := newTierStand(t)
 	doc := s.write(t, "kanban.html")
@@ -506,7 +506,7 @@ func TestAStrangerPageThatReadsOutsideGetsTheWarning(t *testing.T) {
 	stand := tierStand{app: a}
 	p := stand.awaitWarning(t, real(t, page))
 	wantAnswers := []string{"deny-document", "allow-document", "trust-document"}
-	if runtime.GOOS == "darwin" {
+	if htmlfileapps.AvailableOn(runtime.GOOS) {
 		wantAnswers = []string{"deny-document", "allow-document", "claim-document"}
 	}
 	if !slices.Equal(p.Ask.Answers, wantAnswers) {
@@ -607,14 +607,14 @@ func TestTheDocumentDialogStoresOnlyTheDenyButton(t *testing.T) {
 	}
 }
 
-// TestUnknownDocumentWarningCannotTrustOnMac: on the Mac the HTML file warning
+// TestUnknownDocumentWarningCannotTrustWhereAppsInstall: on the Mac the HTML file warning
 // offers Allow for this document and nothing that makes the file the person's,
 // and the registry refuses the trust answer wherever it was not offered
 // (design, milestone 4). Bug that fails it: documentAsk still offering every
 // answer of appcore.RequestUnknownDocument.
-func TestUnknownDocumentWarningCannotTrustOnMac(t *testing.T) {
-	if runtime.GOOS != "darwin" {
-		t.Skip("only the Mac drops the trust answer")
+func TestUnknownDocumentWarningCannotTrustWhereAppsInstall(t *testing.T) {
+	if !htmlfileapps.AvailableOn(runtime.GOOS) {
+		t.Skip("only systems with HTML file apps drop the trust answer")
 	}
 	s := newTierStand(t)
 	doc := s.write(t, "kanban.html")
@@ -632,13 +632,13 @@ func TestUnknownDocumentWarningCannotTrustOnMac(t *testing.T) {
 	}
 }
 
-// TestDocumentDialogAlwaysMeansThisFileOnMac: where the request window is not
+// TestDocumentDialogAlwaysMeansThisFileWhereAppsInstall: where the request window is not
 // there, the dialog's third button allows the file for its code and does not
 // make it the person's. Bug that fails it: the dialog still mapping Always to
 // trust-document.
-func TestDocumentDialogAlwaysMeansThisFileOnMac(t *testing.T) {
-	if runtime.GOOS != "darwin" {
-		t.Skip("only the Mac drops the trust answer")
+func TestDocumentDialogAlwaysMeansThisFileWhereAppsInstall(t *testing.T) {
+	if !htmlfileapps.AvailableOn(runtime.GOOS) {
+		t.Skip("only systems with HTML file apps drop the trust answer")
 	}
 	home := evalTempHome(t)
 	a := newTestApp(t, home)
@@ -704,8 +704,8 @@ func (s tierStand) settled(t *testing.T, document string) {
 // Bug that fails it: the warning reusing trustDocument (the copy turns mine by
 // its code) or the claim skipping the typed check.
 func TestThisFileIsMineNeedsThePhraseAndTrustsOnlyThePath(t *testing.T) {
-	if runtime.GOOS != "darwin" {
-		t.Skip("only the Mac offers This File Is Mine on the HTML file warning")
+	if !htmlfileapps.AvailableOn(runtime.GOOS) {
+		t.Skip("only systems with HTML file apps drop the trust answer")
 	}
 	s := newTierStand(t)
 	doc := s.write(t, "timer.html")
@@ -836,4 +836,25 @@ func TestAClaimAfterTheCodeChangedRecordsNothing(t *testing.T) {
 	if v := s.app.tierOf(doc); v.Tier == tier.Mine {
 		t.Fatalf("the edited file is %s %s, want it still not the person's", v.Tier, v.Reason)
 	}
+}
+
+// TestThisFileIsMineAsksInTheBrowserWhereAppsInstall: a host the Mac app did
+// not start still asks This File Is Mine's question where apps install, in the
+// browser dashboard. Bug that fails it: askClaim refusing without the shell.
+func TestThisFileIsMineAsksInTheBrowserWhereAppsInstall(t *testing.T) {
+	t.Cleanup(htmlfileapps.SetAvailableForTest(true))
+	a := newTestApp(t, t.TempDir())
+	t.Cleanup(a.stopRequests)
+	a.nativeGrants = true
+	folder := real(t, t.TempDir())
+	a.rt.cfg.AddTrustedFolder(folder, platform.DirIdentity(folder))
+	s := tierStand{app: a, folder: folder}
+	doc := s.write(t, "timer.html")
+	downloadedHere(t, a, doc)
+	go a.askClaim(context.Background(), real(t, doc))
+	q := s.awaitClaim(t, real(t, doc))
+	if !q.Ask.Typed || !q.Ask.Raise {
+		t.Fatalf("the question = %+v, want a typed one that comes forward", q.Ask)
+	}
+	a.registry().Answer(q.ID, q.Revision, "deny", "", "")
 }

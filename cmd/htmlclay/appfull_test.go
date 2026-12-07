@@ -1,4 +1,4 @@
-//go:build darwin
+//go:build darwin || linux
 
 package main
 
@@ -63,7 +63,7 @@ func markerFor(t *testing.T) string {
 // sleepArgv is a long sleep whose command line carries the marker: macOS sleep
 // rejects a duration with letters in it, so the marker rides in argv[0].
 func sleepArgv(m string) []string {
-	return []string{"/bin/sh", "-c", "exec -a sleep-" + m + " /bin/sleep 300"}
+	return []string{"/bin/bash", "-c", "exec -a sleep-" + m + " /bin/sleep 300"}
 }
 
 // gone waits for a process to disappear.
@@ -196,7 +196,7 @@ func TestStopEndsTheCommand(t *testing.T) {
 	m := markerFor(t)
 	r := fullRig(t)
 	r.freshLoad()
-	r.call("1.1", "full-access", "run", map[string]any{"command": "/bin/sh", "args": []string{"-c", "exec -a sleep-" + m + " /bin/sleep 300"}})
+	r.call("1.1", "full-access", "run", map[string]any{"command": "/bin/bash", "args": []string{"-c", "exec -a sleep-" + m + " /bin/sleep 300"}})
 	r.answer(appcore.RequestAppFullAccess, "allow")
 	pid := r.waitCommandStart("1.1")
 	if !r.a.stopRun(r.rec.ID, r.waitRunningID()) {
@@ -233,8 +233,8 @@ func TestStopEndsTheCommand(t *testing.T) {
 	if start == nil || end == nil || stop == nil {
 		t.Fatalf("Settings activity has start %v, end %v, stop %v; want all three", start, end, stop)
 	}
-	if len(start.Argv) == 0 || start.Argv[0] != "/bin/sh" || len(end.Argv) == 0 || end.Argv[0] != "/bin/sh" || end.End != "stopped" || start.Run == "" || start.Run != end.Run {
-		t.Errorf("Settings activity start %+v, end %+v; want both naming /bin/sh, one run, the end stopped", *start, *end)
+	if len(start.Argv) == 0 || start.Argv[0] != "/bin/bash" || len(end.Argv) == 0 || end.Argv[0] != "/bin/bash" || end.End != "stopped" || start.Run == "" || start.Run != end.Run {
+		t.Errorf("Settings activity start %+v, end %+v; want both naming /bin/bash, one run, the end stopped", *start, *end)
 	}
 	if stop.Power != "full-access" {
 		t.Errorf("the stop record names power %q, want full-access (Settings says Ask AI otherwise)", stop.Power)
@@ -248,7 +248,7 @@ func TestReloadStopsTheOldLoadsCommands(t *testing.T) {
 	m := markerFor(t)
 	r := fullRig(t)
 	r.freshLoad()
-	r.call("1.1", "full-access", "run", map[string]any{"command": "/bin/sh", "args": []string{"-c", "exec -a sleep-" + m + " /bin/sleep 300"}})
+	r.call("1.1", "full-access", "run", map[string]any{"command": "/bin/bash", "args": []string{"-c", "exec -a sleep-" + m + " /bin/sleep 300"}})
 	r.answer(appcore.RequestAppFullAccess, "allow")
 	pid := r.waitCommandStart("1.1")
 	r.sess.Frame(htmlfileapps.Frame{Type: "page", ID: "2"})
@@ -268,7 +268,7 @@ func TestRevokingFullAccessStopsCommands(t *testing.T) {
 	m := markerFor(t)
 	r := fullRig(t)
 	r.freshLoad()
-	r.call("1.1", "full-access", "run", map[string]any{"command": "/bin/sh", "args": []string{"-c", "exec -a sleep-" + m + " /bin/sleep 300"}})
+	r.call("1.1", "full-access", "run", map[string]any{"command": "/bin/bash", "args": []string{"-c", "exec -a sleep-" + m + " /bin/sleep 300"}})
 	r.answer(appcore.RequestAppFullAccess, "allow")
 	pid := r.waitCommandStart("1.1")
 	if err := r.a.revokeGrants(r.rec.ID, func(g htmlfileapps.Grant) bool {

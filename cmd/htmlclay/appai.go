@@ -399,6 +399,11 @@ func (s *appSession) aiCall(ctx context.Context, c *appCall, f htmlfileapps.Fram
 		}
 		def, engines := s.a.rt.cfg.AIEditEngines()
 		name, ready, _ := aiedit.AskReady(def, engines, s.holdsFullAccess())
+		if !ready && os.Getenv("MOCK_MODEL") == "1" {
+			if engine, _, _, builtin := aiedit.BuiltinAgent(def); builtin {
+				name, ready = engine, true
+			}
+		}
 		s.ok(c.id, map[string]any{"ready": ready, "engine": name})
 	case "ask":
 		s.askAI(ctx, c, f)

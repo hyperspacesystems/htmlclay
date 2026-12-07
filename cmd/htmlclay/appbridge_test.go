@@ -1,4 +1,4 @@
-//go:build darwin
+//go:build darwin || linux
 
 package main
 
@@ -74,7 +74,6 @@ func newBridgeRigPrepared(t *testing.T, html string, prepare func(*app, string))
 	if rec.ID == "" {
 		t.Fatal("the install left no record")
 	}
-	t.Cleanup(func() { a.htmlFileApps.listener.Close() })
 	r := &bridgeRig{t: t, a: a, doc: doc, rec: rec}
 	r.sess = a.openAppSession(rec, 4242, r.send).(*appSession)
 	t.Cleanup(r.sess.Close)
@@ -251,6 +250,7 @@ func TestACallBeforeAnyLoadedCodeIsCodeChangedAndReloads(t *testing.T) {
 // ignores frames that carry the old load's number. Bug that fails it: page not
 // cancelling the old load's calls.
 func TestAnOldLoadsCallsStopAtTheNextPage(t *testing.T) {
+	t.Setenv("MOCK_MODEL", "1")
 	r := newBridgeRig(t, appBridgeHTML)
 	r.freshLoad()
 	r.call("1.1", "ai", "ask", map[string]string{"prompt": "hello [mock:hang]"})

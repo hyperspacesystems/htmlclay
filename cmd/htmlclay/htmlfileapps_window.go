@@ -330,7 +330,14 @@ func (a *app) reopenAppWindows() {
 // (HTML Clay is not serving apps yet), or failed.
 func (a *app) openAppCommand(id, token string) string {
 	d := a.htmlFileApps
-	if !appWindowsInProcess || d == nil || !htmlfileapps.ValidID(id) || (token != "" && !validActivationToken(token)) {
+	if !appWindowsInProcess || !htmlfileapps.ValidID(id) || (token != "" && !validActivationToken(token)) {
+		return "unknown"
+	}
+	if d == nil {
+		if htmlfileapps.Available() && !appWindowsCanOpen() {
+			a.informUser(textAppNoWebViewTitle, textAppNoWebView())
+			return "failed"
+		}
 		return "unknown"
 	}
 	if d.server == nil {

@@ -1,8 +1,9 @@
-//go:build darwin
+//go:build darwin || linux
 
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -18,9 +19,20 @@ import (
 
 // appChildGone: the process ended (a zombie counts as ended).
 func appChildGone(pid int) bool {
+	if errors.Is(syscall.Kill(pid, 0), syscall.ESRCH) {
+		return true
+	}
+	if data, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/stat"); err == nil {
+		if i := strings.LastIndexByte(string(data), ')'); i >= 0 && i+2 < len(data) {
+			return data[i+2] == 'Z'
+		}
+	}
 	out, err := exec.Command("ps", "-o", "stat=", "-p", strconv.Itoa(pid)).Output()
+	if err != nil {
+		return false
+	}
 	s := strings.TrimSpace(string(out))
-	return err != nil || s == "" || strings.HasPrefix(s, "Z")
+	return s == "" || strings.HasPrefix(s, "Z")
 }
 
 // HTML Clay starts a window process, serves it after its secret, sends it
@@ -53,10 +65,18 @@ func TestAppChildIsServedFocusedAndCleanedUp(t *testing.T) {
 		OpenURL: func(_ htmlfileapps.Record, u string) { opened <- u }}
 	a.htmlFileApps = d
 
+	var pid int
+	t.Cleanup(func() {
+		a.endAppWindows()
+		if pid > 1 {
+			_ = syscall.Kill(-pid, syscall.SIGKILL)
+			_ = syscall.Kill(pid, syscall.SIGKILL)
+		}
+	})
+
 	if err := a.openAppWindow(rec, ""); err != nil {
 		t.Fatal(err)
 	}
-	var pid int
 	select {
 	case u := <-opened:
 		pid, _ = strconv.Atoi(strings.TrimPrefix(u, "https://pid.test/"))

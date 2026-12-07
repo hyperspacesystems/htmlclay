@@ -152,15 +152,17 @@ func (s *Server) Serve(ln net.Listener) {
 	}
 }
 
+const childHelloWait = 60 * time.Second
+
 func (s *Server) handle(conn net.Conn) {
-	s.serve(conn, func(_ Hello, r Record) error { return s.Verify(conn, r.CDHash) })
+	s.serve(conn, 5*time.Second, func(_ Hello, r Record) error { return s.Verify(conn, r.CDHash) })
 }
 
 // ServeChild speaks protocol 3 with a window process HTML Clay started itself,
 // over conn: the window's standard output and input. The window proves it is
 // that process by echoing secret in its hello. It returns when the window goes.
 func (s *Server) ServeChild(conn net.Conn, id, secret string) {
-	s.serve(conn, func(h Hello, _ Record) error {
+	s.serve(conn, childHelloWait, func(h Hello, _ Record) error {
 		if h.V != ProtocolVersion || h.ID != id || secret == "" ||
 			subtle.ConstantTimeCompare([]byte(h.Secret), []byte(secret)) != 1 {
 			return ErrPeerRefused
@@ -169,9 +171,9 @@ func (s *Server) ServeChild(conn net.Conn, id, secret string) {
 	})
 }
 
-func (s *Server) serve(conn net.Conn, check func(Hello, Record) error) {
+func (s *Server) serve(conn net.Conn, helloWait time.Duration, check func(Hello, Record) error) {
 	defer conn.Close()
-	conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+	conn.SetReadDeadline(time.Now().Add(helloWait))
 	reader := bufio.NewReaderSize(conn, 4096)
 	line, err := reader.ReadSlice('\n')
 	if err != nil {

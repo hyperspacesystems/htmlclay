@@ -12,9 +12,10 @@ var availableOverride atomic.Int32
 // Available reports whether this build installs HTML files as apps. Where it
 // does, the old programs are retired: no Programs menu or page, and a page's
 // program or page AI tools request is refused as unavailable. The Mac has apps
-// from milestone 6; Windows and Linux turn this on in milestones 8a and 8b.
+// from milestone 6 and Linux from milestone 8b; Windows turns this on in milestone 8a.
 // AvailableOn reports whether HTML file apps install and open on goos.
-func AvailableOn(goos string) bool { return goos == "darwin" }
+// Linux needs WebKitGTK as well; startHTMLFileApps checks that at run time.
+func AvailableOn(goos string) bool { return goos == "darwin" || goos == "linux" }
 
 func Available() bool {
 	switch availableOverride.Load() {
