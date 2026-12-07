@@ -215,7 +215,7 @@ func TestServedDocumentOffersItsApp(t *testing.T) {
 			return offer
 		},
 		InstallApp: func(absPath string) (string, error) {
-			installed = absPath
+			installed = filepath.Clean(absPath)
 			return installRefusal, nil
 		},
 		OpenApp: func(absPath string) (string, error) {
@@ -735,11 +735,11 @@ func newPageCommandRig(t *testing.T, publicHost string) *pageCommandRig {
 		Assets:          assets.ProductFS(),
 		CompileTailwind: func(string) (string, error) { return "", nil },
 		PageCall: func(ctx context.Context, page pagecall.Ref, body []byte) (int, []byte) {
-			rig.calls = append(rig.calls, "call|"+page.Path+"|"+page.Root+"|"+string(body))
+			rig.calls = append(rig.calls, "call|"+filepath.Clean(page.Path)+"|"+filepath.Clean(page.Root)+"|"+string(body))
 			return http.StatusOK, []byte(`{"ok":true,"value":null}`)
 		},
 		PageEvents: func(ctx context.Context, page pagecall.Ref, send func([]byte) bool) {
-			rig.calls = append(rig.calls, "events|"+page.Path+"|"+page.Root)
+			rig.calls = append(rig.calls, "events|"+filepath.Clean(page.Path)+"|"+filepath.Clean(page.Root))
 		},
 	})
 	t.Cleanup(host.Close)

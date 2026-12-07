@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -85,6 +86,9 @@ func TestLaunchFieldsAndWindowKey(t *testing.T) {
 	}
 
 	file := filepath.Join(Dir(config), "window-secret")
+	if runtime.GOOS == "windows" {
+		return
+	}
 	if err := os.Chmod(file, 0o000); err != nil {
 		t.Fatal(err)
 	}

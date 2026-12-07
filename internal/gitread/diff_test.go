@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -360,4 +361,50 @@ func TestDiffCapsTheSkippedList(t *testing.T) {
 	if len(patch.Skipped) != 500 || patch.SkippedMore != 700 {
 		t.Errorf("skipped %d files and counted %d more, want 500 and 700", len(patch.Skipped), patch.SkippedMore)
 	}
+}
+
+// A diff closes every object file it opens. On Windows an open file cannot be
+// deleted, so a file left open makes the person's git gc stop on "Unlink of
+// file failed" while HTML Clay runs. Bug that fails it: asking go-git for an
+// object's size, which leaves the loose object open.
+func TestDiffLeavesNoObjectFileOpen(t *testing.T) {
+	r := newRepo(t, t.TempDir())
+	r.write("a.txt", "a\n")
+	r.commit("one")
+	r.run("checkout", "-q", "-b", "feature")
+	r.write("a.txt", "a2\n")
+	r.commit("two")
+	before := openFiles(t)
+	if _, err := Diff(context.Background(), r.dir, DiffOptions{Base: "main", Head: "feature"}); err != nil {
+		t.Fatal(err)
+	}
+	if runtime.GOOS == "windows" {
+		filepath.WalkDir(filepath.Join(r.dir, ".git", "objects"), func(p string, d os.DirEntry, err error) error {
+			if err == nil && !d.IsDir() {
+				if err := os.Remove(p); err != nil {
+					t.Errorf("an object file stayed open: %v", err)
+				}
+			}
+			return nil
+		})
+		return
+	}
+	if after := openFiles(t); after > before {
+		t.Errorf("the diff left %d files open", after-before)
+	}
+}
+
+// openFiles counts this process's open files on macOS and Linux.
+func openFiles(t *testing.T) int {
+	t.Helper()
+	dir, err := os.Open("/dev/fd")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer dir.Close()
+	names, err := dir.Readdirnames(-1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return len(names)
 }

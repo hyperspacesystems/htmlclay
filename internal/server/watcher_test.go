@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -1038,7 +1039,7 @@ func TestMoveRegistrationRacesWatcherPollAndUnlease(t *testing.T) {
 	cur := oldPath
 	for i := 0; i < 20; i++ {
 		next := filepath.Join(dir, fmt.Sprintf("b%c.htmlclay", 'a'+i))
-		if err := os.Rename(cur, next); err != nil {
+		if err := renameWhileWatched(cur, next); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := m.MoveRegistration(cur, next); err != nil {
@@ -1089,4 +1090,15 @@ func TestWatcherLiveSyncProjectsAppScripts(t *testing.T) {
 	if payload["etag"] != specwire.Etag([]byte(updated)) {
 		t.Fatalf("live-sync frame etag = %v, want raw disk etag %s", payload["etag"], specwire.Etag([]byte(updated)))
 	}
+}
+
+// renameWhileWatched renames a file the watcher polls every millisecond. On
+// Windows a rename fails while the poll has the file open, so it tries again.
+func renameWhileWatched(from, to string) error {
+	err := os.Rename(from, to)
+	for i := 0; err != nil && runtime.GOOS == "windows" && i < 50; i++ {
+		time.Sleep(2 * time.Millisecond)
+		err = os.Rename(from, to)
+	}
+	return err
 }

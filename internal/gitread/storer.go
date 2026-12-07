@@ -33,6 +33,25 @@ func (s *boundedStorage) EncodedObject(t plumbing.ObjectType, h plumbing.Hash) (
 	return boundedObject{obj}, nil
 }
 
+// EncodedObjectSize reads a loose object's header itself and closes the file.
+// go-git's own lookup leaves the object file open, and on Windows an open file
+// cannot be deleted, so the person's git gc stops on "Unlink of file failed".
+func (s *boundedStorage) EncodedObjectSize(h plumbing.Hash) (int64, error) {
+	hash := h.String()
+	f, err := s.fs.Open(filepath.Join("objects", hash[:2], hash[2:]))
+	if err != nil {
+		return s.Storer.EncodedObjectSize(h)
+	}
+	defer f.Close()
+	rd, err := objfile.NewReader(f)
+	if err != nil {
+		return 0, err
+	}
+	defer rd.Close()
+	_, size, err := rd.Header()
+	return size, err
+}
+
 // looseObject reads a loose object itself, bounded, when the object file
 // exists. ok is false when it does not, and the caller then reads a packfile.
 func (s *boundedStorage) looseObject(t plumbing.ObjectType, h plumbing.Hash) (plumbing.EncodedObject, bool, error) {

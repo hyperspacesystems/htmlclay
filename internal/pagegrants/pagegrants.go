@@ -68,9 +68,9 @@ type file struct {
 
 // Store is <configDir>/pages/grants.json.
 type Store struct {
-	mu    sync.Mutex
-	path  string
-	rows  []Row
+	mu   sync.Mutex
+	path string
+	rows []Row
 	// kept is every row this version does not understand, written back as it
 	// was so a later HTML Clay's answers survive a trip through this one.
 	kept  []json.RawMessage
