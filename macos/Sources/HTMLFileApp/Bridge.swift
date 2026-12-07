@@ -13,9 +13,9 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
     var isDocument: (URL?) -> Bool = { _ in false }
     var send: ([String: Any]) -> Bool = { _ in false }
     var connected: () -> Bool = { false }
-    /// Saves the page, or asks the person whether to lose what could not be
-    /// saved. True means the window may reload.
-    var readyToReload: () async -> Bool = { true }
+    /// The host's reload: the launcher saves the page, or asks the person
+    /// whether to lose what could not be saved, then reloads by its route rule.
+    var reload: () async -> Void = {}
     var appName = ""
     var workerPath: String?
     weak var webView: WKWebView?
@@ -161,9 +161,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
                 deliver(["kind": "revoke", "powers": revoked])
                 return true
             case "reload":
-                Task {
-                    if await readyToReload() { webView?.reloadFromOrigin() }
-                }
+                Task { await reload() }
                 return true
             default:
                 return false

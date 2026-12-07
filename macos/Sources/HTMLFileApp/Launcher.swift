@@ -357,10 +357,7 @@ final class LauncherApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         bridge.isDocument = { [weak self] in self?.isDocument($0) ?? false }
         bridge.send = { [weak link] in link?.send(object: $0) ?? false }
         bridge.connected = { [weak self] in self.map { !$0.hostGone } ?? false }
-        bridge.readyToReload = { [weak self] in
-            guard let self else { return true }
-            return await self.flushed() || self.askLoseChanges(lead: Words.reloadLead, button: Words.reloadAnyway)
-        }
+        bridge.reload = { [weak self] in await self?.reloadWhenSaved(fromOrigin: true) }
         bridge.keepMessage = Words.keepPanel
         bridge.powers.appName = name
         bridge.powers.signal = { [weak bridge] name, id in bridge?.signal(name, id) }
@@ -984,10 +981,14 @@ final class LauncherApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     }
 
     @objc private func reload(_ sender: Any?) {
-        Task {
-            if await flushed() || askLoseChanges(lead: Words.reloadLead, button: Words.reloadAnyway), let webView {
-                reloadDocument(webView)
-            }
+        Task { await reloadWhenSaved() }
+    }
+
+    /// Saves the page, or asks before losing what could not be saved, then
+    /// reloads it. The menu's Reload and the host's reload both come here.
+    private func reloadWhenSaved(fromOrigin: Bool = false) async {
+        if await flushed() || askLoseChanges(lead: Words.reloadLead, button: Words.reloadAnyway), let webView {
+            reloadDocument(webView, fromOrigin: fromOrigin)
         }
     }
 
