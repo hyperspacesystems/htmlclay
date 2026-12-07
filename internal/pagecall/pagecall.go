@@ -4,6 +4,7 @@
 package pagecall
 
 import (
+	"context"
 	"net/http"
 	"strings"
 	"time"
@@ -26,6 +27,19 @@ const CallLimit = 17 << 20
 // CallDeadline is how long one call may take to answer: a run waits for the
 // person's answer to its question.
 const CallDeadline = 15 * time.Minute
+
+// answerRoom is how long before CallDeadline a call stops waiting, so its
+// answer still reaches the page: a question answered after that would start a
+// command the page was told had failed.
+const answerRoom = 30 * time.Second
+
+// Bound sets one call's write deadline and returns the context the call works
+// under, which ends answerRoom before it.
+func Bound(w http.ResponseWriter, r *http.Request) (context.Context, context.CancelFunc) {
+	now := time.Now()
+	_ = http.NewResponseController(w).SetWriteDeadline(now.Add(CallDeadline))
+	return context.WithDeadline(r.Context(), now.Add(CallDeadline-answerRoom))
+}
 
 // FromAppWindow reports a request from an HTML Clay app window. App windows
 // reach commands through their own bridge, never through a tab's routes.

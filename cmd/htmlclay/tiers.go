@@ -544,13 +544,25 @@ func (a *app) claimable(path string, v tier.Verdict) bool {
 	return v.Tier == tier.Unknown && v.Code != "" && a.scopeOf(closedPath(path)).Kind == config.ScopeLocal
 }
 
+// claimAskable reports whether HTML Clay can ask This File Is Mine about the
+// file at path now: it can read the file, the file may be claimed where it is,
+// and something can show the question.
+func (a *app) claimAskable(path string) bool {
+	v, data := a.readTier(path)
+	return a.claimAskableFor(path, v, data)
+}
+
+func (a *app) claimAskableFor(path string, v tier.Verdict, data []byte) bool {
+	return data != nil && a.claimable(path, v) && (a.shell || (a.nativeGrants && htmlfileapps.Available()))
+}
+
 // askClaimFor asks the typed question behind This File Is Mine and, after I
 // UNDERSTAND, records the file at path as the person's own. why is the reason
 // shown above the question ("" for none). It reports whether the file is
 // theirs now.
 func (a *app) askClaimFor(ctx context.Context, path, why string) bool {
 	v, data := a.readTier(path)
-	if data == nil || !a.claimable(path, v) || !(a.shell || (a.nativeGrants && htmlfileapps.Available())) {
+	if !a.claimAskableFor(path, v, data) {
 		return false
 	}
 	folder := filepath.Dir(path)

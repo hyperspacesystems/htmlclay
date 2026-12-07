@@ -512,6 +512,24 @@ func httpsScript(u *url.URL) bool {
 	return u != nil && u.Scheme == "https" && u.Host != "" && u.User == nil
 }
 
+// pinnableScript reports an outside script HTML Clay keeps a copy of, by its
+// address alone: not the ClayJS runtime HTML Clay serves itself, and an
+// address allowURL admits.
+func pinnableScript(rawURL, documentURL string, allowURL func(*url.URL) bool) (*url.URL, bool) {
+	if clayruntime.ParseRuntimeURL(rawURL, clayruntime.Options{
+		Releases:        clayruntime.Releases,
+		SelectedVersion: clayruntime.Selected,
+		DocumentURL:     documentURL,
+	}) != nil {
+		return nil, false
+	}
+	fetchURL, ok := parsePinnedScriptURL(rawURL)
+	if !ok || !allowURL(fetchURL) {
+		return nil, false
+	}
+	return fetchURL, true
+}
+
 // pinOutsideScripts serves HTML Clay's copy of each classic outside script
 // allowURL admits, fetching it the first time. rec is the installed app whose
 // copies are checked against their remote address later, or nil for a page.
@@ -521,15 +539,8 @@ func (a *app) pinOutsideScripts(ctx context.Context, served []byte, documentURL 
 		origin = base.Scheme + "://" + base.Host
 	}
 	return htmlfileapps.ProjectOutsideScripts(served, func(rawURL string) (string, bool) {
-		if clayruntime.ParseRuntimeURL(rawURL, clayruntime.Options{
-			Releases:        clayruntime.Releases,
-			SelectedVersion: clayruntime.Selected,
-			DocumentURL:     documentURL,
-		}) != nil {
-			return "", false
-		}
-		fetchURL, ok := parsePinnedScriptURL(rawURL)
-		if !ok || !allowURL(fetchURL) {
+		fetchURL, ok := pinnableScript(rawURL, documentURL, allowURL)
+		if !ok {
 			return "", false
 		}
 		key := htmlfileapps.ScriptCacheKey(rawURL)

@@ -6,9 +6,13 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -566,6 +570,53 @@ func TestADownloadedPageInAServedFolderAsksToClaimItFirst(t *testing.T) {
 	}
 	for _, pending := range a.registry().Pending() {
 		t.Fatalf("a question was left pending: %+v", pending.Ask)
+	}
+
+	// A downloaded page HTML Clay cannot read still runs in a browser: it is
+	// sandboxed, it counts, and as it cannot be asked about, the refusal names it.
+	wide := filepath.Join(folder, "wide.html")
+	if err := os.WriteFile(wide, append([]byte{0xff, 0xfe}, "<\x00s\x00>\x00"...), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	markDownloaded(t, wide)
+	if !a.stranger(wide) {
+		t.Fatal("a downloaded page HTML Clay cannot read is served with its scripts on")
+	}
+	p.mu.Lock()
+	p.folders = map[string]folderScan{}
+	p.mu.Unlock()
+	refused = runPage(t, a, page, folder, "0000000000000005", "printf", "hi")
+	if refused["code"] != "folder_downloads" || !strings.Contains(fmt.Sprint(refused["message"]), "wide.html") {
+		t.Fatalf("a run beside a downloaded page HTML Clay cannot read = %v, want folder_downloads naming it", refused)
+	}
+	noQuestion(t, a)
+}
+
+// Guards: a page nobody allowed makes HTML Clay fetch nothing, so a slow or
+// unreachable script site never holds up its question and an unanswered page
+// cannot make HTML Clay request addresses. Fails when the script check fetches
+// before the answer.
+func TestAnUnansweredPageFetchesNothing(t *testing.T) {
+	a, page := pageTestApp(t)
+	var conns atomic.Int32
+	site := httptest.NewUnstartedServer(http.NotFoundHandler())
+	site.Config.ConnState = func(_ net.Conn, state http.ConnState) {
+		if state == http.StateNew {
+			conns.Add(1)
+		}
+	}
+	site.StartTLS()
+	defer site.Close()
+	if err := os.WriteFile(page, []byte(`<script src="`+site.URL+`/lib.js"></script>`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	asked := answerAsks(t, a, askStep{appcore.RequestAppFullAccess, "deny", ""})
+	if reply := runPage(t, a, page, "", "0000000000000001", "printf", "hi"); reply["code"] != "dismissed" {
+		t.Fatalf("run = %v, want dismissed", reply)
+	}
+	<-asked
+	if n := conns.Load(); n != 0 {
+		t.Fatalf("HTML Clay opened %d connections to the page's script site before the person answered", n)
 	}
 }
 

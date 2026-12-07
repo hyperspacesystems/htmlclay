@@ -11,6 +11,7 @@ import (
 
 	"github.com/panphora/htmlclay/internal/browser"
 	"github.com/panphora/htmlclay/internal/config"
+	"github.com/panphora/htmlclay/internal/platform"
 	"github.com/panphora/htmlclay/internal/recents"
 	"github.com/panphora/htmlclay/internal/server"
 	"github.com/panphora/htmlclay/internal/session"
@@ -329,7 +330,18 @@ func (a *app) ownOrigin(absPath string) bool {
 // it sandboxed (Hooks.Stranger).
 func (a *app) stranger(absPath string) bool {
 	v := a.tierOf(absPath)
-	return v.Tier == tier.Unknown && (v.Reason == tier.ReasonDownloaded || v.Reason == tier.ReasonBrokenSignature)
+	if v.Tier != tier.Unknown {
+		return false
+	}
+	switch v.Reason {
+	case tier.ReasonDownloaded, tier.ReasonBrokenSignature:
+		return true
+	case tier.ReasonUnreadable:
+		// A downloaded page HTML Clay cannot read (too big, or text it cannot
+		// decode) still runs in a browser, and nothing vouches for it.
+		return !a.madeByHTMLClay(absPath) && platform.Downloaded(absPath)
+	}
+	return false
 }
 
 // ownSite reports a site keyed by one file rather than by its folder.

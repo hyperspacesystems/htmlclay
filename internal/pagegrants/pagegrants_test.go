@@ -53,6 +53,8 @@ func TestAnswersSurviveAReopenAndKeepUnknownKeys(t *testing.T) {
 	raw["keptTop"] = "top"
 	pages := raw["pages"].([]any)
 	pages[0].(map[string]any)["keptRow"] = "row"
+	later := filepath.Join(dir, "site", "later.html")
+	raw["pages"] = append(pages, map[string]any{"id": IDFor(later), "path": later, "answer": "laterAnswer"})
 	data, err = json.Marshal(raw)
 	if err != nil {
 		t.Fatal(err)
@@ -72,7 +74,7 @@ func TestAnswersSurviveAReopenAndKeepUnknownKeys(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, key := range []string{`"keptTop"`, `"keptRow"`} {
+	for _, key := range []string{`"keptTop"`, `"keptRow"`, `"laterAnswer"`} {
 		if !strings.Contains(string(out), key) {
 			t.Fatalf("the file lost %s: %s", key, out)
 		}
@@ -183,5 +185,35 @@ func TestDeleteRemovesOnlyThatPage(t *testing.T) {
 	}
 	if _, ok, err := s.Delete(IDFor(a)); ok || err != nil {
 		t.Fatalf("a second Delete of a's id = %v, %v, want false, nil", ok, err)
+	}
+}
+
+// TestRebindFollowsHTMLClaysOwnRename keeps the answer with a page HTML Clay
+// renames, and with the pages of a folder it renames. Bug: a renamed page
+// asking again while Settings lists a file that is gone.
+func TestRebindFollowsHTMLClaysOwnRename(t *testing.T) {
+	dir := t.TempDir()
+	s := Open(dir)
+	site := filepath.Join(dir, "site")
+	for _, name := range []string{"a.html", filepath.Join("tools", "b.html"), "toolsx.html"} {
+		if err := s.Put(Row{Path: filepath.Join(site, name), Name: filepath.Base(name), Answer: AnswerAllow}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.Rebind(filepath.Join(site, "a.html"), filepath.Join(site, "renamed.html")); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Rebind(filepath.Join(site, "tools"), filepath.Join(site, "kit")); err != nil {
+		t.Fatal(err)
+	}
+	s = Open(dir)
+	for _, want := range []string{"renamed.html", filepath.Join("kit", "b.html"), "toolsx.html"} {
+		got, ok := s.Get(filepath.Join(site, want))
+		if !ok || got.ID != IDFor(got.Path) || got.Name != filepath.Base(want) {
+			t.Fatalf("no row for %s after the renames: %+v", want, s.Rows())
+		}
+	}
+	if n := len(s.Rows()); n != 3 {
+		t.Fatalf("%d rows after the renames, want 3: %+v", n, s.Rows())
 	}
 }

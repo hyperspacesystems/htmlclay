@@ -63,7 +63,7 @@ func (r Row) MarshalJSON() ([]byte, error) {
 }
 
 type file struct {
-	Pages []Row `json:"pages"`
+	Pages []json.RawMessage `json:"pages"`
 }
 
 // Store is <configDir>/pages/grants.json.
@@ -71,6 +71,9 @@ type Store struct {
 	mu    sync.Mutex
 	path  string
 	rows  []Row
+	// kept is every row this version does not understand, written back as it
+	// was so a later HTML Clay's answers survive a trip through this one.
+	kept  []json.RawMessage
 	extra map[string]json.RawMessage
 	// err is why the file could not be read. Every change refuses with it, so a
 	// file a later HTML Clay wrote is never overwritten.
@@ -103,13 +106,19 @@ func Open(configDir string) *Store {
 		s.err = fmt.Errorf("pagegrants: %s: %w", s.path, err)
 		return s
 	}
-	for _, r := range f.Pages {
-		if r.Path != "" && r.ID == IDFor(r.Path) && (r.Answer == AnswerAllow || r.Answer == AnswerNever) {
+	for _, raw := range f.Pages {
+		var r Row
+		if json.Unmarshal(raw, &r) == nil && r.Path != "" && r.ID == IDFor(r.Path) && (r.Answer == AnswerAllow || r.Answer == AnswerNever) {
 			s.rows = append(s.rows, r)
+		} else {
+			s.kept = append(s.kept, raw)
 		}
 	}
 	return s
 }
+
+// Path is the store's file.
+func (s *Store) Path() string { return s.path }
 
 // Err is why the store could not be read, or nil.
 func (s *Store) Err() error {
@@ -160,6 +169,51 @@ func (s *Store) Put(r Row) error {
 	if i := s.index(r.Path); i >= 0 {
 		rows[i] = r
 	} else {
+		rows = append(rows, r)
+	}
+	// The person's new answer replaces a later version's row for the page too.
+	kept := slices.DeleteFunc(slices.Clone(s.kept), func(raw json.RawMessage) bool {
+		var k struct {
+			Path string `json:"path"`
+		}
+		return json.Unmarshal(raw, &k) == nil && k.Path == r.Path
+	})
+	if err := s.writeAll(rows, kept); err != nil {
+		return err
+	}
+	s.rows, s.kept = rows, kept
+	return nil
+}
+
+// Rebind moves the rows at or under from to the same place under to, when
+// HTML Clay itself renames or moves a page or a folder of pages. A row already
+// at the new path gives way to the moved one.
+func (s *Store) Rebind(from, to string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.err != nil {
+		return s.err
+	}
+	from, to = filepath.Clean(from), filepath.Clean(to)
+	movedTo := map[string]bool{}
+	moved := make([]bool, len(s.rows))
+	for i, r := range s.rows {
+		if rest, ok := strings.CutPrefix(r.Path, from); ok && (rest == "" || rest[0] == filepath.Separator) {
+			movedTo[to+rest], moved[i] = true, true
+		}
+	}
+	if len(movedTo) == 0 {
+		return nil
+	}
+	var rows []Row
+	for i, r := range s.rows {
+		switch {
+		case moved[i]:
+			r.Path = to + strings.TrimPrefix(r.Path, from)
+			r.ID, r.Name = IDFor(r.Path), filepath.Base(r.Path)
+		case movedTo[r.Path]:
+			continue
+		}
 		rows = append(rows, r)
 	}
 	if err := s.write(rows); err != nil {
@@ -238,10 +292,20 @@ func (s *Store) index(path string) int {
 }
 
 func (s *Store) write(rows []Row) error {
-	if rows == nil {
-		rows = []Row{}
+	return s.writeAll(rows, s.kept)
+}
+
+func (s *Store) writeAll(rows []Row, kept []json.RawMessage) error {
+	pages := make([]json.RawMessage, 0, len(rows)+len(kept))
+	for _, r := range rows {
+		raw, err := json.Marshal(r)
+		if err != nil {
+			return err
+		}
+		pages = append(pages, raw)
 	}
-	data, err := jsonkeep.Write(file{Pages: rows}, jsonkeep.Header{Version: fileVersion, MinReader: fileVersion}, s.extra)
+	pages = append(pages, kept...)
+	data, err := jsonkeep.Write(file{Pages: pages}, jsonkeep.Header{Version: fileVersion, MinReader: fileVersion}, s.extra)
 	if err != nil {
 		return err
 	}

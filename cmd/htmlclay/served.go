@@ -141,6 +141,13 @@ func (a *app) noteServedStructure(rootID, from, to string, isDir bool) {
 			a.rt.logger.Printf("Could not move the trust records of %s to %s: %v", fromPath, toPath, err)
 		}
 	}
+	// A page's answer about running commands follows HTML Clay's own rename.
+	oldPage := filepath.Join(canonicalPath(filepath.Dir(fromPath)), filepath.Base(fromPath))
+	if err := a.pageCommands().grants.Rebind(oldPage, canonicalPath(toPath)); err != nil {
+		a.rt.logger.Printf("Could not move the command answers of %s to %s: %v", fromPath, toPath, err)
+	} else {
+		a.changed()
+	}
 	a.noteAppStructureMove(fromPath, toPath, isDir)
 }
 

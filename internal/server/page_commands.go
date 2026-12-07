@@ -4,7 +4,6 @@ import (
 	"io"
 	"net/http"
 	"strings"
-	"time"
 
 	"github.com/panphora/htmlclay/internal/pagecall"
 )
@@ -38,8 +37,9 @@ func (s *Server) handlePageCall(w http.ResponseWriter, r *http.Request) {
 		writeActionReply(w, http.StatusBadRequest, "The request is not valid.")
 		return
 	}
-	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(pagecall.CallDeadline))
-	status, reply := s.hooks.PageCall(r.Context(), pagecall.Ref{Path: path, DocumentURL: r.Header.Get("Document-URL")}, body)
+	ctx, cancel := pagecall.Bound(w, r)
+	defer cancel()
+	status, reply := s.hooks.PageCall(ctx, pagecall.Ref{Path: path, DocumentURL: r.Header.Get("Document-URL")}, body)
 	pagecall.Reply(w, status, reply)
 }
 

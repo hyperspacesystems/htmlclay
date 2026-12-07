@@ -3,7 +3,6 @@ package served
 import (
 	"io"
 	"net/http"
-	"time"
 
 	"github.com/panphora/htmlclay/internal/pagecall"
 )
@@ -46,8 +45,9 @@ func (s *rootServer) servePageCall(w http.ResponseWriter, r *http.Request, pathT
 	if err != nil || len(body) > pagecall.CallLimit {
 		return uploadAnswer(w, r, http.StatusBadRequest, orderedObject{{Key: "ok", Value: false}, {Key: "message", Value: "The request is not valid."}})
 	}
-	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(pagecall.CallDeadline))
-	status, reply := s.pageCall(r.Context(), pagecall.Ref{Path: filePath, Root: s.baseDir, DocumentURL: documentURLHeader(r)}, body)
+	ctx, cancel := pagecall.Bound(w, r)
+	defer cancel()
+	status, reply := s.pageCall(ctx, pagecall.Ref{Path: filePath, Root: s.baseDir, DocumentURL: documentURLHeader(r)}, body)
 	pagecall.Reply(w, status, reply)
 	return nil
 }

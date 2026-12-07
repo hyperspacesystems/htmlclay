@@ -25,6 +25,7 @@ import (
 	"github.com/panphora/htmlclay/internal/pagegrants"
 	"github.com/panphora/htmlclay/internal/platform"
 	"github.com/panphora/htmlclay/internal/runner"
+	"github.com/panphora/htmlclay/internal/served"
 	"github.com/panphora/htmlclay/internal/shellapi"
 	"github.com/panphora/htmlclay/internal/tier"
 )
@@ -52,11 +53,13 @@ const (
 
 // COPY: Carbon's pass replaces these.
 const (
-	pageFolderWhyText     = "COPY: A page in this folder wants to run a command. Commands stay off for every page here while %s, which was downloaded, is in the folder. If you made this HTML file, confirm it is yours."
-	pageFolderManyText    = "COPY: Commands are off in this folder while it holds %d downloaded HTML files. Move them out, or keep the page in another folder."
-	pageFolderTooBigText  = "COPY: This folder is too big to check for downloaded HTML files, so its pages cannot run commands."
-	pageFolderRefusedText = "COPY: Commands are off in this folder while it holds a downloaded HTML file you did not confirm as yours."
-	pageUnpinnedText      = "COPY: This page loads %s from another site in a way HTML Clay cannot keep a copy of, so it cannot run commands. Load it with a plain script tag from an https address, or save it beside the page."
+	pageFolderWhyText        = "COPY: A page in this folder wants to run a command. Commands stay off for every page here while %s, which was downloaded, is in the folder. If you made this HTML file, confirm it is yours."
+	pageFolderManyText       = "COPY: Commands are off in this folder while it holds %d downloaded HTML files. Move them out, or keep the page in another folder."
+	pageFolderTooBigText     = "COPY: This folder is too big to check for downloaded HTML files, so its pages cannot run commands."
+	pageFolderRefusedText    = "COPY: Commands are off in this folder while it holds a downloaded HTML file you did not confirm as yours."
+	pageFolderCannotAskText  = "COPY: Commands are off in this folder while it holds %s, a downloaded file HTML Clay cannot ask you about. Move it out of the folder to run commands here."
+	pageGrantsUnreadableText = "COPY: HTML Clay cannot read its list of pages that may run commands, so no page can run one. Move %s aside and HTML Clay starts a new list."
+	pageUnpinnedText         = "COPY: This page loads %s from another site in a way HTML Clay cannot keep a copy of, so it cannot run commands. Load it with a plain script tag from an https address, or save it beside the page."
 )
 
 // pageRunID is the id a tab picks for a run, so it can listen before the run
@@ -259,7 +262,7 @@ func (p *pageScripts) noteRun(path, program string) bool {
 func (p *pageScripts) gate(ctx context.Context, page pagecall.Ref, path, action string) (code, message string) {
 	if err := p.grants.Err(); err != nil {
 		p.a.rt.logger.Printf("Page commands: %v", err)
-		return "io_error", ""
+		return "io_error", fmt.Sprintf(pageGrantsUnreadableText, p.grants.Path())
 	}
 	row, hasRow := p.grants.Get(path)
 	if hasRow && row.Answer == pagegrants.AnswerNever {
@@ -290,18 +293,9 @@ func (p *pageScripts) gate(ctx context.Context, page pagecall.Ref, path, action 
 	if hasRow && row.Answer == pagegrants.AnswerNever {
 		return "never", ""
 	}
-	// An outside script HTML Clay cannot keep a copy of would run with the
-	// page's commands, and its site could change it at any time (D-P2.11).
-	unpinned, ok := p.a.pageUnpinned(ctx, path, page.DocumentURL)
-	if !ok {
-		return "io_error", ""
-	}
-	if len(unpinned) > 0 {
-		return "unpinned_script", fmt.Sprintf(pageUnpinnedText, unpinned[0])
-	}
 	if hasRow {
 		if row.Mark == mark {
-			return "", ""
+			return p.pinned(ctx, page, path, true)
 		}
 		// A new download replaced the page the person answered for.
 		if _, _, err := p.grants.Delete(row.ID); err != nil {
@@ -314,6 +308,12 @@ func (p *pageScripts) gate(ctx context.Context, page pagecall.Ref, path, action 
 	p.mu.Unlock()
 	if time.Now().Before(until) {
 		return "dismissed", ""
+	}
+	// A page that could never run commands is refused before it is asked
+	// about, judged by its script tags alone: nothing is fetched for a page the
+	// person has not allowed.
+	if code, message := p.pinned(ctx, page, path, false); code != "" {
+		return code, message
 	}
 	typed := owner == htmlfileapps.OwnerElsewhere
 	q := confirm.Ask{Kind: appcore.RequestAppFullAccess, Scope: "page-commands", Power: "full-access",
@@ -328,13 +328,10 @@ func (p *pageScripts) gate(ctx context.Context, page pagecall.Ref, path, action 
 	reg.Close(reply.ID)
 	row = pagegrants.Row{Path: path, Name: filepath.Base(path), Owner: string(owner), Mark: mark,
 		At: time.Now().UTC().Format(time.RFC3339)}
-	switch reply.Choice {
-	case "allow":
-		if typed && !confirm.PhraseOK(reply.Text) {
-			return "dismissed", ""
-		}
+	switch {
+	case reply.Choice == "allow" && (!typed || confirm.PhraseOK(reply.Text)):
 		row.Answer, row.Typed = pagegrants.AnswerAllow, typed
-	case "never":
+	case reply.Choice == "never":
 		row.Answer = pagegrants.AnswerNever
 	default:
 		p.mu.Lock()
@@ -349,6 +346,20 @@ func (p *pageScripts) gate(ctx context.Context, page pagecall.Ref, path, action 
 	p.a.changed()
 	if row.Answer == pagegrants.AnswerNever {
 		return "never", ""
+	}
+	return p.pinned(ctx, page, path, true)
+}
+
+// pinned refuses a page with an outside script HTML Clay cannot keep a copy
+// of, which would run with the page's commands while its site could change it
+// at any time (D-P2.11). fetch keeps the copies too, for an allowed page.
+func (p *pageScripts) pinned(ctx context.Context, page pagecall.Ref, path string, fetch bool) (string, string) {
+	unpinned, ok := p.a.pageUnpinned(ctx, path, page.DocumentURL, fetch)
+	if !ok {
+		return "io_error", ""
+	}
+	if len(unpinned) > 0 {
+		return "unpinned_script", fmt.Sprintf(pageUnpinnedText, unpinned[0])
 	}
 	return "", ""
 }
@@ -382,8 +393,8 @@ func (p *pageScripts) folderGate(ctx context.Context, path, root string) (string
 		return "dismissed", ""
 	}
 	defer func() { <-sem }()
-	code, message := p.folderRule(ctx, path, root)
-	if code == "folder_downloads" {
+	code, message, refused := p.folderRule(ctx, path, root)
+	if refused {
 		p.mu.Lock()
 		p.quiet[key] = time.Now().Add(pageAskQuietFor)
 		p.mu.Unlock()
@@ -395,11 +406,12 @@ func (p *pageScripts) folderGate(ctx context.Context, path, root string) (string
 // elsewhere and is not marked as the person's, no page there runs commands.
 // Each such file other than the asking page (whose own question covers it)
 // gets the This File Is Mine question with why; yes to every one lets the run
-// go on.
-func (p *pageScripts) folderRule(ctx context.Context, path, root string) (string, string) {
+// go on. refused reports the person said no to a question, which keeps the
+// folder quiet for a minute.
+func (p *pageScripts) folderRule(ctx context.Context, path, root string) (code, message string, refused bool) {
 	files, complete := p.downloadedPagesCached(root)
 	if !complete {
-		return "folder_downloads", pageFolderTooBigText
+		return "folder_downloads", pageFolderTooBigText, false
 	}
 	var others []string
 	for _, f := range files {
@@ -408,17 +420,22 @@ func (p *pageScripts) folderRule(ctx context.Context, path, root string) (string
 		}
 	}
 	if len(others) > pageFolderAskMax {
-		return "folder_downloads", fmt.Sprintf(pageFolderManyText, len(others))
+		return "folder_downloads", fmt.Sprintf(pageFolderManyText, len(others)), false
+	}
+	for _, f := range others {
+		if !p.a.claimAskable(f) {
+			return "folder_downloads", fmt.Sprintf(pageFolderCannotAskText, filepath.Base(f)), false
+		}
 	}
 	for _, f := range others {
 		if !p.a.askClaimFor(ctx, f, fmt.Sprintf(pageFolderWhyText, filepath.Base(f))) {
-			return "folder_downloads", pageFolderRefusedText
+			return "folder_downloads", pageFolderRefusedText, ctx.Err() == nil
 		}
 		p.mu.Lock()
 		delete(p.folders, root)
 		p.mu.Unlock()
 	}
-	return "", ""
+	return "", "", false
 }
 
 // downloadedPagesCached is downloadedPages, reusing a walk of the same folder
@@ -457,7 +474,7 @@ func (a *app) downloadedPages(root string) (files []string, complete bool) {
 		if entries++; entries > pageFolderEntryLimit {
 			return errStopWalk
 		}
-		if !d.Type().IsRegular() || !scriptPageName(d.Name()) {
+		if !d.Type().IsRegular() || !served.RendersAsPage(d.Name()) {
 			return nil
 		}
 		if seen++; seen > pageFolderScanLimit {
@@ -466,22 +483,14 @@ func (a *app) downloadedPages(root string) (files []string, complete bool) {
 		if !platform.Downloaded(path) {
 			return nil
 		}
-		if v, data := a.readTier(path); data != nil && v.Tier == tier.Unknown && v.Code != "" {
+		// A file HTML Clay cannot read (too big, or text it cannot decode)
+		// still runs in a browser, so it counts as if it had code.
+		if v, data := a.readTier(path); v.Tier == tier.Unknown && (v.Code != "" || data == nil) {
 			files = append(files, path)
 		}
 		return nil
 	})
 	return files, !errors.Is(err, errStopWalk)
-}
-
-// scriptPageName reports a file name whose file can run script on the folder's
-// address.
-func scriptPageName(name string) bool {
-	switch strings.ToLower(filepath.Ext(name)) {
-	case ".html", ".htm", ".htmlclay", ".xhtml", ".svg":
-		return true
-	}
-	return false
 }
 
 // start records a run and starts it on the page's worker, starting the worker
@@ -491,6 +500,12 @@ func (p *pageScripts) start(path, id string, r runCall, stopNotice bool) (*pageR
 	if p.closing {
 		p.mu.Unlock()
 		return nil, "host_gone"
+	}
+	// Remove deletes the row before it stops the page's runs under p.mu, so a
+	// run its gate let through either sees the row gone or is stopped.
+	if row, ok := p.grants.Get(path); !ok || row.Answer != pagegrants.AnswerAllow {
+		p.mu.Unlock()
+		return nil, "dismissed"
 	}
 	if _, taken := p.runs[pageRunKey(path, id)]; taken {
 		p.mu.Unlock()
@@ -877,7 +892,7 @@ const closeExitWait = 2 * time.Second
 // be fetched. It pins what it can first, so the page's next load runs HTML
 // Clay's copies. Scripts at the page's own address are files beside it, so
 // they never count. ok is false when the page could not be read.
-func (a *app) pageUnpinned(ctx context.Context, path, documentURL string) (unpinned []string, ok bool) {
+func (a *app) pageUnpinned(ctx context.Context, path, documentURL string, fetch bool) (unpinned []string, ok bool) {
 	base, err := url.Parse(documentURL)
 	if err != nil || base.Host == "" {
 		return nil, false
@@ -886,7 +901,16 @@ func (a *app) pageUnpinned(ctx context.Context, path, documentURL string) (unpin
 	if err != nil {
 		return nil, false
 	}
-	set, err := codeset.Of(a.pinOutsideScripts(ctx, data, documentURL, httpsScript, nil))
+	projected := htmlfileapps.ProjectOutsideScripts(data, func(rawURL string) (string, bool) {
+		if _, ok := pinnableScript(rawURL, documentURL, httpsScript); !ok {
+			return "", false
+		}
+		return htmlfileapps.AppScriptPrefix + htmlfileapps.ScriptCacheKey(rawURL) + ".js", true
+	})
+	if fetch {
+		projected = a.pinOutsideScripts(ctx, data, documentURL, httpsScript, nil)
+	}
+	set, err := codeset.Of(projected)
 	if err != nil {
 		return nil, false
 	}

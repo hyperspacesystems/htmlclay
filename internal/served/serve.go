@@ -512,14 +512,18 @@ var pageExtensions = map[string]bool{
 // strangerPage reports a file that renders as a page and whose document needs
 // the warning. A compressed page (evil.html.gz) is a page with its sidecar on.
 func (s *rootServer) strangerPage(realPath string) bool {
-	if s.stranger == nil {
-		return false
+	return s.stranger != nil && RendersAsPage(realPath) && s.stranger(realOrSame(realPath))
+}
+
+// RendersAsPage reports a file a browser can run script in on the folder's
+// address, compressed or not: the files a served folder sandboxes when nobody
+// vouches for them.
+func RendersAsPage(name string) bool {
+	ext := filepath.Ext(name)
+	if lower := strings.ToLower(ext); lower == ".gz" || lower == ".br" {
+		ext = filepath.Ext(strings.TrimSuffix(name, ext))
 	}
-	ext := strings.ToLower(filepath.Ext(realPath))
-	if ext == ".gz" || ext == ".br" {
-		ext = strings.ToLower(filepath.Ext(strings.TrimSuffix(realPath, ext)))
-	}
-	return pageExtensions[ext] && s.stranger(realOrSame(realPath))
+	return pageExtensions[strings.ToLower(ext)]
 }
 
 // serveDirListing renders one folder's listing.
