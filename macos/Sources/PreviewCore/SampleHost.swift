@@ -223,7 +223,7 @@ public enum SampleReducer {
         case .openApp, .revealApp, .revealAppFile:
             return snapshot
         case .newApp, .stopNewApp, .openDocument, .revealDocument, .openFile, .createFromTemplate, .openDashboard, .openSettings,
-             .revealFolder, .copyAddress, .connect, .quit,
+             .revealFolder, .copyAddress, .quit,
              .exportDocument, .recoverDocument, .openVersions, .openRecoveredChanges, .showRequest, .revealSyncLog,
              .revealLog, .setPort, .checkForUpdates, .makeDefaultFileType,
              .setHTMLOpenWith, .stopOpeningFiles:
