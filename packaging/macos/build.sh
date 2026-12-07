@@ -138,7 +138,6 @@ if [ "$BUNDLE_ID" != "$PRODUCT_ID" ]; then
   for key in CFBundleDocumentTypes UTExportedTypeDeclarations UTImportedTypeDeclarations CFBundleURLTypes; do
     plutil -remove "$key" "$PLIST" 2>/dev/null || true
   done
-  plutil -insert NSAppTransportSecurity -json '{"NSAllowsLocalNetworking":true}' "$PLIST"
 fi
 plutil -lint "$PLIST" >/dev/null
 
