@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -425,6 +426,7 @@ func TestWindowsWebViewProfilesAndLegacyData(t *testing.T) {
 		filepath.Join(shared, "EBWebView", "Default"),
 		filepath.Join(shared, "EBWebView", "Local State"),
 		filepath.Join(shared, "EBWebView", "app-"+legacyEB),
+		filepath.Join(shared, "EBWebView", "WV2Profile_app-"+legacyEB),
 		filepath.Join(shared, "EBWebView", "..", legacyEB),
 		"relative/Profile 1",
 	} {
@@ -435,11 +437,21 @@ func TestWindowsWebViewProfilesAndLegacyData(t *testing.T) {
 
 	// Startup sweep removes uninstalled app-<goneID> profiles while preserving
 	// installed app-<newID>, Default, Local State, and legacy <ebAppDir>/EBWebView.
+	// WebView2 itself keeps a named profile in WV2Profile_<name> (seen in the
+	// Windows VM pass), so uninstall and the sweep find that folder too.
+	wv2Prof := filepath.Join(shared, "EBWebView", "WV2Profile_app-"+newID)
+	if !ValidAppProfileDir(shared, newID, wv2Prof) {
+		t.Fatalf("ValidAppProfileDir refused WebView2's own folder %q", wv2Prof)
+	}
+	if paths := AppDataPaths(home, WindowsAppID(newID)); !slices.Contains(paths, wv2Prof) {
+		t.Fatalf("AppDataPaths = %v, want WebView2's own folder %q", paths, wv2Prof)
+	}
 	installedProf := filepath.Join(shared, "EBWebView", "app-"+newID)
 	goneProf := filepath.Join(shared, "EBWebView", "app-"+goneID)
+	goneWV2 := filepath.Join(shared, "EBWebView", "WV2Profile_app-"+goneID)
 	defaultProf := filepath.Join(shared, "EBWebView", "Default")
 	localState := filepath.Join(shared, "EBWebView", "Local State")
-	for _, dir := range []string{installedProf, goneProf, defaultProf} {
+	for _, dir := range []string{installedProf, wv2Prof, goneProf, goneWV2, defaultProf} {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -452,13 +464,15 @@ func TestWindowsWebViewProfilesAndLegacyData(t *testing.T) {
 		t.Fatalf("nil installed set removed %v", removed)
 	}
 	removed := SweepWindowsWebViewProfiles(home, map[string]bool{newID: true, legacyEB: true})
-	if len(removed) != 1 || removed[0] != goneProf {
-		t.Fatalf("SweepWindowsWebViewProfiles removed %v, want [%s]", removed, goneProf)
+	if len(removed) != 2 || !slices.Contains(removed, goneProf) || !slices.Contains(removed, goneWV2) {
+		t.Fatalf("SweepWindowsWebViewProfiles removed %v, want %s and %s", removed, goneProf, goneWV2)
 	}
-	if _, err := os.Stat(goneProf); !os.IsNotExist(err) {
-		t.Fatalf("uninstalled profile %s survived startup sweep", goneProf)
+	for _, gone := range []string{goneProf, goneWV2} {
+		if _, err := os.Stat(gone); !os.IsNotExist(err) {
+			t.Fatalf("uninstalled profile %s survived startup sweep", gone)
+		}
 	}
-	for _, keep := range []string{installedProf, defaultProf, localState, ebCookies} {
+	for _, keep := range []string{installedProf, wv2Prof, defaultProf, localState, ebCookies} {
 		if _, err := os.Stat(keep); err != nil {
 			t.Fatalf("startup sweep lost %s: %v", keep, err)
 		}

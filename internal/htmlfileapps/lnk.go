@@ -116,8 +116,8 @@ func ValidAppProfileDir(sharedDir, id, candidate string) bool {
 		return false
 	}
 	base := strings.ToLower(filepath.Base(cleanCand))
-	if base == "app-"+id {
-		return true
+	if got, ok := webViewProfileID(base); ok {
+		return got == id
 	}
 	if rest, ok := strings.CutPrefix(base, "profile "); ok && len(rest) > 0 && len(rest) <= 6 {
 		for i := 0; i < len(rest); i++ {
@@ -164,11 +164,24 @@ func WindowsRecordedProfilePath(home, id string) string {
 	return filepath.Clean(candidate)
 }
 
+// webViewProfileID is the install id in a WebView2 profile folder's name:
+// app-<id> as HTML Clay names the profile, or WV2Profile_app-<id> as WebView2
+// names the folder on disk.
+func webViewProfileID(name string) (string, bool) {
+	name = strings.TrimPrefix(strings.ToLower(name), webViewProfilePrefix)
+	id, ok := strings.CutPrefix(name, "app-")
+	return id, ok && ValidID(id)
+}
+
+// webViewProfilePrefix starts the folder WebView2 keeps a named profile in.
+const webViewProfilePrefix = "wv2profile_"
+
 func windowsAppDataPaths(home, id string) []string {
 	shared := WindowsWebViewSharedDir(home)
 	profile := WindowsProfileName(id)
 	candidates := []string{
 		WindowsRecordedProfilePath(home, id),
+		filepath.Join(shared, "EBWebView", "WV2Profile_"+profile),
 		filepath.Join(shared, "EBWebView", profile),
 		filepath.Join(shared, profile),
 		WindowsAppDataDir(home, id),
@@ -192,7 +205,7 @@ func windowsAppDataPaths(home, id string) []string {
 	return out
 }
 
-// SweepWindowsWebViewProfiles removes leftover app-<id> profile folders inside
+// SweepWindowsWebViewProfiles removes leftover app-<id> and WV2Profile_app-<id> profile folders inside
 // the shared WebView2 folder whose 16-hex install id is not in installed. It
 // never touches an installed app's profile, Default, Local State, shared caches
 // or legacy per-app folders, and does nothing when installed is nil.
@@ -211,8 +224,8 @@ func SweepWindowsWebViewProfiles(home string, installed map[string]bool) []strin
 			if !entry.IsDir() {
 				continue
 			}
-			id, ok := strings.CutPrefix(strings.ToLower(entry.Name()), "app-")
-			if !ok || !ValidID(id) || installed[id] {
+			id, ok := webViewProfileID(entry.Name())
+			if !ok || installed[id] {
 				continue
 			}
 			target := filepath.Join(root, entry.Name())

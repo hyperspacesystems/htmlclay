@@ -287,19 +287,24 @@ func (w *window) lostHost() {
 	})
 }
 
+// flushLimit bounds every save before a close, reload or uninstall. ClayJS
+// gives up on its own after 4 seconds; a page that never answers at all (its
+// script context gone in a navigation, seen on Windows after a code change and
+// the placeholder's Open) must not leave a window nothing can close.
+const flushLimit = 6 * time.Second
+
 // flushed asks ClayJS to save what is pending. A page without ClayJS, or with
-// nothing pending, answers true at once; a page WebKit cannot reach answers
-// false, so the person is asked.
-func (w *window) flushed(done func(bool)) {
+// nothing pending, answers true at once; a page the web view cannot reach, or
+// one that has not answered within flushLimit, answers false, so the person is
+// asked.
+func (w *window) flushed(done func(bool)) { w.flushedWithin(flushLimit, done) }
+
+// flushedWithin is flushed with its own limit, shorter for a host that may be gone.
+func (w *window) flushedWithin(limit time.Duration, done func(bool)) {
 	if w.state != stateOpen || w.d.URL() == "" {
 		done(true)
 		return
 	}
-	w.d.Eval(flushBody, func(result string, err error) { done(err == nil && result == "true") })
-}
-
-// flushedWithin is flushed with a limit, for a host that may be gone.
-func (w *window) flushedWithin(limit time.Duration, done func(bool)) {
 	answered := false
 	once := func(ok bool) {
 		if !answered {
@@ -307,10 +312,10 @@ func (w *window) flushedWithin(limit time.Duration, done func(bool)) {
 			done(ok)
 		}
 	}
-	timer := time.AfterFunc(limit, func() { w.d.Post(func() { once(false) }) })
-	w.flushed(func(ok bool) {
-		timer.Stop()
-		once(ok)
+	stop := w.d.After(limit, func() { once(false) })
+	w.d.Eval(flushBody, func(result string, err error) {
+		stop()
+		once(err == nil && result == "true")
 	})
 }
 

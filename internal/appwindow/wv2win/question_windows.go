@@ -512,8 +512,14 @@ func (dlg *questionDialog) relayout(recenter bool) {
 	if dlg.d.onTop {
 		exStyle |= wsExTopMost
 	}
+	// AdjustWindowRectEx sizes the title bar and frame for 96 DPI, which left
+	// the buttons cut in half at 160% scaling (Windows VM pass).
 	outer := rect{Right: lay.ClientW, Bottom: lay.ClientH}
-	procAdjustWindowRectEx.Call(uintptr(unsafe.Pointer(&outer)), style, 0, exStyle)
+	if procAdjustWindowRectExForDpi.Find() == nil {
+		procAdjustWindowRectExForDpi.Call(uintptr(unsafe.Pointer(&outer)), style, 0, exStyle, uintptr(dlg.dpi))
+	} else {
+		procAdjustWindowRectEx.Call(uintptr(unsafe.Pointer(&outer)), style, 0, exStyle)
+	}
 	winW := outer.Right - outer.Left
 	winH := outer.Bottom - outer.Top
 
@@ -537,6 +543,14 @@ func (dlg *questionDialog) relayout(recenter bool) {
 		x, y = ClampQuestionWindow(x, y, winW, winH, work)
 	}
 	procSetWindowPos.Call(uintptr(dlg.hwnd), 0, uintptr(x), uintptr(y), uintptr(winW), uintptr(winH), swpNoZOrder|swpNoActivate)
+	// Whatever the frame turned out to be, the client area must hold the layout.
+	var client rect
+	if ok, _, _ := procGetClientRect.Call(uintptr(dlg.hwnd), uintptr(unsafe.Pointer(&client))); ok != 0 {
+		if w, h, grow := GrowToHoldClient(winW, winH, client.Right-client.Left, client.Bottom-client.Top, lay.ClientW, lay.ClientH); grow {
+			x, y = ClampQuestionWindow(x, y, w, h, work)
+			procSetWindowPos.Call(uintptr(dlg.hwnd), 0, uintptr(x), uintptr(y), uintptr(w), uintptr(h), swpNoZOrder|swpNoActivate)
+		}
+	}
 }
 
 type monitorInfo struct {

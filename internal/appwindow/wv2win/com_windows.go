@@ -99,6 +99,7 @@ var (
 	procSetProcessDpiCtx            = user32.NewProc("SetProcessDpiAwarenessContext")
 	procSetAppUserModelID           = shell32.NewProc("SetCurrentProcessExplicitAppUserModelID")
 	procAdjustWindowRectEx          = user32.NewProc("AdjustWindowRectEx")
+	procAdjustWindowRectExForDpi    = user32.NewProc("AdjustWindowRectExForDpi")
 	procShellNotifyIconW            = shell32.NewProc("Shell_NotifyIconW")
 	procTaskDialogIndirect          = comctl32.NewProc("TaskDialogIndirect")
 	procCoCreateInstance            = ole32.NewProc("CoCreateInstance")

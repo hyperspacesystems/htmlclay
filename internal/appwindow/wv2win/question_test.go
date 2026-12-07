@@ -105,3 +105,16 @@ func TestWin32QuestionLayoutCRLFAndKeyRouting(t *testing.T) {
 		t.Fatalf("VK_TAB = %+v, want unconsumed so IsDialogMessageW moves focus", out)
 	}
 }
+
+// Guards the question window at display scaling: when the frame Windows draws
+// leaves a shorter client area than the layout needs (160% scaling cut the
+// buttons in half in the Windows VM pass), the window grows by the shortfall.
+// Fails when the size ignores the client area the window actually got.
+func TestTheQuestionWindowGrowsToHoldItsLayout(t *testing.T) {
+	if w, h, grow := GrowToHoldClient(780, 600, 749, 540, 749, 590); !grow || w != 780 || h != 650 {
+		t.Fatalf("a client area 50 short = %d x %d (grow %v), want 780 x 650", w, h, grow)
+	}
+	if w, h, grow := GrowToHoldClient(780, 600, 749, 590, 749, 590); grow || w != 780 || h != 600 {
+		t.Fatalf("a client area that fits = %d x %d (grow %v), want it unchanged", w, h, grow)
+	}
+}

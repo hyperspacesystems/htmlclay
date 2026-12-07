@@ -15,9 +15,11 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/panphora/htmlclay/internal/appcore"
 	"github.com/panphora/htmlclay/internal/appworker"
+	"github.com/panphora/htmlclay/internal/clayruntime"
 	"github.com/panphora/htmlclay/internal/codeset"
 	"github.com/panphora/htmlclay/internal/confirm"
 	"github.com/panphora/htmlclay/internal/htmlfileapps"
@@ -916,6 +918,17 @@ func (a *app) pageUnpinned(ctx context.Context, path, documentURL string, fetch 
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, false
+	}
+	// The page is served with its ClayJS tag pointing at HTML Clay's own copy,
+	// so the check reads the tag the same way (serveHtml's projectServed).
+	if utf8.Valid(data) {
+		if r := clayruntime.ProjectRuntimeHTML(data, clayruntime.Options{
+			Releases:        clayruntime.Releases,
+			SelectedVersion: clayruntime.Selected,
+			DocumentURL:     documentURL,
+		}); len(r.Mappings) > 0 {
+			data = []byte(r.HTML)
+		}
 	}
 	projected := htmlfileapps.ProjectOutsideScripts(data, func(rawURL string) (string, bool) {
 		if _, ok := pinnableScript(rawURL, documentURL, httpsScript); !ok {

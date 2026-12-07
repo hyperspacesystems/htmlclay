@@ -19,8 +19,8 @@ func OpenURL(url string) error {
 // Reveal opens Explorer with path selected. Explorer exits with status 1 even
 // when it succeeded, so an exit status is not a failure here.
 func Reveal(path string) error {
-	cmd := exec.Command("explorer", "/select,"+path)
-	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.CREATE_NO_WINDOW}
+	cmd := exec.Command("explorer")
+	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.CREATE_NO_WINDOW, CmdLine: revealCommandLine(path)}
 	err := cmd.Run()
 	var exitErr *exec.ExitError
 	if err != nil && !errors.As(err, &exitErr) {

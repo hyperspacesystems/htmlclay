@@ -32,6 +32,7 @@ type fakeDriver struct {
 	pickPath       string
 	evalOut        string
 	evalErr        error
+	evalHangs      bool
 	title          string
 	bounds         Rect
 	status         *StatusItem
@@ -95,7 +96,9 @@ func (f *fakeDriver) SetDocumentPath(oldPath, newPath string) {
 }
 func (f *fakeDriver) Eval(s string, done func(string, error)) {
 	f.evalScripts = append(f.evalScripts, s)
-	done(f.evalOut, f.evalErr)
+	if !f.evalHangs {
+		done(f.evalOut, f.evalErr)
+	}
 }
 func (f *fakeDriver) Deliver(d string)   { f.delivered = append(f.delivered, d) }
 func (f *fakeDriver) SetTitle(t string)  { f.title = t }
@@ -397,6 +400,36 @@ func TestClosingAsksWhenSavingFails(t *testing.T) {
 	r.d.answer(t, 1)
 	if r.d.quit == nil || *r.d.quit != 0 {
 		t.Fatal("Close Anyway did not close")
+	}
+}
+
+// A page that never answers the save (its script context gone, found in the
+// Windows VM pass) still lets the window close: after the limit the person is
+// asked, as for a failed save. Bug that fails it: the save before closing with
+// no limit, which left X, Alt+F4, Ctrl+W and Quit all ignored.
+func TestClosingAsksWhenThePageNeverAnswersTheSave(t *testing.T) {
+	r := newRig(t)
+	r.launch()
+	r.d.evalHangs = true
+	r.w.CloseRequested()
+	r.w.CloseRequested()
+	if r.d.quit != nil || len(r.d.alerts) != 0 {
+		t.Fatalf("before the limit: quit %v, alerts %+v", r.d.quit, r.d.alerts)
+	}
+	fired := false
+	for _, ft := range r.d.timers {
+		if ft.delay == flushLimit && !ft.cancelled && !ft.fired {
+			ft.fired = true
+			ft.fn()
+			fired = true
+		}
+	}
+	if !fired || len(r.d.alerts) != 1 || r.d.alerts[0].Title != words.unsavedTitle {
+		t.Fatalf("after the limit: timer fired %v, alerts %+v", fired, r.d.alerts)
+	}
+	r.d.answer(t, 1)
+	if r.d.quit == nil || *r.d.quit != 0 {
+		t.Fatal("Close Anyway did not close a window whose page never answered")
 	}
 }
 

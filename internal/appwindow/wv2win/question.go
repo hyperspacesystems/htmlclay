@@ -256,3 +256,11 @@ func ClampQuestionWindow(x, y, winW, winH int32, workArea winapi.Rect) (int32, i
 	}
 	return x, y
 }
+
+// GrowToHoldClient is the window size whose client area holds wantW by wantH,
+// given the window's size now and the client area it got. grow is false when
+// the client area already holds the layout.
+func GrowToHoldClient(winW, winH, clientW, clientH, wantW, wantH int32) (w, h int32, grow bool) {
+	w, h = winW+max(wantW-clientW, 0), winH+max(wantH-clientH, 0)
+	return w, h, w != winW || h != winH
+}

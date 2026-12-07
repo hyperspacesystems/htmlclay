@@ -453,12 +453,14 @@ func TestAPageWithAnUnpinnableOutsideScriptCannotRunCommands(t *testing.T) {
 	if err := os.WriteFile(beside, []byte("let b = 2"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(page, []byte(`<script src="lib.js"></script>`), 0o644); err != nil {
+	// ClayJS's documented tag is served as HTML Clay's own copy, so it counts
+	// as pinned (a Windows VM pass found every such page refused).
+	if err := os.WriteFile(page, []byte(`<script src="https://clayjs.com/v1/clay.js?plugins=cms"></script><script src="lib.js"></script>`), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	asked := answerAsks(t, a, askStep{appcore.RequestAppFullAccess, "allow", ""})
 	if reply := runPage(t, a, page, "", "0000000000000002", "printf", "hi"); reply["ok"] != true {
-		t.Fatalf("a run with only the page's own script = %v, want it to ask and run", reply)
+		t.Fatalf("a run with ClayJS's tag and the page's own script = %v, want it to ask and run", reply)
 	}
 	<-asked
 }
