@@ -275,7 +275,7 @@ func (a *app) beginDocumentAsk(path string, v tier.Verdict) bool {
 // raiseOpenQuestions brings every open question about document to the front of
 // the request window. It reports whether there was one.
 func (a *app) raiseOpenQuestions(document string) bool {
-	if !a.shell {
+	if !(a.shell || (a.nativeGrants && htmlfileapps.Available())) {
 		return false
 	}
 	path := document
@@ -532,7 +532,7 @@ func (a *app) documentAsk(path, program string, v tier.Verdict) confirm.Ask {
 // so the Linux test box checks the Mac's answers too.
 func unknownDocumentAnswers(goos string) []string {
 	drop := documentAnswerClaim
-	if goos == "darwin" {
+	if htmlfileapps.AvailableOn(goos) {
 		drop = documentAnswerTrust
 	}
 	return slices.DeleteFunc(appcore.AnswersFor(appcore.RequestUnknownDocument), func(a string) bool { return a == drop })
@@ -551,7 +551,7 @@ func (a *app) claimable(path string, v tier.Verdict) bool {
 // whether the file is theirs now.
 func (a *app) askClaim(ctx context.Context, path string) bool {
 	v, data := a.readTier(path)
-	if data == nil || !a.claimable(path, v) || !a.shell {
+	if data == nil || !a.claimable(path, v) || !(a.shell || (a.nativeGrants && htmlfileapps.Available())) {
 		return false
 	}
 	folder := filepath.Dir(path)
@@ -604,6 +604,7 @@ const (
 	documentDialogAllowLabel = "Allow for this HTML file"
 	documentDialogDenyLabel  = "Don't allow"
 	documentDialogTrustLabel = "Trust it like a file I made"
+	documentDialogClaimLabel = "This File Is Mine"
 )
 
 // closeChoice is the answer a closed, cancelled or timed out dialog reports.
@@ -619,7 +620,10 @@ func (d documentDialog) Ask(_ context.Context, ask confirm.Ask) (confirm.Reply, 
 		Deny:   documentDialogDenyLabel,
 	}
 	canTrust := slices.Contains(ask.Answers, documentAnswerTrust)
-	if !canTrust {
+	claimHere := !canTrust && slices.Contains(ask.Answers, documentAnswerClaim) && d.app.nativeGrants && htmlfileapps.Available()
+	if claimHere {
+		labels.Always = documentDialogClaimLabel
+	} else if !canTrust {
 		labels.Always = ""
 	}
 	refuse := documentAnswerDeny
@@ -643,6 +647,9 @@ func (d documentDialog) Ask(_ context.Context, ask confirm.Ask) (confirm.Reply, 
 	case platform.ConfirmDeny:
 		return confirm.Reply{ID: ask.ID, Choice: refuse}, nil
 	case platform.ConfirmAllowAlways:
+		if claimHere {
+			return confirm.Reply{ID: ask.ID, Choice: documentAnswerClaim}, nil
+		}
 		if !canTrust {
 			return confirm.Reply{ID: ask.ID, Choice: helperAnswerAllowDocument}, nil
 		}

@@ -35,7 +35,7 @@ var (
 )
 
 const (
-	programsUnavailableText = "HTML Clay no longer runs programs on the Mac, so choose Install as app\u2026 in this HTML file's menu to use an HTML file app instead." // copy: Carbon, milestone 6, copy-carbon.md line 6 (a)
+	programsUnavailableText = "HTML Clay no longer runs programs, so choose Install as app\u2026 in this HTML file's menu to use an HTML file app instead." // copy: Carbon, milestone 6, copy-carbon.md line 6 (a)
 	programsOffText         = "Programs are off in HTML Clay. Turn on AI Editing in HTML Clay's menu, then try again."
 	programsChangeText      = "This page can read files, not change them. Only documents you made or trusted can change files. Run htmlclay trust on this file, then run the program again."
 	maxProgramInput         = 256 << 10
