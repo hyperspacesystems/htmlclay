@@ -222,11 +222,12 @@ func TestWindowsPaths(t *testing.T) {
 		t.Errorf("WindowsWebViewSharedDir = %q, want %q", got, shared)
 	}
 	wantPaths := []string{
+		filepath.Join(shared, "EBWebView", "WV2Profile_app-"+lnkTestID),
 		filepath.Join(shared, "EBWebView", "app-"+lnkTestID),
 		filepath.Join(shared, "app-"+lnkTestID),
 		data,
 	}
-	if got := AppDataPaths(home, WindowsAppID(lnkTestID)); len(got) != len(wantPaths) || got[0] != wantPaths[0] || got[1] != wantPaths[1] || got[2] != wantPaths[2] {
+	if got := AppDataPaths(home, WindowsAppID(lnkTestID)); !slices.Equal(got, wantPaths) {
 		t.Errorf("AppDataPaths = %v, want %v", got, wantPaths)
 	}
 	if got := AppDataPaths(home, WindowsAppID("nope")); got != nil {
