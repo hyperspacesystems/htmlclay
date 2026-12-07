@@ -8,6 +8,7 @@ const MAX_BYTES = Number('{{MAX_BYTES}}');
 const KEEP_IMAGES = Number('{{IMAGES}}') === 1;
 const KEEP_VIDEO = Number('{{VIDEO}}') === 1;
 const KEEP_AUDIO = Number('{{AUDIO}}') === 1;
+const TEST_UPSTREAMS = '{{TEST_UPSTREAMS}}'.split(',').filter(Boolean);
 const downUntil = new Map();
 const handedAt = new Map();
 
@@ -43,6 +44,7 @@ function mirrored(req) {
 // A service on this computer or its local network (Ollama, a dev server) answers
 // live, so its requests go straight to the network and no copy answers for it.
 function local(url) {
+  if (TEST_UPSTREAMS.includes(url.host)) return false;
   const h = url.hostname;
   return h === 'localhost' || h.endsWith('.localhost') || h.endsWith('.local') || h === '[::1]' ||
     /^(127|10|0)\./.test(h) || /^192\.168\./.test(h) || /^169\.254\./.test(h) ||

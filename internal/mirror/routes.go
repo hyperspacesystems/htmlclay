@@ -12,6 +12,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -58,6 +59,9 @@ type Handler struct {
 	Fetch *Fetcher
 	// Off reports whether the person switched offline copies off. Nil reads as on.
 	Off func() bool
+	// TestUpstreams are host:port addresses on this computer that the offline
+	// copies end-to-end test uses as its internet. Every real launch has none.
+	TestUpstreams []string
 
 	jobsOnce  sync.Once
 	jobs      chan struct{}
@@ -198,6 +202,7 @@ func (h *Handler) serveWorker(w http.ResponseWriter, r *http.Request) {
 	body = bytes.Replace(body, []byte("{{IMAGES}}"), flag(p.Images), 1)
 	body = bytes.Replace(body, []byte("{{VIDEO}}"), flag(p.Video), 1)
 	body = bytes.Replace(body, []byte("{{AUDIO}}"), flag(p.Audio), 1)
+	body = bytes.Replace(body, []byte("{{TEST_UPSTREAMS}}"), []byte(strings.Join(h.TestUpstreams, ",")), 1)
 	w.Write(body)
 }
 
@@ -261,7 +266,7 @@ func (h *Handler) serveStore(w http.ResponseWriter, r *http.Request, origin stri
 		http.Error(w, "Bad Request", http.StatusBadRequest)
 		return
 	}
-	if h.off() || localAddress(target) {
+	if h.off() || h.local(target) {
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
@@ -306,12 +311,15 @@ func (h *Handler) serveStore(w http.ResponseWriter, r *http.Request, origin stri
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// localAddress reports a URL on this computer or its local network. An answer from
-// a local service (Ollama, a dev server) is live: a copy of it would go on answering
-// for the service after it stopped.
-func localAddress(target string) bool {
+// local reports a URL on this computer or its local network, other than a test
+// upstream. An answer from a local service (Ollama, a dev server) is live: a copy
+// of it would go on answering for the service after it stopped.
+func (h *Handler) local(target string) bool {
 	u, err := url.Parse(target)
 	if err != nil {
+		return false
+	}
+	if slices.Contains(h.TestUpstreams, u.Host) {
 		return false
 	}
 	host := strings.ToLower(u.Hostname())

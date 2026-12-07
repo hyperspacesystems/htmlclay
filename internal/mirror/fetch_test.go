@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -136,10 +137,18 @@ func TestStoringAChangedStylesheetFromAPageRevalidatesItsReferences(t *testing.T
 	}))
 	defer cdn.Close()
 
+	// The page hands over the stylesheet under a public name: the store route
+	// keeps no copy for a local address, which the test server's own is.
 	store := openStore(t, mirror.DefaultLimits)
-	dial := allowOnly(cdn.Listener.Addr().String())
+	host := "cdn.example:" + strconv.Itoa(cdn.Listener.Addr().(*net.TCPAddr).Port)
+	dial := func(ctx context.Context, network, want string) (net.Conn, error) {
+		if want == host {
+			return (&net.Dialer{}).DialContext(ctx, network, cdn.Listener.Addr().String())
+		}
+		return egress.DialPublic(ctx, network, want)
+	}
 	f := mirror.NewFetcher(store, dial)
-	root := cdn.URL + "/css/root.css"
+	root := "http://" + host + "/css/root.css"
 	if err := f.Fetch(context.Background(), "a.localhost", root, mirror.Hints{}, "host"); err != nil {
 		t.Fatalf("first Fetch: %v", err)
 	}
@@ -148,7 +157,7 @@ func TestStoringAChangedStylesheetFromAPageRevalidatesItsReferences(t *testing.T
 	mu.Unlock()
 
 	h := &mirror.Handler{Store: store, Fetch: mirror.NewFetcher(store, dial)}
-	req := httptest.NewRequest("POST", "http://a.localhost/_/offline/store?url="+url.QueryEscape(cdn.URL+"/css/style.css")+"&dest=style", strings.NewReader("@import url(\"/css/root.css\");"))
+	req := httptest.NewRequest("POST", "http://a.localhost/_/offline/store?url="+url.QueryEscape("http://"+host+"/css/style.css")+"&dest=style", strings.NewReader("@import url(\"/css/root.css\");"))
 	req.Header.Set("Sec-Fetch-Site", "same-origin")
 	req.Header.Set("Clay-Content-Type", "text/css")
 	rec := httptest.NewRecorder()

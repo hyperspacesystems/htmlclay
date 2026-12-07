@@ -161,6 +161,14 @@ func TestStoreRefusesNonHTTPAndOversizedBodies(t *testing.T) {
 	if rec := post("https://cdn.example/b.js", "x"); rec.Code != http.StatusNoContent || store.Held("a.localhost", []string{"https://cdn.example/b.js"}) != 1 {
 		t.Fatalf("a copy from the internet = %d and not held, want it kept", rec.Code)
 	}
+	// The end-to-end test's stand-in CDN on this computer counts as the internet;
+	// every other local address still does not.
+	h.TestUpstreams = []string{"127.0.0.1:3000"}
+	post("http://127.0.0.1:3000/x.js", "x")
+	post("http://127.0.0.1:3001/x.js", "x")
+	if store.Held("a.localhost", []string{"http://127.0.0.1:3000/x.js"}) != 1 || store.Held("a.localhost", []string{"http://127.0.0.1:3001/x.js"}) != 0 {
+		t.Fatal("want a copy from the test upstream kept and none from another local port")
+	}
 }
 
 // The boot tag every served document carries points here. The script runs before any

@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -889,7 +890,10 @@ func (a *app) openMirror() *mirror.Handler {
 		dir = real
 	}
 	a.rt.mirrorDir = dir
-	return a.mirrorHandler(store, testUpstreamDial(os.Getenv("HTMLCLAY_OFFLINE_TEST_UPSTREAM")))
+	upstreams := testUpstreams(os.Getenv("HTMLCLAY_OFFLINE_TEST_UPSTREAM"))
+	h := a.mirrorHandler(store, testUpstreamDial(upstreams))
+	h.TestUpstreams = upstreams
+	return h
 }
 
 // mirrorHandler serves and fills store: nothing while offline copies are off,
@@ -920,19 +924,30 @@ func offlinePolicyOf(s config.OfflineSettings) appcore.OfflinePolicy {
 	}
 }
 
-// testUpstreamDial lets the offline copies end-to-end test reach its stand-in CDN on this
-// computer: list is comma-separated host:port addresses that skip the public internet
-// check. Empty, as in every real launch, is egress.DialPublic alone.
-func testUpstreamDial(list string) func(ctx context.Context, network, addr string) (net.Conn, error) {
-	if list == "" {
+// testUpstreams reads HTMLCLAY_OFFLINE_TEST_UPSTREAM: the comma-separated host:port
+// addresses of the offline copies end-to-end test's stand-in CDN on this computer.
+// Every real launch has none. Only address characters are kept, since the worker
+// script carries the list.
+func testUpstreams(list string) []string {
+	var out []string
+	for _, addr := range strings.Split(list, ",") {
+		addr = strings.TrimSpace(addr)
+		if addr != "" && strings.Trim(addr, "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ.:[]-") == "" {
+			out = append(out, addr)
+		}
+	}
+	return out
+}
+
+// testUpstreamDial lets the offline copies end-to-end test reach its stand-in CDN:
+// the upstreams skip the public internet check. None, as in every real launch, is
+// egress.DialPublic alone.
+func testUpstreamDial(upstreams []string) func(ctx context.Context, network, addr string) (net.Conn, error) {
+	if len(upstreams) == 0 {
 		return nil
 	}
-	allowed := map[string]bool{}
-	for _, addr := range strings.Split(list, ",") {
-		allowed[strings.TrimSpace(addr)] = true
-	}
 	return func(ctx context.Context, network, addr string) (net.Conn, error) {
-		if allowed[addr] {
+		if slices.Contains(upstreams, addr) {
 			return (&net.Dialer{}).DialContext(ctx, network, addr)
 		}
 		return egress.DialPublic(ctx, network, addr)
