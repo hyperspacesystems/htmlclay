@@ -92,7 +92,7 @@ func TestDecideV2(t *testing.T) {
 			Unpinned: []string{"https://cdn.example.com/x.js"}, Rows: []Grant{allow("full-access", "", false)}},
 			Verdict{Kind: Refused, Code: "unpinned_script", URL: "https://cdn.example.com/x.js"}},
 
-		// Row 5: Pending asks AskCodeChange for full-access and kept folders, while other powers keep working.
+		// Row 5: Pending asks AskCodeChange for full-access, kept folders and clipboard reads, while other powers keep working.
 		{"row 5 pending asks code change on full-access", Input{Rec: pending, Declared: all, Power: "full-access",
 			Rows: []Grant{allow("full-access", "", true)}},
 			Verdict{Kind: AskCodeChange}},
@@ -124,6 +124,13 @@ func TestDecideV2(t *testing.T) {
 		{"row 5 your app in a shared folder asks about code it never accepted", Input{Rec: yours, Declared: all, Power: "full-access", Shared: true,
 			Code: codeB, Rows: []Grant{allow("full-access", "", false)}},
 			Verdict{Kind: AskCodeChange}},
+		{"row 5 pending on shared yours asks code change before a clipboard read", Input{Rec: yoursPending, Declared: all, Power: KeyClipboardRead, Shared: true},
+			Verdict{Kind: AskCodeChange}},
+		{"row 5 pending on an app from elsewhere asks code change before a clipboard read", Input{Rec: pending, Declared: all, Power: KeyClipboardRead,
+			Rows: []Grant{allow(KeyClipboardRead, "", false)}},
+			Verdict{Kind: AskCodeChange}},
+		{"row 5 pending on shared yours leaves clipboard writes working", Input{Rec: yoursPending, Declared: all, Power: "clipboard", Shared: true},
+			Verdict{Kind: Granted}},
 		{"row 5 unaccepted loaded code leaves notifications working", Input{Rec: elsewhere, Declared: all, Power: "notifications", Code: codeB},
 			Verdict{Kind: Granted}},
 

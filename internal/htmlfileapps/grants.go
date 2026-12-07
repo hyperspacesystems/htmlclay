@@ -512,10 +512,11 @@ func (in Input) Checked() bool {
 }
 
 // codeGated reports whether a call waits for the code-change question while
-// code waits: full access and a kept folder.
+// code waits: full access, a kept folder and reading the clipboard (David,
+// 2026-12-04: under a shared folder's switch, clipboard reads wait too).
 func codeGated(power, scope string) bool {
 	power = normalizePower(power)
-	return power == "full-access" || power == "files" && scope != ""
+	return power == "full-access" || power == KeyClipboardRead || power == "files" && scope != ""
 }
 
 // GrantKey is the grant key a call is judged under: reading the clipboard is
