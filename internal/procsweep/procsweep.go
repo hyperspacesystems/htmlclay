@@ -42,6 +42,33 @@ type Sweeper struct {
 	Launcher    int    // never killed
 	Coalition   uint64 // kill members of this resource coalition
 	Responsible int    // kill processes this process is responsible for
+	// Descendants kills every process whose parent chain reaches Self, except
+	// the web view's own helpers and what they started. Only an app window
+	// process sets it, after BecomeSubreaper, so orphans come back to it.
+	Descendants bool
+}
+
+// ForWindow is an app window process's sweeper on Windows and Linux: Self is
+// the window process, and HTML Clay, its parent, is never touched.
+func ForWindow() Sweeper {
+	return Sweeper{Self: os.Getpid(), Launcher: os.Getppid(), Descendants: descendantsAvailable}
+}
+
+// Inherited wraps the session pipe's write end, which HTML Clay passed this
+// window process as fd. It is marked close-on-exec, so only commands (which
+// get it as an extra descriptor) hold it, never the web view's helpers. ok is
+// false when fd is not a pipe.
+func Inherited(fd uintptr, name string) (*Pipe, bool) {
+	f := os.NewFile(fd, name)
+	if f == nil {
+		return nil, false
+	}
+	h := pipeHandleOf(f)
+	if h == 0 {
+		return nil, false
+	}
+	closeOnExec(fd)
+	return &Pipe{Write: f, handle: h}, true
 }
 
 // ForWorker is the worker's sweeper; the launcher is the worker's parent. The
@@ -103,7 +130,9 @@ func (p *Pipe) Started() { p.Write.Close() }
 // Close ends the pipe. Call it only after the last sweep that uses it.
 func (p *Pipe) Close() {
 	p.Write.Close()
-	p.read.Close()
+	if p.read != nil {
+		p.read.Close()
+	}
 }
 
 // Sweep kills, passes times and wait apart, every process that holds one of
@@ -142,7 +171,27 @@ func (s Sweeper) match(pid int, pipes []*Pipe) bool {
 	if !hit && s.Responsible != 0 && responsibleFor(pid) == s.Responsible {
 		hit = true
 	}
+	if !hit && s.Descendants && descendantOf(pid, s.Self, parentOf, helperRoot) {
+		hit = true
+	}
 	return hit && !systemService(pid)
+}
+
+// descendantOf reports whether pid's parent chain reaches self without
+// passing through a helper root: a direct child of self that the web view
+// started (spare). A chain longer than 128 steps or with a loop counts as no.
+func descendantOf(pid, self int, parent func(int) int, spare func(pid, self int) bool) bool {
+	for p, hops := pid, 0; p > 1 && hops < 128; hops++ {
+		up := parent(p)
+		if up == self {
+			return !spare(p, self)
+		}
+		if up <= 1 || up == p {
+			return false
+		}
+		p = up
+	}
+	return false
 }
 
 // systemService is a helper macOS starts for the launcher, such as WebKit's

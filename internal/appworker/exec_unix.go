@@ -39,6 +39,9 @@ func (w *worker) exec(op Op) {
 	r.err = &capture{w: w, id: op.ID, name: "stderr", stream: e.Stream}
 	cmd.Stdout, cmd.Stderr = r.out, r.err
 	cmd.ExtraFiles = []*os.File{pipe.Write}
+	if w.session != nil {
+		cmd.ExtraFiles = append(cmd.ExtraFiles, w.session.Write)
+	}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.WaitDelay = leaderGrace
 	w.rmu.Lock()
@@ -57,6 +60,7 @@ func (w *worker) exec(op Op) {
 	pipe.Started()
 	r.cmd = cmd
 	w.runs[op.ID] = r
+	w.leaders[cmd.Process.Pid] = true
 	w.rmu.Unlock()
 	w.send(Result{ID: op.ID, PID: cmd.Process.Pid})
 	go w.wait(r, e.TimeoutMs)
@@ -71,6 +75,9 @@ func (w *worker) wait(r *running, timeoutMs int) {
 		defer t.Stop()
 	}
 	r.cmd.Wait()
+	w.rmu.Lock()
+	delete(w.leaders, r.cmd.Process.Pid)
+	w.rmu.Unlock()
 	signalGroup(r.cmd.Process.Pid, syscall.SIGKILL)
 	w.rmu.Lock()
 	owned, end := r.owned, r.end
@@ -152,6 +159,9 @@ func (w *worker) stopAll(end string) {
 	for _, r := range runs {
 		signalGroup(r.cmd.Process.Pid, syscall.SIGKILL)
 		pipes = append(pipes, r.pipe)
+	}
+	if w.session != nil {
+		pipes = append(pipes, w.session)
 	}
 	w.sweep.Sweep(pipes, 3, 100*time.Millisecond)
 	for _, r := range runs {

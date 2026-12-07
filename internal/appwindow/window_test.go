@@ -1,0 +1,382 @@
+package appwindow
+
+import (
+	"bufio"
+	"encoding/json"
+	"io"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/panphora/htmlclay/internal/htmlfileapps"
+)
+
+// fakeDriver records what the controller asked for. Post runs at once, so a
+// test runs on one goroutine.
+type fakeDriver struct {
+	mu        sync.Mutex
+	url       string
+	opened    *Spec
+	shown     []string
+	hidden    int
+	reloads   int
+	quit      *int
+	alerts    []Alert
+	answers   []func(int)
+	picks     []Pick
+	pickPath  string
+	evalOut   string
+	evalErr   error
+	title     string
+	bounds    Rect
+	status    *StatusItem
+	menus     []Menu
+	lacks     map[string]bool
+	delivered []string
+	shortcuts map[string]bool
+	onTop     bool
+}
+
+func newFake() *fakeDriver {
+	return &fakeDriver{evalOut: "true", bounds: Rect{Width: 800, Height: 600}, lacks: map[string]bool{}, shortcuts: map[string]bool{}}
+}
+
+func (f *fakeDriver) Post(fn func())                          { fn() }
+func (f *fakeDriver) Run() int                                { return 0 }
+func (f *fakeDriver) Quit(code int)                           { f.quit = &code }
+func (f *fakeDriver) Open(s Spec, ev Events) error            { f.opened = &s; f.url = s.URL; return nil }
+func (f *fakeDriver) Show(token string)                       { f.shown = append(f.shown, token) }
+func (f *fakeDriver) Hide()                                   { f.hidden++ }
+func (f *fakeDriver) Visible() bool                           { return true }
+func (f *fakeDriver) Active() bool                            { return true }
+func (f *fakeDriver) RequestAttention()                       {}
+func (f *fakeDriver) Load(u string)                           { f.url = u }
+func (f *fakeDriver) Reload()                                 { f.reloads++ }
+func (f *fakeDriver) URL() string                             { return f.url }
+func (f *fakeDriver) Eval(s string, done func(string, error)) { done(f.evalOut, f.evalErr) }
+func (f *fakeDriver) Deliver(d string)                        { f.delivered = append(f.delivered, d) }
+func (f *fakeDriver) SetTitle(t string)                       { f.title = t }
+func (f *fakeDriver) Bounds() Rect                            { return f.bounds }
+func (f *fakeDriver) SetBounds(r Rect)                        { f.bounds = r }
+func (f *fakeDriver) SetZoom(z float64)                       {}
+func (f *fakeDriver) Print()                                  {}
+func (f *fakeDriver) ShowFind(bool)                           {}
+func (f *fakeDriver) SetFindText(string)                      {}
+func (f *fakeDriver) FindNext(bool)                           {}
+func (f *fakeDriver) SetMenus(m []Menu)                       { f.menus = m }
+func (f *fakeDriver) Alert(a Alert, done func(int)) {
+	f.alerts = append(f.alerts, a)
+	f.answers = append(f.answers, done)
+}
+func (f *fakeDriver) Pick(p Pick, done func(string))       { f.picks = append(f.picks, p); done(f.pickPath) }
+func (f *fakeDriver) SetBadge(string)                      {}
+func (f *fakeDriver) Close()                               {}
+func (f *fakeDriver) Notify(Notification) (string, string) { return "", "" }
+func (f *fakeDriver) WriteClipboard(string)                {}
+func (f *fakeDriver) ReadClipboard(done func(string))      { done("clip") }
+func (f *fakeDriver) RegisterShortcut(id string, a htmlfileapps.Accelerator) (string, string) {
+	f.shortcuts[id] = true
+	return "", ""
+}
+func (f *fakeDriver) UnregisterShortcut(id string) { delete(f.shortcuts, id) }
+func (f *fakeDriver) SetAlwaysOnTop(on bool)       { f.onTop = on }
+func (f *fakeDriver) SetStatusItem(s *StatusItem)  { f.status = s }
+func (f *fakeDriver) Lacks(p string) bool          { return f.lacks[p] }
+
+// answer clicks button on the oldest open alert.
+func (f *fakeDriver) answer(t *testing.T, button int) {
+	t.Helper()
+	if len(f.answers) == 0 {
+		t.Fatal("no alert is open")
+	}
+	done := f.answers[0]
+	f.answers, f.alerts = f.answers[1:], f.alerts[1:]
+	done(button)
+}
+
+// rig is a window with a fake driver; frames is every line the window sent.
+type rig struct {
+	t      *testing.T
+	d      *fakeDriver
+	w      *window
+	mu     sync.Mutex
+	frames []htmlfileapps.Frame
+}
+
+type frameSink struct{ r *rig }
+
+func (s frameSink) Write(p []byte) (int, error) {
+	for _, line := range strings.Split(strings.TrimSpace(string(p)), "\n") {
+		var f htmlfileapps.Frame
+		if json.Unmarshal([]byte(line), &f) == nil {
+			s.r.mu.Lock()
+			s.r.frames = append(s.r.frames, f)
+			s.r.mu.Unlock()
+		}
+	}
+	return len(p), nil
+}
+
+const docURL = "http://htmlclay1.localhost:1212/notes.htmlclay"
+
+func newRig(t *testing.T) *rig {
+	t.Helper()
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	r := &rig{t: t, d: newFake()}
+	r.w = newWindow(htmlfileapps.NewID(), t.TempDir(), r.d, &link{r: bufio.NewReader(strings.NewReader("")), out: frameSink{r}}, nil)
+	return r
+}
+
+// launch answers the hello with a launch and commits the first load.
+func (r *rig) launch() {
+	r.w.heard(&hostLine{Frame: htmlfileapps.Frame{Type: "launch", URL: docURL, Path: "/home/sam/notes.htmlclay"}, Origin: "http://htmlclay1.localhost:1212", Title: "Notes"})
+	r.w.Response(docURL, "n1")
+	r.w.Committed(docURL)
+}
+
+func (r *rig) sent() []htmlfileapps.Frame {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return append([]htmlfileapps.Frame(nil), r.frames...)
+}
+
+func (r *rig) last() htmlfileapps.Frame {
+	r.t.Helper()
+	all := r.sent()
+	if len(all) == 0 {
+		r.t.Fatal("the window sent nothing")
+	}
+	return all[len(all)-1]
+}
+
+// post sends one page call and returns what the page got, or "" while pending.
+func (r *rig) post(body string) *string {
+	got := new(string)
+	r.w.Message(body, func(a string) { *got = a })
+	return got
+}
+
+// A call reaches HTML Clay under its load's key, and HTML Clay's answer
+// reaches the page. Bug that fails it: keying calls by the page's id alone, so
+// a stale reply from the last load answers this one.
+func TestACallReachesHTMLClayAndItsAnswerReachesThePage(t *testing.T) {
+	r := newRig(t)
+	r.launch()
+	if p := r.last(); p.Type != "page" || p.ID != "1" || p.Served != "n1" {
+		t.Fatalf("page frame = %+v", p)
+	}
+	got := r.post(`{"id":"c1","power":"ai","method":"available","args":{}}`)
+	if c := r.last(); c.Type != "call" || c.ID != "1.c1" || c.Power != "ai" {
+		t.Fatalf("call frame = %+v", c)
+	}
+	r.w.heard(&hostLine{Frame: htmlfileapps.Frame{Type: "reply", ID: "1.c1", OK: true, Value: json.RawMessage(`{"yes":1}`)}})
+	if *got != `{"ok":true,"value":{"yes":1}}` {
+		t.Fatalf("page got %s", *got)
+	}
+}
+
+// A page at another address of the same origin gets permission_denied, and
+// shapes, sizes and the in-flight limit hold. Bug that fails it: checking the
+// origin and not the path, so a sibling file runs with this app's powers.
+func TestTheBridgeChecksBeforeHTMLClayDoes(t *testing.T) {
+	r := newRig(t)
+	r.launch()
+	r.d.url = "http://htmlclay1.localhost:1212/other.htmlclay"
+	if got := r.post(`{"id":"a","power":"ai","method":"available"}`); !strings.Contains(*got, "permission_denied") {
+		t.Fatalf("sibling got %s", *got)
+	}
+	r.d.url = docURL
+	if got := r.post(`{"id":"bad id","power":"ai","method":"available"}`); !strings.Contains(*got, "invalid") {
+		t.Fatalf("bad id got %s", *got)
+	}
+	big := `{"id":"b","power":"files","method":"read","args":{"x":"` + strings.Repeat("a", 1<<20) + `"}}`
+	if got := r.post(big); !strings.Contains(*got, "too_large") {
+		t.Fatalf("big args got %.80s", *got)
+	}
+	for i := 0; i < maxInFlight; i++ {
+		r.post(`{"id":"q` + string(rune('a'+i)) + `","power":"ai","method":"available"}`)
+	}
+	if got := r.post(`{"id":"z","power":"ai","method":"available"}`); !strings.Contains(*got, "busy") {
+		t.Fatalf("ninth call got %s", *got)
+	}
+}
+
+// A commit with no response of its own reloads from HTML Clay, once in ten
+// seconds. Bug that fails it: no time guard, so a host that never names a load
+// makes the window reload forever.
+func TestABackForwardCommitReloadsOnceInTenSeconds(t *testing.T) {
+	r := newRig(t)
+	r.launch()
+	r.w.Committed(docURL)
+	r.w.Committed(docURL)
+	if r.d.reloads != 1 {
+		t.Fatalf("reloaded %d times", r.d.reloads)
+	}
+}
+
+// A power the desktop lacks answers unavailable and never reaches HTML Clay,
+// so the person is never asked for it. Bug that fails it: sending the call
+// first, which makes HTML Clay ask about a menu bar item GNOME cannot show.
+func TestAPowerTheDesktopLacksIsUnavailable(t *testing.T) {
+	r := newRig(t)
+	r.launch()
+	r.d.lacks["menu-bar"] = true
+	before := len(r.sent())
+	if got := r.post(`{"id":"u","power":"menu-bar","method":"use"}`); !strings.Contains(*got, `"unavailable"`) {
+		t.Fatalf("use got %s", *got)
+	}
+	if len(r.sent()) != before {
+		t.Fatalf("sent %+v", r.sent()[before:])
+	}
+}
+
+// A native reply runs the method the window recorded: an empty title is the
+// app's name and a width under 100 becomes 100. Bug that fails it: acting on
+// the method HTML Clay's line names instead of the recorded one.
+func TestNativeWindowMethods(t *testing.T) {
+	r := newRig(t)
+	r.launch()
+	got := r.post(`{"id":"t","power":"app","method":"setTitle","args":{"title":"  "}}`)
+	r.w.heard(&hostLine{Frame: htmlfileapps.Frame{Type: "reply", ID: "1.t", Native: true, Method: "setBounds"}})
+	if r.d.title != "Notes" || *got != okText {
+		t.Fatalf("title %q, page got %s", r.d.title, *got)
+	}
+	r.post(`{"id":"b","power":"app","method":"setBounds","args":{"width":50,"height":30000}}`)
+	r.w.heard(&hostLine{Frame: htmlfileapps.Frame{Type: "reply", ID: "1.b", Native: true}})
+	if r.d.bounds.Width != 100 || r.d.bounds.Height != 20000 {
+		t.Fatalf("bounds %+v", r.d.bounds)
+	}
+}
+
+// A refused pick says why, then shows the panel again, and the choice goes
+// back to HTML Clay as a native frame. Bug that fails it: dropping the refusal.
+func TestARefusedPickSaysWhyThenAsksAgain(t *testing.T) {
+	r := newRig(t)
+	r.launch()
+	r.d.pickPath = "/home/sam/Notes"
+	r.post(`{"id":"p","power":"files","method":"chooseFolder","args":{"keep":true}}`)
+	r.w.heard(&hostLine{Frame: htmlfileapps.Frame{Type: "reply", ID: "1.p", Native: true, Message: "That folder holds HTML Clay's settings."}})
+	if len(r.d.alerts) != 1 || !strings.Contains(r.d.alerts[0].Title, "settings") {
+		t.Fatalf("alerts %+v", r.d.alerts)
+	}
+	r.d.answer(t, 0)
+	if len(r.d.picks) != 1 || !strings.Contains(r.d.picks[0].Title, "keeps access") {
+		t.Fatalf("picks %+v", r.d.picks)
+	}
+	if f := r.last(); f.Type != "native" || f.ID != "1.p" || string(f.Value) != `{"path":"/home/sam/Notes"}` {
+		t.Fatalf("native frame %+v", f)
+	}
+}
+
+// Revoking the menu bar removes the item and quits a hidden window. Bug that
+// fails it: removing the item but leaving the window running with no way back.
+func TestRevokingTheMenuBarQuitsAHiddenWindow(t *testing.T) {
+	r := newRig(t)
+	r.launch()
+	r.post(`{"id":"m","power":"menu-bar","method":"set","args":{"title":"25:00","keepRunning":true}}`)
+	r.w.heard(&hostLine{Frame: htmlfileapps.Frame{Type: "reply", ID: "1.m", Native: true}})
+	if r.d.status == nil || len(r.d.status.Items) != 2 || r.d.status.Items[1].ID != "status-quit" {
+		t.Fatalf("status %+v", r.d.status)
+	}
+	var ev Events = r.w
+	ev.StatusPicked("status:tick")
+	if len(r.d.delivered) == 0 || !strings.Contains(r.d.delivered[len(r.d.delivered)-1], `"tick"`) {
+		t.Fatalf("status pick delivered %q", r.d.delivered)
+	}
+	r.w.CloseRequested()
+	if r.d.hidden != 1 || r.d.quit != nil {
+		t.Fatalf("hidden %d, quit %v", r.d.hidden, r.d.quit)
+	}
+	r.w.heard(&hostLine{Frame: htmlfileapps.Frame{Type: "push", Name: "revoke", Powers: []string{"menu-bar"}}})
+	if r.d.status != nil || r.d.quit == nil {
+		t.Fatalf("after revoke: status %+v, quit %v", r.d.status, r.d.quit)
+	}
+}
+
+// Closing saves, and asks before losing what could not be saved. Bug that
+// fails it: closing at once when flush answers false.
+func TestClosingAsksWhenSavingFails(t *testing.T) {
+	r := newRig(t)
+	r.launch()
+	r.d.evalOut = "false"
+	r.w.CloseRequested()
+	if r.d.quit != nil || len(r.d.alerts) != 1 || r.d.alerts[0].Title != words.unsavedTitle {
+		t.Fatalf("quit %v, alerts %+v", r.d.quit, r.d.alerts)
+	}
+	r.d.answer(t, 0)
+	if r.d.quit != nil {
+		t.Fatal("Keep Open closed the window")
+	}
+	r.w.CloseRequested()
+	r.d.answer(t, 1)
+	if r.d.quit == nil || *r.d.quit != 0 {
+		t.Fatal("Close Anyway did not close")
+	}
+}
+
+// The missing flow: Locate File sends the pick, and HTML Clay's launch opens
+// the window. Bug that fails it: missingAnswer ignoring the launch.
+func TestAMissingFileIsLocatedAndOpens(t *testing.T) {
+	r := newRig(t)
+	r.d.pickPath = "/home/sam/moved.htmlclay"
+	r.w.heard(&hostLine{Frame: htmlfileapps.Frame{Type: "refuse", Code: htmlfileapps.RefuseMissing, Path: "/home/sam/notes.htmlclay"}, Title: "Notes"})
+	if len(r.d.alerts) != 1 || !strings.Contains(r.d.alerts[0].Lead, "/home/sam/notes.htmlclay") {
+		t.Fatalf("alerts %+v", r.d.alerts)
+	}
+	r.d.answer(t, 0)
+	if f := r.last(); f.Type != "locate" || f.Path != "/home/sam/moved.htmlclay" {
+		t.Fatalf("sent %+v", f)
+	}
+	r.w.heard(&hostLine{Frame: htmlfileapps.Frame{Type: "launch", URL: docURL}, Origin: "http://htmlclay1.localhost:1212", Title: "Notes"})
+	if r.d.opened == nil || r.d.opened.URL != docURL {
+		t.Fatalf("opened %+v", r.d.opened)
+	}
+}
+
+// HTML Clay's pipe closing with nothing to save closes the window; with
+// commands running it stays and says so. Bug that fails it: closing whenever
+// the save worked, so the person never learns their commands stopped.
+func TestLosingHTMLClay(t *testing.T) {
+	quiet := newRig(t)
+	quiet.launch()
+	quiet.w.heard(nil)
+	if quiet.d.quit == nil {
+		t.Fatal("a window with nothing at risk stayed open")
+	}
+	busy := newRig(t)
+	busy.launch()
+	busy.w.b.execs["x"] = true
+	busy.w.heard(nil)
+	if busy.d.quit != nil || len(busy.d.alerts) != 1 || busy.d.alerts[0].Title != words.commandsStopped {
+		t.Fatalf("quit %v, alerts %+v", busy.d.quit, busy.d.alerts)
+	}
+}
+
+// A page menu item may not take the window's own Ctrl+Q. Bug that fails it:
+// comparing accelerator text, so "Ctrl+Q" slips past "CmdOrCtrl+Q".
+func TestAPageMenuNeverTakesTheWindowsKeys(t *testing.T) {
+	r := newRig(t)
+	r.launch()
+	r.post(`{"id":"s","power":"app","method":"setMenu","args":{"sections":[{"label":"Timer","items":[{"id":"go","label":"Go","accelerator":"Ctrl+Q"},{"id":"k","label":"K","accelerator":"Ctrl+K"}]}]}}`)
+	r.w.heard(&hostLine{Frame: htmlfileapps.Frame{Type: "reply", ID: "1.s", Native: true}})
+	page := r.d.menus[len(r.d.menus)-1]
+	if page.Label != "Timer" || page.Items[0].Accelerator != "" || page.Items[1].Accelerator != "Ctrl+K" {
+		t.Fatalf("page menu %+v", page)
+	}
+}
+
+// push focus shows the window with the desktop's token. Bug that fails it:
+// dropping the token, so Wayland only flashes the app instead of raising it.
+func TestFocusPushShowsTheWindowWithItsToken(t *testing.T) {
+	r := newRig(t)
+	r.launch()
+	r.w.heard(&hostLine{Frame: htmlfileapps.Frame{Type: "push", Name: "focus", Message: "tok-9"}})
+	if got := r.d.shown[len(r.d.shown)-1]; got != "tok-9" {
+		t.Fatalf("shown with %q", got)
+	}
+}
+
+var _ = io.Discard
+var _ = time.Second

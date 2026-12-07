@@ -47,6 +47,9 @@ type Session interface {
 	Close()
 }
 
+// ReadFrame reads one protocol line of at most MaxFrame bytes, without its newline.
+func ReadFrame(r *bufio.Reader) ([]byte, error) { return readFrame(r) }
+
 // readFrame reads one line of at most MaxFrame bytes, without its newline.
 // bufio's own buffer is small, so a long line arrives in pieces; a line past
 // the cap is an error and the connection closes.

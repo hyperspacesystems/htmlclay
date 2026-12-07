@@ -15,6 +15,9 @@ import (
 // openFile is the OS open: it logs, and tells the person with a notification when
 // a file outside home is refused.
 func (a *app) openFile(filePath string) {
+	if abs, err := filepath.Abs(filePath); err == nil && a.openInstalledApp(abs) {
+		return
+	}
 	refusal := a.openPath(filePath)
 	if refusal == nil || refusal.Code != appcore.RefuseFileOutsideHome {
 		return

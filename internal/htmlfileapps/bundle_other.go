@@ -1,4 +1,4 @@
-//go:build !darwin
+//go:build !darwin && !linux
 
 package htmlfileapps
 
@@ -22,3 +22,6 @@ func Unregister(string) error { return nil }
 
 // VerifyPeer refuses every peer where no launcher can be sealed.
 func VerifyPeer(conn net.Conn, want string) error { return ErrPeerRefused }
+
+// AppsFolder is where launchers go on this OS.
+func AppsFolder(home string) string { return "" }

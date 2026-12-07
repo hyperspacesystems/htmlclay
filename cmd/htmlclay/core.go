@@ -162,6 +162,7 @@ func (a *app) initCore() {
 	}
 	if a.core.requests == nil {
 		a.core.requests = confirm.New(a.changed)
+		a.core.requests.OnRaise(a.raiseDashboard)
 	}
 }
 

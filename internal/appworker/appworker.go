@@ -167,7 +167,14 @@ func Run(in io.Reader, out io.Writer) int {
 
 func newWorker(out io.Writer, sweep procsweep.Sweeper) *worker {
 	ctx, cancel := context.WithCancel(context.Background())
-	return &worker{out: out, seen: map[string]bool{}, runs: map[string]*running{}, sweep: sweep, ctx: ctx, cancel: cancel}
+	return &worker{out: out, seen: map[string]bool{}, runs: map[string]*running{}, leaders: map[int]bool{}, sweep: sweep, ctx: ctx, cancel: cancel}
+}
+
+// leader reports whether pid is a command whose exec.Cmd still waits for it.
+func (w *worker) leader(pid int) bool {
+	w.rmu.Lock()
+	defer w.rmu.Unlock()
+	return w.leaders[pid]
 }
 
 // serve reads one op per line. An exec or a copy-view starts and returns at
@@ -257,6 +264,12 @@ type worker struct {
 	// stopped is set once the worker may start no more commands.
 	stopped bool
 	sweep   procsweep.Sweeper
+	// session is the session pipe HTML Clay made for this window process, or
+	// nil: every command holds it too, so a sweep finds what a command left.
+	session *procsweep.Pipe
+	// leaders are the process IDs of commands whose exec.Cmd has not waited
+	// yet; ReapOrphans must leave those zombies to it.
+	leaders map[int]bool
 	once    sync.Once
 	// copies are copy-view ops still running; ctx ends them at shutdown.
 	copies sync.WaitGroup

@@ -553,3 +553,66 @@ func TestTypedAnswerNeedsThePhrase(t *testing.T) {
 	}
 	h.awaitAsk(plain)
 }
+
+// The hook runs for a new raised question and for Show, outside the lock, and
+// not for a repeat of an open question or a question that does not raise.
+// Bug that fails it: calling fn under the lock (Pending deadlocks), or calling
+// it for every Ask with Raise (a page that asks twice opens two tabs).
+func TestOnRaiseRunsForNewRaisedQuestionsAndShow(t *testing.T) {
+	r := New(nil)
+	type raise struct {
+		kind  string
+		shown bool
+	}
+	got := make(chan raise, 8)
+	r.OnRaise(func(ask Ask, shown bool) {
+		r.Pending()
+		got <- raise{ask.Kind, shown}
+	})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go r.Ask(ctx, Ask{Kind: "app-power", Document: "/d", Raise: true})
+	go r.Ask(ctx, Ask{Kind: "quiet", Document: "/e"})
+	select {
+	case g := <-got:
+		if g.kind != "app-power" || g.shown {
+			t.Fatalf("first raise %+v", g)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("no raise for a new raised question")
+	}
+	waitFor(t, func() bool { return len(r.Pending()) == 2 })
+	go r.Ask(ctx, Ask{Kind: "app-power", Document: "/d", Raise: true})
+	var id string
+	for _, p := range r.Pending() {
+		if p.Ask.Kind == "app-power" {
+			id = p.ID
+		}
+	}
+	if err := r.Show(id); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case g := <-got:
+		if !g.shown {
+			t.Fatalf("raise after Show %+v", g)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("no raise for Show")
+	}
+	select {
+	case g := <-got:
+		t.Fatalf("an extra raise %+v", g)
+	case <-time.After(200 * time.Millisecond):
+	}
+}
+
+func waitFor(t *testing.T, ok func() bool) {
+	t.Helper()
+	for deadline := time.Now().Add(2 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+		if ok() {
+			return
+		}
+	}
+	t.Fatal("timed out")
+}

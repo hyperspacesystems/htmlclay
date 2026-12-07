@@ -109,10 +109,6 @@ var openLauncher = func(path string) error {
 	return nil
 }
 
-// registerLauncher tells Launch Services and Spotlight about a new launcher.
-// Tests replace it, so a test launcher never enters the Launch Services database.
-var registerLauncher = htmlfileapps.Register
-
 var bundleIDKey = regexp.MustCompile(`<key>CFBundleIdentifier</key>\s*<string>([^<]+)</string>`)
 
 // bundleIdentifier reads the app bundle's CFBundleIdentifier, or empty.

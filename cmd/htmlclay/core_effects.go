@@ -1122,7 +1122,7 @@ func (a *app) runAppEffect(e appcore.Effect) *appcore.Refusal {
 	}
 	switch e.Type {
 	case "app.open":
-		if err := openLauncher(r.LauncherPath); err != nil {
+		if err := a.openApp(r); err != nil {
 			a.rt.logger.Printf("Could not open %s: %v", r.LauncherPath, err)
 			return &appcore.Refusal{Code: appcore.RefuseAppFailed}
 		}
