@@ -122,7 +122,7 @@
     });
   }
   return { tree: tree, runtime: clay.__runtime };
-})({"dir":"m/","manifest":"manifest-6F0FE98C.js","edit":"manifest-edit-3BC1AB60.js","preload":["loader-F6Y2FCMG.js","c-ZJWFM4KQ.js","c-7SWMYKAI.js","c-UGHH4MB3.js","c-YECX4ATP.js","c-IJUK2GPW.js","c-FJL6KJLW.js","c-2YYDMLNZ.js","c-65KMWBMM.js","c-HA6INT6J.js","c-WRBKEJD4.js","c-VHNSBD2M.js","c-46XYM55L.js","c-QTTJYJMA.js","c-VKEDWYDF.js","c-CYWLPPUS.js","manifest-6F0FE98C.js","core/draft-mode-JXNCNATF.js","c-VSIR3TYZ.js","core/is-edit-mode-ROJICWOL.js","c-D3KQ6FQG.js","c-P7KNDG34.js","c-BPF2NSPV.js","lib/region-policy-AVIGMI7T.js"]})
+})({"dir":"m/","manifest":"manifest-3180EB6B.js","edit":"manifest-edit-1748CA8D.js","preload":["loader-E3O6DYR6.js","c-ZJWFM4KQ.js","c-7SWMYKAI.js","c-UGHH4MB3.js","c-YECX4ATP.js","c-IJUK2GPW.js","c-FJL6KJLW.js","c-2YYDMLNZ.js","c-65KMWBMM.js","c-HA6INT6J.js","c-WRBKEJD4.js","c-VHNSBD2M.js","c-46XYM55L.js","c-QTTJYJMA.js","c-VKEDWYDF.js","c-CYWLPPUS.js","manifest-3180EB6B.js","core/draft-mode-JXNCNATF.js","c-VSIR3TYZ.js","core/is-edit-mode-ROJICWOL.js","c-D3KQ6FQG.js","c-P7KNDG34.js","c-BPF2NSPV.js","lib/region-policy-AVIGMI7T.js"]})
   __clayChunks.runtime.then(function (R) {
   if (!R.chunks) return import(__clayChunks.tree + "/src/loader.js");
   window.clay.__chunked = true;

@@ -70,7 +70,7 @@
     });
   }
   return { tree: tree, runtime: clay.__runtime };
-})({"dir":"m/","manifest":"manifest-6F0FE98C.js","edit":"manifest-edit-3BC1AB60.js","preload":["events/index-7KJLSBRM.js","c-YECX4ATP.js","c-IJUK2GPW.js","c-FJL6KJLW.js","c-2YYDMLNZ.js","c-65KMWBMM.js","c-HA6INT6J.js","c-WRBKEJD4.js","c-VHNSBD2M.js","manifest-6F0FE98C.js"]})
+})({"dir":"m/","manifest":"manifest-3180EB6B.js","edit":"manifest-edit-1748CA8D.js","preload":["events/index-7KJLSBRM.js","c-YECX4ATP.js","c-IJUK2GPW.js","c-FJL6KJLW.js","c-2YYDMLNZ.js","c-65KMWBMM.js","c-HA6INT6J.js","c-WRBKEJD4.js","c-VHNSBD2M.js","manifest-3180EB6B.js"]})
 
   // The mutation-backed attrs subscribe to a hub that observes document.body, so
   // wait for DOM ready before importing (same gate as clay.js).

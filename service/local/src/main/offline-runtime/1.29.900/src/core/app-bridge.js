@@ -4,7 +4,7 @@
 // everything again: nothing here is a security boundary.
 
 const MAX_IN_FLIGHT = 8;
-const BRIDGED = new Set(["app", "ai", "files"]);
+const BRIDGED = new Set(["app", "ai", "files", "full-access"]);
 
 let nextId = 0;
 let inFlight = 0;
@@ -36,8 +36,8 @@ function listen() {
   window.addEventListener("clayapp", (event) => {
     const detail = event.detail;
     if (!detail || typeof detail !== "object") return;
-    if (detail.kind === "event" && detail.name === "text") {
-      streams.get(String(detail.id))?.(typeof detail.data === "string" ? detail.data : "");
+    if (detail.kind === "event") {
+      streams.get(String(detail.id))?.(detail.name, typeof detail.data === "string" ? detail.data : "");
     } else if (detail.kind === "revoke" && Array.isArray(detail.powers)) {
       for (const handler of [...revokeHandlers]) {
         try {
@@ -56,7 +56,7 @@ function post(message) {
 
 // call sends one bridge call. More than eight at once wait in a queue, so a
 // page never meets the launcher's own limit.
-export function call(power, method, args = {}, { signal, onText } = {}) {
+export function call(power, method, args = {}, { signal, onEvent } = {}) {
   listen();
   return new Promise((resolve, reject) => {
     if (signal?.aborted) {
@@ -66,7 +66,7 @@ export function call(power, method, args = {}, { signal, onText } = {}) {
     const run = () => {
       const id = String(++nextId);
       inFlight++;
-      if (onText) streams.set(id, onText);
+      if (onEvent) streams.set(id, onEvent);
       const abort = () => {
         post({ cancel: id }).catch(() => {});
       };
@@ -118,6 +118,7 @@ export async function appFeature(name) {
   if (name === "app") return makeApp(info);
   if (name === "ai") return makeAI();
   if (name === "files") return makeFiles();
+  if (name === "full-access") return makeFullAccess();
   return null;
 }
 
@@ -159,9 +160,61 @@ function makeAI() {
       const args = { prompt: String(prompt) };
       if (o.system != null) args.system = String(o.system);
       if (o.json) args.json = true;
-      return call("ai", "ask", args, { signal: o.signal, onText: typeof o.onText === "function" ? o.onText : undefined });
+      const onText = typeof o.onText === "function" ? o.onText : null;
+      return call("ai", "ask", args, { signal: o.signal, onEvent: onText && ((name, data) => name === "text" && onText(data)) });
     },
     available: () => call("ai", "available"),
+  });
+}
+
+// RUN_OUTPUT_KEPT is how much of each stream a run keeps for its result: the
+// host keeps the first 4 MiB of each in its reply.
+const RUN_OUTPUT_KEPT = 4 * 1024 * 1024;
+
+function makeFullAccess() {
+  const path = (p) => {
+    if (typeof p !== "string" || !p.startsWith("/")) throw new TypeError("Pass an absolute path, such as /Users/name/notes/today.md.");
+    return p;
+  };
+  return Object.freeze({
+    run(command, args = [], o = {}) {
+      if (typeof command !== "string" || command === "") return Promise.reject(new TypeError("Pass the command to run as a string."));
+      if (!Array.isArray(args)) return Promise.reject(new TypeError("Pass the arguments as an array of strings."));
+      const callArgs = { command, args: args.map(String) };
+      if (o.cwd != null) callArgs.cwd = String(o.cwd);
+      if (o.env != null) callArgs.env = Object.fromEntries(Object.entries(o.env).map(([k, v]) => [k, String(v)]));
+      if (o.stdin != null) callArgs.stdin = String(o.stdin);
+      if (o.timeoutMs != null) callArgs.timeoutMs = Math.max(0, Math.floor(Number(o.timeoutMs) || 0));
+      const onStdout = typeof o.onStdout === "function" ? o.onStdout : null;
+      const onStderr = typeof o.onStderr === "function" ? o.onStderr : null;
+      if (onStdout || onStderr) callArgs.stream = true;
+      // The copy kept for a host-gone result is capped like the host's reply,
+      // so a long-running watcher does not grow the page's memory forever.
+      let stdout = "";
+      let stderr = "";
+      const keep = (kept, data) => (kept.length < RUN_OUTPUT_KEPT ? kept + data.slice(0, RUN_OUTPUT_KEPT - kept.length) : kept);
+      const onEvent = (name, data) => {
+        if (name === "stdout") {
+          stdout = keep(stdout, data);
+          onStdout?.(data);
+        } else if (name === "stderr") {
+          stderr = keep(stderr, data);
+          onStderr?.(data);
+        }
+      };
+      return call("full-access", "run", callArgs, { signal: o.signal, onEvent }).catch((error) => {
+        if (error?.code === "host_gone") return { exitCode: null, stdout, stderr, end: "host-gone" };
+        throw error;
+      });
+    },
+    readText: (p) => call("full-access", "readText", { path: path(p) }),
+    readBytes: (p) => call("full-access", "readBytes", { path: path(p) }).then(fromBase64),
+    writeText: (p, text) => call("full-access", "writeText", { path: path(p), text: String(text) }).then(done),
+    writeBytes: (p, bytes) => call("full-access", "writeBytes", { path: path(p), bytes: toBase64(bytes) }).then(done),
+    list: (p) => call("full-access", "list", { path: path(p) }),
+    stat: (p) => call("full-access", "stat", { path: path(p) }),
+    mkdir: (p) => call("full-access", "mkdir", { path: path(p) }).then(done),
+    remove: (p) => call("full-access", "remove", { path: path(p) }).then(done),
   });
 }
 

@@ -168982,8 +168982,8 @@ https://github.com/highlightjs/highlight.js/issues/2277`), x9 = n4, E8 = a4), h2
     window.addEventListener("clayapp", (event) => {
       const detail = event.detail;
       if (!detail || typeof detail !== "object") return;
-      if (detail.kind === "event" && detail.name === "text") {
-        streams.get(String(detail.id))?.(typeof detail.data === "string" ? detail.data : "");
+      if (detail.kind === "event") {
+        streams.get(String(detail.id))?.(detail.name, typeof detail.data === "string" ? detail.data : "");
       } else if (detail.kind === "revoke" && Array.isArray(detail.powers)) {
         for (const handler of [...revokeHandlers]) {
           try {
@@ -168998,7 +168998,7 @@ https://github.com/highlightjs/highlight.js/issues/2277`), x9 = n4, E8 = a4), h2
   function post3(message2) {
     return Promise.resolve().then(() => window.webkit.messageHandlers.clay.postMessage(message2));
   }
-  function call(power, method, args = {}, { signal, onText } = {}) {
+  function call(power, method, args = {}, { signal, onEvent } = {}) {
     listen3();
     return new Promise((resolve4, reject) => {
       if (signal?.aborted) {
@@ -169008,7 +169008,7 @@ https://github.com/highlightjs/highlight.js/issues/2277`), x9 = n4, E8 = a4), h2
       const run6 = () => {
         const id2 = String(++nextId3);
         inFlight4++;
-        if (onText) streams.set(id2, onText);
+        if (onEvent) streams.set(id2, onEvent);
         const abort = () => {
           post3({ cancel: id2 }).catch(() => {
           });
@@ -169056,6 +169056,7 @@ https://github.com/highlightjs/highlight.js/issues/2277`), x9 = n4, E8 = a4), h2
     if (name === "app") return makeApp(info);
     if (name === "ai") return makeAI();
     if (name === "files") return makeFiles();
+    if (name === "full-access") return makeFullAccess();
     return null;
   }
   function makeApp(info) {
@@ -169094,9 +169095,54 @@ https://github.com/highlightjs/highlight.js/issues/2277`), x9 = n4, E8 = a4), h2
         const args = { prompt: String(prompt2) };
         if (o4.system != null) args.system = String(o4.system);
         if (o4.json) args.json = true;
-        return call("ai", "ask", args, { signal: o4.signal, onText: typeof o4.onText === "function" ? o4.onText : void 0 });
+        const onText = typeof o4.onText === "function" ? o4.onText : null;
+        return call("ai", "ask", args, { signal: o4.signal, onEvent: onText && ((name, data) => name === "text" && onText(data)) });
       },
       available: () => call("ai", "available")
+    });
+  }
+  function makeFullAccess() {
+    const path = (p7) => {
+      if (typeof p7 !== "string" || !p7.startsWith("/")) throw new TypeError("Pass an absolute path, such as /Users/name/notes/today.md.");
+      return p7;
+    };
+    return Object.freeze({
+      run(command2, args = [], o4 = {}) {
+        if (typeof command2 !== "string" || command2 === "") return Promise.reject(new TypeError("Pass the command to run as a string."));
+        if (!Array.isArray(args)) return Promise.reject(new TypeError("Pass the arguments as an array of strings."));
+        const callArgs = { command: command2, args: args.map(String) };
+        if (o4.cwd != null) callArgs.cwd = String(o4.cwd);
+        if (o4.env != null) callArgs.env = Object.fromEntries(Object.entries(o4.env).map(([k13, v9]) => [k13, String(v9)]));
+        if (o4.stdin != null) callArgs.stdin = String(o4.stdin);
+        if (o4.timeoutMs != null) callArgs.timeoutMs = Math.max(0, Math.floor(Number(o4.timeoutMs) || 0));
+        const onStdout = typeof o4.onStdout === "function" ? o4.onStdout : null;
+        const onStderr = typeof o4.onStderr === "function" ? o4.onStderr : null;
+        if (onStdout || onStderr) callArgs.stream = true;
+        let stdout = "";
+        let stderr = "";
+        const keep4 = (kept3, data) => kept3.length < RUN_OUTPUT_KEPT ? kept3 + data.slice(0, RUN_OUTPUT_KEPT - kept3.length) : kept3;
+        const onEvent = (name, data) => {
+          if (name === "stdout") {
+            stdout = keep4(stdout, data);
+            onStdout?.(data);
+          } else if (name === "stderr") {
+            stderr = keep4(stderr, data);
+            onStderr?.(data);
+          }
+        };
+        return call("full-access", "run", callArgs, { signal: o4.signal, onEvent }).catch((error2) => {
+          if (error2?.code === "host_gone") return { exitCode: null, stdout, stderr, end: "host-gone" };
+          throw error2;
+        });
+      },
+      readText: (p7) => call("full-access", "readText", { path: path(p7) }),
+      readBytes: (p7) => call("full-access", "readBytes", { path: path(p7) }).then(fromBase64),
+      writeText: (p7, text6) => call("full-access", "writeText", { path: path(p7), text: String(text6) }).then(done),
+      writeBytes: (p7, bytes5) => call("full-access", "writeBytes", { path: path(p7), bytes: toBase642(bytes5) }).then(done),
+      list: (p7) => call("full-access", "list", { path: path(p7) }),
+      stat: (p7) => call("full-access", "stat", { path: path(p7) }),
+      mkdir: (p7) => call("full-access", "mkdir", { path: path(p7) }).then(done),
+      remove: (p7) => call("full-access", "remove", { path: path(p7) }).then(done)
     });
   }
   function only2(o4, keys2) {
@@ -169153,11 +169199,11 @@ https://github.com/highlightjs/highlight.js/issues/2277`), x9 = n4, E8 = a4), h2
     for (let i3 = 0; i3 < raw.length; i3++) out[i3] = raw.charCodeAt(i3);
     return out;
   }
-  var MAX_IN_FLIGHT, BRIDGED, nextId3, inFlight4, queue2, streams, revokeHandlers, listening, AppError, done;
+  var MAX_IN_FLIGHT, BRIDGED, nextId3, inFlight4, queue2, streams, revokeHandlers, listening, AppError, done, RUN_OUTPUT_KEPT;
   var init_app_bridge = __esm({
     "src/core/app-bridge.js"() {
       MAX_IN_FLIGHT = 8;
-      BRIDGED = /* @__PURE__ */ new Set(["app", "ai", "files"]);
+      BRIDGED = /* @__PURE__ */ new Set(["app", "ai", "files", "full-access"]);
       nextId3 = 0;
       inFlight4 = 0;
       queue2 = [];
@@ -169173,6 +169219,7 @@ https://github.com/highlightjs/highlight.js/issues/2277`), x9 = n4, E8 = a4), h2
         }
       };
       done = () => void 0;
+      RUN_OUTPUT_KEPT = 4 * 1024 * 1024;
     }
   });
 
