@@ -36,8 +36,9 @@ type framedAnswer func(ctx context.Context, rel, documentURL string, header http
 // newServiceProxy forwards a room-owning public request to the service's
 // /v1/route/* (protocol v1). Every client header named X-Trial-* and the
 // client's Authorization are dropped; Go sets the bearer, both epochs, the
-// root, the public origin and host, and for a data API request the canonical
-// path it resolved. Answers stream with immediate flushes, and the upstream
+// root, the public origin and host, an installed app's word address when the
+// request came through one, and for a data API request the canonical path it
+// resolved. Answers stream with immediate flushes, and the upstream
 // request ends with the client's.
 //
 // A document load carrying workspace-frame may be framed by the dashboard and by
@@ -67,6 +68,12 @@ func newServiceProxy(link *serviceLink, rootID, dashboard string, frame framedAn
 			pr.Out.Header.Set("X-Trial-Root", rootID)
 			pr.Out.Header.Set("X-Trial-Public-Origin", "http://"+pr.In.Host)
 			pr.Out.Header.Set("X-Trial-Public-Host", pr.In.Host)
+			// An installed app's word address answers for this folder only after
+			// AppLens and the alias's own gate passed; the service accepts that
+			// one host and origin for this request instead of the folder's.
+			if alias := aliasHost(pr.In); alias != "" {
+				pr.Out.Header.Set("X-Trial-Alias-Host", alias)
+			}
 			if canonical, ok := pr.In.Context().Value(canonicalKey{}).(string); ok {
 				pr.Out.Header.Set("X-Trial-Canonical", canonical)
 			}

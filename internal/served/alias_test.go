@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -352,5 +353,73 @@ func TestAliasHostWorkspaceFrameRunsAppPolicy(t *testing.T) {
 	}
 	if !hasCSP {
 		t.Fatalf("missing script-src CSP: %v", w.Header().Values("Content-Security-Policy"))
+	}
+}
+
+// TestAliasHostNamedToService guards an installed app's live sync inside a
+// served folder: the service checks Host and Origin against the folder's own
+// origin unless Go names the app's word address, so the app's forwarded stream
+// carries X-Trial-Alias-Host and a folder tab's never does, even when forged.
+// Bug that fails it: newServiceProxy not setting the header from aliasHost(r).
+func TestAliasHostNamedToService(t *testing.T) {
+	const (
+		folderHost = "projects.htmlclay.localhost:1212"
+		appHost    = "htmlclay-fig.localhost:1212"
+		appRel     = "timer/app.html"
+	)
+	dir := t.TempDir()
+	p := filepath.Join(dir, filepath.FromSlash(appRel))
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte(`<!doctype html><html><body><p>v1</p></body></html>`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	host := NewHost(Options{
+		Assets:          assets.ProductFS(),
+		CompileTailwind: func(string) (string, error) { return "", nil },
+		Service:         true,
+	})
+	t.Cleanup(host.Close)
+	if err := host.SetServicePeer("http://127.0.0.1:19999", strings.Repeat("a", 64), strings.Repeat("b", 16)); err != nil {
+		t.Fatalf("SetServicePeer: %v", err)
+	}
+	root, err := host.AddRoot(RootSpec{ID: "projects", Path: dir, PublicHost: folderHost})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var seen []http.Header
+	root.(*rootServer).serviceProxy.Transport = testRoundTripFunc(func(r *http.Request) (*http.Response, error) {
+		seen = append(seen, r.Header.Clone())
+		hdr := make(http.Header)
+		hdr.Set("Content-Type", "text/event-stream")
+		return &http.Response{StatusCode: http.StatusOK, Header: hdr, Body: io.NopCloser(strings.NewReader("")), Request: r}, nil
+	})
+	lens := AppLens(root, AppLensOptions{FolderHost: folderHost, AliasHost: appHost, AppRel: appRel})
+
+	stream := func(h http.Handler, at string) {
+		t.Helper()
+		target := "http://" + at + "/_/live-sync/stream?lane=saved&document-url=" + url.QueryEscape("http://"+at+"/"+appRel)
+		req := httptest.NewRequest(http.MethodGet, target, nil)
+		req.Host = at
+		req.Header.Set("Sec-Fetch-Site", "same-origin")
+		req.Header.Set("X-Trial-Alias-Host", "forged.localhost:1212")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		if w.Code != http.StatusOK {
+			t.Fatalf("stream at %s: status = %d, want 200: %s", at, w.Code, w.Body.String())
+		}
+	}
+	stream(lens, appHost)
+	stream(root, folderHost)
+
+	if len(seen) != 2 {
+		t.Fatalf("the service saw %d requests, want 2", len(seen))
+	}
+	if got := seen[0].Get("X-Trial-Alias-Host"); got != appHost {
+		t.Fatalf("app stream X-Trial-Alias-Host = %q, want %q", got, appHost)
+	}
+	if got := seen[1].Get("X-Trial-Alias-Host"); got != "" {
+		t.Fatalf("folder stream X-Trial-Alias-Host = %q, want none", got)
 	}
 }

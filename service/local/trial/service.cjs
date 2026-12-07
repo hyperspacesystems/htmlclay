@@ -905,6 +905,7 @@ function createTrialService({
   function forwardToApp(req, res) {
     const record = roots.get(String(req.headers['x-trial-root'] ?? ''));
     const publicHost = req.headers['x-trial-public-host'];
+    const aliasHost = req.headers['x-trial-alias-host'];
     if (typeof publicHost !== 'string' || !publicHost) return send(res, 400, { error: 'route' });
     if (!record || !record.app) return send(res, 404, { error: 'unknown-root' });
     // Removing the root ends its open event streams (removeRoot); every other
@@ -918,6 +919,10 @@ function createTrialService({
     for (const name of Object.keys(req.headers)) {
       if (name.startsWith('x-trial-')) delete req.headers[name];
     }
+    // An installed app inside this folder, reached at its own word address, which
+    // Go already gated: Local's Host and Origin checks take it in place of the
+    // root's origin for this request (server.js `publicOrigin`).
+    if (typeof aliasHost === 'string' && aliasHost) req.aliasOrigin = `http://${aliasHost}`;
     record.app(req, res);
     return undefined;
   }

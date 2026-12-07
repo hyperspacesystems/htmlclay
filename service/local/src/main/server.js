@@ -591,16 +591,19 @@ function originPort(origin) {
 // that origin instead: HTML Clay serves every folder on one port, at
 // http://<name>.htmlclay.localhost:<port>, so only the name separates them.
 function isOwnOrigin(origin, req, ctx) {
-  const own = publicOrigin(ctx);
+  const own = publicOrigin(ctx, req);
   if (own !== null) return sameOrigin(origin, own);
   if (!isLoopbackOrigin(origin)) return false;
   const port = originPort(origin);
   return port === ctx.root.port || port === (req.socket && req.socket.localPort);
 }
 
-// The root's whole public origin, normalized, or null when its host gives none.
-function publicOrigin(ctx) {
-  const origin = ctx && ctx.root && ctx.root.origin;
+// The whole public origin this request was answered at, normalized, or null
+// when its host gives none: an installed app's word address when HTML Clay
+// forwarded the request through one (`req.aliasOrigin`, set by the service from
+// Go's header, never from the tab), else the root's own.
+function publicOrigin(ctx, req) {
+  const origin = (req && req.aliasOrigin) || (ctx && ctx.root && ctx.root.origin);
   if (typeof origin !== 'string' || origin === '') return null;
   try {
     return new URL(origin).origin;
@@ -619,8 +622,8 @@ function sameOrigin(origin, own) {
 
 // True when a Host header addresses this root: its public origin's host when it
 // has one, else any loopback name (the DNS-rebinding check).
-function isOwnHostHeader(hostHeader, ctx) {
-  const own = publicOrigin(ctx);
+function isOwnHostHeader(hostHeader, ctx, req) {
+  const own = publicOrigin(ctx, req);
   if (own === null) return isLoopbackHostHeader(hostHeader);
   if (typeof hostHeader !== 'string' || hostHeader.length === 0) return false;
   return sameOrigin(`http://${hostHeader}`, own);
@@ -1543,7 +1546,7 @@ function createApp(ctxOrDir, devHooks = null, isKnownPath = null) {
     // request arrives here carrying the attacker's Host header. A loopback Host
     // is the only legitimate way to address this server.
     app.use((req, res, next) => {
-      if (!isOwnHostHeader(req.headers.host, ctx)) {
+      if (!isOwnHostHeader(req.headers.host, ctx, req)) {
         return res.status(403).send('Invalid Host header');
       }
       next();
