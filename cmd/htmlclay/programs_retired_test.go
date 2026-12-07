@@ -121,17 +121,25 @@ func TestTheMacSnapshotHasNoPrograms(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	team := filepath.Join(home, "team", "roadmap.html")
+	if _, _, err := a.rt.cfg.AllowAIEditDocument(team, config.Scope{Kind: "team", Key: "t1"}); err != nil {
+		t.Fatal(err)
+	}
+
 	f := a.facts()
 	if !f.Host.AppsAvailable {
 		t.Fatal("the Mac snapshot does not say apps are available")
 	}
-	if len(f.Programs) != 0 {
-		t.Fatalf("the Mac snapshot carries programs: %+v", f.Programs)
+	if len(f.Programs) != 1 || f.Programs[0].ID != aiEditProgramID || !slices.Equal(f.Programs[0].AllowedDocuments, []string{team}) {
+		t.Fatalf("the Mac snapshot programs = %+v, want only AI editing with %s", f.Programs, team)
 	}
 	for _, typ := range f.Host.Implemented {
-		if strings.HasPrefix(typ, "program.") && typ != "program.askAgain" {
+		if strings.HasPrefix(typ, "program.") && !appcore.KeptProgramActions[typ] {
 			t.Errorf("the Mac still runs %s", typ)
 		}
+	}
+	if !slices.Contains(f.Host.Implemented, "program.removeAccess") {
+		t.Error("the Mac cannot take AI editing back from a team HTML file")
 	}
 	if len(f.DeniedDocuments) != 1 || f.DeniedDocuments[0] != doc {
 		t.Fatalf("DeniedDocuments = %v, want %s", f.DeniedDocuments, doc)

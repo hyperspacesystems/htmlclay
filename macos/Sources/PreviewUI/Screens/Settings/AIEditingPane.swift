@@ -35,9 +35,38 @@ struct AIEditingPane: View {
                         .padding(.top, 14)
                 }
             }
+            allowedTeamFiles
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.bottom, 32)
+    }
+
+    @ViewBuilder private var allowedTeamFiles: some View {
+        let allowed = SettingsControls.aiEditAllowedDocuments(model.snapshot)
+        if !allowed.isEmpty {
+            KilnGroupTitle(allowed.count == 1
+                ? Strings.Programs.aiEditAllowedFor(ProgramControls.documentLabel(allowed[0]))
+                : Strings.Programs.aiEditAllowedCount(allowed.count))
+            KilnCard {
+                ForEach(Array(allowed.enumerated()), id: \.element) { index, document in
+                    if index > 0 {
+                        KilnRowDivider()
+                    }
+                    KilnRow(title: ProgramControls.documentLabel(document), subtitle: document, leading: {
+                        Image(systemName: Symbols.doc)
+                            .font(.system(size: 14))
+                            .foregroundStyle(kiln.muted)
+                    }, trailing: {
+                        if model.can(HostActionType.programRemoveAccess) {
+                            Button(Strings.ProgramPage.removeAccess) {
+                                model.send(.removeProgramAccess(programID: ProgramControls.aiEditID, document: document))
+                            }
+                            .buttonStyle(KilnButtonStyle(.plain))
+                        }
+                    })
+                }
+            }
+        }
     }
 
     @ViewBuilder private var toolsTable: some View {

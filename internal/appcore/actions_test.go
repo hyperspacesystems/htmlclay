@@ -319,12 +319,12 @@ func TestPlanAIEditSetEffortResolvesEmptyModelToDefaultModel(t *testing.T) {
 }
 
 func TestProgramsRetiredWhereAppsReplacedThem(t *testing.T) {
-	programs := []Program{{ID: "p1", Name: "search", Path: "/Users/sam/bin/search"}}
+	programs := []Program{{ID: "p1", Name: "search", Path: "/Users/sam/bin/search"}, {ID: AIEditProgram, Name: AIEditProgram, Builtin: true, AllowedDocuments: []string{"/Users/sam/Team/roadmap.html"}}}
 	denied := []string{"/Users/sam/Downloads/Stranger.html"}
 	withApps := Facts{Host: HostFacts{AppsAvailable: true}, Programs: programs, DeniedDocuments: denied}
 	withoutApps := Facts{Programs: programs, DeniedDocuments: denied}
 
-	for _, typ := range []string{"program.add", "program.removeAccess", "program.askAgain"} {
+	for _, typ := range []string{"program.add", "program.removeAccess", "program.removeAllAccess", "program.askAgain"} {
 		args := `{"programID":"p1","documentID":"d1","name":"x","path":"/Users/sam/bin/x"}`
 		if effects, refusal := Plan(withApps, Action{Type: typ, Args: json.RawMessage(args)}); refusal == nil || refusal.Code != RefuseUnknownAction {
 			t.Errorf("%s with apps = %+v %+v, want unknown action", typ, effects, refusal)
@@ -338,6 +338,13 @@ func TestProgramsRetiredWhereAppsReplacedThem(t *testing.T) {
 	effects, refusal := Plan(withApps, Action{Type: "program.askAgain", Args: args})
 	if refusal != nil || len(effects) != 1 || effects[0].ProgramID != DocumentTrustProgram {
 		t.Fatalf("unblocking a file with apps = %+v %+v, want the askAgain effect", effects, refusal)
+	}
+
+	for _, typ := range []string{"program.removeAccess", "program.removeAllAccess"} {
+		args := json.RawMessage(`{"programID":"ai-edit","documentID":"/Users/sam/Team/roadmap.html"}`)
+		if effects, refusal := Plan(withApps, Action{Type: typ, Args: args}); refusal != nil || len(effects) != 1 || effects[0].ProgramID != AIEditProgram {
+			t.Errorf("taking AI editing back with apps: %s = %+v %+v, want the effect", typ, effects, refusal)
+		}
 	}
 
 	if _, refusal := Plan(withApps, Action{Type: "prefs.set", Args: json.RawMessage(`{"key":"programsRetiredNotice","value":true}`)}); refusal != nil {

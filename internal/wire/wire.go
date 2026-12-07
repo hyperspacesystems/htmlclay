@@ -1038,12 +1038,15 @@ func (s *Core) handleWireSend(w http.ResponseWriter, r *http.Request) {
 		mode, _ := s.Hub.handlerMode(doc.Path)
 		s.Logger.Printf("Wire request undelivered: file=%s helper=%q type=%q id=%q document=%q helpers_bound=%t handler_mode=%q", doc.Path, env.Helper, env.Type, env.ID, env.Document, s.HelpersBound(doc.Path), mode)
 	}
+	reply := map[string]any{"ok": true, "delivered": handlers, "observers": observers}
+	// Where this host runs no programs, a page's request to a helper it declares
+	// reaches nobody, and a bare "delivered":0 reads as a program that is not
+	// connected yet. Say why instead, as startPrograms does for carried programs.
+	if handlers == 0 && isBrowser && env.Helper != "" && env.Type == "wire/request" && s.policy != nil && s.programsHost() == nil {
+		reply["refused"] = map[string]any{"source": "host", "code": "programs_unavailable", "message": programsUnavailableText}
+	}
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]any{
-		"ok":        true,
-		"delivered": handlers,
-		"observers": observers,
-	})
+	json.NewEncoder(w).Encode(reply)
 }
 
 // WhileUnbound runs fn while path has no helper binding, holding the binding

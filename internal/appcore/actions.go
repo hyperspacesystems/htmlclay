@@ -46,6 +46,15 @@ type Action struct {
 	Args json.RawMessage `json:"args"`
 }
 
+// KeptProgramActions are the program actions left where apps replaced
+// programs: Ask again for an HTML file the person blocked on the HTML file
+// warning, and taking AI editing back from a team HTML file.
+var KeptProgramActions = map[string]bool{
+	"program.askAgain":        true,
+	"program.removeAccess":    true,
+	"program.removeAllAccess": true,
+}
+
 // ActionClasses is every action type. An action type missing here is refused, and
 // TestPlanEveryTypeHasAClass fails when Plan knows a type this table does not.
 var ActionClasses = map[string]Class{
@@ -312,7 +321,7 @@ func Plan(f Facts, a Action) ([]Effect, *Refusal) {
 	if _, ok := ActionClasses[a.Type]; !ok {
 		return nil, &Refusal{Code: RefuseUnknownAction}
 	}
-	if f.Host.AppsAvailable && strings.HasPrefix(a.Type, "program.") && a.Type != "program.askAgain" {
+	if f.Host.AppsAvailable && strings.HasPrefix(a.Type, "program.") && !KeptProgramActions[a.Type] {
 		return nil, &Refusal{Code: RefuseUnknownAction}
 	}
 	var args actionArgs
@@ -632,6 +641,9 @@ func Plan(f Facts, a Action) ([]Effect, *Refusal) {
 		}
 		return one(Effect{Type: a.Type, FolderID: ff.ID, On: *args.Allow})
 	case "program.removeAccess":
+		if f.Host.AppsAvailable && args.ProgramID != AIEditProgram {
+			return nil, &Refusal{Code: RefuseUnknownAction}
+		}
 		if _, ok := programByID(f, args.ProgramID); !ok {
 			return nil, &Refusal{Code: RefuseNoSuchProgram, SubjectID: args.ProgramID}
 		}
@@ -650,6 +662,9 @@ func Plan(f Facts, a Action) ([]Effect, *Refusal) {
 		}
 		return one(Effect{Type: a.Type, IDs: []string{args.ID}})
 	case "program.removeAllAccess":
+		if f.Host.AppsAvailable && args.ProgramID != AIEditProgram {
+			return nil, &Refusal{Code: RefuseUnknownAction}
+		}
 		if _, ok := programByID(f, args.ProgramID); !ok {
 			return nil, &Refusal{Code: RefuseNoSuchProgram, SubjectID: args.ProgramID}
 		}

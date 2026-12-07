@@ -254,11 +254,18 @@ public enum SettingsControls {
     /// at all are hidden, and the ones that only display settings always show.
     public static func showsPane(_ pane: SettingsPane, in snapshot: HostSnapshot) -> Bool {
         switch pane {
-        case .programs: return snapshot.isSample || any(programActions, snapshot)
+        case .programs: return snapshot.isSample || (!snapshot.host.appsAvailable && any(programActions, snapshot))
         case .apps: return snapshot.isSample || snapshot.hostCan(HostActionType.appOpen)
         case .sync: return snapshot.isSample || any(syncActions, snapshot)
         default: return true
         }
+    }
+
+    /// The team HTML files allowed to use AI editing, listed under AI Editing
+    /// where apps replaced programs, so the person can take AI editing back.
+    public static func aiEditAllowedDocuments(_ snapshot: HostSnapshot) -> [String] {
+        guard snapshot.host.appsAvailable else { return [] }
+        return snapshot.programs.first(where: ProgramControls.isAIEditing)?.allowedDocuments ?? []
     }
 
     /// The questions waiting under one Settings pane: the host names each

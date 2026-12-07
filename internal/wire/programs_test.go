@@ -438,8 +438,24 @@ func TestProgramsUnavailableWhenRetiredAndOffWhenDisabled(t *testing.T) {
 		t.Fatalf("runs = %d", host.runs.Load())
 	}
 
+	declared := func() map[string]any {
+		resp := sendFrame(t, srv, `{"type":"wire/request","id":"d1","helper":"search","document":"none","payload":{}}`, "doc.htmlclay")
+		var reply map[string]any
+		if err := json.NewDecoder(resp.Body).Decode(&reply); err != nil {
+			t.Fatal(err)
+		}
+		return reply
+	}
+	refused, _ := declared()["refused"].(map[string]any)
+	if refused["code"] != "programs_unavailable" || refused["message"] != programsUnavailableText {
+		t.Fatalf("a declared helper with no handler where programs are retired got %v, want the retirement refusal", refused)
+	}
+
 	host.off = true
 	policy.programs = host
+	if reply := declared(); reply["refused"] != nil {
+		t.Fatalf("a declared helper with no handler where programs run got %v, want a plain undelivered reply", reply)
+	}
 	sendProgram(t, srv, "p2", `{"program":"count"}`)
 	end = terminalOf(t, sub, "p2")
 	if end.Type != "wire/error" || helperErrorCode(t, end) != "helper_off" {

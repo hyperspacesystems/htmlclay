@@ -70,7 +70,7 @@ public struct WireSnapshot: Codable, Equatable, Sendable {
     public var notice: String?
     /// What the offline copies take. Nil from a host older than this round.
     public var offline: WireOfflineState?
-    /// True when the host replaced programs with HTML file apps. Nil from a host older than this round.
+    /// True while the one-time banner saying installed HTML file apps replaced programs is due. Nil from a host older than this round.
     public var programsRetiredNotice: Bool?
 
     enum CodingKeys: String, CodingKey {

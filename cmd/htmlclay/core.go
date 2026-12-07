@@ -219,6 +219,8 @@ func (a *app) facts() appcore.Facts {
 	f.Documents = a.documentFacts()
 	if !docapps.Available() {
 		f.Programs = a.programFacts()
+	} else if aiEditing, ok := a.aiEditProgramFact(); ok {
+		f.Programs = []appcore.Program{aiEditing}
 	}
 	f.ReadAccess = a.readAccessFacts()
 	f.InstalledApps = a.installedAppFacts()

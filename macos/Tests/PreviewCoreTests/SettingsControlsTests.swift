@@ -263,6 +263,32 @@ final class SettingsControlsTests: XCTestCase {
         XCTAssertEqual(SettingsControls.waitingRequests(snapshot, pane: .aiEditing).map(\.id), [])
     }
 
+    func testAIEditingListsItsTeamFilesWhereAppsReplacedPrograms() throws {
+        func snapshot(appsAvailable: Bool) throws -> HostSnapshot {
+            let json = """
+            {
+              "v": 1, "rev": 7, "epoch": "e1",
+              "host": {"version":"2.0.3","os":"macOS","port":1212,"dashboardURL":"http://localhost:1212","service":"running","stopped":false,"can":{"program.removeAccess":true,"program.askAgain":true},"appsAvailable":\(appsAvailable)},
+              "documents": [], "folders": [], "requests": [], "waiting": [],
+              "programs": [{"id":"ai-edit","name":"ai-edit","path":"","fileMissing":false,"allowedDocuments":["/Users/sam/Team/roadmap.html"],"allTrustedFolders":false,"removedDocuments":[],"builtin":true,"on":true}],
+              "counts": {"total":0,"byPane":{},"dot":false},
+              "sync": {"connected":false,"username":"","keySuffix":"","paused":false,"syncingFiles":0,"offlineChanges":0,"viewOnlyTeams":0,"lastFinishedAt":null,"fullName":""},
+              "update": {"current":"2.0.3","ready":null,"checkedAt":null,"automatic":true,"finishing":false},
+              "preferences": {"openAtLogin":true,"openAtLoginChosen":true,"aiEditing":true,"appearance":"system","yourName":"","useName":false}
+            }
+            """
+            let wire = try HostWireCoding.decoder().decode(WireSnapshot.self, from: Data(json.utf8))
+            return HostSnapshotAdapter.snapshot(from: wire)
+        }
+        let mac = try snapshot(appsAvailable: true)
+        XCTAssertEqual(SettingsControls.aiEditAllowedDocuments(mac), ["/Users/sam/Team/roadmap.html"])
+        XCTAssertFalse(SettingsControls.showsPane(.programs, in: mac), "Remove access for AI editing must not bring back the Programs pane")
+
+        let other = try snapshot(appsAvailable: false)
+        XCTAssertEqual(SettingsControls.aiEditAllowedDocuments(other), [])
+        XCTAssertTrue(SettingsControls.showsPane(.programs, in: other))
+    }
+
     func testStorageTotalsAreHiddenOnTheRealHost() {
         XCTAssertTrue(SettingsControls.showsStorageTotals(isSample: true))
         XCTAssertFalse(SettingsControls.showsStorageTotals(isSample: false))
