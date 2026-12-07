@@ -18,6 +18,7 @@ import (
 // the same three-button shape asks two different questions and each one has to
 // name the grant it actually makes.
 func confirmDialog(title, message string, labels ConfirmLabels) (ConfirmChoice, error) {
+	message = plainItems(message)
 	out, err := exec.Command("osascript", "-e", "activate me", "-e", confirmDialogScript(title, message, labels)).CombinedOutput()
 	if err != nil {
 		if userCancelled(out) {

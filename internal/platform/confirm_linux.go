@@ -37,6 +37,7 @@ const (
 // --no-markup is passed so a folder name containing Pango markup cannot restyle or
 // rewrite the prompt text; the label is rendered literally.
 func confirmDialog(title, message string, labels ConfirmLabels) (ConfirmChoice, error) {
+	message = plainItems(message)
 	ctx, cancel := context.WithTimeout(context.Background(), dialogTimeout)
 	defer cancel()
 

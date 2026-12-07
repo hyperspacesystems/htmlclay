@@ -662,8 +662,8 @@ func (documentDialog) Close(string) {}
 
 // unknownDocumentMessage is the warning's body as short lines: why HTML Clay
 // cannot vouch for the file, what allowing it lets the page do, and how long
-// the answer holds. A plain dialog has no layout, so the lines and the two
-// bullets are the layout.
+// the answer holds. The two things the page could do are item lines: icon rows
+// in the Windows dialog, bullets in the macOS and Linux ones.
 func unknownDocumentMessage(reason, folder string) string {
 	lines := []string{}
 	if why := unknownDocumentReason(reason); why != "" {
@@ -671,8 +671,8 @@ func unknownDocumentMessage(reason, folder string) string {
 	}
 	lines = append(lines,
 		documentDialogLead,
-		"• "+documentDialogFolder+" "+folder,
-		"• "+documentDialogNet,
+		platform.Item(platform.IconFolder, documentDialogFolder+" "+folder),
+		platform.Item(platform.IconGlobe, documentDialogNet),
 		"",
 		documentDialogHolds,
 	)

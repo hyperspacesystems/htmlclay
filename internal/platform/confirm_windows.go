@@ -55,7 +55,7 @@ func confirmDialog(title, message string, labels ConfirmLabels) (ConfirmChoice, 
 	noConsoleWindow(cmd)
 	cmd.Env = append(os.Environ(),
 		"HTMLCLAY_DIALOG_TITLE="+title,
-		"HTMLCLAY_DIALOG_MESSAGE="+message,
+		"HTMLCLAY_DIALOG_MESSAGE="+glyphItems(message),
 		"HTMLCLAY_DIALOG_HEIGHT="+strconv.Itoa(confirmFormHeight(message)),
 		"HTMLCLAY_DIALOG_DENY="+labels.denyLabel(),
 		"HTMLCLAY_DIALOG_ALLOW="+labels.Allow,
@@ -67,7 +67,7 @@ func confirmDialog(title, message string, labels ConfirmLabels) (ConfirmChoice, 
 		return ConfirmDismissed, nil
 	}
 	if err != nil {
-		return confirmDialogMessageBox(title, message, labels)
+		return confirmDialogMessageBox(title, plainItems(message), labels)
 	}
 	return choiceFromDialogResult(string(out)), nil
 }
@@ -77,6 +77,12 @@ func confirmDialog(title, message string, labels ConfirmLabels) (ConfirmChoice, 
 // handlers, no closures, and no scope tricks. That matters more than usual
 // here: nothing in CI can click this window, so the script has to be the
 // plainest thing that works.
+//
+// The body is a top-down panel of labels: the title again as a bold heading
+// (the caption bar is small and easy to miss), then one label per message line,
+// and an icon row for each item line (Item), its glyph drawn in Segoe MDL2
+// Assets or as a bullet where that font is missing. Labels draw "&" literally
+// with UseMnemonic off, and the panel scrolls a message taller than the form.
 //
 // The buttons sit in a right-to-left FlowLayoutPanel and size themselves to
 // their text rather than to fixed bounds. The labels are the caller's, and a
@@ -98,13 +104,26 @@ func confirmFormScript(later bool) string {
 		"$f.FormBorderStyle = 'FixedDialog'; $f.MaximizeBox = $false; $f.MinimizeBox = $false; " +
 		"$f.StartPosition = 'CenterScreen'; $f.TopMost = $true; " +
 		"$f.ClientSize = New-Object System.Drawing.Size(640, [int]$env:HTMLCLAY_DIALOG_HEIGHT); " +
-		"$p = New-Object System.Windows.Forms.Panel; $p.Dock = 'Fill'; " +
-		"$p.Padding = New-Object System.Windows.Forms.Padding(16, 16, 16, 8); " +
-		"$l = New-Object System.Windows.Forms.TextBox; " +
-		"$l.Multiline = $true; $l.ReadOnly = $true; $l.ScrollBars = 'Vertical'; " +
-		"$l.BorderStyle = 'None'; $l.BackColor = $f.BackColor; $l.TabStop = $false; " +
-		"$l.Dock = 'Fill'; $l.Lines = $env:HTMLCLAY_DIALOG_MESSAGE -split \"`n\"; " +
-		"$p.Controls.Add($l); " +
+		"$p = New-Object System.Windows.Forms.FlowLayoutPanel; $p.Dock = 'Fill'; " +
+		"$p.FlowDirection = 'TopDown'; $p.WrapContents = $false; $p.AutoScroll = $true; " +
+		"$p.Padding = New-Object System.Windows.Forms.Padding(20, 16, 16, 8); " +
+		"function Line([string]$s, [int]$w) { $t = New-Object System.Windows.Forms.Label; " +
+		"$t.Text = $s; $t.AutoSize = $true; $t.UseMnemonic = $false; " +
+		"$t.MaximumSize = New-Object System.Drawing.Size($w, 0); " +
+		"$t.Margin = New-Object System.Windows.Forms.Padding(0, 3, 0, 3); return $t }; " +
+		"$icons = (New-Object System.Drawing.Text.InstalledFontCollection).Families.Name -contains 'Segoe MDL2 Assets'; " +
+		"$h = Line $env:HTMLCLAY_DIALOG_TITLE 590; " +
+		"$h.Font = New-Object System.Drawing.Font($f.Font.FontFamily, 11, [System.Drawing.FontStyle]::Bold); " +
+		"$h.Margin = New-Object System.Windows.Forms.Padding(0, 0, 0, 10); $p.Controls.Add($h); " +
+		"foreach ($s in ($env:HTMLCLAY_DIALOG_MESSAGE -split \"`n\")) { " +
+		"if ($s.StartsWith([string][char]0x1e)) { " +
+		"$parts = $s.Substring(1) -split [string][char]0x1f, 2; " +
+		"$r = New-Object System.Windows.Forms.FlowLayoutPanel; $r.AutoSize = $true; $r.WrapContents = $false; " +
+		"$r.Margin = New-Object System.Windows.Forms.Padding(4, 3, 0, 3); " +
+		"$g = Line ([string][char]0x2022) 24; $g.MinimumSize = New-Object System.Drawing.Size(24, 0); " +
+		"if ($icons) { $g.Text = $parts[0]; $g.Font = New-Object System.Drawing.Font('Segoe MDL2 Assets', 11) }; " +
+		"$r.Controls.AddRange(@($g, (Line $parts[1] 560))); $p.Controls.Add($r) " +
+		"} else { $p.Controls.Add((Line $s 590)) } }; " +
 		"$row = New-Object System.Windows.Forms.FlowLayoutPanel; " +
 		"$row.FlowDirection = 'RightToLeft'; $row.Dock = 'Bottom'; $row.Height = 52; " +
 		"$row.Padding = New-Object System.Windows.Forms.Padding(8, 8, 8, 8); " +
@@ -138,16 +157,17 @@ func confirmFormScript(later bool) string {
 		"Write-Output $f.ShowDialog()"
 }
 
-// confirmFormHeight sizes the form to its message, which now names a program
-// path per helper and can run to a dozen lines. The label wraps at 608px, about
-// 80 characters. The button row and padding take 76px, each line about 20px,
-// and a form taller than 640px would not fit a small laptop screen.
+// confirmFormHeight sizes the form to its message, which can name a program
+// path per helper and run to a dozen lines. A line wraps at 590px, about 80
+// characters. The button row, padding and heading take 110px, each line about
+// 22px, and a form taller than 640px would not fit a small laptop screen; the
+// panel scrolls past that.
 func confirmFormHeight(message string) int {
 	lines := 0
 	for _, line := range strings.Split(message, "\n") {
 		lines += 1 + len(line)/80
 	}
-	return min(max(76+20*lines, 220), 640)
+	return min(max(110+22*lines, 220), 640)
 }
 
 // confirmDialogMessageBox is the pre-1.4.0 prompt, kept as the fallback for a

@@ -34,12 +34,12 @@ func TestConfirmFormKeepsTheKeyboardOffEveryGrant(t *testing.T) {
 }
 
 // A message naming a program path can run past the 640px cap, so the text has
-// to scroll instead of being cut off. A read-only TextBox also draws "&"
-// literally, which a Label with mnemonics would swallow.
+// to scroll instead of being cut off, and a Label with mnemonics would swallow
+// the "&" in a folder name.
 func TestConfirmFormScrollsAMessageThatDoesNotFit(t *testing.T) {
 	for _, later := range []bool{true, false} {
 		script := confirmFormScript(later)
-		for _, want := range []string{"ScrollBars = 'Vertical'", "$l.Multiline = $true", "$l.ReadOnly = $true", "$f.Controls.AddRange(@($p, $row))"} {
+		for _, want := range []string{"$p.AutoScroll = $true", "$t.UseMnemonic = $false", "$f.Controls.AddRange(@($p, $row))"} {
 			if !strings.Contains(script, want) {
 				t.Errorf("confirmFormScript(%v) is missing %q", later, want)
 			}
