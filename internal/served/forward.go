@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -90,17 +91,19 @@ func newServiceProxy(link *serviceLink, rootID, dashboard string, frame framedAn
 				res.Header.Del("ETag")
 				res.Header.Del("Last-Modified")
 				res.Header.Set("Cache-Control", "no-store")
-				// Only the dashboard's cross-origin iframe (Sec-Fetch-Dest: iframe,
-				// Sec-Fetch-Site: same-site) receives the document's save token;
-				// a sibling page's fetch() or same-origin iframe never does. Every
-				// load gets the file's sandbox or network limit.
+				// Only the dashboard's cross-origin iframe (Sec-Fetch-Dest: iframe)
+				// receives the document's save token; a sibling page's fetch() or
+				// same-origin iframe never does. Chromium calls the dashboard's
+				// load same-site and Safari cross-site; any other site's frame is
+				// refused by the frame-ancestors above, so its script never reads
+				// the token. Every load gets the file's sandbox or network limit.
 				publicPath, _ := res.Request.Context().Value(framedPathKey{}).(string)
 				documentURL, _ := res.Request.Context().Value(framedURLKey{}).(string)
 				if frame != nil && res.StatusCode == http.StatusOK && publicPath != "" &&
 					strings.HasPrefix(strings.ToLower(res.Header.Get("Content-Type")), "text/html") {
 					withToken := res.Request.Header.Get("Clay-Source") != "1" &&
 						res.Request.Header.Get("Sec-Fetch-Dest") == "iframe" &&
-						res.Request.Header.Get("Sec-Fetch-Site") == "same-site"
+						slices.Contains([]string{"same-site", "cross-site"}, res.Request.Header.Get("Sec-Fetch-Site"))
 					raw, err := io.ReadAll(res.Body)
 					_ = res.Body.Close()
 					if err != nil {

@@ -179,6 +179,19 @@ func TestFrameForward(t *testing.T) {
 	if got, err := os.ReadFile(doc); err != nil || !strings.Contains(string(got), "v2 from the frame") {
 		t.Fatalf("the framed page's save left %q (%v)", got, err)
 	}
+	// Safari calls the dashboard's load cross-site; it needs the token as much.
+	// A same-origin frame is a sibling page reading this one, so it never gets one.
+	for site, want := range map[string]bool{"cross-site": true, "same-origin": false} {
+		r := httptest.NewRequest(http.MethodGet, "http://"+folderHost+"/page.html?workspace-frame=4", nil)
+		r.Header.Set("Sec-Fetch-Dest", "iframe")
+		r.Header.Set("Sec-Fetch-Site", site)
+		r.Header.Set("Sec-Fetch-Mode", "navigate")
+		w := httptest.NewRecorder()
+		root.ServeHTTP(w, r)
+		if got := testSaveTokenPattern.MatchString(w.Body.String()); got != want {
+			t.Fatalf("a %s framed load = %d, token %v, want token %v", site, w.Code, got, want)
+		}
+	}
 	if !strings.Contains(framed.Body.String(), "bridged, pinned") {
 		t.Fatalf("the framed page's outside scripts were not pinned: %q", framed.Body.String())
 	}
