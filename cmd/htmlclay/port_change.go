@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/panphora/htmlclay/internal/appcore"
+	"github.com/panphora/htmlclay/internal/docapps"
 	"github.com/panphora/htmlclay/internal/server"
 	"github.com/panphora/htmlclay/internal/update"
 )
@@ -69,7 +70,11 @@ func (a *app) setPort(ctx context.Context, port int, confirmed bool) *appcore.Re
 	// The person may restart anyway; unsaved edits above are never overridden.
 	if !confirmed {
 		if running := a.workARestartStops(); len(running) > 0 {
-			return &appcore.Refusal{Code: appcore.RefuseRestartStopsWork, Running: running}
+			refusal := &appcore.Refusal{Code: appcore.RefuseRestartStopsWork, Running: running}
+			if docapps.Available() {
+				refusal.Text = appcore.TextRefuseRestartStopsWorkApps
+			}
+			return refusal
 		}
 	} else {
 		// Restart anyway still gives sync its few seconds to send what it holds,

@@ -167,6 +167,8 @@ var preferenceKeys = map[string]string{
 	"offlineCopies": "bool",
 	"offlineSpace":  "offlineSpace",
 	"documentApps":  "bool",
+
+	"programsRetiredNotice": "bool",
 }
 
 // requestAnswers is what each request kind offers, the preview's request window
@@ -308,6 +310,9 @@ func ConflictChoices(kind string) []string { return slices.Clone(conflictChoices
 // on the disk, such as appcore.CheckServe for a new folder.
 func Plan(f Facts, a Action) ([]Effect, *Refusal) {
 	if _, ok := ActionClasses[a.Type]; !ok {
+		return nil, &Refusal{Code: RefuseUnknownAction}
+	}
+	if f.Host.AppsAvailable && strings.HasPrefix(a.Type, "program.") && a.Type != "program.askAgain" {
 		return nil, &Refusal{Code: RefuseUnknownAction}
 	}
 	var args actionArgs
@@ -676,6 +681,9 @@ func Plan(f Facts, a Action) ([]Effect, *Refusal) {
 				return nil, &Refusal{Code: RefuseNoSuchDocument, SubjectID: args.DocumentID}
 			}
 			return one(Effect{Type: a.Type, ProgramID: DocumentTrustProgram, DocumentID: args.DocumentID, Name: DocumentTrustProgram})
+		}
+		if f.Host.AppsAvailable {
+			return nil, &Refusal{Code: RefuseUnknownAction}
 		}
 		program, ok := programByID(f, args.ProgramID)
 		if !ok {

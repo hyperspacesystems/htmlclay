@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 
 	"github.com/panphora/htmlclay/internal/carried"
+	"github.com/panphora/htmlclay/internal/docapps"
 	"github.com/panphora/htmlclay/internal/htmlutil"
 	"github.com/panphora/htmlclay/internal/wire"
 )
@@ -15,7 +16,12 @@ import (
 // page's folder with ai-tools, and runs a program from the store in a worker.
 type programsHost struct{ a *app }
 
-func (a *app) programsHost() wire.ProgramsHost { return programsHost{a} }
+func (a *app) programsHost() wire.ProgramsHost {
+	if docapps.Available() {
+		return nil
+	}
+	return programsHost{a}
+}
 
 // carriedStore is the store carried programs run from, or nil when it
 // cannot be made.

@@ -152,6 +152,8 @@ public enum HostActionWire {
             return WireActionRequest(type: "prefs.set", args: ["key": .string("aiEditing"), "value": .bool(on)])
         case let .setDocumentApps(on):
             return WireActionRequest(type: "prefs.set", args: ["key": .string("documentApps"), "value": .bool(on)])
+        case .dismissProgramsRetiredNotice:
+            return WireActionRequest(type: "prefs.set", args: ["key": .string("programsRetiredNotice"), "value": .bool(true)])
         case let .setOfflineCopies(on):
             return WireActionRequest(type: "prefs.set", args: ["key": .string("offlineCopies"), "value": .bool(on)])
         case let .setOfflineSpace(space):

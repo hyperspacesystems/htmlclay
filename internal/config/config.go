@@ -148,8 +148,11 @@ type Config struct {
 	// DocumentApps shows "Install as app" in every document's menu. Nil means on;
 	// turning it off only hides the item, and installed apps keep opening.
 	DocumentApps *bool `json:"documentApps,omitempty"`
-	baseDir      string
-	writes       int
+	// ProgramsRetiredNotice is true once the person dismissed the one-time
+	// banner saying installed HTML file apps replaced programs.
+	ProgramsRetiredNotice bool `json:"programsRetiredNotice,omitempty"`
+	baseDir               string
+	writes                int
 }
 
 // TrustedFolder is one declared folder. Identity is the folder's device+inode
@@ -1237,6 +1240,21 @@ func (c *Config) SetDocumentAppsEnabled(v bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.DocumentApps = &v
+}
+
+// ProgramsRetiredNoticeDismissed reports whether the person dismissed the
+// programs retirement banner.
+func (c *Config) ProgramsRetiredNoticeDismissed() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.ProgramsRetiredNotice
+}
+
+// SetProgramsRetiredNotice records whether the retirement banner was dismissed.
+func (c *Config) SetProgramsRetiredNotice(v bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.ProgramsRetiredNotice = v
 }
 
 // Appearance reports the chosen appearance under the lock. Empty, or anything the

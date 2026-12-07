@@ -67,6 +67,22 @@ final class HostSnapshotAdapterTests: XCTestCase {
         XCTAssertEqual(app.activity.first?.files, 2)
     }
 
+    func testAppsAvailableAndRetiredNoticeComeThrough() throws {
+        let data = try Data(contentsOf: Self.fixtures.appendingPathComponent("newPerson.snapshot.json"))
+        var raw = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        var host = try XCTUnwrap(raw["host"] as? [String: Any])
+        host["appsAvailable"] = true
+        raw["host"] = host
+        raw["programsRetiredNotice"] = true
+        let json = try JSONSerialization.data(withJSONObject: raw)
+        let withFields = HostSnapshotAdapter.snapshot(from: try HostWireCoding.decoder().decode(WireSnapshot.self, from: json))
+        XCTAssertTrue(withFields.host.appsAvailable)
+        XCTAssertTrue(withFields.programsRetiredNotice)
+        let without = HostSnapshotAdapter.snapshot(from: try wire("newPerson"))
+        XCTAssertFalse(without.host.appsAvailable)
+        XCTAssertFalse(without.programsRetiredNotice)
+    }
+
     func testServedFolderFixture() throws {
         let snapshot = HostSnapshotAdapter.snapshot(from: try wire("servedFolder"))
         let served = try XCTUnwrap(snapshot.folders.first { $0.served })

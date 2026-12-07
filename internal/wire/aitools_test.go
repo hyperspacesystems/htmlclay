@@ -42,9 +42,10 @@ type fakeToolsHost struct {
 	svc    *aitools.Service
 	folder string
 	answer chan struct{}
+	off    bool
 }
 
-func (h *fakeToolsHost) Enabled() bool                          { return true }
+func (h *fakeToolsHost) Enabled() bool                          { return !h.off }
 func (h *fakeToolsHost) Service() *aitools.Service              { return h.svc }
 func (h *fakeToolsHost) Preferred() (string, map[string]string) { return "", nil }
 func (h *fakeToolsHost) HasFolder(string) bool                  { return false }
@@ -361,5 +362,35 @@ func TestForgetUnderCancelsAIToolsRuns(t *testing.T) {
 			t.Fatalf("the agent %d still runs after its folder was forgotten", pid)
 		}
 		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+func TestAIToolsUnavailableWhenRetiredAndOffWhenDisabled(t *testing.T) {
+	core, policy, host, file, _, srv := newToolsCore(t)
+	sub := observer(t, core, file)
+
+	policy.tools = nil
+	sendTools(t, srv, "r1", `{"request":"x"}`)
+	end := nextOf(t, sub, "r1", true)
+	var payload struct {
+		Code   string `json:"code"`
+		Source string `json:"source"`
+	}
+	if err := json.Unmarshal(end.Payload, &payload); err != nil {
+		t.Fatal(err)
+	}
+	if end.Type != "wire/error" || payload.Code != "ai_unavailable" || payload.Source != "host" {
+		t.Fatalf("frame = %s %s %s", end.Type, end.Text, end.Payload)
+	}
+	if end.Text != aiToolsUnavailableText {
+		t.Fatalf("refusal = %q, want the retirement text", end.Text)
+	}
+
+	host.off = true
+	policy.tools = host
+	sendTools(t, srv, "r2", `{"request":"x"}`)
+	end = nextOf(t, sub, "r2", true)
+	if end.Type != "wire/error" || helperErrorCode(t, end) != "helper_off" {
+		t.Fatalf("frame = %s %s %s", end.Type, end.Text, end.Payload)
 	}
 }

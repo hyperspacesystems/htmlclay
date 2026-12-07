@@ -25,6 +25,7 @@ final class HostActionWireTests: XCTestCase {
         .setOpenAtLogin(true),
         .setAIEditing(false),
         .setDocumentApps(true),
+        .dismissProgramsRetiredNotice,
         .setOfflineCopies(false),
         .setOfflineSpace(.unlimited),
         .clearOfflineCopies,
@@ -163,6 +164,13 @@ final class HostActionWireTests: XCTestCase {
         let stopForce = try XCTUnwrap(HostActionWire.wire(.stopTrusting(folderID: "f1", confirmed: true, force: true)))
         XCTAssertEqual(String(decoding: try HostActionWire.body(id: "a1", stopForce), as: UTF8.self),
                        #"{"args":{"confirmed":true,"force":true,"id":"f1"},"id":"a1","type":"folder.stopTrusting"}"#)
+    }
+
+    func testDismissProgramsRetiredNotice() throws {
+        let dismiss = try XCTUnwrap(HostActionWire.wire(.dismissProgramsRetiredNotice))
+        XCTAssertEqual(dismiss.type, "prefs.set")
+        XCTAssertEqual(dismiss.args["key"], .string("programsRetiredNotice"))
+        XCTAssertEqual(dismiss.args["value"], .bool(true))
     }
 
     func testNewAppActions() throws {

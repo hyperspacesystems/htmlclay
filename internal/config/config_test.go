@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"runtime"
 	"strings"
@@ -1696,5 +1697,72 @@ func TestHeldSavesWriteOnlyOnRelease(t *testing.T) {
 	// the value the first file carried, so the bytes would match it again.
 	if after, _ := os.ReadFile(path); string(after) == string(owed) {
 		t.Fatal("saves after the release must write")
+	}
+}
+
+func TestProgramsRetiredNoticeKeeps20Settings(t *testing.T) {
+	baseDir := t.TempDir()
+	dir := DirFrom(baseDir)
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	original := `{
+  "helperPrograms": [{"id": "p1", "name": "helper", "path": "/nonexistent/htmlclay-test-program", "addedAt": 1}],
+  "helperDecisions": [{"document": "file:///tmp/a.html", "name": "helper", "program": "p1", "allowed": true, "decidedAt": 2}],
+  "builtinPrograms": {"ai-edit": {"on": true}},
+  "aiEditDocuments": [{"document": "file:///tmp/b.html", "scope": {"kind": "team", "key": "t1"}, "decidedAt": 3}]
+}`
+	path := filepath.Join(dir, "config.json")
+	if err := os.WriteFile(path, []byte(original), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	cfg, _, err := LoadFrom(baseDir, noIdentity)
+	if err != nil {
+		t.Fatalf("load error: %v", err)
+	}
+	cfg.SetProgramsRetiredNotice(true)
+	if err := cfg.Save(); err != nil {
+		t.Fatalf("save error: %v", err)
+	}
+
+	var before, after map[string]any
+	if err := json.Unmarshal([]byte(original), &before); err != nil {
+		t.Fatal(err)
+	}
+	saved, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(saved, &after); err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"helperPrograms", "helperDecisions", "builtinPrograms", "aiEditDocuments"} {
+		if !reflect.DeepEqual(before[key], after[key]) {
+			t.Errorf("%s changed: before %v, after %v", key, before[key], after[key])
+		}
+	}
+	if after["programsRetiredNotice"] != true {
+		t.Errorf("programsRetiredNotice = %v, want true", after["programsRetiredNotice"])
+	}
+
+	freshDir := t.TempDir()
+	fresh, _, err := LoadFrom(freshDir, noIdentity)
+	if err != nil {
+		t.Fatalf("fresh load error: %v", err)
+	}
+	if err := fresh.Save(); err != nil {
+		t.Fatalf("fresh save error: %v", err)
+	}
+	freshData, err := os.ReadFile(filepath.Join(DirFrom(freshDir), "config.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var freshMap map[string]any
+	if err := json.Unmarshal(freshData, &freshMap); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := freshMap["programsRetiredNotice"]; ok {
+		t.Error("a fresh config should not write programsRetiredNotice")
 	}
 }

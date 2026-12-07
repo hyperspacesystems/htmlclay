@@ -45,7 +45,8 @@ public enum HostSnapshotAdapter {
             runningNow: running,
             newApp: wire.newApp.map { NewAppRun(sentence: $0.sentence, started: $0.started) },
             notice: wire.notice,
-            offline: wire.offline.map { OfflineState(available: $0.available, bytes: $0.bytes, files: $0.files) } ?? OfflineState()
+            offline: wire.offline.map { OfflineState(available: $0.available, bytes: $0.bytes, files: $0.files) } ?? OfflineState(),
+            programsRetiredNotice: wire.programsRetiredNotice ?? false
         )
     }
 
@@ -77,7 +78,8 @@ public enum HostSnapshotAdapter {
             port: wire.port,
             dashboardURL: wire.dashboardURL,
             service: wire.service,
-            can: wire.can
+            can: wire.can,
+            appsAvailable: wire.appsAvailable ?? false
         )
     }
 

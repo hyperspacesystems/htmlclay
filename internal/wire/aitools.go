@@ -29,6 +29,9 @@ var (
 
 const aiToolsOffText = "AI is off in HTML Clay. Turn on AI Editing in HTML Clay's menu, then try again."
 
+// copy: Carbon, milestone 6, copy-carbon.md line 6 (b)
+const aiToolsUnavailableText = "This HTML file cannot ask an AI agent directly on the Mac, so choose Install as app\u2026 in its menu to use an HTML file app with Ask AI instead."
+
 // AIToolsHost is the app's side of ai-tools.
 type AIToolsHost interface {
 	// Enabled reports the person's AI switch.
@@ -112,7 +115,7 @@ func (s *Core) aiToolsMeta(file string) (HelperMeta, bool) {
 // wire itself come from the host; every other code from the application.
 func (s *Core) refuseRun(request Envelope, code, text string) {
 	source := "application"
-	if strings.HasPrefix(code, "helper_") || code == "duplicate_request" || code == "invalid_type" {
+	if strings.HasPrefix(code, "helper_") || code == "duplicate_request" || code == "invalid_type" || code == "programs_unavailable" || code == "ai_unavailable" {
 		source = "host"
 	}
 	s.publishAIEdit(request, "wire/error", text, map[string]string{"source": source, "code": code})
@@ -128,7 +131,10 @@ func (s *Core) runStatus(request Envelope, phase, text string) {
 func (s *Core) startAITools(doc Document, request Envelope) {
 	host := s.aiToolsHost()
 	switch {
-	case host == nil || !host.Enabled():
+	case host == nil:
+		s.refuseRun(request, "ai_unavailable", aiToolsUnavailableText)
+		return
+	case !host.Enabled():
 		s.refuseRun(request, "helper_off", aiToolsOffText)
 		return
 	case request.Type != "wire/request":

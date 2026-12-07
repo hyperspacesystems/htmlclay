@@ -110,6 +110,9 @@ var implementedActions = []string{
 func (a *app) implemented() []string {
 	out := make([]string, 0, len(implementedActions))
 	for _, typ := range implementedActions {
+		if docapps.Available() && strings.HasPrefix(typ, "program.") && typ != "program.askAgain" {
+			continue
+		}
 		if typ == "request.answer" && !a.shell {
 			continue
 		}
@@ -962,6 +965,14 @@ func (a *app) setPreference(e appcore.Effect) *appcore.Refusal {
 		}
 		a.rt.cfg.SetDocumentAppsEnabled(on)
 		a.saveConfig("preference documentApps")
+		return nil
+	case "programsRetiredNotice":
+		var dismissed bool
+		if json.Unmarshal(e.Value, &dismissed) != nil {
+			return &appcore.Refusal{Code: appcore.RefuseBadArguments, Field: "value"}
+		}
+		a.rt.cfg.SetProgramsRetiredNotice(dismissed)
+		a.saveConfig("preference programsRetiredNotice")
 		return nil
 	case "appearance":
 		var v string

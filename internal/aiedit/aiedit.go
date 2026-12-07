@@ -11,7 +11,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/panphora/htmlclay/internal/helper"
+	"github.com/panphora/htmlclay/internal/runner"
 )
 
 const HelperName = "ai-edit"
@@ -45,7 +45,7 @@ type Options struct {
 	BaseDir  string                 // folder @file references resolve in (the document's folder)
 	Default  string                 // default engine name; "" means "claude"
 	Engines  map[string][]string    // user-configured engines: name -> argv; "{prompt}" in an arg substitutes the prompt
-	Env      []string               // environment for the child; nil means helper.LoginEnv()
+	Env      []string               // environment for the child; nil means runner.LoginEnv()
 	Internal func(path string) bool // reports a path in the server's own state; nil means none
 	Models   map[string]string      // engine name -> model; "" or missing is the engine's default
 	Efforts  map[string]string      // engine name -> reasoning effort; "" or missing is the engine's default
@@ -352,11 +352,11 @@ func Run(ctx context.Context, p Payload, o Options, progress func(text string)) 
 
 	env := o.Env
 	if env == nil {
-		env = helper.LoginEnv()
+		env = runner.LoginEnv()
 	}
 	bin, lookErr := lookPath(program, env)
 	if lookErr != nil && o.Env == nil {
-		env = helper.RefreshLoginEnv()
+		env = runner.RefreshLoginEnv()
 		bin, lookErr = lookPath(program, env)
 	}
 	if lookErr != nil {

@@ -26,12 +26,13 @@ type fakeProgramsHost struct {
 	answer  chan struct{}
 	runs    atomic.Int32
 	folders atomic.Int32
+	off     bool
 	// ended hears each run's outcome once carried.Run has returned, which it
 	// does only after the worker process has exited.
 	ended chan error
 }
 
-func (h *fakeProgramsHost) Enabled() bool         { return true }
+func (h *fakeProgramsHost) Enabled() bool         { return !h.off }
 func (h *fakeProgramsHost) HasFolder(string) bool { return false }
 
 func (h *fakeProgramsHost) Load(document string) (ProgramSet, error) {
@@ -409,5 +410,39 @@ func TestStatusAndLogBurstsKeepTheObserver(t *testing.T) {
 	}
 	if done.Type != "wire/done" {
 		t.Fatalf("terminal = %s %s %s", done.Type, done.Text, done.Payload)
+	}
+}
+
+func TestProgramsUnavailableWhenRetiredAndOffWhenDisabled(t *testing.T) {
+	core, policy, host, file, srv := newProgramsCore(t)
+	writeProgramDocument(t, file, programTag("count", "", `async function main() { return 1 }`))
+	sub := observer(t, core, file)
+
+	policy.programs = nil
+	sendProgram(t, srv, "p1", `{"program":"count"}`)
+	end := terminalOf(t, sub, "p1")
+	var payload struct {
+		Code   string `json:"code"`
+		Source string `json:"source"`
+	}
+	if err := json.Unmarshal(end.Payload, &payload); err != nil {
+		t.Fatal(err)
+	}
+	if end.Type != "wire/error" || payload.Code != "programs_unavailable" || payload.Source != "host" {
+		t.Fatalf("frame = %s %s %s", end.Type, end.Text, end.Payload)
+	}
+	if end.Text != programsUnavailableText {
+		t.Fatalf("refusal = %q, want the retirement text", end.Text)
+	}
+	if host.runs.Load() != 0 {
+		t.Fatalf("runs = %d", host.runs.Load())
+	}
+
+	host.off = true
+	policy.programs = host
+	sendProgram(t, srv, "p2", `{"program":"count"}`)
+	end = terminalOf(t, sub, "p2")
+	if end.Type != "wire/error" || helperErrorCode(t, end) != "helper_off" {
+		t.Fatalf("frame = %s %s %s", end.Type, end.Text, end.Payload)
 	}
 }

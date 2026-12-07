@@ -2,6 +2,7 @@ import SwiftUI
 import PreviewCore
 
 struct AIEditingPane: View {
+    let actions: SettingsActions
     @Environment(AppModel.self) private var model
     @Environment(\.kiln) private var kiln
 
@@ -11,6 +12,7 @@ struct AIEditingPane: View {
                 .font(.system(size: 18, weight: .bold))
                 .foregroundStyle(kiln.ink)
                 .padding(.bottom, 12)
+            WaitingRequestsGroup(pane: .aiEditing, actions: actions)
             KilnCard {
                 KilnRow(title: Strings.General.aiEnableTitle, subtitle: Strings.General.aiSub) {
                     Toggle(isOn: Binding(

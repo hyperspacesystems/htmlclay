@@ -507,9 +507,11 @@ public struct HostInfo: Codable, Equatable, Sendable {
     public var dashboardURL: String
     public var service: String
     public var can: [String: Bool]
-    public init(version: String = "", os: String = "", port: Int = 0, dashboardURL: String = "", service: String = "", can: [String: Bool] = [:]) {
+    /// True when the host replaced programs with HTML file apps.
+    public var appsAvailable: Bool
+    public init(version: String = "", os: String = "", port: Int = 0, dashboardURL: String = "", service: String = "", can: [String: Bool] = [:], appsAvailable: Bool = false) {
         self.version = version; self.os = os; self.port = port; self.dashboardURL = dashboardURL
-        self.service = service; self.can = can
+        self.service = service; self.can = can; self.appsAvailable = appsAvailable
     }
 }
 
@@ -686,14 +688,17 @@ public struct HostSnapshot: Codable, Equatable, Sendable {
     public var notice: String?
     /// What the offline copies take on disk, and whether they are available at all.
     public var offline: OfflineState
+    /// True when the host wants the one-time banner about programs retired for apps.
+    public var programsRetiredNotice: Bool
 
     private enum CodingKeys: String, CodingKey {
         case documents, folders, programs, requests, waiting, sync, update, preferences,
              localMoveOffer, hostStopped, rev, epoch, host, hostCounts, moveFolders, moveBlockers,
-             recoveredChanges, readAccess, deniedDocuments, installedApps, runningNow, newApp, notice, offline
+             recoveredChanges, readAccess, deniedDocuments, installedApps, runningNow, newApp, notice, offline,
+             programsRetiredNotice
     }
 
-    public init(documents: [RecentDocument] = [], folders: [Folder] = [], programs: [Program] = [], requests: [ProgramRequest] = [], waiting: [WaitingItem] = [], sync: SyncState = SyncState(), update: UpdateState = UpdateState(), preferences: PreferenceState = PreferenceState(), localMoveOffer: Bool = false, hostStopped: Bool = false, rev: Int = 0, epoch: String = "", host: HostInfo = HostInfo(), hostCounts: WaitCounts? = nil, moveFolders: [MoveFolderInfo] = [], moveBlockers: MoveBlockers = MoveBlockers(), isSample: Bool = false, recoveredChanges: Int = 0, readAccess: [ReadAccess] = [], deniedDocuments: [String] = [], installedApps: [InstalledApp] = [], runningNow: [RunningItem] = [], newApp: NewAppRun? = nil, notice: String? = nil, offline: OfflineState = OfflineState()) {
+    public init(documents: [RecentDocument] = [], folders: [Folder] = [], programs: [Program] = [], requests: [ProgramRequest] = [], waiting: [WaitingItem] = [], sync: SyncState = SyncState(), update: UpdateState = UpdateState(), preferences: PreferenceState = PreferenceState(), localMoveOffer: Bool = false, hostStopped: Bool = false, rev: Int = 0, epoch: String = "", host: HostInfo = HostInfo(), hostCounts: WaitCounts? = nil, moveFolders: [MoveFolderInfo] = [], moveBlockers: MoveBlockers = MoveBlockers(), isSample: Bool = false, recoveredChanges: Int = 0, readAccess: [ReadAccess] = [], deniedDocuments: [String] = [], installedApps: [InstalledApp] = [], runningNow: [RunningItem] = [], newApp: NewAppRun? = nil, notice: String? = nil, offline: OfflineState = OfflineState(), programsRetiredNotice: Bool = false) {
         self.documents = documents; self.folders = folders; self.programs = programs; self.requests = requests
         self.waiting = waiting; self.sync = sync; self.update = update; self.preferences = preferences
         self.localMoveOffer = localMoveOffer
@@ -710,6 +715,7 @@ public struct HostSnapshot: Codable, Equatable, Sendable {
         self.newApp = newApp
         self.notice = notice
         self.offline = offline
+        self.programsRetiredNotice = programsRetiredNotice
     }
 
     /// A decoded snapshot is never sample data: isSample stays out of the JSON.
@@ -739,6 +745,7 @@ public struct HostSnapshot: Codable, Equatable, Sendable {
         newApp = try container.decodeIfPresent(NewAppRun.self, forKey: .newApp)
         notice = try container.decodeIfPresent(String.self, forKey: .notice)
         offline = try container.decodeIfPresent(OfflineState.self, forKey: .offline) ?? OfflineState()
+        programsRetiredNotice = try container.decodeIfPresent(Bool.self, forKey: .programsRetiredNotice) ?? false
         isSample = false
     }
 
@@ -765,6 +772,7 @@ public enum HostAction: Equatable, Sendable {
     case setOpenAtLogin(Bool)
     case setAIEditing(Bool)
     case setDocumentApps(Bool)
+    case dismissProgramsRetiredNotice
     case setOfflineCopies(Bool)
     case setOfflineSpace(OfflineSpace)
     case clearOfflineCopies

@@ -317,3 +317,33 @@ func TestPlanAIEditSetEffortResolvesEmptyModelToDefaultModel(t *testing.T) {
 		t.Fatalf("xhigh on gemini-4-neon refused: %+v", refusal)
 	}
 }
+
+func TestProgramsRetiredWhereAppsReplacedThem(t *testing.T) {
+	programs := []Program{{ID: "p1", Name: "search", Path: "/Users/sam/bin/search"}}
+	denied := []string{"/Users/sam/Downloads/Stranger.html"}
+	withApps := Facts{Host: HostFacts{AppsAvailable: true}, Programs: programs, DeniedDocuments: denied}
+	withoutApps := Facts{Programs: programs, DeniedDocuments: denied}
+
+	for _, typ := range []string{"program.add", "program.removeAccess", "program.askAgain"} {
+		args := `{"programID":"p1","documentID":"d1","name":"x","path":"/Users/sam/bin/x"}`
+		if effects, refusal := Plan(withApps, Action{Type: typ, Args: json.RawMessage(args)}); refusal == nil || refusal.Code != RefuseUnknownAction {
+			t.Errorf("%s with apps = %+v %+v, want unknown action", typ, effects, refusal)
+		}
+		if _, refusal := Plan(withoutApps, Action{Type: typ, Args: json.RawMessage(args)}); refusal != nil {
+			t.Errorf("%s without apps refused %+v", typ, refusal)
+		}
+	}
+
+	args := json.RawMessage(`{"programID":"document-trust","documentID":"/Users/sam/Downloads/Stranger.html"}`)
+	effects, refusal := Plan(withApps, Action{Type: "program.askAgain", Args: args})
+	if refusal != nil || len(effects) != 1 || effects[0].ProgramID != DocumentTrustProgram {
+		t.Fatalf("unblocking a file with apps = %+v %+v, want the askAgain effect", effects, refusal)
+	}
+
+	if _, refusal := Plan(withApps, Action{Type: "prefs.set", Args: json.RawMessage(`{"key":"programsRetiredNotice","value":true}`)}); refusal != nil {
+		t.Errorf("programsRetiredNotice true refused %+v", refusal)
+	}
+	if _, refusal := Plan(withApps, Action{Type: "prefs.set", Args: json.RawMessage(`{"key":"programsRetiredNotice","value":"dismissed"}`)}); refusal == nil || refusal.Code != RefuseBadArguments {
+		t.Errorf("programsRetiredNotice with a string = %+v, want bad arguments", refusal)
+	}
+}

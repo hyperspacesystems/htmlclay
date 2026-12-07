@@ -18,6 +18,7 @@ import (
 
 	"github.com/panphora/htmlclay/internal/appcore"
 	"github.com/panphora/htmlclay/internal/confirm"
+	"github.com/panphora/htmlclay/internal/docapps"
 	"github.com/panphora/htmlclay/internal/pathrel"
 	"github.com/panphora/htmlclay/internal/platform"
 	"github.com/panphora/htmlclay/internal/recents"
@@ -194,11 +195,12 @@ func (a *app) facts() appcore.Facts {
 	a.core.mu.Unlock()
 
 	f.Host = appcore.HostFacts{
-		Version:     version,
-		OS:          runtime.GOOS,
-		Port:        a.rt.port,
-		Service:     a.service.state(),
-		Implemented: a.implemented(),
+		Version:       version,
+		OS:            runtime.GOOS,
+		Port:          a.rt.port,
+		Service:       a.service.state(),
+		AppsAvailable: docapps.Available(),
+		Implemented:   a.implemented(),
 	}
 	f.Requests = a.requestFacts()
 	f.Folders = a.folderFacts()
@@ -215,7 +217,9 @@ func (a *app) facts() appcore.Facts {
 	}
 	f.Folders = append(f.Folders, syncFolders...)
 	f.Documents = a.documentFacts()
-	f.Programs = a.programFacts()
+	if !docapps.Available() {
+		f.Programs = a.programFacts()
+	}
 	f.ReadAccess = a.readAccessFacts()
 	f.InstalledApps = a.installedAppFacts()
 	f.RunningNow = a.runningNowFacts()
@@ -247,7 +251,36 @@ func (a *app) facts() appcore.Facts {
 	f.Move = a.moveFacts()
 	f.RecoveredChanges = int(a.recovered.n.Load())
 	f.DeniedDocuments = a.deniedDocumentFacts()
+	f.ProgramsRetiredNotice = a.shouldShowProgramsRetiredNotice()
 	return f
+}
+
+// hasAIToolsFolders reports whether a page was ever let use AI tools in a
+// folder, without opening the AI tools store (which would create its folder).
+func (a *app) hasAIToolsFolders() bool {
+	if a.rt.configDir == "" {
+		return false
+	}
+	entries, err := os.ReadDir(filepath.Join(a.rt.configDir, "aitools", "folders"))
+	if err != nil {
+		return false
+	}
+	for _, entry := range entries {
+		if !entry.IsDir() && strings.HasSuffix(entry.Name(), ".json") {
+			return true
+		}
+	}
+	return false
+}
+
+// shouldShowProgramsRetiredNotice is the one-time banner's condition: apps
+// replaced programs here, the person has not dismissed it, and they had
+// registered programs or let a page use AI tools in a folder.
+func (a *app) shouldShowProgramsRetiredNotice() bool {
+	if !docapps.Available() || a.rt.cfg.ProgramsRetiredNoticeDismissed() {
+		return false
+	}
+	return len(a.rt.cfg.HelperProgramList()) > 0 || a.hasAIToolsFolders()
 }
 
 // folderFacts lists the trusted folders in config order, then any served folder

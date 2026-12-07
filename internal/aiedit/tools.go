@@ -7,7 +7,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/panphora/htmlclay/internal/helper"
+	"github.com/panphora/htmlclay/internal/runner"
 )
 
 // CustomEngine is the engine name "Custom command…" stores its command under.
@@ -75,10 +75,10 @@ func EffortsForModel(toolID, model string) []string {
 }
 
 // Tools lists Claude, Codex and Gemini (agy), each marked found when its program
-// is on the login PATH, then every user engine in name order. env nil means helper.LoginEnv().
+// is on the login PATH, then every user engine in name order. env nil means runner.LoginEnv().
 func Tools(engines map[string][]string, env []string) []Tool {
 	if env == nil {
-		env = helper.LoginEnv()
+		env = runner.LoginEnv()
 	}
 	builtins := builtinEngines()
 	tools := make([]Tool, 0, len(builtinListOrder)+len(engines))
@@ -212,9 +212,9 @@ func joinCommand(argv []string, escapes bool) string {
 // Find reports whether program can be run: a path to a file, or a name on the
 // login PATH (asked again once, as Run does, before giving up).
 func Find(program string) error {
-	if _, err := lookPath(program, helper.LoginEnv()); err == nil {
+	if _, err := lookPath(program, runner.LoginEnv()); err == nil {
 		return nil
 	}
-	_, err := lookPath(program, helper.RefreshLoginEnv())
+	_, err := lookPath(program, runner.RefreshLoginEnv())
 	return err
 }

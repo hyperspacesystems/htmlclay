@@ -49,6 +49,29 @@ var waitingCounts = map[string]bool{
 // Counts.ByPane even at zero.
 var countedPanes = []string{PaneFolders, PanePrograms, PaneSync, PaneAdvanced}
 
+// appsCountedPanes are the panes a Mac with apps can hold a waiting item in: the
+// Programs pane is gone there, and app questions wait under Apps.
+var appsCountedPanes = []string{PaneFolders, PaneApps, PaneAI, PaneSync, PaneAdvanced}
+
+// requestPane is the Settings pane a waiting question belongs to. Where apps
+// replaced programs, the Programs pane is gone: app questions wait under
+// Apps, a ⌘J team question under AI Editing, and every other question (a
+// folder read, the warning for an HTML file nobody vouches for) under Folders.
+func requestPane(f Facts, r RequestFact) string {
+	if !f.Host.AppsAvailable {
+		return PanePrograms
+	}
+	switch r.Kind {
+	case RequestInstallApp, RequestAppPower, RequestAppCodeChange, RequestAppFullAccess, RequestAppUnpinned:
+		return PaneApps
+	case RequestTeamDocument:
+		if r.Program == AIEditProgram {
+			return PaneAI
+		}
+	}
+	return PaneFolders
+}
+
 // waiting lists what waits for the person: events (conflicts, a refused key, a file
 // too big, a team to set up) in order, then program requests, missing program files,
 // missing folders, and a failed service. A refused key is one item however many
@@ -154,6 +177,7 @@ func waiting(f Facts) []WaitingItem {
 			}
 		}
 		add(r.ID, WaitingProgramRequest, title, r.Folder, r.ID)
+		items[len(items)-1].Pane = requestPane(f, r)
 	}
 	for _, p := range f.Programs {
 		if p.FileMissing {
@@ -182,9 +206,9 @@ func documentName(document string) string {
 
 // counts is the total, the count per pane (a subset of the total) and the dot: an
 // item that earns the dot and the person has not seen yet.
-func counts(items []WaitingItem) Counts {
-	c := Counts{ByPane: make(map[string]int, len(countedPanes))}
-	for _, pane := range countedPanes {
+func counts(items []WaitingItem, panes []string) Counts {
+	c := Counts{ByPane: make(map[string]int, len(panes))}
+	for _, pane := range panes {
 		c.ByPane[pane] = 0
 	}
 	for _, item := range items {

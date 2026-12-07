@@ -39,6 +39,9 @@ type Snapshot struct {
 	// the unknown-document warning. Omitted when empty so existing snapshots do
 	// not change.
 	DeniedDocuments []string `json:"deniedDocuments,omitempty"`
+	// ProgramsRetiredNotice is true while the one-time banner saying installed
+	// HTML file apps replaced programs is due.
+	ProgramsRetiredNotice bool `json:"programsRetiredNotice,omitempty"`
 	// InstalledApps is every installed HTML file app, always an array on the wire.
 	InstalledApps []InstalledApp `json:"installedApps"`
 	// RunningNow is what every app runs now, oldest first.
@@ -143,6 +146,8 @@ type HostState struct {
 	DashboardURL string `json:"dashboardURL"`
 	Service      string `json:"service"`
 	Stopped      bool   `json:"stopped"`
+
+	AppsAvailable bool `json:"appsAvailable,omitempty"`
 
 	// Can is every action type, true when this host runs it now.
 	Can map[string]bool `json:"can"`
@@ -380,6 +385,7 @@ const (
 	PaneGeneral  = "general"
 	PaneFolders  = "folders"
 	PaneApps     = "apps"
+	PaneAI       = "ai"
 	PanePrograms = "programs"
 	PaneSync     = "sync"
 	PaneYourName = "yourName"

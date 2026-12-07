@@ -358,7 +358,8 @@ func (a *app) syncQuietForUpdate(limit time.Duration) bool {
 
 // runningWork counts the AI edits, helper program requests and built-in
 // program requests running across every live site and served folder, the same
-// set cancelAIEdits and cancelBuiltins stop.
+// set cancelAIEdits and cancelBuiltins stop, plus the apps' Ask AI requests and
+// commands, which a restart cuts.
 func (a *app) runningWork() int {
 	a.mu.Lock()
 	sites := append([]*site(nil), a.sites...)
@@ -371,6 +372,11 @@ func (a *app) runningWork() int {
 	}
 	for _, core := range a.servedWireCores() {
 		n += core.RunningWork()
+	}
+	for _, item := range a.docApps.runningNow() {
+		if item.Kind != "menu-bar" {
+			n++
+		}
 	}
 	return n
 }

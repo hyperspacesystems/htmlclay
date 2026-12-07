@@ -23,13 +23,14 @@ func Build(f Facts) Snapshot {
 		Rev:   f.Rev,
 		Epoch: f.Epoch,
 		Host: HostState{
-			Version:      f.Host.Version,
-			OS:           f.Host.OS,
-			Port:         f.Host.Port,
-			DashboardURL: fmt.Sprintf("http://%s:%d/", DashboardHost, f.Host.Port),
-			Service:      f.Host.Service,
-			Stopped:      f.Host.Stopped,
-			Can:          hostCan(f.Host.Implemented),
+			Version:       f.Host.Version,
+			OS:            f.Host.OS,
+			Port:          f.Host.Port,
+			DashboardURL:  fmt.Sprintf("http://%s:%d/", DashboardHost, f.Host.Port),
+			Service:       f.Host.Service,
+			Stopped:       f.Host.Stopped,
+			AppsAvailable: f.Host.AppsAvailable,
+			Can:           hostCan(f.Host.Implemented),
 		},
 		Documents:   make([]Document, 0, len(f.Documents)),
 		Folders:     make([]Folder, 0, len(f.Folders)),
@@ -49,6 +50,7 @@ func Build(f Facts) Snapshot {
 		NewApp:           f.NewApp,
 		Offline:          f.Offline,
 	}
+	s.ProgramsRetiredNotice = f.ProgramsRetiredNotice
 	if f.Notice != "" {
 		s.Notice = f.Notice
 	}
@@ -161,7 +163,11 @@ func Build(f Facts) Snapshot {
 			Fixes:      r.Fixes,
 		})
 	}
-	s.Counts = counts(s.Waiting)
+	panes := countedPanes
+	if f.Host.AppsAvailable {
+		panes = appsCountedPanes
+	}
+	s.Counts = counts(s.Waiting, panes)
 	return s
 }
 

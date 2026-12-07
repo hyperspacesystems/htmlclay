@@ -35,13 +35,14 @@ var (
 )
 
 const (
-	programsOffText    = "Programs are off in HTML Clay. Turn on AI Editing in HTML Clay's menu, then try again."
-	programsChangeText = "This page can read files, not change them. Only documents you made or trusted can change files. Run htmlclay trust on this file, then run the program again."
-	maxProgramInput    = 256 << 10
-	maxLogFrame        = 16 << 10
-	maxLogPiece        = 64 << 10
-	maxDoneLog         = 16 << 10
-	programsFolderText = "Choose a folder for this page's program in HTML Clay"
+	programsUnavailableText = "HTML Clay no longer runs programs on the Mac, so choose Install as app\u2026 in this HTML file's menu to use an HTML file app instead." // copy: Carbon, milestone 6, copy-carbon.md line 6 (a)
+	programsOffText         = "Programs are off in HTML Clay. Turn on AI Editing in HTML Clay's menu, then try again."
+	programsChangeText      = "This page can read files, not change them. Only documents you made or trusted can change files. Run htmlclay trust on this file, then run the program again."
+	maxProgramInput         = 256 << 10
+	maxLogFrame             = 16 << 10
+	maxLogPiece             = 64 << 10
+	maxDoneLog              = 16 << 10
+	programsFolderText      = "Choose a folder for this page's program in HTML Clay"
 )
 
 // ProgramsHost is the app's side of the programs helper.
@@ -174,7 +175,10 @@ func notReadText(name, reason string) string {
 func (s *Core) startPrograms(doc Document, request Envelope) {
 	host := s.programsHost()
 	switch {
-	case host == nil || !host.Enabled():
+	case host == nil:
+		s.refuseRun(request, "programs_unavailable", programsUnavailableText)
+		return
+	case !host.Enabled():
 		s.refuseRun(request, "helper_off", programsOffText)
 		return
 	case request.Type != "wire/request":

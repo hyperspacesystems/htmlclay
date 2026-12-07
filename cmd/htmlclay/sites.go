@@ -11,6 +11,7 @@ import (
 
 	"github.com/panphora/htmlclay/internal/browser"
 	"github.com/panphora/htmlclay/internal/config"
+	"github.com/panphora/htmlclay/internal/docapps"
 	"github.com/panphora/htmlclay/internal/recents"
 	"github.com/panphora/htmlclay/internal/server"
 	"github.com/panphora/htmlclay/internal/session"
@@ -247,6 +248,10 @@ func (a *app) buildSite(anchor, key string, trusted bool) *site {
 	srv.SetInternalDir(a.rt.configDir)
 	srv.AddPrivateDir(a.rt.mirrorDir)
 	srv.SetSiteLabel(filepath.Base(anchor))
+	askHelper := a.askHelperForUse
+	if docapps.Available() {
+		askHelper = nil
+	}
 	srv.SetHooks(server.Hooks{
 		Confirm:          a.readConfirmer().Ask,
 		MainFolder:       a.isMainFolder,
@@ -273,7 +278,7 @@ func (a *app) buildSite(anchor, key string, trusted bool) *site {
 		BuiltinFor:       a.builtinFor,
 		AskBuiltin:       a.askBuiltin,
 		Profile:          a.rt.cfg.SharedPerson,
-		AskHelper:        a.askHelperForUse,
+		AskHelper:        askHelper,
 		RaiseSetup:       func(file, _ string) { a.raiseOpenQuestions(file) },
 		HelperGranted:    a.helperGranted,
 		Reveal:           browser.Reveal,

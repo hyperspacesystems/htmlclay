@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/panphora/htmlclay/internal/docapps"
 	"github.com/panphora/htmlclay/internal/tier"
 )
 
@@ -70,5 +71,36 @@ func TestTrustCommand(t *testing.T) {
 		if code, _ := run(args...); code == trustExitOK {
 			t.Fatalf("%v succeeded", args)
 		}
+	}
+}
+
+func TestTrustCommandWhereAppsReplacedPrograms(t *testing.T) {
+	t.Cleanup(docapps.SetAvailableForTest(true))
+
+	storeDir := filepath.Join(t.TempDir(), "trust")
+	home := t.TempDir()
+	run := func(args ...string) (int, string) {
+		var out, errs bytes.Buffer
+		code := runTrust(storeDir, home, args, &out, &errs)
+		return code, out.String() + errs.String()
+	}
+	code, out := run("programs", "enable")
+	if code != trustExitFailed || !strings.Contains(out, programsRetiredCLIText) {
+		t.Fatalf("programs enable = %d %q, want the retirement sentence", code, out)
+	}
+	store, _, err := tier.Open(storeDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if store.Programs() {
+		t.Fatal("programs enable turned programs on")
+	}
+
+	code, out = run("developer-mode", "on")
+	if code != trustExitOK || !strings.Contains(out, developerModeOnAppsText) {
+		t.Fatalf("developer-mode on = %d %q, want the apps sentence", code, out)
+	}
+	if _, err := os.Stat(programsFolder(home)); !os.IsNotExist(err) {
+		t.Fatalf("developer-mode on created %s: %v", programsFolder(home), err)
 	}
 }

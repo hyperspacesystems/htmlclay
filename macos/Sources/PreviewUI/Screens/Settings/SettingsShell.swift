@@ -60,7 +60,7 @@ public struct SettingsView: View {
             VStack(alignment: .leading, spacing: 0) {
                 switch activePane {
                 case .general: GeneralPane(model: model, actions: actions)
-                case .aiEditing: AIEditingPane()
+                case .aiEditing: AIEditingPane(actions: actions)
                 case .folders:
                     switch activeRoute {
                     case let .folder(id):
@@ -87,7 +87,7 @@ public struct SettingsView: View {
                         }
                     default: ProgramsPane(actions: actions)
                     }
-                case .apps: AppsPane()
+                case .apps: AppsPane(actions: actions)
                 case .sync: SyncPane(actions: actions)
                 case .updates: UpdatesPane()
                 case .advanced: AdvancedPane()

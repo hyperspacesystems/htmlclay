@@ -169,3 +169,30 @@ func TestCountsBuiltinProgramTitle(t *testing.T) {
 		t.Errorf("built-in program request title = %q, want the name a person reads", title)
 	}
 }
+
+func TestWaitingQuestionsMoveOutOfProgramsWhereAppsReplacedThem(t *testing.T) {
+	requests := []RequestFact{
+		{ID: "app", Kind: RequestInstallApp, Document: "timer.htmlclay", Detail: "Timer"},
+		{ID: "ai", Kind: RequestTeamDocument, Document: "roadmap.htmlclay", Program: AIEditProgram},
+		{ID: "read", Kind: RequestFolderRead, Document: "budget.htmlclay", Folder: "Receipts"},
+		{ID: "unknown", Kind: RequestUnknownDocument, Document: "stranger.htmlclay", Folder: "Downloads"},
+	}
+	s := Build(Facts{Host: HostFacts{AppsAvailable: true}, Requests: requests, ProgramsRetiredNotice: true})
+	if !s.Host.AppsAvailable || !s.ProgramsRetiredNotice {
+		t.Errorf("snapshot host.appsAvailable = %v, programsRetiredNotice = %v; the dashboard and the Mac app read both", s.Host.AppsAvailable, s.ProgramsRetiredNotice)
+	}
+	want := map[string]int{PaneApps: 1, PaneAI: 1, PaneFolders: 2}
+	for pane, n := range want {
+		if s.Counts.ByPane[pane] != n {
+			t.Errorf("pane %s = %d, want %d", pane, s.Counts.ByPane[pane], n)
+		}
+	}
+	if _, ok := s.Counts.ByPane[PanePrograms]; ok {
+		t.Errorf("the Programs pane is still counted on a Mac with apps: %v", s.Counts.ByPane)
+	}
+
+	before := Build(Facts{Requests: requests})
+	if before.Counts.ByPane[PanePrograms] != 4 {
+		t.Errorf("without apps, Programs = %d, want 4", before.Counts.ByPane[PanePrograms])
+	}
+}

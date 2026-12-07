@@ -28,6 +28,19 @@ final class PanelControlsTests: XCTestCase {
         XCTAssertNil(PanelControls.appNotice(nil))
     }
 
+    /// Where apps replaced programs the host names the question itself; only
+    /// an app question keeps that title when the Mac still has programs.
+    func testWaitingTitleUsesTheHostTitleWhereAppsReplacedPrograms() {
+        let item = WaitingItem(id: "w1", kind: .programRequest, title: "todo.html wants to read your files", subjectID: "r1")
+        let plain = ProgramRequest(id: "r1", kind: .unknownDocument, document: "todo.html", program: "file-search")
+        let app = ProgramRequest(id: "r1", kind: .installApp, document: "todo.html", program: "")
+        let line = Strings.Panel.wantsProgram(document: "todo.html")
+
+        XCTAssertEqual(PanelControls.waitingTitle(item, request: plain, appsAvailable: true, programLine: line), item.title)
+        XCTAssertEqual(PanelControls.waitingTitle(item, request: plain, appsAvailable: false, programLine: line), line)
+        XCTAssertEqual(PanelControls.waitingTitle(item, request: app, appsAvailable: false, programLine: line), item.title)
+    }
+
     func testSampleDataShowsEveryControl() {
         let model = sampleModel()
         XCTAssertTrue(model.isSample)

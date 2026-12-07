@@ -59,6 +59,9 @@ func (s *Core) builtinMeta(file string) []HelperMeta {
 	}
 	meta := make([]HelperMeta, 0, len(builtin.IDs))
 	for _, id := range builtin.IDs {
+		if s.policy.BuiltinFor(file, id).State == builtin.Retired {
+			continue
+		}
 		state := "unavailable"
 		if access := s.policy.BuiltinFor(file, id); access.State == builtin.Ready || access.State == builtin.Ask {
 			state = "ready"
@@ -78,6 +81,9 @@ func (s *Core) startBuiltin(doc Document, request Envelope) {
 	}
 	access := s.policy.BuiltinFor(doc.Path, program)
 	switch access.State {
+	case builtin.Retired:
+		s.refuseAIEdit(request, "host", "programs_unavailable", programsUnavailableText)
+		return
 	case builtin.Off:
 		s.refuseAIEdit(request, "host", "helper_off", builtinOffText)
 		return

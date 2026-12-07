@@ -9,6 +9,7 @@ import (
 	"github.com/panphora/htmlclay/internal/aitools"
 	"github.com/panphora/htmlclay/internal/codeset"
 	"github.com/panphora/htmlclay/internal/config"
+	"github.com/panphora/htmlclay/internal/docapps"
 	"github.com/panphora/htmlclay/internal/platform"
 	"github.com/panphora/htmlclay/internal/tier"
 )
@@ -23,6 +24,12 @@ const (
 	trustExitUsage  = 1
 	trustExitFailed = 2
 )
+
+// copy: Carbon, milestone 6, copy-carbon.md line 3
+const programsRetiredCLIText = "HTML Clay no longer runs programs on the Mac. Open an HTML file and choose Install as app\u2026 in its menu to install an HTML file app instead."
+
+// copy: Carbon, milestone 6, copy-carbon.md line 4
+const developerModeOnAppsText = "Developer mode is on. Local HTML files you open that were not downloaded count as yours."
 
 const trustUsage = `usage: htmlclay trust <file>
    or: htmlclay untrust <file>
@@ -68,6 +75,10 @@ func runTrust(storeDir, home string, args []string, stdout, stderr io.Writer) in
 	case "developer-mode":
 		return switchCmd(args, []string{"on", "off"}, store.SetDeveloper, store.Developer, home, stdout, stderr)
 	case "programs":
+		if docapps.Available() {
+			fmt.Fprintln(stderr, programsRetiredCLIText)
+			return trustExitFailed
+		}
 		return switchCmd(args, []string{"enable", "disable"}, store.SetPrograms, store.Programs, home, stdout, stderr)
 	}
 	if len(args) != 2 {
@@ -149,7 +160,7 @@ func switchCmd(args, words []string, set func(bool) error, get func() bool, home
 			fmt.Fprintf(stderr, "htmlclay %s: %v\n", args[0], err)
 			return trustExitFailed
 		}
-		if args[1] == words[0] {
+		if args[1] == words[0] && !docapps.Available() {
 			if err := os.MkdirAll(programsFolder(home), 0o755); err != nil {
 				fmt.Fprintf(stderr, "htmlclay %s: cannot create %s: %v\n", args[0], programsFolder(home), err)
 				return trustExitFailed
@@ -158,6 +169,8 @@ func switchCmd(args, words []string, set func(bool) error, get func() bool, home
 	}
 	on := get()
 	switch {
+	case args[0] == "developer-mode" && on && docapps.Available():
+		fmt.Fprintln(stdout, developerModeOnAppsText)
 	case args[0] == "developer-mode" && on:
 		fmt.Fprintf(stdout, "Developer mode is on. Local files you open that were not downloaded count as yours, and programs in %s can run.\n", programsFolder(home))
 	case args[0] == "developer-mode":

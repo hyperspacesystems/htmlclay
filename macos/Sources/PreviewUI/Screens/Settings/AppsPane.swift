@@ -3,6 +3,7 @@ import UniformTypeIdentifiers
 import PreviewCore
 
 struct AppsPane: View {
+    let actions: SettingsActions
     @Environment(AppModel.self) private var model
     @Environment(\.kiln) private var kiln
     @State private var renaming: InstalledApp?
@@ -18,6 +19,24 @@ struct AppsPane: View {
                 .font(.system(size: 18, weight: .bold))
                 .foregroundStyle(kiln.ink)
                 .padding(.bottom, 12)
+            if model.snapshot.programsRetiredNotice {
+                KilnCard {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text(Strings.Apps.retiredBanner)
+                            .font(.system(size: 13))
+                            .foregroundStyle(kiln.ink)
+                            .fixedSize(horizontal: false, vertical: true)
+                        HStack {
+                            Spacer()
+                            Button(Strings.Apps.retiredDismiss) { model.send(.dismissProgramsRetiredNotice) }
+                                .buttonStyle(KilnButtonStyle(.primary))
+                        }
+                    }
+                    .padding(12)
+                }
+                .padding(.bottom, 12)
+            }
+            WaitingRequestsGroup(pane: .apps, actions: actions)
             KilnCard {
                 KilnRow(title: Strings.Apps.showInstall, subtitle: Strings.Apps.showInstallSub) {
                     Toggle(isOn: Binding(

@@ -261,6 +261,12 @@ public enum SettingsControls {
         }
     }
 
+    /// The questions waiting under one Settings pane: the host names each
+    /// question's pane (apps, folders, ai) where apps replaced programs.
+    public static func waitingRequests(_ snapshot: HostSnapshot, pane: SettingsPane) -> [WaitingItem] {
+        snapshot.waiting.filter { $0.kind == .programRequest && $0.pane == pane }
+    }
+
     /// The pane the settings window opens on: a route into a hidden pane shows General.
     public static func visibleRoute(_ route: SettingsRoute, in snapshot: HostSnapshot) -> SettingsRoute {
         showsPane(route.pane, in: snapshot) ? route : .pane(.general)

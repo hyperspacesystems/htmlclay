@@ -70,9 +70,11 @@ public struct WireSnapshot: Codable, Equatable, Sendable {
     public var notice: String?
     /// What the offline copies take. Nil from a host older than this round.
     public var offline: WireOfflineState?
+    /// True when the host replaced programs with HTML file apps. Nil from a host older than this round.
+    public var programsRetiredNotice: Bool?
 
     enum CodingKeys: String, CodingKey {
-        case v, rev, epoch, host, documents, folders, programs, requests, waiting, counts, sync, update, preferences, move, recoveredChanges, fileTypes, readAccess, deniedDocuments, installedApps, runningNow, newApp, notice, offline
+        case v, rev, epoch, host, documents, folders, programs, requests, waiting, counts, sync, update, preferences, move, recoveredChanges, fileTypes, readAccess, deniedDocuments, installedApps, runningNow, newApp, notice, offline, programsRetiredNotice
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -100,6 +102,7 @@ public struct WireSnapshot: Codable, Equatable, Sendable {
         try container.encodeIfPresent(newApp, forKey: .newApp)
         try container.encodeIfPresent(notice, forKey: .notice)
         try container.encodeIfPresent(offline, forKey: .offline)
+        try container.encodeIfPresent(programsRetiredNotice, forKey: .programsRetiredNotice)
     }
 }
 
@@ -234,6 +237,7 @@ public struct WireHostState: Codable, Equatable, Sendable {
     public var service: String
     public var stopped: Bool
     public var can: [String: Bool]
+    public var appsAvailable: Bool? = nil
 }
 
 public struct WireDocument: Codable, Equatable, Sendable {

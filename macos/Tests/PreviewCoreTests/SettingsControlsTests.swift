@@ -233,6 +233,36 @@ final class SettingsControlsTests: XCTestCase {
         }
     }
 
+    /// The host names each question's pane, so Apps, Folders and AI Editing
+    /// each list only their own.
+    func testWaitingRequestsFollowTheHostsPane() throws {
+        let json = """
+        {
+          "v": 1,
+          "rev": 7,
+          "epoch": "e1",
+          "host": {"version":"2.0.3","os":"macOS","port":1212,"dashboardURL":"http://localhost:1212","service":"running","stopped":false,"can":{},"appsAvailable":true},
+          "documents": [],
+          "folders": [],
+          "programs": [],
+          "requests": [],
+          "waiting": [
+            {"id":"w1","kind":"programRequest","pane":"apps","earnsDot":true,"seen":false,"title":"a","detail":"","subjectID":"r1"},
+            {"id":"w2","kind":"programRequest","pane":"folders","earnsDot":true,"seen":false,"title":"b","detail":"","subjectID":"r2"}
+          ],
+          "counts": {"total":2,"byPane":{"apps":1,"folders":1},"dot":true},
+          "sync": {"connected":false,"username":"","keySuffix":"","paused":false,"syncingFiles":0,"offlineChanges":0,"viewOnlyTeams":0,"lastFinishedAt":null,"fullName":""},
+          "update": {"current":"2.0.3","ready":null,"checkedAt":null,"automatic":true,"finishing":false},
+          "preferences": {"openAtLogin":true,"openAtLoginChosen":true,"aiEditing":true,"appearance":"system","yourName":"","useName":false}
+        }
+        """
+        let wire = try HostWireCoding.decoder().decode(WireSnapshot.self, from: Data(json.utf8))
+        let snapshot = HostSnapshotAdapter.snapshot(from: wire)
+        XCTAssertEqual(SettingsControls.waitingRequests(snapshot, pane: .apps).map(\.id), ["w1"])
+        XCTAssertEqual(SettingsControls.waitingRequests(snapshot, pane: .folders).map(\.id), ["w2"])
+        XCTAssertEqual(SettingsControls.waitingRequests(snapshot, pane: .aiEditing).map(\.id), [])
+    }
+
     func testStorageTotalsAreHiddenOnTheRealHost() {
         XCTAssertTrue(SettingsControls.showsStorageTotals(isSample: true))
         XCTAssertFalse(SettingsControls.showsStorageTotals(isSample: false))

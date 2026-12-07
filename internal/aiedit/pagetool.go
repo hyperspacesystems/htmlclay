@@ -10,7 +10,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/panphora/htmlclay/internal/helper"
+	"github.com/panphora/htmlclay/internal/runner"
 )
 
 // The built-in blockeditor-tool helper: one `blockeditor-tool/1` request in, one tool
@@ -388,11 +388,11 @@ func chooseAgent(def string, configured map[string][]string, env []string, fallb
 	}
 	passedEnough := env != nil
 	if env == nil {
-		env = helper.LoginEnv()
+		env = runner.LoginEnv()
 	}
 	bin, lookErr := lookPath(program, env)
 	if lookErr != nil && !passedEnough {
-		env = helper.RefreshLoginEnv()
+		env = runner.RefreshLoginEnv()
 		bin, lookErr = lookPath(program, env)
 	}
 	if lookErr != nil {

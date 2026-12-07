@@ -206,9 +206,10 @@ public struct PanelView: View {
         }
         for item in waitingItems where item.kind == .programRequest {
             rows.append(AnyView(
-                KilnRow(title: [.installApp, .appPower, .appCodeChange, .appFullAccess, .appUnpinned].contains(model.snapshot.requests.first(where: { $0.id == item.subjectID })?.kind)
-                        ? item.title
-                        : Strings.Panel.wantsProgram(document: documentName(for: item))) {
+                KilnRow(title: PanelControls.waitingTitle(item,
+                                                          request: model.snapshot.requests.first(where: { $0.id == item.subjectID }),
+                                                          appsAvailable: model.snapshot.host.appsAvailable,
+                                                          programLine: Strings.Panel.wantsProgram(document: documentName(for: item)))) {
                     if PanelControls.showsAnswer(can: model.can(HostActionType.requestAnswer)) {
                         Button(Strings.Panel.answer) { actions.answer(item) }
                             .buttonStyle(KilnButtonStyle(.plain))

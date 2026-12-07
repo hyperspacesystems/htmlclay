@@ -83,7 +83,7 @@ public enum Strings {
         public static let versionsSub = "HTML Clay keeps earlier versions of each HTML file."
         public static let localTitle = "Reshape files with your local AI agent"
         public static let localSub = "No account needed. It works offline."
-        public static let moreTitle = "Runs local programs with permission"
+        public static let moreTitle = "Local sites and folder sync"
         public static let moreSub = "Serve a folder as a local site, or sync with Hyperclay. Both are in Settings."
         public static let openDashboard = "Open Dashboard"
         // copy: the welcome screen's secondary button, left of Open Dashboard (David's wording, 2026-11-26)
@@ -107,6 +107,8 @@ public enum Strings {
         }
     }
     public enum Apps {
+        public static let retiredBanner = "On the Mac, installed HTML file apps replace programs and AI tools in folders. To install one, open an HTML file and choose Install as app… in its menu. HTML Clay leaves your script files in ~/htmlclay/programs and keeps your old settings."
+        public static let retiredDismiss = "Got it"
         public static let showInstall = "Show Install as app in each HTML file's menu"
         public static let showInstallSub = "Installed apps keep opening when this is off."
         public static let installedTitle = "Installed apps"
@@ -261,8 +263,8 @@ public enum Strings {
         public static let intro = "Choose folders on this Mac to run as local sites or trust for standalone files."
         public static let serveCardTitle = "Run a project folder as a local site"
         public static let serveCardSub = "Gives a folder its own localhost address so HTML files can save and share assets."
-        public static let trustCardTitle = "Let standalone .htmlclay files save and run programs"
-        public static let trustCardSub = "For a folder of loose .htmlclay tools or notes on this Mac, so files save changes to disk and can run allowed programs."
+        public static let trustCardTitle = "Let standalone HTML files save and link"
+        public static let trustCardSub = "For a folder of loose HTML files on this Mac, so files count as yours and save changes to disk without asking."
         public static let addFolder = "Add Folder…"
         public static let open = "Open"
         public static let openInDashboard = "Open in Dashboard"
@@ -422,7 +424,7 @@ public enum Strings {
         public static func disconnectTitle(_ name: String) -> String { "Disconnect \(name)?" }
         public static func disconnectMessage(_ name: String, team: Bool) -> String {
             let base = "Your files stay on this Mac and keep being served. Changes no longer sync."
-            return team ? base + " Programs keep treating it as a team folder." : base
+            return team ? base + " AI editing keeps treating it as a team folder." : base
         }
         public static func mergeTitle(child: String, parent: String) -> String { "Merge \(child) into \(parent)?" }
         public static func mergeMessage(child: String, parent: String, documents: Int) -> String {
@@ -644,7 +646,7 @@ public enum Strings {
         // copy: dialog title when an AI edit or a document's program is still running at Restart to update, max 50 chars
         public static let runningWorkTitle = "Something is still running"
         // copy: dialog body for the same, says restarting stops it, max 140 chars
-        public static let runningWorkBody = "An AI edit or a program started by an HTML file is still running. Restarting now stops it."
+        public static let runningWorkBody = "Restarting HTML Clay stops any running AI edit, Ask AI request, command or sync."
         // copy: the destructive button in that dialog, max 20 chars
         public static let restartAnyway = "Restart anyway"
         // copy: notice title when Restart to update was chosen but HTML Clay has not restarted after 40 seconds, max 50 chars
@@ -676,7 +678,7 @@ public enum Strings {
         public static let changePortAction = "Change port"
         public static let portRange = "Enter a port number between 1024 and 65535."
         public static let appLog = "App log"
-        public static let appLogSub = "Errors from trusting folders, running programs, and opening or saving files."
+        public static let appLogSub = "Errors from opening or saving HTML files, trusting folders, and installed HTML file apps."
         public static let syncLog = "Sync log"
         public static let syncLogSub = "Uploads, downloads, and connection details for Hyperclay."
         public static func portCurrent(_ port: Int) -> String { "Currently \(port)" }
@@ -1356,7 +1358,7 @@ extension Strings.FolderPage {
     public static let missingSub = "Syncing stopped. Nothing was deleted on Hyperclay."
     public static let setUpAgain = "Set up again…"
     public static func wasTeam(_ team: String) -> String { "Was \(team)" }
-    public static let wasTeamSub = "Served on this Mac only. Programs still ask one HTML file at a time, as for team folders."
+    public static let wasTeamSub = "Served on this Mac only. AI editing still asks about one HTML file at a time, as for team folders."
     public static let reconnect = "Reconnect…"
     public static func wouldSetUpAgain(_ name: String) -> String { "Build 1: this would set up \(name) again in a new folder." }
 }

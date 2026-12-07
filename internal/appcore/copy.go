@@ -9,6 +9,10 @@ import (
 // Text people read. Every value is working text until the copywriter replaces it;
 // each copy: note says where it shows and how long it may be.
 
+// TextRefuseRestartStopsWorkApps is the port-change refusal where apps replaced
+// programs: what a restart cuts is the apps' work.
+const TextRefuseRestartStopsWorkApps = "Changing the port restarts HTML Clay and stops any running AI edit, Ask AI request, command or sync. Wait a moment or choose Restart anyway." // copy: Carbon, milestone 6, copy-carbon-2.md line 2
+
 // The question an update restart asks on Windows and Linux when sync has not
 // finished after the wait.
 const (

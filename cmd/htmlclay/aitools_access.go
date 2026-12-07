@@ -10,8 +10,9 @@ import (
 	"github.com/panphora/htmlclay/internal/aitools"
 	"github.com/panphora/htmlclay/internal/appcore"
 	"github.com/panphora/htmlclay/internal/confirm"
-	"github.com/panphora/htmlclay/internal/helper"
+	"github.com/panphora/htmlclay/internal/docapps"
 	"github.com/panphora/htmlclay/internal/platform"
+	"github.com/panphora/htmlclay/internal/runner"
 	"github.com/panphora/htmlclay/internal/tier"
 	"github.com/panphora/htmlclay/internal/trust"
 	"github.com/panphora/htmlclay/internal/wire"
@@ -48,7 +49,7 @@ func (a *app) aiToolsService() *aitools.Service {
 			Store:    store,
 			Scratch:  filepath.Join(os.TempDir(), "htmlclay-ai-tools"),
 			Home:     home,
-			LoginEnv: helper.LoginEnv,
+			LoginEnv: runner.LoginEnv,
 		})
 	})
 	return a.toolsService
@@ -65,7 +66,12 @@ func (a *app) closeAITools() {
 // aiToolsHost is the app's side of the ai-tools wire helper.
 type aiToolsHost struct{ a *app }
 
-func (a *app) aiToolsHost() wire.AIToolsHost { return aiToolsHost{a} }
+func (a *app) aiToolsHost() wire.AIToolsHost {
+	if docapps.Available() {
+		return nil
+	}
+	return aiToolsHost{a}
+}
 
 func (h aiToolsHost) Enabled() bool {
 	return h.a.rt.cfg.AIEditEnabled() && h.a.aiToolsService() != nil

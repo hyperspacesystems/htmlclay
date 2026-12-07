@@ -29,12 +29,13 @@ type Facts struct {
 	Preferences Preferences    `json:"preferences"`
 	Move        *Move          `json:"move"`
 
-	RecoveredChanges int            `json:"recoveredChanges"`
-	FileTypes        FileTypes      `json:"fileTypes"`
-	Offline          OfflineState   `json:"offline"`
-	DeniedDocuments  []string       `json:"deniedDocuments,omitempty"`
-	InstalledApps    []InstalledApp `json:"installedApps"`
-	RunningNow       []RunningItem  `json:"runningNow"`
+	RecoveredChanges      int            `json:"recoveredChanges"`
+	FileTypes             FileTypes      `json:"fileTypes"`
+	Offline               OfflineState   `json:"offline"`
+	DeniedDocuments       []string       `json:"deniedDocuments,omitempty"`
+	ProgramsRetiredNotice bool           `json:"programsRetiredNotice,omitempty"`
+	InstalledApps         []InstalledApp `json:"installedApps"`
+	RunningNow            []RunningItem  `json:"runningNow"`
 	// NewApp is New App writing a file, or nil.
 	NewApp *NewAppRun `json:"newApp,omitempty"`
 	Notice string     `json:"notice,omitempty"`
@@ -46,6 +47,8 @@ type HostFacts struct {
 	Port    int    `json:"port"`
 	Service string `json:"service"`
 	Stopped bool   `json:"stopped"`
+
+	AppsAvailable bool `json:"appsAvailable,omitempty"`
 
 	// Implemented is every action type this host runs; Build marks the rest false in host.can.
 	Implemented []string `json:"implemented"`

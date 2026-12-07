@@ -2,6 +2,7 @@ package main
 
 import (
 	"github.com/panphora/htmlclay/internal/builtin"
+	"github.com/panphora/htmlclay/internal/docapps"
 	"github.com/panphora/htmlclay/internal/wire"
 )
 
@@ -10,7 +11,7 @@ import (
 // team folder, the person's allow for each document.
 type servedWirePolicy struct{ a *app }
 
-func (servedWirePolicy) CanAskProgram() bool                 { return true }
+func (servedWirePolicy) CanAskProgram() bool                 { return !docapps.Available() }
 func (p servedWirePolicy) AskProgram(file, name string) bool { return p.a.askHelperForUse(file, name) }
 func (p servedWirePolicy) RaiseSetup(file, name string)      { p.a.raiseOpenQuestions(file) }
 func (p servedWirePolicy) ProgramGranted(file, name, id string) bool {

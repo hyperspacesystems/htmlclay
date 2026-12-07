@@ -195,3 +195,22 @@ func TestRunningWorkCountsBuiltinsButNotTheWatcher(t *testing.T) {
 		t.Fatalf("RunningWork with a conversion and a watcher = %d, want 1", n)
 	}
 }
+
+func TestRetiredBuiltinsAreNotListedAndAreRefused(t *testing.T) {
+	core, _, policy, file := newFakeCore(t)
+	policy.builtin = builtin.Access{State: builtin.Retired}
+	_, meta := core.HelperDiscovery(file)
+	for _, entry := range meta {
+		if builtin.Is(entry.Name) {
+			t.Fatalf("retired built-in %q is still listed as %q", entry.Name, entry.State)
+		}
+	}
+	sub := builtinRequest(t, core, policy, file, "b1", builtin.FileSearch, `{"query":"x"}`)
+	refusal := receiveHelperType(t, sub, "wire/error", "b1")
+	if got := helperErrorCode(t, refusal); got != "programs_unavailable" {
+		t.Fatalf("code = %q, want programs_unavailable", got)
+	}
+	if refusal.Text != programsUnavailableText {
+		t.Fatalf("refusal = %q, want the retirement text", refusal.Text)
+	}
+}

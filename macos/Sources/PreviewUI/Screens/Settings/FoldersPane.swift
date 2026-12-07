@@ -45,6 +45,7 @@ struct FoldersPane: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             header
+            WaitingRequestsGroup(pane: .folders, actions: actions)
             Text(Strings.Folders.intro)
                 .font(.system(size: 13))
                 .foregroundStyle(kiln.muted)
@@ -56,6 +57,9 @@ struct FoldersPane: View {
             }
             localGroup
             accountGroup
+            if model.snapshot.host.appsAvailable {
+                BlockedFilesGroup()
+            }
             readAccessGroup
         }
         .frame(maxWidth: .infinity, alignment: .leading)

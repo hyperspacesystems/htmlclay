@@ -8,7 +8,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/panphora/htmlclay/internal/helper"
+	"github.com/panphora/htmlclay/internal/runner"
 )
 
 // AskRequest is one Ask AI question from an installed app.
@@ -109,7 +109,7 @@ func Ask(ctx context.Context, q AskRequest, o AskOptions, onText func(string)) (
 // AskReady reports whether Ask has an engine to use, which, and whether it is
 // a hand-configured (generic) one, which only an app with full access may use.
 func AskReady(def string, configured map[string][]string, allowGeneric bool) (name string, ready, generic bool) {
-	chosen, _, _, err := chooseAgent(def, configured, helper.LoginEnv(), false, nil)
+	chosen, _, _, err := chooseAgent(def, configured, runner.LoginEnv(), false, nil)
 	if err != nil {
 		return "", false, false
 	}

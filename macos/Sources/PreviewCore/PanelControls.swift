@@ -56,6 +56,16 @@ public enum PanelControls {
     /// The app log has no host action yet, so only sample data offers it.
     public static func showsAppLog(isSample: Bool) -> Bool { isSample }
 
+    /// The panel's title for a waiting request: the host's own title where apps
+    /// replaced programs, and for app requests anywhere; the program line otherwise.
+    public static func waitingTitle(_ item: WaitingItem, request: ProgramRequest?, appsAvailable: Bool, programLine: String) -> String {
+        if appsAvailable { return item.title }
+        switch request?.kind {
+        case .installApp, .appPower, .appCodeChange, .appFullAccess, .appUnpinned: return item.title
+        default: return programLine
+        }
+    }
+
     /// The panel's one-line app notice for a host notice code, or nil.
     public static func appNotice(_ code: String?) -> String? {
         switch code {

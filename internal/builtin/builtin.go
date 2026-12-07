@@ -45,6 +45,8 @@ const (
 	Untrusted = "untrusted"
 	Ask       = "ask"
 	Removed   = "removed"
+	// Retired: programs are retired where this build installs apps.
+	Retired = "retired"
 )
 
 // Access is whether a document may run a program now, and the folder it works
