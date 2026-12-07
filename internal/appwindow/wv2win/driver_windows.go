@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sync"
 	"syscall"
 	"unsafe"
@@ -106,6 +107,7 @@ func New(id string) (winapi.Driver, error) {
 	procSetProcessDpiCtx.Call(dpiPerMonitorV2)
 	if idp := utf16(htmlfileapps.WindowsAppID(id)); idp != nil {
 		procSetAppUserModelID.Call(uintptr(unsafe.Pointer(idp)))
+		runtime.KeepAlive(idp)
 	}
 	if err := windows.CoInitializeEx(0, windows.COINIT_APARTMENTTHREADED); err != nil && err != windows.Errno(1) {
 		return nil, fmt.Errorf("wv2win: %w", err)
@@ -141,8 +143,11 @@ func (d *driver) createWindow() error {
 		}
 	}
 	style := uintptr(wsOverlappedWindow | wsClipChildren | wsClipSiblings)
-	h, _, err := procCreateWindowExW.Call(wsExAppWindow, uintptr(unsafe.Pointer(class)), uintptr(unsafe.Pointer(utf16("HTML Clay App"))),
+	winTitle := utf16("HTML Clay App")
+	h, _, err := procCreateWindowExW.Call(wsExAppWindow, uintptr(unsafe.Pointer(class)), uintptr(unsafe.Pointer(winTitle)),
 		style, cwUseDefault, cwUseDefault, 800, 600, 0, 0, uintptr(instance), 0)
+	runtime.KeepAlive(class)
+	runtime.KeepAlive(winTitle)
 	if h == 0 {
 		return fmt.Errorf("wv2win: CreateWindowExW: %v", err)
 	}
@@ -244,6 +249,7 @@ func (d *driver) Open(spec winapi.Spec, ev winapi.Events) error {
 	if spec.Name != "" {
 		if title := utf16(spec.Name); title != nil {
 			procSetWindowTextW.Call(uintptr(d.hwnd), uintptr(unsafe.Pointer(title)))
+			runtime.KeepAlive(title)
 		}
 	}
 	if !spec.Resizable {
@@ -350,7 +356,7 @@ func (d *driver) hookWebView() {
 	wv := uintptr(unsafe.Pointer(d.wv))
 	var token int64
 
-	starting := d.keep(newComHandler(func(this, sender, args uintptr) uintptr {
+	starting := d.keep(newComHandler(iidNavStartingHandler, func(this, sender, args uintptr) uintptr {
 		uri, cancel := navStarting(args)
 		gesture := outInt32(args, 4) != 0
 		d.mu.Lock()
@@ -370,8 +376,9 @@ func (d *driver) hookWebView() {
 		return 0
 	}))
 	comCall(wv, slotAddNavigationStarting, uintptr(unsafe.Pointer(starting)), uintptr(unsafe.Pointer(&token)))
+	runtime.KeepAlive(starting)
 
-	frameStarting := d.keep(newComHandler(func(this, sender, args uintptr) uintptr {
+	frameStarting := d.keep(newComHandler(iidNavStartingHandler, func(this, sender, args uintptr) uintptr {
 		uri, cancel := navStarting(args)
 		d.mu.Lock()
 		ev, origin, docPath := d.ev, d.origin, d.docPath
@@ -382,20 +389,23 @@ func (d *driver) hookWebView() {
 		return 0
 	}))
 	comCall(wv, slotAddFrameNavigationStarting, uintptr(unsafe.Pointer(frameStarting)), uintptr(unsafe.Pointer(&token)))
+	runtime.KeepAlive(frameStarting)
 
-	loading := d.keep(newComHandler(func(this, sender, args uintptr) uintptr {
+	loading := d.keep(newComHandler(iidContentLoadingHandler, func(this, sender, args uintptr) uintptr {
 		d.contentLoading()
 		return 0
 	}))
 	comCall(wv, slotAddContentLoading, uintptr(unsafe.Pointer(loading)), uintptr(unsafe.Pointer(&token)))
+	runtime.KeepAlive(loading)
 
-	completed := d.keep(newComHandler(func(this, sender, args uintptr) uintptr {
+	completed := d.keep(newComHandler(iidNavCompletedHandler, func(this, sender, args uintptr) uintptr {
 		d.navigationCompleted()
 		return 0
 	}))
 	comCall(wv, slotAddNavigationCompleted, uintptr(unsafe.Pointer(completed)), uintptr(unsafe.Pointer(&token)))
+	runtime.KeepAlive(completed)
 
-	newWindow := d.keep(newComHandler(func(this, sender, args uintptr) uintptr {
+	newWindow := d.keep(newComHandler(iidNewWindowHandler, func(this, sender, args uintptr) uintptr {
 		uri := outString(args, 3)
 		gesture := outInt32(args, slotNewWindowIsUserInitiated) != 0
 		comCall(args, slotNewWindowPutHandled, 1) // handled: the app has no second window
@@ -410,17 +420,20 @@ func (d *driver) hookWebView() {
 		return 0
 	}))
 	comCall(wv, slotAddNewWindowRequested, uintptr(unsafe.Pointer(newWindow)), uintptr(unsafe.Pointer(&token)))
+	runtime.KeepAlive(newWindow)
 
 	view, err := d.wv.QueryInterface2()
 	if err != nil {
 		return
 	}
-	response := d.keep(newComHandler(func(this, sender, args uintptr) uintptr {
+	defer view.Release()
+	response := d.keep(newComHandler(iidResponseReceivedHandler, func(this, sender, args uintptr) uintptr {
 		uri, served := responseOf(args)
 		d.responseReceived(uri, served)
 		return 0
 	}))
 	comCall(uintptr(unsafe.Pointer(view)), slotAddWebResourceResponseReceived, uintptr(unsafe.Pointer(response)), uintptr(unsafe.Pointer(&token)))
+	runtime.KeepAlive(response)
 }
 
 // keep holds a COM handler for as long as the driver lives.
@@ -559,6 +572,7 @@ func (d *driver) postReply(call json.RawMessage, text string) {
 	}
 	if p := utf16(string(payload)); p != nil {
 		comCall(uintptr(unsafe.Pointer(d.wv)), slotPostWebMessageAsJSON, uintptr(unsafe.Pointer(p)))
+		runtime.KeepAlive(p)
 	}
 }
 
@@ -621,6 +635,7 @@ func (d *driver) SetTitle(title string) {
 	d.Post(func() {
 		if p := utf16(title); p != nil {
 			procSetWindowTextW.Call(uintptr(d.hwnd), uintptr(unsafe.Pointer(p)))
+			runtime.KeepAlive(p)
 		}
 	})
 }
@@ -704,9 +719,7 @@ func (d *driver) evalNow(params string, done func(string, error)) {
 		}
 		return
 	}
-	var handler *comHandler
-	handler = newComHandler(func(this, code, jsonPtr uintptr) uintptr {
-		releaseComHandler(handler)
+	handler := newOneShotComHandler(iidDevToolsCompletedHandler, func(this, code, jsonPtr uintptr) uintptr {
 		failed := code != 0
 		answer := takeString((*uint16)(pointerFromWord(jsonPtr)))
 		d.Post(func() {
@@ -722,7 +735,14 @@ func (d *driver) evalNow(params string, done func(string, error)) {
 		})
 		return 0
 	})
-	comCall(uintptr(unsafe.Pointer(d.wv)), slotCallDevToolsProtocolMethod, uintptr(unsafe.Pointer(method)), uintptr(unsafe.Pointer(p)), uintptr(unsafe.Pointer(handler)))
+	hr := comCall(uintptr(unsafe.Pointer(d.wv)), slotCallDevToolsProtocolMethod, uintptr(unsafe.Pointer(method)), uintptr(unsafe.Pointer(p)), uintptr(unsafe.Pointer(handler)))
+	comCall(uintptr(unsafe.Pointer(handler)), 2) // hand ownership to WebView2's AddRef, or release on failure
+	runtime.KeepAlive(method)
+	runtime.KeepAlive(p)
+	runtime.KeepAlive(handler)
+	if comFailed(hr) && done != nil {
+		d.Post(func() { done("null", fmt.Errorf("wv2win: Runtime.evaluate failed %#x", hr)) })
+	}
 }
 
 // executeScript runs script in the page and forgets its answer.
@@ -862,9 +882,11 @@ func (d *driver) loadIcon(path string) {
 	}
 	big, _, _ := procLoadImageW.Call(0, uintptr(unsafe.Pointer(p)), imageIcon, 0, 0, lrLoadFromFile|lrDefaultSize)
 	if big == 0 {
+		runtime.KeepAlive(p)
 		return
 	}
 	small, _, _ := procLoadImageW.Call(0, uintptr(unsafe.Pointer(p)), imageIcon, 16, 16, lrLoadFromFile)
+	runtime.KeepAlive(p)
 	if small == 0 {
 		small = big
 	}

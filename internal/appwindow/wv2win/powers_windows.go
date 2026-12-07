@@ -3,6 +3,7 @@
 package wv2win
 
 import (
+	"runtime"
 	"time"
 	"unsafe"
 
@@ -158,14 +159,18 @@ func (d *driver) setBadge(text string) {
 	defer comCall(bar, 2)
 	comCall(bar, 3) // HrInit
 	if text == "" {
-		comCall(bar, slotTaskbarSetOverlayIcon, uintptr(d.hwnd), 0, uintptr(unsafe.Pointer(utf16(""))))
+		empty := utf16("")
+		comCall(bar, slotTaskbarSetOverlayIcon, uintptr(d.hwnd), 0, uintptr(unsafe.Pointer(empty)))
+		runtime.KeepAlive(empty)
 		return
 	}
 	icon := badgeIcon(text)
 	if icon == 0 {
 		return
 	}
-	comCall(bar, slotTaskbarSetOverlayIcon, uintptr(d.hwnd), uintptr(icon), uintptr(unsafe.Pointer(utf16(text))))
+	desc := utf16(text)
+	comCall(bar, slotTaskbarSetOverlayIcon, uintptr(d.hwnd), uintptr(icon), uintptr(unsafe.Pointer(desc)))
+	runtime.KeepAlive(desc)
 	procDestroyIcon.Call(uintptr(icon))
 }
 
@@ -363,6 +368,7 @@ func (d *driver) showTrayMenu() {
 		}
 		label := utf16(EscapeWin32MenuLabel(row.Label))
 		procAppendMenuW.Call(menu, flags, uintptr(command), uintptr(unsafe.Pointer(label)))
+		runtime.KeepAlive(label)
 		rows = append(rows, trayMenuRow{command: command, action: row.ID})
 		command++
 	}
@@ -553,6 +559,7 @@ func badgeIcon(text string) uintptr {
 	area := rect{Right: size, Bottom: size}
 	procDrawTextW.Call(memory, uintptr(unsafe.Pointer(text16)), ^uintptr(0),
 		uintptr(unsafe.Pointer(&area)), dtCenter|dtVCenter|dtSingleLine)
+	runtime.KeepAlive(text16)
 	maskBits := make([]byte, ((size+15)/16)*2*size)
 	mask, _, _ := procCreateBitmap.Call(size, size, 1, 1, uintptr(unsafe.Pointer(&maskBits[0])))
 	if mask == 0 {

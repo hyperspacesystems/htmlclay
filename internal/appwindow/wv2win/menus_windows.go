@@ -4,6 +4,7 @@ package wv2win
 
 import (
 	"encoding/json"
+	"runtime"
 	"strings"
 	"unsafe"
 
@@ -117,9 +118,13 @@ func (d *driver) buildMenus(menus []winapi.Menu) {
 			if item.Disabled {
 				flags |= mfGrayed
 			}
-			procAppendMenuW.Call(popup, flags, uintptr(command), uintptr(unsafe.Pointer(utf16(label))))
+			itemLabel := utf16(label)
+			procAppendMenuW.Call(popup, flags, uintptr(command), uintptr(unsafe.Pointer(itemLabel)))
+			runtime.KeepAlive(itemLabel)
 		}
-		procAppendMenuW.Call(bar, mfPopup, popup, uintptr(unsafe.Pointer(utf16(EscapeWin32MenuLabel(menu.Label)))))
+		menuLabel := utf16(EscapeWin32MenuLabel(menu.Label))
+		procAppendMenuW.Call(bar, mfPopup, popup, uintptr(unsafe.Pointer(menuLabel)))
+		runtime.KeepAlive(menuLabel)
 	}
 	old, _, _ := procGetMenu.Call(uintptr(d.hwnd))
 	procSetMenu.Call(uintptr(d.hwnd), bar)
@@ -203,7 +208,7 @@ func (d *driver) hookAccelerators() {
 	if d.controller == nil {
 		return
 	}
-	handler := d.keep(newComHandler(func(this, sender, args uintptr) uintptr {
+	handler := d.keep(newComHandler(iidAccelKeyPressedHandler, func(this, sender, args uintptr) uintptr {
 		eventArgs := (*edge.ICoreWebView2AcceleratorKeyPressedEventArgs)(pointerFromWord(args))
 		if eventArgs == nil {
 			return 0
@@ -227,6 +232,7 @@ func (d *driver) hookAccelerators() {
 	var token int64
 	comCall(uintptr(unsafe.Pointer(d.controller)), slotControllerAddAcceleratorKeyPressed,
 		uintptr(unsafe.Pointer(handler)), uintptr(unsafe.Pointer(&token)))
+	runtime.KeepAlive(handler)
 }
 
 // acceleratorFor is the action the key combination runs, if the window has one.

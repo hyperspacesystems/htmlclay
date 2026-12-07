@@ -4,6 +4,7 @@ package wv2win
 
 import (
 	"encoding/json"
+	"runtime"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -76,6 +77,7 @@ func (d *driver) SetFindText(text string) {
 		}
 		if p := utf16(text); p != nil {
 			procSetWindowTextW.Call(uintptr(d.find.edit), uintptr(unsafe.Pointer(p)))
+			runtime.KeepAlive(p)
 		}
 	})
 }
@@ -134,9 +136,11 @@ func (f *findBar) hide(d *driver) {
 // build makes the bar's child windows, once.
 func (f *findBar) build(d *driver) {
 	f.hwnd = d.hwnd
-	edit, _, _ := procCreateWindowExW.Call(0, uintptr(unsafe.Pointer(utf16("EDIT"))), 0,
+	editClass := utf16("EDIT")
+	edit, _, _ := procCreateWindowExW.Call(0, uintptr(unsafe.Pointer(editClass)), 0,
 		wsChild|wsVisible|wsBorder|wsTabStop|esAutoHScroll, 0, 0, 0, 0,
 		uintptr(d.hwnd), editFind, 0, 0)
+	runtime.KeepAlive(editClass)
 	f.edit = windows.HWND(edit)
 	f.prev = f.button(d, "Prev", buttonPrev)
 	f.next = f.button(d, "Next", buttonNext)
@@ -151,8 +155,12 @@ func (f *findBar) build(d *driver) {
 
 // button makes one of the bar's buttons.
 func (f *findBar) button(d *driver, label string, id uintptr) windows.HWND {
-	h, _, _ := procCreateWindowExW.Call(0, uintptr(unsafe.Pointer(utf16("BUTTON"))), uintptr(unsafe.Pointer(utf16(label))),
+	btnClass := utf16("BUTTON")
+	btnLabel := utf16(label)
+	h, _, _ := procCreateWindowExW.Call(0, uintptr(unsafe.Pointer(btnClass)), uintptr(unsafe.Pointer(btnLabel)),
 		wsChild|wsVisible|wsTabStop, 0, 0, 0, 0, uintptr(d.hwnd), id, 0, 0)
+	runtime.KeepAlive(btnClass)
+	runtime.KeepAlive(btnLabel)
 	return windows.HWND(h)
 }
 

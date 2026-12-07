@@ -5,6 +5,7 @@ package wv2win
 import (
 	"errors"
 	"fmt"
+	"runtime"
 	"sync"
 	"sync/atomic"
 	"syscall"
@@ -251,47 +252,119 @@ type flashInfo struct {
 
 type point struct{ X, Y int32 }
 
+const (
+	eNoInterface = 0x80004002
+	ePointer     = 0x80004003
+)
+
+var (
+	iidUnknown                  = mustGUID("{00000000-0000-0000-C000-000000000046}")
+	iidAgileObject              = mustGUID("{94EA2B94-E9CC-49E0-C0FF-EE64CA8F5B90}")
+	iidNavStartingHandler       = mustGUID("{9ADBE429-F36D-432B-9DDC-F8881FBD76E3}")
+	iidContentLoadingHandler    = mustGUID("{364471E7-F2BE-4910-BDBA-D72077D51C4B}")
+	iidNavCompletedHandler      = mustGUID("{D33A35BF-1C49-4F98-93AB-006E0533FE1C}")
+	iidNewWindowHandler         = mustGUID("{D4C185FE-C81C-4989-97AF-2D3FA7AB5651}")
+	iidResponseReceivedHandler  = mustGUID("{7DE9898A-24F5-40C3-A2DE-D4F458E69828}")
+	iidAccelKeyPressedHandler   = mustGUID("{B29C7E28-FA79-41A8-8E44-65811C76DCB2}")
+	iidDevToolsCompletedHandler = mustGUID("{5C4889F0-5EF6-4C5A-952C-D8F1B92D0574}")
+
+	headerClayServed = utf16("X-Clay-Served")
+)
+
 // comHandler is one COM event handler: a shared IUnknown vtable whose Invoke
 // dispatches by handler id, so creating handlers never allocates new
-// windows.NewCallback slots past the first four.
+// windows.NewCallback slots past the first four. QueryInterface answers only
+// IUnknown, IAgileObject and the handler's own WebView2 interface, refusing
+// IMarshal and other interfaces that have methods past slot 3.
 type comHandler struct {
-	vtbl *[4]uintptr
-	id   uint64
+	vtbl        *[4]uintptr
+	id          uint64
+	iid         windows.GUID
+	refs        atomic.Int32
+	autoRelease bool
+}
+
+type comHandlerEntry struct {
+	handler *comHandler
+	invoke  func(this, first, second uintptr) uintptr
 }
 
 var (
 	comHandlerOnce sync.Once
 	comHandlerVtbl [4]uintptr
 	comHandlerSeq  atomic.Uint64
-	comHandlers    sync.Map // uint64 -> func(this, first, second uintptr) uintptr
+	comHandlers    sync.Map // uint64 -> *comHandlerEntry
 )
 
 func initComHandlerVtbl() {
 	comHandlerVtbl = [4]uintptr{
 		windows.NewCallback(func(this, riid, obj uintptr) uintptr {
-			*(*uintptr)(pointerFromWord(obj)) = this
-			return 0
-		}),
-		windows.NewCallback(func(this uintptr) uintptr { return 1 }),
-		windows.NewCallback(func(this uintptr) uintptr { return 1 }),
-		windows.NewCallback(func(this, first, second uintptr) uintptr {
+			if obj == 0 {
+				return ePointer
+			}
+			if this == 0 || riid == 0 {
+				*(*uintptr)(pointerFromWord(obj)) = 0
+				return eNoInterface
+			}
 			h := (*comHandler)(pointerFromWord(this))
-			if h == nil {
+			want := *(*windows.GUID)(pointerFromWord(riid))
+			if want == iidUnknown || want == iidAgileObject || (h.iid != (windows.GUID{}) && want == h.iid) {
+				h.refs.Add(1)
+				*(*uintptr)(pointerFromWord(obj)) = this
 				return 0
 			}
-			if fn, ok := comHandlers.Load(h.id); ok {
-				return fn.(func(uintptr, uintptr, uintptr) uintptr)(this, first, second)
+			*(*uintptr)(pointerFromWord(obj)) = 0
+			return eNoInterface
+		}),
+		windows.NewCallback(func(this uintptr) uintptr {
+			if this == 0 {
+				return 0
+			}
+			h := (*comHandler)(pointerFromWord(this))
+			return uintptr(h.refs.Add(1))
+		}),
+		windows.NewCallback(func(this uintptr) uintptr {
+			if this == 0 {
+				return 0
+			}
+			h := (*comHandler)(pointerFromWord(this))
+			n := h.refs.Add(-1)
+			if n <= 0 && h.autoRelease {
+				comHandlers.Delete(h.id)
+			}
+			if n < 0 {
+				return 0
+			}
+			return uintptr(n)
+		}),
+		windows.NewCallback(func(this, first, second uintptr) uintptr {
+			if this == 0 {
+				return 0
+			}
+			h := (*comHandler)(pointerFromWord(this))
+			if v, ok := comHandlers.Load(h.id); ok {
+				return v.(*comHandlerEntry).invoke(this, first, second)
 			}
 			return 0
 		}),
 	}
 }
 
-func newComHandler(invoke func(this, first, second uintptr) uintptr) *comHandler {
+func newComHandler(iid windows.GUID, invoke func(this, first, second uintptr) uintptr) *comHandler {
+	return allocComHandler(iid, false, invoke)
+}
+
+func newOneShotComHandler(iid windows.GUID, invoke func(this, first, second uintptr) uintptr) *comHandler {
+	return allocComHandler(iid, true, invoke)
+}
+
+func allocComHandler(iid windows.GUID, autoRelease bool, invoke func(this, first, second uintptr) uintptr) *comHandler {
 	comHandlerOnce.Do(initComHandlerVtbl)
 	id := comHandlerSeq.Add(1)
-	comHandlers.Store(id, invoke)
-	return &comHandler{vtbl: &comHandlerVtbl, id: id}
+	h := &comHandler{vtbl: &comHandlerVtbl, id: id, iid: iid, autoRelease: autoRelease}
+	h.refs.Store(1)
+	comHandlers.Store(id, &comHandlerEntry{handler: h, invoke: invoke})
+	return h
 }
 
 func releaseComHandler(h *comHandler) {
@@ -345,7 +418,9 @@ func takeString(p *uint16) string {
 // outString reads a string a vtable method wrote through a pointer.
 func outString(obj uintptr, index int, args ...uintptr) string {
 	var p *uint16
-	comCall(obj, index, append(args, uintptr(unsafe.Pointer(&p)))...)
+	if comFailed(comCall(obj, index, append(args, uintptr(unsafe.Pointer(&p)))...)) {
+		return ""
+	}
 	return takeString(p)
 }
 
@@ -400,11 +475,12 @@ func responseOf(args uintptr) (uri, served string) {
 		return uri, ""
 	}
 	defer comCall(headers, 2)
-	name := utf16("X-Clay-Served")
-	if name == nil {
+	if headerClayServed == nil {
 		return uri, ""
 	}
-	return uri, outString(headers, 5, uintptr(unsafe.Pointer(name)))
+	served = outString(headers, 5, uintptr(unsafe.Pointer(headerClayServed)))
+	runtime.KeepAlive(headerClayServed)
+	return uri, served
 }
 
 // errNoWebView is WebView2 missing or failing to start.
