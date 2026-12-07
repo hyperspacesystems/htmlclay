@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -84,15 +85,30 @@ func TestServeHostUnknownSlugIsTheRecoveryPage(t *testing.T) {
 	}
 }
 
+// A cross-site load is refused, even for the index page, except the dashboard's
+// frame, which Safari sends as cross-site with no Referer: it passes with a
+// frame-ancestors naming only the dashboard. Bugs that fail it: refusing every
+// cross-site frame (Safari's dashboard shows "Forbidden" for every file); letting
+// any cross-site frame or subresource through.
 func TestServeHostCrossSiteFetchIsRefusedEvenForTheIndexPage(t *testing.T) {
 	a := buildTestApp(t, t.TempDir(), t.TempDir())
 	a.rt.port = 24190
-	rec := serveHostForTest(t, a, "localhost:24190", func(r *http.Request) {
-		r.Header.Set("Sec-Fetch-Site", "cross-site")
-		r.Header.Set("Sec-Fetch-Mode", "cors")
-	})
-	if rec.Code != http.StatusForbidden {
-		t.Fatalf("status = %d, want 403", rec.Code)
+	load := func(mode, dest, query string) *httptest.ResponseRecorder {
+		return serveHostForTest(t, a, "localhost:24190", func(r *http.Request) {
+			r.URL.RawQuery = query
+			r.Header.Set("Sec-Fetch-Site", "cross-site")
+			r.Header.Set("Sec-Fetch-Mode", mode)
+			r.Header.Set("Sec-Fetch-Dest", dest)
+		})
+	}
+	for _, refused := range [][3]string{{"cors", "empty", ""}, {"navigate", "iframe", ""}, {"navigate", "document", "workspace-frame=3"}, {"no-cors", "script", "workspace-frame=3"}} {
+		if rec := load(refused[0], refused[1], refused[2]); rec.Code != http.StatusForbidden {
+			t.Fatalf("a cross-site %s load (%q) = %d, want 403", refused[1], refused[2], rec.Code)
+		}
+	}
+	frame := load("navigate", "iframe", "workspace-frame=3")
+	if frame.Code != http.StatusOK || !slices.Contains(frame.Header().Values("Content-Security-Policy"), "frame-ancestors "+a.dashboardOrigin()) {
+		t.Fatalf("the dashboard's frame sent cross-site = %d with policies %q, want 200 framed only by the dashboard", frame.Code, frame.Header().Values("Content-Security-Policy"))
 	}
 }
 

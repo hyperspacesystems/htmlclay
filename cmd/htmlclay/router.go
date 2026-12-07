@@ -25,6 +25,15 @@ import (
 // still opens the dashboard.
 const oldDashboardHost = "dashboard." + appcore.ServedParent
 
+// dashboardFrameLoad reports the dashboard loading a file into its pane at the
+// file's folder address. Safari can send that load as cross-site, with no Referer
+// (the dashboard sends none), so EligibleNavigation cannot place it; serveHost lets it
+// through with a frame-ancestors naming only the dashboard, so the same load
+// framed by any other page shows nothing.
+func dashboardFrameLoad(r *http.Request) bool {
+	return r.Method == http.MethodGet && r.Header.Get("Sec-Fetch-Dest") == "iframe" && r.URL.Query().Has("workspace-frame")
+}
+
 // serveHost is the one handler on the one port. It routes by the Host header and nothing
 // else: an issued slug reaches its site, a retired slug reaches the recovery flow, the
 // bare loopback names reach a fixed page, and every other name is refused, which is the
@@ -46,8 +55,11 @@ func (a *app) serveHost(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if r.Header.Get("Sec-Fetch-Site") == "cross-site" && !server.EligibleNavigation(r, a.ownsOrigin) {
-		http.Error(w, "Forbidden", http.StatusForbidden)
-		return
+		if !dashboardFrameLoad(r) {
+			http.Error(w, "Forbidden", http.StatusForbidden)
+			return
+		}
+		w = &policyWriter{ResponseWriter: w, policy: "frame-ancestors " + a.dashboardOrigin()}
 	}
 	name = strings.ToLower(name)
 	if name == "127.0.0.1" && programsPath(r.URL.Path) {

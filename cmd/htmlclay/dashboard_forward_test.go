@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -166,7 +167,11 @@ func TestDashboardForward(t *testing.T) {
 // TestDashboardFramedDocument opens a document in the workspace's frame: the
 // address the dashboard hands out loads through the folder's own address, the
 // service bridges it, and only the dashboard may frame it. An id the workspace
-// never handed out loads the plain document.
+// never handed out loads the plain document. Safari sends the frame's load as
+// cross-site with no Referer: it loads too, and only the dashboard may frame
+// it, while a cross-site load that is not the dashboard's frame stays refused.
+// Bugs that fail it: the front door refusing every cross-site frame (Safari's
+// dashboard shows "Forbidden" for every file); letting any cross-site load in.
 func TestDashboardFramedDocument(t *testing.T) {
 	serviceRepoTarget(t)
 	home := evalTempHome(t)
@@ -193,15 +198,16 @@ func TestDashboardFramedDocument(t *testing.T) {
 
 	app := httptest.NewServer(http.HandlerFunc(a.serveHost))
 	defer app.Close()
-	load := func(target string) (*http.Response, string) {
+	loadAs := func(target, site, dest string) (*http.Response, string) {
 		t.Helper()
 		r, err := http.NewRequest(http.MethodGet, app.URL+target, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
 		r.Host = frame.Host
-		r.Header.Set("Sec-Fetch-Dest", "iframe")
-		r.Header.Set("Sec-Fetch-Site", "same-site")
+		r.Header.Set("Sec-Fetch-Dest", dest)
+		r.Header.Set("Sec-Fetch-Mode", "navigate")
+		r.Header.Set("Sec-Fetch-Site", site)
 		res, err := http.DefaultClient.Do(r)
 		if err != nil {
 			t.Fatal(err)
@@ -209,6 +215,10 @@ func TestDashboardFramedDocument(t *testing.T) {
 		defer res.Body.Close()
 		b, _ := io.ReadAll(res.Body)
 		return res, string(b)
+	}
+	load := func(target string) (*http.Response, string) {
+		t.Helper()
+		return loadAs(target, "same-site", "iframe")
 	}
 
 	res, page := load(frame.RequestURI())
@@ -222,6 +232,19 @@ func TestDashboardFramedDocument(t *testing.T) {
 	res, page = load(fmt.Sprintf("/index.html?workspace-frame=%d", doc.WireID+100))
 	if res.StatusCode != http.StatusOK || strings.Contains(page, "data-hyperclay-bridge") {
 		t.Fatalf("a load with an id never handed out = %d, bridged %v", res.StatusCode, strings.Contains(page, "data-hyperclay-bridge"))
+	}
+
+	res, page = loadAs(frame.RequestURI(), "cross-site", "iframe")
+	if res.StatusCode != http.StatusOK || !strings.Contains(page, "data-hyperclay-bridge") {
+		t.Fatalf("the framed load as Safari sends it = %d, bridged %v", res.StatusCode, strings.Contains(page, "data-hyperclay-bridge"))
+	}
+	if !slices.Contains(res.Header.Values("Content-Security-Policy"), "frame-ancestors "+a.dashboardOrigin()) {
+		t.Fatalf("the cross-site framed load's frame headers = %q, want one naming only the dashboard", res.Header.Values("Content-Security-Policy"))
+	}
+	for _, refused := range []struct{ target, dest string }{{"/index.html", "iframe"}, {frame.RequestURI(), "script"}} {
+		if res, _ := loadAs(refused.target, "cross-site", refused.dest); res.StatusCode != http.StatusForbidden {
+			t.Fatalf("a cross-site %s load of %s = %d, want 403", refused.dest, refused.target, res.StatusCode)
+		}
 	}
 }
 
