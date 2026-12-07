@@ -9,6 +9,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -29,6 +30,7 @@ import (
 	"github.com/panphora/htmlclay/internal/logging"
 	"github.com/panphora/htmlclay/internal/mirror"
 	"github.com/panphora/htmlclay/internal/panel"
+	"github.com/panphora/htmlclay/internal/peeruid"
 	"github.com/panphora/htmlclay/internal/platform"
 	"github.com/panphora/htmlclay/internal/recalc"
 	"github.com/panphora/htmlclay/internal/secret"
@@ -152,6 +154,9 @@ type appRuntime struct {
 	// portOwner and quitProcess override the port-owner lookup and the quit request.
 	portOwner   func(port int) (pid int, name string, ok bool)
 	quitProcess func(pid int, force bool) error
+	// peerOwnedBy overrides peeruid.OwnedBy on loopback listeners. Production
+	// leaves it nil and checks every accepted TCP connection against this account.
+	peerOwnedBy func(local, remote netip.AddrPort, want peeruid.Account) (bool, error)
 	// randomPort overrides the last-resort random port pick. Production leaves it nil.
 	randomPort func() int
 	// afterLookup, when set, runs in the router between finding a live site and arming it.

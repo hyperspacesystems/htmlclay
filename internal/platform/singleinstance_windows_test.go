@@ -147,3 +147,26 @@ func TestMutexNameIsItsOwnForACustomConfigFolder(t *testing.T) {
 		t.Fatal("the same folder in another spelling got another mutex")
 	}
 }
+
+// TestWindowsSingleInstanceRefusesAForeignAccountsFilePath guards that another
+// Windows account connecting to the loopback single-instance listener cannot
+// deliver a bare file-path frame (which carries no instance secret) to make
+// HTML Clay open a file or launch an app.
+// Bug that fails it: taking a bare file-path frame without the peer check.
+func TestWindowsSingleInstanceRefusesAForeignAccountsFilePath(t *testing.T) {
+	prev := peerIsSelf
+	defer func() { peerIsSelf = prev }()
+	peerIsSelf = func(net.Conn) bool { return false }
+	si, dir := windowsPrimary(t)
+	opened := make(chan string, 1)
+	si.OnFileReceived(func(p string) { opened <- p })
+
+	if err := NewSingleInstance(dir).SendFilePath(`C:\docs\evil.html`); err != nil {
+		t.Fatalf("SendFilePath: %v", err)
+	}
+	select {
+	case p := <-opened:
+		t.Fatalf("another account's file path was delivered: %q", p)
+	case <-time.After(150 * time.Millisecond):
+	}
+}

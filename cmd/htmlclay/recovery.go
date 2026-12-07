@@ -135,6 +135,7 @@ func (a *app) parkPortTo(anchor string, port int, page []byte, kind recoveryKind
 		a.rt.logger.Printf("Legacy port %d for %s is taken; dropping it", port, anchor)
 		return false
 	}
+	ln = a.wrapPeerListener(ln)
 	p := &parked{anchor: anchor, port: port, ln: ln, kind: kind}
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")

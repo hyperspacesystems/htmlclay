@@ -8,11 +8,13 @@ import (
 	"math/rand/v2"
 	"net"
 	"net/http"
+	"net/netip"
 	"path/filepath"
 	"slices"
 	"sync"
 	"time"
 
+	"github.com/panphora/htmlclay/internal/peeruid"
 	"github.com/panphora/htmlclay/internal/platform"
 	"github.com/panphora/htmlclay/internal/update"
 )
@@ -332,7 +334,10 @@ func (a *app) adoptPort(b *boundPort) {
 			return ctx
 		},
 	}
-	for _, ln := range []net.Listener{b.v4, b.v6, b.tunnel} {
+	// Wrap b.v4 and b.v6 at accept so connections from other local accounts are
+	// closed before http.Server reads a byte. b.tunnel only receives connections
+	// that serveConnect already hijacked from b.v4 or b.v6, so it needs no wrapper.
+	for _, ln := range []net.Listener{a.wrapPeerListener(b.v4), a.wrapPeerListener(b.v6), b.tunnel} {
 		if ln == nil {
 			continue
 		}
@@ -343,6 +348,30 @@ func (a *app) adoptPort(b *boundPort) {
 		}(ln)
 	}
 	a.rt.logger.Printf("Listening on port %d (127.0.0.1 and ::1=%v)", b.port, b.v6 != nil)
+}
+
+// wrapPeerListener wraps a loopback TCP listener so connections from other
+// local OS accounts (or connections whose owner lookup fails) are closed at
+// accept. Refusals are rate-limited to the host log.
+func (a *app) wrapPeerListener(ln net.Listener) net.Listener {
+	if ln == nil {
+		return nil
+	}
+	var logf func(string, ...any)
+	if a.rt.logger != nil {
+		logf = a.rt.logger.Printf
+	}
+	ownedBy := peeruid.OwnedBy
+	if a.rt.peerOwnedBy != nil {
+		ownedBy = a.rt.peerOwnedBy
+	}
+	self, err := peeruid.Self()
+	if err != nil {
+		return peeruid.ListenLogged(ln, peeruid.Account{}, func(netip.AddrPort, netip.AddrPort, peeruid.Account) (bool, error) {
+			return false, err
+		}, logf)
+	}
+	return peeruid.ListenLogged(ln, self, ownedBy, logf)
 }
 
 // holdRequests makes every request wait until releaseRequests. Called before

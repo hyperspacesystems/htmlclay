@@ -97,6 +97,35 @@ func TestSingleInstanceCommandFromAnotherUserIsRefused(t *testing.T) {
 	}
 }
 
+// TestSingleInstanceFilePathFromAnotherUserIsRefusedAndSocketIsOwnerOnly guards
+// that the Unix single-instance socket is mode 0600 and refuses bare file-path
+// frames from any peer whose UID is not this user.
+// Bugs that fail it: omitting os.Chmod(sockPath, 0o600), or only checking
+// peerIsSelf on command frames and allowing bare file-path opens from other UIDs.
+func TestSingleInstanceFilePathFromAnotherUserIsRefusedAndSocketIsOwnerOnly(t *testing.T) {
+	defer func(f func(net.Conn) bool) { peerIsSelf = f }(peerIsSelf)
+	peerIsSelf = func(net.Conn) bool { return false }
+	si, dir := primaryForTest(t)
+	info, err := os.Stat(filepath.Join(dir, "sock"))
+	if err != nil {
+		t.Fatalf("stat sock: %v", err)
+	}
+	if perm := info.Mode().Perm(); perm != 0o600 {
+		t.Fatalf("sock mode = %04o, want 0600", perm)
+	}
+	opened := make(chan string, 1)
+	si.OnFileReceived(func(p string) { opened <- p })
+
+	if err := NewSingleInstance(dir).SendFilePath("/Users/x/notes.htmlclay"); err != nil {
+		t.Fatalf("SendFilePath: %v", err)
+	}
+	select {
+	case p := <-opened:
+		t.Fatalf("another user's file path was delivered: %q", p)
+	case <-time.After(150 * time.Millisecond):
+	}
+}
+
 func TestSingleInstancePeerIsThisUser(t *testing.T) {
 	_, dir := primaryForTest(t)
 	ln, err := net.Listen("unix", filepath.Join(dir, "peer"))

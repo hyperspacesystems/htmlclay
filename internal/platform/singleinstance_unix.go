@@ -57,6 +57,11 @@ func (s *socketSingleInstance) TryLock() (bool, error) {
 	if err != nil {
 		return false, fmt.Errorf("cannot create socket: %w", err)
 	}
+	if err := os.Chmod(s.sockPath, 0o600); err != nil {
+		listener.Close()
+		os.Remove(s.sockPath)
+		return false, fmt.Errorf("cannot secure socket permissions: %w", err)
+	}
 	s.listener = listener
 
 	lockData := fmt.Sprintf("%d\n", os.Getpid())
@@ -133,6 +138,9 @@ func (s *socketSingleInstance) handleConnection(c net.Conn) {
 		handler := s.command
 		s.mu.Unlock()
 		answerCommand(c, r, refusal, handler)
+		return
+	}
+	if !peerIsSelf(c) {
 		return
 	}
 	data, err := io.ReadAll(r)

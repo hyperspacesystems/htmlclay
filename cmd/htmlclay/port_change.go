@@ -182,7 +182,7 @@ func (a *app) startFormerPorts() {
 		a.mu.Lock()
 		a.former = append(a.former, formerPort{port: port, srv: srv})
 		a.mu.Unlock()
-		for _, ln := range []net.Listener{b.v4, b.v6} {
+		for _, ln := range []net.Listener{a.wrapPeerListener(b.v4), a.wrapPeerListener(b.v6)} {
 			if ln == nil {
 				continue
 			}

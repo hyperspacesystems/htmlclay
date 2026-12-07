@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/panphora/htmlclay/internal/peeruid"
 	"golang.org/x/sys/windows"
 )
 
@@ -36,6 +37,24 @@ func mutexNameFor(configDir string) string {
 }
 
 var procAllowSetForegroundWindow = windows.NewLazySystemDLL("user32.dll").NewProc("AllowSetForegroundWindow")
+
+// peerIsSelf reports whether the process on the other end of c runs as this
+// Windows account. A bare file-path frame carries no secret, so it is taken only
+// from this account; command frames are checked by the instance secret instead,
+// the same split as the Unix socket.
+var peerIsSelf = func(c net.Conn) bool {
+	local, okL := c.LocalAddr().(*net.TCPAddr)
+	remote, okR := c.RemoteAddr().(*net.TCPAddr)
+	if !okL || !okR {
+		return false
+	}
+	self, err := peeruid.Self()
+	if err != nil {
+		return false
+	}
+	ok, err := peeruid.OwnedBy(local.AddrPort(), remote.AddrPort(), self)
+	return err == nil && ok
+}
 
 type tcpSingleInstance struct {
 	configDir   string
@@ -122,6 +141,9 @@ func (s *tcpSingleInstance) handleConnection(c net.Conn) {
 			return
 		}
 		answerCommand(c, r, "", sealedHandler(s.secret, handler))
+		return
+	}
+	if !peerIsSelf(c) {
 		return
 	}
 	data, err := io.ReadAll(r)
