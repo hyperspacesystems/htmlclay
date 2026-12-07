@@ -147,6 +147,26 @@ func TestMatchesAppDocument(t *testing.T) {
 // JSON value, "null" when it returned nothing, and an error when it threw.
 // Bug that fails it: reading the DevTools envelope without unwrapping it, so
 // every Eval answers with the whole reply object.
+// TestUnwrapBridgeMessage: ClayJS passes a JavaScript object ({id, power,
+// method, args}) to window.webkit.messageHandlers.clay.postMessage, so the
+// envelope's "b" field is a JSON object rather than a double-encoded string.
+// Bug that fails it: json.Unmarshal(envelope.Body, &body) into a Go string,
+// which silently drops every ClayJS bridge call and leaves clay.use hanging.
+func TestUnwrapBridgeMessage(t *testing.T) {
+	secret := "0123456789abcdef0123456789abcdef"
+	msg := `{"s":"` + secret + `","c":7,"b":{"id":"1","power":"app","method":"use","args":{}}}`
+	call, body, ok := UnwrapBridgeMessage(msg, secret)
+	if !ok || string(call) != "7" || body != `{"id":"1","power":"app","method":"use","args":{}}` {
+		t.Fatalf("UnwrapBridgeMessage(object) = (%s, %q, %v)", call, body, ok)
+	}
+	if _, _, ok := UnwrapBridgeMessage(`{"s":"wrong","c":7,"b":{"id":"1"}}`, secret); ok {
+		t.Fatal("accepted wrong secret")
+	}
+	if _, _, ok := UnwrapBridgeMessage(`{"s":"`+secret+`","c":7,"b":123}`, secret); ok {
+		t.Fatal("accepted non-object non-string body")
+	}
+}
+
 func TestParseRuntimeEvaluateResult(t *testing.T) {
 	ok := map[string]string{
 		`{"result":{"type":"boolean","value":true}}`:       "true",

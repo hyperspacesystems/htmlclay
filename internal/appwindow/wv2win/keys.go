@@ -5,6 +5,7 @@
 package wv2win
 
 import (
+	"crypto/subtle"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
@@ -188,6 +189,39 @@ func MatchesAppDocument(sourceURI, appOrigin, docPath string) bool {
 	return strings.EqualFold(source.Scheme, app.Scheme) &&
 		sameHostPort(source, app) &&
 		path.Clean("/"+source.Path) == path.Clean("/"+docPath)
+}
+
+// UnwrapBridgeMessage checks one webViewMessage JSON envelope against
+// expectedSecret and returns the call id and the JSON call body. ClayJS sends
+// the call as a JSON object ({id, power, method, args}), while shims may send a
+// JSON string; both unwrap to the raw JSON object text bridge.go reads.
+func UnwrapBridgeMessage(message, expectedSecret string) (call json.RawMessage, body string, ok bool) {
+	if expectedSecret == "" {
+		return nil, "", false
+	}
+	var envelope struct {
+		Secret string          `json:"s"`
+		Call   json.RawMessage `json:"c"`
+		Body   json.RawMessage `json:"b"`
+	}
+	if json.Unmarshal([]byte(message), &envelope) != nil || len(envelope.Call) == 0 || len(envelope.Body) == 0 {
+		return nil, "", false
+	}
+	if subtle.ConstantTimeCompare([]byte(envelope.Secret), []byte(expectedSecret)) != 1 {
+		return nil, "", false
+	}
+	var str string
+	if json.Unmarshal(envelope.Body, &str) == nil {
+		if str == "" {
+			return nil, "", false
+		}
+		return envelope.Call, str, true
+	}
+	trimmed := strings.TrimSpace(string(envelope.Body))
+	if !strings.HasPrefix(trimmed, "{") {
+		return nil, "", false
+	}
+	return envelope.Call, trimmed, true
 }
 
 // ParseRuntimeEvaluateResult reads what WebView2's CallDevToolsProtocolMethod

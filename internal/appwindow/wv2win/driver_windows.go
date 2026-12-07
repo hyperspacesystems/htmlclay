@@ -511,29 +511,17 @@ func (d *driver) releaseHeld(msgs []heldMessage) {
 // webViewMessage is one message from the page. Only the app's own document,
 // holding the closure's secret, may speak for it.
 func (d *driver) webViewMessage(message string, sender *edge.ICoreWebView2, args *edge.ICoreWebView2WebMessageReceivedEventArgs) {
-	var envelope struct {
-		Secret string          `json:"s"`
-		Call   json.RawMessage `json:"c"`
-		Body   json.RawMessage `json:"b"`
-	}
-	if json.Unmarshal([]byte(message), &envelope) != nil {
-		return
-	}
 	d.mu.Lock()
 	secret, origin, docPath := d.bridgeSecret, d.origin, d.docPath
 	d.mu.Unlock()
-	if envelope.Secret == "" || envelope.Secret != secret {
+	call, body, ok := UnwrapBridgeMessage(message, secret)
+	if !ok {
 		return
 	}
 	source, err := args.GetSource()
 	if err != nil || !MatchesAppDocument(source, origin, docPath) {
 		return
 	}
-	var body string
-	if json.Unmarshal(envelope.Body, &body) != nil {
-		return
-	}
-	call := envelope.Call
 	reply := func(text string) {
 		d.Post(func() { d.postReply(call, text) })
 	}
@@ -942,13 +930,18 @@ func bridgeShim(secret string) string {
   try { Object.defineProperty(window.chrome, "webview", { value: undefined, configurable: false, writable: false }); } catch (_) {}
   window.webkit = window.webkit || {};
   window.webkit.messageHandlers = window.webkit.messageHandlers || {};
-  window.webkit.messageHandlers.clay = { postMessage: function (body) {
-    return new Promise(function (resolve) {
-      var c = ++next;
-      waiting.set(c, resolve);
-      post(stringify({ s: secret, c: c, b: String(body) }));
-    });
-  } };
+  Object.defineProperty(window.webkit.messageHandlers, "clay", {
+    value: Object.freeze({ postMessage: function (body) {
+      return new Promise(function (resolve, reject) {
+        var c = ++next;
+        var raw;
+        try { raw = stringify({ s: secret, c: c, b: body }); } catch (e) { reject(e); return; }
+        waiting.set(c, resolve);
+        post(raw);
+      });
+    } }),
+    configurable: false, enumerable: true, writable: false
+  });
 })();`
 }
 
