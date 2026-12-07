@@ -136,7 +136,7 @@ export function buildFixture({ cwd, scratch, env = process.env, timeoutMs = BUIL
   const binary = path.join(scratch, name);
   const child = spawn('go', ['build', '-o', binary, './cmd/offline-fixture-server'], {
     cwd,
-    env: { ...env, CGO_ENABLED: '0' },
+    env: process.platform === 'linux' ? { ...env, CGO_ENABLED: '0' } : env,
     stdio: ['ignore', 'ignore', 'pipe'],
   });
   let stderr = '';
