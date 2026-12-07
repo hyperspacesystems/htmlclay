@@ -16,6 +16,7 @@ import (
 
 	"github.com/panphora/htmlclay/internal/appcore"
 	"github.com/panphora/htmlclay/internal/config"
+	"github.com/panphora/htmlclay/internal/htmlfileapps"
 	"github.com/panphora/htmlclay/internal/platform"
 	"github.com/panphora/htmlclay/internal/testutil"
 )
@@ -568,8 +569,8 @@ func TestDontAllowRefusesAWaitingServedProgramCall(t *testing.T) {
 // it, carries on without a second press: a program allowed for trusted
 // documents is granted at once, and otherwise the program's own question follows.
 func TestSetUpTrustsTheDocumentThenFinishesItsProgram(t *testing.T) {
-	if runtime.GOOS == "darwin" {
-		t.Skip("on the Mac the HTML file warning no longer offers trust")
+	if htmlfileapps.AvailableOn(runtime.GOOS) {
+		t.Skip("where HTML file apps install, the HTML file warning no longer offers trust")
 	}
 	t.Run("a program allowed for trusted documents needs no second question", func(t *testing.T) {
 		stand := servedProgramsOpenAs(t, true)

@@ -1,4 +1,4 @@
-//go:build darwin
+//go:build darwin || linux
 
 package main
 
@@ -74,7 +74,6 @@ func newBridgeRigPrepared(t *testing.T, html string, prepare func(*app, string))
 	if rec.ID == "" {
 		t.Fatal("the install left no record")
 	}
-	t.Cleanup(func() { a.htmlFileApps.listener.Close() })
 	r := &bridgeRig{t: t, a: a, doc: doc, rec: rec}
 	r.sess = a.openAppSession(rec, 4242, r.send).(*appSession)
 	t.Cleanup(r.sess.Close)

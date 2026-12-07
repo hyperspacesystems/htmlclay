@@ -180,3 +180,36 @@ func TestRootAllowedSaysWhy(t *testing.T) {
 		t.Errorf("an iCloud Drive folder = %v, want allowed", err)
 	}
 }
+
+// TestAPickNeverReachesHomeWithoutLibrary: on Linux there is no ~/Library
+// folder, and RootAllowed still refuses the home folder and any folder above
+// it while allowing folders inside the home folder. Bug that fails it:
+// libraryRefused returning "" when os.Stat(lib) fails.
+func TestAPickNeverReachesHomeWithoutLibrary(t *testing.T) {
+	base, _ := filepath.EvalSymlinks(t.TempDir())
+	home := filepath.Join(base, "home")
+	if err := os.MkdirAll(filepath.Join(home, "Notes"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	config := filepath.Join(base, "config")
+	if err := os.MkdirAll(config, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	saved := homeLibrary
+	homeLibrary = func() string { return filepath.Join(home, "Library") }
+	t.Cleanup(func() { homeLibrary = saved })
+
+	if _, err := RootAllowed(filepath.Join(home, "Notes"), PickFolder, config); err != nil {
+		t.Fatalf("Notes inside home = %v, want allowed", err)
+	}
+	for _, c := range []struct{ name, path string }{
+		{"the home folder", home},
+		{"a folder above the home folder", base},
+	} {
+		_, err := RootAllowed(c.path, PickFolder, config)
+		var why *PathRefusal
+		if !errors.As(err, &why) || why.Reason != RefusedHome {
+			t.Errorf("%s: RootAllowed = %v, want RefusedHome", c.name, err)
+		}
+	}
+}
