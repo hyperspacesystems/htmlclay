@@ -59,6 +59,44 @@
       <div class="timeline-wrap">
         <div class="timeline">
 
+      <article class="release" id="v2.0.2">
+        <time class="release-date" datetime="2026-12-07">December 7, 2026</time>
+        <div class="release-notes">
+          <h2><a href="#v2.0.2">2.0.2</a></h2>
+          <h3>Added</h3>
+          <ul>
+            <li><strong>Installed HTML file apps</strong>: open any HTML file and choose <strong>Install as app…</strong> in its menu, or choose <strong>Install an app…</strong> in the HTML Clay menu or <strong>Settings › Apps</strong>. The app opens in its own window, saves back into the same HTML file, syncs live with open tabs and Hyperclay, and adds an app launcher on Mac, a Start Menu shortcut on Windows, or an applications menu entry on Linux. Double clicking the HTML file opens its installed app, and <strong>Uninstall…</strong> (or moving a Mac app to the Trash) removes the app and its permissions while leaving your HTML file and version history untouched.</li>
+            <li><strong>App permissions</strong>: installed HTML file apps can ask for notifications, clipboard access, global keyboard shortcuts, a menu bar or tray item that keeps running when closed, staying on top of other windows, <strong>Ask AI</strong>, picked files and folders, or <strong>full access</strong> to run commands and change files. <strong>Settings › Apps</strong> shows what is <strong>Running now</strong> with a <strong>Stop</strong> button, along with each app's permissions, kept folders and files, clipboard read counts, recent activity, and controls to rename the app or locate a moved file.</li>
+            <li><strong>New app</strong>: describe an HTML file app in one sentence in the HTML Clay panel (on Mac and Windows) or <strong>Settings › Apps</strong> to have your AI Editing tool write a new <code>.htmlclay</code> file, pin outside scripts, and offer to install it.</li>
+            <li><strong>Limits for apps from elsewhere</strong>: apps you did not make on this computer can reach only the websites named in their code, ask whether the file is yours when blocked from reaching a local service, require typing <code>I UNDERSTAND</code> for full access, and pause full access, kept folders and clipboard reads after code changes until you review what changed. Full access requires outside scripts to be pinned with a hash or copied into the file, which HTML Clay offers to do for your own HTML files.</li>
+            <li><strong>Shared folder protection</strong>: folders shared through Dropbox, iCloud Drive, Google Drive, OneDrive, Box, Hyperclay teams or a git remote get an <strong>Ask before new code from … runs</strong> switch in <strong>Settings › Folders</strong> and <strong>Settings › Apps</strong>, so apps there ask before running code that changed on another computer.</li>
+            <li><strong>Works offline</strong>: <strong>Settings › Advanced</strong> keeps local copies of the online scripts, stylesheets, fonts, data and images your HTML files load (and ahead of time for trusted and served folders, except images) so pages still work offline without changing your saved HTML files. <strong>Default</strong> keeps up to 500 MB, 2 GB or 10 GB and clears copies unused for 180 days; <strong>Fully offline</strong> also copies video, audio and images ahead of time, with optional media and space limits. Services on your own computer and local network are never cached.</li>
+            <li><strong>File actions and commands in browser tabs</strong>: any page HTML Clay serves can show a file in Finder or your file manager, open a folder, or open a PDF, image, audio, video or office file in its default app without a prompt. A page open in a browser tab outside a shared folder can also ask once to run commands on your computer, managed under <strong>Pages that can run commands</strong> in <strong>Settings › Apps</strong>.</li>
+            <li>On macOS 14 and 15 when Safari is your default browser, HTML Clay opens the Dashboard and your HTML files in its own window so <code>.localhost</code> addresses open without switching browsers.</li>
+            <li>On Mac, the Welcome window adds an <strong>Open an .htmlclay file</strong> button beside <strong>Open Dashboard</strong>.</li>
+          </ul>
+          <h3>Changed</h3>
+          <ul>
+            <li>Installed HTML file apps replace <strong>Programs</strong> and folder AI tools on Mac, Windows and Linux. Existing script files in your programs folder and old settings stay untouched, and a notice on the Dashboard explains the move.</li>
+            <li>Installed apps and loose HTML files opened outside a trusted folder now get readable word addresses on <code>.localhost</code> so each keeps a stable browser origin of its own.</li>
+            <li>The Dashboard template shelf now offers <strong>Blank</strong>, <strong>Block editor</strong>, <strong>Journal</strong>, <strong>Kanban</strong> and <strong>Freelance Rate Calculator</strong>.</li>
+            <li>Code change checks now count SapJS binding and mount attributes as code, without resetting trust for HTML files that do not use them.</li>
+            <li>HTML Clay closes localhost connections from other user accounts on the same computer on Mac, Windows and Linux.</li>
+            <li>Files uploaded by a downloaded HTML file keep its download mark, and <strong>Ask AI</strong> folder reads skip hidden files and folders whose names start with a dot.</li>
+          </ul>
+          <h3>Fixed</h3>
+          <ul>
+            <li>Choosing <strong>Trust this folder</strong> in a folder read prompt keeps the read permission it just granted when the folder starts serving, so the waiting request succeeds instead of failing with <code>404</code>.</li>
+            <li>Opening and saving HTML files inside the Dashboard works in Safari instead of showing Forbidden or refusing saves.</li>
+            <li>Editing an open HTML file outside HTML Clay no longer hangs requests for that file.</li>
+            <li>A browser tab left at an HTML file's old name keeps saving and receiving live updates after the file is renamed more than once.</li>
+            <li>On Mac, opening the gear menu in the menu bar panel while another app is active keeps the menu open instead of closing it right away.</li>
+            <li>On Mac, a refused download in an HTML Clay window cancels with a message instead of saving an error response as a file.</li>
+            <li>On Windows, reading a folder's git history closes loose git objects right away so <code>git gc</code> can remove them while HTML Clay runs, and <strong>Show in File Explorer</strong> selects files whose path contains spaces.</li>
+          </ul>
+        </div>
+      </article>
+
       <article class="release" id="v2.0.1">
         <time class="release-date" datetime="2026-11-25">November 25, 2026</time>
         <div class="release-notes">

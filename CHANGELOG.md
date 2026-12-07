@@ -3,6 +3,36 @@
 Releases before 1.9.0 are recorded in the ecosystem changelog at
 [changelog.hyperclay.com](https://changelog.hyperclay.com).
 
+## [2.0.2] - 2026-12-07
+
+### Added
+- **Installed HTML file apps**: open any HTML file and choose **Install as app…** in its menu, or choose **Install an app…** in the HTML Clay menu or **Settings › Apps**. The app opens in its own window, saves back into the same HTML file, syncs live with open tabs and Hyperclay, and adds an app launcher on Mac, a Start Menu shortcut on Windows, or an applications menu entry on Linux. Double clicking the HTML file opens its installed app, and **Uninstall…** (or moving a Mac app to the Trash) removes the app and its permissions while leaving your HTML file and version history untouched.
+- **App permissions**: installed HTML file apps can ask for notifications, clipboard access, global keyboard shortcuts, a menu bar or tray item that keeps running when closed, staying on top of other windows, **Ask AI**, picked files and folders, or **full access** to run commands and change files. **Settings › Apps** shows what is **Running now** with a **Stop** button, along with each app's permissions, kept folders and files, clipboard read counts, recent activity, and controls to rename the app or locate a moved file.
+- **New app**: describe an HTML file app in one sentence in the HTML Clay panel (on Mac and Windows) or **Settings › Apps** to have your AI Editing tool write a new `.htmlclay` file, pin outside scripts, and offer to install it.
+- **Limits for apps from elsewhere**: apps you did not make on this computer can reach only the websites named in their code, ask whether the file is yours when blocked from reaching a local service, require typing `I UNDERSTAND` for full access, and pause full access, kept folders and clipboard reads after code changes until you review what changed. Full access requires outside scripts to be pinned with a hash or copied into the file, which HTML Clay offers to do for your own HTML files.
+- **Shared folder protection**: folders shared through Dropbox, iCloud Drive, Google Drive, OneDrive, Box, Hyperclay teams or a git remote get an **Ask before new code from … runs** switch in **Settings › Folders** and **Settings › Apps**, so apps there ask before running code that changed on another computer.
+- **Works offline**: **Settings › Advanced** keeps local copies of the online scripts, stylesheets, fonts, data and images your HTML files load (and ahead of time for trusted and served folders, except images) so pages still work offline without changing your saved HTML files. **Default** keeps up to 500 MB, 2 GB or 10 GB and clears copies unused for 180 days; **Fully offline** also copies video, audio and images ahead of time, with optional media and space limits. Services on your own computer and local network are never cached.
+- **File actions and commands in browser tabs**: any page HTML Clay serves can show a file in Finder or your file manager, open a folder, or open a PDF, image, audio, video or office file in its default app without a prompt. A page open in a browser tab outside a shared folder can also ask once to run commands on your computer, managed under **Pages that can run commands** in **Settings › Apps**.
+- On macOS 14 and 15 when Safari is your default browser, HTML Clay opens the Dashboard and your HTML files in its own window so `.localhost` addresses open without switching browsers.
+- On Mac, the Welcome window adds an **Open an .htmlclay file** button beside **Open Dashboard**.
+
+### Changed
+- Installed HTML file apps replace **Programs** and folder AI tools on Mac, Windows and Linux. Existing script files in your programs folder and old settings stay untouched, and a notice on the Dashboard explains the move.
+- Installed apps and loose HTML files opened outside a trusted folder now get readable word addresses on `.localhost` so each keeps a stable browser origin of its own.
+- The Dashboard template shelf now offers **Blank**, **Block editor**, **Journal**, **Kanban** and **Freelance Rate Calculator**.
+- Code change checks now count SapJS binding and mount attributes as code, without resetting trust for HTML files that do not use them.
+- HTML Clay closes localhost connections from other user accounts on the same computer on Mac, Windows and Linux.
+- Files uploaded by a downloaded HTML file keep its download mark, and **Ask AI** folder reads skip hidden files and folders whose names start with a dot.
+
+### Fixed
+- Choosing **Trust this folder** in a folder read prompt keeps the read permission it just granted when the folder starts serving, so the waiting request succeeds instead of failing with `404`.
+- Opening and saving HTML files inside the Dashboard works in Safari instead of showing Forbidden or refusing saves.
+- Editing an open HTML file outside HTML Clay no longer hangs requests for that file.
+- A browser tab left at an HTML file's old name keeps saving and receiving live updates after the file is renamed more than once.
+- On Mac, opening the gear menu in the menu bar panel while another app is active keeps the menu open instead of closing it right away.
+- On Mac, a refused download in an HTML Clay window cancels with a message instead of saving an error response as a file.
+- On Windows, reading a folder's git history closes loose git objects right away so `git gc` can remove them while HTML Clay runs, and **Show in File Explorer** selects files whose path contains spaces.
+
 ## [2.0.1] - 2026-11-25
 
 ### Added
