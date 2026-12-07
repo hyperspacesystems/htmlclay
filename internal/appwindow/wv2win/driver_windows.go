@@ -78,12 +78,16 @@ type driver struct {
 	menuItems  []menuItem
 	nextMenuID uint32
 
-	accels   []acceleratorEntry
-	hotkeys  map[int]string
-	tray     *trayIcon
-	find     *findBar
-	findUp   bool
-	uiThread uint32
+	accels    []acceleratorEntry
+	hotkeys   map[int]string
+	timers    map[uintptr]func()
+	nextTimer uintptr
+	onTop     bool
+	tray      *trayIcon
+	find      *findBar
+	findUp    bool
+	question  *questionDialog
+	uiThread  uint32
 }
 
 // heldMessage is one clay.postMessage that arrived before its page's load was
@@ -112,7 +116,7 @@ func New(id string) (winapi.Driver, error) {
 	if err := windows.CoInitializeEx(0, windows.COINIT_APARTMENTTHREADED); err != nil && err != windows.Errno(1) {
 		return nil, fmt.Errorf("wv2win: %w", err)
 	}
-	d := &driver{id: id, hotkeys: map[int]string{}, dpi: 96, uiThread: windows.GetCurrentThreadId()}
+	d := &driver{id: id, hotkeys: map[int]string{}, timers: map[uintptr]func(){}, dpi: 96, uiThread: windows.GetCurrentThreadId()}
 	if err := d.createWindow(); err != nil {
 		return nil, err
 	}
@@ -194,6 +198,9 @@ func (d *driver) Run() int {
 		r, _, _ := procGetMessageW.Call(uintptr(unsafe.Pointer(&m)), 0, 0, 0)
 		if int32(r) <= 0 {
 			break
+		}
+		if d.questionKey(&m) {
+			continue
 		}
 		if d.findKey(&m) {
 			continue
@@ -1103,6 +1110,7 @@ func (d *driver) loadIcon(path string) {
 // shutdown lets go of everything the window held: its tray icon, its hotkeys,
 // its web view and its window class.
 func (d *driver) shutdown() {
+	d.closeQuestionNow()
 	d.removeTray()
 	for id := range d.hotkeys {
 		procUnregisterHotKey.Call(uintptr(d.hwnd), uintptr(id))
@@ -1231,6 +1239,9 @@ func wndProc(hwnd windows.HWND, message uint32, wParam, lParam uintptr) uintptr 
 		return 0
 	case wmCommand:
 		d.command(uint16(wParam&0xffff), uint16((wParam>>16)&0xffff))
+		return 0
+	case wmTimer:
+		d.fireTimer(wParam)
 		return 0
 	case wmHotKey:
 		d.hotkey(int(wParam))

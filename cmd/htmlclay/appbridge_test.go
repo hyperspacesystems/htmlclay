@@ -4,8 +4,10 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
@@ -18,6 +20,7 @@ import (
 	"github.com/panphora/htmlclay/internal/appworker"
 	"github.com/panphora/htmlclay/internal/codeset"
 	"github.com/panphora/htmlclay/internal/confirm"
+	"github.com/panphora/htmlclay/internal/dashboard"
 	"github.com/panphora/htmlclay/internal/htmlfileapps"
 )
 
@@ -709,4 +712,280 @@ func TestAppBridge(t *testing.T) {
 			t.Fatalf("second full-access call = %+v", reply)
 		}
 	})
+}
+
+func waitQuestionFrame(t *testing.T, r *bridgeRig) htmlfileapps.Question {
+	t.Helper()
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		frames := r.sent()
+		for i := len(frames) - 1; i >= 0; i-- {
+			if frames[i].Type == "question" {
+				var q htmlfileapps.Question
+				if err := json.Unmarshal(frames[i].Data, &q); err != nil {
+					t.Fatalf("unmarshal question frame: %v", err)
+				}
+				return q
+			}
+		}
+		time.Sleep(2 * time.Millisecond)
+	}
+	t.Fatalf("no question frame sent; frames = %+v", r.sent())
+	return htmlfileapps.Question{}
+}
+
+func waitFrameType(t *testing.T, r *bridgeRig, typ, id string) htmlfileapps.Frame {
+	t.Helper()
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		for _, f := range r.sent() {
+			if f.Type == typ && (id == "" || f.ID == id) {
+				return f
+			}
+		}
+		time.Sleep(2 * time.Millisecond)
+	}
+	t.Fatalf("no %s frame (id=%q); frames = %+v", typ, id, r.sent())
+	return htmlfileapps.Frame{}
+}
+
+// TestAppWindowQuestions guards W5's host-to-window question and answer routing:
+// a connected window that advertises native questions receives "question"
+// frames (suppressing raiseDashboard's browser-tab open), settles typed and
+// untyped requests through "answer" frames, re-pushes when a stale revision or
+// bad phrase is rejected, focuses the window on Show, receives "question-close"
+// when answered in the dashboard, cannot spoof answers for another app or
+// non-app request, and falls back to raiseDashboard (/needs-you) when the
+// window is closed or reports questions:false.
+// Bugs that fail it: leaving core.go wired to a.changed instead of
+// a.requestsChanged, opening the browser dashboard while the app window draws
+// questions, skipping the Program==s.id ownership check in answerQuestion,
+// omitting question-close on external dashboard answers, or dropping the
+// fallback to raiseDashboard when questions:false or no window is open.
+func TestAppWindowQuestions(t *testing.T) {
+	const elsewhereHTML = `<!DOCTYPE html><html><head><title>Elsewhere</title>` +
+		`<script type="text/x-clay-app">{"can":["clipboard","full-access"]}</script>` +
+		`<script>function boot() { return 1; }</script></head><body></body></html>`
+
+	r := newElsewhereRig(t, elsewhereHTML)
+	board, err := dashboard.New(dashboard.Options{Host: "htmlclay.localhost:1212", ProductName: "HTML Clay", API: http.NotFoundHandler()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.a.dashboard = board
+	r.a.rt.port = 1212
+	r.a.shell = false
+	r.a.nativeGrants = true
+
+	var openMu sync.Mutex
+	var browserOpens []string
+	r.a.rt.launchBrowser = func(u string) error {
+		openMu.Lock()
+		browserOpens = append(browserOpens, u)
+		openMu.Unlock()
+		return nil
+	}
+	opens := func() []string {
+		openMu.Lock()
+		defer openMu.Unlock()
+		return append([]string(nil), browserOpens...)
+	}
+
+	r.startWorker()
+	r.freshLoad()
+	r.sess.Frame(htmlfileapps.Frame{Type: "questions", OK: true})
+	r.drop()
+
+	target := filepath.Join(t.TempDir(), "probe.txt")
+	if err := os.WriteFile(target, []byte("ok"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// 1. Typed full-access goes to the window, opens no browser tab, re-pushes on
+	// bad phrase, and grants when answered with I UNDERSTAND.
+	r.call("1.1", "full-access", "stat", map[string]any{"path": target})
+	q := waitQuestionFrame(t, r)
+	if q.Kind != appcore.RequestAppFullAccess || !q.Typed || q.CodeChange == nil || len(q.CodeChange.Diff) == 0 {
+		t.Fatalf("full-access question = %+v, want typed appFullAccess with code diff", q)
+	}
+	time.Sleep(30 * time.Millisecond)
+	if got := opens(); len(got) != 0 {
+		t.Fatalf("browser opened %v while app window draws questions", got)
+	}
+
+	r.drop()
+	badAns, _ := json.Marshal(htmlfileapps.QuestionAnswer{Revision: q.Revision, Answer: "allow", Text: "wrong"})
+	r.sess.Frame(htmlfileapps.Frame{Type: "answer", ID: q.ID, Data: badAns})
+	repushed := waitQuestionFrame(t, r)
+	if repushed.ID != q.ID {
+		t.Fatalf("re-pushed question = %+v, want %s", repushed, q.ID)
+	}
+
+	goodAns, _ := json.Marshal(htmlfileapps.QuestionAnswer{Revision: q.Revision, Answer: "allow", Text: "I UNDERSTAND"})
+	r.sess.Frame(htmlfileapps.Frame{Type: "answer", ID: q.ID, Data: goodAns})
+	if reply := r.reply("1.1"); !reply.OK {
+		t.Fatalf("full-access reply after window answer = %+v, want OK", reply)
+	}
+
+	// 2. Show focuses the window without opening a browser tab, and answering in
+	// the dashboard sends question-close to the window.
+	r.drop()
+	r.call("1.2", "clipboard", "readText", nil)
+	clipQ := waitQuestionFrame(t, r)
+	if clipQ.Kind != appcore.RequestAppPower || clipQ.Power != htmlfileapps.KeyClipboardRead {
+		t.Fatalf("clipboard question = %+v, want appPower clipboard-read", clipQ)
+	}
+	r.drop()
+	if err := r.a.registry().Show(clipQ.ID); err != nil {
+		t.Fatalf("Show(%s): %v", clipQ.ID, err)
+	}
+	waitFrameType(t, r, "push", "")
+	if r.count("push", "focus") == 0 {
+		t.Fatalf("Show did not focus the app window; frames = %+v", r.sent())
+	}
+	if got := opens(); len(got) != 0 {
+		t.Fatalf("Show opened browser %v while app window draws questions", got)
+	}
+
+	r.drop()
+	if err := r.a.registry().Answer(clipQ.ID, clipQ.Revision, "deny", "", ""); err != nil {
+		t.Fatalf("dashboard Answer: %v", err)
+	}
+	waitFrameType(t, r, "question-close", clipQ.ID)
+	if reply := r.reply("1.2"); reply.OK {
+		t.Fatalf("clipboard reply after dashboard deny = %+v, want refused", reply)
+	}
+
+	// 3. Security: App A's window cannot answer another app's request or an install request.
+	otherAppID := htmlfileapps.NewID()
+	otherDone := make(chan confirm.Reply, 1)
+	go func() {
+		rep, _ := r.a.registry().Ask(context.Background(), confirm.Ask{
+			Kind:    appcore.RequestAppPower,
+			Program: otherAppID,
+			Power:   "ai",
+			Answers: []string{"deny", "allow"},
+		})
+		otherDone <- rep
+	}()
+	var otherPending confirm.Pending
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		for _, p := range r.a.registry().Pending() {
+			if p.Ask.Program == otherAppID {
+				otherPending = p
+				break
+			}
+		}
+		if otherPending.ID != "" {
+			break
+		}
+		time.Sleep(2 * time.Millisecond)
+	}
+	if otherPending.ID == "" {
+		t.Fatal("other app's question never reached Pending")
+	}
+	spoofAns, _ := json.Marshal(htmlfileapps.QuestionAnswer{Revision: otherPending.Revision, Answer: "allow"})
+	r.sess.Frame(htmlfileapps.Frame{Type: "answer", ID: otherPending.ID, Data: spoofAns})
+	select {
+	case rep := <-otherDone:
+		t.Fatalf("App A spoofed an answer for App B: %+v", rep)
+	case <-time.After(30 * time.Millisecond):
+	}
+	r.a.registry().Close(otherPending.ID)
+	<-otherDone
+
+	// Nor a question of its own app that is not an app-window question, such
+	// as an install question (bug: answerQuestion checking only Program).
+	installDone := make(chan confirm.Reply, 1)
+	go func() {
+		rep, _ := r.a.registry().Ask(context.Background(), confirm.Ask{
+			Kind:    appcore.RequestInstallApp,
+			Program: r.sess.id,
+			Answers: []string{"deny", "install"},
+		})
+		installDone <- rep
+	}()
+	var installPending confirm.Pending
+	deadline = time.Now().Add(2 * time.Second)
+	for installPending.ID == "" && time.Now().Before(deadline) {
+		for _, p := range r.a.registry().Pending() {
+			if p.Ask.Kind == appcore.RequestInstallApp {
+				installPending = p
+			}
+		}
+		time.Sleep(2 * time.Millisecond)
+	}
+	if installPending.ID == "" {
+		t.Fatal("install question never reached Pending")
+	}
+	installAns, _ := json.Marshal(htmlfileapps.QuestionAnswer{Revision: installPending.Revision, Answer: "install"})
+	r.sess.Frame(htmlfileapps.Frame{Type: "answer", ID: installPending.ID, Data: installAns})
+	select {
+	case rep := <-installDone:
+		t.Fatalf("app window answered an install question: %+v", rep)
+	case <-time.After(30 * time.Millisecond):
+	}
+	r.a.registry().Close(installPending.ID)
+	<-installDone
+
+	// 4. Fallback: reporting questions:false while a question is pending, or asking
+	// when no window draws questions, opens /needs-you via launchBrowser.
+	r.a.htmlFileApps.quietMu.Lock()
+	clear(r.a.htmlFileApps.quiet)
+	r.a.htmlFileApps.quietMu.Unlock()
+	r.a.htmlFileApps.raiseMu.Lock()
+	r.a.htmlFileApps.raisedAt = time.Time{}
+	r.a.htmlFileApps.raiseMu.Unlock()
+
+	r.drop()
+	r.call("1.3", "clipboard", "readText", nil)
+	fbQ := waitQuestionFrame(t, r)
+	if len(opens()) != 0 {
+		t.Fatalf("browser opened before fallback: %v", opens())
+	}
+	r.sess.Frame(htmlfileapps.Frame{Type: "questions", OK: false})
+	deadline = time.Now().Add(2 * time.Second)
+	for len(opens()) == 0 && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if got := opens(); len(got) == 0 || !strings.Contains(got[0], "/enter?ticket=") {
+		t.Fatalf("fallback after questions:false opened %v, want dashboard /enter?ticket=", got)
+	}
+	_ = r.a.registry().Answer(fbQ.ID, fbQ.Revision, "deny", "", "")
+	r.reply("1.3")
+
+	// 5. Closing the window while its question is open withdraws the question and
+	// opens no browser tab (bug: Close falling back to the dashboard before the
+	// cancelled asks withdraw, which opened an empty Needs you page).
+	r.a.htmlFileApps.quietMu.Lock()
+	clear(r.a.htmlFileApps.quiet)
+	r.a.htmlFileApps.quietMu.Unlock()
+	r.sess.Frame(htmlfileapps.Frame{Type: "questions", OK: true})
+	r.drop()
+	r.call("1.4", "clipboard", "readText", nil)
+	closeQ := waitQuestionFrame(t, r)
+	r.a.htmlFileApps.raiseMu.Lock()
+	r.a.htmlFileApps.raisedAt = time.Time{}
+	r.a.htmlFileApps.raiseMu.Unlock()
+	before := len(opens())
+	r.sess.Close()
+	deadline = time.Now().Add(2 * time.Second)
+	withdrawn := false
+	for !withdrawn && time.Now().Before(deadline) {
+		withdrawn = true
+		for _, p := range r.a.registry().Pending() {
+			if p.ID == closeQ.ID {
+				withdrawn = false
+			}
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if !withdrawn {
+		t.Fatalf("question %s still pending after its window closed", closeQ.ID)
+	}
+	time.Sleep(50 * time.Millisecond)
+	if got := opens(); len(got) != before {
+		t.Fatalf("closing the window opened the browser: %v", got[before:])
+	}
 }

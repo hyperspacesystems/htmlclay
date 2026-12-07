@@ -63,6 +63,18 @@ var (
 	procLoadIconW                   = user32.NewProc("LoadIconW")
 	procGetKeyState                 = user32.NewProc("GetKeyState")
 	procSetFocus                    = user32.NewProc("SetFocus")
+	procGetFocus                    = user32.NewProc("GetFocus")
+	procIsWindowEnabled             = user32.NewProc("IsWindowEnabled")
+	procMonitorFromWindow           = user32.NewProc("MonitorFromWindow")
+	procGetMonitorInfoW             = user32.NewProc("GetMonitorInfoW")
+	procEnableWindow                = user32.NewProc("EnableWindow")
+	procSetActiveWindow             = user32.NewProc("SetActiveWindow")
+	procIsChild                     = user32.NewProc("IsChild")
+	procIsDialogMessageW            = user32.NewProc("IsDialogMessageW")
+	procSetTimer                    = user32.NewProc("SetTimer")
+	procKillTimer                   = user32.NewProc("KillTimer")
+	procGetSysColorBrush            = user32.NewProc("GetSysColorBrush")
+	procCreateFontW                 = gdi32.NewProc("CreateFontW")
 	procGetStockObject              = gdi32.NewProc("GetStockObject")
 	procCreateMenu                  = user32.NewProc("CreateMenu")
 	procCreatePopupMenu             = user32.NewProc("CreatePopupMenu")
@@ -100,28 +112,34 @@ var (
 
 // Window messages and styles this driver uses.
 const (
-	wmCreate        = 0x0001
-	wmDestroy       = 0x0002
-	wmMove          = 0x0003
-	wmClose         = 0x0010
-	wmQuit          = 0x0012
-	wmSize          = 0x0005
-	wmGetMinMaxInfo = 0x0024
-	wmKeyDown       = 0x0100
-	wmCommand       = 0x0111
-	wmSetFocus      = 0x0007
-	wmHotKey        = 0x0312
-	wmSetIcon       = 0x0080
-	wmDpiChanged    = 0x02E0
-	wmAppRun        = 0x8000 + 1
-	wmTrayIcon      = 0x8000 + 2
+	wmCreate         = 0x0001
+	wmDestroy        = 0x0002
+	wmMove           = 0x0003
+	wmClose          = 0x0010
+	wmQuit           = 0x0012
+	wmSize           = 0x0005
+	wmActivate       = 0x0006
+	wmGetMinMaxInfo  = 0x0024
+	wmKeyDown        = 0x0100
+	wmCommand        = 0x0111
+	wmTimer          = 0x0113
+	wmCtlColorStatic = 0x0138
+	wmSetFocus       = 0x0007
+	wmHotKey         = 0x0312
+	wmSetIcon        = 0x0080
+	wmDpiChanged     = 0x02E0
+	wmAppRun         = 0x8000 + 1
+	wmTrayIcon       = 0x8000 + 2
 
 	vkReturn = 0x0D
 	vkEscape = 0x1B
 	enChange = 0x0300
 
 	wsOverlapped       = 0x00000000
+	wsPopup            = 0x80000000
 	wsCaption          = 0x00C00000
+	wsDlgFrame         = 0x00400000
+	wsVScroll          = 0x00200000
 	wsSysMenu          = 0x00080000
 	wsThickFrame       = 0x00040000
 	wsMinimizeBox      = 0x00020000
@@ -132,7 +150,22 @@ const (
 	wsChild            = 0x40000000
 	wsOverlappedWindow = wsCaption | wsSysMenu | wsThickFrame | wsMinimizeBox | wsMaximizeBox
 
-	wsExAppWindow = 0x00040000
+	wsExDlgModalFrame = 0x00000001
+	wsExTopMost       = 0x00000008
+	wsExAppWindow     = 0x00040000
+
+	ssNoPrefix              = 0x0080
+	esMultiline             = 0x0004
+	esAutoVScroll           = 0x0040
+	esReadOnly              = 0x0800
+	bsDefPushButton         = 0x0001
+	dtWordBreak             = 0x0010
+	dtCalcRect              = 0x0400
+	dtNoPrefix              = 0x0800
+	colorWindow             = 5
+	bkTransparent           = 1
+	monitorDefaultToNearest = 2
+	waInactive              = 0
 
 	swHide    = 0
 	swShow    = 5

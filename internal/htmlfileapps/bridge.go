@@ -40,6 +40,39 @@ type Frame struct {
 // lives at file on disk, after a rename or a move while it was open.
 func Moved(path, file string) Frame { return Frame{Type: "moved", Path: path, File: file} }
 
+// Question is one permission or code question HTML Clay asks an open app
+// window to draw natively over itself (Frame.Type == "question"). Its fields
+// mirror the app-question subset of appcore.Request (C3.4).
+type Question struct {
+	ID                  string      `json:"id"`
+	Revision            uint64      `json:"revision"`
+	Attention           uint64      `json:"attention,omitempty"`
+	Kind                string      `json:"kind"`
+	AppName             string      `json:"appName,omitempty"`
+	Document            string      `json:"document,omitempty"`
+	Origin              string      `json:"origin,omitempty"`
+	Owner               string      `json:"owner,omitempty"`
+	Power               string      `json:"power,omitempty"`
+	Target              string      `json:"target,omitempty"`
+	Action              string      `json:"action,omitempty"`
+	Loads               []string    `json:"loads,omitempty"`
+	MayAskFor           []string    `json:"mayAskFor,omitempty"`
+	Addresses           []string    `json:"addresses,omitempty"`
+	ClipboardBackground bool        `json:"clipboardBackground,omitempty"`
+	Typed               bool        `json:"typed,omitempty"`
+	Answers             []string    `json:"answers"`
+	CodeChange          *Change     `json:"codeChange,omitempty"`
+	Fixes               []ScriptFix `json:"fixes,omitempty"`
+}
+
+// QuestionAnswer is what a window process sends back when the person answers a
+// native question dialog (Frame.Type == "answer").
+type QuestionAnswer struct {
+	Revision uint64 `json:"revision"`
+	Answer   string `json:"answer"`
+	Text     string `json:"text,omitempty"`
+}
+
 // Message is milestone 2's name for a frame.
 type Message = Frame
 

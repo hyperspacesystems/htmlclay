@@ -40,6 +40,9 @@ type Hello struct {
 	// Secret is what HTML Clay handed a window process it started itself on
 	// Windows and Linux. A Mac launcher proves itself by its code signature.
 	Secret string `json:"secret,omitempty"`
+	// Questions reports that this window process draws its own native permission
+	// and code questions (Windows and Linux).
+	Questions bool `json:"questions,omitempty"`
 }
 
 // Launch is the host's one answer to a hello: where the document is served now,
@@ -227,6 +230,9 @@ func (s *Server) serve(conn net.Conn, helloWait time.Duration, check func(Hello,
 		conn.SetReadDeadline(time.Time{})
 		if hello.V == ProtocolVersion && s.Bridge != nil {
 			sess = s.Bridge(record, hello.PID, func(f Frame) bool { return s.send(lc, f) })
+			if hello.Questions && sess != nil {
+				sess.Frame(Frame{Type: "questions", OK: true})
+			}
 		}
 		return true
 	}
@@ -263,7 +269,7 @@ func (s *Server) serve(conn net.Conn, helloWait time.Duration, check func(Hello,
 			continue
 		}
 		switch m.Type {
-		case "page", "call", "cancel", "native", "worker":
+		case "page", "call", "cancel", "native", "worker", "answer", "questions":
 			if sess != nil {
 				sess.Frame(m)
 			}

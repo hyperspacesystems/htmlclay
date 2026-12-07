@@ -61,6 +61,17 @@ type appSession struct {
 	menuBar string
 	// smallAsks holds one smaller-power question per key and scope at a time.
 	smallAsks map[string]*sync.Mutex
+	// questions reports that this window draws its own native permission and
+	// code questions; qSyncMu orders question/question-close pushes to this
+	// window against registry changes.
+	qSyncMu       sync.Mutex
+	questions     bool
+	sentQuestions map[string]sentQuestion
+}
+
+type sentQuestion struct {
+	revision  uint64
+	attention uint64
 }
 
 type appCall struct {
@@ -104,12 +115,18 @@ func (s *appSession) Frame(f htmlfileapps.Frame) {
 		s.native(f)
 	case "worker":
 		s.workerFrame(f)
+	case "questions":
+		s.setQuestions(f.OK)
+	case "answer":
+		s.answerQuestion(f)
 	}
 }
 
 func (s *appSession) Close() {
 	s.mu.Lock()
 	s.closed = true
+	s.questions = false
+	s.sentQuestions = nil
 	calls := s.calls
 	s.calls = map[string]*appCall{}
 	s.picks = map[string]htmlfileapps.Root{}

@@ -430,6 +430,221 @@ func (a *app) revealAppFile(r htmlfileapps.Record) {
 	}
 }
 
+// appWindowQuestionKinds are the permission and code questions an installed
+// app's own window draws natively on Windows and Linux.
+var appWindowQuestionKinds = map[string]bool{
+	appcore.RequestAppPower:      true,
+	appcore.RequestAppCodeChange: true,
+	appcore.RequestAppFullAccess: true,
+	appcore.RequestAppUnpinned:   true,
+}
+
+func isAppWindowQuestion(ask confirm.Ask) bool {
+	return appWindowQuestionKinds[ask.Kind] && htmlfileapps.ValidID(ask.Program)
+}
+
+func (a *app) requestsChanged() {
+	a.syncWindowQuestions()
+	a.changed()
+}
+
+func (s *appSession) drawsQuestions() bool {
+	if s == nil {
+		return false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return !s.closed && s.questions
+}
+
+func (s *appSession) setQuestions(ok bool) {
+	if ok {
+		s.mu.Lock()
+		if s.closed {
+			s.mu.Unlock()
+			return
+		}
+		s.questions = true
+		if s.sentQuestions == nil {
+			s.sentQuestions = map[string]sentQuestion{}
+		}
+		s.mu.Unlock()
+		s.a.syncWindowQuestionsFor(s)
+		return
+	}
+	s.mu.Lock()
+	s.questions = false
+	clear(s.sentQuestions)
+	s.mu.Unlock()
+	s.a.fallbackWindowQuestions(s.id)
+}
+
+func (s *appSession) answerQuestion(f htmlfileapps.Frame) {
+	if f.ID == "" || len(f.Data) == 0 {
+		return
+	}
+	var ans htmlfileapps.QuestionAnswer
+	if json.Unmarshal(f.Data, &ans) != nil {
+		return
+	}
+	pending := s.a.registry().Pending()
+	var matched *confirm.Pending
+	for i := range pending {
+		if pending[i].ID == f.ID {
+			matched = &pending[i]
+			break
+		}
+	}
+	// A window may only answer an open app-window question belonging to its own app.
+	if matched == nil || !isAppWindowQuestion(matched.Ask) || matched.Ask.Program != s.id {
+		return
+	}
+	err := s.a.registry().Answer(f.ID, ans.Revision, ans.Answer, "", ans.Text)
+	if err != nil && !errors.Is(err, confirm.ErrNoSuchRequest) {
+		s.mu.Lock()
+		delete(s.sentQuestions, f.ID)
+		s.mu.Unlock()
+		s.a.syncWindowQuestionsFor(s)
+	}
+}
+
+func questionWireFromPending(p confirm.Pending) htmlfileapps.Question {
+	return htmlfileapps.Question{
+		ID:                  p.ID,
+		Revision:            p.Revision,
+		Attention:           p.Attention,
+		Kind:                p.Ask.Kind,
+		AppName:             p.Ask.Detail,
+		Document:            p.Ask.Document,
+		Origin:              p.Ask.Origin,
+		Owner:               p.Ask.Owner,
+		Power:               p.Ask.Power,
+		Target:              p.Ask.Target,
+		Action:              p.Ask.Action,
+		Loads:               slices.Clone(p.Ask.Loads),
+		MayAskFor:           slices.Clone(p.Ask.MayAskFor),
+		Addresses:           slices.Clone(p.Ask.Addresses),
+		ClipboardBackground: p.Ask.ClipboardBackground,
+		Typed:               p.Ask.Typed,
+		Answers:             slices.Clone(p.Ask.Answers),
+		CodeChange:          p.Ask.CodeChange,
+		Fixes:               slices.Clone(p.Ask.Fixes),
+	}
+}
+
+func (a *app) syncWindowQuestions() {
+	d := a.htmlFileApps
+	if d == nil {
+		return
+	}
+	var sessions []*appSession
+	d.sessions.Range(func(_, v any) bool {
+		if s, ok := v.(*appSession); ok && s.drawsQuestions() {
+			sessions = append(sessions, s)
+		}
+		return true
+	})
+	for _, s := range sessions {
+		a.syncWindowQuestionsFor(s)
+	}
+}
+
+func (a *app) syncWindowQuestionsFor(s *appSession) bool {
+	if s == nil || a.htmlFileApps == nil {
+		return false
+	}
+	s.qSyncMu.Lock()
+	defer s.qSyncMu.Unlock()
+	return a.syncWindowQuestionsWith(s, a.registry().Pending())
+}
+
+func (a *app) syncWindowQuestionsWith(s *appSession, pending []confirm.Pending) bool {
+	var want []confirm.Pending
+	wantSet := map[string]bool{}
+	for _, p := range pending {
+		if isAppWindowQuestion(p.Ask) && p.Ask.Program == s.id {
+			want = append(want, p)
+			wantSet[p.ID] = true
+		}
+	}
+
+	s.mu.Lock()
+	if s.closed || !s.questions {
+		s.mu.Unlock()
+		return false
+	}
+	if s.sentQuestions == nil {
+		s.sentQuestions = map[string]sentQuestion{}
+	}
+	var toClose []string
+	for id := range s.sentQuestions {
+		if !wantSet[id] {
+			toClose = append(toClose, id)
+			delete(s.sentQuestions, id)
+		}
+	}
+	slices.Sort(toClose)
+	var toSend []confirm.Pending
+	for _, p := range want {
+		prev, ok := s.sentQuestions[p.ID]
+		if !ok || prev.revision != p.Revision || prev.attention != p.Attention {
+			toSend = append(toSend, p)
+		}
+	}
+	s.mu.Unlock()
+
+	for _, id := range toClose {
+		s.send(htmlfileapps.Frame{Type: "question-close", ID: id})
+	}
+	for _, p := range toSend {
+		raw, err := json.Marshal(questionWireFromPending(p))
+		if err != nil {
+			continue
+		}
+		if !s.send(htmlfileapps.Frame{Type: "question", ID: p.ID, Data: raw}) {
+			s.mu.Lock()
+			s.questions = false
+			clear(s.sentQuestions)
+			s.mu.Unlock()
+			return false
+		}
+		s.mu.Lock()
+		if !s.closed && s.questions {
+			s.sentQuestions[p.ID] = sentQuestion{revision: p.Revision, attention: p.Attention}
+		}
+		s.mu.Unlock()
+	}
+	return true
+}
+
+func (a *app) windowSessionForQuestions(appID string) *appSession {
+	d := a.htmlFileApps
+	if d == nil || !htmlfileapps.ValidID(appID) {
+		return nil
+	}
+	v, ok := d.sessions.Load(appID)
+	if !ok {
+		return nil
+	}
+	s, _ := v.(*appSession)
+	if !s.drawsQuestions() {
+		return nil
+	}
+	return s
+}
+
+func (a *app) fallbackWindowQuestions(appID string) {
+	if a.shell || a.htmlFileApps == nil || a.windowSessionForQuestions(appID) != nil {
+		return
+	}
+	for _, p := range a.registry().Pending() {
+		if isAppWindowQuestion(p.Ask) && p.Ask.Program == appID {
+			a.raiseDashboardNow(p.Ask, true)
+			return
+		}
+	}
+}
+
 // raiseKinds are the questions that open the browser dashboard where there is
 // no Mac app window: an app's questions and claiming an HTML file.
 var raiseKinds = map[string]bool{
@@ -438,9 +653,29 @@ var raiseKinds = map[string]bool{
 }
 
 // raiseDashboard brings a question forward on a host the Mac app does not
-// run: the browser dashboard's Needs you page. A burst of new questions opens
-// it once in 10 seconds; the tray's Show opens it at most once in 2.
+// run: when the asking app's own window is open and draws native questions, the
+// question stays on that window (focusing it on Show); otherwise it opens the
+// browser dashboard's Needs you page. A burst of new questions opens the
+// dashboard once in 10 seconds; the tray's Show opens it at most once in 2.
 func (a *app) raiseDashboard(ask confirm.Ask, shown bool) {
+	d := a.htmlFileApps
+	if a.shell || d == nil || !raiseKinds[ask.Kind] {
+		return
+	}
+	if isAppWindowQuestion(ask) {
+		if s := a.windowSessionForQuestions(ask.Program); s != nil {
+			if shown {
+				if d.server == nil || !d.server.Focus(ask.Program, "") {
+					s.send(htmlfileapps.Frame{Type: "push", Name: "focus"})
+				}
+			}
+			return
+		}
+	}
+	a.raiseDashboardNow(ask, shown)
+}
+
+func (a *app) raiseDashboardNow(ask confirm.Ask, shown bool) {
 	d := a.htmlFileApps
 	if a.shell || d == nil || !raiseKinds[ask.Kind] {
 		return

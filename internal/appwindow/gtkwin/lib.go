@@ -67,6 +67,8 @@ const gTypeString = 16 << 2
 
 var (
 	gIdleAdd                 func(fn, data uintptr) uint32
+	gTimeoutAdd              func(interval uint32, fn, data uintptr) uint32
+	gSourceRemove            func(tag uint32) bool
 	gMainLoopNew             func(ctx uintptr, running bool) uintptr
 	gMainLoopRun             func(loop uintptr)
 	gMainLoopQuit            func(loop uintptr)
@@ -112,53 +114,73 @@ var (
 	jscValueNewFromJSON func(ctx uintptr, json string) uintptr
 	jscValueNewNull     func(ctx uintptr) uintptr
 
-	gtkInitCheck4                func() bool
-	gtkInitCheck3                func(argc, argv uintptr) bool
-	gtkWindowNew4                func() uintptr
-	gtkWindowNew3                func(kind int32) uintptr
-	gtkWindowSetTitle            func(w uintptr, title string)
-	gtkWindowSetDefaultSize      func(w uintptr, width, height int32)
-	gtkWindowSetResizable        func(w uintptr, on bool)
-	gtkWindowSetModal            func(w uintptr, on bool)
-	gtkWindowSetTransientFor     func(w, parent uintptr)
-	gtkWindowPresent             func(w uintptr)
-	gtkWindowSetStartupID        func(w uintptr, id string)
-	gtkWindowSetIconName         func(w uintptr, name string)
-	gtkWindowIsActive            func(w uintptr) bool
-	gtkWidgetSetVisible          func(w uintptr, on bool)
-	gtkWidgetGetVisible          func(w uintptr) bool
-	gtkWidgetGrabFocus           func(w uintptr) bool
-	gtkWidgetSetVexpand          func(w uintptr, on bool)
-	gtkWidgetSetHexpand          func(w uintptr, on bool)
-	gtkWidgetSetHalign           func(w uintptr, align int32)
-	gtkWidgetSetMarginStart      func(w uintptr, m int32)
-	gtkWidgetSetMarginEnd        func(w uintptr, m int32)
-	gtkWidgetSetMarginTop        func(w uintptr, m int32)
-	gtkWidgetSetMarginBottom     func(w uintptr, m int32)
-	gtkWidgetSetSizeRequest      func(w uintptr, width, height int32)
-	gtkWidgetInsertActionGroup   func(w uintptr, prefix string, group uintptr)
-	gtkBoxNew                    func(orientation, spacing int32) uintptr
-	gtkLabelNew                  func(text string) uintptr
-	gtkLabelSetMarkup            func(l uintptr, markup string)
-	gtkLabelSetXalign            func(l uintptr, x float32)
-	gtkLabelSetMaxWidthChars     func(l uintptr, n int32)
-	gtkButtonNewWithLabel        func(label string) uintptr
-	gtkSearchEntryNew            func() uintptr
-	gtkFileChooserNativeNew      func(title string, parent uintptr, action int32, accept, cancel uintptr) uintptr
-	gtkNativeDialogShow          func(d uintptr)
-	gtkNativeDialogSetModal      func(d uintptr, on bool)
-	gtkFileChooserSetCurrentName func(c uintptr, name string)
-	gtkFileChooserAddFilter      func(c, f uintptr)
-	gtkFileFilterNew             func() uintptr
-	gtkFileFilterAddPattern      func(f uintptr, pattern string)
-	gtkFileFilterSetName         func(f uintptr, name string)
-	gdkDisplayGetDefault         func() uintptr
+	gtkInitCheck4                        func() bool
+	gtkInitCheck3                        func(argc, argv uintptr) bool
+	gtkWindowNew4                        func() uintptr
+	gtkWindowNew3                        func(kind int32) uintptr
+	gtkWindowSetTitle                    func(w uintptr, title string)
+	gtkWindowSetDefaultSize              func(w uintptr, width, height int32)
+	gtkWindowSetResizable                func(w uintptr, on bool)
+	gtkWindowSetModal                    func(w uintptr, on bool)
+	gtkWindowSetTransientFor             func(w, parent uintptr)
+	gtkWindowPresent                     func(w uintptr)
+	gtkWindowSetStartupID                func(w uintptr, id string)
+	gtkWindowSetIconName                 func(w uintptr, name string)
+	gtkWindowIsActive                    func(w uintptr) bool
+	gtkWindowUnfullscreen                func(w uintptr)
+	gtkWindowGetFocus                    func(w uintptr) uintptr
+	gtkWidgetSetVisible                  func(w uintptr, on bool)
+	gtkWidgetGetVisible                  func(w uintptr) bool
+	gtkWidgetSetSensitive                func(w uintptr, on bool)
+	gtkWidgetGrabFocus                   func(w uintptr) bool
+	gtkWidgetIsAncestor                  func(w, ancestor uintptr) bool
+	gtkWidgetSetVexpand                  func(w uintptr, on bool)
+	gtkWidgetSetHexpand                  func(w uintptr, on bool)
+	gtkWidgetSetHalign                   func(w uintptr, align int32)
+	gtkWidgetSetMarginStart              func(w uintptr, m int32)
+	gtkWidgetSetMarginEnd                func(w uintptr, m int32)
+	gtkWidgetSetMarginTop                func(w uintptr, m int32)
+	gtkWidgetSetMarginBottom             func(w uintptr, m int32)
+	gtkWidgetSetSizeRequest              func(w uintptr, width, height int32)
+	gtkWidgetInsertActionGroup           func(w uintptr, prefix string, group uintptr)
+	gtkBoxNew                            func(orientation, spacing int32) uintptr
+	gtkLabelNew                          func(text string) uintptr
+	gtkLabelSetMarkup                    func(l uintptr, markup string)
+	gtkLabelSetXalign                    func(l uintptr, x float32)
+	gtkLabelSetMaxWidthChars             func(l uintptr, n int32)
+	gtkButtonNewWithLabel                func(label string) uintptr
+	gtkEntryNew                          func() uintptr
+	gtkSearchEntryNew                    func() uintptr
+	gtkExpanderNew                       func(label string) uintptr
+	gtkExpanderSetLabel                  func(e uintptr, label string)
+	gtkExpanderSetExpanded               func(e uintptr, on bool)
+	gtkExpanderGetExpanded               func(e uintptr) bool
+	gtkScrolledWindowSetMinContentHeight func(sw uintptr, height int32)
+	gtkTextViewNew                       func() uintptr
+	gtkTextViewSetEditable               func(tv uintptr, on bool)
+	gtkTextViewSetCursorVisible          func(tv uintptr, on bool)
+	gtkTextViewSetMonospace              func(tv uintptr, on bool)
+	gtkTextViewGetBuffer                 func(tv uintptr) uintptr
+	gtkTextBufferSetText                 func(buf uintptr, text string, length int32)
+	gtkFileChooserNativeNew              func(title string, parent uintptr, action int32, accept, cancel uintptr) uintptr
+	gtkNativeDialogShow                  func(d uintptr)
+	gtkNativeDialogSetModal              func(d uintptr, on bool)
+	gtkFileChooserSetCurrentName         func(c uintptr, name string)
+	gtkFileChooserAddFilter              func(c, f uintptr)
+	gtkFileFilterNew                     func() uintptr
+	gtkFileFilterAddPattern              func(f uintptr, pattern string)
+	gtkFileFilterSetName                 func(f uintptr, name string)
+	gdkDisplayGetDefault                 func() uintptr
 
 	// GTK 4 only.
 	gtkWindowSetChild                     func(w, child uintptr)
 	gtkWindowDestroy                      func(w uintptr)
 	gtkBoxAppend                          func(box, child uintptr)
 	gtkWidgetAddCSSClass                  func(w uintptr, class string)
+	gtkWidgetRemoveCSSClass               func(w uintptr, class string)
+	gtkScrolledWindowNew4                 func() uintptr
+	gtkScrolledWindowSetChild             func(sw, child uintptr)
+	gtkExpanderSetChild                   func(e, child uintptr)
 	gtkWidgetGetWidth                     func(w uintptr) int32
 	gtkWidgetGetHeight                    func(w uintptr) int32
 	gtkLabelSetWrap                       func(l uintptr, on bool)
@@ -185,6 +207,8 @@ var (
 	gtkBoxPackStart                   func(box, child uintptr, expand, fill bool, padding uint32)
 	gtkWidgetGetStyleContext          func(w uintptr) uintptr
 	gtkStyleContextAddClass           func(c uintptr, class string)
+	gtkStyleContextRemoveClass        func(c uintptr, class string)
+	gtkScrolledWindowNew3             func(hadj, vadj uintptr) uintptr
 	gtkWindowGetPosition              func(w uintptr, x, y *int32)
 	gtkWindowGetSize                  func(w uintptr, width, height *int32)
 	gtkWindowMove                     func(w uintptr, x, y int32)
@@ -336,7 +360,8 @@ func loadLibraries() error {
 
 func glibSymbols() []symbol {
 	return []symbol{
-		{&gIdleAdd, "g_idle_add"}, {&gMainLoopNew, "g_main_loop_new"}, {&gMainLoopRun, "g_main_loop_run"},
+		{&gIdleAdd, "g_idle_add"}, {&gTimeoutAdd, "g_timeout_add"}, {&gSourceRemove, "g_source_remove"},
+		{&gMainLoopNew, "g_main_loop_new"}, {&gMainLoopRun, "g_main_loop_run"},
 		{&gMainLoopQuit, "g_main_loop_quit"}, {&gSetPrgname, "g_set_prgname"}, {&gFree, "g_free"}, {&gStrdup, "g_strdup"},
 		{&gErrorFree, "g_error_free"}, {&gMarkupEscapeText, "g_markup_escape_text"},
 		{&gVariantNewString, "g_variant_new_string"}, {&gVariantNewBoolean, "g_variant_new_boolean"},
@@ -385,8 +410,10 @@ func gtkSymbols() []symbol {
 		{&gtkWindowSetResizable, "gtk_window_set_resizable"}, {&gtkWindowSetModal, "gtk_window_set_modal"},
 		{&gtkWindowSetTransientFor, "gtk_window_set_transient_for"}, {&gtkWindowPresent, "gtk_window_present"},
 		{&gtkWindowSetStartupID, "gtk_window_set_startup_id"}, {&gtkWindowSetIconName, "gtk_window_set_icon_name"},
-		{&gtkWindowIsActive, "gtk_window_is_active"}, {&gtkWidgetSetVisible, "gtk_widget_set_visible"},
-		{&gtkWidgetGetVisible, "gtk_widget_get_visible"}, {&gtkWidgetGrabFocus, "gtk_widget_grab_focus"},
+		{&gtkWindowIsActive, "gtk_window_is_active"}, {&gtkWindowUnfullscreen, "gtk_window_unfullscreen"},
+		{&gtkWindowGetFocus, "gtk_window_get_focus"}, {&gtkWidgetSetVisible, "gtk_widget_set_visible"},
+		{&gtkWidgetGetVisible, "gtk_widget_get_visible"}, {&gtkWidgetSetSensitive, "gtk_widget_set_sensitive"},
+		{&gtkWidgetGrabFocus, "gtk_widget_grab_focus"}, {&gtkWidgetIsAncestor, "gtk_widget_is_ancestor"},
 		{&gtkWidgetSetVexpand, "gtk_widget_set_vexpand"}, {&gtkWidgetSetHexpand, "gtk_widget_set_hexpand"},
 		{&gtkWidgetSetHalign, "gtk_widget_set_halign"}, {&gtkWidgetSetMarginStart, "gtk_widget_set_margin_start"},
 		{&gtkWidgetSetMarginEnd, "gtk_widget_set_margin_end"}, {&gtkWidgetSetMarginTop, "gtk_widget_set_margin_top"},
@@ -394,7 +421,14 @@ func gtkSymbols() []symbol {
 		{&gtkWidgetInsertActionGroup, "gtk_widget_insert_action_group"}, {&gtkBoxNew, "gtk_box_new"},
 		{&gtkLabelNew, "gtk_label_new"}, {&gtkLabelSetMarkup, "gtk_label_set_markup"}, {&gtkLabelSetXalign, "gtk_label_set_xalign"},
 		{&gtkLabelSetMaxWidthChars, "gtk_label_set_max_width_chars"}, {&gtkButtonNewWithLabel, "gtk_button_new_with_label"},
-		{&gtkSearchEntryNew, "gtk_search_entry_new"}, {&gtkFileChooserNativeNew, "gtk_file_chooser_native_new"},
+		{&gtkEntryNew, "gtk_entry_new"}, {&gtkSearchEntryNew, "gtk_search_entry_new"},
+		{&gtkExpanderNew, "gtk_expander_new"}, {&gtkExpanderSetLabel, "gtk_expander_set_label"},
+		{&gtkExpanderSetExpanded, "gtk_expander_set_expanded"}, {&gtkExpanderGetExpanded, "gtk_expander_get_expanded"},
+		{&gtkScrolledWindowSetMinContentHeight, "gtk_scrolled_window_set_min_content_height"},
+		{&gtkTextViewNew, "gtk_text_view_new"}, {&gtkTextViewSetEditable, "gtk_text_view_set_editable"},
+		{&gtkTextViewSetCursorVisible, "gtk_text_view_set_cursor_visible"}, {&gtkTextViewSetMonospace, "gtk_text_view_set_monospace"},
+		{&gtkTextViewGetBuffer, "gtk_text_view_get_buffer"}, {&gtkTextBufferSetText, "gtk_text_buffer_set_text"},
+		{&gtkFileChooserNativeNew, "gtk_file_chooser_native_new"},
 		{&gtkNativeDialogShow, "gtk_native_dialog_show"}, {&gtkNativeDialogSetModal, "gtk_native_dialog_set_modal"},
 		{&gtkFileChooserSetCurrentName, "gtk_file_chooser_set_current_name"}, {&gtkFileChooserAddFilter, "gtk_file_chooser_add_filter"},
 		{&gtkFileFilterNew, "gtk_file_filter_new"}, {&gtkFileFilterAddPattern, "gtk_file_filter_add_pattern"},
@@ -405,6 +439,9 @@ func gtkSymbols() []symbol {
 			symbol{&gtkInitCheck4, "gtk_init_check"}, symbol{&gtkWindowNew4, "gtk_window_new"},
 			symbol{&gtkWindowSetChild, "gtk_window_set_child"}, symbol{&gtkWindowDestroy, "gtk_window_destroy"},
 			symbol{&gtkBoxAppend, "gtk_box_append"}, symbol{&gtkWidgetAddCSSClass, "gtk_widget_add_css_class"},
+			symbol{&gtkWidgetRemoveCSSClass, "gtk_widget_remove_css_class"},
+			symbol{&gtkScrolledWindowNew4, "gtk_scrolled_window_new"}, symbol{&gtkScrolledWindowSetChild, "gtk_scrolled_window_set_child"},
+			symbol{&gtkExpanderSetChild, "gtk_expander_set_child"},
 			symbol{&gtkWidgetGetWidth, "gtk_widget_get_width"}, symbol{&gtkWidgetGetHeight, "gtk_widget_get_height"},
 			symbol{&gtkLabelSetWrap, "gtk_label_set_wrap"}, symbol{&gtkEditableGetText, "gtk_editable_get_text"},
 			symbol{&gtkEditableSetText, "gtk_editable_set_text"}, symbol{&gtkPopoverMenuBarNewFromModel, "gtk_popover_menu_bar_new_from_model"},
@@ -420,6 +457,8 @@ func gtkSymbols() []symbol {
 		symbol{&gtkContainerAdd, "gtk_container_add"}, symbol{&gtkWidgetDestroy, "gtk_widget_destroy"},
 		symbol{&gtkWidgetShowAll, "gtk_widget_show_all"}, symbol{&gtkBoxPackStart, "gtk_box_pack_start"},
 		symbol{&gtkWidgetGetStyleContext, "gtk_widget_get_style_context"}, symbol{&gtkStyleContextAddClass, "gtk_style_context_add_class"},
+		symbol{&gtkStyleContextRemoveClass, "gtk_style_context_remove_class"},
+		symbol{&gtkScrolledWindowNew3, "gtk_scrolled_window_new"},
 		symbol{&gtkWindowGetPosition, "gtk_window_get_position"}, symbol{&gtkWindowGetSize, "gtk_window_get_size"},
 		symbol{&gtkWindowMove, "gtk_window_move"}, symbol{&gtkWindowResize, "gtk_window_resize"},
 		symbol{&gtkWindowSetKeepAbove, "gtk_window_set_keep_above"}, symbol{&gtkWindowSetUrgencyHint, "gtk_window_set_urgency_hint"},

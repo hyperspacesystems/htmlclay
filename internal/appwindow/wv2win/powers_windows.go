@@ -86,13 +86,22 @@ func (d *driver) Show(token string) {
 		procShowWindow.Call(uintptr(d.hwnd), command)
 		// Windows lets the window the person just used pass the foreground on.
 		procAllowSetForeground.Call(asfwAny)
-		procSetForegroundWindow.Call(uintptr(d.hwnd))
+		// While a question is open the app window is disabled: the question
+		// comes forward and keeps the keyboard, not the page.
+		asking := d.question != nil && d.question.hwnd != 0
+		if asking {
+			procSetForegroundWindow.Call(uintptr(d.question.hwnd))
+		} else {
+			procSetForegroundWindow.Call(uintptr(d.hwnd))
+		}
 		d.mu.Lock()
 		d.visible = true
 		d.mu.Unlock()
 		if d.chromium != nil && d.wv != nil {
 			_ = d.chromium.Show()
-			d.chromium.Focus()
+			if !asking {
+				d.chromium.Focus()
+			}
 		}
 		d.layout()
 	})
@@ -136,11 +145,15 @@ func (d *driver) RequestAttention() {
 // SetAlwaysOnTop keeps the window above the others, or lets it go.
 func (d *driver) SetAlwaysOnTop(on bool) {
 	d.Post(func() {
+		d.onTop = on
 		insertAfter := hwndNoTopMost
 		if on {
 			insertAfter = hwndTopMost
 		}
 		procSetWindowPos.Call(uintptr(d.hwnd), insertAfter, 0, 0, 0, 0, swpNoMove|swpNoSize|swpNoActivate)
+		if d.question != nil && d.question.hwnd != 0 {
+			procSetWindowPos.Call(uintptr(d.question.hwnd), insertAfter, 0, 0, 0, 0, swpNoMove|swpNoSize|swpNoActivate)
+		}
 	})
 }
 

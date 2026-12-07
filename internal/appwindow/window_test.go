@@ -44,13 +44,35 @@ type fakeDriver struct {
 	attention      int
 	deletedProfile int
 	deleteBeforeQ  bool
+
+	timers           []*fakeTimer
+	question         *Question
+	questionShows    int
+	questionCloses   int
+	questionFail     bool
+	onQuestionTyped  func(string)
+	onQuestionActive func(bool)
+	onQuestionAnswer func(string, string)
+	evalScripts      []string
+}
+
+type fakeTimer struct {
+	delay     time.Duration
+	fn        func()
+	cancelled bool
+	fired     bool
 }
 
 func newFake() *fakeDriver {
 	return &fakeDriver{evalOut: "true", bounds: Rect{Width: 800, Height: 600}, lacks: map[string]bool{}, shortcuts: map[string]bool{}}
 }
 
-func (f *fakeDriver) Post(fn func())               { fn() }
+func (f *fakeDriver) Post(fn func()) { fn() }
+func (f *fakeDriver) After(delay time.Duration, fn func()) func() {
+	ft := &fakeTimer{delay: delay, fn: fn}
+	f.timers = append(f.timers, ft)
+	return func() { ft.cancelled = true }
+}
 func (f *fakeDriver) Run() int                     { return 0 }
 func (f *fakeDriver) Quit(code int)                { f.quit = &code }
 func (f *fakeDriver) Open(s Spec, ev Events) error { f.opened = &s; f.url = s.URL; return nil }
@@ -71,20 +93,59 @@ func (f *fakeDriver) SetDocumentPath(oldPath, newPath string) {
 		f.url = u
 	}
 }
-func (f *fakeDriver) Eval(s string, done func(string, error)) { done(f.evalOut, f.evalErr) }
-func (f *fakeDriver) Deliver(d string)                        { f.delivered = append(f.delivered, d) }
-func (f *fakeDriver) SetTitle(t string)                       { f.title = t }
-func (f *fakeDriver) Bounds() Rect                            { return f.bounds }
-func (f *fakeDriver) SetBounds(r Rect)                        { f.bounds = r }
-func (f *fakeDriver) SetZoom(z float64)                       {}
-func (f *fakeDriver) Print()                                  {}
-func (f *fakeDriver) ShowFind(bool)                           {}
-func (f *fakeDriver) SetFindText(string)                      {}
-func (f *fakeDriver) FindNext(bool)                           {}
-func (f *fakeDriver) SetMenus(m []Menu)                       { f.menus = m }
+func (f *fakeDriver) Eval(s string, done func(string, error)) {
+	f.evalScripts = append(f.evalScripts, s)
+	done(f.evalOut, f.evalErr)
+}
+func (f *fakeDriver) Deliver(d string)   { f.delivered = append(f.delivered, d) }
+func (f *fakeDriver) SetTitle(t string)  { f.title = t }
+func (f *fakeDriver) Bounds() Rect       { return f.bounds }
+func (f *fakeDriver) SetBounds(r Rect)   { f.bounds = r }
+func (f *fakeDriver) SetZoom(z float64)  {}
+func (f *fakeDriver) Print()             {}
+func (f *fakeDriver) ShowFind(bool)      {}
+func (f *fakeDriver) SetFindText(string) {}
+func (f *fakeDriver) FindNext(bool)      {}
+func (f *fakeDriver) SetMenus(m []Menu)  { f.menus = m }
 func (f *fakeDriver) Alert(a Alert, done func(int)) {
 	f.alerts = append(f.alerts, a)
 	f.answers = append(f.answers, done)
+}
+func (f *fakeDriver) ShowQuestion(q Question, onTyped func(string), onActivate func(bool), answer func(string, string)) bool {
+	if f.questionFail {
+		return false
+	}
+	cp := q
+	cp.Buttons = append([]QuestionButton(nil), q.Buttons...)
+	cp.Lines = append([]string(nil), q.Lines...)
+	cp.Changes = append([]string(nil), q.Changes...)
+	f.question = &cp
+	f.questionShows++
+	f.onQuestionTyped = onTyped
+	f.onQuestionActive = onActivate
+	f.onQuestionAnswer = answer
+	return true
+}
+func (f *fakeDriver) SetQuestionButtons(buttons []QuestionButton) {
+	if f.question != nil {
+		f.question.Buttons = append([]QuestionButton(nil), buttons...)
+	}
+}
+func (f *fakeDriver) CloseQuestion() {
+	f.question = nil
+	f.questionCloses++
+	f.onQuestionTyped = nil
+	f.onQuestionActive = nil
+	f.onQuestionAnswer = nil
+}
+func (f *fakeDriver) fireTimers() {
+	pending := append([]*fakeTimer(nil), f.timers...)
+	for _, ft := range pending {
+		if !ft.cancelled && !ft.fired {
+			ft.fired = true
+			ft.fn()
+		}
+	}
 }
 func (f *fakeDriver) Pick(p Pick, done func(string))       { f.picks = append(f.picks, p); done(f.pickPath) }
 func (f *fakeDriver) SetBadge(string)                      {}

@@ -161,7 +161,7 @@ func (a *app) initCore() {
 		a.core.epoch = newEpoch()
 	}
 	if a.core.requests == nil {
-		a.core.requests = confirm.New(a.changed)
+		a.core.requests = confirm.New(a.requestsChanged)
 		a.core.requests.OnRaise(a.raiseDashboard)
 	}
 }

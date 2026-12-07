@@ -45,10 +45,14 @@ func loadXlib() bool {
 // window (an EWMH ClientMessage to the root window). It needs the window on
 // screen; onMapped sends always-on-top again each time GTK maps it.
 func (d *Driver) netWMState(add bool, state string) {
-	if d.win == 0 || !gtk4 || !loadXlib() {
+	netWMStateWindow(d.win, add, state)
+}
+
+func netWMStateWindow(win uintptr, add bool, state string) {
+	if win == 0 || !gtk4 || !loadXlib() {
 		return
 	}
-	surface := gtkNativeGetSurface(d.win)
+	surface := gtkNativeGetSurface(win)
 	if surface == 0 {
 		return
 	}
@@ -71,7 +75,7 @@ func (d *Driver) netWMState(add bool, state string) {
 
 func onMapped(win, data uintptr) uintptr {
 	if d := cur; d.above {
-		d.netWMState(true, "_NET_WM_STATE_ABOVE")
+		netWMStateWindow(win, true, "_NET_WM_STATE_ABOVE")
 	}
 	return 0
 }

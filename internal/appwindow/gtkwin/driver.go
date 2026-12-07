@@ -37,11 +37,13 @@ type Driver struct {
 	shortcuts                                         map[string]bool
 	above                                             bool // always on top, applied again whenever GTK 4 maps the window on X11
 
-	next   int
-	alerts map[int]*alert
-	picks  map[int]func(string)
-	evals  map[int]func(string, error)
-	clips  map[int]func(string)
+	next     int
+	alerts   map[int]*alert
+	picks    map[int]func(string)
+	evals    map[int]func(string, error)
+	clips    map[int]func(string)
+	timers   map[int]gtkTimer
+	question *gtkQuestion
 }
 
 var cur *Driver
@@ -75,7 +77,8 @@ func New(id string) (*Driver, error) {
 	}
 	makeCallbacks()
 	d := &Driver{id: id, desktopID: desktopID, accels: map[accel]string{}, shortcuts: map[string]bool{},
-		alerts: map[int]*alert{}, picks: map[int]func(string){}, evals: map[int]func(string, error){}, clips: map[int]func(string){}}
+		alerts: map[int]*alert{}, picks: map[int]func(string){}, evals: map[int]func(string, error){}, clips: map[int]func(string){},
+		timers: map[int]gtkTimer{}}
 	cur = d
 	d.loop = gMainLoopNew(0, false)
 	d.x11 = gTypeNameFromInstance(gdkDisplayGetDefault()) == "GdkX11Display"
@@ -115,6 +118,9 @@ var cb struct {
 	alertClick, alertClose4, alertDelete3, alertKey4, alertKey3 uintptr
 	pick, eval, clip4, clip3                                    uintptr
 	findChanged, findActivate, findStop, printDone, mapped      uintptr
+	timer, questionClick, questionClose4, questionDelete3       uintptr
+	questionKey4, questionKey3, questionChanged                 uintptr
+	questionExpanded, questionActive                            uintptr
 }
 
 func makeCallbacks() {
@@ -146,6 +152,15 @@ func makeCallbacks() {
 		cb.findStop = purego.NewCallback(onFindStop)
 		cb.printDone = purego.NewCallback(onPrintDone)
 		cb.mapped = purego.NewCallback(onMapped)
+		cb.timer = purego.NewCallback(onTimer)
+		cb.questionClick = purego.NewCallback(onQuestionClick)
+		cb.questionClose4 = purego.NewCallback(onQuestionClose4)
+		cb.questionDelete3 = purego.NewCallback(onQuestionDelete3)
+		cb.questionKey4 = purego.NewCallback(onQuestionKey4)
+		cb.questionKey3 = purego.NewCallback(onQuestionKey3)
+		cb.questionChanged = purego.NewCallback(onQuestionChanged)
+		cb.questionExpanded = purego.NewCallback(onQuestionExpanded)
+		cb.questionActive = purego.NewCallback(onQuestionActive)
 	})
 }
 
@@ -318,6 +333,9 @@ func (d *Driver) Show(token string) {
 		gtkWindowSetStartupID(d.win, token)
 	}
 	gtkWindowPresent(d.win)
+	if d.question != nil && d.question.win != 0 {
+		gtkWindowPresent(d.question.win)
+	}
 }
 
 func (d *Driver) Hide() {
@@ -485,6 +503,7 @@ func (d *Driver) SetBadge(text string) {
 }
 
 func (d *Driver) Close() {
+	d.CloseQuestion()
 	if d.win != 0 {
 		destroy(d.win)
 		d.win = 0
@@ -565,13 +584,19 @@ func (d *Driver) UnregisterShortcut(id string) {
 }
 
 func (d *Driver) SetAlwaysOnTop(on bool) {
+	d.above = on
 	switch {
 	case d.win == 0:
 	case !gtk4:
 		gtkWindowSetKeepAbove(d.win, on)
+		if d.question != nil && d.question.win != 0 {
+			gtkWindowSetKeepAbove(d.question.win, on)
+		}
 	case d.x11:
-		d.above = on
 		d.netWMState(on, "_NET_WM_STATE_ABOVE")
+		if d.question != nil && d.question.win != 0 {
+			netWMStateWindow(d.question.win, on, "_NET_WM_STATE_ABOVE")
+		}
 	}
 }
 

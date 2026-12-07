@@ -195,3 +195,57 @@ func TestAPipeConnDeadlineEndsTheRead(t *testing.T) {
 		t.Fatalf("onExpire ran %d times", expired)
 	}
 }
+
+type stubBridgeSession struct {
+	mu     sync.Mutex
+	frames []Frame
+}
+
+func (s *stubBridgeSession) Frame(f Frame) {
+	s.mu.Lock()
+	s.frames = append(s.frames, f)
+	s.mu.Unlock()
+}
+
+func (s *stubBridgeSession) Close() {}
+
+func (s *stubBridgeSession) seen() []Frame {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]Frame(nil), s.frames...)
+}
+
+// Hello.Questions notifies Bridge at launch, and answer/questions frames reach
+// the session. Bugs that fail it: ignoring Hello.Questions in serve, or leaving
+// "answer"/"questions" out of the frame switch.
+func TestChildQuestionsHelloAndAnswerFramesReachBridge(t *testing.T) {
+	r := startChild(t, childSecret)
+	sess := &stubBridgeSession{}
+	r.srv.Bridge = func(Record, int, func(Frame) bool) Session { return sess }
+
+	r.say(t, Hello{Type: "hello", V: ProtocolVersion, ID: r.record.ID, PID: 88, Secret: childSecret, Questions: true})
+	if got := r.hear(t); got.Type != "launch" {
+		t.Fatalf("hello answered %+v, want launch", got)
+	}
+	ansRaw, _ := json.Marshal(QuestionAnswer{Revision: 1, Answer: "allow", Text: "I UNDERSTAND"})
+	r.say(t, Frame{Type: "answer", ID: "req-1", Data: ansRaw})
+	r.say(t, Frame{Type: "questions", OK: false})
+
+	deadline := time.Now().Add(2 * time.Second)
+	for len(sess.seen()) < 3 && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	got := sess.seen()
+	if len(got) != 3 {
+		t.Fatalf("session saw %d frames (%+v), want 3", len(got), got)
+	}
+	if got[0].Type != "questions" || !got[0].OK {
+		t.Fatalf("frame[0] = %+v, want questions OK:true from Hello.Questions", got[0])
+	}
+	if got[1].Type != "answer" || got[1].ID != "req-1" {
+		t.Fatalf("frame[1] = %+v, want answer req-1", got[1])
+	}
+	if got[2].Type != "questions" || got[2].OK {
+		t.Fatalf("frame[2] = %+v, want questions OK:false", got[2])
+	}
+}

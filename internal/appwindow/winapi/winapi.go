@@ -18,12 +18,19 @@
 // literal handed to JSON.parse.
 package winapi
 
-import "github.com/panphora/htmlclay/internal/htmlfileapps"
+import (
+	"time"
+
+	"github.com/panphora/htmlclay/internal/htmlfileapps"
+)
 
 // Driver is one app window's native side.
 type Driver interface {
 	// Post runs fn on the UI thread, in order, and never blocks.
 	Post(fn func())
+	// After schedules fn on the UI thread after delay and returns a cancel
+	// function that stops it if it has not yet run.
+	After(delay time.Duration, fn func()) (cancel func())
 	// Run runs the window until Quit and returns its exit code.
 	Run() int
 	// Quit ends the window with code.
@@ -64,6 +71,18 @@ type Driver interface {
 	SetMenus(menus []Menu)
 	// Alert shows a question and calls done with the button pressed.
 	Alert(a Alert, done func(button int))
+	// ShowQuestion opens or updates the window's modal native permission or code
+	// question. onTyped runs when the typed-phrase box changes, onActivate with
+	// true when the dialog becomes the active window and with false when it stops
+	// being active (also right after opening when it did not get activated), and
+	// answer when the person picks a choice or cancels. It returns false only when
+	// the desktop cannot create the dialog at all.
+	ShowQuestion(q Question, onTyped func(text string), onActivate func(active bool), answer func(choice, text string)) bool
+	// SetQuestionButtons updates the enabled state of the open question's
+	// buttons in place without rebuilding the dialog or disturbing focus.
+	SetQuestionButtons(buttons []QuestionButton)
+	// CloseQuestion closes any open question dialog without calling answer.
+	CloseQuestion()
 	// Pick shows a file panel and calls done with the chosen path, or "".
 	Pick(p Pick, done func(path string))
 	SetBadge(text string)
@@ -196,4 +215,45 @@ type Notification struct {
 	Title string
 	Body  string
 	Tag   string
+}
+
+// QuestionRole names how a native dialog styles and guards one button of a
+// Question: QuestionRefuse works at once and is safe on Escape and Return;
+// QuestionSecondary and QuestionPrimary wait for the arming delay when Delayed.
+type QuestionRole int
+
+const (
+	QuestionRefuse QuestionRole = iota
+	QuestionSecondary
+	QuestionPrimary
+)
+
+// QuestionButton is one finished choice on a Question dialog. Drivers draw
+// Label and Enabled and report Answer; they decide nothing about wording.
+type QuestionButton struct {
+	Answer     string
+	Label      string
+	Role       QuestionRole
+	Delayed    bool
+	NeedsTyped bool
+	Enabled    bool
+}
+
+// Question is a finished native permission or code question ready for a
+// platform driver to draw. Go builds every sentence once.
+type Question struct {
+	ID           string
+	Revision     uint64
+	WindowTitle  string
+	Counter      string
+	Title        string
+	Lines        []string
+	ShowChanges  string
+	HideChanges  string
+	Changes      []string
+	TypedPrompt  string
+	TypedPhrase  string
+	CancelAnswer string
+	DefaultFocus int
+	Buttons      []QuestionButton
 }

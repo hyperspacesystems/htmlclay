@@ -56,6 +56,7 @@ type window struct {
 	lastCrash   time.Time
 	lastGesture time.Time
 	zoom        float64
+	questions   questionQueue
 }
 
 func newWindow(id, home string, d Driver, l *link, session *procsweep.Pipe) *window {
@@ -67,7 +68,7 @@ func newWindow(id, home string, d Driver, l *link, session *procsweep.Pipe) *win
 }
 
 func (w *window) run(secret string) int {
-	if !w.send(htmlfileapps.Hello{Type: "hello", V: htmlfileapps.ProtocolVersion, ID: w.id, PID: os.Getpid(), Secret: secret}) {
+	if !w.send(htmlfileapps.Hello{Type: "hello", V: htmlfileapps.ProtocolVersion, ID: w.id, PID: os.Getpid(), Secret: secret, Questions: !w.d.Lacks("questions")}) {
 		return 1
 	}
 	go w.link.listen(w.d.Post, w.heard)
@@ -110,6 +111,10 @@ func (w *window) heard(f *hostLine) {
 			w.filePath = f.File
 		}
 		w.moved(f.Path)
+	case f.Type == "question":
+		w.heardQuestion(f.Data)
+	case f.Type == "question-close":
+		w.heardQuestionClose(f.ID)
 	case f.Type == "done":
 		w.uninstalled = true
 		w.closing = true
@@ -262,6 +267,7 @@ func (w *window) lostHost() {
 		return
 	}
 	w.hostGone = true
+	w.closeAllQuestions()
 	if w.state != stateOpen {
 		w.finish(1)
 		return
@@ -373,6 +379,7 @@ func (w *window) quit() {
 
 // finish ends the window process; the worker and every command stop first.
 func (w *window) finish(code int) {
+	w.closeAllQuestions()
 	w.saveSize()
 	w.b.stopWorker()
 	w.d.Quit(code)
