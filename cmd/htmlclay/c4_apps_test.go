@@ -1066,6 +1066,7 @@ func TestOwnSaveRaceBeforeHookSetsPendingOnElsewhere(t *testing.T) {
 	u, _ := url.Parse(docURL)
 	getReq := httptest.NewRequest(http.MethodGet, docURL, nil)
 	getReq.Host = u.Host
+	asAppWindow(a, getReq, rec.ID)
 	getW := httptest.NewRecorder()
 	a.serveHost(getW, getReq)
 	servedTok := extractAttrValue(getW.Body.String(), "savetoken")
@@ -1170,6 +1171,7 @@ func TestProjectAppScriptsRespectsPendingReachAndHTTPS(t *testing.T) {
 	eReq.Host = eu.Host
 	eReq.Header.Set("User-Agent", "HTMLClayApp/2")
 	eReq.Header.Set("Sec-Fetch-Dest", "document")
+	asAppWindow(elsewhere.a, eReq, elsewhere.rec.ID)
 	eW := httptest.NewRecorder()
 	elsewhere.a.serveHost(eW, eReq)
 	hitsMu.Lock()
@@ -1474,6 +1476,7 @@ func TestOutsideEditRevertClearsPending(t *testing.T) {
 	u, _ := url.Parse(docURL)
 	getReq := httptest.NewRequest(http.MethodGet, docURL, nil)
 	getReq.Host = u.Host
+	asAppWindow(elsewhere.a, getReq, elsewhere.rec.ID)
 	getW := httptest.NewRecorder()
 	elsewhere.a.serveHost(getW, getReq)
 	token := extractAttrValue(getW.Body.String(), "savetoken")

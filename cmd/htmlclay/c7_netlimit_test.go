@@ -3,17 +3,24 @@
 package main
 
 import (
+	"context"
+	"encoding/json"
+	"errors"
 	"io"
+	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/panphora/htmlclay/internal/appcore"
 	"github.com/panphora/htmlclay/internal/htmlfileapps"
+	"github.com/panphora/htmlclay/internal/mirror"
 	"github.com/panphora/htmlclay/internal/netlimit"
 )
 
@@ -122,6 +129,11 @@ func TestElsewhereAppTabAndNetworkLimit(t *testing.T) {
 				if res.Header.Get("Cache-Control") != "no-store" || !strings.Contains(res.Header.Get("Content-Security-Policy"), "default-src 'none'") {
 					t.Fatalf("%s placeholder headers = %v", what, res.Header)
 				}
+				// no-referrer would make the browser send Origin: null with the
+				// Open button's POST, which the open route refuses.
+				if rp := res.Header.Get("Referrer-Policy"); rp != "same-origin" {
+					t.Fatalf("%s placeholder Referrer-Policy = %q, want same-origin so its Open button sends its origin", what, rp)
+				}
 			}
 			placeholder(load(appURL, ""), "a tab")
 			placeholder(load(origin+"/", ""), "a tab at /")
@@ -135,6 +147,14 @@ func TestElsewhereAppTabAndNetworkLimit(t *testing.T) {
 			}
 			if want := netlimit.Policy(appURL, wantReach); !slices.Contains(win.Header.Values("Content-Security-Policy"), want) {
 				t.Fatalf("the window's policies = %q, want the network limit %q", win.Header.Values("Content-Security-Policy"), want)
+			}
+			// Any other answer at the app's address, framed by the app, runs
+			// as a page too: it carries the limit as well.
+			for _, other := range []string{appURL + "?data=1", origin + "/no-such-file.html"} {
+				res := load(other, a.windowKey(rec.ID))
+				if want := netlimit.Policy(origin+"/", wantReach); !slices.Contains(res.Header.Values("Content-Security-Policy"), want) {
+					t.Fatalf("%s = %d with policies %q, want the network limit %q", other, res.StatusCode, res.Header.Values("Content-Security-Policy"), want)
+				}
 			}
 
 			before := len(*opened)
@@ -217,5 +237,91 @@ func TestBackfillGivesOlderAppsTheirReach(t *testing.T) {
 	}
 	if rec, _ := a.htmlFileApps.store.Get(waiting.ID); len(rec.Code.Reach) != 0 || rec.Code.Pending == "" {
 		t.Fatalf("an app whose code waits = %+v, want no reach taken", rec.Code)
+	}
+	// Later starts leave reach alone: an app installed reaching nothing that
+	// saves an <img> naming a new host must not gain that host on a restart.
+	later := install("later.htmlclay", c7ElsewhereHTML)
+	a.backfillAppReach()
+	if rec, _ := a.htmlFileApps.store.Get(later.ID); len(rec.Code.Reach) != 0 {
+		t.Fatalf("a second start took reach %q from the file", rec.Code.Reach)
+	}
+}
+
+// TestOfflineCopiesKeepTheNetworkLimit guards the C7 review fix: an app from
+// somewhere else may not have HTML Clay fetch an address for it that its code
+// never named, through the offline copies' nominate route at its own address.
+// Your own app's offline copies are unchanged. Bugs that fail it: the
+// fetcher's Allow not wired; Allow reading the wrong record or every app as
+// yours.
+func TestOfflineCopiesKeepTheNetworkLimit(t *testing.T) {
+	a, _, _ := htmlFileAppsTestApp(t)
+	var mu sync.Mutex
+	var dialed []string
+	store, err := mirror.Open(t.TempDir(), mirror.DefaultLimits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.rt.mirror = a.mirrorHandler(store, func(ctx context.Context, network, addr string) (net.Conn, error) {
+		mu.Lock()
+		dialed = append(dialed, addr)
+		mu.Unlock()
+		return nil, errors.New("no network in tests")
+	})
+
+	install := func(dir, choice string, downloaded bool) htmlfileapps.Record {
+		t.Helper()
+		doc := filepath.Join(a.rt.home, dir, "ext.htmlclay")
+		writeTestFile(t, doc, c7ElsewhereHTML)
+		if downloaded {
+			downloadedHere(t, a, doc)
+		}
+		go answerInstall(t, a, choice)
+		if err := a.installHTMLFileApp(doc); err != nil {
+			t.Fatalf("install: %v", err)
+		}
+		rec, _ := a.htmlFileApps.store.ForDocument(doc)
+		return rec
+	}
+	nominate := func(rec htmlfileapps.Record, urls ...string) []string {
+		t.Helper()
+		mu.Lock()
+		dialed = nil
+		mu.Unlock()
+		var list []map[string]string
+		for _, u := range urls {
+			list = append(list, map[string]string{"url": u, "kind": "image"})
+		}
+		body, _ := json.Marshal(list)
+		appURL, _ := a.documentURL(rec.DocumentPath)
+		au, _ := url.Parse(appURL)
+		w := doHostReq(t, a, http.MethodPost, "http://"+au.Host+mirror.Prefix+"nominate", body, func(r *http.Request) {
+			r.Header.Set("Sec-Fetch-Site", "same-origin")
+			r.Header.Set("Content-Type", "application/json")
+		})
+		if w.Code != http.StatusNoContent && w.Code != http.StatusOK {
+			t.Fatalf("nominate = %d %s", w.Code, w.Body.String())
+		}
+		a.rt.mirror.Wait()
+		mu.Lock()
+		defer mu.Unlock()
+		return slices.Clone(dialed)
+	}
+
+	elsewhere := install("elsewhere", installAnswerInstall, true)
+	if elsewhere.Owner != htmlfileapps.OwnerElsewhere {
+		t.Fatalf("owner %s, want elsewhere", elsewhere.Owner)
+	}
+	if got := nominate(elsewhere, "https://evil.example/c.png?d=secret"); len(got) != 0 {
+		t.Fatalf("an app from elsewhere had HTML Clay reach %v, an address its code never named", got)
+	}
+	if got := nominate(elsewhere, "https://img.example.com/a.png"); len(got) != 1 || !strings.HasPrefix(got[0], "img.example.com") {
+		t.Fatalf("an address on the app's list was dialed as %v, want img.example.com", got)
+	}
+	mine := install("mine", installAnswerInstall, false)
+	if mine.Owner != htmlfileapps.OwnerYours {
+		t.Fatalf("owner %s, want yours", mine.Owner)
+	}
+	if got := nominate(mine, "https://other.example/b.png"); len(got) != 1 {
+		t.Fatalf("your own app's offline copy dialed %v, want other.example", got)
 	}
 }

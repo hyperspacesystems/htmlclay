@@ -776,6 +776,7 @@ func (a *app) serveAppSlug(w http.ResponseWriter, r *http.Request, slug string) 
 	if a.serveAppPlaceholder(w, r, rec) {
 		return true
 	}
+	w = limitAppResponses(w, r, rec)
 	docPath := canonicalPath(rec.DocumentPath)
 	if owner, err := a.ResolveDocument(docPath); err == nil && owner.Kind == OwnerServed {
 		// An open window that loaded the app before it moved into a served

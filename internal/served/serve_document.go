@@ -109,7 +109,7 @@ func (s *rootServer) projectServed(w http.ResponseWriter, r *http.Request, html 
 	result := clayruntime.ProjectRuntimeHTML(html, clayruntime.Options{
 		Releases:        s.releases,
 		SelectedVersion: s.selected,
-		DocumentURL:     "http://" + r.Host + r.RequestURI,
+		DocumentURL:     "http://" + r.Host + r.URL.RequestURI(),
 	})
 	if result.Unavailable != nil {
 		detail := strings.TrimSpace(result.Unavailable.Reason + " " + strings.Join(result.Unavailable.Versions, ","))

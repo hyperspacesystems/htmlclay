@@ -37,6 +37,10 @@ func TestScanFindsWhatCodeNames(t *testing.T) {
 		{"html comment never counts", `<!-- https://comment.example.com -->`, nil},
 		{"script comments never count", "<script>// see https://line.example.com\n/* and https://block.example.com */ let a = 1</script>", nil},
 		{"a url inside a string with // stays", `<script>const u = "https://str.example.com/a//b"</script>`, []string{"https://str.example.com"}},
+		{"a regex holding a quote keeps the address after it", `<script>s.replace(/"/g,"&quot;");var u="https://api.example.com/v1";fetch(u)</script>`, []string{"https://api.example.com"}},
+		{"a regex holding quotes and slashes keeps a later address", "<script>t.replace(/[\"&<>]/g,e);var r=/^https?:\\/\\//;fetch(\"https://api.example.com/x\")</script>", []string{"https://api.example.com"}},
+		{"lazy loader data attribute", `<img data-src="https://img.example.com/a.jpg" data-bg="https://bg.example.com/b.jpg">`, []string{"https://bg.example.com", "https://img.example.com"}},
+		{"favicon service companions", `<img src="https://www.google.com/s2/favicons?domain=example.com">`, []string{"https://t0.gstatic.com", "https://t1.gstatic.com", "https://t2.gstatic.com", "https://t3.gstatic.com", "https://www.google.com"}},
 		{"css comment never counts", `<style>/* https://css-comment.example.com */ a{}</style>`, nil},
 		{"json data script never counts", `<script type="application/json">{"u":"https://data.example.com"}</script>`, nil},
 		{"loopback and localhost never count", `<script>fetch("http://127.0.0.1:4321/x"); fetch("http://notes.localhost:1/x"); fetch("http://localhost:3000")</script>`, nil},
@@ -105,6 +109,11 @@ func TestPolicyAllowsSelfAndReachOnly(t *testing.T) {
 	}
 	if !strings.Contains(directives["connect-src"], "ws://htmlclay-fig.localhost:4321") {
 		t.Fatalf("connect-src = %q, want live sync's socket", directives["connect-src"])
+	}
+	for name, want := range map[string]string{"connect-src": " data: blob:", "frame-src": " blob:", "script-src": " blob:"} {
+		if !strings.Contains(directives[name], want) {
+			t.Fatalf("%s = %q, want the page's own%s resources", name, directives[name], want)
+		}
 	}
 	empty := Policy("http://htmlclay-fig.localhost:4321/notes.html", nil)
 	if !strings.Contains(empty, "default-src 'self'; ") || strings.Contains(empty, "https://") {

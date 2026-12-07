@@ -4,8 +4,11 @@ import (
 	"crypto/subtle"
 	"html"
 	"net/http"
+	"net/url"
 	"os"
+	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/panphora/htmlclay/internal/codeset"
 	"github.com/panphora/htmlclay/internal/htmlfileapps"
@@ -75,6 +78,18 @@ func (a *app) backfillAppReach() {
 	if d == nil {
 		return
 	}
+	// Once only: after it, reach moves with accepted code alone. Run again,
+	// it would read addresses an app's own save added outside its code
+	// (an <img>, a stylesheet) into its reach on every restart.
+	marker := filepath.Join(htmlfileapps.Dir(a.rt.configDir), reachBackfilledName)
+	if _, err := os.Stat(marker); err == nil {
+		return
+	}
+	defer func() {
+		if err := os.WriteFile(marker, nil, 0o600); err != nil {
+			a.rt.logger.Printf("HTML file apps: could not record that reach was backfilled: %v", err)
+		}
+	}()
 	for _, rec := range d.store.List() {
 		if rec.Owner == htmlfileapps.OwnerYours || len(rec.Code.Reach) > 0 || rec.Code.Pending != "" || len(rec.Code.Accepted) == 0 {
 			continue
@@ -92,6 +107,9 @@ func (a *app) backfillAppReach() {
 		}
 	}
 }
+
+// reachBackfilledName marks, in the apps folder, that backfillAppReach ran.
+const reachBackfilledName = "reach-backfilled"
 
 // windowCookieName is the cookie each app window sets on its app's address
 // before its first load (design 2.7).
@@ -142,7 +160,7 @@ func (a *app) serveAppPlaceholder(w http.ResponseWriter, r *http.Request, rec ht
 	h := w.Header()
 	h.Set("Content-Type", "text/html; charset=utf-8")
 	h.Set("Cache-Control", "no-store")
-	h.Set("Referrer-Policy", "no-referrer")
+	h.Set("Referrer-Policy", "same-origin")
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
 	w.WriteHeader(http.StatusOK)
@@ -171,4 +189,72 @@ button{font:inherit;padding:.4rem 1rem;border-radius:4px;border:1px solid light-
 <form method="post" action="` + appOpenWindowPath + `"><button type="submit">COPY: Open ` + n + `</button></form>
 </main></body></html>
 `
+}
+
+// offlineFetchAllowed is the offline copies' Allow: at the word address of an
+// app from somewhere else (origin is "<address>.localhost", the name the
+// offline route is served under) the host fetches only the origins on the
+// app's reach list, the same limit its policy puts on the page.
+func (a *app) offlineFetchAllowed(origin, rawURL string) bool {
+	address, ok := strings.CutSuffix(strings.ToLower(origin), ".localhost")
+	if !ok {
+		return true
+	}
+	rec, found := a.appRecordByAddress(address)
+	if !found || rec.Owner == htmlfileapps.OwnerYours {
+		return true
+	}
+	u, err := url.Parse(rawURL)
+	if err != nil || u.Host == "" {
+		return false
+	}
+	return slices.Contains(rec.Code.Reach, strings.ToLower(u.Scheme+"://"+u.Host))
+}
+
+// limitWriter adds an app's network limit to every response at its word
+// address, whatever the handler there set, so no answer at that address (a
+// ?data= reply, an error page, an upload) runs as a page without it.
+type limitWriter struct {
+	http.ResponseWriter
+	policy string
+	added  bool
+}
+
+func (l *limitWriter) addPolicy() {
+	if l.added {
+		return
+	}
+	l.added = true
+	h := l.ResponseWriter.Header()
+	if !slices.Contains(h.Values("Content-Security-Policy"), l.policy) {
+		h.Add("Content-Security-Policy", l.policy)
+	}
+}
+
+func (l *limitWriter) WriteHeader(code int) {
+	l.addPolicy()
+	l.ResponseWriter.WriteHeader(code)
+}
+
+func (l *limitWriter) Write(b []byte) (int, error) {
+	l.addPolicy()
+	return l.ResponseWriter.Write(b)
+}
+
+func (l *limitWriter) Flush() {
+	l.addPolicy()
+	_ = http.NewResponseController(l.ResponseWriter).Flush()
+}
+
+// Unwrap lets http.NewResponseController reach the connection, for live
+// sync's socket.
+func (l *limitWriter) Unwrap() http.ResponseWriter { return l.ResponseWriter }
+
+// limitAppResponses wraps w so every response for an app that is not yours
+// carries its network limit.
+func limitAppResponses(w http.ResponseWriter, r *http.Request, rec htmlfileapps.Record) http.ResponseWriter {
+	if rec.Owner == htmlfileapps.OwnerYours {
+		return w
+	}
+	return &limitWriter{ResponseWriter: w, policy: netlimit.Policy("http://"+r.Host+"/", rec.Code.Reach)}
 }

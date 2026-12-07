@@ -130,6 +130,10 @@ func Scan(data []byte) Found {
 					addURLs(" " + a.Val)
 				case codeset.CodeAttr(name, inSap):
 					addCode(a.Val)
+				case strings.HasPrefix(name, "data-"):
+					// Lazy loaders keep the real address in data-src, data-bg and
+					// the like until the image scrolls into view.
+					addURLs(" " + a.Val)
 				}
 			}
 		}
@@ -146,14 +150,22 @@ func Scan(data []byte) Found {
 	return Found{Origins: out, Built: built}
 }
 
-// Companions adds the origins a found origin always needs: a Google Fonts
-// stylesheet loads its font files from fonts.gstatic.com.
+// companions are the origins a found origin always sends the browser on to:
+// a Google Fonts stylesheet loads its fonts from fonts.gstatic.com, Google's
+// favicon service and a GitHub avatar redirect to their image hosts. The
+// policy checks each redirect's target, so without these they are refused.
+var companions = map[string][]string{
+	"https://fonts.googleapis.com": {"https://fonts.gstatic.com"},
+	"http://fonts.googleapis.com":  {"https://fonts.gstatic.com"},
+	"https://www.google.com":       {"https://t0.gstatic.com", "https://t1.gstatic.com", "https://t2.gstatic.com", "https://t3.gstatic.com"},
+	"https://github.com":           {"https://avatars.githubusercontent.com"},
+}
+
+// Companions adds the origins a found origin always needs (companions).
 func Companions(origins []string) []string {
 	out := slices.Clone(origins)
 	for _, o := range origins {
-		if o == "https://fonts.googleapis.com" || o == "http://fonts.googleapis.com" {
-			out = append(out, "https://fonts.gstatic.com")
-		}
+		out = append(out, companions[o]...)
 	}
 	slices.Sort(out)
 	return slices.Compact(out)
@@ -192,14 +204,14 @@ func Policy(documentURL string, reach []string) string {
 	}
 	return strings.Join([]string{
 		"default-src " + sources,
-		"script-src " + sources + " 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'",
+		"script-src " + sources + " blob: 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'",
 		"style-src " + sources + " 'unsafe-inline'",
 		"img-src " + sources + " data: blob:",
 		"font-src " + sources + " data:",
 		"media-src " + sources + " data: blob:",
-		"connect-src " + sources + " " + socket,
+		"connect-src " + sources + " " + socket + " data: blob:",
 		"worker-src 'self' blob:",
-		"frame-src " + sources,
+		"frame-src " + sources + " blob:",
 		"form-action " + sources,
 		"object-src 'none'",
 		"base-uri 'self'",
@@ -277,7 +289,8 @@ func dataScript(n *html.Node) bool {
 
 // stripJSComments blanks // and /* */ comments outside string and template
 // literals. A regular expression literal holding a quote can make it misread
-// what follows; that only hides an address, which fails closed.
+// what follows as a string, so "//" opens a comment only where a comment can
+// start (commentMayStart).
 func stripJSComments(s string) string {
 	var b strings.Builder
 	b.Grow(len(s))
@@ -297,7 +310,7 @@ func stripJSComments(s string) string {
 			end := min(j+1, len(s))
 			b.WriteString(s[i:end])
 			i = end - 1
-		case c == '/' && i+1 < len(s) && s[i+1] == '/':
+		case c == '/' && i+1 < len(s) && s[i+1] == '/' && commentMayStart(s, i):
 			j := strings.IndexByte(s[i:], '\n')
 			if j < 0 {
 				return b.String()
@@ -316,6 +329,18 @@ func stripJSComments(s string) string {
 		}
 	}
 	return b.String()
+}
+
+// commentMayStart reports whether "//" at i can open a line comment: at the
+// start of the text, or after a line break, a space or one of ;{},) as code
+// written by people or minifiers puts it. Anywhere else ("https://" in a
+// string the stripper lost track of, the end of /^https?:\/\// ) it is not
+// one, so an address after it is never cut off.
+func commentMayStart(s string, i int) bool {
+	if i == 0 {
+		return true
+	}
+	return strings.IndexByte(" \t\r\n;{},)", s[i-1]) >= 0
 }
 
 func stripBlockComments(s string) string {

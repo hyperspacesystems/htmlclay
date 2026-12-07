@@ -33,12 +33,20 @@ type Fetcher struct {
 	Store *Store
 	// Off reports whether offline copies are switched off; nothing is stored while it
 	// says so, even by a fetch already running. Nil reads as on.
-	Off    func() bool
+	Off func() bool
+	// Allow, when set, says whether the host may fetch rawURL for a page at
+	// origin. Every fetch the host makes, a page's own and a stylesheet's
+	// references, asks it first, so an app from somewhere else cannot reach
+	// past its network limit through the host. Nil allows everything.
+	Allow  func(origin, rawURL string) bool
 	client *http.Client
 	slots  chan struct{}
 }
 
 var errOff = errors.New("mirror: offline copies are off")
+
+// ErrNotAllowed is a fetch Allow refused.
+var ErrNotAllowed = errors.New("mirror: this page may not reach that address")
 
 // StatusError is a server's answer other than 200 or a usable 304: the network worked,
 // so trying again soon would get the same answer.
@@ -105,6 +113,9 @@ func (f *Fetcher) fetch(ctx context.Context, origin, rawURL string, h Hints, via
 		return nil
 	}
 	seen[key] = true
+	if f.Allow != nil && !f.Allow(origin, key) {
+		return ErrNotAllowed
+	}
 	select {
 	case f.slots <- struct{}{}:
 	case <-ctx.Done():

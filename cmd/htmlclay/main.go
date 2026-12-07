@@ -876,9 +876,16 @@ func (a *app) openMirror() *mirror.Handler {
 		dir = real
 	}
 	a.rt.mirrorDir = dir
+	return a.mirrorHandler(store, testUpstreamDial(os.Getenv("HTMLCLAY_OFFLINE_TEST_UPSTREAM")))
+}
+
+// mirrorHandler serves and fills store: nothing while offline copies are off,
+// and within each app's network limit (offlineFetchAllowed).
+func (a *app) mirrorHandler(store *mirror.Store, dial func(ctx context.Context, network, addr string) (net.Conn, error)) *mirror.Handler {
 	off := func() bool { return a.rt.cfg != nil && !a.rt.cfg.OfflineCopies() }
-	fetch := mirror.NewFetcher(store, testUpstreamDial(os.Getenv("HTMLCLAY_OFFLINE_TEST_UPSTREAM")))
+	fetch := mirror.NewFetcher(store, dial)
 	fetch.Off = off
+	fetch.Allow = a.offlineFetchAllowed
 	return &mirror.Handler{Store: store, Fetch: fetch, Off: off}
 }
 

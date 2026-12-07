@@ -807,7 +807,7 @@ func TestStorageKeyStripped(t *testing.T) {
 	looseURL, _ := a.documentURL(looseApp)
 	lu, _ := hostSlug(t, looseURL)
 
-	getLoose := doHostReq(t, a, http.MethodGet, looseURL, nil, nil)
+	getLoose := doHostReq(t, a, http.MethodGet, looseURL, nil, func(r *http.Request) { asAppWindow(a, r, looseRec.ID) })
 	if got := extractAttrValue(getLoose.Body.String(), "data-clay-app"); got != looseRec.ID {
 		t.Fatalf("server GET data-clay-app = %q, want %q\n%s", got, looseRec.ID, getLoose.Body.String())
 	}

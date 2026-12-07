@@ -185,7 +185,7 @@ func TestLocateDifferentFileDropsFullAccess(t *testing.T) {
 		t.Fatalf("a failed drop changed the record: %+v", r)
 	}
 
-	res, err := s.Locate(id, Pick{Path: "/x/other.html", DocumentID: "doc-2", Code: "h2", Owner: OwnerElsewhere, Mark: "m2"}, drop)
+	res, err := s.Locate(id, Pick{Path: "/x/other.html", DocumentID: "doc-2", Code: "h2", Owner: OwnerElsewhere, Mark: "m2", Reach: []string{"https://api.example.com"}}, drop)
 	if err != nil || res.Same || res.Owner != OwnerElsewhere || !reflect.DeepEqual(res.Dropped, []string{"files", "full-access"}) {
 		t.Fatalf("a different file: %+v, %v", res, err)
 	}
@@ -195,7 +195,7 @@ func TestLocateDifferentFileDropsFullAccess(t *testing.T) {
 	}
 	r, _ := again.Get(id)
 	if r.DocumentPath != "/x/other.html" || r.DocumentID != "doc-2" || r.Owner != OwnerElsewhere || r.Claimed || r.Mark != "m2" || r.Address != "htmlclay-fig" ||
-		!reflect.DeepEqual(r.Code, CodeState{Accepted: []string{"h2"}}) {
+		!reflect.DeepEqual(r.Code, CodeState{Accepted: []string{"h2"}, Reach: []string{"https://api.example.com"}}) {
 		t.Fatalf("a different file: record %+v", r)
 	}
 	var left []string

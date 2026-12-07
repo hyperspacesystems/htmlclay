@@ -1106,7 +1106,7 @@ func (a *app) pickFor(path string) (htmlfileapps.Pick, error) {
 			return htmlfileapps.Pick{}, err
 		}
 	}
-	pick := htmlfileapps.Pick{Path: path, DocumentID: htmlutil.ReadHTMLClayID(data), Owner: owner, Mark: mark}
+	pick := htmlfileapps.Pick{Path: path, DocumentID: htmlutil.ReadHTMLClayID(data), Owner: owner, Mark: mark, Reach: appReach(owner, data)}
 	if set, err := codeset.Of(data); err == nil && data != nil {
 		pick.Code = set.HashV2
 	}

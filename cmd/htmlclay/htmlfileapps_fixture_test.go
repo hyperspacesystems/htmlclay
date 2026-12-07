@@ -4,6 +4,7 @@ package main
 
 import (
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"sync"
@@ -34,6 +35,13 @@ func htmlFileAppsTestApp(t *testing.T) (*app, string, *[]string) {
 		t.Fatal(err)
 	}
 	return a, doc, opened
+}
+
+// asAppWindow makes r a load from the app's own window, which carries the
+// window key cookie every window driver sets; a browser tab at the address of
+// an app from somewhere else gets the placeholder instead (C7.3).
+func asAppWindow(a *app, r *http.Request, appID string) {
+	r.AddCookie(&http.Cookie{Name: windowCookieName, Value: a.windowKey(appID)})
 }
 
 // openedMu guards every test host's opened list: app.install finishes its

@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -301,5 +302,54 @@ func TestADownloadThatStallsIsGivenUp(t *testing.T) {
 	}
 	if elapsed := time.Since(start); elapsed > 5*time.Second {
 		t.Fatalf("the stalled download took %v to give up, want well under 5s", elapsed)
+	}
+}
+
+// TestAllowGuardsEveryHostFetch: an app from somewhere else asks the host to
+// fetch for it; the host asks Allow before the page's own fetch and before
+// each reference a stylesheet names. Fails when either path skips Allow.
+func TestAllowGuardsEveryHostFetch(t *testing.T) {
+	bodies := map[string]struct{ kind, body string }{
+		"/css/style.css": {"text/css", "@import url(\"/css/root.css\");\nbody { background: url(\"/img/b.png\"); }"},
+		"/css/root.css":  {"text/css", "body{}"},
+		"/img/b.png":     {"image/png", "png"},
+		"/collect":       {"text/plain", "ok"},
+	}
+	var mu sync.Mutex
+	var paths []string
+	cdn := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		paths = append(paths, r.URL.Path)
+		mu.Unlock()
+		b, ok := bodies[r.URL.Path]
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", b.kind)
+		io.WriteString(w, b.body)
+	}))
+	defer cdn.Close()
+
+	store := openStore(t, mirror.DefaultLimits)
+	f := mirror.NewFetcher(store, allowOnly(cdn.Listener.Addr().String()))
+	var asked []string
+	f.Allow = func(origin, rawURL string) bool {
+		asked = append(asked, origin+" "+rawURL)
+		return strings.HasSuffix(rawURL, "/css/style.css") || strings.HasSuffix(rawURL, "/img/b.png")
+	}
+	if err := f.Fetch(context.Background(), "a.localhost", cdn.URL+"/collect?d=secret", mirror.Hints{}, "host"); err != mirror.ErrNotAllowed {
+		t.Fatalf("Fetch of a refused address = %v, want ErrNotAllowed", err)
+	}
+	if err := f.Fetch(context.Background(), "a.localhost", cdn.URL+"/css/style.css", mirror.Hints{}, "host"); err != nil {
+		t.Fatalf("Fetch: %v", err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if !slices.Equal(paths, []string{"/css/style.css", "/img/b.png"}) {
+		t.Fatalf("the CDN was asked for %v, want only the allowed stylesheet and image", paths)
+	}
+	if len(asked) == 0 || !strings.HasPrefix(asked[0], "a.localhost ") {
+		t.Fatalf("Allow was asked %v, want the page's origin with each address", asked)
 	}
 }

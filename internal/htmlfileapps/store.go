@@ -405,6 +405,8 @@ type Pick struct {
 	FolderBookmark []byte
 	Owner          Owner
 	Mark           string
+	// Reach is the picked file's network limit when it is not yours.
+	Reach []string
 }
 
 // LocateResult is what Locate did: Same is the app's own file at a new place,
@@ -452,6 +454,7 @@ func (s *Store) Locate(id string, pick Pick, drop func() ([]string, error)) (Loc
 		r.Owner, r.Claimed, r.Mark = pick.Owner, false, pick.Mark
 		r.Code = CodeState{}
 		r.Code.Accept(pick.Code)
+		r.Code.Reach = slices.Clone(pick.Reach)
 	}
 	r.DocumentPath, r.DocumentID = pick.Path, pick.DocumentID
 	if pick.Bookmark != nil {
