@@ -76,8 +76,11 @@ type htmlFileAppsHost struct {
 	grants   *htmlfileapps.Grants
 	served   *htmlfileapps.Served
 	sessions sync.Map // app id → *appSession
-	askMu    sync.Mutex
-	askSems  map[string]chan struct{} // app id → one open question at a time
+	// localAsked holds the apps asked this run whether they are the person's,
+	// after their window was blocked from a service on this computer.
+	localAsked sync.Map // app id → true
+	askMu      sync.Mutex
+	askSems    map[string]chan struct{} // app id → one open question at a time
 
 	answerMu   sync.Mutex
 	answerSems map[string]chan struct{} // app id → one hourly answer recorded at a time

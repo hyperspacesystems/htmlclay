@@ -1,8 +1,12 @@
 package main
 
 import (
+	"context"
 	"crypto/subtle"
+	"fmt"
 	"html"
+	"io"
+	"mime"
 	"net/http"
 	"net/url"
 	"os"
@@ -165,6 +169,53 @@ func (a *app) serveAppPlaceholder(w http.ResponseWriter, r *http.Request, rec ht
 	h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write([]byte(appPlaceholderPage(rec.Name)))
+	return true
+}
+
+// localServiceWhy is the reason line above This File Is Mine when an app from
+// somewhere else was blocked from a service on this computer: the app's name,
+// then the blocked address.
+const localServiceWhy = "COPY: %[1]s tried to reach %[2]s, a service on this computer. HTML Clay blocks that for HTML file apps from elsewhere. If you made this HTML file, confirm it's yours and the app can reach it."
+
+// serveBlockedReport answers the network limit's reports at an app's word
+// address (netlimit.ReportPath). When an app from somewhere else was blocked
+// from a service on this computer (Ollama at localhost:11434, a dev server),
+// it asks once per app per run whether the file is the person's own, saying
+// why (David, 2026-12-04: "the dialog should trigger saying what's happening
+// and ask if this file is yours, not just block it"). After a yes the app is
+// theirs, its limit is gone, and its window reloads to drop the old one. Only
+// a browser's report content types count: a page elsewhere cannot send those
+// without a preflight this address never answers.
+func (a *app) serveBlockedReport(w http.ResponseWriter, r *http.Request, rec htmlfileapps.Record) bool {
+	if r.URL.Path != netlimit.ReportPath {
+		return false
+	}
+	kind, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if r.Method != http.MethodPost || kind != "application/csp-report" && kind != "application/reports+json" {
+		http.Error(w, "Forbidden", http.StatusForbidden)
+		return true
+	}
+	report, _ := io.ReadAll(io.LimitReader(r.Body, 64<<10))
+	w.WriteHeader(http.StatusNoContent)
+	d := a.htmlFileApps
+	if d == nil || rec.Owner == htmlfileapps.OwnerYours {
+		return true
+	}
+	address := netlimit.BlockedLocal(report)
+	if address == "" {
+		return true
+	}
+	if _, asked := d.localAsked.LoadOrStore(rec.ID, true); asked {
+		return true
+	}
+	go func() {
+		if !a.askClaimFor(context.Background(), canonicalPath(rec.DocumentPath), fmt.Sprintf(localServiceWhy, rec.Name, address)) {
+			return
+		}
+		if v, ok := d.sessions.Load(rec.ID); ok {
+			v.(*appSession).pushReload()
+		}
+	}()
 	return true
 }
 

@@ -4,6 +4,7 @@ package netlimit
 
 import (
 	"bytes"
+	"encoding/json"
 	"net/url"
 	"regexp"
 	"slices"
@@ -224,7 +225,48 @@ func Policy(documentURL string, reach []string) string {
 		"form-action " + sources,
 		"object-src 'none'",
 		"base-uri 'self'",
+		"report-uri " + ReportPath,
 	}, "; ")
+}
+
+// ReportPath is where a page under Policy reports what it blocked, on the
+// page's own address.
+const ReportPath = "/_/blocked"
+
+// BlockedLocal reads a violation report (the report-uri form, or the
+// Reporting API's list) and returns the origin it blocked when that origin is
+// a service on this computer: localhost, a *.localhost name or a loopback
+// address. Anything else gives "".
+func BlockedLocal(report []byte) string {
+	var one struct {
+		Report struct {
+			Blocked string `json:"blocked-uri"`
+		} `json:"csp-report"`
+	}
+	var list []struct {
+		Body struct {
+			Blocked string `json:"blockedURL"`
+		} `json:"body"`
+	}
+	var blocked []string
+	if json.Unmarshal(report, &one) == nil && one.Report.Blocked != "" {
+		blocked = append(blocked, one.Report.Blocked)
+	} else if json.Unmarshal(report, &list) == nil {
+		for _, r := range list {
+			blocked = append(blocked, r.Body.Blocked)
+		}
+	}
+	for _, raw := range blocked {
+		u, err := url.Parse(raw)
+		if err != nil || u.Host == "" {
+			continue
+		}
+		host := strings.ToLower(u.Hostname())
+		if host == "localhost" || strings.HasSuffix(host, ".localhost") || loopbackLiteral(host) {
+			return strings.ToLower(u.Scheme) + "://" + strings.ToLower(u.Host)
+		}
+	}
+	return ""
 }
 
 // ValidOrigin reports a plain origin: http, https, ws or wss, a host, an

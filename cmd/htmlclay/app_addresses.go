@@ -774,7 +774,7 @@ func (a *app) serveAppSlug(w http.ResponseWriter, r *http.Request, slug string) 
 	if !ok {
 		return false
 	}
-	if a.serveAppPlaceholder(w, r, rec) {
+	if a.serveBlockedReport(w, r, rec) || a.serveAppPlaceholder(w, r, rec) {
 		return true
 	}
 	w = limitAppResponses(w, r, rec)

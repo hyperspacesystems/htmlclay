@@ -19,9 +19,11 @@ import (
 	"time"
 
 	"github.com/panphora/htmlclay/internal/appcore"
+	"github.com/panphora/htmlclay/internal/confirm"
 	"github.com/panphora/htmlclay/internal/htmlfileapps"
 	"github.com/panphora/htmlclay/internal/mirror"
 	"github.com/panphora/htmlclay/internal/netlimit"
+	"github.com/panphora/htmlclay/internal/testutil"
 )
 
 // answerInstallAddresses answers the first install question with choice once
@@ -331,4 +333,84 @@ func TestOfflineCopiesKeepTheNetworkLimit(t *testing.T) {
 	if got := nominate(mine, "https://other.example/b.png"); len(got) != 1 {
 		t.Fatalf("your own app's offline copy dialed %v, want other.example", got)
 	}
+}
+
+// TestBlockedLocalServiceAsksIfTheFileIsYours guards David's answer on the
+// end form (2026-12-04): an app from somewhere else blocked from a service on
+// this computer gets This File Is Mine with a line saying what happened, once
+// per app per run, and a yes lifts its network limit. Bugs that fail it: the
+// policy without its report address; asking for an outside address; asking
+// for a report a page elsewhere could forge; asking again after a No.
+func TestBlockedLocalServiceAsksIfTheFileIsYours(t *testing.T) {
+	a, _, _ := htmlFileAppsTestApp(t)
+	t.Cleanup(a.closeHTMLFileApps)
+	dir := filepath.Join(a.rt.home, "keep")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	doc := filepath.Join(dir, "ext.htmlclay")
+	writeTestFile(t, doc, c7ElsewhereHTML)
+	downloadedHere(t, a, doc)
+	shown := make(chan []string, 1)
+	go answerInstallAddresses(t, a, installAnswerInstall, shown)
+	if err := a.installHTMLFileApp(doc); err != nil {
+		t.Fatalf("install: %v", err)
+	}
+	<-shown
+	rec, _ := a.htmlFileApps.store.ForDocument(doc)
+	appURL, _ := a.documentURL(doc)
+	au, _ := hostSlug(t, appURL)
+	origin := au.Scheme + "://" + au.Host
+	if p := netlimit.Policy(appURL, rec.Code.Reach); !strings.Contains(p, "report-uri "+netlimit.ReportPath) {
+		t.Fatalf("the network limit %q sends no reports", p)
+	}
+
+	report := func(kind, blocked string) int {
+		body := `{"csp-report":{"document-uri":"` + appURL + `","blocked-uri":"` + blocked + `"}}`
+		return doHostReq(t, a, http.MethodPost, origin+netlimit.ReportPath, []byte(body), func(r *http.Request) {
+			r.Header.Set("Content-Type", kind)
+		}).Code
+	}
+	quiet := func(what string) {
+		t.Helper()
+		time.Sleep(150 * time.Millisecond)
+		for _, p := range a.registry().Pending() {
+			if p.Ask.Kind == appcore.RequestClaimDocument {
+				t.Fatalf("%s asked %q", what, p.Ask.Action)
+			}
+		}
+	}
+	if code := report("text/plain", "http://localhost:11434/api/chat"); code != http.StatusForbidden {
+		t.Fatalf("a report any page could send = %d, want 403", code)
+	}
+	quiet("a forgeable report")
+	if code := report("application/csp-report", "https://elsewhere.example.com/x"); code != http.StatusNoContent {
+		t.Fatalf("a report = %d, want 204", code)
+	}
+	quiet("an outside address")
+
+	asked := answerAsks(t, a, askStep{appcore.RequestClaimDocument, "deny", ""})
+	report("application/csp-report", "http://localhost:11434/api/chat")
+	q, ok := <-asked
+	if !ok || !strings.Contains(q.Action, "http://localhost:11434") || !strings.Contains(q.Action, rec.Name) || q.Document != canonicalPath(doc) {
+		t.Fatalf("the question = %+v, want This File Is Mine for %s naming the app and the address", q, doc)
+	}
+	report("application/csp-report", "http://127.0.0.1:3000/")
+	quiet("a second report after a No")
+	if now, _ := a.htmlFileApps.store.Get(rec.ID); now.Owner != htmlfileapps.OwnerElsewhere {
+		t.Fatalf("after a No the app is %s", now.Owner)
+	}
+
+	a.htmlFileApps.localAsked.Delete(rec.ID) // a new run
+	asked = answerAsks(t, a, askStep{appcore.RequestClaimDocument, "allow", confirm.TypedPhrase})
+	report("application/reports+json", "")
+	quiet("a report with no address")
+	doHostReq(t, a, http.MethodPost, origin+netlimit.ReportPath, []byte(`[{"type":"csp-violation","body":{"blockedURL":"ws://notes.localhost:5173/hmr"}}]`), func(r *http.Request) {
+		r.Header.Set("Content-Type", "application/reports+json")
+	})
+	<-asked
+	testutil.Eventually(t, 5*time.Second, "the app is yours after the yes", func() bool {
+		now, _ := a.htmlFileApps.store.Get(rec.ID)
+		return now.Owner == htmlfileapps.OwnerYours
+	})
 }
