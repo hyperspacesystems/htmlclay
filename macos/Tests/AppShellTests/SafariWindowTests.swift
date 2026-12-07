@@ -117,7 +117,7 @@ final class SafariWindowTests: XCTestCase {
     }
 
     /// Behaviour guarded: `MainMenu.build` wires `Redo` (`⌘⇧Z`), `Reload`
-    /// (`⌘R`), `Back` (`⌘[`), `Forward` (`⌘]`), `COPY: Copy Address` (`⌘⇧C`),
+    /// (`⌘R`), `Back` (`⌘[`), `Forward` (`⌘]`), `Copy Address` (`⌘⇧C`),
     /// `Find…` (`⌘F`), and `Print…` (`⌘P`), `SafariWebWindow.validateMenuItem`
     /// disables `Back`/`Forward` when history is empty while keeping `Reload`
     /// and `Copy Address` enabled, and `copyAddress` writes the ticket-stripped

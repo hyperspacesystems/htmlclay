@@ -181,7 +181,7 @@ func ComputeQuestionLayout(q winapi.Question, dpi uint32, expanded bool, measure
 		}
 	}
 	if totalBtnW > contentW && len(q.Buttons) > 0 {
-		// Widen the dialog cleanly if three long COPY: labels exceed 468px.
+		// Widen the dialog cleanly if three long labels exceed 468px.
 		extra := totalBtnW - contentW
 		clientW += extra
 		contentW += extra

@@ -2,9 +2,9 @@
   "package": {
     "name": "@panphora/hyperclay-workspace",
     "version": "0.16.0",
-    "ref": "document-apps",
-    "commit": "e00306ff615dad94c87f9555d7ebf0968715eb2c",
-    "committedAt": "2026-12-03T23:09:48-05:00"
+    "ref": "25f5ecf",
+    "commit": "25f5ecf7cfbcd447ff1fe95e6744dbaaa326785d",
+    "committedAt": "2026-12-05T23:17:26-05:00"
   },
   "files": {
     "assets/ibm-plex-mono-latin-400-normal-A2WATXFY.woff2": "08949f728dc52d528e69b1667d15c89a5686a4ee9a296ff90983985f99c380f7",
@@ -17,7 +17,7 @@
     "assets/newsreader-latin-opsz-italic-ZC4QAWU3.woff2": "5dfcd10d24af8c82927ba57f7983dd997f7b200594c09c35a1b1ed9fc4597506",
     "assets/newsreader-latin-opsz-normal-J4KAOEDO.woff2": "6e4f2958c3a7c4a80acde4e5a679abe7e01bc1e30b92be3c7a8b696ef401d101",
     "main-6I3S6Y4Q.css": "3fa50a02c454c030aa6670f6c2ffcdf4f2cfaaacc2629b0e7dfc307d144d6bbc",
-    "main-SNTS57D2.js": "77898c8b6a7c570658086638d2742a94933c8d263eb887cc7629d10e9b6bcd90",
-    "manifest.json": "3502bb2f57b25edcb3b17e9a8af0c82a53bb273a685526c659ecea46f7073b7a"
+    "main-7NZUZOKI.js": "ff4f5082d6a993285e7d0c06af37cb26deb79c1d65a914017af043554b08b01a",
+    "manifest.json": "e1e19d072c5a7a08c5741d3b7716132afb6a791204f4372913ee21fc41bcb3c1"
   }
 }

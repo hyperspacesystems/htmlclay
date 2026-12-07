@@ -228,7 +228,7 @@ final class AppsControlsTests: XCTestCase {
         )
         XCTAssertEqual(AppsControls.installLines(elsewhere), [
             Strings.Request.installOwnerElsewhere,
-            "COPY: It can reach only these sites: https://tiles.example.com, https://api.example.com",
+            "It can reach only these sites: https://tiles.example.com, https://api.example.com",
             "May ask for: read and change files and folders you choose",
             Strings.Apps.mayAskNoteElsewhere,
         ])
@@ -263,7 +263,7 @@ final class AppsControlsTests: XCTestCase {
             id: "r3", kind: .installApp, document: "/tmp/map.htmlclay", program: "",
             origin: "unknown", owner: "elsewhere", addresses: []
         )
-        XCTAssertEqual(AppsControls.installReachLine(noSites), "COPY: It can't reach any other site.")
+        XCTAssertEqual(AppsControls.installReachLine(noSites), "It can't reach any websites.")
         let yoursSites = ProgramRequest(
             id: "r4", kind: .installApp, document: "/tmp/clip.htmlclay", program: "",
             origin: "mine", owner: "yours", addresses: ["https://api.example.com"]
@@ -279,7 +279,7 @@ final class AppsControlsTests: XCTestCase {
         XCTAssertNil(AppsControls.codeChangeReachLine(none))
         var added = base
         added.addresses = ["https://new.example\u{202E}"]
-        XCTAssertEqual(AppsControls.codeChangeReachLine(added), "COPY: The new code also reaches: https://new.example")
+        XCTAssertEqual(AppsControls.codeChangeReachLine(added), "The new code also reaches: https://new.example")
     }
 
     func testSettingsNamesAreNeverEmptyAndActivityIsCleaned() {

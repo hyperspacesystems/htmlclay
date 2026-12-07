@@ -43,8 +43,8 @@ var words = struct {
 	shortcutTaken:    "Another app already uses this shortcut, so choose a different key combination.",
 	shortcutsWayland: "Global shortcuts need an X11 session on Linux, so this desktop can't set one.",
 	notificationsOff: "Notifications aren't available on this desktop right now, so show the message in the app instead.",
-	askOpenTitle:     "COPY: Open this address in your browser?",
-	askOpenConfirm:   "COPY: Open in Browser",
+	askOpenTitle:     "Open this address in your browser?",
+	askOpenConfirm:   "Open in Browser",
 }
 
 func askOpenLead(name, raw string) string {
@@ -61,7 +61,7 @@ func askOpenLead(name, raw string) string {
 		clean.WriteRune(r)
 		count++
 	}
-	return fmt.Sprintf("COPY: %s wants to open %s in your default browser.", name, clean.String())
+	return fmt.Sprintf("%s wants to open %s in your default browser.", name, clean.String())
 }
 
 func refusal(code, name, path string) (title, lead string) {

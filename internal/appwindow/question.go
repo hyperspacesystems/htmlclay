@@ -187,13 +187,13 @@ func questionPowerPhrase(power string) string {
 func questionOriginLine(origin, goos string) string {
 	switch origin {
 	case "mine":
-		return fmt.Sprintf("COPY: Made on %s.", questionComputer(goos, false))
+		return fmt.Sprintf("Made on %s.", questionComputer(goos, false))
 	case "ecosystem", "verified":
-		return "COPY: Signed by HTML Clay."
+		return "Signed by HTML Clay."
 	case "team":
-		return "COPY: From a shared folder."
+		return "From a shared folder."
 	case "unknown":
-		return fmt.Sprintf("COPY: From outside %s.", questionComputer(goos, false))
+		return fmt.Sprintf("From outside %s.", questionComputer(goos, false))
 	default:
 		return ""
 	}
@@ -216,30 +216,30 @@ func questionFixLine(fix htmlfileapps.ScriptFix) string {
 	src := cleanQuestionText(fix.Src, 200)
 	switch fix.Action {
 	case "pin":
-		return fmt.Sprintf("COPY: %s — will be pinned with its hash.", src)
+		return fmt.Sprintf("%s: will be pinned with its hash.", src)
 	case "copy":
-		return fmt.Sprintf("COPY: %s — will be copied into the HTML file.", src)
+		return fmt.Sprintf("%s: will be copied into the HTML file.", src)
 	case "cannot":
 		switch fix.Why {
 		case "http":
-			return fmt.Sprintf("COPY: %s — can't fix here because its address isn't https.", src)
+			return fmt.Sprintf("%s: can't fix here because its address isn't https.", src)
 		case "deferred":
-			return fmt.Sprintf("COPY: %s — can't fix here because it loads with async, defer or module from a site that blocks hash checks.", src)
+			return fmt.Sprintf("%s: can't fix here because it loads with async, defer or module from a site that blocks hash checks.", src)
 		case "unreadable":
-			return fmt.Sprintf("COPY: %s — can't fix here because HTML Clay couldn't download or read this script.", src)
+			return fmt.Sprintf("%s: can't fix here because HTML Clay couldn't download or read this script.", src)
 		case "too-large":
-			return fmt.Sprintf("COPY: %s — can't fix here because it is larger than 5 MB.", src)
+			return fmt.Sprintf("%s: can't fix here because it is larger than 5 MB.", src)
 		case "markup":
-			return fmt.Sprintf("COPY: %s — can't fix here because it isn't a plain script tag.", src)
+			return fmt.Sprintf("%s: can't fix here because it isn't a plain script tag.", src)
 		case "too-many":
-			return fmt.Sprintf("COPY: %s — can't fix here because there are more than 20 unpinned scripts.", src)
+			return fmt.Sprintf("%s: can't fix here because there are more than 20 unpinned scripts.", src)
 		case "not-yours":
-			return fmt.Sprintf("COPY: %s — can't fix here because this isn't your HTML file.", src)
+			return fmt.Sprintf("%s: can't fix here because this isn't your HTML file.", src)
 		default:
-			return fmt.Sprintf("COPY: %s — can't fix this script automatically.", src)
+			return fmt.Sprintf("%s: can't fix this script automatically.", src)
 		}
 	default:
-		return fmt.Sprintf("COPY: %s", src)
+		return src
 	}
 }
 
@@ -249,23 +249,23 @@ func questionFullAccessAction(action, target string) string {
 	if tgt != "" {
 		switch act {
 		case "read":
-			return fmt.Sprintf("COPY: It is trying to read: %s", tgt)
+			return fmt.Sprintf("It's trying to read: %s", tgt)
 		case "write":
-			return fmt.Sprintf("COPY: It is trying to write: %s", tgt)
+			return fmt.Sprintf("It's trying to write: %s", tgt)
 		case "list":
-			return fmt.Sprintf("COPY: It is trying to list: %s", tgt)
+			return fmt.Sprintf("It's trying to list: %s", tgt)
 		case "stat":
-			return fmt.Sprintf("COPY: It is trying to inspect: %s", tgt)
+			return fmt.Sprintf("It's trying to look at: %s", tgt)
 		case "mkdir":
-			return fmt.Sprintf("COPY: It is trying to create a folder: %s", tgt)
+			return fmt.Sprintf("It's trying to make a folder: %s", tgt)
 		case "remove":
-			return fmt.Sprintf("COPY: It is trying to move to the Trash: %s", tgt)
+			return fmt.Sprintf("It's trying to move to the Trash: %s", tgt)
 		default:
-			return fmt.Sprintf("COPY: It is trying to use: %s", tgt)
+			return fmt.Sprintf("It's trying to use: %s", tgt)
 		}
 	}
 	if act != "" {
-		return fmt.Sprintf("COPY: It is trying to run: %s", act)
+		return fmt.Sprintf("It's trying to run: %s", act)
 	}
 	return ""
 }
@@ -299,7 +299,7 @@ func questionCodeCounts(c *htmlfileapps.Change) string {
 	if len(parts) == 0 {
 		return ""
 	}
-	return "COPY: Changed: " + strings.Join(parts, ", ") + "."
+	return "Changed: " + strings.Join(parts, ", ") + "."
 }
 
 func mapPowerPhrases(powers []string) string {
@@ -314,8 +314,7 @@ func mapPowerPhrases(powers []string) string {
 
 // BuildQuestion builds one finished native Question from the host's wire
 // Question, so Windows and Ubuntu dialogs only draw fields and never build
-// wording of their own. Every user-facing string is prefixed with "COPY:" for
-// the post-release copy pass.
+// wording of their own.
 func BuildQuestion(q htmlfileapps.Question, goos string, position, total int) winapi.Question {
 	app := cleanQuestionText(q.AppName, 120)
 	doc := questionFileBase(q.Document)
@@ -330,10 +329,10 @@ func BuildQuestion(q htmlfileapps.Question, goos string, position, total int) wi
 	out := winapi.Question{
 		ID:          q.ID,
 		Revision:    q.Revision,
-		WindowTitle: "COPY: HTML Clay",
+		WindowTitle: "HTML Clay",
 	}
 	if total > 1 && position >= 1 {
-		out.Counter = fmt.Sprintf("COPY: %d of %d", position, total)
+		out.Counter = fmt.Sprintf("%d of %d", position, total)
 	}
 
 	addLine := func(s string) {
@@ -344,9 +343,9 @@ func BuildQuestion(q htmlfileapps.Question, goos string, position, total int) wi
 	addLoads := func(hosts []string) {
 		cleaned := cleanQuestionHosts(hosts)
 		if len(cleaned) == 1 {
-			addLine(fmt.Sprintf("COPY: This HTML file app runs code from an outside site that would get the same access: %s.", cleaned[0]))
+			addLine(fmt.Sprintf("This app runs code from an outside site that would get the same access: %s.", cleaned[0]))
 		} else if len(cleaned) > 1 {
-			addLine(fmt.Sprintf("COPY: This HTML file app runs code from outside sites that would get the same access: %s.", strings.Join(cleaned, ", ")))
+			addLine(fmt.Sprintf("This app runs code from outside sites that would get the same access: %s.", strings.Join(cleaned, ", ")))
 		}
 	}
 
@@ -358,121 +357,121 @@ func BuildQuestion(q htmlfileapps.Question, goos string, position, total int) wi
 		target := cleanQuestionText(q.Target, 200)
 		switch q.Power {
 		case "ai":
-			out.Title = fmt.Sprintf("COPY: Let %s use Ask AI?", app)
-			addLine("COPY: Ask AI runs your configured AI agent and uses your AI plan. You can turn this off anytime in Settings › Apps.")
+			out.Title = fmt.Sprintf("Let %s use Ask AI?", app)
+			addLine("Ask AI runs your AI agent and uses your AI plan. You can turn this off in Settings › Apps.")
 		case "ai-hourly":
-			out.Title = fmt.Sprintf("COPY: %s has asked AI 60 times in the last hour. Let it keep asking today?", app)
-			addLine("COPY: Each Ask AI request runs your AI agent and uses your AI plan. Keep Asking Today lifts the hourly limit for this HTML file app until midnight.")
+			out.Title = fmt.Sprintf("%s has asked AI 60 times in the last hour. Let it keep asking today?", app)
+			addLine("Each Ask AI request runs your AI agent and uses your AI plan. Keep Asking Today lifts the hourly limit for this app until midnight.")
 		case "shortcuts":
 			shortcut := FormatShortcutScope(target, goos)
-			out.Title = fmt.Sprintf("COPY: Let %s use the shortcut %s?", app, shortcut)
-			addLine(fmt.Sprintf("COPY: Pressing %s triggers %s even while another app is in front. You can remove this shortcut anytime in Settings › Apps.", shortcut, app))
+			out.Title = fmt.Sprintf("Let %s use the shortcut %s?", app, shortcut)
+			addLine(fmt.Sprintf("Pressing %s triggers %s even when another app is in front. You can remove it in Settings › Apps.", shortcut, app))
 		case "clipboard-read":
-			out.Title = fmt.Sprintf("COPY: Let %s read the clipboard?", app)
-			addLine(fmt.Sprintf("COPY: %s can read text from %s clipboard while it runs, including passwords or other private text you copied. You can turn this off anytime in Settings › Apps.", app, yourPC))
+			out.Title = fmt.Sprintf("Let %s read the clipboard?", app)
+			addLine(fmt.Sprintf("%s can read the clipboard on %s while it runs, including copied passwords. You can turn this off in Settings › Apps.", app, yourPC))
 		case "clipboard":
-			out.Title = fmt.Sprintf("COPY: Let %s copy to the clipboard?", app)
-			addLine(fmt.Sprintf("COPY: %s can copy text to %s clipboard without reading what is there now. You can turn this off anytime in Settings › Apps.", app, yourPC))
+			out.Title = fmt.Sprintf("Let %s copy to the clipboard?", app)
+			addLine(fmt.Sprintf("%s can copy text to the clipboard on %s without reading what is there now. You can turn this off in Settings › Apps.", app, yourPC))
 		case "notifications":
-			out.Title = fmt.Sprintf("COPY: Let %s show notifications?", app)
-			addLine(fmt.Sprintf("COPY: %s can show alerts on %s while it runs. You can turn this off anytime in Settings › Apps.", app, thisPC))
+			out.Title = fmt.Sprintf("Let %s show notifications?", app)
+			addLine(fmt.Sprintf("%s can show alerts on %s while it runs. You can turn this off in Settings › Apps.", app, thisPC))
 		case "menu-bar":
-			out.Title = fmt.Sprintf("COPY: Let %s add an item to the system tray?", app)
+			out.Title = fmt.Sprintf("Let %s add an item to the system tray?", app)
 			if q.Action == "keep-running" {
-				addLine(fmt.Sprintf("COPY: %s will show its own menu in the system tray and keep running after you close its window. You can quit it from that menu or turn this off in Settings › Apps.", app))
+				addLine(fmt.Sprintf("%s will show its own menu in the system tray and keep running when you close its window. Quit it there or turn this off in Settings › Apps.", app))
 			} else {
-				addLine(fmt.Sprintf("COPY: %s will show its own menu in the system tray while its window is open. You can turn this off anytime in Settings › Apps.", app))
+				addLine(fmt.Sprintf("%s will show its own menu in the system tray while its window is open. You can turn this off in Settings › Apps.", app))
 			}
 		case "always-on-top":
-			out.Title = fmt.Sprintf("COPY: Let %s stay on top of other windows?", app)
-			addLine(fmt.Sprintf("COPY: %s will float above other windows even when you switch to another app. You can turn this off anytime in Settings › Apps.", app))
+			out.Title = fmt.Sprintf("Let %s stay on top of other windows?", app)
+			addLine(fmt.Sprintf("%s will float above other windows even when you switch apps. You can turn this off in Settings › Apps.", app))
 		default:
 			if target != "" {
-				out.Title = fmt.Sprintf("COPY: Let %s keep using %s?", app, target)
-				addLine(fmt.Sprintf("COPY: Next time you open %s, it can use %s again without asking. You can remove this anytime in Settings › Apps.", app, target))
+				out.Title = fmt.Sprintf("Let %s keep using %s?", app, target)
+				addLine(fmt.Sprintf("Next time you open %s, it can use %s without asking. You can remove this in Settings › Apps.", app, target))
 			} else {
-				out.Title = fmt.Sprintf("COPY: Let %s use %s?", app, questionPowerPhrase(q.Power))
+				out.Title = fmt.Sprintf("Let %s use %s?", app, questionPowerPhrase(q.Power))
 			}
 		}
 		addLoads(q.Loads)
 
 	case "appCodeChange":
-		out.Title = fmt.Sprintf("COPY: The code in %s changed since you last allowed it. Keep its access?", app)
+		out.Title = fmt.Sprintf("The code in %s changed since you last allowed it. Keep its access?", app)
 		if ch := q.CodeChange; ch != nil {
 			addLine(questionCodeCounts(ch))
 			if len(ch.Added) > 0 {
-				addLine(fmt.Sprintf("COPY: It now also asks for: %s.", mapPowerPhrases(ch.Added)))
+				addLine(fmt.Sprintf("It now also asks for: %s.", mapPowerPhrases(ch.Added)))
 			}
 			if len(ch.Removed) > 0 {
-				addLine(fmt.Sprintf("COPY: It no longer asks for: %s.", mapPowerPhrases(ch.Removed)))
+				addLine(fmt.Sprintf("It no longer asks for: %s.", mapPowerPhrases(ch.Removed)))
 			}
 			if ch.ValuesOnly {
-				addLine("COPY: Only values inside event handlers changed, which usually means the HTML file app keeps its data in its code.")
+				addLine("Only values inside event handlers changed, which usually means the app keeps its data in its code.")
 			}
 			if len(ch.Held) > 0 {
-				addLine(fmt.Sprintf("COPY: This answer covers: %s.", mapPowerPhrases(ch.Held)))
+				addLine(fmt.Sprintf("This answer covers: %s.", mapPowerPhrases(ch.Held)))
 			}
 			addLoads(q.Loads)
 			if len(ch.Diff) > 0 {
-				out.ShowChanges = "COPY: Show what changed"
-				out.HideChanges = "COPY: Hide changes"
+				out.ShowChanges = "Show what changed"
+				out.HideChanges = "Hide changes"
 				out.Changes = cleanDiffLines(ch.Diff)
 			}
 			if ch.DiffCut {
-				addLine("COPY: Showing only the first 400 changed lines.")
+				addLine("Showing only the first 400 changed lines.")
 			}
 			if ch.NoBefore {
-				addLine("COPY: HTML Clay has no saved copy of the version you last allowed, so only permission changes are shown.")
+				addLine("HTML Clay has no saved copy of the version you last allowed, so only permission changes are shown.")
 			}
 		} else {
 			addLoads(q.Loads)
 		}
 		if sites := cleanQuestionHosts(q.Addresses); len(sites) > 0 {
-			addLine("COPY: The new code also reaches: " + strings.Join(sites, ", "))
+			addLine("The new code also reaches: " + strings.Join(sites, ", "))
 		}
 		if q.Typed {
-			addLine(fmt.Sprintf("COPY: This HTML file wasn't made on %s, so its updated code needs I UNDERSTAND again to keep full access.", thisPC))
+			addLine(fmt.Sprintf("This HTML file wasn't made on %s, so its updated code needs I UNDERSTAND again to keep full access.", thisPC))
 		}
 
 	case "appFullAccess":
-		out.Title = fmt.Sprintf("COPY: Allow %s to run commands and change files on %s?", app, thisPC)
+		out.Title = fmt.Sprintf("Allow %s to run commands and change files on %s?", app, thisPC)
 		addLine(questionFullAccessAction(q.Action, q.Target))
 		addLine(questionOriginLine(q.Origin, goos))
 		if q.Typed && q.Origin == "mine" {
 			// A file the person claimed ("I made this"): no "wasn't made here".
-			addLine(fmt.Sprintf("COPY: Full access lets %s run any command and read, change or delete any file you can reach.", app))
-			addLine(fmt.Sprintf("COPY: A command can also make changes on %s that stay after the app stops, and can change HTML Clay's own settings.", yourPC))
+			addLine(fmt.Sprintf("Full access lets %s run any command and read, change or delete any file you can reach.", app))
+			addLine(fmt.Sprintf("A command can also make changes on %s that stay after the app stops, and can change HTML Clay's own settings.", yourPC))
 		} else if q.Typed {
-			addLine(fmt.Sprintf("COPY: %s wasn't made on %s. Full access lets it run any command and read, change or delete any file you can reach.", app, thisPC))
-			addLine(fmt.Sprintf("COPY: A command can also make changes on %s that stay after the app stops, and can change HTML Clay's own settings.", yourPC))
+			addLine(fmt.Sprintf("%s wasn't made on %s. Full access lets it run any command and read, change or delete any file you can reach.", app, thisPC))
+			addLine(fmt.Sprintf("A command can also make changes on %s that stay after the app stops, and can change HTML Clay's own settings.", yourPC))
 		}
 		addLoads(q.Loads)
 		if q.CodeChange != nil && len(q.CodeChange.Diff) > 0 {
-			out.ShowChanges = "COPY: Show code"
-			out.HideChanges = "COPY: Hide code"
+			out.ShowChanges = "Show code"
+			out.HideChanges = "Hide code"
 			out.Changes = cleanDiffLines(q.CodeChange.Diff)
 		} else {
-			addLine("COPY: HTML Clay couldn't show the code for this version of the HTML file.")
+			addLine("HTML Clay couldn't show the code for this version of the HTML file.")
 		}
 
 	case "appUnpinned":
 		canFix := slices.Contains(q.Answers, "fix-scripts")
 		if q.Origin == "mine" {
 			if canFix {
-				out.Title = fmt.Sprintf("COPY: %s can't have full access yet because this HTML file loads outside scripts without a fixed hash.", app)
-				addLine("COPY: HTML Clay can update your HTML file now and keep the previous version in history.")
+				out.Title = fmt.Sprintf("%s can't have full access yet because this HTML file loads outside scripts without a fixed hash.", app)
+				addLine("HTML Clay can update your HTML file now and keep the previous version in history.")
 			} else {
-				out.Title = fmt.Sprintf("COPY: %s can't have full access yet because this HTML file loads outside scripts without a fixed hash.", app)
-				addLine("COPY: Update the scripts listed below in your HTML file, then try again.")
+				out.Title = fmt.Sprintf("%s can't have full access yet because this HTML file loads outside scripts without a fixed hash.", app)
+				addLine("Update the scripts listed below in your HTML file, then try again.")
 			}
 		} else {
-			out.Title = fmt.Sprintf("COPY: %s can't have full access because this HTML file loads outside scripts without a fixed hash.", app)
-			addLine("COPY: Ask the author to pin each script with a hash or copy it into the HTML file.")
+			out.Title = fmt.Sprintf("%s can't have full access because this HTML file loads outside scripts without a fixed hash.", app)
+			addLine("Ask the author to pin each script with a hash or copy it into the HTML file.")
 		}
 		for _, fix := range q.Fixes {
 			addLine(questionFixLine(fix))
 			if fix.NoVersion {
-				addLine("COPY: If this script changes later, it will stop loading until you pin it again.")
+				addLine("If this script changes later, it will stop loading until you pin it again.")
 			}
 		}
 
@@ -481,32 +480,32 @@ func BuildQuestion(q htmlfileapps.Question, goos string, position, total int) wi
 		if target == "" {
 			target = app
 		}
-		out.Title = fmt.Sprintf("COPY: Treat %s as an HTML file you made?", target)
-		addLine("COPY: HTML Clay stops warning about this HTML file, and an HTML file app installed from it runs as your own app. Only this HTML file counts as yours, not other copies of it.")
-		addLine("COPY: Do not choose this if you did not write this HTML file and do not trust where it came from.")
+		out.Title = fmt.Sprintf("Treat %s as an HTML file you made?", target)
+		addLine("HTML Clay stops warning about this HTML file, and an app installed from it runs as your own. Only this file counts as yours, not other copies of it.")
+		addLine("Do not choose this if you did not write this HTML file and do not trust where it came from.")
 		if q.CodeChange != nil && len(q.CodeChange.Diff) > 0 {
-			out.ShowChanges = "COPY: Show code"
-			out.HideChanges = "COPY: Hide code"
+			out.ShowChanges = "Show code"
+			out.HideChanges = "Hide code"
 			out.Changes = cleanDiffLines(q.CodeChange.Diff)
 		}
 
 	case "installApp":
-		out.Title = fmt.Sprintf("COPY: Install %s as an HTML file app?", app)
+		out.Title = fmt.Sprintf("Install %s as an app?", app)
 		if doc != "" {
-			addLine(fmt.Sprintf("COPY: It opens in its own window and saves back into %s.", doc))
+			addLine(fmt.Sprintf("It opens in its own window and saves back into %s.", doc))
 		}
 		addLine(questionOriginLine(q.Origin, goos))
 		if len(q.MayAskFor) > 0 {
-			addLine(fmt.Sprintf("COPY: This HTML file app may ask for: %s.", mapPowerPhrases(q.MayAskFor)))
-			addLine("COPY: Installing grants none of these yet; the app asks the first time it needs one.")
+			addLine(fmt.Sprintf("This app may ask for: %s.", mapPowerPhrases(q.MayAskFor)))
+			addLine("Installing grants none of these yet. The app asks the first time it needs one.")
 		}
 
 	default:
-		out.Title = fmt.Sprintf("COPY: Allow %s?", app)
+		out.Title = fmt.Sprintf("Allow %s?", app)
 	}
 
 	if q.Typed {
-		out.TypedPrompt = "COPY: Type I UNDERSTAND to confirm"
+		out.TypedPrompt = "Type I UNDERSTAND to confirm"
 		out.TypedPhrase = confirm.TypedPhrase
 	}
 
@@ -575,67 +574,67 @@ func questionButtonLabel(answer string, q htmlfileapps.Question) string {
 		switch answer {
 		case "deny":
 			if q.Typed {
-				return "COPY: Keep Limited"
+				return "Keep Limited"
 			}
-			return "COPY: Not Now"
+			return "Not Now"
 		case "never":
-			return "COPY: Never for This App"
+			return "Never for This App"
 		case "allow":
-			return "COPY: Allow Full Access"
+			return "Allow Full Access"
 		}
 	case "appUnpinned":
 		switch answer {
 		case "deny":
 			if slices.Contains(q.Answers, "fix-scripts") {
-				return "COPY: Not Now"
+				return "Not Now"
 			}
-			return "COPY: OK"
+			return "OK"
 		case "fix-scripts":
 			for _, f := range q.Fixes {
 				if f.Action == "copy" {
-					return "COPY: Copy Into File"
+					return "Copy Into File"
 				}
 			}
-			return "COPY: Pin These Scripts"
+			return "Pin These Scripts"
 		}
 	case "appPower", "appCodeChange":
 		switch answer {
 		case "deny":
-			return "COPY: Not Now"
+			return "Not Now"
 		case "never":
-			return "COPY: Never for This App"
+			return "Never for This App"
 		case "allow":
 			if q.Kind == "appPower" && q.Power == "ai-hourly" {
-				return "COPY: Keep Asking Today"
+				return "Keep Asking Today"
 			}
-			return "COPY: Allow"
+			return "Allow"
 		}
 	case "claimDocument":
 		switch answer {
 		case "deny":
-			return "COPY: Not Now"
+			return "Not Now"
 		case "allow":
-			return "COPY: This File Is Mine"
+			return "This File Is Mine"
 		}
 	case "installApp":
 		switch answer {
 		case "deny":
-			return "COPY: Cancel"
+			return "Cancel"
 		case "install":
-			return "COPY: Install"
+			return "Install"
 		case "installMine":
-			return "COPY: I made this"
+			return "I made this"
 		}
 	}
 	switch answer {
 	case "deny", "deny-document":
-		return "COPY: Don't Allow"
+		return "Don't Allow"
 	case "never":
-		return "COPY: Never for This App"
+		return "Never for This App"
 	case "allow":
-		return "COPY: Allow"
+		return "Allow"
 	default:
-		return "COPY: " + cleanQuestionText(answer, 40)
+		return cleanQuestionText(answer, 40)
 	}
 }
 

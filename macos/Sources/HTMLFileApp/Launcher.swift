@@ -178,7 +178,7 @@ final class HostLink: @unchecked Sendable {
     }
 }
 
-/// Sentences the launcher shows. COPY: placeholders until Carbon writes them.
+/// Sentences the launcher shows.
 enum Words {
     static func openInBrowser() -> String { "Open in Browser" }
     static func showInFinder() -> String { "Show in Finder" }
@@ -197,7 +197,7 @@ enum Words {
         }
     }
     static let commandsStopped = "HTML Clay stopped, so this app's commands were stopped."
-    static func downloadFailed(_ name: String) -> String { "COPY: \(name) couldn't be downloaded." }
+    static func downloadFailed(_ name: String) -> String { "\(name) couldn't be downloaded." }
     static let unsavedTitle = "Your last changes aren't saved"
     static let unsavedLead = "HTML Clay couldn't save them. Close anyway and lose them?"
     static let closeAnyway = "Close Anyway"
@@ -241,8 +241,8 @@ enum Words {
     static func loaderTooOld(_ app: String) -> (String, String) {
         ("\(app) needs to be set up again", "Open HTML Clay, which updates \(app), then open \(app) again.")
     }
-    static let askOpenTitle = "COPY: Open this address in your browser?"
-    static let askOpenConfirm = "COPY: Open in Browser"
+    static let askOpenTitle = "Open this address in your browser?"
+    static let askOpenConfirm = "Open in Browser"
     static func askOpenLead(_ app: String, url: String) -> String {
         var clean = ""
         var count = 0
@@ -259,7 +259,7 @@ enum Words {
             clean.unicodeScalars.append(scalar)
             count += 1
         }
-        return "COPY: \(app) wants to open \(clean) in your default browser."
+        return "\(app) wants to open \(clean) in your default browser."
     }
 }
 

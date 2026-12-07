@@ -6,7 +6,6 @@
 
 typedef int32_t (*HFAEntry)(int32_t loaderVersion, const char *appJSONPath);
 
-// COPY: placeholders until Carbon writes them.
 static void tellPerson(int32_t status) {
     NSString *name = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleName"] ?: @"This app";
     NSString *title, *message;
@@ -18,11 +17,11 @@ static void tellPerson(int32_t status) {
     case HFABundleRefused:
     case HFAAppJSONUnreadable:
         title = [NSString stringWithFormat:@"%@ was changed after HTML Clay installed it", name];
-        message = @"Install it again from its HTML file in HTML Clay.";
+        message = @"Open HTML Clay and install this app again from its HTML file.";
         break;
     default:
         title = [NSString stringWithFormat:@"%@ can't open", name];
-        message = @"HTML Clay's window code didn't pass its check. Install HTML Clay again from htmlclay.com.";
+        message = @"HTML Clay is damaged or couldn't be verified. Install HTML Clay again from htmlclay.com.";
         break;
     }
     BOOL download = status != HFABundleRefused && status != HFAAppJSONUnreadable;

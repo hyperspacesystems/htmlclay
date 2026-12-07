@@ -105,7 +105,7 @@ const (
 	TextWaitingAppShortcut         = "Let %s use the shortcut %s?"                                          // copy: Carbon, milestone 5 question title: the app's name and the key combination
 	TextWaitingAppMenuBar          = "Let %s add an item to the menu bar?"                                  // copy: Carbon, milestone 5 question title: the app's name
 	TextWaitingAppAlwaysOnTop      = "Let %s stay on top of other windows?"                                 // copy: Carbon, milestone 5 question title: the app's name
-	TextWaitingAppAI               = "COPY: Let %s ask AI?"                                                 // copy: COPY placeholder, waiting item title for Ask AI question: the app's name
+	TextWaitingAppAI               = "Let %s use Ask AI?"                                                   // copy: COPY placeholder, waiting item title for Ask AI question: the app's name
 	TextWaitingAppAIHourly         = "%s has asked AI 60 times in the last hour. Let it keep asking today?" // copy: Carbon, milestone 7b hourly Ask AI question title: the app's name
 	TextWaitingClaimDocument       = "Treat %s as an HTML file you made?"                                   // copy: Carbon, milestone 7b This File Is Mine question title: the HTML file's name
 	TextWaitingAppCodeChange       = "The code in %s changed since you last allowed it. Keep its access?"   // copy: Carbon, milestone 3 code-change question title: the app's name
@@ -129,7 +129,7 @@ const (
 	TextNoticeAddedToTeamBodyCLI   = "Run htmlclay sync setup to set up its folder." // copy: Linux system notification body, names the command, max 120 chars
 	// COPY: placeholder until Carbon's copy pass
 	TextNoticeFirstCommandBody         = "Started %s after an outside edit. Open HTML Clay to stop it."
-	TextNoticeOutsideScriptChangedBody = "COPY: %s served different bytes; HTML Clay kept its original copy."
+	TextNoticeOutsideScriptChangedBody = "%s changed on its site. HTML Clay kept using the saved copy."
 	TextTrayPauseSyncing               = "Pause syncing"  // copy: tray item, Windows and Linux, max 30 chars
 	TextTrayResumeSyncing              = "Resume syncing" // copy: tray item, Windows and Linux, max 30 chars
 	TextTrayOneConflict                = "1 conflict…"    // copy: tray item opening Needs you, max 30 chars
@@ -147,7 +147,7 @@ const (
 	TextMenuNeedsYou             = "Needs you (%d)"                                                                                                       // copy: one menu, submenu title
 	TextMenuOpenDashboard        = "Open dashboard"                                                                                                       // copy: one menu
 	TextMenuOpenFile             = "Open a file…"                                                                                                         // copy: one menu
-	TextMenuInstallApp           = "COPY: Install an HTML file as an app…"                                                                                // copy: one menu
+	TextMenuInstallApp           = "Install an app…"                                                                                                      // copy: one menu
 	TextMenuRecent               = "Recent HTML files"                                                                                                    // copy: one menu, submenu title
 	TextMenuNoRecent             = "No recent HTML files"                                                                                                 // copy: one menu, the disabled row inside an empty Recent HTML files
 	TextMenuRecovered            = "Recovered changes…"                                                                                                   // copy: one menu, shown only when there is at least one
@@ -306,8 +306,8 @@ const (
 	TextGrantServeYes          = "Serve"
 	TextGrantSync              = "Sync this folder with hyperclay.com?\n\n%s\n\nIts files will stay in step with your hyperclay.com account."
 	TextGrantSyncYes           = "Sync"
-	TextGrantSharedOff         = "COPY: Stop asking before new code runs in this folder?\n\n%s\n\nApps here will run code that arrives through %s without asking you first."
-	TextGrantSharedOffYes      = "COPY: Stop asking"
+	TextGrantSharedOff         = "Stop asking before new code runs in this folder?\n\n%s\n\nApps here will run code that arrives through %s without asking you first."
+	TextGrantSharedOffYes      = "Stop asking"
 	TextGrantMerge             = "Merge this folder into the trusted folder around it?\n\n%s\n\nIts HTML files move to the outer folder's address, and anything they saved in your browser stays at the old address. Your files on disk do not move."
 	TextGrantMergeYes          = "Merge"
 	TextGrantAllTrusted        = "Let all HTML files in your trusted folders use %s? Team folders still ask one HTML file at a time."
@@ -323,7 +323,7 @@ const (
 	TextGrantRelinkPick        = "Choose where this folder moved."
 	TextGrantTeamPick          = "Choose where this team folder goes on your Mac."
 	TextGrantOpenPick          = "Choose a file to open in HTML Clay"
-	TextGrantInstallPick       = "COPY: Choose an HTML file to install as an app"
+	TextGrantInstallPick       = "Choose an HTML file to install as an app"
 	TextGrantConnectTitle      = "Connect Hyperclay"
 	TextGrantConnectMessage    = "Paste your sync key (starts with hcsk_) from hyperclay.com/dashboard.\n\nNothing syncs until you pick a folder."
 	TextGrantProgramPick       = "Choose the program file that HTML files may run."

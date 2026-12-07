@@ -425,7 +425,7 @@ final class RequestFlowTests: XCTestCase {
     /// saying `"wasn't made on this Mac"` on a claimed `"yours"` app.
     /// Bugs that fail it: missing `case "ai"` so `smallPowerTitle` falls through
     /// to `keepTitle("Focus Timer", "")` (`"Let Focus Timer keep using ?"`), or
-    /// contradicting `"COPY: Yours"` with `"wasn't made on this Mac"`.
+    /// contradicting `"Yours"` with `"wasn't made on this Mac"`.
     func testAskAIPowerQuestionUsesAskAIWordingAndClaimedFullAccessAvoidsContradiction() {
         let title = Strings.Request.smallPowerTitle("ai", app: "Focus Timer", target: "")
         let body = Strings.Request.smallPowerBody("ai", app: "Focus Timer", target: "", keepRunning: false)

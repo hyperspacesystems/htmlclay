@@ -131,7 +131,7 @@ func TestElsewhereAppTabAndNetworkLimit(t *testing.T) {
 			placeholder := func(res *http.Response, what string) {
 				t.Helper()
 				text := body(res)
-				if res.StatusCode != http.StatusOK || !strings.Contains(text, "COPY: Installed as an app") || strings.Contains(text, "ext v1") {
+				if res.StatusCode != http.StatusOK || !strings.Contains(text, "Installed as an app") || strings.Contains(text, "ext v1") {
 					t.Fatalf("%s = %d %q, want the placeholder, not the file", what, res.StatusCode, text)
 				}
 				if res.Header.Get("Cache-Control") != "no-store" || !strings.Contains(res.Header.Get("Content-Security-Policy"), "default-src 'none'") {

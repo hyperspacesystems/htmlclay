@@ -11,7 +11,7 @@ public enum Strings {
         public static let noDocumentsTitle = "No HTML files yet"
         public static let noDocumentsSub = "Double-click any .htmlclay file in Finder."
         public static let openAFile = "Open a file…"
-        public static let installAnApp = "COPY: Install an HTML file…"
+        public static let installAnApp = "Install an app…"
         public static let startFromTemplate = "Start from a template"
         public static let review = "Review"
         public static let answer = "Answer"
@@ -63,7 +63,7 @@ public enum Strings {
         public static let quit = "Quit HTML Clay"
         public static let rowOpen = "Open"
         public static let versionHistory = "Version history…"
-        public static let installApp = "COPY: Install an HTML file as an app…"
+        public static let installApp = "Install an app…"
         public static let showInFinder = "Show in Finder"
         public static let exportZip = "Export as zip…"
         public static let recoverMissing = "Recover missing file…"
@@ -87,8 +87,8 @@ public enum Strings {
         public static let localSub = "No account needed. It works offline."
         public static let moreTitle = "Local sites and folder sync"
         public static let openDashboard = "Open Dashboard"
-        // copy: the welcome screen's secondary button, left of Open Dashboard (David's wording, 2026-11-26)
-        public static let openFile = "Open .htmlclay file"
+        // copy: the welcome screen's secondary button, left of Open Dashboard (David's wording, 2026-12-05)
+        public static let openFile = "Open an .htmlclay file"
         public static let allSet = "I'm all set"
         public static let openSettings = "Open Settings"
         public static let menuBarHint = "HTML Clay stays in your menu bar:"
@@ -124,25 +124,25 @@ public enum Strings {
         public static let originEcosystem = "Signed by HTML Clay"
         public static let originTeam = "From a shared folder"
         public static let originUnknown = "From outside this Mac"
-        public static let unnamedApp = "COPY: HTML file app"
-        public static let ownerYours = "COPY: Yours"
-        public static let ownerElsewhere = "COPY: From elsewhere"
-        public static let codeStateTitle = "COPY: Code"
-        public static let codeStateAccepted = "COPY: Accepted"
-        public static let codeStatePending = "COPY: Waiting for approval"
-        public static let codeStatePendingSub = "COPY: Full access and kept folders wait until you review the updated code."
-        public static let clipboardReadsTitle = "COPY: Clipboard reads"
+        public static let unnamedApp = "HTML file app"
+        public static let ownerYours = "Yours"
+        public static let ownerElsewhere = "From elsewhere"
+        public static let codeStateTitle = "Code"
+        public static let codeStateAccepted = "Accepted"
+        public static let codeStatePending = "Waiting for approval"
+        public static let codeStatePendingSub = "Full access and kept folders wait until you review the updated code."
+        public static let clipboardReadsTitle = "Clipboard reads"
         public static func clipboardReadsValue(_ count: Int) -> String {
-            count == 1 ? "COPY: 1 background read" : "COPY: \(count) background reads"
+            count == 1 ? "1 background read" : "\(count) background reads"
         }
         public static func activityClipboardReads(_ reads: Int) -> String {
-            reads == 1 ? "COPY: 1 clipboard read" : "COPY: \(reads) clipboard reads"
+            reads == 1 ? "1 clipboard read" : "\(reads) clipboard reads"
         }
-        public static let claimTitle = "COPY: Ownership"
-        public static let claimSub = "COPY: Confirm this HTML file is yours with a typed phrase so it runs as your own app."
-        public static let claimButton = "COPY: I made this…"
+        public static let claimTitle = "Ownership"
+        public static let claimSub = "Confirm this HTML file is yours with a typed phrase so it runs as your own app."
+        public static let claimButton = "I made this…"
         public static func stopNoticeBanner(name: String, command: String) -> String {
-            "COPY: \(name) started \(command) for the first time after an outside edit."
+            "\(name) started \(command) for the first time after an outside edit."
         }
         public static let spotlightDescription = "HTML file app"
         public static let renameField = "App name"
@@ -152,8 +152,8 @@ public enum Strings {
         public static let uninstallLead = "The app and its permissions go away. Your file and its versions stay where they are."
         public static let uninstallConfirm = "Uninstall"
         public static let uninstallCancel = "Cancel"
-        public static let mayAskNoteYours = "COPY: Your app can use these as soon as it is installed, except full access, which it asks for first."
-        public static let mayAskNoteElsewhere = "COPY: Notifications, copying to the clipboard, the menu bar and staying on top work as soon as it is installed. Keyboard shortcuts, reading the clipboard, Ask AI and full access ask first."
+        public static let mayAskNoteYours = "Your app can use these right away, except full access, which asks first."
+        public static let mayAskNoteElsewhere = "Notifications, copying to the clipboard, tray or menu bar items and staying on top work right away. Shortcuts, reading the clipboard, Ask AI and full access ask first."
         public static func renameTitle(_ name: String) -> String { "Rename \(name)" }
         public static func uninstallTitle(_ name: String) -> String { "Uninstall \(name)?" }
         public static let runningNowTitle = "Running now"
@@ -179,7 +179,7 @@ public enum Strings {
         public static let keptEmpty = "No folders or files kept for next time."
         public static let askAITitle = "Ask AI"
         public static let askAISub = "When on, this HTML file app can send questions to your AI Editing engine without asking."
-        public static let askAISubElsewhere = "COPY: When on, this HTML file app may ask once before it sends questions to your AI Editing engine. When off, it never can."
+        public static let askAISubElsewhere = "When on, this app asks once before sending questions to your AI Editing engine. When off, it never can."
         public static func neverLine(_ power: String) -> String { "You chose Never for \(powerName(power))" }
         public static let allowAsking = "Allow Asking"
         public static let revokeAll = "Revoke All"
@@ -187,12 +187,12 @@ public enum Strings {
         public static let revokeAllBody = "Every kept folder and file and every permission you allowed will be removed, and the app will ask again next time. Your Ask AI setting and Never choices stay as they are."
         public static let revokeAllCancel = "Cancel"
         public static let revokeAllConfirm = "Revoke All"
-        public static let pagesTitle = "COPY: Pages that can run commands"
-        public static let pageAllowed = "COPY: Can run commands on this Mac"
-        public static let pageNever = "COPY: Never asks to run commands"
+        public static let pagesTitle = "Pages that can run commands"
+        public static let pageAllowed = "Can run commands on this Mac"
+        public static let pageNever = "Never asks to run commands"
         public static let pageRemove = "Remove…"
-        public static func pageRemoveTitle(_ page: String) -> String { "COPY: Remove \(page)?" }
-        public static let pageRemoveBody = "COPY: Commands it started stop now, and it asks again the next time it runs one."
+        public static func pageRemoveTitle(_ page: String) -> String { "Remove \(page)?" }
+        public static let pageRemoveBody = "Commands it started stop now, and it asks again the next time it runs one."
         public static let pageRemoveCancel = "Cancel"
         public static let pageRemoveConfirm = "Remove"
         public static let activityTitle = "Recent activity"
@@ -294,7 +294,7 @@ public enum Strings {
             case "clipboard": return "May ask for: use the clipboard"
             case "notifications": return "May ask for: show notifications"
             case "always-on-top": return "May ask for: stay on top of other windows"
-            case "ai": return "COPY: May ask for: use Ask AI"
+            case "ai": return "May ask for: use Ask AI"
             default: return nil
             }
         }
@@ -435,17 +435,17 @@ public enum Strings {
         public static let onlyOnThisMacSub = "Connect your Hyperclay account to sync folders."
         public static let connect = "Connect…"
         public static let folderHistory = "Folder history"
-        public static func sharedTitle(_ service: String) -> String { "COPY: Ask before new code from \(service) runs" }
-        public static let sharedSub = "COPY: Apps in this folder ask you before running code that changed somewhere other than this computer."
-        public static let sharedAppSub = "COPY: For every app in the folder that holds this app's file."
+        public static func sharedTitle(_ service: String) -> String { "Ask before new code from \(service) runs" }
+        public static let sharedSub = "Apps in this folder ask you before running code that changed somewhere other than this computer."
+        public static let sharedAppSub = "Applies to every app in this HTML file's folder."
         /// The question before a shared switch turns off: the host's words
         /// (TextGrantSharedOff and TextGrantSharedOffYes in internal/appcore/copy.go),
         /// which Windows and Linux ask in a dialog of their own.
-        public static let sharedOffTitle = "COPY: Stop asking before new code runs in this folder?"
+        public static let sharedOffTitle = "Stop asking before new code runs in this folder?"
         public static func sharedOffMessage(_ path: String, _ service: String) -> String {
-            "\(path)\n\nCOPY: Apps here will run code that arrives through \(service) without asking you first."
+            "\(path)\n\nApps here will run code that arrives through \(service) without asking you first."
         }
-        public static let sharedOffConfirm = "COPY: Stop asking"
+        public static let sharedOffConfirm = "Stop asking"
         public static let cancel = "Cancel"
         public static let disconnect = "Disconnect"
         public static func pathLine(path: String, documents: Int) -> String { "\(path) · \(documents) HTML files" }
@@ -800,26 +800,25 @@ public enum Strings {
         public static let dontAllow = "Don't allow"
         public static let allow = "Allow"
         public static let keepAskingToday = "Keep Asking Today"
-        // COPY: the install question, placeholders until Carbon writes them.
         public static func installTitle(_ name: String) -> String { "Install \(name) as an app?" }
         public static func installLead(_ document: String) -> String { "It opens in its own window and saves to \(document). It goes in HTML Clay Apps, in the Applications folder in your home folder." }
         public static let installApp = "Install"
-        public static let installMine = "COPY: I made this"
-        public static let installCancel = "COPY: Cancel"
-        public static let installOwnerYours = "COPY: Yours"
-        public static let installOwnerElsewhere = "COPY: From elsewhere"
+        public static let installMine = "I made this"
+        public static let installCancel = "Cancel"
+        public static let installOwnerYours = "Yours"
+        public static let installOwnerElsewhere = "From elsewhere"
         public static func installAddresses(_ addresses: [String]) -> String {
-            "COPY: It can reach only these sites: \(addresses.joined(separator: ", "))"
+            "It can reach only these sites: \(addresses.joined(separator: ", "))"
         }
-        public static let installNoAddresses = "COPY: It can't reach any other site."
+        public static let installNoAddresses = "It can't reach any websites."
         public static func codeChangeAddresses(_ addresses: [String]) -> String {
-            "COPY: The new code also reaches: \(addresses.joined(separator: ", "))"
+            "The new code also reaches: \(addresses.joined(separator: ", "))"
         }
-        public static let installClipboardBackground = "COPY: Can read your clipboard in the background while open."
+        public static let installClipboardBackground = "Can read your clipboard in the background while open."
         public static func keepTitle(_ app: String, _ folder: String) -> String { "Let \(app) keep using \(folder)?" }
         public static func smallPowerTitle(_ power: String, app: String, target: String) -> String {
             switch power {
-            case "ai": return "COPY: Let \(app) use Ask AI?"
+            case "ai": return "Let \(app) use Ask AI?"
             case "ai-hourly": return "\(app) has asked AI 60 times in the last hour. Let it keep asking today?"
             case "notifications": return "Let \(app) show notifications?"
             case "clipboard": return "Let \(app) copy to the clipboard?"
@@ -832,7 +831,7 @@ public enum Strings {
         }
         public static func smallPowerBody(_ power: String, app: String, target: String, keepRunning: Bool) -> String {
             switch power {
-            case "ai": return "COPY: Ask AI runs your AI Editing agent and uses your AI plan. You can turn this off anytime in Settings › Apps."
+            case "ai": return "Ask AI runs your AI agent and uses your AI plan. You can turn this off in Settings › Apps."
             case "ai-hourly": return "Each Ask AI request runs your AI agent and uses your AI plan. Keep Asking Today removes the hourly limit for this HTML file app until midnight. Not Now makes the app wait until it is under 60 in an hour again. Never for This App keeps the 60 an hour limit for good and never asks about it again, while Ask AI stays on."
             case "notifications": return "\(app) can show alerts on this Mac while it runs. You can turn this off anytime in Settings › Apps."
             case "clipboard": return "\(app) can copy text to your clipboard, replacing what you copied last, without reading what is there now. You can remove this anytime in Settings › Apps."
@@ -854,7 +853,7 @@ public enum Strings {
         }
         public static let notNow = "Not Now"
         public static let neverForThisApp = "Never for This App"
-        public static let neverForThisPage = "COPY: Never for This Page"
+        public static let neverForThisPage = "Never for This Page"
         public static func codeChangeTitle(_ app: String) -> String { "The code in \(app) changed since you last allowed it. Keep its access?" }
         public static func codeChangeCovers(_ held: [String]) -> String { held.isEmpty ? "" : "This answer covers: \(held.map(powerName).joined(separator: ", "))." }
         public static func codeChangeAdded(_ added: [String]) -> String { added.isEmpty ? "" : "It now also asks for: \(added.map(powerName).joined(separator: ", "))." }
@@ -903,7 +902,7 @@ public enum Strings {
             "\(app) wasn't made on this Mac. Full access lets it run any command and read, change or delete any file you can reach."
         }
         public static func fullAccessClaimedWarning(_ app: String) -> String {
-            "COPY: Full access lets \(app) run any command and read, change or delete any file you can reach."
+            "Full access lets \(app) run any command and read, change or delete any file you can reach."
         }
         public static let fullAccessLimit = "A command can also make changes on your Mac that stay after the app stops, and can change HTML Clay's own settings."
         public static let typeToConfirm = "Type I UNDERSTAND to confirm"
@@ -1057,8 +1056,8 @@ public enum Strings {
         public static func alreadyServed(_ name: String) -> String { "\(name) is already served." }
     }
     public enum AddFolderSheet {
-        public static func title(_ name: String) -> String { "COPY: Add \(name)?" }
-        public static let add = "COPY: Add Folder"
+        public static func title(_ name: String) -> String { "Add \(name)?" }
+        public static let add = "Add Folder"
     }
     public enum TrustSheet {
         public static let htmlclay = ".htmlclay"
@@ -1089,7 +1088,7 @@ public enum Strings {
         public static let menuTitle = "Preview"
         public static let pretend = "Pretend I am"
         public static let wouldOpenFile = "Build 1: this would ask you to choose a .htmlclay file."
-        public static let wouldInstallApp = "COPY: Build 1: this would ask you to choose an HTML file to install."
+        public static let wouldInstallApp = "Build 1: this would ask you to choose an HTML file to install."
         public static let showRequest = "Show a request"
         public static func requestKind(_ kind: ProgramRequest.Kind) -> String {
             switch kind {
@@ -1324,8 +1323,8 @@ public enum Strings {
     public enum Open {
         public static func cantOpenTitle(_ name: String) -> String { "Can't open \"\(name)\"" }
         public static let cantOpenFallback = "Something went wrong. Try opening it again."
-        public static func cantInstallTitle(_ name: String) -> String { "COPY: Can't install \"\(name)\"" }
-        public static let cantInstallFallback = "COPY: Something went wrong. Try installing it again."
+        public static func cantInstallTitle(_ name: String) -> String { "Can't install \"\(name)\"" }
+        public static let cantInstallFallback = "Something went wrong. Try installing it again."
         public static let ok = "OK"
     }
     public enum Notify {
@@ -1359,7 +1358,7 @@ public enum Strings {
             case .appFirstCommandAfterEdit:
                 let name = RequestControls.cleanText(notice.name)
                 let command = RequestControls.cleanText(notice.detail)
-                return "COPY: \(name.isEmpty ? Apps.unnamedApp : name) started \(command.isEmpty ? "a program" : command)"
+                return "\(name.isEmpty ? Apps.unnamedApp : name) started \(command.isEmpty ? "a program" : command)"
             }
         }
         public static func body(_ notice: HostNotice) -> String {
@@ -1369,7 +1368,7 @@ public enum Strings {
             case .addedToTeam: return "Set it up on this Mac in Settings › Folders."
             case .scriptsNotFixed: return "Its HTML file changed or couldn't be saved, so the file was left untouched. Try again in the app."
             case .newAppFailed: return "Your AI engine stopped or didn\u{2019}t return a usable HTML file, so HTML Clay saved nothing. Try again from the menu bar, or check AI Editing settings."
-            case .appFirstCommandAfterEdit: return "COPY: First time after an outside edit to its HTML file. Open Settings › Apps to stop it if you didn't expect this."
+            case .appFirstCommandAfterEdit: return "First time after an outside edit to its HTML file. Open Settings › Apps to stop it if you didn't expect this."
             }
         }
         // copy: live notification card button, max 16 chars
@@ -1380,7 +1379,7 @@ public enum Strings {
             case .addedToTeam: return "Set up"
             case .scriptsNotFixed: return "App settings"
             case .newAppFailed: return "Open AI Settings"
-            case .appFirstCommandAfterEdit: return "COPY: App settings"
+            case .appFirstCommandAfterEdit: return "App settings"
             }
         }
         // copy: live notification card, why it shows in the corner instead of Notification Center, max 80 chars
@@ -1484,22 +1483,21 @@ extension Strings.Preview {
         }
     }
 }
-// COPY: Safari fallback window placeholders until Carbon's copy pass writes final words.
 extension Strings { public enum SafariWindow {
-    public static let copyAddress = "COPY: Copy Address"
-    public static let unsavedTitle = "COPY: Your last changes aren't saved"
-    public static let closeLead = "COPY: HTML Clay couldn't save them. Close anyway and lose them?"
-    public static let closeAnyway = "COPY: Close Anyway"
-    public static let keepOpen = "COPY: Keep Open"
-    public static let reloadLead = "COPY: HTML Clay couldn't save them. Reload anyway and lose them?"
-    public static let reloadAnyway = "COPY: Reload Anyway"
-    public static let quitLead = "COPY: HTML Clay couldn't save them. Quit anyway and lose them?"
-    public static let quitAnyway = "COPY: Quit Anyway"
-    public static let leaveLead = "COPY: HTML Clay couldn't save them. Leave this page anyway and lose them?"
-    public static let leaveAnyway = "COPY: Leave Page"
-    public static func downloadFailed(_ name: String) -> String { "COPY: \(name) couldn't be downloaded." }
-    public static func crashedTitle(_ title: String) -> String { "COPY: \(title) stopped working" }
-    public static let crashedLead = "COPY: The page stopped twice in a minute. Reload it, or close the window."
+    public static let copyAddress = "Copy Address"
+    public static let unsavedTitle = "Your last changes aren't saved"
+    public static let closeLead = "HTML Clay couldn't save them. Close anyway and lose them?"
+    public static let closeAnyway = "Close Anyway"
+    public static let keepOpen = "Keep Open"
+    public static let reloadLead = "HTML Clay couldn't save them. Reload anyway and lose them?"
+    public static let reloadAnyway = "Reload Anyway"
+    public static let quitLead = "HTML Clay couldn't save them. Quit anyway and lose them?"
+    public static let quitAnyway = "Quit Anyway"
+    public static let leaveLead = "HTML Clay couldn't save them. Leave this page anyway and lose them?"
+    public static let leaveAnyway = "Leave Page"
+    public static func downloadFailed(_ name: String) -> String { "\(name) couldn't be downloaded." }
+    public static func crashedTitle(_ title: String) -> String { "\(title) stopped working" }
+    public static let crashedLead = "The page stopped twice in a minute. Reload it, or close the window."
     public static let reload = "Reload"
     public static let close = "Close"
     public static let print = "Print…"
@@ -1510,7 +1508,7 @@ extension Strings { public enum SafariWindow {
     public static let findUseSelection = "Use Selection for Find"
     public static let findPlaceholder = "Find"
     public static let findDone = "Done"
-    public static let findNone = "COPY: No matches"
+    public static let findNone = "No matches"
     public static let actualSize = "Actual Size"
     public static let zoomIn = "Zoom In"
     public static let zoomOut = "Zoom Out"

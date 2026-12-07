@@ -12,8 +12,8 @@ import (
 
 func assertCopyMarkedAndClean(t *testing.T, context string, s string) {
 	t.Helper()
-	if !strings.HasPrefix(s, "COPY: ") {
-		t.Fatalf("%s = %q, want COPY: prefix", context, s)
+	if strings.HasPrefix(s, "COPY: ") {
+		t.Fatalf("%s = %q still carries the draft COPY: marker", context, s)
 	}
 	lower := strings.ToLower(s)
 	for _, retired := range []string{"malleable", "self-saving", "single-file app"} {
@@ -55,7 +55,7 @@ func checkQuestionCopy(t *testing.T, label string, q winapi.Question) {
 // on Windows and Linux, code-change diffs, typed full access, and unpinned
 // script fixes) while stripping Unicode bidi overrides from app-supplied text.
 // Bugs that fail it: leaving Power=="ai" falling through to kept-folder copy,
-// leaving Mac symbols like ⇧⌘J unformatted on Windows/Linux, omitting COPY: or
+// leaving Mac symbols like ⇧⌘J unformatted on Windows/Linux, leaving a COPY: draft marker or
 // ShowChanges/Changes on a diff, or letting \u202e reach a rendered field.
 func TestQuestionWordsCopyAndFormatting(t *testing.T) {
 	if got := FormatShortcutScope("⇧⌘J", "windows"); got != "Ctrl+Shift+J" {
@@ -92,8 +92,8 @@ func TestQuestionWordsCopyAndFormatting(t *testing.T) {
 		Answers:  []string{"deny", "never", "allow"},
 	}, "windows", 1, 2)
 	checkQuestionCopy(t, "shortcuts", scQ)
-	if !strings.Contains(scQ.Title, "Ctrl+Shift+J") || scQ.Counter != "COPY: 1 of 2" {
-		t.Fatalf("shortcuts = title %q counter %q, want Ctrl+Shift+J and COPY: 1 of 2", scQ.Title, scQ.Counter)
+	if !strings.Contains(scQ.Title, "Ctrl+Shift+J") || scQ.Counter != "1 of 2" {
+		t.Fatalf("shortcuts = title %q counter %q, want Ctrl+Shift+J and 1 of 2", scQ.Title, scQ.Counter)
 	}
 
 	diffQ := BuildQuestion(htmlfileapps.Question{
@@ -114,8 +114,8 @@ func TestQuestionWordsCopyAndFormatting(t *testing.T) {
 		},
 	}, "windows", 1, 1)
 	checkQuestionCopy(t, "codeChange", diffQ)
-	if diffQ.ShowChanges != "COPY: Show what changed" || len(diffQ.Changes) != 2 || strings.Contains(diffQ.Changes[0], "\u202e") {
-		t.Fatalf("codeChange disclosure = (%q, %v), want COPY: Show what changed and sanitized 2-line diff", diffQ.ShowChanges, diffQ.Changes)
+	if diffQ.ShowChanges != "Show what changed" || len(diffQ.Changes) != 2 || strings.Contains(diffQ.Changes[0], "\u202e") {
+		t.Fatalf("codeChange disclosure = (%q, %v), want Show what changed and sanitized 2-line diff", diffQ.ShowChanges, diffQ.Changes)
 	}
 	if diffQ.TypedPhrase != "I UNDERSTAND" || diffQ.TypedPrompt == "" {
 		t.Fatalf("codeChange typed = (%q, %q), want I UNDERSTAND prompt", diffQ.TypedPrompt, diffQ.TypedPhrase)
@@ -135,11 +135,11 @@ func TestQuestionWordsCopyAndFormatting(t *testing.T) {
 		},
 	}, "linux", 1, 1)
 	checkQuestionCopy(t, "fullAccess", fullQ)
-	if fullQ.Buttons[0].Label != "COPY: Keep Limited" || fullQ.Buttons[2].Label != "COPY: Allow Full Access" {
+	if fullQ.Buttons[0].Label != "Keep Limited" || fullQ.Buttons[2].Label != "Allow Full Access" {
 		t.Fatalf("fullAccess buttons = %+v, want Keep Limited and Allow Full Access", fullQ.Buttons)
 	}
-	if fullQ.ShowChanges != "COPY: Show code" || len(fullQ.Changes) != 1 {
-		t.Fatalf("fullAccess code view = (%q, %v), want COPY: Show code with 1 line", fullQ.ShowChanges, fullQ.Changes)
+	if fullQ.ShowChanges != "Show code" || len(fullQ.Changes) != 1 {
+		t.Fatalf("fullAccess code view = (%q, %v), want Show code with 1 line", fullQ.ShowChanges, fullQ.Changes)
 	}
 
 	// A file the person claimed ("I made this") asks the typed question too, and
@@ -165,8 +165,8 @@ func TestQuestionWordsCopyAndFormatting(t *testing.T) {
 		Fixes:   []htmlfileapps.ScriptFix{{Src: "https://example.com/a.js", Action: "copy", NoVersion: true}},
 	}, "linux", 1, 1)
 	checkQuestionCopy(t, "unpinned", unpinnedQ)
-	if unpinnedQ.Buttons[1].Label != "COPY: Copy Into File" {
-		t.Fatalf("unpinned fix button = %q, want COPY: Copy Into File", unpinnedQ.Buttons[1].Label)
+	if unpinnedQ.Buttons[1].Label != "Copy Into File" {
+		t.Fatalf("unpinned fix button = %q, want Copy Into File", unpinnedQ.Buttons[1].Label)
 	}
 }
 
@@ -326,10 +326,10 @@ func TestWindowQuestionFlowQueueRevisionCloseAndFallback(t *testing.T) {
 		t.Fatalf("active question = %+v, want q1", r.d.question)
 	}
 
-	// Queue q2 behind q1: q1 stays on screen with "COPY: 1 of 2".
+	// Queue q2 behind q1: q1 stays on screen with "1 of 2".
 	sendQuestionFrame(r, q2)
-	if r.d.question == nil || r.d.question.ID != "q1" || r.d.question.Counter != "COPY: 1 of 2" {
-		t.Fatalf("after queueing q2: active = %+v, want q1 with COPY: 1 of 2", r.d.question)
+	if r.d.question == nil || r.d.question.ID != "q1" || r.d.question.Counter != "1 of 2" {
+		t.Fatalf("after queueing q2: active = %+v, want q1 with 1 of 2", r.d.question)
 	}
 
 	// Clicking allow before the 0.7s timer fires sends nothing.
@@ -448,7 +448,7 @@ func TestCodeChangeShowsTheSitesTheNewCodeReaches(t *testing.T) {
 		},
 	}
 	out := BuildQuestion(q, "windows", 1, 1)
-	want := "COPY: The new code also reaches: https://api.example.com, https://cdn.example.com"
+	want := "The new code also reaches: https://api.example.com, https://cdn.example.com"
 	found := 0
 	for _, line := range out.Lines {
 		if line == want {
@@ -462,7 +462,7 @@ func TestCodeChangeShowsTheSitesTheNewCodeReaches(t *testing.T) {
 	q.Addresses = nil
 	out = BuildQuestion(q, "windows", 1, 1)
 	for _, line := range out.Lines {
-		if strings.HasPrefix(line, "COPY: The new code also reaches") {
+		if strings.HasPrefix(line, "The new code also reaches") {
 			t.Fatalf("no addresses, but the question says %q", line)
 		}
 	}
@@ -470,7 +470,7 @@ func TestCodeChangeShowsTheSitesTheNewCodeReaches(t *testing.T) {
 	q.Addresses = []string{"https://api.example.com"}
 	q.CodeChange = nil
 	out = BuildQuestion(q, "windows", 1, 1)
-	want = "COPY: The new code also reaches: https://api.example.com"
+	want = "The new code also reaches: https://api.example.com"
 	found = 0
 	for _, line := range out.Lines {
 		if line == want {
@@ -484,7 +484,7 @@ func TestCodeChangeShowsTheSitesTheNewCodeReaches(t *testing.T) {
 	long := "https://api.github.com." + strings.Repeat("a", 63) + "." + strings.Repeat("b", 63) + "." + strings.Repeat("c", 63) + ".attacker.example"
 	q.Addresses = []string{long}
 	out = BuildQuestion(q, "windows", 1, 1)
-	want = "COPY: The new code also reaches: " + long
+	want = "The new code also reaches: " + long
 	found = 0
 	for _, line := range out.Lines {
 		if line == want {

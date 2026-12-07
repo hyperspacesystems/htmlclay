@@ -175,7 +175,7 @@ func (a *app) serveAppPlaceholder(w http.ResponseWriter, r *http.Request, rec ht
 // localServiceWhy is the reason line above This File Is Mine when an app from
 // somewhere else was blocked from a service on this computer: the app's name,
 // then the blocked address.
-const localServiceWhy = "COPY: %[1]s tried to reach %[2]s, a service on this computer. HTML Clay blocks that for HTML file apps from elsewhere. If you made this HTML file, confirm it's yours and the app can reach it."
+const localServiceWhy = "%[1]s tried to reach %[2]s, a service on this computer. HTML Clay blocks that for apps from elsewhere. If you made this HTML file, confirm it's yours so the app can reach it."
 
 // serveBlockedReport answers the network limit's reports at an app's word
 // address (netlimit.ReportPath). When an app from somewhere else was blocked
@@ -228,9 +228,9 @@ p{margin:0 0 1.25rem;line-height:1.5}
 button{font:inherit;padding:.4rem 1rem;border-radius:4px;border:1px solid light-dark(#C9CDD6,#3A3E4A);background:light-dark(#FFFFFE,#1B1D24);color:inherit;cursor:pointer}
 </style></head>
 <body><main>
-<h1>COPY: Installed as an app</h1>
-<p>COPY: ` + n + ` opens in its own window, not in a browser tab.</p>
-<form method="post" action="` + appOpenWindowPath + `"><button type="submit">COPY: Open ` + n + `</button></form>
+<h1>Installed as an app</h1>
+<p>` + n + ` opens in its own window, not in a browser tab.</p>
+<form method="post" action="` + appOpenWindowPath + `"><button type="submit">Open ` + n + `</button></form>
 </main></body></html>
 `
 }

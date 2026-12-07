@@ -3,7 +3,7 @@
   "protocol": 1,
   "package": "0.16.0",
   "entry": {
-    "javascript": "main-SNTS57D2.js",
+    "javascript": "main-7NZUZOKI.js",
     "css": [
       "main-6I3S6Y4Q.css"
     ]
@@ -60,9 +60,9 @@
       "sha256": "3fa50a02c454c030aa6670f6c2ffcdf4f2cfaaacc2629b0e7dfc307d144d6bbc"
     },
     {
-      "path": "main-SNTS57D2.js",
-      "bytes": 1896804,
-      "sha256": "77898c8b6a7c570658086638d2742a94933c8d263eb887cc7629d10e9b6bcd90"
+      "path": "main-7NZUZOKI.js",
+      "bytes": 1898519,
+      "sha256": "ff4f5082d6a993285e7d0c06af37cb26deb79c1d65a914017af043554b08b01a"
     }
   ]
 }

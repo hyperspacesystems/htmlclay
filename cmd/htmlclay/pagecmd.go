@@ -53,18 +53,17 @@ const (
 	pageFolderAskMax = 3
 )
 
-// COPY: Carbon's pass replaces these.
 const (
-	pageFolderWhyText        = "COPY: A page in this folder wants to run a command. Commands stay off for every page here while %s, which was downloaded, is in the folder. If you made this HTML file, confirm it is yours."
-	pageFolderManyText       = "COPY: Commands are off in this folder while it holds %d downloaded HTML files. Move them out, or keep the page in another folder."
-	pageFolderTooBigText     = "COPY: This folder is too big to check for downloaded HTML files, so its pages cannot run commands."
-	pageFolderRefusedText    = "COPY: Commands are off in this folder while it holds a downloaded HTML file you did not confirm as yours."
-	pageFolderCannotAskText  = "COPY: Commands are off in this folder while it holds %s, a downloaded file HTML Clay cannot ask you about. Move it out of the folder to run commands here."
-	pageFolderAppText        = "COPY: Commands are off in this folder while it holds %s, an app you installed from elsewhere. Move it out of the folder to run commands here."
-	pageInstalledAppText     = "COPY: This HTML file is an installed app, so it runs commands from its own window."
+	pageFolderWhyText        = "A page in this folder wants to run a command. Commands stay off here while the downloaded HTML file %s is in the folder. Confirm it is yours if you made it."
+	pageFolderManyText       = "Commands are off in this folder while it holds %d downloaded HTML files. Move them out, or keep the page in another folder."
+	pageFolderTooBigText     = "This folder is too big to check for downloaded HTML files, so its pages can't run commands. Move the page to a smaller folder."
+	pageFolderRefusedText    = "Commands are off in this folder while it holds a downloaded HTML file you did not confirm as yours."
+	pageFolderCannotAskText  = "Commands are off in this folder while it holds %s, a downloaded file HTML Clay cannot ask you about. Move it out of the folder to run commands here."
+	pageFolderAppText        = "Commands are off in this folder while it holds %s, an app you installed from elsewhere. Move it out of the folder to run commands here."
+	pageInstalledAppText     = "This HTML file is an installed app, so it runs commands only in its own window."
 	pageSharedFolderText     = "Commands are off for pages in this folder while HTML Clay asks before new code here runs, because someone else can change the files. Turn that off in Settings › Folders to run commands."
-	pageGrantsUnreadableText = "COPY: HTML Clay cannot read its list of pages that may run commands, so no page can run one. Move %s aside and HTML Clay starts a new list."
-	pageUnpinnedText         = "COPY: This page loads %s from another site in a way HTML Clay cannot keep a copy of, so it cannot run commands. Load it with a plain script tag from an https address, or save it beside the page."
+	pageGrantsUnreadableText = "HTML Clay can't read its list of pages that can run commands, so commands are off. Move %s aside and HTML Clay will start a new list."
+	pageUnpinnedText         = "This page loads %s from another site in a way HTML Clay cannot keep a copy of, so it cannot run commands. Load it with a plain script tag from an https address, or save it beside the page."
 )
 
 // pageRunID is the id a tab picks for a run, so it can listen before the run

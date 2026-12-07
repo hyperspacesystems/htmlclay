@@ -594,7 +594,7 @@ func TestAskOpenInBrowserPromptsBeforeOpeningUnlistedAddress(t *testing.T) {
 	if len(r.sent()) != before {
 		t.Fatal("unlisted URL sent open before the person answered")
 	}
-	if len(r.d.alerts) != 1 || !strings.HasPrefix(r.d.alerts[0].Title, "COPY:") || !strings.Contains(r.d.alerts[0].Lead, "https://unlisted.example.com/out") {
+	if len(r.d.alerts) != 1 || r.d.alerts[0].Title != "Open this address in your browser?" || !strings.Contains(r.d.alerts[0].Lead, "https://unlisted.example.com/out") {
 		t.Fatalf("alerts = %+v", r.d.alerts)
 	}
 	// A duplicate click while the alert is up does not stack a second prompt.

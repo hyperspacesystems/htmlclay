@@ -696,7 +696,7 @@ func TestStartupKeepsAppData(t *testing.T) {
 //     has an empty Unpinned list, has both allowed in ScriptPolicy, and gets
 //     full-access.
 //   - When a later check of the outside script address returns different bytes,
-//     HTML Clay keeps serving its original copy and raises a COPY: notice naming
+//     HTML Clay keeps serving its original copy and raises a notice naming
 //     the script address.
 //
 // Bugs that fail it: leaving sibling or /_/appscript/ scripts in UnpinnedV2,
@@ -881,8 +881,8 @@ func TestOutsideScriptPinnedAndSiblingFullAccess(t *testing.T) {
 	if gotNotice.Kind != noticeOutsideScriptChanged || gotNotice.Detail != widgetURL {
 		t.Fatalf("notice = %+v, want kind=%s detail=%s", gotNotice, noticeOutsideScriptChanged, widgetURL)
 	}
-	if _, body := noticeText(gotNotice); !strings.HasPrefix(body, "COPY:") || !strings.Contains(body, widgetURL) {
-		t.Fatalf("noticeText = %q, want COPY: prefix naming %s", body, widgetURL)
+	if _, body := noticeText(gotNotice); strings.HasPrefix(body, "COPY:") || !strings.Contains(body, widgetURL) {
+		t.Fatalf("noticeText = %q, want the final notice naming %s", body, widgetURL)
 	}
 	scriptRec2 := httptest.NewRecorder()
 	a.serveHost(scriptRec2, scriptReq)

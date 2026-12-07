@@ -180,6 +180,12 @@ if [ -n "$(git status --porcelain)" ]; then
 fi
 success "Working directory clean"
 
+# A draft string still marked "COPY: " would ship the placeholder to users.
+if ! scripts/check-copy-markers.sh; then
+  exit 1
+fi
+success "No draft copy markers"
+
 # Check gh auth
 if ! gh auth status &>/dev/null; then
   error "Not authenticated with GitHub CLI. Run: gh auth login"

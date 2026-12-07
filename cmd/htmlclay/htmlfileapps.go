@@ -39,12 +39,11 @@ const (
 )
 
 // Sentences a page shows as written when an app action did not happen.
-// COPY: placeholders until Carbon writes them.
 const (
 	textInstallDeclined = "Not installed."
 	textAppGone         = "The app was removed. Install it again from this menu."
 	textInstallHidden   = "Install as app is turned off in HTML Clay Settings."
-	textInstallChanged  = "COPY: The file kept changing while you were asked, so it was not installed. Try again."
+	textInstallChanged  = "This HTML file changed while HTML Clay was asking, so it wasn't installed. Try again."
 )
 
 // htmlFileAppsHost is what this host keeps for document apps: the install records and,
