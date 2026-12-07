@@ -1181,7 +1181,16 @@ func TestPreC5UpgradeHandoffKeptTokensAndLooseOrigin(t *testing.T) {
 
 	id := htmlfileapps.NewID()
 	launcher := filepath.Join(a.rt.home, "Applications", "Budget.app")
-	if err := os.MkdirAll(launcher, 0o755); err != nil {
+	if runtime.GOOS == "darwin" {
+		contents := filepath.Join(launcher, "Contents")
+		if err := os.MkdirAll(contents, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		plist := htmlfileapps.InfoPlist(htmlfileapps.LauncherInfo{ID: id, Name: "Budget"})
+		if err := os.WriteFile(filepath.Join(contents, "Info.plist"), plist, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	} else if err := os.MkdirAll(launcher, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	if err := a.htmlFileApps.store.Put(htmlfileapps.Record{
