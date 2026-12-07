@@ -5,7 +5,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
-  HOST, main, packageArgs, packageDir, PAGE, PROBE, REQUIRED_EXTENSIONS, scrub, startFixture, verdict,
+  FOLDER_HOST_EXTENSIONS, HOST, main, packageArgs, packageDir, PAGE, PROBE, REQUIRED_EXTENSIONS, scrub, startFixture, verdict,
 } from './conformance.mjs';
 
 // Everything here drives the launcher with a fake fixture or a fake package: the real
@@ -285,6 +285,28 @@ test('the package arguments are the fixed standalone capability set', () => {
     ['blockeditor', 'blockeditor-awareness-v1', 'blockeditor-format-v1', 'blockeditor-recovery-v1', 'conditional', 'data-guard-v1',
       'data-read', 'data-write', 'ordered-file', 'receipts', 'record-awareness-v1', 'recovery-copies', 'sync', 'sync-worker', 'upload', 'wire'],
   );
+});
+
+// serve-save.sh drives the folder host, which serves no ordered-file or recovery-copies route:
+// demanding them would fail a host that is behaving correctly.
+test('--folder-host asks only for what the folder host serves', async () => {
+  const args = packageArgs({ dir: DIR, baseURL: 'http://docs.htmlclay.localhost:4321', root: '/tmp/docs', engine: 'page,http', reportPath: '/tmp/report.json', folderHost: true });
+  const required = args[args.indexOf('--require-extensions') + 1].split(',');
+  assert.deepEqual(required, FOLDER_HOST_EXTENSIONS);
+  assert.ok(!required.includes('ordered-file'), 'the folder host does not serve ordered-file');
+  assert.ok(!required.includes('recovery-copies'), 'the folder host does not serve recovery-copies');
+  let seen = null;
+  const outcome = await run({
+    argv: ['--folder-host', '--url', 'http://docs.htmlclay.localhost:4321', '--root', '/tmp/docs',
+      '--page', 'page.htmlclay', '--doc', '/page.htmlclay'],
+    run: async ({ folderHost, reportPath }) => {
+      seen = folderHost;
+      fs.writeFileSync(reportPath, JSON.stringify(report()));
+      return { code: 0 };
+    },
+  });
+  assert.equal(outcome.code, 0);
+  assert.equal(seen, true);
 });
 
 test('a verdict never prints a token-bearing route', () => {

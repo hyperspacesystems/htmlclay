@@ -213,13 +213,13 @@ test('attach arguments reach the launcher unchanged', () => {
     env: { ...env, FAKE_ARGS: argsFile },
     args: ['--platform', 'linux', '--url', 'http://docs.localhost:9', '--root', '/tmp/home',
       '--page', 'docs/_mhf-host-test.htmlclay', '--doc', '/docs/_mhf-host-test.htmlclay',
-      '--target', '/docs/_mhf-host-test.htmlclay'],
+      '--target', '/docs/_mhf-host-test.htmlclay', '--folder-host'],
   });
   assert.equal(result.status, 0, result.stderr);
   assert.deepEqual(JSON.parse(fs.readFileSync(argsFile, 'utf8')), [
     '--url', 'http://docs.localhost:9', '--root', '/tmp/home',
     '--page', 'docs/_mhf-host-test.htmlclay', '--doc', '/docs/_mhf-host-test.htmlclay',
-    '--target', '/docs/_mhf-host-test.htmlclay',
+    '--target', '/docs/_mhf-host-test.htmlclay', '--folder-host',
   ]);
 });
 

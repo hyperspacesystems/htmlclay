@@ -40,13 +40,13 @@ pass "Host gate: 403 foreign, 200 own"
 # standalone conformance-linux job instead; this check runs the page and http engines.
 if [ -f "$REPO/platform-candidate.json" ] && [ -f "$REPO/candidate.json" ]; then
   ( cd "$REPO" && node scripts/conformance-candidate.mjs --platform "${CONFORMANCE_PLATFORM:-}" \
-      --engine page,http --url "$ORIGIN" --root "$DOCS" --page "${URLPATH#/}" --doc "$URLPATH" --target "$URLPATH" ) \
+      --engine page,http --url "$ORIGIN" --root "$DOCS" --page "${URLPATH#/}" --doc "$URLPATH" --target "$URLPATH" --folder-host ) \
     > "$LAB/conformance.log" 2>&1 \
     || { keep "$LAB/conformance.log"; fail "candidate conformance failed: $(tail -20 "$LAB/conformance.log")"; }
   keep "$LAB/conformance.log"
   pass "conformance evidence recorded from the app's own origin"
 else
-  ( cd "$REPO" && node scripts/conformance.mjs --engine page,http --url "$ORIGIN" --root "$DOCS" --page "${URLPATH#/}" --doc "$URLPATH" --target "$URLPATH" ) > "$LAB/conformance.log" 2>&1 \
+  ( cd "$REPO" && node scripts/conformance.mjs --engine page,http --url "$ORIGIN" --root "$DOCS" --page "${URLPATH#/}" --doc "$URLPATH" --target "$URLPATH" --folder-host ) > "$LAB/conformance.log" 2>&1 \
     || { keep "$LAB/conformance.log"; fail "conformance run failed: $(tail -20 "$LAB/conformance.log")"; }
   keep "$LAB/conformance.log"
   pass "conformance page passed from the app's own origin"

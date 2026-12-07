@@ -49,6 +49,9 @@ export const REQUIRED_EXTENSIONS = [
   'data-read', 'data-write', 'ordered-file', 'receipts', 'record-awareness-v1', 'recovery-copies', 'sync', 'sync-worker', 'upload', 'wire',
 ];
 
+// The folder host serves no /_/file or /_/copies route, so announcing those two would be false.
+export const FOLDER_HOST_EXTENSIONS = REQUIRED_EXTENSIONS.filter((name) => name !== 'ordered-file' && name !== 'recovery-copies');
+
 const PROBE_TITLE = 'Conformance probe · HTML Clay';
 const PROBE_HTML = [
   '<!DOCTYPE html>',
@@ -104,6 +107,7 @@ async function placeFrozen(root, cwd) {
 export function parseArgs(argv) {
   const attach = {};
   let engine = 'all';
+  let folderHost = false;
   for (let i = 0; i < argv.length; i += 1) {
     const flag = argv[i];
     const [name, inline] = flag.startsWith('--') && flag.includes('=')
@@ -115,6 +119,10 @@ export function parseArgs(argv) {
       engine = value;
       continue;
     }
+    if (name === '--folder-host') {
+      folderHost = true;
+      continue;
+    }
     if (name === '--url' || name === '--root' || name === '--page' || name === '--doc' || name === '--target') {
       const value = inline ?? argv[(i += 1)];
       if (typeof value !== 'string' || !value) throw new Error(`${name} needs a value`);
@@ -123,10 +131,10 @@ export function parseArgs(argv) {
     }
     throw new Error(`unknown argument ${flag} (this gate takes --engine ${ENGINES.join('|')} or attach options --url, --root, --page, --doc, --target)`);
   }
-  if (!Object.keys(attach).length) return { engine, attach: null };
+  if (!Object.keys(attach).length) return { engine, folderHost, attach: null };
   const missing = ['url', 'root', 'page', 'doc'].filter((name) => !attach[name]);
   if (missing.length) throw new Error(`attach mode needs ${missing.map((name) => `--${name}`).join(', ')}`);
-  return { engine, attach };
+  return { engine, folderHost, attach };
 }
 
 // CGO off for every build: the binary runs on a scratch machine, not necessarily this
@@ -280,7 +288,7 @@ export function startFixture({ bin, root, env = process.env, timeoutMs = READY_T
 }
 
 export function packageArgs({
-  dir, baseURL, root, engine, reportPath, page = PAGE, doc = `/${PROBE}`, target = '',
+  dir, baseURL, root, engine, reportPath, page = PAGE, doc = `/${PROBE}`, target = '', folderHost = false,
 }) {
   const args = [
     path.join(dir, 'bin', 'host-conformance.js'),
@@ -292,7 +300,7 @@ export function packageArgs({
     '--doc', doc,
     '--token-from-page',
     '--keep',
-    '--require-extensions', REQUIRED_EXTENSIONS.join(','),
+    '--require-extensions', (folderHost ? FOLDER_HOST_EXTENSIONS : REQUIRED_EXTENSIONS).join(','),
     '--report', reportPath,
   ];
   if (target) args.splice(args.indexOf('--doc') + 2, 0, '--target', target);
@@ -302,10 +310,10 @@ export function packageArgs({
 // cwd is the host repo, not this script's directory: the package resolves playwright from
 // the caller's directory, and playwright is installed here.
 export function runPackage({
-  cwd, env = process.env, dir, baseURL, root, engine, reportPath, page, doc, target,
+  cwd, env = process.env, dir, baseURL, root, engine, reportPath, page, doc, target, folderHost,
 }) {
   const child = spawn(process.execPath, packageArgs({
-    dir, baseURL, root, engine, reportPath, page, doc, target,
+    dir, baseURL, root, engine, reportPath, page, doc, target, folderHost,
   }), {
     cwd,
     env,
@@ -390,7 +398,7 @@ export async function main({
     log.error(`[conformance] ${error.message}`);
     return 3;
   }
-  const { engine, attach } = options;
+  const { engine, attach, folderHost } = options;
 
   let scratch = '';
   let fixture = null;
@@ -421,7 +429,7 @@ export async function main({
     }
 
     const outcome = await run({
-      cwd, env, dir, baseURL, root, engine, reportPath,
+      cwd, env, dir, baseURL, root, engine, reportPath, folderHost,
       page: attach?.page, doc: attach?.doc, target: attach?.target,
     });
     const answer = verdict({ reportPath, outcome, version: packageVersion(dir) });
