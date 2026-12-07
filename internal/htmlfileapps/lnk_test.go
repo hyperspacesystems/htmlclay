@@ -263,3 +263,14 @@ func TestGlobalAllowedOnWindows(t *testing.T) {
 		t.Error("GlobalAllowedOn(darwin, Shift+A) = true")
 	}
 }
+
+// TestWindowsAvailableOnEnabled: Windows installs HTML file apps, so the gate
+// every OS check reads says so. Bug that fails it: leaving "windows" out of
+// AvailableOn, which keeps the Programs menu and runs programs there.
+func TestWindowsAvailableOnEnabled(t *testing.T) {
+	restore := SetAvailableForTest(true)
+	t.Cleanup(restore)
+	if !AvailableOn("windows") {
+		t.Fatal(`AvailableOn("windows") = false, want true`)
+	}
+}

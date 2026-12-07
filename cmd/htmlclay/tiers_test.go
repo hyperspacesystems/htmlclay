@@ -146,7 +146,7 @@ func TestUnknownDocumentWarningGatesProgramsAndAI(t *testing.T) {
 		t.Fatalf("warning = %+v, want the folder it can reach and why", p.Ask)
 	}
 	wantAnswers := []string{"deny-document", "allow-document", "trust-document"}
-	if runtime.GOOS == "darwin" {
+	if htmlfileapps.AvailableOn(runtime.GOOS) {
 		wantAnswers = []string{"deny-document", "allow-document", "claim-document"}
 	}
 	if !slices.Equal(p.Ask.Answers, wantAnswers) {
@@ -171,8 +171,8 @@ func TestUnknownDocumentWarningGatesProgramsAndAI(t *testing.T) {
 }
 
 func TestTrustItLikeAFileIMade(t *testing.T) {
-	if runtime.GOOS == "darwin" {
-		t.Skip("on the Mac an installed app's full access needs the file's verdict, so the warning cannot trust it")
+	if htmlfileapps.AvailableOn(runtime.GOOS) {
+		t.Skip("where HTML file apps install, an installed app's full access needs the file's verdict, so the warning cannot trust it")
 	}
 	s := newTierStand(t)
 	doc := s.write(t, "kanban.html")
@@ -506,7 +506,7 @@ func TestAStrangerPageThatReadsOutsideGetsTheWarning(t *testing.T) {
 	stand := tierStand{app: a}
 	p := stand.awaitWarning(t, real(t, page))
 	wantAnswers := []string{"deny-document", "allow-document", "trust-document"}
-	if runtime.GOOS == "darwin" {
+	if htmlfileapps.AvailableOn(runtime.GOOS) {
 		wantAnswers = []string{"deny-document", "allow-document", "claim-document"}
 	}
 	if !slices.Equal(p.Ask.Answers, wantAnswers) {
@@ -613,8 +613,8 @@ func TestTheDocumentDialogStoresOnlyTheDenyButton(t *testing.T) {
 // (design, milestone 4). Bug that fails it: documentAsk still offering every
 // answer of appcore.RequestUnknownDocument.
 func TestUnknownDocumentWarningCannotTrustOnMac(t *testing.T) {
-	if runtime.GOOS != "darwin" {
-		t.Skip("only the Mac drops the trust answer")
+	if !htmlfileapps.AvailableOn(runtime.GOOS) {
+		t.Skip("only a host with HTML file apps drops the trust answer")
 	}
 	s := newTierStand(t)
 	doc := s.write(t, "kanban.html")
@@ -637,8 +637,8 @@ func TestUnknownDocumentWarningCannotTrustOnMac(t *testing.T) {
 // make it the person's. Bug that fails it: the dialog still mapping Always to
 // trust-document.
 func TestDocumentDialogAlwaysMeansThisFileOnMac(t *testing.T) {
-	if runtime.GOOS != "darwin" {
-		t.Skip("only the Mac drops the trust answer")
+	if !htmlfileapps.AvailableOn(runtime.GOOS) {
+		t.Skip("only a host with HTML file apps drops the trust answer")
 	}
 	home := evalTempHome(t)
 	a := newTestApp(t, home)
@@ -704,8 +704,8 @@ func (s tierStand) settled(t *testing.T, document string) {
 // Bug that fails it: the warning reusing trustDocument (the copy turns mine by
 // its code) or the claim skipping the typed check.
 func TestThisFileIsMineNeedsThePhraseAndTrustsOnlyThePath(t *testing.T) {
-	if runtime.GOOS != "darwin" {
-		t.Skip("only the Mac offers This File Is Mine on the HTML file warning")
+	if !htmlfileapps.AvailableOn(runtime.GOOS) {
+		t.Skip("only a host with HTML file apps offers This File Is Mine on the HTML file warning")
 	}
 	s := newTierStand(t)
 	doc := s.write(t, "timer.html")
