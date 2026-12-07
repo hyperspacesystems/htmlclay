@@ -362,7 +362,7 @@ func (s *rootServer) appActions(r *http.Request, name, pathToken string) ordered
 	if s.openPath != nil && s.publicHost != "" && pathToken != "" {
 		actions = append(actions, kv{Key: "open", Value: orderedObject{{Key: "post", Value: "/_/open/" + pathToken}}})
 	}
-	if s.pageCall != nil && s.pageEvents != nil && s.publicHost != "" && pathToken != "" && !pagecall.FromAppWindow(r) {
+	if s.pageCall != nil && s.pageEvents != nil && s.publicHost != "" && pathToken != "" && !pagecall.FromAppWindow(r) && aliasHost(r) == "" {
 		actions = append(actions, kv{Key: "commands", Value: orderedObject{{Key: "post", Value: "/_/page-call/" + pathToken}}})
 	}
 	hook := s.htmlFileApp

@@ -1,12 +1,15 @@
 package served
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -122,6 +125,16 @@ func TestFrameForward(t *testing.T) {
 		CompileTailwind: func(string) (string, error) { return "", nil },
 		Service:         true,
 		Dashboard:       "http://htmlclay.localhost:1212",
+		Stranger:        func(path string) bool { return filepath.Base(path) == "downloaded.html" },
+		DocumentPolicy: func(path, _ string) string {
+			if filepath.Base(path) == "app.html" {
+				return "connect-src 'none'"
+			}
+			return ""
+		},
+		AppScripts: func(_ context.Context, _ string, served []byte, _ string) []byte {
+			return bytes.Replace(served, []byte("bridged"), []byte("bridged, pinned"), 1)
+		},
 	})
 	t.Cleanup(folders.Close)
 	root, err := folders.AddRoot(RootSpec{ID: "framed-folder", Path: dir, PublicHost: folderHost})
@@ -165,5 +178,38 @@ func TestFrameForward(t *testing.T) {
 	}
 	if got, err := os.ReadFile(doc); err != nil || !strings.Contains(string(got), "v2 from the frame") {
 		t.Fatalf("the framed page's save left %q (%v)", got, err)
+	}
+	if !strings.Contains(framed.Body.String(), "bridged, pinned") {
+		t.Fatalf("the framed page's outside scripts were not pinned: %q", framed.Body.String())
+	}
+
+	// The service reads the file and knows nothing of downloads or installed
+	// apps, so Go adds the sandbox and the network limit its own route sends,
+	// to any load the query sends to the service, framed or not.
+	for _, name := range []string{"downloaded.html", "app.html"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("<!doctype html><p>file</p>"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	send := func(name, dest string) *httptest.ResponseRecorder {
+		t.Helper()
+		r := httptest.NewRequest(http.MethodGet, "http://"+folderHost+"/"+name+"?workspace-frame=1", nil)
+		if dest != "" {
+			r.Header.Set("Sec-Fetch-Dest", dest)
+			r.Header.Set("Sec-Fetch-Site", "same-site")
+		}
+		w := httptest.NewRecorder()
+		root.ServeHTTP(w, r)
+		return w
+	}
+	for _, dest := range []string{"", "iframe"} {
+		w := send("downloaded.html", dest)
+		if !slices.Contains(w.Header().Values("Content-Security-Policy"), "sandbox") || testSaveTokenPattern.MatchString(w.Body.String()) {
+			t.Fatalf("a downloaded page sent to the service (dest %q) = CSP %q, body %q, want the sandbox and no token", dest, w.Header().Values("Content-Security-Policy"), w.Body.String())
+		}
+	}
+	w := send("app.html", "iframe")
+	if !slices.Contains(w.Header().Values("Content-Security-Policy"), "connect-src 'none'") || !testSaveTokenPattern.MatchString(w.Body.String()) {
+		t.Fatalf("an installed app in the frame = CSP %q, body %q, want its network limit and its save token", w.Header().Values("Content-Security-Policy"), w.Body.String())
 	}
 }

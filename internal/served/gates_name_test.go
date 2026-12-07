@@ -788,4 +788,8 @@ func TestPageCommandsNeverReachAnAppThroughTheLens(t *testing.T) {
 	if len(calls) != 0 {
 		t.Fatalf("an app's tab reached the page command hooks: %v", calls)
 	}
+	meta := do(lens, appHost, http.MethodGet, "/_/meta/"+tok, pageHeaders, "")
+	if meta.Code != http.StatusOK || !strings.Contains(meta.Body.String(), `"document"`) || strings.Contains(meta.Body.String(), `"commands"`) {
+		t.Fatalf("GET /_/meta/<tok> at the word address = %d %s, want the page's meta without commands", meta.Code, meta.Body.String())
+	}
 }

@@ -14,6 +14,7 @@ import (
 
 	"github.com/panphora/htmlclay/internal/clayruntime"
 	"github.com/panphora/htmlclay/internal/htmlfileapps"
+	"github.com/panphora/htmlclay/internal/htmlutil"
 	"github.com/panphora/htmlclay/internal/pagecall"
 	"github.com/panphora/htmlclay/internal/wire"
 )
@@ -221,18 +222,40 @@ func newRootServer(root rootSpec, cfg config) (*rootServer, error) {
 	}
 	if cfg.service != nil {
 		server.service = cfg.service
-		var tokenFor func(string) string
-		if root.publicHost != "" {
-			tokenFor = func(rel string) string {
-				if realPath, err := resolveReadPath(server.registry, rel); err == nil && server.strangerPage(realPath) {
-					return ""
-				}
-				return server.tokenFor(rel)
-			}
-		}
-		server.serviceProxy = newServiceProxy(cfg.service, root.id, cfg.dashboard, tokenFor)
+		server.serviceProxy = newServiceProxy(cfg.service, root.id, cfg.dashboard, server.framedAnswer)
 	}
 	return server, nil
+}
+
+// framedAnswer is this root's framedAnswer: the service reads the file and
+// knows nothing of downloads, installed apps or pinned scripts, so Go adds what
+// serveRequest and serveHtml add for the same file.
+func (s *rootServer) framedAnswer(ctx context.Context, rel, documentURL string, header http.Header, body []byte, withToken bool) []byte {
+	realPath, err := resolveReadPath(s.registry, rel)
+	if err != nil {
+		return body
+	}
+	if s.strangerPage(realPath) {
+		header.Add("Content-Security-Policy", "sandbox")
+		return body
+	}
+	if s.documentPolicy != nil {
+		if policy := s.documentPolicy(realOrSame(realPath), documentURL); policy != "" {
+			header.Add("Content-Security-Policy", policy)
+		}
+	}
+	if !withToken {
+		return body
+	}
+	if s.appScripts != nil {
+		body = s.appScripts(ctx, realOrSame(realPath), body, documentURL)
+	}
+	if s.publicHost != "" {
+		if tok := s.tokenFor(rel); tok != "" {
+			body = htmlutil.InjectToken(body, tok)
+		}
+	}
+	return body
 }
 
 // pageLoad is a GET a browser makes for a page: no Sec-Fetch-Dest, or document.

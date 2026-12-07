@@ -649,3 +649,61 @@ func TestQuitSendsEachRunsExitBeforeTheStreamEnds(t *testing.T) {
 		}
 	}
 }
+
+// Guards D10 and the served-folder rule beside an installed app from elsewhere:
+// a page in the folder is refused with a reason naming the app, and no This
+// File Is Mine question can make the app yours and drop its network limit; the
+// app's own page gets no tab commands. Fails when the folder rule asks about
+// the app, or the gate lets an installed app's page through.
+func TestAnInstalledAppFromElsewhereNeverGetsTabCommands(t *testing.T) {
+	a, _, _ := htmlFileAppsTestApp(t)
+	t.Cleanup(a.closePageCommands)
+	a.shell = true
+	folder := filepath.Join(a.rt.home, "studio")
+	if err := os.MkdirAll(folder, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	page := filepath.Join(folder, "page.html")
+	writeTestFile(t, page, "<script>let a = 1</script>")
+	kanban := filepath.Join(folder, "kanban.htmlclay")
+	writeTestFile(t, kanban, c7ElsewhereHTML)
+	markDownloaded(t, kanban)
+	downloadedHere(t, a, kanban)
+	go answerInstall(t, a, installAnswerInstall)
+	if err := a.installHTMLFileApp(kanban); err != nil {
+		t.Fatalf("install: %v", err)
+	}
+	if rec, _ := a.htmlFileApps.store.ForDocument(kanban); rec.Owner != htmlfileapps.OwnerElsewhere || len(rec.Code.Reach) == 0 {
+		t.Fatalf("installed %+v, want an app from elsewhere with a network limit", rec)
+	}
+
+	refused := func(path, id string) map[string]any {
+		t.Helper()
+		done := make(chan map[string]any, 1)
+		go func() { done <- runPage(t, a, path, folder, id, "printf", "hi") }()
+		select {
+		case reply := <-done:
+			return reply
+		case <-time.After(10 * time.Second):
+			for _, pending := range a.registry().Pending() {
+				t.Fatalf("the run asked %s about %s instead of refusing", pending.Ask.Kind, pending.Ask.Document)
+			}
+			t.Fatal("the run never answered")
+		}
+		return nil
+	}
+	reply := refused(page, "0000000000000001")
+	if reply["code"] != "folder_downloads" || reply["message"] != fmt.Sprintf(pageFolderAppText, "kanban.htmlclay") {
+		t.Fatalf("a run beside an app from elsewhere = %v, want folder_downloads naming the app", reply)
+	}
+	noQuestion(t, a)
+	if rec, _ := a.htmlFileApps.store.ForDocument(kanban); rec.Owner != htmlfileapps.OwnerElsewhere || len(rec.Code.Reach) == 0 {
+		t.Fatalf("the app became %+v, want it still from elsewhere with its network limit", rec)
+	}
+
+	reply = refused(kanban, "0000000000000002")
+	if reply["code"] != "invalid" || reply["message"] != pageInstalledAppText {
+		t.Fatalf("a run from the installed app's own page = %v, want it refused", reply)
+	}
+	noQuestion(t, a)
+}

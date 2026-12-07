@@ -58,6 +58,8 @@ const (
 	pageFolderTooBigText     = "COPY: This folder is too big to check for downloaded HTML files, so its pages cannot run commands."
 	pageFolderRefusedText    = "COPY: Commands are off in this folder while it holds a downloaded HTML file you did not confirm as yours."
 	pageFolderCannotAskText  = "COPY: Commands are off in this folder while it holds %s, a downloaded file HTML Clay cannot ask you about. Move it out of the folder to run commands here."
+	pageFolderAppText        = "COPY: Commands are off in this folder while it holds %s, an app you installed from elsewhere. Move it out of the folder to run commands here."
+	pageInstalledAppText     = "COPY: This HTML file is an installed app, so it runs commands from its own window."
 	pageGrantsUnreadableText = "COPY: HTML Clay cannot read its list of pages that may run commands, so no page can run one. Move %s aside and HTML Clay starts a new list."
 	pageUnpinnedText         = "COPY: This page loads %s from another site in a way HTML Clay cannot keep a copy of, so it cannot run commands. Load it with a plain script tag from an https address, or save it beside the page."
 )
@@ -172,6 +174,9 @@ func (p *pageScripts) call(ctx context.Context, page pagecall.Ref, body []byte) 
 	path := canonicalPath(page.Path)
 	switch f.Method {
 	case "use":
+		if _, ok := p.a.installedAppAtPath(path); ok {
+			return http.StatusOK, pageFail("invalid", pageInstalledAppText)
+		}
 		if row, ok := p.grants.Get(path); ok && row.Answer == pagegrants.AnswerNever {
 			return http.StatusOK, pageFail("never", "")
 		}
@@ -263,6 +268,11 @@ func (p *pageScripts) gate(ctx context.Context, page pagecall.Ref, path, action 
 	if err := p.grants.Err(); err != nil {
 		p.a.rt.logger.Printf("Page commands: %v", err)
 		return "io_error", fmt.Sprintf(pageGrantsUnreadableText, p.grants.Path())
+	}
+	// An installed app runs commands through its own window and grant, never
+	// through a tab's (D10), on whichever route its page reached HTML Clay.
+	if _, ok := p.a.installedAppAtPath(path); ok {
+		return "invalid", pageInstalledAppText
 	}
 	row, hasRow := p.grants.Get(path)
 	if hasRow && row.Answer == pagegrants.AnswerNever {
@@ -423,6 +433,12 @@ func (p *pageScripts) folderRule(ctx context.Context, path, root string) (code, 
 		return "folder_downloads", fmt.Sprintf(pageFolderManyText, len(others)), false
 	}
 	for _, f := range others {
+		// This File Is Mine on an installed app from elsewhere would make it
+		// yours and drop its network limit, which a page's command must never do
+		// unseen.
+		if rec, ok := p.a.installedAppAtPath(f); ok && rec.Owner != htmlfileapps.OwnerYours {
+			return "folder_downloads", fmt.Sprintf(pageFolderAppText, filepath.Base(f)), false
+		}
 		if !p.a.claimAskable(f) {
 			return "folder_downloads", fmt.Sprintf(pageFolderCannotAskText, filepath.Base(f)), false
 		}

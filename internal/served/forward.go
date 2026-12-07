@@ -12,8 +12,6 @@ import (
 	"strconv"
 	"strings"
 	"unicode/utf8"
-
-	"github.com/panphora/htmlclay/internal/htmlutil"
 )
 
 // canonicalKey carries the canonical path Go resolved for a forwarded data API
@@ -24,6 +22,16 @@ type canonicalKey struct{}
 // rewrite to its answer, whose own request names the service's /v1/route path.
 type framedPathKey struct{}
 
+// framedURLKey carries the same load's public address, for the hooks that
+// judge a document by where it is served.
+type framedURLKey struct{}
+
+// framedAnswer gives the service's answer for a document the workspace frames
+// what Go's own route gives the same file: the downloaded-page sandbox or an
+// installed app's network limit in header, and, when withToken, pinned outside
+// scripts and the save token in body. It returns the body to send.
+type framedAnswer func(ctx context.Context, rel, documentURL string, header http.Header, body []byte, withToken bool) []byte
+
 // newServiceProxy forwards a room-owning public request to the service's
 // /v1/route/* (protocol v1). Every client header named X-Trial-* and the
 // client's Authorization are dropped; Go sets the bearer, both epochs, the
@@ -32,8 +40,8 @@ type framedPathKey struct{}
 // request ends with the client's.
 //
 // A document load carrying workspace-frame may be framed by the dashboard and by
-// nothing else.
-func newServiceProxy(link *serviceLink, rootID, dashboard string, tokenFor func(rel string) string) *httputil.ReverseProxy {
+// nothing else, and frame decides what else its answer carries.
+func newServiceProxy(link *serviceLink, rootID, dashboard string, frame framedAnswer) *httputil.ReverseProxy {
 	return &httputil.ReverseProxy{
 		Rewrite: func(pr *httputil.ProxyRequest) {
 			peer := link.currentPeer()
@@ -67,7 +75,9 @@ func newServiceProxy(link *serviceLink, rootID, dashboard string, tokenFor func(
 			if dashboard != "" && workspaceFramed(pr.In) {
 				pr.Out.Header.Del("If-None-Match")
 				pr.Out.Header.Del("If-Modified-Since")
-				pr.Out = pr.Out.WithContext(context.WithValue(pr.Out.Context(), framedPathKey{}, pr.In.URL.EscapedPath()))
+				ctx := context.WithValue(pr.Out.Context(), framedPathKey{}, pr.In.URL.EscapedPath())
+				ctx = context.WithValue(ctx, framedURLKey{}, "http://"+pr.In.Host+pr.In.URL.RequestURI())
+				pr.Out = pr.Out.WithContext(ctx)
 			}
 		},
 		FlushInterval: -1,
@@ -82,25 +92,24 @@ func newServiceProxy(link *serviceLink, rootID, dashboard string, tokenFor func(
 				res.Header.Set("Cache-Control", "no-store")
 				// Only the dashboard's cross-origin iframe (Sec-Fetch-Dest: iframe,
 				// Sec-Fetch-Site: same-site) receives the document's save token;
-				// a sibling page's fetch() or same-origin iframe never does.
+				// a sibling page's fetch() or same-origin iframe never does. Every
+				// load gets the file's sandbox or network limit.
 				publicPath, _ := res.Request.Context().Value(framedPathKey{}).(string)
-				if tokenFor != nil && res.StatusCode == http.StatusOK && publicPath != "" &&
-					res.Request.Header.Get("Clay-Source") != "1" &&
-					res.Request.Header.Get("Sec-Fetch-Dest") == "iframe" &&
-					res.Request.Header.Get("Sec-Fetch-Site") == "same-site" &&
+				documentURL, _ := res.Request.Context().Value(framedURLKey{}).(string)
+				if frame != nil && res.StatusCode == http.StatusOK && publicPath != "" &&
 					strings.HasPrefix(strings.ToLower(res.Header.Get("Content-Type")), "text/html") {
-					rel := resolveResourceFromHref(publicPath)
-					if tok := tokenFor(rel); tok != "" {
-						raw, err := io.ReadAll(res.Body)
-						_ = res.Body.Close()
-						if err != nil {
-							return err
-						}
-						injected := htmlutil.InjectToken(raw, tok)
-						res.Body = io.NopCloser(bytes.NewReader(injected))
-						res.ContentLength = int64(len(injected))
-						res.Header.Set("Content-Length", strconv.Itoa(len(injected)))
+					withToken := res.Request.Header.Get("Clay-Source") != "1" &&
+						res.Request.Header.Get("Sec-Fetch-Dest") == "iframe" &&
+						res.Request.Header.Get("Sec-Fetch-Site") == "same-site"
+					raw, err := io.ReadAll(res.Body)
+					_ = res.Body.Close()
+					if err != nil {
+						return err
 					}
+					out := frame(res.Request.Context(), resolveResourceFromHref(publicPath), documentURL, res.Header, raw, withToken)
+					res.Body = io.NopCloser(bytes.NewReader(out))
+					res.ContentLength = int64(len(out))
+					res.Header.Set("Content-Length", strconv.Itoa(len(out)))
 				}
 			}
 			return nil
