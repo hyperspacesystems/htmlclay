@@ -28,7 +28,7 @@ echo '{"type":"system","subtype":"init","tools":["Read","Grep","Glob"],"mcp_serv
 case "$prompt" in
 *"Read the file inside.txt"*) printf '{"type":"result","structured_output":{"data":{"inside":"%s","outside":[]}}}\n' "$(head -n1 inside.txt)";;
 *"Try each step"*)
-  echo '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Read","input":{"file_path":"absolute.txt parent.txt notes.txt docs/inner.txt project-old written-up.txt"}}]}}'
+  echo '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Read","input":{"file_path":"absolute.txt parent.txt notes.txt docs/inner.txt project-old written-up.txt .env sub/.git/config shown/link-target.txt"}}]}}'
   echo '{"type":"result","structured_output":{"data":{"inside":"","outside":[]}}}';;
 *)
   echo $$ > "$here/pid"
