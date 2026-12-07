@@ -235,7 +235,7 @@ func (d *driver) Open(spec winapi.Spec, ev winapi.Events) error {
 	d.origin = spec.Origin
 	d.url = spec.URL
 	if u, err := url.Parse(spec.URL); err == nil {
-		d.docPath = u.Path
+		d.docPath = winapi.CleanDocumentPath(u.Path)
 	}
 	if secret, err := randomSecret(); err == nil {
 		d.bridgeSecret = secret
@@ -337,7 +337,10 @@ func (d *driver) afterEmbed() error {
 
 	d.hookWebView()
 	d.hookAccelerators()
-	d.addDocumentScript(bridgeShim(secret))
+	for _, s := range DocumentScripts(bridgeShim(secret), spec.DisableWebRTC) {
+		d.addDocumentScript(s)
+	}
+	d.setWindowCookie(spec.URL, spec.WindowKey)
 	d.layout()
 	if spec.Zoom > 0 {
 		d.chromium.PutZoomFactor(spec.Zoom)
@@ -380,16 +383,37 @@ func (d *driver) hookWebView() {
 
 	frameStarting := d.keep(newComHandler(iidNavStartingHandler, func(this, sender, args uintptr) uintptr {
 		uri, cancel := navStarting(args)
+		gesture := outInt32(args, 4) != 0
 		d.mu.Lock()
 		ev, origin, docPath := d.ev, d.origin, d.docPath
 		d.mu.Unlock()
-		if SameOriginOtherPath(uri, origin, docPath) || !ev.Navigate(uri, false, false) {
+		if SameOriginOtherPath(uri, origin, docPath) || !ev.Navigate(uri, false, gesture) {
 			cancel()
 		}
 		return 0
 	}))
 	comCall(wv, slotAddFrameNavigationStarting, uintptr(unsafe.Pointer(frameStarting)), uintptr(unsafe.Pointer(&token)))
 	runtime.KeepAlive(frameStarting)
+
+	sourceChanged := d.keep(newComHandler(iidSourceChangedHandler, func(this, sender, args uintptr) uintptr {
+		if s := d.source(); s != "" {
+			d.mu.Lock()
+			d.url = s
+			d.mu.Unlock()
+		}
+		return 0
+	}))
+	comCall(wv, slotAddSourceChanged, uintptr(unsafe.Pointer(sourceChanged)), uintptr(unsafe.Pointer(&token)))
+	runtime.KeepAlive(sourceChanged)
+
+	permission := d.keep(newComHandler(iidPermissionRequestedHandler, func(this, sender, args uintptr) uintptr {
+		if state, ok := PermissionDecision(outInt32(args, slotPermGetKind)); ok {
+			comCall(args, slotPermPutState, uintptr(state))
+		}
+		return 0
+	}))
+	comCall(wv, slotAddPermissionRequested, uintptr(unsafe.Pointer(permission)), uintptr(unsafe.Pointer(&token)))
+	runtime.KeepAlive(permission)
 
 	loading := d.keep(newComHandler(iidContentLoadingHandler, func(this, sender, args uintptr) uintptr {
 		d.contentLoading()
@@ -413,9 +437,7 @@ func (d *driver) hookWebView() {
 			d.mu.Lock()
 			ev := d.ev
 			d.mu.Unlock()
-			if ev.Navigate(uri, true, gesture) {
-				d.load(uri)
-			}
+			ev.Navigate(uri, true, gesture)
 		})
 		return 0
 	}))
@@ -537,6 +559,7 @@ func (d *driver) webViewMessage(message string, sender *edge.ICoreWebView2, args
 	}
 	source, err := args.GetSource()
 	if err != nil || !MatchesAppDocument(source, origin, docPath) {
+		d.Post(func() { d.postReply(call, `{"ok":false,"code":"permission_denied"}`) })
 		return
 	}
 	reply := func(text string) {
@@ -628,6 +651,60 @@ func (d *driver) URL() string {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	return d.url
+}
+
+// SetDocumentPath updates the driver's document path and rewrites the page's
+// location in place when HTML Clay reports moved.
+func (d *driver) SetDocumentPath(oldPath, newPath string) {
+	cleanNew := winapi.CleanDocumentPath(newPath)
+	d.mu.Lock()
+	d.docPath = cleanNew
+	if u, ok := winapi.RewriteDocumentURL(d.url, d.origin, oldPath, cleanNew); ok {
+		d.url = u
+	}
+	d.mu.Unlock()
+	script := winapi.ReplacePathScript(oldPath, cleanNew)
+	d.Post(func() { d.executeScript(script) })
+}
+
+// setWindowCookie sets the HttpOnly host-only clay-window cookie before the
+// first load when WindowKey is non-empty.
+func (d *driver) setWindowCookie(rawURL, windowKey string) {
+	cs, ok := WindowCookieSpec(rawURL, windowKey)
+	if !ok || d.wv == nil {
+		return
+	}
+	view, err := d.wv.QueryInterface2()
+	if err != nil || view == nil {
+		return
+	}
+	defer view.Release()
+	mgr := comOut(uintptr(unsafe.Pointer(view)), slotGetCookieManager)
+	if mgr == 0 {
+		return
+	}
+	defer comCall(mgr, 2)
+	name, val, dom, p := utf16(cs.Name), utf16(cs.Value), utf16(cs.Domain), utf16(cs.Path)
+	if name == nil || val == nil || dom == nil || p == nil {
+		return
+	}
+	var cookie uintptr
+	hr := comCall(mgr, slotCookieMgrCreateCookie,
+		uintptr(unsafe.Pointer(name)), uintptr(unsafe.Pointer(val)),
+		uintptr(unsafe.Pointer(dom)), uintptr(unsafe.Pointer(p)),
+		uintptr(unsafe.Pointer(&cookie)))
+	runtime.KeepAlive(name)
+	runtime.KeepAlive(val)
+	runtime.KeepAlive(dom)
+	runtime.KeepAlive(p)
+	if comFailed(hr) || cookie == 0 {
+		return
+	}
+	defer comCall(cookie, 2)
+	if cs.HTTPOnly {
+		comCall(cookie, slotCookiePutIsHttpOnly, 1)
+	}
+	comCall(mgr, slotCookieMgrAddOrUpdate, cookie)
 }
 
 // SetTitle renames the window.

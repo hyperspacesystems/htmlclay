@@ -18,7 +18,7 @@ let package = Package(
         .target(name: "HTMLFileAppLoaderCore", linkerSettings: [.linkedFramework("CoreServices"), .linkedFramework("Security")]),
         .executableTarget(name: "HTMLFileAppLoader", dependencies: ["HTMLFileAppLoaderCore"]),
         .testTarget(name: "PreviewCoreTests", dependencies: ["PreviewCore"]),
-        .testTarget(name: "HTMLFileAppTests", dependencies: ["HTMLFileApp"]),
+        .testTarget(name: "HTMLFileAppTests", dependencies: ["HTMLFileApp"], exclude: ["Fixtures"]),
         .testTarget(name: "HTMLFileAppLoaderTests", dependencies: ["HTMLFileAppLoaderCore"]),
         .testTarget(name: "PreviewUITests", dependencies: ["PreviewCore", "PreviewUI"]),
         .testTarget(name: "SparkleBridgeTests", dependencies: ["SparkleBridge"]),

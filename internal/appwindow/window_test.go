@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/panphora/htmlclay/internal/appwindow/winapi"
 	"github.com/panphora/htmlclay/internal/htmlfileapps"
 )
 
@@ -44,18 +45,27 @@ func newFake() *fakeDriver {
 	return &fakeDriver{evalOut: "true", bounds: Rect{Width: 800, Height: 600}, lacks: map[string]bool{}, shortcuts: map[string]bool{}}
 }
 
-func (f *fakeDriver) Post(fn func())                          { fn() }
-func (f *fakeDriver) Run() int                                { return 0 }
-func (f *fakeDriver) Quit(code int)                           { f.quit = &code }
-func (f *fakeDriver) Open(s Spec, ev Events) error            { f.opened = &s; f.url = s.URL; return nil }
-func (f *fakeDriver) Show(token string)                       { f.shown = append(f.shown, token) }
-func (f *fakeDriver) Hide()                                   { f.hidden++ }
-func (f *fakeDriver) Visible() bool                           { return true }
-func (f *fakeDriver) Active() bool                            { return !f.inactive }
-func (f *fakeDriver) RequestAttention()                       { f.attention++ }
-func (f *fakeDriver) Load(u string)                           { f.url = u }
-func (f *fakeDriver) Reload()                                 { f.reloads++ }
-func (f *fakeDriver) URL() string                             { return f.url }
+func (f *fakeDriver) Post(fn func())               { fn() }
+func (f *fakeDriver) Run() int                     { return 0 }
+func (f *fakeDriver) Quit(code int)                { f.quit = &code }
+func (f *fakeDriver) Open(s Spec, ev Events) error { f.opened = &s; f.url = s.URL; return nil }
+func (f *fakeDriver) Show(token string)            { f.shown = append(f.shown, token) }
+func (f *fakeDriver) Hide()                        { f.hidden++ }
+func (f *fakeDriver) Visible() bool                { return true }
+func (f *fakeDriver) Active() bool                 { return !f.inactive }
+func (f *fakeDriver) RequestAttention()            { f.attention++ }
+func (f *fakeDriver) Load(u string)                { f.url = u }
+func (f *fakeDriver) Reload()                      { f.reloads++ }
+func (f *fakeDriver) URL() string                  { return f.url }
+func (f *fakeDriver) SetDocumentPath(oldPath, newPath string) {
+	origin := ""
+	if f.opened != nil {
+		origin = f.opened.Origin
+	}
+	if u, ok := winapi.RewriteDocumentURL(f.url, origin, oldPath, newPath); ok {
+		f.url = u
+	}
+}
 func (f *fakeDriver) Eval(s string, done func(string, error)) { done(f.evalOut, f.evalErr) }
 func (f *fakeDriver) Deliver(d string)                        { f.delivered = append(f.delivered, d) }
 func (f *fakeDriver) SetTitle(t string)                       { f.title = t }
@@ -407,6 +417,167 @@ func TestAppFocusRequestsAttentionUnlessShortcutJustFired(t *testing.T) {
 	r.w.heard(&hostLine{Frame: htmlfileapps.Frame{Type: "reply", ID: "1.f3", Native: true}})
 	if r.d.attention != 2 || len(r.d.shown) != shownBefore+1 {
 		t.Fatalf("second focus without shortcut: attention=%d shown=%d, want 2 and %d", r.d.attention, len(r.d.shown), shownBefore+1)
+	}
+}
+
+// The launch line's four release-path fields (owner, address, reach, windowKey)
+// decode from JSON on the wire, and DisableWebRTC turns on only for apps from
+// elsewhere while WindowKey passes through to the driver's Spec. Bugs that fail
+// it: hostLine missing any of the four JSON fields, turning WebRTC off for
+// yours, or leaving WebRTC on or WindowKey empty for elsewhere.
+func TestLaunchLineDecodesOwnerAddressReachAndWindowKey(t *testing.T) {
+	elsewhere := newRig(t)
+	wire := `{"type":"launch","url":"http://htmlclay-fig.localhost:1212/notes.html","origin":"http://htmlclay-fig.localhost:1212","path":"/home/sam/notes.html","title":"Notes","owner":"elsewhere","address":"htmlclay-fig","reach":["https://api.example.com"],"windowKey":"0123456789abcdef0123456789abcdef"}` + "\n"
+	elsewhere.w.link.r = bufio.NewReader(strings.NewReader(wire))
+	elsewhere.w.link.listen(elsewhere.d.Post, elsewhere.w.heard)
+	if elsewhere.d.opened == nil {
+		t.Fatal("elsewhere window did not open")
+	}
+	if !elsewhere.d.opened.DisableWebRTC {
+		t.Fatal("DisableWebRTC = false for owner elsewhere, want true")
+	}
+	if elsewhere.d.opened.WindowKey != "0123456789abcdef0123456789abcdef" {
+		t.Fatalf("WindowKey = %q", elsewhere.d.opened.WindowKey)
+	}
+	if elsewhere.w.owner != "elsewhere" || elsewhere.w.address != "htmlclay-fig" || len(elsewhere.w.reach) != 1 || elsewhere.w.reach[0] != "https://api.example.com" {
+		t.Fatalf("decoded owner=%q address=%q reach=%v", elsewhere.w.owner, elsewhere.w.address, elsewhere.w.reach)
+	}
+
+	yours := newRig(t)
+	yoursWire := `{"type":"launch","url":"http://htmlclay-oak.localhost:1212/mine.html","origin":"http://htmlclay-oak.localhost:1212","path":"/home/sam/mine.html","title":"Mine","owner":"yours","address":"htmlclay-oak","windowKey":"fedcba9876543210fedcba9876543210"}` + "\n"
+	yours.w.link.r = bufio.NewReader(strings.NewReader(yoursWire))
+	yours.w.link.listen(yours.d.Post, yours.w.heard)
+	if yours.d.opened == nil || yours.d.opened.DisableWebRTC {
+		t.Fatalf("yours opened=%+v, want DisableWebRTC false", yours.d.opened)
+	}
+	if yours.d.opened.WindowKey != "fedcba9876543210fedcba9876543210" {
+		t.Fatalf("yours WindowKey = %q", yours.d.opened.WindowKey)
+	}
+}
+
+// An app from elsewhere opens a clicked address in Reach right away, and asks
+// with a COPY prompt before opening an unlisted address, sending open only if
+// the person confirms. Bugs that fail it: opening an unlisted address without
+// asking, opening on Cancel, or asking even when the origin is in Reach.
+func TestAskOpenInBrowserPromptsBeforeOpeningUnlistedAddress(t *testing.T) {
+	r := newRig(t)
+	r.w.heard(&hostLine{
+		Frame:   htmlfileapps.Frame{Type: "launch", URL: docURL, Path: "/home/sam/notes.htmlclay"},
+		Origin:  "http://htmlclay1.localhost:1212",
+		Title:   "Notes",
+		Owner:   "elsewhere",
+		Reach:   []string{"https://api.example.com"},
+		Address: "htmlclay1",
+	})
+	r.w.Response(docURL, "n1")
+	r.w.Committed(docURL)
+
+	if r.w.Navigate("https://api.example.com/docs", true, true) {
+		t.Fatal("Navigate allowed an outside URL inside the window")
+	}
+	if len(r.d.alerts) != 0 {
+		t.Fatalf("listed Reach URL raised an alert: %+v", r.d.alerts)
+	}
+	if f := r.last(); f.Type != "open" || f.URL != "https://api.example.com/docs" {
+		t.Fatalf("listed Reach click sent %+v, want open", f)
+	}
+
+	before := len(r.sent())
+	if r.w.Navigate("https://unlisted.example.com/out", true, true) {
+		t.Fatal("Navigate allowed unlisted URL inside the window")
+	}
+	if len(r.sent()) != before {
+		t.Fatal("unlisted URL sent open before the person answered")
+	}
+	if len(r.d.alerts) != 1 || !strings.HasPrefix(r.d.alerts[0].Title, "COPY:") || !strings.Contains(r.d.alerts[0].Lead, "https://unlisted.example.com/out") {
+		t.Fatalf("alerts = %+v", r.d.alerts)
+	}
+	// A duplicate click while the alert is up does not stack a second prompt.
+	r.w.Navigate("https://unlisted.example.com/second", true, true)
+	if len(r.d.alerts) != 1 {
+		t.Fatalf("stacked alerts = %d, want 1", len(r.d.alerts))
+	}
+	// Pressing Cancel (button 0) opens nothing.
+	r.d.answer(t, 0)
+	if len(r.sent()) != before {
+		t.Fatalf("Cancel sent %+v", r.last())
+	}
+
+	// Clicking again and confirming (button 1) sends open.
+	r.w.Navigate("https://unlisted.example.com/out", true, true)
+	r.d.answer(t, 1)
+	if f := r.last(); f.Type != "open" || f.URL != "https://unlisted.example.com/out" {
+		t.Fatalf("confirm sent %+v, want open", f)
+	}
+}
+
+// A page that calls history.pushState under its HTML file path stays the app's
+// own document, and a moved message from HTML Clay moves the window's document
+// check to the new path while keeping bridge calls working. Bugs that fail it:
+// exact path equality in isDocument (breaks pushState), ignoring moved, or
+// leaving the driver's URL at the old path so bridge calls fail with
+// permission_denied.
+func TestMovedAndPushStateKeepTheWindowDocument(t *testing.T) {
+	r := newRig(t)
+	wire := `{"type":"launch","url":"` + docURL + `","origin":"http://htmlclay1.localhost:1212","path":"/home/sam/notes.htmlclay","title":"Notes","owner":"yours"}` + "\n" +
+		`{"type":"moved","path":"/folder/renamed.htmlclay"}` + "\n"
+	lines := strings.Split(strings.TrimSpace(wire), "\n")
+
+	var launchLine hostLine
+	if err := json.Unmarshal([]byte(lines[0]), &launchLine); err != nil {
+		t.Fatal(err)
+	}
+	r.w.heard(&launchLine)
+	r.w.Response(docURL, "n1")
+	r.w.Committed(docURL)
+
+	// Simulate history.pushState to a sub-path of the document.
+	r.d.Load("http://htmlclay1.localhost:1212/notes.htmlclay/today?tab=1#top")
+	got := r.post(`{"id":"c1","power":"notifications","method":"send","args":{"title":"Hi"}}`)
+	if *got != "" {
+		t.Fatalf("bridge call after pushState failed immediately with %s", *got)
+	}
+	if f := r.last(); f.Type != "call" || f.ID != "1.c1" {
+		t.Fatalf("sent %+v, want call 1.c1", f)
+	}
+
+	// Host reports the file moved while open.
+	var movedLine hostLine
+	if err := json.Unmarshal([]byte(lines[1]), &movedLine); err != nil {
+		t.Fatal(err)
+	}
+	r.w.heard(&movedLine)
+
+	if r.d.URL() != "http://htmlclay1.localhost:1212/folder/renamed.htmlclay/today?tab=1#top" {
+		t.Fatalf("URL after moved = %q", r.d.URL())
+	}
+	if !r.w.Navigate("http://htmlclay1.localhost:1212/folder/renamed.htmlclay", true, false) {
+		t.Fatal("moved path was not allowed in the window")
+	}
+	if !r.w.Navigate("http://htmlclay1.localhost:1212/folder/renamed.htmlclay/sub", true, false) {
+		t.Fatal("pushState sub-path of moved document was not allowed in the window")
+	}
+	if r.w.Navigate("http://htmlclay1.localhost:1212/notes.htmlclay", true, false) {
+		t.Fatal("old path before moved was still allowed in the window")
+	}
+	got2 := r.post(`{"id":"c2","power":"notifications","method":"send","args":{"title":"Still here"}}`)
+	if *got2 != "" {
+		t.Fatalf("bridge call after moved failed with %s", *got2)
+	}
+	if f := r.last(); f.Type != "call" || f.ID != "1.c2" {
+		t.Fatalf("after moved sent %+v, want call 1.c2", f)
+	}
+
+	// Reload on a pushState route loads the HTML file itself, because the
+	// server has no file at the route; on the file itself it reloads.
+	reloads := r.d.reloads
+	r.w.reload()
+	if r.d.URL() != "http://htmlclay1.localhost:1212/folder/renamed.htmlclay" || r.d.reloads != reloads {
+		t.Fatalf("reload on a route: URL %q, reloads %d (was %d); want the document loaded", r.d.URL(), r.d.reloads, reloads)
+	}
+	r.w.reload()
+	if r.d.reloads != reloads+1 {
+		t.Fatalf("reload on the document: reloads %d, want %d", r.d.reloads, reloads+1)
 	}
 }
 

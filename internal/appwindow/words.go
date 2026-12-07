@@ -1,6 +1,10 @@
 package appwindow
 
-import "fmt"
+import (
+	"fmt"
+	"strings"
+	"unicode"
+)
 
 var words = struct {
 	defaultName, ok, fileMenu, editMenu, viewMenu                                    string
@@ -13,6 +17,7 @@ var words = struct {
 	uninstallLead, uninstallConfirm, uninstallCancel, locateFile, uninstallApp, quit string
 	locateNotHTML, locateFailed, uninstallFailed, chooseAgain, cancel                string
 	shortcutTaken, shortcutsWayland, notificationsOff                                string
+	askOpenTitle, askOpenConfirm                                                     string
 }{
 	defaultName: "This app", ok: "OK", fileMenu: "File", editMenu: "Edit", viewMenu: "View",
 	openInBrowser: "Open in Browser", showInFolder: "Show in Folder", print: "Print…", close: "Close", reload: "Reload",
@@ -38,6 +43,25 @@ var words = struct {
 	shortcutTaken:    "Another app already uses this shortcut, so choose a different key combination.",
 	shortcutsWayland: "Global shortcuts need an X11 session on Linux, so this desktop can't set one.",
 	notificationsOff: "Notifications aren't available on this desktop right now, so show the message in the app instead.",
+	askOpenTitle:     "COPY: Open this address in your browser?",
+	askOpenConfirm:   "COPY: Open in Browser",
+}
+
+func askOpenLead(name, raw string) string {
+	var clean strings.Builder
+	count := 0
+	for _, r := range raw {
+		if unicode.IsControl(r) || (r >= 0x202A && r <= 0x202E) || (r >= 0x2066 && r <= 0x2069) {
+			continue
+		}
+		if count >= 200 {
+			clean.WriteRune('…')
+			break
+		}
+		clean.WriteRune(r)
+		count++
+	}
+	return fmt.Sprintf("COPY: %s wants to open %s in your default browser.", name, clean.String())
 }
 
 func refusal(code, name, path string) (title, lead string) {

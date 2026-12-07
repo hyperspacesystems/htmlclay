@@ -193,7 +193,7 @@ func (b *bridge) committed(url string) {
 	b.reported = b.w.send(htmlfileapps.Frame{Type: "page", ID: strconv.Itoa(b.load), Served: served})
 	if !matched && b.w.isDocument(url) && b.now().Sub(b.lastRestoreReload) > 10*time.Second {
 		b.lastRestoreReload = b.now()
-		b.w.d.Reload()
+		b.w.reload()
 	}
 }
 
@@ -252,7 +252,7 @@ func (b *bridge) heard(f *hostLine) bool {
 		case "reload":
 			b.w.readyToReload(func(ok bool) {
 				if ok {
-					b.w.d.Reload()
+					b.w.reload()
 				}
 			})
 			return true

@@ -182,8 +182,10 @@ const (
 	slotGetSource                           = 4
 	slotAddNavigationStarting               = 7
 	slotAddContentLoading                   = 9
+	slotAddSourceChanged                    = 11
 	slotAddNavigationCompleted              = 15
 	slotAddFrameNavigationStarting          = 17
+	slotAddPermissionRequested              = 23
 	slotAddScriptToExecuteOnDocumentCreated = 27
 	slotExecuteScript                       = 29
 	slotReload                              = 31
@@ -191,6 +193,7 @@ const (
 	slotCallDevToolsProtocolMethod          = 36
 	slotAddNewWindowRequested               = 44
 	slotAddWebResourceResponseReceived      = 61
+	slotGetCookieManager                    = 66
 
 	slotControllerAddAcceleratorKeyPressed = 19
 	slotControllerClose                    = 24
@@ -198,6 +201,12 @@ const (
 	slotNavPutCancel             = 8
 	slotNewWindowPutHandled      = 6
 	slotNewWindowIsUserInitiated = 8
+	slotPermGetKind              = 4
+	slotPermPutState             = 7
+
+	slotCookieMgrCreateCookie = 3
+	slotCookieMgrAddOrUpdate  = 6
+	slotCookiePutIsHttpOnly   = 11
 
 	slotSettingsGetUserAgent           = 21
 	slotSettingsPutAreBrowserAccelKeys = 24
@@ -258,15 +267,17 @@ const (
 )
 
 var (
-	iidUnknown                  = mustGUID("{00000000-0000-0000-C000-000000000046}")
-	iidAgileObject              = mustGUID("{94EA2B94-E9CC-49E0-C0FF-EE64CA8F5B90}")
-	iidNavStartingHandler       = mustGUID("{9ADBE429-F36D-432B-9DDC-F8881FBD76E3}")
-	iidContentLoadingHandler    = mustGUID("{364471E7-F2BE-4910-BDBA-D72077D51C4B}")
-	iidNavCompletedHandler      = mustGUID("{D33A35BF-1C49-4F98-93AB-006E0533FE1C}")
-	iidNewWindowHandler         = mustGUID("{D4C185FE-C81C-4989-97AF-2D3FA7AB5651}")
-	iidResponseReceivedHandler  = mustGUID("{7DE9898A-24F5-40C3-A2DE-D4F458E69828}")
-	iidAccelKeyPressedHandler   = mustGUID("{B29C7E28-FA79-41A8-8E44-65811C76DCB2}")
-	iidDevToolsCompletedHandler = mustGUID("{5C4889F0-5EF6-4C5A-952C-D8F1B92D0574}")
+	iidUnknown                    = mustGUID("{00000000-0000-0000-C000-000000000046}")
+	iidAgileObject                = mustGUID("{94EA2B94-E9CC-49E0-C0FF-EE64CA8F5B90}")
+	iidNavStartingHandler         = mustGUID("{9ADBE429-F36D-432B-9DDC-F8881FBD76E3}")
+	iidContentLoadingHandler      = mustGUID("{364471E7-F2BE-4910-BDBA-D72077D51C4B}")
+	iidSourceChangedHandler       = mustGUID("{3C067F9F-5388-4772-8B48-79F7EF1AB37C}")
+	iidNavCompletedHandler        = mustGUID("{D33A35BF-1C49-4F98-93AB-006E0533FE1C}")
+	iidPermissionRequestedHandler = mustGUID("{15E1C6A3-C72A-4DF3-91D7-D097FBEC6BFD}")
+	iidNewWindowHandler           = mustGUID("{D4C185FE-C81C-4989-97AF-2D3FA7AB5651}")
+	iidResponseReceivedHandler    = mustGUID("{7DE9898A-24F5-40C3-A2DE-D4F458E69828}")
+	iidAccelKeyPressedHandler     = mustGUID("{B29C7E28-FA79-41A8-8E44-65811C76DCB2}")
+	iidDevToolsCompletedHandler   = mustGUID("{5C4889F0-5EF6-4C5A-952C-D8F1B92D0574}")
 
 	headerClayServed = utf16("X-Clay-Served")
 )

@@ -1,6 +1,9 @@
 package gtkwin
 
 import (
+	"strings"
+
+	"github.com/panphora/htmlclay/internal/appwindow/winapi"
 	"github.com/panphora/htmlclay/internal/appwindow/xkeys"
 	"github.com/panphora/htmlclay/internal/htmlfileapps"
 )
@@ -84,4 +87,78 @@ func match(accels map[accel]string, keyval, state uint32) (string, bool) {
 		return id, ok
 	}
 	return "", false
+}
+
+// webScheme reports whether uri uses a scheme WebKit loads as a web resource.
+func webScheme(uri string) bool {
+	low := strings.ToLower(uri)
+	for _, p := range []string{"http:", "https:", "about:", "data:", "blob:"} {
+		if strings.HasPrefix(low, p) {
+			return true
+		}
+	}
+	return false
+}
+
+// actionMainFrame decides whether a WebKitGTK NAVIGATION_ACTION targets the
+// main frame before any network request leaves. Sec-Fetch-Dest wins when
+// present; otherwise non-web schemes and user link clicks outside named
+// subframes are judged as main-frame navigations, and remaining loads are
+// judged as subframe navigations (which still block same-origin siblings and
+// unlisted origins in apps from elsewhere before the request leaves, while
+// RESPONSE guards main-frame commits).
+func actionMainFrame(uri, secFetchDest, frameName string, navType uint32, gesture bool) bool {
+	switch strings.ToLower(strings.TrimSpace(secFetchDest)) {
+	case "document":
+		return true
+	case "iframe", "frame", "embed", "object":
+		return false
+	}
+	if !webScheme(uri) {
+		return true
+	}
+	low := strings.ToLower(uri)
+	if strings.HasPrefix(low, "about:srcdoc") || strings.HasPrefix(low, "data:") || strings.HasPrefix(low, "blob:") {
+		return frameName == "_top"
+	}
+	if frameName != "" && frameName != "_self" && frameName != "_top" && frameName != "_parent" {
+		return false
+	}
+	if gesture && (navType == 0 || navType == 1) {
+		return true
+	}
+	return false
+}
+
+// isClipboardPermissionRequest reports whether a GObject type name is
+// WebKitGTK's clipboard read permission request (WebKitGTK 2.42+).
+func isClipboardPermissionRequest(typeName string) bool {
+	return typeName == "WebKitClipboardPermissionRequest"
+}
+
+type gtkCookieSpec struct {
+	Name     string
+	Value    string
+	Domain   string
+	Path     string
+	MaxAge   int32
+	HTTPOnly bool
+}
+
+func windowCookieSpec(rawURL, windowKey string) (gtkCookieSpec, bool) {
+	if windowKey == "" {
+		return gtkCookieSpec{}, false
+	}
+	host := winapi.WindowCookieHost(rawURL)
+	if host == "" {
+		return gtkCookieSpec{}, false
+	}
+	return gtkCookieSpec{
+		Name:     "clay-window",
+		Value:    windowKey,
+		Domain:   host,
+		Path:     "/",
+		MaxAge:   -1,
+		HTTPOnly: true,
+	}, true
 }

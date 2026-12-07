@@ -45,6 +45,8 @@ type Driver interface {
 	Reload()
 	// URL is the window's current address.
 	URL() string
+	// SetDocumentPath updates the document URL path after HTML Clay reports moved.
+	SetDocumentPath(oldPath, newPath string)
 	// Eval runs script as the body of an async function and calls done with its
 	// JSON answer.
 	Eval(script string, done func(result string, err error))
@@ -111,19 +113,21 @@ type Events interface {
 
 // Spec is the window to build.
 type Spec struct {
-	ID        string
-	Name      string
-	URL       string
-	Origin    string
-	DataDir   string
-	CacheDir  string
-	UserAgent string
-	Resizable bool
-	Width     int
-	Height    int
-	MinWidth  int
-	MinHeight int
-	Zoom      float64
+	ID            string
+	Name          string
+	URL           string
+	Origin        string
+	DataDir       string
+	CacheDir      string
+	UserAgent     string
+	Resizable     bool
+	Width         int
+	Height        int
+	MinWidth      int
+	MinHeight     int
+	Zoom          float64
+	DisableWebRTC bool
+	WindowKey     string
 }
 
 // Rect is a window's place and size on screen.

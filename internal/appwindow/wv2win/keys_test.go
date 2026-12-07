@@ -2,6 +2,7 @@ package wv2win
 
 import (
 	"encoding/binary"
+	"strings"
 	"testing"
 	stdutf16 "unicode/utf16"
 
@@ -70,6 +71,9 @@ func TestSameOriginOtherPath(t *testing.T) {
 		"http://127.0.0.1:41234/other.html",
 		"http://127.0.0.1:41234/sub/app.html",
 		"http://127.0.0.1:41234/",
+		"http://127.0.0.1:41234/app.html2",
+		"http://127.0.0.1:41234/app.html/%2e%2e/other.html",
+		"http://127.0.0.1:41234/other.html/..%2fapp.html",
 	}
 	for _, uri := range refused {
 		if !SameOriginOtherPath(uri, origin, doc) {
@@ -80,6 +84,7 @@ func TestSameOriginOtherPath(t *testing.T) {
 		"http://127.0.0.1:41234/app.html",
 		"http://127.0.0.1:41234/app.html#x",
 		"http://127.0.0.1:41234/app.html?frame=1",
+		"http://127.0.0.1:41234/app.html/today",
 		"about:blank",
 		"about:srcdoc",
 		"data:text/html,hi",
@@ -130,6 +135,9 @@ func TestMatchesAppDocument(t *testing.T) {
 		{"http://127.0.0.1:41234/app.html", true},
 		{"http://127.0.0.1:41234/app.html?b=2#x", true},
 		{"HTTP://127.0.0.1:41234/app.html", true},
+		{"http://127.0.0.1:41234/app.html/today?x=1", true},
+		{"http://127.0.0.1:41234/app.html2", false},
+		{"http://127.0.0.1:41234/app.html/%2e%2e/other.html", false},
 		{"http://127.0.0.1:41234/other.html", false},
 		{"http://localhost:41234/app.html", false},
 		{"https://127.0.0.1:41234/app.html", false},
@@ -302,5 +310,42 @@ func TestFormatFileDialogSpec(t *testing.T) {
 	}
 	if got := EscapeWin32MenuLabel("Focus & Timer"); got != "Focus && Timer" {
 		t.Fatalf("EscapeWin32MenuLabel = %q, want Focus && Timer", got)
+	}
+}
+
+// TestDocumentScriptsAndClipboardAndWindowCookie: WebRTC constructor deletion
+// runs only when DisableWebRTC is true (before the bridge script), engine
+// clipboard reads are denied while other permission kinds are left untouched,
+// and clay-window is built as a host-only HttpOnly cookie at "/" only when
+// WindowKey is set. Bugs that fail it: adding the WebRTC script to yours
+// windows, omitting webkitRTCPeerConnection, allowing PermissionKindClipboardRead,
+// adding a leading dot to the cookie domain, or setting an empty cookie.
+func TestDocumentScriptsAndClipboardAndWindowCookie(t *testing.T) {
+	yours := DocumentScripts("BRIDGE", false)
+	if len(yours) != 1 || yours[0] != "BRIDGE" {
+		t.Fatalf("DocumentScripts(false) = %v, want [BRIDGE]", yours)
+	}
+	elsewhere := DocumentScripts("BRIDGE", true)
+	if len(elsewhere) != 2 || elsewhere[1] != "BRIDGE" ||
+		!strings.Contains(elsewhere[0], `"RTCPeerConnection"`) ||
+		!strings.Contains(elsewhere[0], `"webkitRTCPeerConnection"`) ||
+		!strings.Contains(elsewhere[0], "delete window[n]") {
+		t.Fatalf("DocumentScripts(true) = %v", elsewhere)
+	}
+
+	if state, ok := PermissionDecision(PermissionKindClipboardRead); !ok || state != PermissionStateDeny {
+		t.Fatalf("PermissionDecision(ClipboardRead) = %d, %v; want %d, true", state, ok, PermissionStateDeny)
+	}
+	if state, ok := PermissionDecision(4); ok || state != 0 {
+		t.Fatalf("PermissionDecision(Notifications) = %d, %v; want 0, false", state, ok)
+	}
+
+	if _, ok := WindowCookieSpec("http://htmlclay-fig.localhost:1212/notes.html", ""); ok {
+		t.Fatal("empty WindowKey produced a cookie")
+	}
+	cs, ok := WindowCookieSpec("http://HTMLCLAY-FIG.LOCALHOST.:1212/notes.html", "0123456789abcdef0123456789abcdef")
+	if !ok || cs.Name != "clay-window" || cs.Value != "0123456789abcdef0123456789abcdef" ||
+		cs.Domain != "htmlclay-fig.localhost" || cs.Path != "/" || !cs.HTTPOnly {
+		t.Fatalf("WindowCookieSpec = %+v, %v", cs, ok)
 	}
 }

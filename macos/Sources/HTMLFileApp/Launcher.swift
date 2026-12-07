@@ -31,6 +31,10 @@ struct Launch: Decodable {
     let code: String?
     let window: WindowSpec?
     let worker: String?
+    let owner: String?
+    let address: String?
+    let reach: [String]?
+    let windowKey: String?
 }
 
 struct WindowSpec: Decodable {
@@ -53,6 +57,9 @@ struct Incoming: Decodable {
     let type: String
     let name: String?
     let code: String?
+    let path: String?
+    let url: String?
+    let file: String?
 }
 
 enum LauncherError: Error {
@@ -233,6 +240,26 @@ enum Words {
     static func loaderTooOld(_ app: String) -> (String, String) {
         ("\(app) needs to be set up again", "Open HTML Clay, which updates \(app), then open \(app) again.")
     }
+    static let askOpenTitle = "COPY: Open this address in your browser?"
+    static let askOpenConfirm = "COPY: Open in Browser"
+    static func askOpenLead(_ app: String, url: String) -> String {
+        var clean = ""
+        var count = 0
+        for scalar in url.unicodeScalars {
+            if CharacterSet.controlCharacters.contains(scalar) ||
+               (0x202A...0x202E).contains(scalar.value) ||
+               (0x2066...0x2069).contains(scalar.value) {
+                continue
+            }
+            if count >= 200 {
+                clean.append("…")
+                break
+            }
+            clean.unicodeScalars.append(scalar)
+            count += 1
+        }
+        return "COPY: \(app) wants to open \(clean) in your default browser."
+    }
 }
 
 @MainActor
@@ -240,10 +267,20 @@ final class LauncherApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     private let info: LauncherInfo?
     private var link: HostLink?
     private var launch: Launch?
+    private var launchURL = ""
     private var window: NSWindow?
     private var webView: WKWebView?
     private var origin = ""
     private var documentPath = ""
+    private var movedFile: String?
+    /// The HTML file Show in Finder reveals: the newest path a moved message
+    /// gave, else the one the launch line gave.
+    var revealPath: String? { movedFile ?? launch?.path }
+    private var owner = ""
+    private var reach: [String] = []
+    private var askingOpen = false
+    private var lastInput: Date?
+    private var webRTCOff = false
     private var lastCrash: Date?
     private var closingChecked = false
     private var hostGone = false
@@ -299,11 +336,19 @@ final class LauncherApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         started(link, answer, target)
     }
 
+    func applyLaunch(_ answer: Launch, target: URL) {
+        launch = answer
+        launchURL = answer.url ?? target.absoluteString
+        origin = answer.origin ?? ""
+        documentPath = Navigation.cleanDocumentPath(target.path)
+        owner = answer.owner ?? ""
+        reach = answer.reach ?? []
+        movedFile = nil
+    }
+
     private func started(_ link: HostLink, _ answer: Launch, _ target: URL) {
         self.link = link
-        launch = answer
-        origin = answer.origin ?? ""
-        documentPath = target.path
+        applyLaunch(answer, target: target)
         hostGone = false
         link.listen { [weak self] line in MainActor.assumeIsolated { self?.heard(line) } }
         bridge.origin = origin
@@ -333,6 +378,10 @@ final class LauncherApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     /// answer to this app's own Uninstall.
     private func heard(_ line: Data?) {
         guard let line else { return lostHost() }
+        handleHostMessage(line)
+    }
+
+    func handleHostMessage(_ line: Data) {
         if let object = (try? JSONSerialization.jsonObject(with: line)) as? [String: Any], bridge.heard(object) { return }
         guard let message = try? JSONDecoder().decode(Incoming.self, from: line) else { return }
         switch (message.type, message.name) {
@@ -345,6 +394,13 @@ final class LauncherApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             // Stop in Running now: save first, as Quit does; the worker stops
             // only once the app really quits.
             requestQuit()
+        case ("moved", _):
+            if let path = message.path, !path.isEmpty {
+                applyMoved(path)
+            }
+            if let file = message.file, !file.isEmpty {
+                movedFile = file
+            }
         case ("done", _):
             closingChecked = true
             bridge.stopWorker()
@@ -353,6 +409,18 @@ final class LauncherApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             notice(Words.uninstallFailed)
         default:
             break
+        }
+    }
+
+    func applyMoved(_ nextPath: String) {
+        let oldPath = documentPath
+        let newPath = Navigation.cleanDocumentPath(nextPath)
+        documentPath = newPath
+        if let updated = Navigation.rewriteDocumentURL(launchURL, origin: origin, from: oldPath, to: newPath) {
+            launchURL = updated
+        }
+        if let webView {
+            webView.evaluateJavaScript(Navigation.replacePathScript(from: oldPath, to: newPath)) { _, _ in }
         }
     }
 
@@ -478,17 +546,20 @@ final class LauncherApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
 
     func applicationDidBecomeActive(_ notification: Notification) {
         guard hostGone, let info else { return }
-        let before = launch?.url
+        let before = launchURL
         Task {
             await connect(info, startHost: true)
-            guard !hostGone, let now = launch?.url, let url = URL(string: now) else { return }
+            guard !hostGone, !launchURL.isEmpty, let url = URL(string: launchURL) else { return }
             // A new HTML Clay knows nothing of this window's load, so the bridge
             // works again only after a load it served.
             guard await flushed() || askLoseChanges(lead: Words.reloadLead, button: Words.reloadAnyway) else { return }
-            if now != before {
+            if let webView {
+                await Self.setWindowCookie(on: webView.configuration.websiteDataStore, for: url, windowKey: launch?.windowKey)
+            }
+            if launchURL != before {
                 webView?.load(URLRequest(url: url))
-            } else {
-                webView?.reloadFromOrigin()
+            } else if let webView {
+                reloadDocument(webView, fromOrigin: true)
             }
         }
     }
@@ -538,9 +609,18 @@ final class LauncherApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         store.proxyConfigurations = [proxy]
     }
 
+    private static func setWindowCookie(on store: WKWebsiteDataStore, for url: URL, windowKey: String?) async {
+        guard let cookie = WindowCookie.make(url: url, windowKey: windowKey) else { return }
+        await store.httpCookieStore.setCookie(cookie)
+    }
+
     private func show(_ url: URL, title: String) {
         if let webView {
             Self.configureLocalhostProxy(webView.configuration.websiteDataStore, for: url)
+            if owner == "elsewhere" && !webRTCOff {
+                WebRTC.apply(to: webView.configuration, owner: owner)
+                webRTCOff = true
+            }
             window?.makeKeyAndOrderFront(nil)
             return
         }
@@ -548,6 +628,14 @@ final class LauncherApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         Self.configureLocalhostProxy(config.websiteDataStore, for: url)
         config.applicationNameForUserAgent = "HTMLClayApp/2"
         config.preferences.isElementFullscreenEnabled = true
+        WebRTC.apply(to: config, owner: owner)
+        webRTCOff = owner == "elsewhere"
+        NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .keyDown]) { [weak self] event in
+            MainActor.assumeIsolated {
+                if let self, event.window === self.window { self.lastInput = Date() }
+            }
+            return event
+        }
         config.userContentController.addScriptMessageHandler(bridge, contentWorld: .page, name: "clay")
         let web = WKWebView(frame: .zero, configuration: config)
         web.navigationDelegate = self
@@ -585,9 +673,17 @@ final class LauncherApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         bridge.webView = web
         bridge.window = window
         bridge.powers.window = window
-        web.load(URLRequest(url: url))
         window.makeKeyAndOrderFront(nil)
         NSApp.activate()
+        let key = launch?.windowKey
+        if WindowCookie.make(url: url, windowKey: key) != nil {
+            Task {
+                await Self.setWindowCookie(on: config.websiteDataStore, for: url, windowKey: key)
+                web.load(URLRequest(url: url))
+            }
+        } else {
+            web.load(URLRequest(url: url))
+        }
     }
 
     /// The size the HTML file's declaration asks for: the declared size applies
@@ -628,41 +724,60 @@ final class LauncherApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         NSApp.terminate(nil)
     }
 
-    /// The origin of url as HTML Clay writes one: lowercase scheme and host,
-    /// no trailing dot, and the port when it has one. Host names ignore case,
-    /// so every comparison with origin goes through this.
-    private static func originOf(_ url: URL) -> String? {
-        guard let scheme = url.scheme?.lowercased(), var host = url.host?.lowercased() else { return nil }
-        if host.hasSuffix(".") { host.removeLast() }
-        return "\(scheme)://\(host)\(url.port.map { ":\($0)" } ?? "")"
+    /// Only this HTML file (including pushState sub-paths) stays in the window.
+    func isDocument(_ url: URL?) -> Bool {
+        Navigation.matchesDocument(url, origin: origin, documentPath: documentPath)
     }
 
-    /// Only this document stays in the window: the same origin and the same path,
-    /// with any query or fragment. A sibling document on the same origin opens in
-    /// the browser, so it never shows under this app's name.
-    private func isDocument(_ url: URL?) -> Bool {
-        guard let url, let urlOrigin = Self.originOf(url) else { return false }
-        return urlOrigin == origin && url.path == documentPath
+    private func decideNavigation(_ url: URL, mainFrame: Bool, gesture: Bool) -> Bool {
+        switch Navigation.decide(NavRequest(
+            origin: origin,
+            documentPath: documentPath,
+            owner: owner,
+            reach: reach,
+            target: url,
+            mainFrame: mainFrame,
+            gesture: gesture
+        )) {
+        case .allowInWindow:
+            return true
+        case .openInBrowser:
+            NSWorkspace.shared.open(url)
+            return false
+        case .askOpenInBrowser:
+            askOpenInBrowser(url)
+            return false
+        case .cancel:
+            return false
+        }
+    }
+
+    private func askOpenInBrowser(_ url: URL) {
+        guard !askingOpen else { return }
+        askingOpen = true
+        let appName = name
+        let targetText = url.absoluteString
+        Task { @MainActor [weak self] in
+            defer { self?.askingOpen = false }
+            let alert = NSAlert()
+            alert.messageText = Words.askOpenTitle
+            alert.informativeText = Words.askOpenLead(appName, url: targetText)
+            alert.addButton(withTitle: Words.uninstallCancel)
+            alert.addButton(withTitle: Words.askOpenConfirm)
+            NSApp.activate()
+            if alert.runModal() == .alertSecondButtonReturn {
+                NSWorkspace.shared.open(url)
+            }
+        }
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
         guard let url = action.request.url else { return .cancel }
-        if action.shouldPerformDownload { return .download }
-        if action.targetFrame?.isMainFrame == false {
-            // A frame on this app's own origin reaches the bridge through its
-            // parent, and WebKit reports that call as the main frame's. Only
-            // the app's own HTML file may load in one, so another file of the
-            // same folder never runs with this app's permissions.
-            if Self.originOf(url) == origin, url.path != documentPath {
-                return .cancel
-            }
-            return .allow
-        }
-        if isDocument(url) || url.absoluteString == "about:blank" { return .allow }
-        if url.scheme == "http" || url.scheme == "https" || url.scheme == "mailto" {
-            NSWorkspace.shared.open(url)
-        }
-        return .cancel
+        let mainFrame = action.targetFrame?.isMainFrame != false
+        let gesture = Navigation.isUserGesture(action, navigationType: action.navigationType)
+            || Navigation.recentInput(lastInput, now: Date())
+        if action.shouldPerformDownload && Navigation.downloadStaysLocal(url, origin: origin) { return .download }
+        return decideNavigation(url, mainFrame: mainFrame, gesture: gesture) ? .allow : .cancel
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse) async -> WKNavigationResponsePolicy {
@@ -698,8 +813,10 @@ final class LauncherApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
 
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
                  for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
-        if let url = action.request.url, url.scheme == "http" || url.scheme == "https" {
-            NSWorkspace.shared.open(url)
+        if let url = action.request.url {
+            let gesture = Navigation.isUserGesture(action, navigationType: action.navigationType)
+                || Navigation.recentInput(lastInput, now: Date())
+            _ = decideNavigation(url, mainFrame: true, gesture: gesture)
         }
         return nil
     }
@@ -710,7 +827,7 @@ final class LauncherApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         let now = Date()
         defer { lastCrash = now }
         guard let last = lastCrash, now.timeIntervalSince(last) < 60 else {
-            webView.reload()
+            reloadDocument(webView)
             return
         }
         let alert = NSAlert()
@@ -719,7 +836,7 @@ final class LauncherApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         alert.addButton(withTitle: Words.reload)
         alert.addButton(withTitle: Words.close)
         if alert.runModal() == .alertFirstButtonReturn {
-            webView.reload()
+            reloadDocument(webView)
         } else {
             closingChecked = true
             window?.close()
@@ -857,20 +974,32 @@ final class LauncherApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     }
 
     @objc private func openInBrowser(_ sender: Any?) {
-        guard let url = webView?.url ?? launch?.url.flatMap(URL.init(string:)) else { return }
+        guard let url = webView?.url ?? (launchURL.isEmpty ? nil : URL(string: launchURL)) else { return }
         NSWorkspace.shared.open(url)
     }
 
     @objc private func showInFinder(_ sender: Any?) {
-        guard let path = launch?.path, !path.isEmpty else { return }
+        guard let path = revealPath, !path.isEmpty else { return }
         NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
     }
 
     @objc private func reload(_ sender: Any?) {
         Task {
-            if await flushed() || askLoseChanges(lead: Words.reloadLead, button: Words.reloadAnyway) {
-                webView?.reload()
+            if await flushed() || askLoseChanges(lead: Words.reloadLead, button: Words.reloadAnyway), let webView {
+                reloadDocument(webView)
             }
+        }
+    }
+
+    /// Reloads the page, or loads the HTML file itself when the page is on a
+    /// pushState route, which the server has no file for.
+    private func reloadDocument(_ webView: WKWebView, fromOrigin: Bool = false) {
+        if Navigation.onRoute(webView.url, documentPath: documentPath), let url = URL(string: launchURL) {
+            webView.load(URLRequest(url: url))
+        } else if fromOrigin {
+            webView.reloadFromOrigin()
+        } else {
+            webView.reload()
         }
     }
 

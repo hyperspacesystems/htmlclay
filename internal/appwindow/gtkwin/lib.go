@@ -102,7 +102,10 @@ var (
 	gFileNewForPath            func(path string) uintptr
 	gFileGetPath               func(f uintptr) uintptr
 
-	soupHeadersGetOne func(h uintptr, name string) string
+	soupHeadersGetOne     func(h uintptr, name string) string
+	soupCookieNew         func(name, value, domain, path string, maxAge int32) uintptr
+	soupCookieSetHTTPOnly func(c uintptr, on bool)
+	soupCookieFree        func(c uintptr)
 
 	jscValueToJSON      func(v uintptr, indent uint32) uintptr
 	jscValueGetContext  func(v uintptr) uintptr
@@ -225,15 +228,22 @@ var (
 	wkSettingsSetUserAgentWithAppDetails    func(s uintptr, name, version string)
 	wkSettingsSetEnableDeveloperExtras      func(s uintptr, on bool)
 	wkSettingsSetJSCanOpenWindows           func(s uintptr, on bool)
+	wkSettingsSetEnableWebRTC               func(s uintptr, on bool)
+	wkPermissionRequestDeny                 func(r uintptr)
 	wkPolicyDecisionIgnore                  func(d uintptr)
 	wkResponsePolicyGetResponse             func(d uintptr) uintptr
 	wkResponsePolicyIsMainFrameMainResource func(d uintptr) bool
 	wkNavigationPolicyGetAction             func(d uintptr) uintptr
 	wkNavigationActionGetRequest            func(a uintptr) uintptr
+	wkNavigationActionGetNavigationType     func(a uintptr) uint32
+	wkNavigationActionGetFrameName          func(a uintptr) uintptr
 	wkNavigationActionIsUserGesture         func(a uintptr) bool
 	wkURIRequestGetURI                      func(r uintptr) string
+	wkURIRequestGetHTTPHeaders              func(r uintptr) uintptr
 	wkURIResponseGetURI                     func(r uintptr) string
 	wkURIResponseGetHTTPHeaders             func(r uintptr) uintptr
+	wkCookieManagerAddCookie                func(m, cookie, cancel, fn, data uintptr)
+	wkCookieManagerAddCookieFinish          func(m, result uintptr, gerr *uintptr) bool
 	wkFindControllerSearch                  func(f uintptr, text string, options, max uint32)
 	wkFindControllerSearchNext              func(f uintptr)
 	wkFindControllerSearchPrevious          func(f uintptr)
@@ -242,7 +252,9 @@ var (
 	wkPrintOperationRunDialog               func(op, parent uintptr) int32
 	wkNetworkSessionNew                     func(data, cache string) uintptr // 6.0
 	wkNetworkSessionGetType                 func() uintptr                   // 6.0
+	wkNetworkSessionGetCookieManager        func(s uintptr) uintptr          // 6.0
 	wkWebsiteDataManagerGetType             func() uintptr                   // 4.1
+	wkWebsiteDataManagerGetCookieManager    func(m uintptr) uintptr          // 4.1
 	wkWebContextNewWithWebsiteDataManager   func(m uintptr) uintptr          // 4.1
 	wkWebContextGetType                     func() uintptr                   // 4.1
 )
@@ -289,7 +301,7 @@ func loadLibraries() error {
 		libs[i] = h
 	}
 	if err := errors.Join(bind(libs[0], glibSymbols()), bind(libs[1], gobjectSymbols()), bind(libs[2], gioSymbols()),
-		bind(libs[3], []symbol{{&soupHeadersGetOne, "soup_message_headers_get_one"}})); err != nil {
+		bind(libs[3], soupSymbols())); err != nil {
 		return fmt.Errorf("%w: %v", ErrNoWebKit, err)
 	}
 	var last error
@@ -355,6 +367,15 @@ func jscSymbols() []symbol {
 	return []symbol{
 		{&jscValueToJSON, "jsc_value_to_json"}, {&jscValueGetContext, "jsc_value_get_context"},
 		{&jscValueNewFromJSON, "jsc_value_new_from_json"}, {&jscValueNewNull, "jsc_value_new_null"},
+	}
+}
+
+func soupSymbols() []symbol {
+	return []symbol{
+		{&soupHeadersGetOne, "soup_message_headers_get_one"},
+		{&soupCookieNew, "soup_cookie_new"},
+		{&soupCookieSetHTTPOnly, "soup_cookie_set_http_only"},
+		{&soupCookieFree, "soup_cookie_free"},
 	}
 }
 
@@ -444,24 +465,37 @@ func webkitSymbols() []symbol {
 		{&wkSettingsSetUserAgentWithAppDetails, "webkit_settings_set_user_agent_with_application_details"},
 		{&wkSettingsSetEnableDeveloperExtras, "webkit_settings_set_enable_developer_extras"},
 		{&wkSettingsSetJSCanOpenWindows, "webkit_settings_set_javascript_can_open_windows_automatically"},
+		{&wkSettingsSetEnableWebRTC, "webkit_settings_set_enable_webrtc"},
+		{&wkPermissionRequestDeny, "webkit_permission_request_deny"},
 		{&wkPolicyDecisionIgnore, "webkit_policy_decision_ignore"},
 		{&wkResponsePolicyGetResponse, "webkit_response_policy_decision_get_response"},
 		{&wkResponsePolicyIsMainFrameMainResource, "webkit_response_policy_decision_is_main_frame_main_resource"},
 		{&wkNavigationPolicyGetAction, "webkit_navigation_policy_decision_get_navigation_action"},
 		{&wkNavigationActionGetRequest, "webkit_navigation_action_get_request"},
+		{&wkNavigationActionGetNavigationType, "webkit_navigation_action_get_navigation_type"},
+		{&wkNavigationActionGetFrameName, "webkit_navigation_action_get_frame_name"},
 		{&wkNavigationActionIsUserGesture, "webkit_navigation_action_is_user_gesture"},
-		{&wkURIRequestGetURI, "webkit_uri_request_get_uri"}, {&wkURIResponseGetURI, "webkit_uri_response_get_uri"},
+		{&wkURIRequestGetURI, "webkit_uri_request_get_uri"},
+		{&wkURIRequestGetHTTPHeaders, "webkit_uri_request_get_http_headers"},
+		{&wkURIResponseGetURI, "webkit_uri_response_get_uri"},
 		{&wkURIResponseGetHTTPHeaders, "webkit_uri_response_get_http_headers"},
+		{&wkCookieManagerAddCookie, "webkit_cookie_manager_add_cookie"},
+		{&wkCookieManagerAddCookieFinish, "webkit_cookie_manager_add_cookie_finish"},
 		{&wkFindControllerSearch, "webkit_find_controller_search"}, {&wkFindControllerSearchNext, "webkit_find_controller_search_next"},
 		{&wkFindControllerSearchPrevious, "webkit_find_controller_search_previous"},
 		{&wkFindControllerSearchFinish, "webkit_find_controller_search_finish"},
 		{&wkPrintOperationNew, "webkit_print_operation_new"}, {&wkPrintOperationRunDialog, "webkit_print_operation_run_dialog"},
 	}
 	if gtk4 {
-		return append(s, symbol{&wkNetworkSessionNew, "webkit_network_session_new"}, symbol{&wkNetworkSessionGetType, "webkit_network_session_get_type"})
+		return append(s,
+			symbol{&wkNetworkSessionNew, "webkit_network_session_new"},
+			symbol{&wkNetworkSessionGetType, "webkit_network_session_get_type"},
+			symbol{&wkNetworkSessionGetCookieManager, "webkit_network_session_get_cookie_manager"},
+		)
 	}
 	return append(s,
 		symbol{&wkWebsiteDataManagerGetType, "webkit_website_data_manager_get_type"},
+		symbol{&wkWebsiteDataManagerGetCookieManager, "webkit_website_data_manager_get_cookie_manager"},
 		symbol{&wkWebContextNewWithWebsiteDataManager, "webkit_web_context_new_with_website_data_manager"},
 		symbol{&wkWebContextGetType, "webkit_web_context_get_type"},
 	)

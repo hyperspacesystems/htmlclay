@@ -24,17 +24,18 @@ type Driver struct {
 	queue     []func()
 	scheduled bool
 
-	win, box, menubar, find, view, ucm, root uintptr
-	handler, token, settle                   string
-	gestureAt                                time.Time
-	gen                                      int
-	actions                                  []actionTarget
-	accels                                   map[accel]string
-	x11                                      bool
-	bus                                      *linuxbus.Bus
-	keys                                     *xkeys.Keys
-	shortcuts                                map[string]bool
-	above                                    bool // always on top, applied again whenever GTK 4 maps the window on X11
+	win, box, menubar, find, view, ucm, root, cookies uintptr
+	pendingLoad                                       string
+	handler, token, settle                            string
+	gestureAt                                         time.Time
+	gen                                               int
+	actions                                           []actionTarget
+	accels                                            map[accel]string
+	x11                                               bool
+	bus                                               *linuxbus.Bus
+	keys                                              *xkeys.Keys
+	shortcuts                                         map[string]bool
+	above                                             bool // always on top, applied again whenever GTK 4 maps the window on X11
 
 	next   int
 	alerts map[int]*alert
@@ -109,7 +110,7 @@ func New(id string) (*Driver, error) {
 var cb struct {
 	once                                                        sync.Once
 	idle, activate, reply, loadChanged, loadFailed, decide      uintptr
-	crashed                                                     uintptr
+	crashed, permission, cookie                                 uintptr
 	close4, delete3, key4, key3                                 uintptr
 	alertClick, alertClose4, alertDelete3, alertKey4, alertKey3 uintptr
 	pick, eval, clip4, clip3                                    uintptr
@@ -125,6 +126,8 @@ func makeCallbacks() {
 		cb.loadFailed = purego.NewCallback(onLoadFailed)
 		cb.decide = purego.NewCallback(onDecide)
 		cb.crashed = purego.NewCallback(onCrashed)
+		cb.permission = purego.NewCallback(onPermission)
+		cb.cookie = purego.NewCallback(onCookieAdded)
 		cb.close4 = purego.NewCallback(onClose4)
 		cb.delete3 = purego.NewCallback(onDelete3)
 		cb.key4 = purego.NewCallback(onKey4)
@@ -294,7 +297,7 @@ func (d *Driver) Open(s winapi.Spec, ev winapi.Events) error {
 		connect(d.win, "delete-event", cb.delete3, 0)
 		connect(d.win, "key-press-event", cb.key3, 0)
 	}
-	wkLoadURI(d.view, s.URL)
+	d.loadInitial(s.URL, s.WindowKey)
 	return nil
 }
 
@@ -336,14 +339,25 @@ func (d *Driver) RequestAttention() {
 	}
 }
 
-func (d *Driver) Load(url string) { wkLoadURI(d.view, url) }
-func (d *Driver) Reload()         { wkReload(d.view) }
+func (d *Driver) Load(url string) {
+	d.pendingLoad = ""
+	wkLoadURI(d.view, url)
+}
+func (d *Driver) Reload() { wkReload(d.view) }
 
 func (d *Driver) URL() string {
 	if d.view == 0 {
 		return ""
 	}
 	return wkGetURI(d.view)
+}
+
+func (d *Driver) SetDocumentPath(oldPath, newPath string) {
+	if d.view == 0 {
+		return
+	}
+	script := winapi.ReplacePathScript(oldPath, newPath)
+	wkEvaluateJavascript(d.view, script, -1, 0, 0, 0, 0, 0)
 }
 
 func (d *Driver) SetTitle(title string) {

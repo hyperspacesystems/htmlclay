@@ -13,10 +13,14 @@ import (
 // hostLine is any line HTML Clay sends a window: a launch or refusal, or a frame.
 type hostLine struct {
 	htmlfileapps.Frame
-	Origin string                   `json:"origin,omitempty"`
-	Title  string                   `json:"title,omitempty"`
-	Worker string                   `json:"worker,omitempty"`
-	Window *htmlfileapps.WindowSpec `json:"window,omitempty"`
+	Origin    string                   `json:"origin,omitempty"`
+	Title     string                   `json:"title,omitempty"`
+	Worker    string                   `json:"worker,omitempty"`
+	Window    *htmlfileapps.WindowSpec `json:"window,omitempty"`
+	Owner     string                   `json:"owner,omitempty"`
+	Address   string                   `json:"address,omitempty"`
+	Reach     []string                 `json:"reach,omitempty"`
+	WindowKey string                   `json:"windowKey,omitempty"`
 }
 
 // link is the window's end of the protocol.

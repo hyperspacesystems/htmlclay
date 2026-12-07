@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/panphora/htmlclay/internal/appwindow/winapi"
 	"github.com/panphora/htmlclay/internal/htmlfileapps"
 	"github.com/panphora/htmlclay/internal/procsweep"
 )
@@ -41,6 +42,10 @@ type window struct {
 	docPath     string // the URL path of the HTML file
 	launch      string // the URL HTML Clay launched
 	filePath    string // the HTML file on disk, for messages
+	owner       string
+	address     string
+	reach       []string
+	askingOpen  bool
 	asked       string // "locate" or "uninstall": what the last refusal answers
 	hostGone    bool
 	closing     bool // decided: the next close or quit goes through
@@ -98,6 +103,8 @@ func (w *window) heard(f *hostLine) {
 		w.quit()
 	case f.Type == "push" && f.Name == "focus":
 		w.showWindow(f.Message)
+	case f.Type == "moved" && f.Path != "":
+		w.moved(f.Path)
 	case f.Type == "done":
 		w.uninstalled = true
 		w.closing = true
@@ -133,7 +140,8 @@ func (w *window) started(f *hostLine) {
 		return
 	}
 	w.state = stateOpen
-	w.launch, w.origin, w.docPath, w.filePath = f.URL, f.Origin, u.Path, f.Path
+	w.launch, w.origin, w.docPath, w.filePath = f.URL, f.Origin, winapi.CleanDocumentPath(u.Path), f.Path
+	w.owner, w.address, w.reach = f.Owner, f.Address, append([]string(nil), f.Reach...)
 	if err := w.d.Open(w.spec(f), w); err != nil {
 		w.finish(ExitNoWebView)
 		return
@@ -149,7 +157,8 @@ func (w *window) started(f *hostLine) {
 func (w *window) spec(f *hostLine) Spec {
 	data, cache := htmlfileapps.WindowDataDirs(w.home, w.id)
 	s := Spec{ID: w.id, Name: w.name, URL: f.URL, Origin: f.Origin, DataDir: data, CacheDir: cache,
-		UserAgent: userAgentName + "/" + userAgentVersion, Resizable: true, Width: w.store.Width, Height: w.store.Height}
+		UserAgent: userAgentName + "/" + userAgentVersion, Resizable: true, Width: w.store.Width, Height: w.store.Height,
+		DisableWebRTC: f.Owner == string(htmlfileapps.OwnerElsewhere), WindowKey: f.WindowKey}
 	if ws := f.Window; ws != nil {
 		if ws.MinWidth > 0 || ws.MinHeight > 0 {
 			s.MinWidth, s.MinHeight = max(ws.MinWidth, 200), max(ws.MinHeight, 200)
@@ -485,12 +494,12 @@ func (w *window) Crashed() {
 	last := w.lastCrash
 	w.lastCrash = now
 	if last.IsZero() || now.Sub(last) >= time.Minute {
-		w.d.Reload()
+		w.reload()
 		return
 	}
 	w.d.Alert(Alert{Title: crashedTitle(w.name), Lead: words.crashedLead, Buttons: []string{words.reload, words.close}, Destructive: -1, Cancel: 1}, func(b int) {
 		if b == 0 {
-			w.d.Reload()
+			w.reload()
 			return
 		}
 		w.closing = true
@@ -498,47 +507,82 @@ func (w *window) Crashed() {
 	})
 }
 
-// Navigate: only this HTML file stays in the window. A frame on the app's own
-// origin may load only the app's own file, so another file of the same folder
-// never runs with this app's permissions. Another address the person clicked
-// opens in the browser, through HTML Clay.
+// Navigate applies the shared four-way navigation rule: only the app's own
+// HTML file (including pushState sub-paths) and about:blank stay in the main
+// frame, subframes never load a sibling on the app's origin or an unlisted
+// origin in an app from elsewhere, and outside addresses open in the browser
+// only after a click (asking first when an app from elsewhere clicks an
+// address outside Reach).
 func (w *window) Navigate(raw string, mainFrame, gesture bool) bool {
-	if !mainFrame {
-		if u, err := url.Parse(raw); err == nil && originOf(raw) == w.origin && u.Path != w.docPath {
-			return false
+	var target *url.URL
+	if raw != "" {
+		if u, err := url.Parse(raw); err == nil {
+			target = u
 		}
-		return true
 	}
-	if w.isDocument(raw) || raw == "about:blank" {
+	switch Navigate(NavRequest{
+		Origin:       w.origin,
+		DocumentPath: w.docPath,
+		Owner:        w.owner,
+		Reach:        w.reach,
+		Target:       target,
+		MainFrame:    mainFrame,
+		Gesture:      gesture,
+	}) {
+	case AllowInWindow:
 		return true
-	}
-	if gesture && (strings.HasPrefix(raw, "http://") || strings.HasPrefix(raw, "https://") || strings.HasPrefix(raw, "mailto:")) {
+	case OpenInBrowser:
 		w.send(htmlfileapps.Frame{Type: "open", URL: raw})
+		return false
+	case AskOpenInBrowser:
+		w.askOpenInBrowser(raw)
+		return false
+	default:
+		return false
 	}
-	return false
 }
 
-// originOf writes an origin as HTML Clay does: lowercase scheme and host, no
-// trailing dot, the port when there is one.
-func originOf(raw string) string {
-	u, err := url.Parse(raw)
-	if err != nil || u.Scheme == "" || u.Host == "" {
-		return ""
+func (w *window) askOpenInBrowser(raw string) {
+	if w.askingOpen {
+		return
 	}
-	host := strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
-	if strings.Contains(host, ":") {
-		host = "[" + host + "]"
+	w.askingOpen = true
+	w.d.Alert(Alert{
+		Title:       words.askOpenTitle,
+		Lead:        askOpenLead(w.name, raw),
+		Buttons:     []string{words.cancel, words.askOpenConfirm},
+		Destructive: -1,
+		Cancel:      0,
+	}, func(button int) {
+		w.askingOpen = false
+		if button == 1 {
+			w.send(htmlfileapps.Frame{Type: "open", URL: raw})
+		}
+	})
+}
+
+// reload reloads the page, or loads the HTML file itself when the page is on a
+// pushState route, which the server has no file for.
+func (w *window) reload() {
+	if u, err := url.Parse(w.d.URL()); w.launch != "" && (err != nil || winapi.CleanDocumentPath(u.Path) != w.docPath) {
+		w.d.Load(w.launch)
+		return
 	}
-	o := strings.ToLower(u.Scheme) + "://" + host
-	if p := u.Port(); p != "" {
-		o += ":" + p
+	w.d.Reload()
+}
+
+func (w *window) moved(nextPath string) {
+	oldPath := w.docPath
+	newPath := winapi.CleanDocumentPath(nextPath)
+	w.docPath = newPath
+	if rewritten, ok := winapi.RewriteDocumentURL(w.launch, w.origin, oldPath, newPath); ok {
+		w.launch = rewritten
 	}
-	return o
+	w.d.SetDocumentPath(oldPath, newPath)
 }
 
 func (w *window) isDocument(raw string) bool {
-	u, err := url.Parse(raw)
-	return err == nil && w.origin != "" && originOf(raw) == w.origin && u.Path == w.docPath
+	return winapi.MatchesDocumentURL(raw, w.origin, w.docPath)
 }
 
 // Menu is a menu row or its accelerator.
@@ -561,7 +605,7 @@ func (w *window) Menu(id string) {
 	case "reload":
 		w.readyToReload(func(ok bool) {
 			if ok {
-				w.d.Reload()
+				w.reload()
 			}
 		})
 	case "close":

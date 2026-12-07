@@ -11,10 +11,10 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
-	"path"
 	"strings"
 	stdutf16 "unicode/utf16"
 
+	"github.com/panphora/htmlclay/internal/appwindow/winapi"
 	"github.com/panphora/htmlclay/internal/htmlfileapps"
 )
 
@@ -124,34 +124,11 @@ func SameOriginOtherPath(frameURI, appOrigin, docPath string) bool {
 	if err != nil {
 		return false
 	}
-	app, err := url.Parse(appOrigin)
-	if err != nil || app.Scheme == "" || app.Host == "" {
+	want := winapi.NormalizedOriginString(appOrigin)
+	if want == "" || winapi.NormalizedOrigin(frame) != want {
 		return false
 	}
-	if !strings.EqualFold(frame.Scheme, app.Scheme) || !sameHostPort(frame, app) {
-		return false
-	}
-	return path.Clean("/"+frame.Path) != path.Clean("/"+docPath)
-}
-
-// sameHostPort compares two URLs' hosts, including their port.
-func sameHostPort(a, b *url.URL) bool {
-	return strings.EqualFold(a.Hostname(), b.Hostname()) &&
-		strings.EqualFold(portOf(a), portOf(b))
-}
-
-// portOf is u's port, with the default one for its scheme when it names none.
-func portOf(u *url.URL) string {
-	if p := u.Port(); p != "" {
-		return p
-	}
-	switch strings.ToLower(u.Scheme) {
-	case "http":
-		return "80"
-	case "https":
-		return "443"
-	}
-	return ""
+	return !winapi.MatchesDocumentPath(frame, docPath)
 }
 
 // MatchesMainFrame reports whether a response URI is the address the main frame
@@ -176,19 +153,61 @@ func withoutFragment(raw string) string {
 }
 
 // MatchesAppDocument reports whether a message's source is the app's own HTML
-// file: same scheme and host, the document's path.
+// file (or a history.pushState sub-path under it) on the app's origin.
 func MatchesAppDocument(sourceURI, appOrigin, docPath string) bool {
-	source, err := url.Parse(sourceURI)
-	if err != nil {
-		return false
+	return winapi.MatchesDocumentURL(sourceURI, appOrigin, docPath)
+}
+
+// CoreWebView2 permission constants used by PermissionRequested.
+const (
+	PermissionKindClipboardRead int32 = 6
+	PermissionStateDeny         int32 = 2
+)
+
+// PermissionDecision denies engine clipboard reads unconditionally so clipboard
+// reads go only through the bridge. Other permission kinds stay untouched.
+func PermissionDecision(kind int32) (state int32, handled bool) {
+	if kind == PermissionKindClipboardRead {
+		return PermissionStateDeny, true
 	}
-	app, err := url.Parse(appOrigin)
-	if err != nil || app.Scheme == "" || app.Host == "" {
-		return false
+	return 0, false
+}
+
+// DocumentScripts returns the scripts registered for every document in order:
+// the WebRTC constructor removal script first when disableWebRTC is true, then
+// the bridge script.
+func DocumentScripts(bridge string, disableWebRTC bool) []string {
+	if disableWebRTC {
+		return []string{winapi.WebRTCDisableScript, bridge}
 	}
-	return strings.EqualFold(source.Scheme, app.Scheme) &&
-		sameHostPort(source, app) &&
-		path.Clean("/"+source.Path) == path.Clean("/"+docPath)
+	return []string{bridge}
+}
+
+// CookieSpec describes the host-only clay-window cookie set before the first load.
+type CookieSpec struct {
+	Name     string
+	Value    string
+	Domain   string
+	Path     string
+	HTTPOnly bool
+}
+
+// WindowCookieSpec builds the clay-window cookie for rawURL when windowKey is set.
+func WindowCookieSpec(rawURL, windowKey string) (CookieSpec, bool) {
+	if windowKey == "" {
+		return CookieSpec{}, false
+	}
+	host := winapi.WindowCookieHost(rawURL)
+	if host == "" {
+		return CookieSpec{}, false
+	}
+	return CookieSpec{
+		Name:     "clay-window",
+		Value:    windowKey,
+		Domain:   host,
+		Path:     "/",
+		HTTPOnly: true,
+	}, true
 }
 
 // UnwrapBridgeMessage checks one webViewMessage JSON envelope against

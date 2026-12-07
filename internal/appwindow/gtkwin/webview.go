@@ -28,6 +28,7 @@ func (d *Driver) newView(s winapi.Spec) error {
 	d.ucm = wkUserContentManagerNew()
 	if gtk4 {
 		session := wkNetworkSessionNew(s.DataDir, s.CacheDir)
+		d.cookies = wkNetworkSessionGetCookieManager(session)
 		d.view = newObject(wkWebViewGetType(),
 			prop{name: "network-session", typ: wkNetworkSessionGetType(), obj: session},
 			prop{name: "user-content-manager", typ: wkUserContentManagerGetType(), obj: d.ucm})
@@ -35,6 +36,7 @@ func (d *Driver) newView(s winapi.Spec) error {
 		manager := newObject(wkWebsiteDataManagerGetType(),
 			prop{name: "base-data-directory", str: s.DataDir},
 			prop{name: "base-cache-directory", str: s.CacheDir})
+		d.cookies = wkWebsiteDataManagerGetCookieManager(manager)
 		context := wkWebContextNewWithWebsiteDataManager(manager)
 		d.view = newObject(wkWebViewGetType(),
 			prop{name: "web-context", typ: wkWebContextGetType(), obj: context},
@@ -51,6 +53,9 @@ func (d *Driver) newView(s winapi.Spec) error {
 	wkSettingsSetUserAgentWithAppDetails(settings, name, version)
 	wkSettingsSetEnableDeveloperExtras(settings, false)
 	wkSettingsSetJSCanOpenWindows(settings, false)
+	if s.DisableWebRTC {
+		wkSettingsSetEnableWebRTC(settings, false)
+	}
 	if s.Zoom > 0 {
 		wkSetZoomLevel(d.view, s.Zoom)
 	}
@@ -66,8 +71,50 @@ func (d *Driver) newView(s winapi.Spec) error {
 	connect(d.view, "load-changed", cb.loadChanged, 0)
 	connect(d.view, "load-failed", cb.loadFailed, 0)
 	connect(d.view, "decide-policy", cb.decide, 0)
+	connect(d.view, "permission-request", cb.permission, 0)
 	connect(d.view, "web-process-terminated", cb.crashed, 0)
 	return nil
+}
+
+// loadInitial sets the HttpOnly clay-window cookie before loading rawURL when
+// windowKey is non-empty, so the first document request already carries it.
+func (d *Driver) loadInitial(rawURL, windowKey string) {
+	cs, ok := windowCookieSpec(rawURL, windowKey)
+	if !ok || d.cookies == 0 {
+		wkLoadURI(d.view, rawURL)
+		return
+	}
+	cookie := soupCookieNew(cs.Name, cs.Value, cs.Domain, cs.Path, cs.MaxAge)
+	if cookie == 0 {
+		wkLoadURI(d.view, rawURL)
+		return
+	}
+	if cs.HTTPOnly {
+		soupCookieSetHTTPOnly(cookie, true)
+	}
+	d.pendingLoad = rawURL
+	wkCookieManagerAddCookie(d.cookies, cookie, 0, cb.cookie, 0)
+	soupCookieFree(cookie)
+}
+
+func onCookieAdded(source, result, data uintptr) uintptr {
+	d := cur
+	var gerr uintptr
+	wkCookieManagerAddCookieFinish(source, result, &gerr)
+	errorMessage(gerr)
+	if u := d.pendingLoad; u != "" && d.view != 0 {
+		d.pendingLoad = ""
+		wkLoadURI(d.view, u)
+	}
+	return 0
+}
+
+func onPermission(view, request, data uintptr) uintptr {
+	if request != 0 && isClipboardPermissionRequest(gTypeNameFromInstance(request)) {
+		wkPermissionRequestDeny(request)
+		return 1
+	}
+	return 0
 }
 
 // bridgeScript gives the top frame window.webkit.messageHandlers.clay, which
@@ -211,22 +258,9 @@ func onCrashed(view, reason, data uintptr) uintptr {
 	return 0
 }
 
-// webScheme: addresses whose loads are judged at the response, where WebKit
-// says which frame loads them.
-func webScheme(uri string) bool {
-	for _, p := range []string{"http:", "https:", "about:", "data:", "blob:"} {
-		if strings.HasPrefix(uri, p) {
-			return true
-		}
-	}
-	return false
-}
-
-// onDecide applies the controller's Navigate rule. WebKitGTK names the main
-// frame only for a response (spike 1), so a main frame navigation away from
-// the HTML file is cancelled when its response arrives: the request goes out,
-// and the page never changes. A click within the last 5 seconds counts as the
-// person's, so the address opens in the browser.
+// onDecide applies the controller's Navigate rule at NAVIGATION_ACTION so a
+// refused navigation never leaves over the network, and checks again at
+// RESPONSE where WebKit reports main-frame resource loads and X-Clay-Served.
 func onDecide(view, decision, kind, data uintptr) uintptr {
 	d := cur
 	if d.ev == nil {
@@ -235,20 +269,30 @@ func onDecide(view, decision, kind, data uintptr) uintptr {
 	switch uint32(kind) {
 	case 0: // WEBKIT_POLICY_DECISION_TYPE_NAVIGATION_ACTION
 		action := wkNavigationPolicyGetAction(decision)
-		uri := wkURIRequestGetURI(wkNavigationActionGetRequest(action))
+		request := wkNavigationActionGetRequest(action)
+		uri := wkURIRequestGetURI(request)
 		gesture := wkNavigationActionIsUserGesture(action)
 		if gesture {
 			d.gestureAt = time.Now()
 		}
-		if !webScheme(uri) && !d.ev.Navigate(uri, true, gesture) {
+		secDest := ""
+		if h := wkURIRequestGetHTTPHeaders(request); h != 0 {
+			secDest = soupHeadersGetOne(h, "Sec-Fetch-Dest")
+		}
+		frameName := cString(wkNavigationActionGetFrameName(action))
+		navType := wkNavigationActionGetNavigationType(action)
+		mainFrame := actionMainFrame(uri, secDest, frameName, navType, gesture)
+		if !d.ev.Navigate(uri, mainFrame, gesture) {
+			d.gestureAt = time.Time{}
 			wkPolicyDecisionIgnore(decision)
 			return 1
 		}
 	case 1: // WEBKIT_POLICY_DECISION_TYPE_NEW_WINDOW_ACTION: never a new window
 		action := wkNavigationPolicyGetAction(decision)
-		if wkNavigationActionIsUserGesture(action) {
-			d.ev.Navigate(wkURIRequestGetURI(wkNavigationActionGetRequest(action)), true, true)
-		}
+		uri := wkURIRequestGetURI(wkNavigationActionGetRequest(action))
+		gesture := wkNavigationActionIsUserGesture(action)
+		d.gestureAt = time.Time{}
+		d.ev.Navigate(uri, true, gesture)
 		wkPolicyDecisionIgnore(decision)
 		return 1
 	case 2: // WEBKIT_POLICY_DECISION_TYPE_RESPONSE
