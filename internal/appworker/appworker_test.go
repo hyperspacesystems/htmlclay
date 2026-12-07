@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"syscall"
@@ -417,6 +418,9 @@ func TestExecStreamsWholeCharacters(t *testing.T) {
 // and everything that left it. Bug that fails it: wait closing the sentinel
 // pipe before it sweeps, so a child in its own group survives.
 func TestKillStopsTheCommandAndItsEscapedChild(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("only macOS finds a child that left its group; Windows and Linux get their lookups in milestones 8a and 8b")
+	}
 	s := newStand(t)
 	s.send(Op{ID: "a", Op: "exec", Exec: &ExecOp{
 		Argv: []string{"/bin/bash", "-c", `set -m; /bin/bash -c 'exec -a sleep-` + s.m + ` /bin/sleep 300' & echo $!; wait`},

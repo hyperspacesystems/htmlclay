@@ -5,7 +5,7 @@ package procsweep
 import "os"
 
 // Nothing outside macOS can look a process up yet, so only process groups stop
-// commands there (milestone 4 gives Windows and Linux their own lookups).
+// commands there (milestones 8a and 8b give Windows and Linux their own lookups).
 
 func responsibilityAvailable() bool    { return false }
 func responsibleFor(pid int) int       { return 0 }
