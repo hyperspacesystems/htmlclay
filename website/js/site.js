@@ -136,7 +136,7 @@
       bullets: [
         "Open your local browser dashboard at <code>htmlclay.localhost:1212</code> or revisit the Welcome guide anytime.",
         "Start HTML Clay automatically at login and double-click <code>.htmlclay</code> files to open them, leaving your default <code>.html</code> browser untouched (with HTML Clay ready in Open With).",
-        "Set an optional document author name and choose System, Light, or Dark appearance."
+        "Set an optional author name for HTML files and choose System, Light, or Dark appearance."
       ],
       alt: "HTML Clay General settings pane showing local dashboard link, Welcome window button, Open at login toggle, .htmlclay file association toggle, optional author name, and System/Light/Dark appearance.",
       badgesHtml:
@@ -172,13 +172,13 @@
       label: "Programs",
       title: "Programs: Explicit approval for local helper scripts",
       bullets: [
-        "Every document request to run a local script or binary waits for your explicit approval before executing.",
+        "Every request from an HTML file to run a local script or binary waits for your explicit approval before executing.",
         "Inspect the exact file path on disk, try built-in search or image helper examples, and pin binary identity against swaps.",
-        "Review which documents have permission for each program and revoke access in one click anytime."
+        "Review which files have permission for each program and revoke access in one click anytime."
       ],
-      alt: "HTML Clay Programs settings pane showing a waiting request from todo.htmlclay for todo-search and per-document access rules.",
+      alt: "HTML Clay Programs settings pane showing a waiting request from todo.htmlclay for todo-search and per-file access rules.",
       badgesHtml:
-        '<span class="kiln-pill kiln-pill-amber">Per-document consent</span><span class="filechip">Pinned binary identity</span>'
+        '<span class="kiln-pill kiln-pill-amber">Per-file consent</span><span class="filechip">Pinned binary identity</span>'
     },
     sync: {
       label: "Sync",
@@ -198,7 +198,7 @@
       bullets: [
         "Checks a cryptographically signed feed via Sparkle on macOS and verified self-updates on Windows and Linux.",
         "Choose automatic background updates or check manually whenever you prefer.",
-        "Finishes active saves before restarting and reopens every open document right where you left off."
+        "Finishes active saves before restarting and reopens every open HTML file right where you left off."
       ],
       alt: "HTML Clay Updates settings pane showing current version status, Check now button, and Update automatically toggle.",
       badgesHtml:

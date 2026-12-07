@@ -246,7 +246,7 @@ func (a *app) facts() appcore.Facts {
 		AIEditTools:       a.aiEditTools(),
 		HTMLFileApps:      a.rt.cfg.HTMLFileAppsEnabled(),
 		OfflineCopies:     a.rt.cfg.OfflineCopies(),
-		OfflineSpace:      a.rt.cfg.OfflineSpace(),
+		OfflinePolicy:     offlinePolicyOf(a.rt.cfg.OfflineSettings()),
 	}
 	f.Offline = a.offlineFacts()
 	f.FileTypes = a.fileTypeFacts()

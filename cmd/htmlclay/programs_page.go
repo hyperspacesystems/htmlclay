@@ -254,10 +254,10 @@ func (a *app) servePrograms(w http.ResponseWriter, r *http.Request) {
 // programsDone maps the outcome keys an action redirects with to the sentence
 // the page shows, so the URL never carries text a link could forge.
 var programsDone = map[string]string{
-	"revoked":   "Access removed. Open documents stop using it right away.",
+	"revoked":   "Access removed. Open files stop using it right away.",
 	"relinked":  "The program now points at the new file.",
-	"widened":   "Allowed for documents in your trusted folders.",
-	"ask-again": "That document will ask again next time you use it.",
+	"widened":   "Allowed for HTML files in your trusted folders.",
+	"ask-again": "That file will ask again next time you use it.",
 	"removed":   "Removed from the list. No file on your Mac was deleted.",
 	"unchanged": "Nothing changed.",
 	"failed":    "That did not work. HTML Clay's log has the details.",
@@ -403,10 +403,10 @@ func (a *app) relinkHelperProgram(program config.HelperProgram, dialogs helperAp
 	message := fmt.Sprintf("“%s” used %s, which is no longer there.", program.Name, a.tildePath(program.Path))
 	affirm := helperSetupChooseFile
 	if path != "" {
-		message += fmt.Sprintf("\n\nHTML Clay found a file with the same name:\n\n    %s\n\nEvery document allowed to use “%s” will run this file instead.", a.tildePath(path), program.Name)
+		message += fmt.Sprintf("\n\nHTML Clay found a file with the same name:\n\n    %s\n\nEvery HTML file allowed to use “%s” will run this file instead.", a.tildePath(path), program.Name)
 		affirm = "Use this file"
 	} else {
-		message += fmt.Sprintf("\n\nChoose the file to use instead. Every document allowed to use “%s” will run it.", program.Name)
+		message += fmt.Sprintf("\n\nChoose the file to use instead. Every HTML file allowed to use “%s” will run it.", program.Name)
 	}
 	message += "\n\nThe program runs as you and can read or change any file your account can access."
 	var shown os.FileInfo
@@ -454,8 +454,8 @@ func (a *app) relinkHelperProgram(program config.HelperProgram, dialogs helperAp
 // widenHelperProgram lets every document in a trusted folder that asks for the
 // program's name run it, once the person confirms. Caller holds helperMu.
 func (a *app) widenHelperProgram(program config.HelperProgram, dialogs helperApprovalDialogs) (string, error) {
-	message := fmt.Sprintf("Allow %s for every document in your trusted folders that asks for “%s”?\n\n"+
-		"Those documents will run it with their own input, without asking you. Documents outside your trusted folders still ask, one at a time.", a.tildePath(program.Path), program.Name)
+	message := fmt.Sprintf("Allow %s for every HTML file in your trusted folders that asks for “%s”?\n\n"+
+		"Those HTML files will run it with their own input, without asking you. HTML files outside your trusted folders still ask, one at a time.", a.tildePath(program.Path), program.Name)
 	choice, err := dialogs.setup("Allow “"+program.Name+"” in trusted folders?", message, helperSetupCancel, "Keep Asking", helperSetupTrusted)
 	if err != nil || choice != platform.ChoiceAffirm {
 		return "unchanged", err
@@ -549,7 +549,7 @@ func (a *app) programsViewModel() programsView {
 		}
 		g.Registrations = append(g.Registrations, programsRegistration{ID: p.ID, Name: p.Name, AnyDocument: p.AnyDocument})
 		if p.AnyDocument {
-			g.Grants = append(g.Grants, programsGrant{Label: "All documents in trusted folders", Detail: "for “" + p.Name + "”", Program: p.ID, Trusted: true})
+			g.Grants = append(g.Grants, programsGrant{Label: "All HTML files in trusted folders", Detail: "for “" + p.Name + "”", Program: p.ID, Trusted: true})
 		}
 		for _, d := range decisions {
 			if d.Allowed && d.Program == p.ID {

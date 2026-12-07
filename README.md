@@ -199,16 +199,18 @@ not permanent bookmark records.
 
 ### Programs
 
-**Programs → Open Documents** lists the programs an HTML file declares for files already registered,
-including files opened from a bookmark. A row that needs setup opens the setup dialog; a row that is
-set up opens the Programs page. Helpers receive protocol requests on stdin; launchers that only open
-pages are not helpers. Cancel or deny leaves bindings unchanged. A stored valid binding is restored on
-reload or restart without another approval. This menu is generic; Search's specific contract belongs
-in its own README.
+The Programs page, opened from the HTML Clay menu in your menu bar or system tray, is served only on
+`http://127.0.0.1:<port>/programs` through a one-time link and has no JavaScript. It lists registered
+programs and which HTML files may run them, programs whose file is missing under **Needs attention**,
+blocked files that can ask again, and **Open files** with the programs declared by registered files
+(including files opened from a bookmark) and each binding's status. Removing access or removing a
+missing program from the list takes effect directly; relinking a moved program, allowing one across
+trusted folders, and asking again for a blocked file always go through a native dialog.
 
-The Programs page (**Programs → Manage Programs…**) is served only on `http://127.0.0.1:<port>/programs`,
-through a one-time link the tray opens, and has no JavaScript. It can only remove access directly.
-Relinking a moved program and allowing one in trusted folders always go through a native dialog.
+When a program file goes missing, `Programs` in the tray counts missing files and offers to locate each
+one through a native dialog. Helpers receive protocol requests on stdin; launchers that only open pages
+are not helpers. Cancel or deny leaves bindings unchanged, and a stored valid binding is restored on
+reload or restart without another approval. Search's specific contract belongs in its own README.
 
 ### Server endpoints
 

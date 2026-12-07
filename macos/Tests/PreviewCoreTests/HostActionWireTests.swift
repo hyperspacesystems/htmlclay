@@ -27,7 +27,7 @@ final class HostActionWireTests: XCTestCase {
         .setHTMLFileApps(true),
         .dismissProgramsRetiredNotice,
         .setOfflineCopies(false),
-        .setOfflineSpace(.unlimited),
+        .setOfflinePolicy(OfflinePolicy()),
         .clearOfflineCopies,
         .setAppearance(.dark),
         .setYourName("Sam"),
@@ -146,9 +146,6 @@ final class HostActionWireTests: XCTestCase {
         let offlineCopies = try XCTUnwrap(HostActionWire.wire(.setOfflineCopies(false)))
         XCTAssertEqual(String(decoding: try HostActionWire.body(id: "a1", offlineCopies), as: UTF8.self),
                        #"{"args":{"key":"offlineCopies","value":false},"id":"a1","type":"prefs.set"}"#)
-        let offlineSpace = try XCTUnwrap(HostActionWire.wire(.setOfflineSpace(.unlimited)))
-        XCTAssertEqual(String(decoding: try HostActionWire.body(id: "a1", offlineSpace), as: UTF8.self),
-                       #"{"args":{"key":"offlineSpace","value":"unlimited"},"id":"a1","type":"prefs.set"}"#)
         let clearOffline = try XCTUnwrap(HostActionWire.wire(.clearOfflineCopies))
         XCTAssertEqual(String(decoding: try HostActionWire.body(id: "a1", clearOffline), as: UTF8.self),
                        #"{"id":"a1","type":"offline.clear"}"#)
@@ -180,6 +177,23 @@ final class HostActionWireTests: XCTestCase {
         let stopNewApp = try XCTUnwrap(HostActionWire.wire(.stopNewApp))
         XCTAssertEqual(String(decoding: try HostActionWire.body(id: "a1", stopNewApp), as: UTF8.self),
                        #"{"id":"a1","type":"app.newStop"}"#)
+    }
+
+    func testOfflinePolicyEncodesWireObject() throws {
+        let policy = OfflinePolicy(
+            mode: .full,
+            space: .gb2,
+            limited: true,
+            images: false,
+            video: true,
+            audio: false,
+            limitMB: 5000
+        )
+        let wire = try XCTUnwrap(HostActionWire.wire(.setOfflinePolicy(policy)))
+        XCTAssertEqual(
+            String(decoding: try HostActionWire.body(id: "a1", wire), as: UTF8.self),
+            #"{"args":{"key":"offlinePolicy","value":{"audio":false,"images":false,"limitMB":5000,"limited":true,"mode":"full","space":"2gb","video":true}},"id":"a1","type":"prefs.set"}"#
+        )
     }
 
     func testSampleOnlyActionsDoNotMap() {

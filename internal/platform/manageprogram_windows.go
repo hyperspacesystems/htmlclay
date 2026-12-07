@@ -22,7 +22,7 @@ func manageProgram(p ProgramSummary) (ManageChoice, error) {
 		"$summary.SetBounds(16, 16, 488, 116); $summary.AutoEllipsis = $true; $f.Controls.Add($summary); " +
 		"$list = New-Object System.Windows.Forms.ListBox; $list.SetBounds(16, 140, 488, 82); " +
 		"[void]$list.Items.Add($env:HTMLCLAY_DIALOG_TOGGLE); " +
-		"[void]$list.Items.Add('Forget document permissions'); [void]$list.Items.Add('Remove program'); " +
+		"[void]$list.Items.Add('Forget HTML file permissions'); [void]$list.Items.Add('Remove program'); " +
 		"$list.SelectedIndex = -1; $f.Controls.Add($list); " +
 		"$cancel = New-Object System.Windows.Forms.Button; $cancel.Text = 'Cancel'; " +
 		"$cancel.SetBounds(304, 246, 96, 34); $cancel.DialogResult = [System.Windows.Forms.DialogResult]::Cancel; " +

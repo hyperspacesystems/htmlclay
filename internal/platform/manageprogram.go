@@ -9,7 +9,7 @@ import (
 
 const (
 	manageProgramTimeout = 2 * time.Minute
-	forgetDecisionsLabel = "Forget document permissions"
+	forgetDecisionsLabel = "Forget HTML file permissions"
 	removeProgramLabel   = "Remove program"
 )
 
@@ -46,9 +46,9 @@ func ManageProgram(p ProgramSummary) (ManageChoice, error) {
 
 func manageToggleLabel(anyDocument bool) string {
 	if anyDocument {
-		return "Stop allowing any document"
+		return "Stop allowing any HTML file"
 	}
-	return "Allow any document"
+	return "Allow any HTML file"
 }
 
 func manageProgramMessage(p ProgramSummary) string {
@@ -56,11 +56,11 @@ func manageProgramMessage(p ProgramSummary) string {
 	if p.Missing {
 		availability = "missing"
 	}
-	scope := "allowed documents only"
+	scope := "allowed HTML files only"
 	if p.AnyDocument {
-		scope = "any document"
+		scope = "any HTML file"
 	}
-	return fmt.Sprintf("Name: %s\nProgram: %s\nStatus: %s\nAccess: %s\nDocument decisions: %d", p.Name, p.Path, availability, scope, p.Decisions)
+	return fmt.Sprintf("Name: %s\nProgram: %s\nStatus: %s\nAccess: %s\nHTML file decisions: %d", p.Name, p.Path, availability, scope, p.Decisions)
 }
 
 func manageChoiceFromResult(result string, p ProgramSummary) (ManageChoice, bool) {

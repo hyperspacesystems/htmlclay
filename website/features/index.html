@@ -76,7 +76,7 @@
               </li>
               <li>
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>
-                <span><strong>Recent documents:</strong> jump back into open <span class="filechip">.html</span> and <span class="filechip">.htmlclay</span> files across local and synced folders.</span>
+                <span><strong>Recent HTML files:</strong> jump back into open <span class="filechip">.html</span> and <span class="filechip">.htmlclay</span> files across local and synced folders.</span>
               </li>
               <li>
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>
@@ -94,7 +94,7 @@
               </div>
             </div>
             <div class="ui-shot">
-              <img src="/images/v2/panel-light.webp?v=c690686a" data-light-src="/images/v2/panel-light.webp?v=c690686a" data-dark-src="/images/v2/panel-dark.webp?v=649f1bde" alt="HTML Clay macOS menu-bar popover showing Open dashboard, conflict review banner, program request banner, and Recent documents." width="382" height="474">
+              <img src="/images/v2/panel-light.webp?v=c690686a" data-light-src="/images/v2/panel-light.webp?v=c690686a" data-dark-src="/images/v2/panel-dark.webp?v=649f1bde" alt="HTML Clay macOS menu-bar popover showing Open dashboard, conflict review banner, program request banner, and Recent HTML files." width="382" height="474">
             </div>
           </div>
         </div>
@@ -138,7 +138,7 @@
               <ul class="explorer-bullets" data-pane-bullets>
                 <li>Open your local browser dashboard at <code>htmlclay.localhost:1212</code> or revisit the Welcome guide anytime.</li>
                 <li>Start HTML Clay automatically at login and double-click <code>.htmlclay</code> files to open them, leaving your default <code>.html</code> browser untouched (with HTML Clay ready in Open With).</li>
-                <li>Set an optional document author name and choose System, Light, or Dark appearance.</li>
+                <li>Set an optional author name for HTML files and choose System, Light, or Dark appearance.</li>
               </ul>
             </div>
             <div class="explorer-caption-meta" data-pane-badges>
@@ -168,7 +168,7 @@
       <div class="container">
         <div class="section-head">
           <h2>Live sync &amp; three progressive folder levels</h2>
-          <p>Every open document live-syncs across browser tabs and outside file edits using DOM morphing, so edits you make in a code editor or CLI agent appear right on the page without reloading. Step a folder up only when a project outgrows a loose file.</p>
+          <p>Every open HTML file live-syncs across browser tabs and outside file edits using DOM morphing, so edits you make in a code editor or CLI agent appear right on the page without reloading. Step a folder up only when a project outgrows a loose file.</p>
         </div>
 
         <div class="pillars-grid">
@@ -236,7 +236,7 @@
         <div class="split-spotlight">
           <div class="spotlight-copy">
             <h2>Run local scripts, always with consent</h2>
-            <p>When a document asks to run a local helper script or search a project folder, opening the file never nags you upfront. Native approval dialogs wait until you trigger the feature, show the exact binary path on your disk, and pin its identity so a swapped file is refused.</p>
+            <p>When an HTML file asks to run a local helper script or search a project folder, opening the file never nags you upfront. Native approval dialogs wait until you trigger the feature, show the exact binary path on your disk, and pin its identity so a swapped file is refused.</p>
             <div class="spotlight-links">
               <a class="btn btn-secondary btn-sm" href="/security/">Security &amp; trust model &rarr;</a>
               <a href="/docs/programs/">Programs reference &rarr;</a>
@@ -264,9 +264,9 @@
       <div class="container">
         <div class="split-spotlight">
           <div class="spotlight-copy">
-            <h2>Calculator documents &amp; JSON over HTTP</h2>
-            <p>Any <span class="filechip">.html</span> or <span class="filechip">.htmlclay</span> file served by HTML Clay doubles as a structured JSON endpoint on localhost. Pass CSS extraction rules in the query string or declare an <span class="filechip">api</span> rules tag inside the document itself.</p>
-            <p>When a script updates inputs on a worksheet or calculator document, append <span class="filechip">?recalculate=wait</span>: HTML Clay lets an open tab (or a brief, origin-locked headless Chromium window) run the page's formulas, save the fresh state, and return recalculated totals in one round trip.</p>
+            <h2>Calculator HTML files &amp; JSON over HTTP</h2>
+            <p>Any <span class="filechip">.html</span> or <span class="filechip">.htmlclay</span> file served by HTML Clay doubles as a structured JSON endpoint on localhost. Pass CSS extraction rules in the query string or declare an <span class="filechip">api</span> rules tag inside the file itself.</p>
+            <p>When a script updates inputs on a worksheet or calculator file, append <span class="filechip">?recalculate=wait</span>: HTML Clay lets an open tab (or a brief, origin-locked headless Chromium window) run the page's formulas, save the fresh state, and return recalculated totals in one round trip.</p>
             <ul class="spotlight-list">
               <li>
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>
@@ -355,22 +355,22 @@ curl -X POST \
 
           <article class="guarantee-card">
             <h3>7. Bundled offline ClayJS runtime</h3>
-            <p>Documents referencing <span class="filechip">clayjs.com</span> load the exact bundled ClayJS runtime locally from <span class="filechip">/_/clayjs/</span> with zero internet required and unchanged disk ETags.</p>
+            <p>HTML files referencing <span class="filechip">clayjs.com</span> load the exact bundled ClayJS runtime locally from <span class="filechip">/_/clayjs/</span> with zero internet required and unchanged disk ETags.</p>
           </article>
 
           <article class="guarantee-card">
             <h3>8. Offline Tailwind v4 compiler</h3>
-            <p>Link <span class="filechip">/tailwindcss/&lt;name&gt;.css</span> and HTML Clay compiles Tailwind v4.1.17 (with typography and forms) locally from the classes your document uses, cached by fingerprint.</p>
+            <p>Link <span class="filechip">/tailwindcss/&lt;name&gt;.css</span> and HTML Clay compiles Tailwind v4.1.17 (with typography and forms) locally from the classes your file uses, cached by fingerprint.</p>
           </article>
 
           <article class="guarantee-card">
             <h3>9. Updates keep your open tabs</h3>
-            <p>Restarting to apply an update preserves every open document's address, save token, and grants, and automatically rolls back if an update ever fails to launch.</p>
+            <p>Restarting to apply an update preserves every open file's address, save token, and grants, and automatically rolls back if an update ever fails to launch.</p>
           </article>
 
           <article class="guarantee-card">
             <h3>10. One-click ZIP export with assets</h3>
-            <p>Export any open document and its companion <span class="filechip">assets-&lt;name&gt;</span> uploads folder into a clean <span class="filechip">.zip</span> in Downloads whenever you want to send a project to someone else.</p>
+            <p>Export any open file and its companion <span class="filechip">assets-&lt;name&gt;</span> uploads folder into a clean <span class="filechip">.zip</span> in Downloads whenever you want to send a project to someone else.</p>
           </article>
         </div>
       </div>

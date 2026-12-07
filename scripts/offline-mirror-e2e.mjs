@@ -46,6 +46,11 @@ const CHECKS = [
   'a fresh profile offline recovers with one reload, and only one',
   'a page with its own scope-root worker keeps it',
   '100 cross-origin files cost little',
+  'fully offline: a video loads from its copy',
+  'fully offline: audio loads from its copy',
+  'fully offline: seeking a video offline reads a later part of its copy',
+  'default: video and audio are never copied',
+  'set limits with video off: no video copy, images and scripts still copied',
 ];
 
 const checks = [];
@@ -61,6 +66,11 @@ function expect(ok, message) {
 // ---------------------------------------------------------------- the stand-in CDN
 
 const FONT = fs.readFileSync(path.join(repo, 'service', 'local', 'assets', 'fonts', 'fixedsys-webfont.woff2'));
+const CLIP = fs.readFileSync(path.join(repo, 'scripts', 'testdata', 'offline-clip.webm'));
+// A 1-second tone, and a 20-second video long enough that seeking near its end needs a
+// later part of the file, not the bytes already read.
+const TONE = fs.readFileSync(path.join(repo, 'scripts', 'testdata', 'offline-tone.mp3'));
+const LONG = fs.readFileSync(path.join(repo, 'scripts', 'testdata', 'offline-long.webm'));
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
 const SRI_BODY = "window.__r.sri = 'ok';\n";
 const SRI_HASH = `sha256-${crypto.createHash('sha256').update(SRI_BODY).digest('base64')}`;
@@ -79,6 +89,10 @@ function cdnFiles(v) {
     '/esm/lazydep.js': ['text/javascript', `export const more = 'more-${v}';\n`],
     '/data.json': ['application/json', JSON.stringify({ v })],
     '/img/p.png': ['image/png', PNG],
+    '/media/clip.webm': ['video/webm', CLIP],
+    '/media/tone.mp3': ['audio/mpeg', TONE],
+    '/media/long.webm': ['video/webm', LONG],
+    '/lib/media-page.js': ['text/javascript', "report('script', 'ok');\n"],
   };
 }
 
@@ -111,7 +125,25 @@ function startCdn(port, state) {
       return res.end('nf');
     }
     const etag = `"${crypto.createHash('sha256').update(file[1]).digest('hex').slice(0, 16)}"`;
-    res.writeHead(200, { ...cors, 'Content-Type': file[0], ETag: etag, 'Access-Control-Expose-Headers': 'ETag' });
+    // Media answers byte ranges, as a real CDN does, so a browser can seek while online.
+    const range = url.pathname.startsWith('/media/') && /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
+    if (range) {
+      const body = Buffer.from(file[1]);
+      const start = range[1] === '' ? Math.max(0, body.length - Number(range[2])) : Number(range[1]);
+      const end = range[1] !== '' && range[2] !== '' ? Math.min(Number(range[2]), body.length - 1) : body.length - 1;
+      if (start > end) {
+        res.writeHead(416, { ...cors, 'Content-Range': `bytes */${body.length}` });
+        return res.end();
+      }
+      log.push(`RANGE ${url.pathname} ${start}-${end}`);
+      res.writeHead(206, {
+        ...cors, 'Content-Type': file[0], ETag: etag, 'Accept-Ranges': 'bytes',
+        'Content-Range': `bytes ${start}-${end}/${body.length}`, 'Content-Length': end - start + 1,
+      });
+      return res.end(body.subarray(start, end + 1));
+    }
+    const media = url.pathname.startsWith('/media/') ? { 'Accept-Ranges': 'bytes' } : {};
+    res.writeHead(200, { ...cors, ...media, 'Content-Type': file[0], ETag: etag, 'Access-Control-Expose-Headers': 'ETag' });
     return res.end(file[1]);
   });
   const sockets = new Set();
@@ -180,7 +212,59 @@ ${Array.from({ length: 100 }, (_, i) => `<script src="${cdn}/many/${i}.js"></scr
 <body><p>many</p></body></html>
 `;
 
+// A page with the media and files one check needs. Each part reports 'ok' or 'ERR' into
+// window.__r, and the page is finished when every part has reported (or after 10 s).
+// seek waits for the long video's metadata, jumps to 18 s and reports 'ok' once a frame
+// there has decoded.
+const MEDIA_PAGE = (cdn, { video = false, audio = false, seek = false, img = false, script = false }) => {
+  const want = Object.entries({ video, audio, seek, img, script }).filter(([, on]) => on).map(([name]) => name);
+  return `<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>media</title></head><body>
+<script>
+window.__r = {};
+function report(key, value) {
+  if (key in window.__r) return;
+  window.__r[key] = value;
+  if (${JSON.stringify(want)}.every((name) => name in window.__r)) window.__finished = true;
+}
+setTimeout(() => { for (const name of ${JSON.stringify(want)}) report(name, 'timeout'); }, 10000);
+</script>
+${video ? `<video muted preload="auto" src="${cdn}/media/clip.webm" onloadeddata="report('video', 'ok')" onerror="report('video', 'ERR')"></video>` : ''}
+${audio ? `<audio preload="auto" src="${cdn}/media/tone.mp3" onloadeddata="report('audio', 'ok')" onerror="report('audio', 'ERR')"></audio>` : ''}
+${seek ? `<video id="seek" muted preload="metadata" src="${cdn}/media/long.webm"></video>` : ''}
+${img ? `<img src="${cdn}/img/p.png" alt="" onload="report('img', 'ok')" onerror="report('img', 'ERR')">` : ''}
+${script ? `<script src="${cdn}/lib/media-page.js" onerror="report('script', 'ERR')"></script>` : ''}
+${seek ? `<script>
+const seeking = document.getElementById('seek');
+seeking.addEventListener('error', () => report('seek', 'ERR'));
+seeking.addEventListener('loadedmetadata', () => {
+  seeking.addEventListener('seeked', function settled() {
+    if (seeking.readyState >= 2) report('seek', Math.abs(seeking.currentTime - 18) < 0.5 ? 'ok' : 'at ' + seeking.currentTime);
+    else setTimeout(settled, 100);
+  }, { once: true });
+  seeking.currentTime = 18;
+}, { once: true });
+</script>` : ''}
+</body></html>
+`;
+};
+
 // A page that brings its own scope-root worker. The boot script must leave it alone.
+// Fully offline keeps whole video files: the page reports whether its video decoded.
+const VIDEO_PAGE = (cdn) => `<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>video</title></head><body>
+<video id="v" muted preload="auto" src="${cdn}/media/clip.webm"></video>
+<script>
+window.__r = {};
+const v = document.getElementById('v');
+const end = (value) => { if (!window.__finished) { window.__r.video = value; window.__finished = true; } };
+v.addEventListener('loadeddata', () => end('ok'));
+v.addEventListener('error', () => end('ERR'));
+setTimeout(() => end('timeout'), 10000);
+</script>
+</body></html>
+`;
+
 const OWN_SW_PAGE = `<!DOCTYPE html>
 <html lang="en"><head>
 <meta charset="utf-8">
@@ -245,7 +329,7 @@ function servedRoot(root) {
 // scripts/served-product.mjs startProduct, plus the two things this test needs: extra
 // environment for the child (the stand-in CDN and a cache folder of its own) and the
 // offline copies switch in the config it writes.
-async function startProduct({ bin, root, name, port, extraEnv = {}, offlineCopiesOff = false }) {
+async function startProduct({ bin, root, name, port, extraEnv = {}, offlineCopiesOff = false, extraConfig = {} }) {
   const folder = servedRoot(root);
   const configBase = fs.mkdtempSync(path.join(os.tmpdir(), 'htmlclay-offline-e2e-conf-'));
   const configDir = path.join(configBase, 'htmlclay');
@@ -259,6 +343,7 @@ async function startProduct({ bin, root, name, port, extraEnv = {}, offlineCopie
     port: chosen,
     updates: 'off',
     offlineCopiesOff,
+    ...extraConfig,
     servedFolders: [{
       id: crypto.randomBytes(8).toString('hex'),
       name,
@@ -411,9 +496,13 @@ const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'htmlclay-offline-e2e-'))
 const homeBase = fs.mkdtempSync(path.join(os.homedir(), 'htmlclay-offline-e2e-'));
 const folder = path.join(homeBase, 'main');
 const folderOff = path.join(homeBase, 'off');
+const folderFull = path.join(homeBase, 'full');
 const storeCache = path.join(tempRoot, 'cache');
 const offCache = path.join(tempRoot, 'cache-off');
-for (const dir of [storeCache, offCache]) fs.mkdirSync(dir, { recursive: true });
+const fullCache = path.join(tempRoot, 'cache-full');
+const folderLimited = path.join(homeBase, 'limited');
+const limitedCache = path.join(tempRoot, 'cache-limited');
+for (const dir of [storeCache, offCache, fullCache, limitedCache]) fs.mkdirSync(dir, { recursive: true });
 
 let cdnOrigin = '';
 const contexts = [];
@@ -532,6 +621,29 @@ async function measureLoad(page, url, label) {
   const at = await page.evaluate(() => window.__loadAt);
   const scripts = await page.evaluate(() => window.__n);
   return { at, scripts };
+}
+
+// The text of every index in a copy store: each page's own (origins/*.json) and the copies
+// made ahead of time (shared.json).
+function storeText(store) {
+  return [...originIndexes(store), path.join(store, 'shared.json')]
+    .filter((file) => fs.existsSync(file))
+    .map((file) => fs.readFileSync(file, 'utf8'))
+    .join('\n');
+}
+
+// Waits until every path is in the store's index. An index reaches disk about two seconds
+// after its copy lands, and a whole media file is fetched in the background. Returns the
+// paths still missing after 10 s.
+async function waitForCopies(store, paths) {
+  let missing = paths;
+  for (let i = 0; i < 40; i += 1) {
+    const text = storeText(store);
+    missing = paths.filter((p) => !text.includes(p));
+    if (missing.length === 0) break;
+    await wait(250);
+  }
+  return missing;
 }
 
 // Every index file of the copy store under root: <store>/origins/*.json.
@@ -693,6 +805,131 @@ async function run() {
   record(CHECKS[8], costFailures.length === 0, costFailures.length
     ? `${costFailures.join('; ')} (controlled median ${controlledMedian.toFixed(0)}ms, plain ${plainMedian.toFixed(0)}ms, budget ${budget.toFixed(0)}ms)`
     : `controlled median ${controlledMedian.toFixed(0)}ms, plain ${plainMedian.toFixed(0)}ms, budget ${budget.toFixed(0)}ms`);
+
+  // 10: Fully offline copies a page's video whole and answers it from the copy.
+  fs.mkdirSync(folderFull, { recursive: true });
+  fs.writeFileSync(path.join(folderFull, 'video.html'), VIDEO_PAGE(cdnOrigin));
+  fs.writeFileSync(path.join(folderFull, 'audio.html'), MEDIA_PAGE(cdnOrigin, { audio: true }));
+  fs.writeFileSync(path.join(folderFull, 'seek.html'), MEDIA_PAGE(cdnOrigin, { seek: true }));
+  const hostFull = await startProduct({
+    bin,
+    root: folderFull,
+    name: 'full',
+    extraConfig: { offlineMode: 'full' },
+    extraEnv: { HTMLCLAY_OFFLINE_TEST_UPSTREAM: `127.0.0.1:${cdnPort}`, XDG_CACHE_HOME: fullCache },
+  });
+  hosts.push(hostFull);
+  const videoURL = `${hostFull.url}/video.html`;
+  const contextVideo = await newContext('video');
+  const pageVideo = await firstPage(contextVideo);
+  const videoOnline = await visit(pageVideo, videoURL, { first: true, settleMs: 4000 });
+  const videoWarm = await visit(pageVideo, videoURL, { settleMs: 3000 });
+  // One page visits all three: Safari runs one WebDriver session at a time, and a new
+  // context ends the one before.
+  const audioURL = `${hostFull.url}/audio.html`;
+  const audioOnline = await visit(pageVideo, audioURL, { first: true, settleMs: 1000 });
+  const seekURL = `${hostFull.url}/seek.html`;
+  const seekOnline = await visit(pageVideo, seekURL, { first: true, settleMs: 1000 });
+  const fullStore = path.join(hostFull.configBase, 'htmlclay-cache', 'offline-copies');
+  // A whole file is copied ahead of time from the folder (shared.json) or fetched after
+  // the page plays it (the page's own index).
+  const fullMissing = await waitForCopies(fullStore, ['/media/clip.webm', '/media/tone.mp3', '/media/long.webm']);
+  const clipStored = !fullMissing.includes('/media/clip.webm');
+  await cdn.stop();
+  cdn = null;
+  const videoOffline = await visit(pageVideo, videoURL, { first: true, settleMs: 500 });
+  const audioOffline = await visit(pageVideo, audioURL, { first: true, settleMs: 500 });
+  // Chromium shows each answer; the worker must answer the long video's offline reads with
+  // the part asked for (206). Chromium would also play a whole file sent in its place, so
+  // only this catches a worker that ignores the range. Safari shows no answers and also
+  // plays the whole file, so there the check proves only that seeking offline works.
+  const seekStatuses = [];
+  if (!SAFARI) {
+    pageVideo.on('response', (response) => {
+      if (response.url().endsWith('/media/long.webm')) seekStatuses.push(response.status());
+    });
+  }
+  const seekOffline = await visit(pageVideo, seekURL, { first: true, settleMs: 500 });
+  const videoFailures = [];
+  if (videoOnline.values.video !== 'ok') videoFailures.push(`online the video answered ${videoOnline.values.video}`);
+  if (videoWarm.values.video !== 'ok') videoFailures.push(`the second online load answered ${videoWarm.values.video}`);
+  if (!clipStored) videoFailures.push('the store holds no copy of the video');
+  if (videoOffline.values.video !== 'ok') videoFailures.push(`offline the video answered ${videoOffline.values.video}`);
+  record(CHECKS[9], videoFailures.length === 0, videoFailures.join('; '));
+  const audioFailures = [];
+  if (audioOnline.values.audio !== 'ok') audioFailures.push(`online the audio answered ${audioOnline.values.audio}`);
+  if (fullMissing.includes('/media/tone.mp3')) audioFailures.push('the store holds no copy of the audio');
+  if (audioOffline.values.audio !== 'ok') audioFailures.push(`offline the audio answered ${audioOffline.values.audio}`);
+  record(CHECKS[10], audioFailures.length === 0, audioFailures.join('; '));
+  const seekFailures = [];
+  if (seekOnline.values.seek !== 'ok') seekFailures.push(`online the seek answered ${seekOnline.values.seek}`);
+  if (fullMissing.includes('/media/long.webm')) seekFailures.push('the store holds no copy of the long video');
+  if (seekOffline.values.seek !== 'ok') seekFailures.push(`offline the seek answered ${seekOffline.values.seek}`);
+  if (!SAFARI && !seekStatuses.includes(206)) seekFailures.push(`offline the long video was answered ${seekStatuses.join('/') || 'never'}, want a 206 part`);
+  record(CHECKS[11], seekFailures.length === 0, seekFailures.join('; '));
+  cdn = await startCdn(cdnPort, state);
+
+  // 13: Default never copies video or audio; the page's image is copied as usual.
+  fs.writeFileSync(path.join(folder, 'default-media.html'), MEDIA_PAGE(cdnOrigin, { video: true, audio: true, img: true }));
+  const defaultMediaURL = `${host.url}/default-media.html`;
+  const pageDefault = await firstPage(await newContext('default-media'));
+  const defaultOnline = await visit(pageDefault, defaultMediaURL, { first: true, settleMs: 1000 });
+  const mainStore = path.join(host.configBase, 'htmlclay-cache', 'offline-copies');
+  const defaultMissing = await waitForCopies(mainStore, ['/img/p.png']);
+  await wait(3000);
+  const defaultText = storeText(mainStore);
+  await cdn.stop();
+  cdn = null;
+  const defaultOffline = await visit(pageDefault, defaultMediaURL, { settleMs: 500 });
+  cdn = await startCdn(cdnPort, state);
+  const defaultFailures = [];
+  for (const kind of ['video', 'audio', 'img']) {
+    if (defaultOnline.values[kind] !== 'ok') defaultFailures.push(`online the ${kind} answered ${defaultOnline.values[kind]}`);
+  }
+  if (defaultMissing.length) defaultFailures.push('the store holds no copy of the image');
+  for (const media of ['/media/clip.webm', '/media/tone.mp3']) {
+    if (defaultText.includes(media)) defaultFailures.push(`the store holds a copy of ${media}`);
+  }
+  if (defaultOffline.values.img !== 'ok') defaultFailures.push(`offline the image answered ${defaultOffline.values.img}`);
+  for (const kind of ['video', 'audio']) {
+    if (defaultOffline.values[kind] === 'ok') defaultFailures.push(`offline the ${kind} still loaded`);
+  }
+  record(CHECKS[12], defaultFailures.length === 0, defaultFailures.join('; '));
+
+  // 14: Fully offline with Set limits and Video off keeps no video, but the page's image
+  // and script are still copied.
+  fs.mkdirSync(folderLimited, { recursive: true });
+  fs.writeFileSync(path.join(folderLimited, 'limited.html'), MEDIA_PAGE(cdnOrigin, { video: true, img: true, script: true }));
+  const hostLimited = await startProduct({
+    bin,
+    root: folderLimited,
+    name: 'limited',
+    extraConfig: { offlineMode: 'full', offlineLimited: true, offlineNoVideo: true },
+    extraEnv: { HTMLCLAY_OFFLINE_TEST_UPSTREAM: `127.0.0.1:${cdnPort}`, XDG_CACHE_HOME: limitedCache },
+  });
+  hosts.push(hostLimited);
+  const limitedURL = `${hostLimited.url}/limited.html`;
+  const pageLimited = await firstPage(await newContext('limited'));
+  const limitedOnline = await visit(pageLimited, limitedURL, { first: true, settleMs: 1000 });
+  const limitedStore = path.join(hostLimited.configBase, 'htmlclay-cache', 'offline-copies');
+  const limitedMissing = await waitForCopies(limitedStore, ['/img/p.png', '/lib/media-page.js']);
+  await wait(3000);
+  const limitedText = storeText(limitedStore);
+  await cdn.stop();
+  cdn = null;
+  const limitedOffline = await visit(pageLimited, limitedURL, { settleMs: 500 });
+  cdn = await startCdn(cdnPort, state);
+  const limitedFailures = [];
+  for (const kind of ['video', 'img', 'script']) {
+    if (limitedOnline.values[kind] !== 'ok') limitedFailures.push(`online the ${kind} answered ${limitedOnline.values[kind]}`);
+  }
+  for (const missing of limitedMissing) limitedFailures.push(`the store holds no copy of ${missing}`);
+  if (limitedText.includes('/media/clip.webm')) limitedFailures.push('the store holds a copy of the video');
+  for (const kind of ['img', 'script']) {
+    if (limitedOffline.values[kind] !== 'ok') limitedFailures.push(`offline the ${kind} answered ${limitedOffline.values[kind]}`);
+  }
+  if (limitedOffline.values.video === 'ok') limitedFailures.push('offline the video still loaded');
+  record(CHECKS[13], limitedFailures.length === 0, limitedFailures.join('; '));
 
   // 7: a browser that never saw this page recovers from the copies with one reload.
   await cdn.stop();

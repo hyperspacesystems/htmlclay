@@ -12,7 +12,7 @@ func TestZenityFileArgsFilterDocuments(t *testing.T) {
 	if !slices.Contains(args, "--file-selection") {
 		t.Fatalf("args %q do not ask zenity for a file", args)
 	}
-	if !slices.Contains(args, "--file-filter=HTML Clay documents | *.htmlclay *.html *.htm") {
-		t.Fatalf("args %q do not filter for HTML Clay documents", args)
+	if !slices.Contains(args, "--file-filter=HTML files | *.htmlclay *.html *.htm") {
+		t.Fatalf("args %q do not filter for HTML files", args)
 	}
 }

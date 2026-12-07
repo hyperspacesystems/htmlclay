@@ -91,7 +91,7 @@ public enum SampleData {
             notes,
             prototypes,
             Folder(id: "panphora", name: "panphora", path: "~/hyperclay/panphora", origin: .account(username: "panphora"), served: true, synced: true, address: "panphora.htmlclay.localhost:1212", documentCount: 214, status: "up to date", versionsSize: "48 MB", lastSync: "Up to date · 2 minutes ago", historySummary: "12 uploaded, 3 downloaded today", syncState: "syncing"),
-            Folder(id: "design-team", name: "Design Team", path: "~/hyperclay/Design Team", origin: .team(name: "Design Team"), served: true, synced: true, address: "design-team.htmlclay.localhost:1212", documentCount: 18, status: "you are an editor", versionsSize: "21 MB", lastSync: "2 documents changed in both places", historySummary: "4 uploaded, 9 downloaded today", syncState: "conflicts"),
+            Folder(id: "design-team", name: "Design Team", path: "~/hyperclay/Design Team", origin: .team(name: "Design Team"), served: true, synced: true, address: "design-team.htmlclay.localhost:1212", documentCount: 18, status: "you are an editor", versionsSize: "21 MB", lastSync: "2 HTML files changed in both places", historySummary: "4 uploaded, 9 downloaded today", syncState: "conflicts"),
             Folder(id: "marketing", name: "Marketing", path: "", origin: .team(name: "Marketing"), status: "Not on this Mac", onThisMac: false),
         ],
         programs: [todoSearch, Program(id: "search-sh", name: "search.sh", path: "~/bin/search.sh", allowedDocuments: ["notes.htmlclay"])],
@@ -171,7 +171,7 @@ public enum SampleData {
             request = ProgramRequest(id: "req-sample-folderRead", kind: kind, document: "budget.htmlclay", program: "", folder: "Receipts", path: "~/Documents/Receipts")
             title = "budget.htmlclay wants to read Receipts"
         case .folderReadAgain:
-            request = ProgramRequest(id: "req-sample-folderReadAgain", kind: kind, document: "trip-plan.htmlclay", program: "", folder: "Trips", path: "~/Documents/Trips", detail: "3 documents")
+            request = ProgramRequest(id: "req-sample-folderReadAgain", kind: kind, document: "trip-plan.htmlclay", program: "", folder: "Trips", path: "~/Documents/Trips", detail: "3 HTML files")
             title = "trip-plan.htmlclay wants you to trust Trips"
         case .builtinProgram:
             request = ProgramRequest(id: "req-sample-builtinProgram", kind: kind, document: "todo.htmlclay", program: "file-search", folder: "Notes")

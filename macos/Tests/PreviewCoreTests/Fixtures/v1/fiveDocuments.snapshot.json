@@ -194,7 +194,15 @@
     "aiEditTools": [],
     "htmlFileApps": true,
     "offlineCopies": false,
-    "offlineSpace": ""
+    "offlinePolicy": {
+      "mode": "",
+      "space": "",
+      "limited": false,
+      "images": false,
+      "video": false,
+      "audio": false,
+      "limitMB": 0
+    }
   },
   "move": null,
   "recoveredChanges": 2,

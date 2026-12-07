@@ -476,7 +476,7 @@ func (a *app) helperTrustedFoldersMessage(name string, suggestion helperSuggesti
 	}
 	return fmt.Sprintf("Allow %s for every HTML file in your trusted folders that asks for “%s”?\n\n"+
 		"Those HTML files will run it with their own input, without asking you. HTML files outside your trusted folders still ask, one at a time.\n\n"+
-		"Choose another file allows a different file for this document only.", target, name)
+		"Choose another file allows a different file for this HTML file only.", target, name)
 }
 
 func (a *app) helperChooseAnotherMessage(name string, suggestion helperSuggestion) string {
@@ -484,5 +484,5 @@ func (a *app) helperChooseAnotherMessage(name string, suggestion helperSuggestio
 	if suggestion.path != "" {
 		target = a.tildePath(suggestion.path)
 	}
-	return fmt.Sprintf("Choose a different file for “%s” in this document?\n\n%s is allowed for this document only.", name, target)
+	return fmt.Sprintf("Choose a different file for “%s” in this HTML file?\n\n%s is allowed for this HTML file only.", name, target)
 }
