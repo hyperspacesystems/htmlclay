@@ -334,8 +334,10 @@ func (s *stand) value(res Result) ExecValue {
 
 // sleepArgs runs a long sleep whose command line carries the test marker: macOS
 // sleep rejects a duration with letters in it, so the marker rides in argv[0].
+// sleepArgs is a long sleep whose command line carries the marker. bash, not
+// sh: Linux's sh (dash) has no exec -a, so the sleep would fail at once.
 func (s *stand) sleepArgs() []string {
-	return []string{"/bin/sh", "-c", "exec -a sleep-" + s.m + " /bin/sleep 300"}
+	return []string{"/bin/bash", "-c", "exec -a sleep-" + s.m + " /bin/sleep 300"}
 }
 
 func (s *stand) sleepOp(id string) *ExecOp {
@@ -417,7 +419,7 @@ func TestExecStreamsWholeCharacters(t *testing.T) {
 func TestKillStopsTheCommandAndItsEscapedChild(t *testing.T) {
 	s := newStand(t)
 	s.send(Op{ID: "a", Op: "exec", Exec: &ExecOp{
-		Argv: []string{"/bin/sh", "-c", `set -m; /bin/sh -c 'exec -a sleep-` + s.m + ` /bin/sleep 300' & echo $!; wait`},
+		Argv: []string{"/bin/bash", "-c", `set -m; /bin/bash -c 'exec -a sleep-` + s.m + ` /bin/sleep 300' & echo $!; wait`},
 		Dir:  os.TempDir(), Env: []string{"PATH=/usr/bin:/bin"}, Stream: true}})
 	var child int
 	for {
