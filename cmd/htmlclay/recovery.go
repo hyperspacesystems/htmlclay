@@ -215,6 +215,11 @@ func (a *app) movedSiteTarget(r *http.Request) (string, bool) {
 	if !ok || !session.EqualOrUnder(abs, key) {
 		return "", false
 	}
+	if rec, ok := a.installedAppAtPath(abs); ok {
+		if target, ok := a.appRedirectURL(rec, abs, r.URL.RawQuery); ok {
+			return target, true
+		}
+	}
 	slug := a.rt.cfg.SiteSlug(key)
 	if slug == "" {
 		return "", false
@@ -262,6 +267,11 @@ func (a *app) recoveryTargetFor(anchor string, r *http.Request, requireSource bo
 	rel, abs, ok := a.relocatable(r)
 	if !ok || !session.EqualOrUnder(abs, anchor) {
 		return "", false
+	}
+	if rec, ok := a.installedAppAtPath(abs); ok {
+		if target, ok := a.appRedirectURL(rec, abs, r.URL.RawQuery); ok {
+			return target, true
+		}
 	}
 	// A document that is served now is reached at its served address, however old
 	// the address this navigation named.

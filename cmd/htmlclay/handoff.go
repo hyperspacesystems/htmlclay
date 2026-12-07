@@ -242,6 +242,9 @@ func (a *app) removeUpdateHandoff(path string) {
 // everything it granted. An ad-hoc site is rebuilt through buildSite, the same
 // path route uses, and published only if at least one file came back.
 func (a *app) restoreHandoffSite(entry updateHandoffSite, from string) (*site, int) {
+	if appID, ok := appIDFromSiteKey(entry.Key); ok {
+		return a.restoreAppHandoffSite(appID, entry, from)
+	}
 	// The slug must still be the one config remembers for this key. That is what
 	// makes the restored host the host the tab is on, and it refuses an entry
 	// whose mapping changed (a retired or reassigned slug) while the app was down.

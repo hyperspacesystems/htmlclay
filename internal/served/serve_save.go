@@ -30,8 +30,9 @@ func isJSONContentType(contentType string) bool {
 }
 
 // ephemeralAttrs are the root attributes a save must never persist: the save
-// token in both its spellings, and this host's own response stamp.
-var ephemeralAttrs = []string{"savetoken", "htmlclaytoken", ephemeralAttribute}
+// token in both its spellings, this host's own response stamp, and the
+// installed-app storage-key id.
+var ephemeralAttrs = []string{"savetoken", "htmlclaytoken", ephemeralAttribute, htmlutil.AppIDAttr}
 
 // hasHTMLRoot is Local's hasHtmlRoot: spec §4 obliges a host to refuse a save
 // body that is not a complete HTML document with a top-level <html> element.

@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strings"
 	"time"
-	"unicode"
 
 	"github.com/panphora/htmlclay/internal/appwindow/winapi"
 	"github.com/panphora/htmlclay/internal/confirm"
@@ -92,17 +91,7 @@ done:
 // control characters, line and paragraph separators, bidi overrides, isolates
 // and marks, and zero-width characters.
 func hiddenRune(r rune) bool {
-	switch {
-	case unicode.IsControl(r), unicode.Is(unicode.Zl, r), unicode.Is(unicode.Zp, r):
-		return true
-	case r >= 0x202A && r <= 0x202E, r >= 0x2066 && r <= 0x2069:
-		return true
-	case r == 0x200E, r == 0x200F, r == 0x061C:
-		return true
-	case r >= 0x200B && r <= 0x200D, r == 0x2060, r == 0xFEFF:
-		return true
-	}
-	return false
+	return htmlfileapps.HiddenRune(r)
 }
 
 func cleanQuestionText(raw string, maxRunes int) string {

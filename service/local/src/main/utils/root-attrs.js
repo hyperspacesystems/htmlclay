@@ -27,7 +27,7 @@ const TOKEN_ATTRS = ['savetoken', 'htmlclaytoken'];
 // relay would hand one tab an assertion about another tab's load.
 const RESPONSE_ATTRS = ['documentetag'];
 
-const EPHEMERAL_ATTRS = [...TOKEN_ATTRS, ...RESPONSE_ATTRS];
+const EPHEMERAL_ATTRS = [...TOKEN_ATTRS, ...RESPONSE_ATTRS, 'data-clay-app'];
 
 // One attribute of a start-tag, tokenized the way a browser does: the name runs to
 // whitespace, `=`, `/` or the end of the tag, and the value is double-quoted,

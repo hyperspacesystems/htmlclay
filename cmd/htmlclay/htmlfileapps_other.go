@@ -30,6 +30,7 @@ func (a *app) startHTMLFileApps() {
 	}
 	a.htmlFileApps = &htmlFileAppsHost{store: store, grants: grants, appsFolder: htmlfileapps.AppsFolder(a.rt.home), served: htmlfileapps.NewServed(), children: map[string]*appChild{},
 		stopDownloads: stopDownloads}
+	a.initHTMLFileAppAddresses()
 }
 
 // serveHTMLFileApps serves app windows once the sites are up, and opens again
@@ -40,6 +41,7 @@ func (a *app) serveHTMLFileApps() {
 		return
 	}
 	d.server = a.appWindowServer()
+	a.initHTMLFileAppAddresses()
 	a.startAppFileWatches()
 	if runtime.GOOS == "windows" {
 		a.sweepWindowsWebViewProfiles()

@@ -183,16 +183,19 @@ func (a *app) installHTMLFileApp(absPath string) error {
 	if err != nil {
 		return err
 	}
+	docPath := canonicalPath(absPath)
+	address, adopted := a.prepareAppInstallAddress(docPath)
 	record := htmlfileapps.Record{
 		ID:           id,
 		Name:         name,
-		DocumentPath: canonicalPath(absPath),
+		DocumentPath: docPath,
 		DocumentID:   htmlutil.ReadHTMLClayID(data),
 		LauncherPath: seal.LauncherPath,
 		BundleID:     seal.BundleID,
 		CDHash:       seal.CDHash,
 		Loader:       seal.Loader,
 		InstalledAt:  time.Now().UTC(),
+		Address:      address,
 		Owner:        owner,
 		Mark:         mark,
 	}
@@ -202,9 +205,11 @@ func (a *app) installHTMLFileApp(absPath string) error {
 	record.Code.Accept(facts.code)
 	record.Bookmark, record.FolderBookmark = a.bookmarksFor(record.DocumentPath)
 	if err := d.store.Put(record); err != nil {
+		a.rollbackAdoptedAppAddress(docPath, address, adopted)
 		os.RemoveAll(seal.LauncherPath)
 		return err
 	}
+	a.finishAppInstallAddress(record, adopted)
 	d.recordOwnWrite(record.DocumentPath, data)
 	d.syncAppWatch(a, record)
 	if record.Claimed {
@@ -365,6 +370,8 @@ func (a *app) claimInstalledApps(path string) {
 		}
 		if err := d.store.Claim(r.ID); err != nil {
 			a.rt.logger.Printf("HTML file apps: could not record that %s is yours: %v", r.Name, err)
+		} else if updated, ok := d.store.Get(r.ID); ok {
+			a.syncClaimedAppSite(updated)
 		}
 	}
 }
@@ -536,20 +543,17 @@ func (a *app) appServed(absPath string, stored, served []byte, documentURL strin
 // under which an installed app at absPath may load same-origin sibling scripts,
 // or "" when the app reaches only its own HTML file.
 func (a *app) appReachPrefix(rec htmlfileapps.Record, absPath, documentURL string) string {
+	if rec.Owner != htmlfileapps.OwnerYours {
+		return ""
+	}
 	base, err := url.Parse(documentURL)
 	if err != nil || base.Path == "" {
 		return ""
 	}
 	if f, ok := a.rt.cfg.ServedFolderForPath(absPath); ok && f.Serving {
-		if a.stranger(absPath) {
-			return ""
-		}
 		return "/"
 	}
 	if anchor, ok := a.trustedAnchor(absPath); ok {
-		if a.stranger(absPath) {
-			return ""
-		}
 		homeCanon := canonicalPath(a.rt.home)
 		anchorCanon := canonicalPath(anchor)
 		if anchorCanon == homeCanon {
@@ -562,7 +566,7 @@ func (a *app) appReachPrefix(rec htmlfileapps.Record, absPath, documentURL strin
 		}
 		return ""
 	}
-	if rec.Owner != htmlfileapps.OwnerYours || a.tierOf(absPath).Warn() {
+	if !a.madeByHTMLClay(absPath) {
 		return ""
 	}
 	if canonicalPath(filepath.Dir(absPath)) == canonicalPath(a.rt.home) {
@@ -802,10 +806,12 @@ func (a *app) sweepHTMLFileApps() {
 // The HTML file and its versions are never touched.
 func (a *app) forgetHTMLFileApp(r htmlfileapps.Record) {
 	a.htmlFileApps.stopAppWatch(r.ID)
+	a.closeAppSite(r.ID)
 	if err := a.htmlFileApps.store.Remove(r.ID); err != nil {
 		a.rt.logger.Printf("HTML file apps: could not forget %s: %v", r.Name, err)
 		return
 	}
+	a.retireAppAddress(r.Address)
 	if a.htmlFileApps.grants != nil {
 		a.htmlFileApps.grants.Delete(func(g htmlfileapps.Grant) bool { return g.AppID == r.ID })
 	}
@@ -1477,7 +1483,8 @@ func (a *app) resolveLaunch(record htmlfileapps.Record) htmlfileapps.Launch {
 	if _, err := os.Stat(record.DocumentPath); err != nil {
 		return htmlfileapps.Launch{Type: "refuse", Code: htmlfileapps.RefuseMissing, Path: record.DocumentPath, Title: record.Name}
 	}
-	target, refusal := a.documentURL(record.DocumentPath)
+	record = a.ensureAppAddress(record)
+	target, refusal := a.documentURLForApp(record)
 	if refusal != nil {
 		code := htmlfileapps.RefuseFailed
 		if refusal.Code == appcore.RefuseFileMissing {

@@ -202,6 +202,7 @@ func (a *app) shouldBindLiveLocked(canonical string) bool {
 // opened from now on anchors at the trusted folder, which is where the folder's
 // own site gets built on the next open.
 func (a *app) adoptLocked(canonical string) {
+	a.adoptAppSitesLocked(canonical)
 	s := a.siteAtLocked(canonical)
 	if s == nil {
 		return
@@ -654,6 +655,9 @@ func (a *app) trustFromPage(requestingFile string, openedByUser bool) (string, b
 // without this the document reports every declared name as unavailable and a
 // reload cannot change it.
 func (a *app) serveURL(absPath string) (string, bool) {
+	if rec, ok := a.installedAppAtPath(absPath); ok {
+		return a.appURLWithoutOpen(rec)
+	}
 	// A served file is reached at its served address; it is not a site's to register.
 	if owner, err := a.ResolveDocument(absPath); err == nil && owner.Kind == OwnerServed {
 		return owner.URL(), true

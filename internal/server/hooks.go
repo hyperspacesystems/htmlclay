@@ -182,6 +182,11 @@ type Hooks struct {
 	// AppScripts rewrites classic outside scripts in an installed app's
 	// served HTML onto HTML Clay's local cached copies before AppServed reads it.
 	AppScripts func(ctx context.Context, absPath string, served []byte, documentURL string) []byte
+
+	// AppID returns the installed app's id when absPath is an installed app's
+	// HTML file, so document GETs stamp data-clay-app="<id>" on <html>. Nil or
+	// "" stamps nothing.
+	AppID func(absPath string) string
 }
 
 // AppOffer is what the page menu offers for a document's own app.

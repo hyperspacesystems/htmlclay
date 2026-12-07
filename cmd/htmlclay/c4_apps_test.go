@@ -738,6 +738,7 @@ func TestOutsideScriptPinnedAndSiblingFullAccess(t *testing.T) {
 	if err := os.WriteFile(doc, []byte(authoredHTML), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	madeHere(t, a, doc)
 
 	go answerInstall(t, a, installAnswerInstall)
 	if err := a.installHTMLFileApp(doc); err != nil {

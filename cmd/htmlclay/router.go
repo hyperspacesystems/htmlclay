@@ -61,6 +61,17 @@ func (a *app) serveHost(w http.ResponseWriter, r *http.Request) {
 	if name == "localhost" || name == "127.0.0.1" || name == "::1" {
 		if apiPath, ok := scriptAPIPath(r); ok {
 			abs := filepath.Join(a.rt.home, filepath.FromSlash(apiPath))
+			if rec, ok := a.installedAppAtPath(abs); ok {
+				if owner, err := a.ResolveDocument(abs); err == nil && owner.Kind == OwnerServed {
+					rec = a.ensureAppAddress(rec)
+					writeServedElsewhere(w, fileURL(siteHost(rec.Address, a.rt.port), owner.RelativePath))
+					return
+				}
+				if s, _, ok := a.routeAppSite(a.ensureAppAddress(rec), canonicalPath(rec.DocumentPath), session.ViaTrusted); ok {
+					a.dispatch(w, r, s, "")
+					return
+				}
+			}
 			if owner, err := a.ResolveDocument(abs); err == nil && owner.Kind == OwnerServed {
 				writeServedElsewhere(w, owner.URL())
 				return
@@ -119,6 +130,9 @@ func (a *app) serveHost(w http.ResponseWriter, r *http.Request) {
 	slug, ok := strings.CutSuffix(name, ".localhost")
 	if !ok || !server.ValidSlug(slug) {
 		http.Error(w, "Forbidden", http.StatusForbidden)
+		return
+	}
+	if a.serveAppSlug(w, r, slug) {
 		return
 	}
 	a.hostMu.RLock()
@@ -192,6 +206,9 @@ func (a *app) dispatch(w http.ResponseWriter, r *http.Request, s *site, slug str
 	if slug != "" && a.rt.mirror != nil && mirror.Owns(r.URL.Path) {
 		name, _, _ := net.SplitHostPort(s.host)
 		a.rt.mirror.Serve(w, r, name)
+		return
+	}
+	if slug != "" && a.interceptSiteRequest(w, r, s) {
 		return
 	}
 	s.srv.ServeHTTP(w, r)

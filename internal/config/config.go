@@ -32,6 +32,7 @@ type Config struct {
 	// records that one was asked for (HoldSaves, ReleaseSaves).
 	holdSaves    bool
 	saveOwed     bool
+	slugTaken    func(label string) bool
 	StartOnLogin bool `json:"startOnLogin"`
 	// ListenPort is the one loopback port every site is served on, held on 127.0.0.1 and
 	// ::1 for as long as the app runs. 0 until the first launch chooses one. The port is
@@ -892,7 +893,7 @@ func (c *Config) slugInUseLocked(slug string) bool {
 			return true
 		}
 	}
-	return false
+	return c.slugTaken != nil && c.slugTaken(slug)
 }
 
 // AllocateSiteSlug records and returns key's slug: the next label in the htmlclay1, htmlclay2,
@@ -1064,7 +1065,7 @@ func (c *Config) retireNamedSlugs() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	for key, slug := range c.SiteSlugs {
-		if !numberedSlug.MatchString(slug) {
+		if !numberedSlug.MatchString(slug) && !IsWordSlug(slug) {
 			c.retireLocked(slug)
 			delete(c.SiteSlugs, key)
 		}

@@ -90,6 +90,7 @@ func (a *app) newServedHost() *served.Host {
 		OpenApp:    a.servedAppAction(a.openHTMLFileApp),
 		AppServed:  a.appServed,
 		AppScripts: a.projectAppScripts,
+		AppID:      a.installedAppID,
 	})
 }
 
@@ -803,6 +804,11 @@ func (a *app) serveServed(w http.ResponseWriter, r *http.Request, name string) {
 	r = r.WithContext(ctx)
 	if a.rt.mirror != nil && mirror.Owns(r.URL.Path) {
 		a.rt.mirror.Serve(w, r, name+"."+appcore.ServedParent)
+		return
+	}
+	if target, ok := a.servedInstalledAppRedirect(r, mount.folder.Path); ok {
+		w.Header().Set("Cache-Control", "no-store")
+		http.Redirect(w, r, target, http.StatusFound)
 		return
 	}
 	mount.handler.ServeHTTP(w, r)

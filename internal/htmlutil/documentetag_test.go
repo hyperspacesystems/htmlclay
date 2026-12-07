@@ -155,3 +155,36 @@ func TestDocumentETagNoRootTagIsUntouched(t *testing.T) {
 		}
 	}
 }
+
+// Guards: InjectAppID stamps data-clay-app on the root <html> tag only, replacing
+// stale or boolean spellings while leaving child attributes and quoted text untouched,
+// leaving data unchanged on an empty id, and both StripAppID and StripToken remove it
+// byte-identically before disk writes.
+// Fails with bug: omitting StripAppID from StripToken, or stripping data-clay-app
+// outside the root <html> start tag.
+func TestInjectAndStripAppID(t *testing.T) {
+	original := []byte("<!DOCTYPE html>\n<html data-note=\"keep data-clay-app here\" lang=\"en\"><body data-clay-app=\"child\"><p>hi</p></body></html>")
+	if got := InjectAppID(original, ""); !bytes.Equal(got, original) {
+		t.Fatalf("InjectAppID empty id altered bytes:\n got: %q\nwant: %q", got, original)
+	}
+	injected := InjectAppID(original, "app-uuid-123")
+	if !bytes.Contains(injected, []byte(`data-clay-app="app-uuid-123"`)) {
+		t.Fatalf("missing injected data-clay-app: %q", injected)
+	}
+	if !bytes.Contains(injected, []byte(`<body data-clay-app="child">`)) {
+		t.Fatalf("child attribute altered: %q", injected)
+	}
+	if got := StripAppID(injected); !bytes.Equal(got, original) {
+		t.Fatalf("StripAppID round-trip:\n got: %q\nwant: %q", got, original)
+	}
+	if got := StripToken(InjectToken(injected, "tok-1")); !bytes.Equal(got, original) {
+		t.Fatalf("StripToken round-trip:\n got: %q\nwant: %q", got, original)
+	}
+
+	stale := []byte(`<html DATA-CLAY-APP='old' data-clay-app lang="en"></html>`)
+	replaced := InjectAppID(stale, "fresh-id")
+	want := []byte(`<html data-clay-app="fresh-id" lang="en"></html>`)
+	if !bytes.Equal(replaced, want) {
+		t.Fatalf("InjectAppID stale replacement = %q, want %q", replaced, want)
+	}
+}

@@ -192,17 +192,21 @@ func (a *app) trustedLive(absPath string) bool {
 func (a *app) buildSite(anchor, key string, trusted bool) *site {
 	a.mu.Lock()
 	fresh := a.rt.cfg.SiteSlug(key) == ""
-	slug := a.slugForLocked(key)
+	var slug string
+	if key != anchor {
+		slug = a.wordSlugForLocked(key)
+	} else {
+		slug = a.slugForLocked(key)
+	}
 	a.mu.Unlock()
 	sessions := session.NewManagerWithHome(a.rt.home)
 	sessions.SetGuard(a.rt.guard)
 	sessions.SetOnChange(a.keptTokensChanged)
 	if key != anchor {
 		sessions.SetFileOnly()
-		// A document that still needs the warning reads only itself; once the
-		// person allows or trusts it, its page keeps this origin and gains its
-		// folder as any opened file does.
-		sessions.SetStranger(func(p string) bool { return a.tierOf(p).Warn() })
+		// A loose file on its own site reaches only itself unless HTML Clay
+		// created the file.
+		sessions.SetStranger(func(p string) bool { return !a.madeByHTMLClay(p) })
 	}
 	// Registration runs under a.mu, so this hook must never take it:
 	// ResolveDocument reads only the config fact (see there).
@@ -279,6 +283,7 @@ func (a *app) buildSite(anchor, key string, trusted bool) *site {
 		OpenApp:          a.openHTMLFileApp,
 		AppServed:        a.appServed,
 		AppScripts:       a.projectAppScripts,
+		AppID:            a.installedAppID,
 		UnsavedReport:    a.noteUnsavedReport,
 		OfflineBoot:      a.offlineBoot,
 	})
@@ -307,7 +312,7 @@ func (a *app) ownOrigin(absPath string) bool {
 	if _, trusted := a.trustedAnchor(absPath); trusted {
 		return a.stranger(absPath)
 	}
-	return a.rt.cfg.SiteSlug(absPath) != "" || a.tierOf(absPath).Tier == tier.Unknown
+	return a.rt.cfg.SiteSlug(absPath) != "" || !a.looseFolderSite(absPath)
 }
 
 // stranger reports a document HTML Clay knows came from someone else, a
@@ -385,6 +390,9 @@ func (a *app) openedSiteForLocked(absPath string) *site {
 	var best *site
 	var bestLen int
 	for _, s := range a.sites {
+		if s.ownSite() {
+			continue
+		}
 		root, _, opened, ok := s.sessions.AssetRootOpened(absPath)
 		if !ok || !opened {
 			continue
@@ -415,6 +423,9 @@ func (a *app) registerLocked(s *site, absPath string, via session.Provenance) (s
 // auto-registration), so a file is only ever registered in one site and gets
 // exactly one token, whichever door it arrived through.
 func (a *app) route(absPath string, via session.Provenance) (*site, string, bool) {
+	if rec, ok := a.installedAppAtPath(absPath); ok {
+		return a.routeAppSite(rec, canonicalPath(rec.DocumentPath), via)
+	}
 	// A site that exists but has not served a request since a restart still holds
 	// its kept tokens dormant. Arm it first, outside a.mu, so a file opened again
 	// keeps the token its old tab holds instead of minting a second one.

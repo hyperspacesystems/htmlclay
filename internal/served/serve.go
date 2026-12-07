@@ -37,6 +37,7 @@ type rootServer struct {
 	// (Options.AppServed). Nil names nothing.
 	appServed  func(absPath string, stored, served []byte, documentURL string) (nonce, policy string)
 	appScripts func(ctx context.Context, absPath string, served []byte, documentURL string) []byte
+	appID      func(absPath string) string
 	// installApp and openApp install and open a document's app
 	// (Options.InstallApp and Options.OpenApp).
 	installApp func(absPath string) (string, error)
@@ -167,6 +168,7 @@ func newRootServer(root rootSpec, cfg config) (*rootServer, error) {
 		htmlFileApp:     cfg.htmlFileApp,
 		appServed:       cfg.appServed,
 		appScripts:      cfg.appScripts,
+		appID:           cfg.appID,
 		installApp:      cfg.installApp,
 		openApp:         cfg.openApp,
 		beforePage:      cfg.beforePage,
@@ -198,8 +200,24 @@ func pageLoad(r *http.Request) bool {
 	return r.Method == http.MethodGet && (dest == "" || dest == "document")
 }
 
+type aliasHostKey struct{}
+
+// WithAliasHost serves r as if this root's public host were alias: an installed
+// app's own word address, answered by the folder's one writer.
+func WithAliasHost(r *http.Request, alias string) *http.Request {
+	return r.WithContext(context.WithValue(r.Context(), aliasHostKey{}, strings.ToLower(alias)))
+}
+
+func aliasHost(r *http.Request) string {
+	alias, _ := r.Context().Value(aliasHostKey{}).(string)
+	return alias
+}
+
 // policy is this root's gate: by name when it is a served folder, else by port.
 func (s *rootServer) policy(r *http.Request) originPolicy {
+	if alias := aliasHost(r); alias != "" && s.publicHost != "" {
+		return namePolicy(alias)
+	}
 	if s.publicHost != "" {
 		return namePolicy(s.publicHost)
 	}
@@ -334,6 +352,9 @@ func (s *rootServer) serve(w http.ResponseWriter, r *http.Request, marked bool) 
 		return err
 	}
 	if urlPath == "/" {
+		if aliasHost(r) != "" {
+			return accessDeniedError()
+		}
 		return s.serveDirListing(w, r, s.baseDir, s.baseDir)
 	}
 	if urlPath == "" || urlPath[0] != '/' {
@@ -362,6 +383,9 @@ func (s *rootServer) serve(w http.ResponseWriter, r *http.Request, marked bool) 
 		if match != nil {
 			return fileNotFoundError()
 		}
+		if aliasHost(r) != "" {
+			return accessDeniedError()
+		}
 		return s.serveDirListing(w, r, realPath, s.baseDir)
 	}
 
@@ -370,10 +394,11 @@ func (s *rootServer) serve(w http.ResponseWriter, r *http.Request, marked bool) 
 	// header below. Uploads store directly inside `assets-<stem>/`, so only the
 	// immediate parent counts, compared without case.
 	uploaded := refusedUploadPath(realPath) && inUploadsFolder(realPath)
-	// A document nobody vouches for is served with its scripts off: this
-	// origin can read the whole folder, and a page on it can change any file
-	// here.
-	stranger := s.strangerPage(realPath)
+	// A document nobody vouches for is served with its scripts off at the
+	// folder's shared origin, because that origin can read the whole folder
+	// and a page on it can change any file there. An installed app's word
+	// address is its own isolated origin.
+	stranger := aliasHost(r) == "" && s.strangerPage(realPath)
 	if stranger {
 		w.Header().Set("Content-Security-Policy", "sandbox")
 	}

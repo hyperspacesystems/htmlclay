@@ -64,6 +64,7 @@ type config struct {
 	// (Options.AppServed). Nil names nothing.
 	appServed  func(absPath string, stored, served []byte, documentURL string) (nonce, policy string)
 	appScripts func(ctx context.Context, absPath string, served []byte, documentURL string) []byte
+	appID      func(absPath string) string
 	installApp func(absPath string) (string, error)
 	openApp    func(absPath string) (string, error)
 	// internalDir is the app's own data folder (Options.InternalDir).

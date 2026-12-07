@@ -2,6 +2,7 @@ package main
 
 import (
 	"crypto/sha256"
+	"errors"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -410,11 +411,20 @@ func (a *app) rebindMovedSiteDocument(oldPath, newPath string) string {
 		if oldF, ok := s.sessions.LookupByPath(oldPath); ok && oldF != nil {
 			oldF.MarkMoved()
 		}
+		if appID, isApp := appIDFromSiteKey(s.key); isApp && errors.Is(err, session.ErrServedPath) {
+			a.closeAppSite(appID)
+		}
 		return ""
 	}
 
 	a.mu.Lock()
-	if s.key == oldPath {
+	var syncAppID string
+	var oldTrusted string
+	if id, isApp := appIDFromSiteKey(s.key); isApp {
+		oldTrusted, _ = a.trustedAnchor(oldPath)
+		s.anchor = filepath.Dir(newPath)
+		syncAppID = id
+	} else if s.key == oldPath {
 		s.key = newPath
 		if !s.trusted {
 			s.anchor = filepath.Dir(newPath)
@@ -427,6 +437,12 @@ func (a *app) rebindMovedSiteDocument(oldPath, newPath string) string {
 	}
 	urlStr := s.url(f.Rel())
 	a.mu.Unlock()
+	if syncAppID != "" {
+		if oldTrusted != "" {
+			s.sessions.RevokeTrustedRoot(oldTrusted)
+		}
+		a.syncAppSiteTrustedRoot(s, syncAppID)
+	}
 	return urlStr
 }
 

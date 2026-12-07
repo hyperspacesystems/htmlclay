@@ -76,6 +76,7 @@ func (a *app) startHTMLFileApps() {
 		return
 	}
 	a.htmlFileApps = &htmlFileAppsHost{store: store, grants: grants, appsFolder: htmlfileapps.MacAppsFolder(a.rt.home), template: template, hostApp: bundle, hostID: bundleIdentifier(bundle), teamID: a.windowLibraryTeam(bundle), socketPath: sock, listener: ln, served: htmlfileapps.NewServed()}
+	a.initHTMLFileAppAddresses()
 }
 
 // windowLibraryTeam is the team that signed the window library inside bundle,
@@ -114,6 +115,7 @@ func (a *app) serveHTMLFileApps() {
 		Reveal:    func(r htmlfileapps.Record) { a.revealAppFile(r) },
 	}
 	d.server = srv
+	a.initHTMLFileAppAddresses()
 	a.startAppFileWatches()
 	go srv.Serve(d.listener)
 	d.startupDone = make(chan struct{})

@@ -82,6 +82,10 @@ func TestOpenStoreRefusesAnotherVersion(t *testing.T) {
 	}
 }
 
+// SafeName strips bidi overrides, isolates, directional marks, zero-width
+// characters and line separators as well as ASCII control characters so a
+// <title> cannot disguise an app's name in launchers or trust questions.
+// Bug that fails it: cleanName checking only unicode.IsControl(r).
 func TestSafeName(t *testing.T) {
 	cases := map[string]string{
 		"Focus Timer":                    "Focus Timer",
@@ -92,6 +96,9 @@ func TestSafeName(t *testing.T) {
 		"Q3: plan / budget":              "Q3- plan - budget",
 		strings.Repeat("a", 70):          strings.Repeat("a", 64),
 		strings.Repeat("a", 63) + " bcd": strings.Repeat("a", 63),
+		"Safe\u202Elive\u200DApp\u202C":  "SafeliveApp",
+		"\uFEFF\u2066Invoice\u2069\u200B\u200F\u2028Tool": "InvoiceTool",
+		"\u202E\u200D\u200B\uFEFF":                        "fallback",
 	}
 	for in, want := range cases {
 		if got := SafeName(in, "fallback"); got != want {
@@ -103,6 +110,7 @@ func TestSafeName(t *testing.T) {
 		{".notes", "notes"},
 		{"Q3: plan", "Q3- plan"},
 		{"..", "Untitled"},
+		{"\u202E.secret\u200D", "secret"},
 	} {
 		if got := SafeName("", c.fallback); got != c.want {
 			t.Errorf("SafeName(\"\", %q) = %q, want %q", c.fallback, got, c.want)

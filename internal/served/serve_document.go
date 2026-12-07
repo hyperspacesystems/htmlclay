@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/panphora/htmlclay/internal/clayruntime"
+	"github.com/panphora/htmlclay/internal/htmlutil"
 	"github.com/panphora/htmlclay/internal/specwire"
 )
 
@@ -47,6 +48,11 @@ func (s *rootServer) serveHtml(w http.ResponseWriter, r *http.Request, filePath,
 		dest := r.Header.Get("Sec-Fetch-Dest")
 		if s.appScripts != nil && (dest == "" || dest == "document") {
 			served = s.appScripts(r.Context(), realOrSame(filePath), served, "http://"+r.Host+r.RequestURI)
+		}
+		if s.appID != nil && (dest == "" || dest == "document") {
+			if id := s.appID(realOrSame(filePath)); id != "" {
+				served = htmlutil.InjectAppID(served, id)
+			}
 		}
 		if s.offlineBoot != nil && dest == "document" {
 			served = s.offlineBoot(served)

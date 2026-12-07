@@ -78,6 +78,9 @@ func (a *app) documentURL(filePath string) (string, *appcore.Refusal) {
 		a.rt.logger.Printf("Refusing file outside home: %s", absPath)
 		return "", &appcore.Refusal{Code: appcore.RefuseFileOutsideHome}
 	}
+	if rec, ok := a.installedAppAtPath(absPath); ok {
+		return a.documentURLForApp(rec)
+	}
 	// A file inside a served folder is opened where it is served, not by a site of
 	// its own: the served host is its only writer.
 	if owner, err := a.ResolveDocument(absPath); err == nil && owner.Kind == OwnerServed {

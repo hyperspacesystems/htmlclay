@@ -278,15 +278,16 @@ func TestUnknownLooseDocumentHasItsOwnOrigin(t *testing.T) {
 		t.Fatal("the download's page can read its neighbours")
 	}
 	// Once the person trusts the page, it keeps the origin it already had, so
-	// its storage stays, and it gains its folder's reads as any opened file has.
+	// its storage stays, and as a loose file not made by HTML Clay it reaches
+	// only itself — never its neighbours in Downloads.
 	if err := a.tierStore().TrustPath(real(t, stranger), true, tier.HowAnswer); err != nil {
 		t.Fatal(err)
 	}
 	if again, _ := a.openForTest(t, stranger); again != strangerSite {
 		t.Fatal("trusting the download moved its page to another origin")
 	}
-	if _, _, opened, ok := strangerSite.sessions.AssetRootOpened(real(t, mine)); !ok || !opened {
-		t.Fatal("a trusted page still cannot read its own folder")
+	if _, _, _, ok := strangerSite.sessions.AssetRootOpened(real(t, mine)); ok {
+		t.Fatal("a trusted loose page can read its neighbours in an untrusted folder")
 	}
 	if _, _, opened, ok := mineSite.sessions.AssetRootOpened(real(t, stranger)); !ok || !opened {
 		t.Fatal("the person's own loose document lost its folder reads")

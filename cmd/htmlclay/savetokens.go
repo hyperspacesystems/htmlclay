@@ -390,6 +390,16 @@ func capKeptFiles(sites []savedTokenSite, max int) []savedTokenSite {
 // key, trusted or not as before, and not served. Anything else ended that
 // permission while the site was dormant, the same as it would have live.
 func (a *app) keptSiteStillMapped(e savedTokenSite) bool {
+	if appID, ok := appIDFromSiteKey(e.Key); ok {
+		rec, exists := a.appRecordByID(appID)
+		if !exists || rec.Address != e.Slug {
+			return false
+		}
+		if owner, err := a.ResolveDocument(rec.DocumentPath); err == nil && owner.Kind == OwnerServed {
+			return false
+		}
+		return true
+	}
 	if a.rt.cfg.SiteSlug(e.Key) != e.Slug {
 		return false
 	}
@@ -464,7 +474,19 @@ func (t *tokenStore) keptSlugFor(absPath string) string {
 	defer t.mu.Unlock()
 	anchor, slug := "", ""
 	for _, e := range t.kept {
-		if !e.Trusted && session.EqualOrUnder(absPath, e.Anchor) && len(e.Anchor) > len(anchor) {
+		if e.Trusted {
+			continue
+		}
+		if _, isApp := appIDFromSiteKey(e.Key); isApp {
+			continue
+		}
+		if e.Key != e.Anchor {
+			if session.SamePath(e.Key, absPath) {
+				return e.Slug
+			}
+			continue
+		}
+		if session.EqualOrUnder(absPath, e.Anchor) && len(e.Anchor) > len(anchor) {
 			anchor, slug = e.Anchor, e.Slug
 		}
 	}

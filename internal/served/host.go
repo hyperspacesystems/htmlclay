@@ -89,6 +89,10 @@ type Options struct {
 	// AppScripts rewrites classic outside scripts in an installed app's
 	// served HTML onto HTML Clay's local cached copies before AppServed reads it.
 	AppScripts func(ctx context.Context, absPath string, served []byte, documentURL string) []byte
+	// AppID returns the installed app's id when absPath is an installed app's
+	// HTML file, so document GETs stamp data-clay-app="<id>" on <html>. Nil or
+	// "" stamps nothing.
+	AppID func(absPath string) string
 	// InstallApp asks the person, installs the document as its own app and
 	// opens it; OpenApp opens the app already installed. A non-empty refusal is
 	// a sentence the page shows as written.
@@ -159,6 +163,7 @@ func NewHost(o Options) *Host {
 		htmlFileApp:     o.HTMLFileApp,
 		appServed:       o.AppServed,
 		appScripts:      o.AppScripts,
+		appID:           o.AppID,
 		installApp:      o.InstallApp,
 		openApp:         o.OpenApp,
 		events:          newEventRing(),

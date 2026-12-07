@@ -197,7 +197,7 @@ func (a *app) agentOpenFiles() map[string]string {
 		}
 		// A download inside a trusted folder has an origin of its own, so the
 		// site holding it is the one that opens it.
-		if owner.Kind != OwnerLoose && !a.listedAsStranger(reg.path) {
+		if owner.Kind != OwnerLoose && !a.listedAsStranger(reg.path) && !a.isInstalledAppDocument(reg.path) {
 			continue
 		}
 		open[reg.path] = reg.url

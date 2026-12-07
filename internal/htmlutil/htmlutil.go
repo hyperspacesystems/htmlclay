@@ -383,6 +383,10 @@ func InjectToken(data []byte, value string) []byte {
 	return injectAttr(data, tokenAttrs, value, "savetoken", "htmlclaytoken")
 }
 
+// AppIDAttr is the ephemeral root attribute carrying an installed app's stable
+// id so ClayJS keys per-file browser storage by app id instead of URL path.
+const AppIDAttr = "data-clay-app"
+
 // StripToken removes the save token from <html> under either spelling, and the
 // response stamp with it. This one has to stay permissive forever: a document
 // saved by a pre-rename build arrives carrying htmlclaytoken, and a strip that
@@ -398,7 +402,7 @@ func InjectToken(data []byte, value string) []byte {
 // does not. Every ingress of client bytes already runs through this function, so
 // the stamp is stripped on all of them without a call site that can be forgotten.
 func StripToken(data []byte) []byte {
-	return StripDocumentETag(stripAttr(data, strippedAttrs))
+	return StripAppID(StripDocumentETag(stripAttr(data, strippedAttrs)))
 }
 
 // StripDocumentETag removes any documentetag attribute from the root tag, leaving
@@ -437,6 +441,44 @@ func StripDocumentETag(data []byte) []byte {
 // peer's tab is not the tab this stamp describes.
 func InjectDocumentETag(data []byte, value string) []byte {
 	return injectAttr(StripDocumentETag(data), nil, value, "documentetag")
+}
+
+// StripAppID removes any data-clay-app attribute from the root tag, leaving
+// every other byte of the run and any child attribute of the same name untouched.
+func StripAppID(data []byte) []byte {
+	start, end, ok := findHTMLTagRange(data)
+	if !ok {
+		return data
+	}
+	attrs := data[start+5 : end]
+	var out []byte
+	at := 0
+	for _, m := range rootAttributeToken.FindAllSubmatchIndex(attrs, -1) {
+		if !equalFoldASCII(attrs[m[2]:m[3]], AppIDAttr) {
+			continue
+		}
+		if out == nil {
+			out = append(make([]byte, 0, len(data)), data[:start+5]...)
+		}
+		out = append(out, attrs[at:m[0]]...)
+		at = m[1]
+	}
+	if out == nil {
+		return data
+	}
+	out = append(out, attrs[at:]...)
+	return append(out, data[end:]...)
+}
+
+// InjectAppID stamps the response's root <html> tag with the installed app's
+// durable id under data-clay-app, replacing any stale spelling already there.
+// Response metadata only: stripped on save so a downloaded or shared copy never
+// carries this machine's app id. Empty value leaves data unchanged.
+func InjectAppID(data []byte, value string) []byte {
+	if value == "" {
+		return data
+	}
+	return injectAttr(StripAppID(data), nil, value, AppIDAttr)
 }
 
 // ReadHTMLClayID extracts the document id from the <html> tag, preferring the

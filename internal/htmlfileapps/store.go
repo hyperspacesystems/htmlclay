@@ -653,12 +653,30 @@ func SafeName(title, fallback string) string {
 // NameOK reports whether title leaves a usable launcher name once cleaned.
 func NameOK(title string) bool { return cleanName(title) != "" }
 
+// HiddenRune reports characters page text could use to disguise an app name or
+// question: control characters, line and paragraph separators, bidi overrides,
+// isolates and marks, and zero-width characters. Shared by SafeName and the
+// window question text cleaners so every surface enforces one rule.
+func HiddenRune(r rune) bool {
+	switch {
+	case unicode.IsControl(r), unicode.Is(unicode.Zl, r), unicode.Is(unicode.Zp, r):
+		return true
+	case r >= 0x202A && r <= 0x202E, r >= 0x2066 && r <= 0x2069:
+		return true
+	case r == 0x200E, r == 0x200F, r == 0x061C:
+		return true
+	case r >= 0x200B && r <= 0x200D, r == 0x2060, r == 0xFEFF:
+		return true
+	}
+	return false
+}
+
 func cleanName(s string) string {
 	clean := strings.Map(func(r rune) rune {
 		switch {
 		case r == '/' || r == '\\' || r == ':':
 			return '-'
-		case unicode.IsControl(r):
+		case HiddenRune(r):
 			return -1
 		}
 		return r

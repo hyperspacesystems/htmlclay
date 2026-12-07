@@ -453,6 +453,9 @@ func checkFixed(fixed []byte, fixes []scriptFix) error {
 // appOrigin is the origin the launch answer gives an app's window, which is
 // what the fix sends as the fetch's Origin.
 func (a *app) appOrigin(rec htmlfileapps.Record) string {
+	if rec.Address != "" {
+		return "http://" + siteHost(rec.Address, a.rt.port)
+	}
 	target, refusal := a.documentURL(rec.DocumentPath)
 	if refusal != nil {
 		return ""
