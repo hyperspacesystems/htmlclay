@@ -17,9 +17,6 @@ public enum ScreenCatalog {
         for id in ["panphora", "design-team"] where model.snapshot.folder(id) != nil {
             screens.append((settingsPrefix + "history." + id, AnyView(KilnRoot { SettingsView(route: .folderHistory(id)) }.environment(model))))
         }
-        for program in model.snapshot.programs {
-            screens.append((settingsPrefix + "program." + program.id, AnyView(KilnRoot { SettingsView(route: .program(program.id)) }.environment(model))))
-        }
         screens.append(contentsOf: [
             ("welcome", AnyView(KilnRoot { WelcomeView(film: film, menuBarIcon: nil) }.environment(model))),
             ("components", AnyView(KilnRoot { ComponentGallery() }.environment(model))),
@@ -33,7 +30,7 @@ public enum ScreenCatalog {
         for sheet in SampleData.trustCandidates.map({ PreviewSheet.trustFolder(name: $0.name, path: $0.path) }) {
             screens.append(("sheet." + sheet.id, AnyView(KilnRoot { SettingsSheetView(sheet: sheet, actions: SettingsActions()) }.environment(model))))
         }
-        for sheet in [PreviewSheet.connect, PreviewSheet.accountFolder(username: SampleData.snapshot(for: .syncedWithTeams).sync.username), PreviewSheet.addProgram] {
+        for sheet in [PreviewSheet.connect, PreviewSheet.accountFolder(username: SampleData.snapshot(for: .syncedWithTeams).sync.username)] {
             screens.append(("sheet." + sheet.id, AnyView(KilnRoot { SettingsSheetView(sheet: sheet, actions: SettingsActions()) }.environment(model))))
         }
         screens.append(("sheet.connect.refused", AnyView(KilnRoot { ConnectSheet(refused: true) }.environment(model))))

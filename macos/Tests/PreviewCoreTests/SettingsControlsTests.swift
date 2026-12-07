@@ -10,8 +10,8 @@ final class SettingsControlsTests: XCTestCase {
         "sync.setPaused", "update.start", "service.restart", "host.quit",
         "folder.stopServing", "folder.stopTrusting", "folder.merge", "program.removeAccess",
         "sync.disconnect", "folder.trust", "folder.serve", "file.open", "request.answer",
-        "program.add", "sync.connect", "folder.setUpTeam", "move.start", "move.quitLocal",
-        "program.setAllTrusted", "folder.setSynced", "document.recover", "conflict.resolve", "folder.resolveRemoval",
+        "program.askAgain", "sync.connect", "folder.setUpTeam", "move.start", "move.quitLocal",
+        "folder.setSynced", "document.recover", "conflict.resolve", "folder.resolveRemoval",
     ]
 
     private func sampleModel(_ persona: Persona = .fiveDocuments) -> AppModel {
@@ -34,9 +34,8 @@ final class SettingsControlsTests: XCTestCase {
             XCTAssertTrue(SettingsControls.showsPane(pane, in: model.snapshot), pane.rawValue)
         }
         let routes: [SettingsRoute] = [.pane(.general), .pane(.aiEditing), .pane(.folders),
-                                       .pane(.programs), .pane(.sync), .pane(.updates),
-                                       .pane(.advanced), .folder("notes"), .folderHistory("notes"),
-                                       .program("search-sh")]
+                                       .pane(.sync), .pane(.updates),
+                                       .pane(.advanced), .folder("notes"), .folderHistory("notes")]
         for route in routes {
             XCTAssertEqual(SettingsControls.visibleRoute(route, in: model.snapshot), route)
         }
@@ -50,13 +49,10 @@ final class SettingsControlsTests: XCTestCase {
         let model = realHostModel()
         XCTAssertFalse(model.isSample)
 
-        XCTAssertFalse(SettingsControls.showsPane(.programs, in: model.snapshot))
         XCTAssertFalse(SettingsControls.showsPane(.sync, in: model.snapshot))
         for pane in [SettingsPane.general, .aiEditing, .folders, .updates, .advanced] {
             XCTAssertTrue(SettingsControls.showsPane(pane, in: model.snapshot), pane.rawValue)
         }
-        XCTAssertEqual(SettingsControls.visibleRoute(.pane(.programs), in: model.snapshot), .pane(.general))
-        XCTAssertEqual(SettingsControls.visibleRoute(.program("search-sh"), in: model.snapshot), .pane(.general))
         XCTAssertEqual(SettingsControls.visibleRoute(.pane(.sync), in: model.snapshot), .pane(.general))
         XCTAssertEqual(SettingsControls.visibleRoute(.folder("notes"), in: model.snapshot), .folder("notes"))
 
@@ -75,11 +71,11 @@ final class SettingsControlsTests: XCTestCase {
         XCTAssertFalse(SettingsControls.showsAccountChange(isSample: model.isSample))
     }
 
-    func testTheSidebarListsTheEightTabsInOrder() {
+    func testTheSidebarListsTheSevenTabsInOrder() {
         XCTAssertEqual(SettingsPane.allCases.map(\.rawValue),
-                       ["general", "folders", "programs", "apps", "sync", "ai", "updates", "advanced"])
+                       ["general", "folders", "apps", "sync", "ai", "updates", "advanced"])
         XCTAssertEqual(SettingsPane.allCases.map(Strings.Settings.title),
-                       ["General", "Folders", "Programs", "Apps", "Sync", "AI Editing", "Updates", "Advanced"])
+                       ["General", "Folders", "Apps", "Sync", "AI Editing", "Updates", "Advanced"])
         XCTAssertNil(SettingsPane(rawValue: "yourName"))
         XCTAssertNil(SettingsPane(rawValue: "htmlclayFiles"))
     }
@@ -87,12 +83,6 @@ final class SettingsControlsTests: XCTestCase {
     func testAPaneShowsWhenTheHostRunsAnyOfItsActions() {
         var snapshot = SampleData.snapshot(for: .servedFolder)
         var can = Dictionary(uniqueKeysWithValues: Self.knownTypes.map { ($0, false) })
-        can[HostActionType.programAdd] = true
-        snapshot.host.can = can
-        XCTAssertTrue(SettingsControls.showsPane(.programs, in: snapshot))
-        XCTAssertFalse(SettingsControls.showsPane(.sync, in: snapshot))
-
-        can[HostActionType.programAdd] = false
         can[HostActionType.syncSetPaused] = true
         snapshot.host.can = can
         XCTAssertFalse(SettingsControls.showsPane(.sync, in: snapshot))
@@ -282,11 +272,9 @@ final class SettingsControlsTests: XCTestCase {
         }
         let mac = try snapshot(appsAvailable: true)
         XCTAssertEqual(SettingsControls.aiEditAllowedDocuments(mac), ["/Users/sam/Team/roadmap.html"])
-        XCTAssertFalse(SettingsControls.showsPane(.programs, in: mac), "Remove access for AI editing must not bring back the Programs pane")
 
         let other = try snapshot(appsAvailable: false)
-        XCTAssertEqual(SettingsControls.aiEditAllowedDocuments(other), [])
-        XCTAssertTrue(SettingsControls.showsPane(.programs, in: other))
+        XCTAssertEqual(SettingsControls.aiEditAllowedDocuments(other), ["/Users/sam/Team/roadmap.html"])
     }
 
     func testStorageTotalsAreHiddenOnTheRealHost() {

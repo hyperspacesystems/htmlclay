@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/panphora/htmlclay/internal/browser"
+	"github.com/panphora/htmlclay/internal/session"
 	"github.com/panphora/htmlclay/internal/versions"
 )
 
@@ -184,7 +185,7 @@ func (a *app) serveKept(w http.ResponseWriter, r *http.Request) {
 			a.renderKeptSignIn(w, nonce)
 			return
 		}
-		r.Body = http.MaxBytesReader(w, r.Body, programsFormLimit)
+		r.Body = http.MaxBytesReader(w, r.Body, keptFormLimit)
 		if err := r.ParseForm(); err != nil || subtle.ConstantTimeCompare([]byte(r.PostForm.Get("csrf")), []byte(csrf)) != 1 {
 			http.Error(w, "Forbidden", http.StatusForbidden)
 			return
@@ -366,4 +367,16 @@ func (a *app) writeKeptPage(w http.ResponseWriter, view keptView) {
 // 127.0.0.1 host serves besides its index page.
 func keptPath(path string) bool {
 	return path == "/recovered" || strings.HasPrefix(path, "/recovered/")
+}
+
+// tildePath shows a path under home as ~/..., the way the person thinks of it.
+func (a *app) tildePath(path string) string {
+	if _, ok := session.ContainWithinHome(a.rt.home, path); !ok {
+		return path
+	}
+	rest, err := filepath.Rel(a.rt.home, path)
+	if err != nil {
+		return path
+	}
+	return "~" + string(os.PathSeparator) + rest
 }

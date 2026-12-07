@@ -78,34 +78,22 @@ func TestPageToolListing(t *testing.T) {
 	// A runtime without the prompt files leaves the helper absent rather than
 	// listed unavailable.
 	withoutPageToolPrompts(t)
-	if meta := aiEditDiscoveryMeta(t, srv, f.AbsPath); len(meta) != 1+len(builtinUnavailable) || meta[0].Name != "ai-edit" {
+	if meta := aiEditDiscoveryMeta(t, srv, f.AbsPath); len(meta) != 1 || meta[0].Name != "ai-edit" {
 		t.Fatalf("discovery without prompt files = %+v", meta)
 	}
 
 	withPageToolPrompts(t)
-	want := append([]wire.HelperMeta{{Name: "ai-edit", State: "ready"}, {Name: "blockeditor-tool", State: "ready"}}, builtinUnavailable...)
+	want := []wire.HelperMeta{{Name: "ai-edit", State: "ready"}, {Name: "blockeditor-tool", State: "ready"}}
 	if meta := aiEditDiscoveryMeta(t, srv, f.AbsPath); !reflect.DeepEqual(meta, want) {
 		t.Fatalf("enabled discovery = %+v, want %+v", meta, want)
 	}
 
 	on.Store(false)
-	want = append([]wire.HelperMeta{{Name: "ai-edit", State: "unavailable"}, {Name: "blockeditor-tool", State: "unavailable"}}, builtinUnavailable...)
+	want = []wire.HelperMeta{{Name: "ai-edit", State: "unavailable"}, {Name: "blockeditor-tool", State: "unavailable"}}
 	if meta := aiEditDiscoveryMeta(t, srv, f.AbsPath); !reflect.DeepEqual(meta, want) {
 		t.Fatalf("disabled discovery = %+v, want %+v", meta, want)
 	}
 	on.Store(true)
-
-	// A document cannot shadow the builtin by declaring the name.
-	srv.HelperMu.Lock()
-	if srv.HelperOffline == nil {
-		srv.HelperOffline = make(map[string][]string)
-	}
-	srv.HelperOffline[f.AbsPath] = []string{"search", "blockeditor-tool"}
-	srv.HelperMu.Unlock()
-	meta := aiEditDiscoveryMeta(t, srv, f.AbsPath)
-	if len(meta) != 3+len(builtinUnavailable) || meta[0].Name != "search" || meta[1].Name != "ai-edit" || meta[2].Name != "blockeditor-tool" {
-		t.Fatalf("declared-plus-built-in discovery = %+v", meta)
-	}
 }
 
 func TestPageToolSuccessThroughTheHandler(t *testing.T) {

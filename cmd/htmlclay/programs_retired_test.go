@@ -14,7 +14,6 @@ import (
 	"testing"
 
 	"github.com/panphora/htmlclay/internal/appcore"
-	"github.com/panphora/htmlclay/internal/builtin"
 	"github.com/panphora/htmlclay/internal/config"
 	"github.com/panphora/htmlclay/internal/htmlfileapps"
 )
@@ -66,45 +65,6 @@ func TestRetiredNoticeShowsOnceForPeopleWhoHadPrograms(t *testing.T) {
 	if reloaded.shouldShowProgramsRetiredNotice() {
 		t.Fatal("the dismissal did not survive a reload")
 	}
-}
-
-func TestNoPageRunsAProgramWhereAppsReplacedThem(t *testing.T) {
-	t.Cleanup(htmlfileapps.SetAvailableForTest(true))
-
-	home := t.TempDir()
-	a := newTestApp(t, home)
-	document, err := resolveSymlinks(writeHelperPage(t, home, "search"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	program, err := a.rt.cfg.AddHelperProgram("search", writeTestProgram(t, t.TempDir(), "search", 0755))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, _, err := a.rt.cfg.DecideHelper(config.HelperDecision{
-		Document: document, Name: "search", Program: program.ID, Allowed: true,
-	}); err != nil {
-		t.Fatal(err)
-	}
-
-	if a.helperGranted(document, "search", program.ID) {
-		t.Fatal("a helper was granted on a Mac with apps")
-	}
-	if host := a.programsHost(); host != nil {
-		t.Fatalf("programsHost = %+v, want nil", host)
-	}
-	if host := a.aiToolsHost(); host != nil {
-		t.Fatalf("aiToolsHost = %+v, want nil", host)
-	}
-	if access := a.builtinFor(document, builtin.FileSearch); access.State != builtin.Retired {
-		t.Fatalf("builtinFor = %q, want retired", access.State)
-	}
-
-	htmlfileapps.SetAvailableForTest(false)
-	if !a.helperGranted(document, "search", program.ID) {
-		t.Fatal("without apps the same helper is not granted")
-	}
-	htmlfileapps.SetAvailableForTest(true)
 }
 
 func TestTheMacSnapshotHasNoPrograms(t *testing.T) {
@@ -171,7 +131,8 @@ func TestARunningAppCountsAsWorkARestartStops(t *testing.T) {
 func TestProgramsRedirectsToSettingsWithoutATicket(t *testing.T) {
 	t.Cleanup(htmlfileapps.SetAvailableForTest(true))
 
-	a := newProgramsApp(t)
+	a := buildTestApp(t, t.TempDir(), t.TempDir())
+	a.rt.port = 24191
 	origin := "http://127.0.0.1:" + strconv.Itoa(a.rt.port)
 	for _, site := range []string{"", "none"} {
 		req := httptest.NewRequest("GET", origin+"/programs", nil)

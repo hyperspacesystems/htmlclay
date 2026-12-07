@@ -9,10 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/panphora/htmlclay/internal/aitools"
 	"github.com/panphora/htmlclay/internal/appcore"
 	"github.com/panphora/htmlclay/internal/codeset"
-	"github.com/panphora/htmlclay/internal/platform"
 	"github.com/panphora/htmlclay/internal/tier"
 )
 
@@ -27,10 +25,10 @@ func TestADontAllowShowsOnProgramsAndAskAgainClearsIt(t *testing.T) {
 	if err := a.recordMadeDocument(mineDoc, tier.HowCreated); err != nil {
 		t.Fatal(err)
 	}
-	if trust := a.documentTrust(mineDoc); trust.Tier != tier.Mine.String() || !trust.Ready {
-		t.Fatalf("mine documentTrust = %+v, want mine and ready", trust)
+	if v := a.tierOf(mineDoc); v.Tier != tier.Mine || v.Warn() || v.Denied {
+		t.Fatalf("mine verdict = %+v, want mine and ready", v)
 	}
-	a.askDocumentForWire(mineDoc, aitools.HelperName)
+	a.askDocument(mineDoc, appcore.AIEditProgram)
 	if len(a.snapshot().Requests) != 0 {
 		t.Fatalf("Mine document raised a dialog: %+v", a.snapshot().Requests)
 	}
@@ -39,30 +37,24 @@ func TestADontAllowShowsOnProgramsAndAskAgainClearsIt(t *testing.T) {
 	strangerDoc := filepath.Join(home, "docs", "stranger.html")
 	writeTestFile(t, strangerDoc, `<!doctype html><html><head><script>console.log("stranger")</script></head><body><p>Stranger</p></body></html>`)
 	downloadedHere(t, a, strangerDoc)
-	if trust := a.documentTrust(strangerDoc); trust.Tier != tier.Unknown.String() || trust.Ready {
-		t.Fatalf("stranger documentTrust = %+v, want unknown and not ready", trust)
+	if v := a.tierOf(strangerDoc); v.Tier != tier.Unknown || !v.Warn() {
+		t.Fatalf("stranger verdict = %+v, want unknown and warned", v)
 	}
 
-	a.askDocumentForWire(strangerDoc, aitools.HelperName)
+	a.askDocument(strangerDoc, appcore.AIEditProgram)
 	req := waitForSetupRequest(t, a, appcore.RequestUnknownDocument)
 	if err := answerSetup(t, a, "deny-stranger", req, documentAnswerDeny, ""); err != nil {
 		t.Fatal(err)
 	}
 
-	// 3. Don't allow marks the document denied, surfaces in Snapshot.DeniedDocuments and /programs,
-	// and Ask again clears the denial while keeping first sight.
+	// 3. Don't allow marks the HTML file denied, surfaces in
+	// Snapshot.DeniedDocuments, and Ask again clears the denial while keeping
+	// first sight.
 	// The answer is recorded on the asking goroutine after the reply.
-	waitFor(t, "Don't allow recorded", func() bool { return a.documentTrust(strangerDoc).Denied })
+	waitFor(t, "Don't allow recorded", func() bool { return a.tierOf(strangerDoc).Denied })
 	snap := a.snapshot()
 	if !slices.Contains(snap.DeniedDocuments, strangerDoc) {
 		t.Fatalf("DeniedDocuments = %v, missing %s", snap.DeniedDocuments, strangerDoc)
-	}
-
-	c := signIn(t, a)
-	rec := c.do("GET", "/programs", nil, nil)
-	rendered := rec.Body.String()
-	if !strings.Contains(rendered, "stranger.html") || !strings.Contains(rendered, "ask-again-document") {
-		t.Fatal("/programs page missing Ask Again row for denied document")
 	}
 
 	// Clear Don't allow through the Mac shell action program.askAgain.
@@ -78,63 +70,23 @@ func TestADontAllowShowsOnProgramsAndAskAgainClearsIt(t *testing.T) {
 		t.Fatalf("program.askAgain(document-trust) refused: %+v", refusal)
 	}
 
-	if trust := a.documentTrust(strangerDoc); trust.Denied {
-		t.Fatalf("documentTrust after Ask again = %+v, want not denied", trust)
+	if v := a.tierOf(strangerDoc); v.Denied {
+		t.Fatalf("verdict after Ask again = %+v, want not denied", v)
 	}
 	if len(a.snapshot().DeniedDocuments) != 0 {
 		t.Fatalf("DeniedDocuments after Ask again = %v, want empty", a.snapshot().DeniedDocuments)
 	}
 
 	// Now the document can ask again and be allowed for its current code (read-only, not Mine).
-	a.askDocumentForWire(strangerDoc, aitools.HelperName)
+	a.askDocument(strangerDoc, appcore.AIEditProgram)
 	req2 := waitForSetupRequest(t, a, appcore.RequestUnknownDocument)
 	if err := answerSetup(t, a, "allow-stranger", req2, helperAnswerAllowDocument, ""); err != nil {
 		t.Fatal(err)
 	}
 	waitFor(t, "Allow recorded", func() bool {
-		trust := a.documentTrust(strangerDoc)
-		return trust.Tier == tier.Unknown.String() && trust.Ready
+		v := a.tierOf(strangerDoc)
+		return v.Tier == tier.Unknown && !v.Warn() && !v.Denied
 	})
-}
-
-func TestProgramsPageAskAgainActionRequiresNativeDialogAndClearsDeny(t *testing.T) {
-	settledSetup(t)
-	a := newProgramsApp(t)
-	doc := filepath.Join(a.rt.home, "docs", "blocked.html")
-	if err := os.MkdirAll(filepath.Dir(doc), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(doc, []byte(`<!doctype html><html><head><script>1</script></head><body></body></html>`), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	downloadedHere(t, a, doc)
-	if err := a.denyDocument(doc); err != nil {
-		t.Fatal(err)
-	}
-
-	cancelDialogs := helperApprovalDialogs{
-		setup: func(title, message, refuse, middle, affirm string) (platform.Choice, error) {
-			return platform.ChoiceRefuse, nil
-		},
-	}
-	if outcome, err := a.askDocumentAgainFromPrograms(doc, cancelDialogs); err != nil || outcome != "unchanged" {
-		t.Fatalf("refused dialog = (%q, %v), want (unchanged, nil)", outcome, err)
-	}
-	if !a.tierOf(doc).Denied {
-		t.Fatal("refused dialog cleared Don't allow")
-	}
-
-	affirmDialogs := helperApprovalDialogs{
-		setup: func(title, message, refuse, middle, affirm string) (platform.Choice, error) {
-			return platform.ChoiceAffirm, nil
-		},
-	}
-	if outcome, err := a.askDocumentAgainFromPrograms(doc, affirmDialogs); err != nil || outcome != "ask-again" {
-		t.Fatalf("affirmed dialog = (%q, %v), want (ask-again, nil)", outcome, err)
-	}
-	if a.tierOf(doc).Denied {
-		t.Fatal("affirmed Ask Again left Don't allow set")
-	}
 }
 
 func TestAIEditKeepMatchesByCodeHashAndNothingElse(t *testing.T) {

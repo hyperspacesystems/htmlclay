@@ -479,7 +479,6 @@ func (a *app) claimApp(appID string) error {
 			return
 		}
 		a.logApp(appID, htmlfileapps.Activity{Kind: "claim", Tier: tier.Mine.String()})
-		a.refreshHelperDispatchers()
 		a.changed()
 	}()
 	return nil

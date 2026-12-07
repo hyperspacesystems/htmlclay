@@ -218,9 +218,7 @@ func (a *app) facts() appcore.Facts {
 	}
 	f.Folders = append(f.Folders, syncFolders...)
 	f.Documents = a.documentFacts()
-	if !htmlfileapps.Available() {
-		f.Programs = a.programFacts()
-	} else if aiEditing, ok := a.aiEditProgramFact(); ok {
+	if aiEditing, ok := a.aiEditProgramFact(); ok {
 		f.Programs = []appcore.Program{aiEditing}
 	}
 	f.ReadAccess = a.readAccessFacts()
@@ -276,11 +274,11 @@ func (a *app) hasAIToolsFolders() bool {
 	return false
 }
 
-// shouldShowProgramsRetiredNotice is the one-time banner's condition: apps
-// replaced programs here, the person has not dismissed it, and they had
-// registered programs or let a page use AI tools in a folder.
+// shouldShowProgramsRetiredNotice is the one-time banner's condition: the
+// person has not dismissed it, and they had registered programs or let a page
+// use AI tools in a folder.
 func (a *app) shouldShowProgramsRetiredNotice() bool {
-	if !htmlfileapps.Available() || a.rt.cfg.ProgramsRetiredNoticeDismissed() {
+	if a.rt.cfg.ProgramsRetiredNoticeDismissed() {
 		return false
 	}
 	return len(a.rt.cfg.HelperProgramList()) > 0 || a.hasAIToolsFolders()
@@ -738,42 +736,6 @@ func (a *app) reopenRefusal(id string) *appcore.Refusal {
 		return &appcore.Refusal{Code: appcore.RefuseNeedsConfirmation, SubjectID: id}
 	}
 	return nil
-}
-
-// programFacts maps the helper programs in config with the documents their
-// decisions name. A document is listed by the path its decision is keyed on,
-// which is what program.removeAccess takes back, and a removal is listed under
-// every registration of the name the document was removed from.
-func (a *app) programFacts() []appcore.Program {
-	list := a.rt.cfg.HelperProgramList()
-	decisions := a.rt.cfg.HelperDecisionList()
-	programs := append(a.builtinProgramFacts(), make([]appcore.Program, 0, len(list))...)
-	for _, program := range list {
-		allowed, removed := []string{}, []string{}
-		for _, decision := range decisions {
-			switch {
-			case decision.Allowed && decision.Program == program.ID:
-				allowed = append(allowed, decision.Document)
-			case decision.Revoked && decision.Name == program.Name:
-				removed = append(removed, decision.Document)
-			}
-		}
-		slices.Sort(allowed)
-		slices.Sort(removed)
-		programs = append(programs, appcore.Program{
-			ID:                program.ID,
-			Name:              program.Name,
-			Path:              program.Path,
-			FileMissing:       helperProgramMissing(program.Path),
-			AllowedDocuments:  allowed,
-			AllTrustedFolders: program.AnyDocument,
-			RemovedDocuments:  removed,
-		})
-	}
-	if aiEditing, ok := a.aiEditProgramFact(); ok {
-		programs = append(programs, aiEditing)
-	}
-	return programs
 }
 
 // shortHash is the stable id suffix the core gives a path: 15 hex characters of

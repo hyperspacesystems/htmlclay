@@ -85,9 +85,6 @@ public enum SampleReducer {
             next.sync = SyncState()
             for i in next.folders.indices { next.folders[i].synced = false }
             next.waiting.removeAll { $0.kind == .syncKeyRefused }
-        case let .setProgramAllTrusted(programID, on):
-            guard let p = next.programs.firstIndex(where: { $0.id == programID }) else { return snapshot }
-            next.programs[p].allTrustedFolders = on
         case let .setUseName(on): next.preferences.useName = on
         case let .markSeen(waitingIDs):
             for i in next.waiting.indices where waitingIDs.contains(next.waiting[i].id) { next.waiting[i].seen = true }
@@ -149,16 +146,6 @@ public enum SampleReducer {
             if !folderIDs.isEmpty && !next.sync.connected {
                 next.sync = SyncState(connected: true, username: "panphora", keySuffix: "7f3a", lastFinished: "just now", fullName: "David Miranda")
             }
-        case let .addProgram(name, path, _):
-            guard !next.programs.contains(where: { $0.name == name }) else { return snapshot }
-            var id = name
-            var n = 2
-            while next.program(id) != nil { id = name + "-" + String(n); n += 1 }
-            next.programs.append(Program(id: id, name: name, path: path))
-        case let .relinkProgram(programID, path, _):
-            guard let p = next.programs.firstIndex(where: { $0.id == programID }) else { return snapshot }
-            next.programs[p].path = path
-            next.programs[p].fileMissing = false
         case let .relinkFolder(folderID, path, _):
             guard let i = next.folders.firstIndex(where: { $0.id == folderID }) else { return snapshot }
             next.folders[i].path = path
@@ -173,12 +160,6 @@ public enum SampleReducer {
             if !next.programs[p].allowedDocuments.contains(documentID) {
                 next.programs[p].allowedDocuments.append(documentID)
             }
-        case let .removeProgram(programID):
-            guard next.program(programID) != nil else { return snapshot }
-            next.programs.removeAll { $0.id == programID }
-        case let .setProgramOn(programID, on):
-            guard let p = next.programs.firstIndex(where: { $0.id == programID }) else { return snapshot }
-            next.programs[p].isOn = on
         case let .setAIEditTool(tool):
             next.preferences.aiEditTool = tool
         case let .setAIEditModel(tool, model):
@@ -242,9 +223,9 @@ public enum SampleReducer {
         case .openApp, .revealApp, .revealAppFile:
             return snapshot
         case .newApp, .stopNewApp, .openDocument, .revealDocument, .openFile, .createFromTemplate, .openDashboard, .openSettings,
-             .revealFolder, .copyAddress, .connect, .quit, .revealProgram,
+             .revealFolder, .copyAddress, .connect, .quit,
              .exportDocument, .recoverDocument, .openVersions, .openRecoveredChanges, .showRequest, .revealSyncLog,
-             .revealLog, .setPort, .openProgramExample, .checkForUpdates, .makeDefaultFileType,
+             .revealLog, .setPort, .checkForUpdates, .makeDefaultFileType,
              .setHTMLOpenWith, .stopOpeningFiles:
             return snapshot
         }

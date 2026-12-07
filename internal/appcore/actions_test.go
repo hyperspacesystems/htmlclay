@@ -67,7 +67,7 @@ func TestPlanEveryTypeHasAClass(t *testing.T) {
 }
 
 func TestPlanClassOfReadsOn(t *testing.T) {
-	for _, typ := range []string{"folder.setSynced", "program.setAllTrusted"} {
+	for _, typ := range []string{"folder.setSynced"} {
 		if c := ClassOf(Action{Type: typ, Args: json.RawMessage(`{"on":true}`)}); c != ClassGrant {
 			t.Errorf("%s on = %v, want grant", typ, c)
 		}
@@ -159,19 +159,17 @@ func TestPlan(t *testing.T) {
 		{"stop syncing a folder that does not sync", synced, "folder.setSynced", `{"id":"notes","on":false}`, "", RefuseNotAllowedNow},
 		{"sync a local folder", synced, "folder.setSynced", `{"id":"prototypes","on":true}`, "", WhyNotFromAccount},
 		{"sync with no on", synced, "folder.setSynced", `{"id":"panphora"}`, "", RefuseBadArguments},
-		{"remove a program's access", synced, "program.removeAccess", `{"programID":"todo-search","documentID":"todo"}`, "program.removeAccess", ""},
-		{"remove access for an unknown program", synced, "program.removeAccess", `{"programID":"nope","documentID":"todo"}`, "", RefuseNoSuchProgram},
-		{"remove access with no document", synced, "program.removeAccess", `{"programID":"todo-search"}`, "", RefuseBadArguments},
-		{"remove access for every document", synced, "program.removeAllAccess", `{"programID":"todo-search"}`, "program.removeAllAccess", ""},
-		{"remove all access for an unknown program", synced, "program.removeAllAccess", `{"programID":"nope"}`, "", RefuseNoSuchProgram},
+		{"remove AI editing from one HTML file", builtins, "program.removeAccess", `{"programID":"ai-edit","documentID":"/Users/sam/Team/roadmap.html"}`, "program.removeAccess", ""},
+		{"remove access for another program", synced, "program.removeAccess", `{"programID":"todo-search","documentID":"todo"}`, "", RefuseUnknownAction},
+		{"remove access with no document", builtins, "program.removeAccess", `{"programID":"ai-edit"}`, "", RefuseBadArguments},
+		{"remove AI editing from every HTML file", builtins, "program.removeAllAccess", `{"programID":"ai-edit"}`, "program.removeAllAccess", ""},
+		{"remove all access for another program", synced, "program.removeAllAccess", `{"programID":"todo-search"}`, "", RefuseUnknownAction},
 		{"remove a read permission", reading, "readAccess.remove", `{"id":"a1b2"}`, "readAccess.remove", ""},
 		{"remove a read permission the list no longer has", reading, "readAccess.remove", `{"id":"gone"}`, "", RefuseNoSuchFolder},
 		{"remove a read permission with no id", reading, "readAccess.remove", `{}`, "", RefuseBadArguments},
-		{"turn off all trusted folders for a program", synced, "program.setAllTrusted", `{"programID":"todo-search","on":false}`, "program.setAllTrusted", ""},
-		{"set all trusted for an unknown program", synced, "program.setAllTrusted", `{"programID":"nope","on":true}`, "", RefuseNoSuchProgram},
-		{"remove a built-in program", builtins, "program.remove", `{"programID":"file-search"}`, "", RefuseNotAllowedNow},
-		{"switch a built-in program on", builtins, "program.setOn", `{"programID":"file-search","on":true}`, "program.setOn", ""},
-		{"switch ai-edit on", builtins, "program.setOn", `{"programID":"ai-edit","on":true}`, "", RefuseNoSuchProgram},
+		{"turn off all trusted folders for a program", synced, "program.setAllTrusted", `{"programID":"todo-search","on":false}`, "", RefuseUnknownAction},
+		{"remove a built-in program", builtins, "program.remove", `{"programID":"file-search"}`, "", RefuseUnknownAction},
+		{"switch a built-in program on", builtins, "program.setOn", `{"programID":"file-search","on":true}`, "", RefuseUnknownAction},
 		{"create a document from a template", newPerson, "template.create", `{"templateID":"kanban"}`, "template.create", ""},
 		{"create from a template with no id", newPerson, "template.create", `{}`, "", RefuseBadArguments},
 		{"start a new app", newPerson, "app.new", `{"prompt":"a focus timer"}`, "app.new", ""},
@@ -190,9 +188,8 @@ func TestPlan(t *testing.T) {
 		{"answer a request at an old revision", synced, "request.answer", `{"id":"req-todo","revision":0,"answer":"deny"}`, "", RefuseRequestChanged},
 		{"answer with an answer not offered", synced, "request.answer", `{"id":"req-todo","revision":1,"answer":"allow"}`, "", RefuseAnswerNotOffered},
 		{"answer an ended request", synced, "request.answer", `{"id":"req-gone","revision":1,"answer":"deny"}`, "", RefuseNoSuchRequest},
-		{"add a program", synced, "program.add", `{"name":"x","path":"/Users/sam/bin/x"}`, "program.add", ""},
-		{"add a program with no path", synced, "program.add", `{"name":"x"}`, "", RefuseBadArguments},
-		{"turn on all trusted folders for a program", synced, "program.setAllTrusted", `{"programID":"todo-search","on":true}`, "program.setAllTrusted", ""},
+		{"add a program", synced, "program.add", `{"name":"x","path":"/Users/sam/bin/x"}`, "", RefuseUnknownAction},
+		{"turn on all trusted folders for a program", synced, "program.setAllTrusted", `{"programID":"todo-search","on":true}`, "", RefuseUnknownAction},
 		{"connect", trusted, "sync.connect", `{"username":"sam","key":"hcsk_x"}`, "sync.connect", ""},
 		{"connect with no key", trusted, "sync.connect", `{"username":"sam"}`, "", RefuseBadArguments},
 		{"connect with no username takes the key's account", trusted, "sync.connect", `{"key":"hcsk_x"}`, "sync.connect", ""},
@@ -326,15 +323,11 @@ func TestProgramsRetiredWhereAppsReplacedThem(t *testing.T) {
 	programs := []Program{{ID: "p1", Name: "search", Path: "/Users/sam/bin/search"}, {ID: AIEditProgram, Name: AIEditProgram, Builtin: true, AllowedDocuments: []string{"/Users/sam/Team/roadmap.html"}}}
 	denied := []string{"/Users/sam/Downloads/Stranger.html"}
 	withApps := Facts{Host: HostFacts{AppsAvailable: true}, Programs: programs, DeniedDocuments: denied}
-	withoutApps := Facts{Programs: programs, DeniedDocuments: denied}
 
 	for _, typ := range []string{"program.add", "program.removeAccess", "program.removeAllAccess", "program.askAgain"} {
 		args := `{"programID":"p1","documentID":"d1","name":"x","path":"/Users/sam/bin/x"}`
 		if effects, refusal := Plan(withApps, Action{Type: typ, Args: json.RawMessage(args)}); refusal == nil || refusal.Code != RefuseUnknownAction {
-			t.Errorf("%s with apps = %+v %+v, want unknown action", typ, effects, refusal)
-		}
-		if _, refusal := Plan(withoutApps, Action{Type: typ, Args: json.RawMessage(args)}); refusal != nil {
-			t.Errorf("%s without apps refused %+v", typ, refusal)
+			t.Errorf("%s for another program = %+v %+v, want unknown action", typ, effects, refusal)
 		}
 	}
 

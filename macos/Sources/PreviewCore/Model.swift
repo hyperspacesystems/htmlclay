@@ -27,7 +27,6 @@ public enum Persona: String, CaseIterable, Codable, Sendable {
 public enum SettingsPane: String, CaseIterable, Codable, Sendable {
     case general
     case folders
-    case programs
     case apps
     case sync
     case aiEditing = "ai"
@@ -38,7 +37,6 @@ public enum SettingsPane: String, CaseIterable, Codable, Sendable {
 public enum SettingsRoute: Equatable, Codable, Sendable {
     case pane(SettingsPane)
     case folder(String)
-    case program(String)
     case folderHistory(String)
 
     public var pane: SettingsPane {
@@ -46,7 +44,6 @@ public enum SettingsRoute: Equatable, Codable, Sendable {
         case let .pane(pane): return pane
         case .folder: return .folders
         case .folderHistory: return .folders
-        case .program: return .programs
         }
     }
 }
@@ -60,10 +57,8 @@ public enum PreviewSheet: Equatable, Identifiable, Sendable {
     case connect
     case accountFolder(username: String)
     case teamSetup(folderID: String)
-    case addProgram
     case customCommand
     case changePort
-    case relinkProgram(programID: String, path: String)
     case relinkFolder(folderID: String, path: String)
     case merge(childID: String)
     case moveFromLocal
@@ -75,10 +70,8 @@ public enum PreviewSheet: Equatable, Identifiable, Sendable {
         case .connect: return "connect"
         case let .accountFolder(username): return "account." + username
         case let .teamSetup(folderID): return "team." + folderID
-        case .addProgram: return "add-program"
         case .customCommand: return "custom-command"
         case .changePort: return "change-port"
-        case let .relinkProgram(programID, _): return "relink." + programID
         case let .relinkFolder(folderID, _): return "relink-folder." + folderID
         case let .merge(childID): return "merge." + childID
         case .moveFromLocal: return "move"
@@ -338,8 +331,7 @@ public struct WaitingItem: Codable, Equatable, Identifiable, Sendable {
 
         public var pane: SettingsPane {
             switch self {
-            case .conflict, .folderMissing, .fileTooBig, .teamToSetUp, .removalHeld, .fileNotText, .nameClash: return .folders
-            case .programRequest, .programFileMissing: return .programs
+            case .conflict, .folderMissing, .fileTooBig, .teamToSetUp, .removalHeld, .fileNotText, .nameClash, .programRequest, .programFileMissing: return .folders
             case .syncKeyRefused: return .sync
             case .serviceFailed: return .advanced
             }
@@ -878,17 +870,12 @@ public enum HostAction: Equatable, Sendable {
     /// A held removal of many attachments in a folder: "restore" puts them back
     /// here, "delete" removes them on the server too.
     case resolveRemoval(id: String, choice: String)
-    case setProgramAllTrusted(programID: String, on: Bool)
     case setUseName(Bool)
     case setAutoUpdate(Bool)
     case trustFolder(name: String, path: String, acknowledged: [String] = [String]())
     case serveFolder(path: String, name: String)
-    case addProgram(name: String, path: String, acknowledged: [String] = [String]())
-    case relinkProgram(programID: String, path: String, acknowledged: [String] = [String]())
     case relinkFolder(folderID: String, path: String, acknowledged: [String] = [String]())
     case askProgramAgain(programID: String, documentID: String)
-    case removeProgram(programID: String)
-    case revealProgram(programID: String)
     case startUpdate
     /// The version the updater has downloaded ("" for none), so the host's
     /// browser pages can offer Update.
@@ -940,8 +927,6 @@ public enum HostAction: Equatable, Sendable {
     case revealLog
     /// confirmed is the person choosing Restart anyway after restart-stops-work.
     case setPort(Int, confirmed: Bool = false)
-    case setProgramOn(programID: String, on: Bool)
-    case openProgramExample(programID: String)
     case setAIEditTool(String)
     case setAIEditModel(tool: String, model: String)
     case setAIEditEffort(tool: String, effort: String)

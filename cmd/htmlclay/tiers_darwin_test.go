@@ -66,20 +66,3 @@ func TestUpgradeTrustsWhatWasOpenedBefore(t *testing.T) {
 		t.Fatal("a launch after the upgrade trusted a document by the recent list")
 	}
 }
-
-func TestDownloadedFolderProgramNeverRuns(t *testing.T) {
-	s := newTierStand(t)
-	mine := filepath.Join(s.folder, "mine.html")
-	writeTestFile(t, mine, helperPage)
-	madeHere(t, s.app, mine)
-	program := writeFolderProgram(t, s.app.rt.home, "search", "#!/bin/sh\necho ok\n")
-	if !s.app.helperGranted(mine, "search", folderProgramPrefix+"search") {
-		t.Fatal("fixture: the person's own page cannot start an unmarked folder program")
-	}
-	if err := unix.Setxattr(program, "com.apple.quarantine", []byte("0081;6720a3b1;Safari;"), 0); err != nil {
-		t.Fatal(err)
-	}
-	if s.app.helperGranted(mine, "search", folderProgramPrefix+"search") {
-		t.Fatal("a downloaded program in the programs folder may start")
-	}
-}

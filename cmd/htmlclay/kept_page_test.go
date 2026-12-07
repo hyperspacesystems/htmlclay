@@ -228,15 +228,28 @@ func TestKeptPageHeadersAndNoScript(t *testing.T) {
 	}
 }
 
+// The Recovered changes page keeps its own session store and cookie, so a
+// session minted for the retired Programs page never opens it, and /programs no
+// longer asks for a ticket at all.
 func TestKeptAndProgramsCookiesDoNotCross(t *testing.T) {
 	a := newKeptApp(t)
-	programs := signIn(t, a)
+	var retired programsAuth
+	ticket, err := retired.mintTicket(time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	sid, ok := retired.redeem(ticket, time.Now())
+	if !ok {
+		t.Fatal("the Programs ticket did not start a session")
+	}
+	programs := &keptClient{t: t, a: a, origin: "http://127.0.0.1:" + strconv.Itoa(a.rt.port)}
+	programs.cookie = &http.Cookie{Name: programsCookie, Value: sid, Path: "/programs", HttpOnly: true}
 	if rec := programs.do("GET", "/recovered", nil, nil); rec.Code != http.StatusForbidden {
 		t.Fatalf("a Programs cookie opened /recovered: %d", rec.Code)
 	}
 	kept := openKeptForTest(t, a)
-	if rec := kept.do("GET", "/programs", nil, nil); rec.Code != http.StatusForbidden {
-		t.Fatalf("a Recovered changes cookie opened /programs: %d", rec.Code)
+	if rec := kept.do("GET", "/programs", nil, nil); rec.Code != http.StatusFound {
+		t.Fatalf("a Recovered changes cookie got %d from /programs, want the Settings redirect", rec.Code)
 	}
 }
 

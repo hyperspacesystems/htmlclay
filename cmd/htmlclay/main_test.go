@@ -1,101 +1,39 @@
 package main
 
 import (
+	"net/http"
 	"os"
 	"path/filepath"
-	"regexp"
+	"strconv"
 	"testing"
 
-	"github.com/panphora/htmlclay/internal/htmlutil"
-	"github.com/panphora/htmlclay/internal/tier"
+	"github.com/panphora/htmlclay/internal/appwindow"
+	"github.com/panphora/htmlclay/internal/appworker"
+	"github.com/panphora/htmlclay/internal/procsweep"
 )
 
-func TestExampleEmbedded(t *testing.T) {
-	if len(exampleHTML) == 0 {
-		t.Fatal("example.htmlclay not embedded")
-	}
-	if !htmlutil.HasHTMLTag(exampleHTML) {
-		t.Fatal("embedded example is not an HTML document")
-	}
-	// Both spellings: a template shipping a hardcoded id would hand the same
-	// version history to every copy of the example anyone ever opens, and the
-	// legacy name would do it just as thoroughly as the current one.
-	if htmlutil.ReadHTMLClayID(exampleHTML) != "" {
-		t.Fatal("example template must ship without a document id; the server assigns one")
-	}
-}
+// appChildHelperMode makes this test binary a window process without a
+// window, for the test that checks how HTML Clay serves and cleans up one.
+const appChildHelperMode = "HTMLCLAY_TEST_FAKE_APP_CHILD"
 
-// The example is the first file most people open, and its save is inline script
-// reading the token attribute by name. Nothing else in the tree connects the name
-// the server injects to the name this document reads, so a rename on one side
-// leaves an example that loads perfectly and silently cannot save.
-//
-// The injected name is derived, not written out, so this test cannot drift the way
-// the example did.
-func TestExampleReadsTheTokenNameTheServerInjects(t *testing.T) {
-	injected := regexp.MustCompile(`\s([a-zA-Z]+)="SENTINEL"`).
-		FindStringSubmatch(string(htmlutil.InjectToken([]byte("<html></html>"), "SENTINEL")))
-	if injected == nil {
-		t.Fatal("could not determine the injected token attribute name")
+func TestMain(m *testing.M) {
+	if os.Getenv(appChildHelperMode) != "" {
+		os.Exit(runFakeAppChild())
 	}
-
-	var read []string
-	for _, m := range regexp.MustCompile(`getAttribute\('([^']+)'\)`).FindAllStringSubmatch(string(exampleHTML), -1) {
-		read = append(read, m[1])
+	if len(os.Args) > 2 && os.Args[1] == appwindow.Arg {
+		appworker.Trash = workerTrash
+		os.Exit(appwindow.Main(os.Args[2]))
 	}
-	if len(read) == 0 {
-		t.Fatal("the example reads no attributes at all; this test proves nothing")
+	http.DefaultTransport = loopbackTransport()
+	if os.Getenv("HTMLCLAY_LOCAL_USERDATA") == "" {
+		os.Setenv("HTMLCLAY_LOCAL_USERDATA", filepath.Join(os.TempDir(), "htmlclay-test-no-local-"+strconv.Itoa(os.Getpid())))
 	}
-	for _, name := range read {
-		if name == injected[1] {
-			return
-		}
+	// A sweep may stop only processes whose command line carries this marker.
+	// Tests that start commands set their own (markerFor); this default matches
+	// nothing, so a test whose made-up launcher PID belongs to a real app on
+	// this Mac can never stop that app's processes.
+	if os.Getenv(procsweep.TestMarkerEnv) == "" {
+		os.Setenv(procsweep.TestMarkerEnv, "htmlclay-test-"+strconv.Itoa(os.Getpid())+"-matches-nothing")
 	}
-	t.Errorf("the example never reads %q, the attribute the server injects; it reads %v", injected[1], read)
-}
-
-func TestEnsureExampleFile(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "htmlclay", "examples", "welcome.htmlclay")
-	if err := ensureExampleFile(path); err != nil {
-		t.Fatalf("create: %v", err)
-	}
-	data, err := os.ReadFile(path)
-	if err != nil || len(data) == 0 {
-		t.Fatalf("example not written: %v", err)
-	}
-	edited := []byte("<!DOCTYPE html>\n<html><body>edited</body></html>")
-	os.WriteFile(path, edited, 0644)
-	if err := ensureExampleFile(path); err != nil {
-		t.Fatalf("second call: %v", err)
-	}
-	after, _ := os.ReadFile(path)
-	if string(after) != string(edited) {
-		t.Error("ensureExampleFile overwrote an existing example")
-	}
-}
-
-// TestTheWelcomeExampleIsThePersonsOwn is Opus 1: HTML Clay writes the welcome
-// example, so it opens without the Unknown warning, and the same code arriving
-// as a download is not trusted by it.
-func TestTheWelcomeExampleIsThePersonsOwn(t *testing.T) {
-	home := evalTempHome(t)
-	t.Setenv("HOME", home)
-	t.Setenv("USERPROFILE", home)
-	a := newTestApp(t, home)
-	path, err := a.welcomeExamplePath()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := a.tierStore().SetDeveloper(false); err != nil {
-		t.Fatal(err)
-	}
-	if v := a.tierOf(path); v.Tier != tier.Mine {
-		t.Fatalf("the welcome example %s is %s %s, want the person's own", path, v.Tier, v.Reason)
-	}
-	downloaded := filepath.Join(home, "Downloads", "welcome.htmlclay")
-	writeTestFile(t, downloaded, string(exampleHTML))
-	downloadedHere(t, a, downloaded)
-	if v := a.tierOf(downloaded); v.Tier != tier.Unknown {
-		t.Fatalf("a downloaded copy of the welcome example is %s %s, want unknown", v.Tier, v.Reason)
-	}
+	os.Exit(m.Run())
 }

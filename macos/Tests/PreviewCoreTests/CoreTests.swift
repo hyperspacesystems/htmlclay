@@ -13,8 +13,7 @@ final class CoreTests: XCTestCase {
 
     func testSyncedWithTeamsCountsMatchTheDesign() {
         let s = SampleData.snapshot(for: .syncedWithTeams)
-        XCTAssertEqual(s.count(in: .folders), 2)
-        XCTAssertEqual(s.count(in: .programs), 1)
+        XCTAssertEqual(s.count(in: .folders), 3)
         XCTAssertEqual(s.totalCount, 3)
     }
 
@@ -26,7 +25,6 @@ final class CoreTests: XCTestCase {
         XCTAssertTrue(five.folders.isEmpty)
         let trusted = SampleData.snapshot(for: .trustedFolder)
         XCTAssertEqual(trusted.children(of: "notes").count, 2)
-        XCTAssertEqual(trusted.count(in: .programs), 1)
         let served = SampleData.snapshot(for: .servedFolder)
         XCTAssertFalse(served.syncConnected)
         XCTAssertTrue(served.folders.contains { $0.served && !$0.synced })
@@ -95,7 +93,6 @@ final class CoreTests: XCTestCase {
     func testAnsweringARequestClearsItEverywhere() {
         let s = SampleData.snapshot(for: .syncedWithTeams)
         let after = SampleReducer.apply(.answer(requestID: "req-todo", revision: 0, answer: "allow-document"), to: s)
-        XCTAssertEqual(after.count(in: .programs), 0)
         XCTAssertEqual(after.totalCount, 2)
         XCTAssertTrue(after.requests.isEmpty)
         XCTAssertEqual(after.program("todo-search")?.allowedDocuments, ["todo.htmlclay"])
@@ -191,15 +188,6 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(TeamSetupRules.problem(paths[1], in: teams), "This folder isn't empty. Choose an empty one.")
         XCTAssertEqual(TeamSetupRules.problem(paths[2], in: teams), "It's inside panphora.")
         XCTAssertEqual(TeamSetupRules.address(for: marketing), "marketing.htmlclay.localhost:1212")
-
-        XCTAssertEqual(ProgramRules.defaultName(for: "~/bin/export-csv.py"), "export-csv")
-        XCTAssertEqual(ProgramRules.nameProblem("Export CSV", in: teams), .invalid)
-        XCTAssertEqual(ProgramRules.nameProblem("todo-search", in: teams), .taken)
-        XCTAssertNil(ProgramRules.nameProblem("export-csv", in: teams))
-
-        let added = SampleReducer.apply(.addProgram(name: "export-csv", path: "~/bin/export-csv.py"), to: teams)
-        XCTAssertEqual(added.program("export-csv")?.allowedDocuments, [])
-        XCTAssertEqual(SampleReducer.apply(.addProgram(name: "export-csv", path: "~/bin/export-csv.py"), to: added).programs.filter { $0.name == "export-csv" }.count, 1)
 
         var refused = teams
         refused.waiting.append(WaitingItem(id: "w-key-refused", kind: .syncKeyRefused, title: "Sync key refused"))

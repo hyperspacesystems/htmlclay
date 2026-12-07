@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/panphora/htmlclay/internal/appcore"
-	"github.com/panphora/htmlclay/internal/builtin"
 	"github.com/panphora/htmlclay/internal/config"
 	"github.com/panphora/htmlclay/internal/confirm"
 	"github.com/panphora/htmlclay/internal/htmlfileapps"
@@ -87,25 +86,6 @@ func (s tierStand) awaitWarning(t *testing.T, document string) confirm.Pending {
 	return found[0]
 }
 
-// askForUse runs the setup bar's ask in the background: it waits for the person's
-// answers, so the test answers them and then reads what it granted.
-func (s tierStand) askForUse(document, name string) <-chan bool {
-	granted := make(chan bool, 1)
-	go func() { granted <- s.app.askHelperForUse(document, name) }()
-	return granted
-}
-
-func received(t *testing.T, granted <-chan bool) bool {
-	t.Helper()
-	select {
-	case ok := <-granted:
-		return ok
-	case <-time.After(5 * time.Second):
-		t.Fatal("the setup ask did not return after its question was answered")
-		return false
-	}
-}
-
 func (s tierStand) answer(t *testing.T, document, choice string) {
 	t.Helper()
 	p := s.awaitWarning(t, document)
@@ -124,10 +104,6 @@ func TestUnknownDocumentWarningGatesProgramsAndAI(t *testing.T) {
 	doc := s.write(t, "invoice.html")
 	downloadedHere(t, s.app, doc)
 
-	s.app.rt.cfg.SetBuiltinAllTrusted(builtin.FileSearch, true)
-	if got := s.app.builtinFor(doc, builtin.FileSearch).State; got != builtin.Ask {
-		t.Fatalf("built-in program for a download with All documents in my trusted folders on = %q, want ask", got)
-	}
 	if on, ask := s.app.aiEditFor(doc); on || !ask {
 		t.Fatalf("aiEditFor a download = %v, %v, want off and ask", on, ask)
 	}
@@ -135,9 +111,7 @@ func TestUnknownDocumentWarningGatesProgramsAndAI(t *testing.T) {
 		t.Fatal("a download may attach its sibling files")
 	}
 
-	s.app.askBuiltin(doc, builtin.FileSearch)
 	s.app.askAIEdit(doc)
-	s.app.askBuiltin(doc, builtin.FileConvert)
 	p := s.awaitWarning(t, doc)
 	if got := s.warnings(doc); len(got) != 1 {
 		t.Fatalf("warnings for one document = %d, want 1", len(got))
@@ -159,9 +133,6 @@ func TestUnknownDocumentWarningGatesProgramsAndAI(t *testing.T) {
 	}
 
 	s.answer(t, doc, helperAnswerAllowDocument)
-	if got := s.app.builtinFor(doc, builtin.FileSearch).State; got != builtin.Ready {
-		t.Fatalf("built-in program after Allow = %q, want ready", got)
-	}
 	if on, _ := s.app.aiEditFor(doc); !on {
 		t.Fatal("AI editing is still off after Allow")
 	}
@@ -218,11 +189,8 @@ func TestDontAllowStaysQuiet(t *testing.T) {
 	s := newTierStand(t)
 	doc := s.write(t, "game.html")
 	downloadedHere(t, s.app, doc)
-	s.app.askBuiltin(doc, builtin.FileSearch)
+	s.app.askAIEdit(doc)
 	s.answer(t, doc, documentAnswerDeny)
-	if got := s.app.builtinFor(doc, builtin.FileSearch).State; got != builtin.Ask {
-		t.Fatalf("state after Don't allow = %q, want ask", got)
-	}
 	if v := s.app.tierOf(doc); !v.Denied {
 		t.Fatal("Don't allow was not stored, so it would ask again after a restart")
 	}
@@ -251,45 +219,10 @@ func TestDontAllowStaysQuiet(t *testing.T) {
 	}
 }
 
-func TestRegisteredProgramsWaitForTheWarning(t *testing.T) {
-	s := newTierStand(t)
-	doc := filepath.Join(s.folder, "tool.html")
-	writeTestFile(t, doc, helperPage)
-	downloadedHere(t, s.app, doc)
-	program, err := s.app.rt.cfg.AddHelperProgram("search", writeTestProgram(t, t.TempDir(), "search", 0o755))
-	if err != nil {
-		t.Fatal(err)
-	}
-	s.app.rt.cfg.SetHelperAnyDocument(program.ID, true)
-	if allowed, _ := s.app.resolvedHelpers(doc, []string{"search"}); len(allowed) != 0 {
-		t.Fatalf("a download resolved a granted program before the warning: %+v", allowed)
-	}
-	if s.app.helperGranted(doc, "search", program.ID) {
-		t.Fatal("a download may start a granted program before the warning")
-	}
-	granted := s.askForUse(doc, "search")
-	s.awaitWarning(t, real(t, doc))
-	select {
-	case <-granted:
-		t.Fatal("asking for the program finished before the warning was answered")
-	default:
-	}
-	s.answer(t, real(t, doc), helperAnswerAllowDocument)
-	if !received(t, granted) {
-		t.Fatal("Allow for this document did not carry on to the program allowed for trusted documents")
-	}
-	if !s.app.helperGranted(doc, "search", program.ID) {
-		t.Fatal("the granted program still refuses after Allow for this document")
-	}
-}
-
 func TestTheirOwnDocumentsAskNothing(t *testing.T) {
 	s := newTierStand(t)
 	doc := s.write(t, "notes.html")
 	madeHere(t, s.app, doc)
-	if got := s.app.builtinFor(doc, builtin.FileSearch).State; got != builtin.Ready {
-		t.Fatalf("built-in program for the person's own document = %q, want ready", got)
-	}
 	if on, ask := s.app.aiEditFor(doc); !on || ask {
 		t.Fatalf("aiEditFor the person's own document = %v, %v", on, ask)
 	}

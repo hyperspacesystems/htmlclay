@@ -81,14 +81,10 @@ func (a *app) documentURL(filePath string) (string, *appcore.Refusal) {
 		}
 		a.rt.logger.Printf("Serving %s at %s", filepath.Base(absPath), owner.URL())
 		a.noteOpen(absPath, recents.HowServed, true)
-		document := filepath.Join(owner.FolderPath, filepath.FromSlash(owner.RelativePath))
-		if core, ok := a.served.Wire(owner.FolderID); ok {
-			a.applyHelperPlan(core, document, a.helpersForOpen(document, true))
-		}
 		return owner.URL(), nil
 	}
 
-	target, ok := a.serveFile(absPath, session.ViaOsOpen, a.helpersForOpen(absPath, true))
+	target, ok := a.serveFile(absPath, session.ViaOsOpen)
 	if !ok {
 		return "", &appcore.Refusal{Code: appcore.RefuseFailed}
 	}
@@ -96,15 +92,13 @@ func (a *app) documentURL(filePath string) (string, *appcore.Refusal) {
 	return target, nil
 }
 
-// serveFile registers absPath in its site with the provenance via, applies the
-// programs plan resolved for it, records the open, and returns the address it
-// serves at.
-func (a *app) serveFile(absPath string, via session.Provenance, helpers helperOpenPlan) (string, bool) {
+// serveFile registers absPath in its site with the provenance via, records the
+// open, and returns the address it serves at.
+func (a *app) serveFile(absPath string, via session.Provenance) (string, bool) {
 	s, rel, ok := a.route(absPath, via)
 	if !ok {
 		return "", false
 	}
-	a.applyHelperPlan(s.srv.Core, absPath, helpers)
 	a.noteOpen(absPath, recents.HowFile, true)
 	return s.url(rel), true
 }

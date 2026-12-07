@@ -10,7 +10,6 @@ import (
 	"github.com/panphora/htmlclay/internal/aiedit"
 	"github.com/panphora/htmlclay/internal/appcore"
 	"github.com/panphora/htmlclay/internal/builtin"
-	"github.com/panphora/htmlclay/internal/config"
 	"github.com/panphora/htmlclay/internal/htmlfileapps"
 	"github.com/panphora/htmlclay/internal/platform"
 )
@@ -185,14 +184,6 @@ func (a *app) grantFlow(typ string, args grantArgs, raw map[string]any) func() {
 		}
 		return appcore.Folder{}, false
 	}
-	program := func() (appcore.Program, bool) {
-		for _, p := range snap.Programs {
-			if p.ID == args.ProgramID && args.ProgramID != "" {
-				return p, true
-			}
-		}
-		return appcore.Program{}, false
-	}
 	on := func(flag *bool) bool { return flag != nil && *flag }
 
 	switch typ {
@@ -245,46 +236,11 @@ func (a *app) grantFlow(typ string, args grantArgs, raw map[string]any) func() {
 		}
 		// Turning access off needs no question.
 		return func() { a.runGrant(typ, raw) }
-	case "program.setAllTrusted", "program.askAgain", "program.relink":
-		if typ == "program.askAgain" && args.ProgramID == appcore.DocumentTrustProgram {
-			if args.DocumentID == "" || !slices.Contains(snap.DeniedDocuments, args.DocumentID) {
-				return nil
-			}
-			return a.confirmedGrant(typ, raw, fmt.Sprintf(appcore.TextGrantAskDocumentAgain, args.DocumentID), appcore.TextGrantAskAgainYes)
-		}
-		p, ok := program()
-		if !ok {
+	case "program.askAgain":
+		if args.ProgramID != appcore.DocumentTrustProgram || args.DocumentID == "" || !slices.Contains(snap.DeniedDocuments, args.DocumentID) {
 			return nil
 		}
-		switch {
-		case typ == "program.relink":
-			return func() { a.relinkHelperProgramFromTray(p.ID) }
-		case typ == "program.askAgain":
-			if args.DocumentID == "" {
-				return nil
-			}
-			return a.confirmedGrant(typ, raw, fmt.Sprintf(appcore.TextGrantAskAgain, grantProgramTitle(p), args.DocumentID), appcore.TextGrantAskAgainYes)
-		case on(args.On):
-			return a.confirmedGrant(typ, raw, fmt.Sprintf(appcore.TextGrantAllTrusted, grantProgramTitle(p)), appcore.TextGrantAllTrustedYes)
-		}
-		return func() { a.runGrant(typ, raw) }
-	case "program.add":
-		if !config.ValidHelperName(args.Name) {
-			return nil
-		}
-		return func() { a.grantAddProgram(args.Name) }
-	case "program.setOn", "program.openExample":
-		p, ok := program()
-		if !ok || !p.Builtin {
-			return nil
-		}
-		if typ == "program.openExample" {
-			return a.confirmedGrant(typ, raw, fmt.Sprintf(appcore.TextGrantExample, grantProgramTitle(p)), appcore.TextGrantExampleYes)
-		}
-		if !on(args.On) {
-			return nil
-		}
-		return a.confirmedGrant(typ, raw, fmt.Sprintf(appcore.TextGrantBuiltinOn, grantProgramTitle(p)), appcore.TextGrantBuiltinOnYes)
+		return a.confirmedGrant(typ, raw, fmt.Sprintf(appcore.TextGrantAskDocumentAgain, args.DocumentID), appcore.TextGrantAskAgainYes)
 	case "app.locate":
 		app, ok := installedApp()
 		if !snap.Host.AppsAvailable || !ok {
@@ -426,46 +382,6 @@ func (a *app) grantTeamFolder(folderID string, existing bool) {
 		refusal = a.trayDo(typ, args)
 	}
 	a.grantRefused(typ, refusal)
-}
-
-// grantAddProgram is program.add: the person picks the program file in the
-// system's file picker, and one question names the file and any risk the host
-// sees in it before the program is added under the name the page chose.
-func (a *app) grantAddProgram(name string) {
-	const typ = "program.add"
-	path, ok, err := a.selectProgramFile()
-	if err != nil {
-		a.grantDialogFailed(typ, err)
-		return
-	}
-	if !ok {
-		return
-	}
-	codes, refusal := a.programFileWarnings(path)
-	if refusal != nil {
-		a.grantRefused(typ, refusal)
-		return
-	}
-	message := fmt.Sprintf(appcore.TextGrantAddProgram, name, path)
-	if len(codes) > 0 {
-		message += "\n\n" + appcore.TextGrantAddProgramRisk
-	}
-	yes, err := a.confirmTrayChange(appcore.TextGrantTitle, message, appcore.TextGrantAddProgramYes)
-	if err != nil {
-		a.grantDialogFailed(typ, err)
-		return
-	}
-	if yes {
-		a.runGrant(typ, map[string]any{"name": name, "path": path, "acknowledged": codes})
-	}
-}
-
-// selectProgramFile shows the file picker for a program through the runtime seam.
-func (a *app) selectProgramFile() (string, bool, error) {
-	if a.rt.selectFile != nil {
-		return a.rt.selectFile(appcore.TextGrantProgramPick)
-	}
-	return a.dialogs().selectFile(appcore.TextGrantProgramPick, "")
 }
 
 // grantProgramTitle is what a dialog calls a program: the display title for a

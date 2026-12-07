@@ -1,6 +1,7 @@
 package wire
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"github.com/panphora/htmlclay/internal/aiedit"
+	"github.com/panphora/htmlclay/internal/pathrel"
 )
 
 // The built-in ai-edit helper. ClayJS sends a named request with helper
@@ -26,6 +28,12 @@ const (
 	aiEditAskText       = "AI editing cannot run until you allow this version of the page in HTML Clay."
 )
 
+// HelperMeta is one helper's entry in a document's discovery.
+type HelperMeta struct {
+	Name  string `json:"name"`
+	State string `json:"state"`
+}
+
 type AIEditRun struct {
 	ID     string
 	Cancel context.CancelFunc
@@ -34,6 +42,28 @@ type AIEditRun struct {
 type aiEditRegistry struct {
 	Mu      sync.Mutex
 	Running map[string]AIEditRun // document path -> its one request in flight
+}
+
+// HelperDiscovery is the built-in helpers this server offers for file.
+func (s *Core) HelperDiscovery(file string) (string, []HelperMeta) {
+	mode, _ := s.Hub.handlerMode(file)
+	var meta []HelperMeta
+	for _, entry := range []func(string) (HelperMeta, bool){s.aiEditMeta, s.pageToolMeta} {
+		if m, ok := entry(file); ok {
+			meta = append(meta, m)
+		}
+	}
+	return mode, meta
+}
+
+func encodeHelperJSON(value any) json.RawMessage {
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(value); err != nil {
+		return nil
+	}
+	return json.RawMessage(bytes.TrimSuffix(buf.Bytes(), []byte("\n")))
 }
 
 func (s *Core) aiEditOffered() bool {
@@ -228,4 +258,28 @@ func (s *Core) CancelAIEdits() {
 	for _, run := range s.AIEdit.Running {
 		run.Cancel()
 	}
+}
+
+// CancelAIUnder cancels every AI request of an HTML file in dir: the folder was
+// forgotten or lost its access.
+func (s *Core) CancelAIUnder(dir string) {
+	s.AIEdit.Mu.Lock()
+	defer s.AIEdit.Mu.Unlock()
+	for path, run := range s.AIEdit.Running {
+		if pathrel.SameOrBelow(path, dir) {
+			run.Cancel()
+		}
+	}
+}
+
+// CancelAIFor cancels the AI request running on one HTML file: the file was
+// refused, forgotten or lost its access.
+func (s *Core) CancelAIFor(file string) {
+	s.CancelAIEditFor(file)
+}
+
+// CancelAI cancels every running AI request: the AI Editing switch was turned
+// off, or the host is shutting down.
+func (s *Core) CancelAI() {
+	s.CancelAIEdits()
 }

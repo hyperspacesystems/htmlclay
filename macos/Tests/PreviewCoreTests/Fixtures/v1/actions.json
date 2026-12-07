@@ -214,24 +214,8 @@
       "class": "safe"
     },
     {
-      "type": "program.add",
-      "class": "grant"
-    },
-    {
       "type": "program.askAgain",
       "class": "grant"
-    },
-    {
-      "type": "program.openExample",
-      "class": "grant"
-    },
-    {
-      "type": "program.relink",
-      "class": "grant"
-    },
-    {
-      "type": "program.remove",
-      "class": "revoke"
     },
     {
       "type": "program.removeAccess",
@@ -240,18 +224,6 @@
     {
       "type": "program.removeAllAccess",
       "class": "revoke"
-    },
-    {
-      "type": "program.reveal",
-      "class": "safe"
-    },
-    {
-      "type": "program.setAllTrusted",
-      "class": "grant"
-    },
-    {
-      "type": "program.setOn",
-      "class": "grant"
     },
     {
       "type": "readAccess.remove",

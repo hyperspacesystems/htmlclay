@@ -12,6 +12,7 @@ import (
 	"github.com/panphora/htmlclay/internal/confirm"
 	"github.com/panphora/htmlclay/internal/platform"
 	"github.com/panphora/htmlclay/internal/tier"
+	"github.com/panphora/htmlclay/internal/wire"
 )
 
 // aiEditProgramID is the id the built-in AI editing goes by wherever a program
@@ -230,4 +231,70 @@ func (a *app) removeAIEditAccess(e appcore.Effect) *appcore.Refusal {
 		a.rt.logger.Printf("AI editing access removed: document=%s", row.Document)
 	}
 	return nil
+}
+
+// pageAskQuietFor is how long a page must wait after a question that allowed
+// nothing before it may raise that question again.
+const pageAskQuietFor = time.Minute
+
+const (
+	helperAnswerDeny          = "deny"
+	helperAnswerAllowDocument = "allow-document"
+)
+
+const helperDetailScopeUnknown = "scope-unknown"
+
+// wireCoreFor answers the wire core that serves document: its served folder's
+// root, or the loose site that has it registered.
+func (a *app) wireCoreFor(document string) (*wire.Core, bool) {
+	if owner, err := a.ResolveDocument(document); err == nil && owner.Kind == OwnerServed {
+		if a.served == nil {
+			return nil, false
+		}
+		return a.served.Wire(owner.FolderID)
+	}
+	a.mu.Lock()
+	s, _, ok := a.lookupLocked(document)
+	a.mu.Unlock()
+	if !ok || s.srv == nil {
+		return nil, false
+	}
+	return s.srv.Core, true
+}
+
+// servedWireCores answers the wire core of every folder being served now.
+func (a *app) servedWireCores() []*wire.Core {
+	if a.served == nil {
+		return nil
+	}
+	a.servedMu.Lock()
+	ids := make([]string, 0, len(a.servedByName))
+	for _, m := range a.servedByName {
+		ids = append(ids, m.folder.ID)
+	}
+	a.servedMu.Unlock()
+	var cores []*wire.Core
+	for _, id := range ids {
+		if core, ok := a.served.Wire(id); ok {
+			cores = append(cores, core)
+		}
+	}
+	return cores
+}
+
+// cancelAIEdits stops every running AI edit and ai-tools request on every
+// site, after the AI Editing switch is turned off.
+func (a *app) cancelAIEdits() {
+	a.mu.Lock()
+	sites := append([]*site(nil), a.sites...)
+	a.mu.Unlock()
+	for _, s := range sites {
+		if s.srv != nil {
+			s.srv.CancelAI()
+		}
+	}
+	for _, core := range a.servedWireCores() {
+		core.CancelAI()
+	}
+	a.closeAITools()
 }

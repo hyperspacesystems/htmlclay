@@ -5,10 +5,8 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/panphora/htmlclay/internal/builtin"
 	"github.com/panphora/htmlclay/internal/confirm"
 	"github.com/panphora/htmlclay/internal/session"
-	"github.com/panphora/htmlclay/internal/wire"
 )
 
 // Hooks are the decisions a site's server cannot make for itself. Each one
@@ -100,9 +98,6 @@ type Hooks struct {
 	// AIEditFiles answers whether document's AI requests may attach its sibling
 	// files. Nil means none may: a request attaches the page alone.
 	AIEditFiles func(document string) bool
-	// DocumentTrust is what the app knows of document's trust. Nil means no
-	// document is ready.
-	DocumentTrust func(document string) wire.Trust
 	// AskDocument raises the one question document's code needs. Nil asks
 	// nothing.
 	AskDocument func(document, program string)
@@ -111,12 +106,6 @@ type Hooks struct {
 	NoteAIEditResult func(document, elementHTML, tag, resultHTML string)
 	// Saved hears the bytes a page saved into a document. Nil ignores them.
 	Saved func(absPath string, data []byte)
-	// AITools is the ai-tools host. Nil means this server offers no AI with
-	// tools.
-	AITools wire.AIToolsHost
-	// Programs is the carried programs host. Nil means this server runs no
-	// program a document carries.
-	Programs wire.ProgramsHost
 	// Stranger reports a page that may run only on an origin of its own. A site
 	// that reaches it as an asset serves it sandboxed: no scripts and an opaque
 	// origin, so it cannot act as this site. Nil means no page is one.
@@ -136,35 +125,12 @@ type Hooks struct {
 	// AIEditEfforts returns the reasoning effort each AI engine runs with. Nil
 	// means defaults.
 	AIEditEfforts func() map[string]string
-	// BuiltinFor answers whether document may run a built-in program now. Nil
-	// means every built-in program is off.
-	BuiltinFor func(document, program string) builtin.Access
-	// AskBuiltin raises the built-in program question for document. Nil asks nothing.
-	AskBuiltin func(document, program string)
 
 	// Profile reports the person documents may see (spec §9 People). Nil means this
 	// server offers no People at all: no extension and no block. ok false means the
 	// person turned sharing off, and documents get `me: null`. Read on every
 	// document-scoped discovery, so a change in the app reaches open files.
 	Profile func() (id, name string, ok bool)
-
-	// AskHelper raises the document-programs dialog for one declared helper the
-	// page just tried to use and the person has not answered. It reports whether
-	// the helper is now allowed, after the app has reattached the document's
-	// helpers. Nil refuses a request for an unanswered helper without asking,
-	// which is what a standalone server (every server test) wants.
-	AskHelper func(file, name string) bool
-
-	// RaiseSetup brings the open setup question for file to the front.
-	RaiseSetup func(file, name string)
-
-	// HelperGranted reports whether name may run the registered program programID
-	// for file at this moment. The server asks it immediately before a program's
-	// process starts, because the grant a dispatcher holds was resolved earlier:
-	// a folder that has since become a team folder, a scope that can no longer be
-	// read, or an access the person removed must stop the process. Nil allows,
-	// which is what a standalone server (every server test) wants.
-	HelperGranted func(file, name, programID string) bool
 
 	// Reveal shows a document's file in the OS file manager, selected. Nil hides
 	// the action, which is what a standalone server (every server test) wants.

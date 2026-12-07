@@ -19,7 +19,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/panphora/htmlclay/internal/agentlane"
 	"github.com/panphora/htmlclay/internal/appcore"
 )
 
@@ -619,120 +618,6 @@ func TestM3WritersMeet(t *testing.T) {
 		}
 		if got := agentLaneVersioned(t, a, newPath, *restored.UndoVersionID); got != second {
 			t.Fatalf("the restore's undo version holds %q, want the bytes it replaced %q", got, second)
-		}
-	})
-
-	t.Run("a grant waiting while the host stays usable", func(t *testing.T) {
-		stand := servedProgramsOpenAs(t, true)
-		var steps writersSteps
-		t.Cleanup(steps.drain)
-		stand.shellApp(t)
-		a := stand.a
-		a.rt.agentToken, a.rt.agentTokenFile = testAgentToken, testAgentTokenFile
-		a.rt.prepareHelperProgram = func(string) (bool, error) { return true, nil }
-		asking := stand.document(t)
-		other := filepath.Join(stand.dir, "other.html")
-		writeTestFile(t, other, servedTestDocument)
-		stand.loadPage(t)
-		_, loaded := readDocumentAccess(t, a, asking)
-		pageHost, pageTarget, pageHeaders := writersSaveRequest(t, a, asking, loaded)
-
-		response, page := stand.pageSubscribe(t, servedProgramsDocumentName)
-		if response.StatusCode != http.StatusOK {
-			t.Fatalf("page subscription answered %d: %s", response.StatusCode, servedWireReadBody(t, response))
-		}
-		if sent := stand.pageRequest(t, "r1"); sent.StatusCode != http.StatusOK {
-			t.Fatalf("page request answered %d: %s", sent.StatusCode, servedWireReadBody(t, sent))
-		}
-		page.waitFor(t, "wire/ack", "r1")
-		setupDone := stand.setupAsync()
-
-		// The registry is asked directly, and never the snapshot, so a host the
-		// waiting request has stopped fails the steps below that it stopped.
-		var waiting string
-		waitFor(t, "the program question to wait for the person", func() bool {
-			for _, pending := range a.registry().Pending() {
-				if pending.Ask.Kind == appcore.RequestFound {
-					waiting = pending.ID
-					return true
-				}
-			}
-			return false
-		})
-
-		otherID := agentlane.DocumentID(other)
-		agents := strings.Replace(servedTestDocument, "<p>first</p>", "<p>saved while the request waited</p>", 1)
-		saveBody := agentLaneSaveBody(t, agents, "meanwhile")
-		var read, saved *httptest.ResponseRecorder
-		if steps.within(t, "the agent lane's read of another document", func() {
-			read = agentLaneRequest(t, a, http.MethodGet, "/documents/"+otherID, nil)
-		}) {
-			var document agentLaneDocument
-			if read.Code != http.StatusOK || json.Unmarshal(read.Body.Bytes(), &document) != nil || document.HTML != servedTestDocument {
-				t.Fatalf("the agent lane's read = %d %s", read.Code, read.Body.String())
-			}
-			if steps.within(t, "the agent lane's save of another document", func() {
-				saved = agentLaneWrite(t, a, http.MethodPut, "/documents/"+otherID, saveBody, "If-Match", document.ETag)
-			}) {
-				wantAgentLaneWrite(t, saved, "meanwhile")
-				if got := agentLaneFileBytes(t, other); got != agents {
-					t.Fatalf("the other document holds %q, want the agent's save", got)
-				}
-			}
-		}
-
-		var snapshot appcore.Snapshot
-		var request appcore.Request
-		if steps.within(t, "the snapshot", func() { snapshot = a.snapshot() }) {
-			at := slices.IndexFunc(snapshot.Requests, func(r appcore.Request) bool { return r.ID == waiting })
-			if at < 0 {
-				t.Fatalf("the snapshot shows requests %+v, want the one still waiting, %s", snapshot.Requests, waiting)
-			}
-			request = snapshot.Requests[at]
-		}
-
-		pages := strings.Replace(servedProgramsDocument(), "<p>first</p>", "<p>the page saved while its request waited</p>", 1)
-		var pageSaved *httptest.ResponseRecorder
-		if steps.within(t, "the page's save", func() {
-			pageSaved = servedRequest(t, a, http.MethodPost, pageHost, pageTarget, pages, pageHeaders)
-		}) {
-			if pageSaved.Code != http.StatusOK {
-				t.Fatalf("the page's save = %d %s, want 200", pageSaved.Code, pageSaved.Body.String())
-			}
-			if got := agentLaneFileBytes(t, asking); got != pages {
-				t.Fatalf("the asking document holds %q, want the page's save", got)
-			}
-		}
-		if t.Failed() {
-			t.FailNow()
-		}
-
-		if got := a.registry().Pending(); len(got) != 1 || got[0].ID != waiting {
-			t.Fatalf("after the host's other work the pending requests are %+v, want the same one still waiting", got)
-		}
-		select {
-		case answer := <-setupDone:
-			t.Fatalf("the setup call returned %s before the person answered", answer)
-		default:
-		}
-		if _, err := os.Stat(stand.marker); err == nil {
-			t.Fatal("the program ran before the person answered")
-		}
-
-		if err := answerSetup(t, a, "w1", request, helperAnswerAllowDocument, ""); err != nil {
-			t.Fatal(err)
-		}
-		select {
-		case answer := <-setupDone:
-			if !strings.HasPrefix(answer, "200 ") {
-				t.Fatalf("POST /_/helper-setup = %s, want 200", answer)
-			}
-		case <-time.After(5 * time.Second):
-			t.Fatal("the setup flow did not finish after the answer")
-		}
-		page.waitFor(t, "wire/done", "r1")
-		if _, err := os.Stat(stand.marker); err != nil {
-			t.Fatalf("the waiting run did not complete after the answer: %v", err)
 		}
 	})
 }

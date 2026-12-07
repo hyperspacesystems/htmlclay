@@ -22,7 +22,6 @@ import (
 	"github.com/panphora/htmlclay/internal/appcore"
 	"github.com/panphora/htmlclay/internal/appwindow"
 	"github.com/panphora/htmlclay/internal/appworker"
-	"github.com/panphora/htmlclay/internal/carried"
 	"github.com/panphora/htmlclay/internal/config"
 	"github.com/panphora/htmlclay/internal/dashboard"
 	"github.com/panphora/htmlclay/internal/egress"
@@ -178,12 +177,6 @@ type appRuntime struct {
 	// seam refuses instead and reports which one was asked for, so a test fails
 	// rather than opening a window on the machine. Production leaves it nil.
 	dialogAttempt func(name string)
-	// chooseHelperSetup overrides the dialog that connects a program to a
-	// document. Production leaves it nil and uses platform.Choose.
-	chooseHelperSetup func(title, message, refuse, middle, affirm string) (platform.Choice, error)
-	// openProgramsURL overrides how the tray opens the Programs page's one-time
-	// link, so a test can capture it instead of launching a browser.
-	openProgramsURL func(string) error
 	// launchBrowser overrides how openFile launches a document in the default
 	// browser, so a test can capture the address instead of opening a window.
 	// Production leaves it nil and uses the platform browser.
@@ -206,12 +199,6 @@ type appRuntime struct {
 	// of launching a browser or a Finder window. Production leaves them nil.
 	openKeptURL func(string) error
 	revealKept  func(string) error
-	// chooseHelperProgram and prepareHelperProgram override the file picker and
-	// the executable check behind the helper permission dialog. Production
-	// leaves them nil and uses the platform dialogs; tests inject a cancel and a
-	// decline so no test can open a real picker or inspect a real program.
-	chooseHelperProgram  func(prompt, dir string) (string, bool, error)
-	prepareHelperProgram func(path string) (bool, error)
 	// notify, when set, overrides the native notification. Production leaves it nil
 	// (a real banner); tests capture the message instead of putting one on the
 	// user's screen. Unlike confirm, this is read live from background goroutines
@@ -300,8 +287,6 @@ type app struct {
 	// Lock order is helperMu, then helperStateMu, then mu.
 	// Never take helperMu while holding either of the others.
 	helperStateMu sync.Mutex
-	// programs holds the one-time links and sessions of the Programs page.
-	programs programsAuth
 	// kept holds the one-time links and sessions of the Kept Copies page.
 	kept programsAuth
 	// openDenials holds the names refused at a document's last direct open. A
@@ -334,10 +319,6 @@ type app struct {
 	// toolsService is the ai-tools service, made on first use.
 	toolsOnce    sync.Once
 	toolsService *aitools.Service
-	// programStore keeps the copies carried programs run from, made on
-	// first use.
-	programsOnce sync.Once
-	programStore *carried.Store
 	// dialogAdvice is non-empty when this machine cannot raise a permission
 	// dialog at all. It is read once at startup and shown in two places, so it
 	// is held rather than asked for again: platform.MissingDialogAdvice runs
@@ -466,12 +447,6 @@ func openLogLine(logPath, prefix string) func(string) error {
 }
 
 func main() {
-	// A program worker is this binary started by HTML Clay to run one carried
-	// program. It returns before anything else: it takes no lock, reads no
-	// settings and opens nothing.
-	if len(os.Args) > 1 && os.Args[1] == carried.WorkerArg {
-		os.Exit(carried.RunWorker(os.Stdin, os.Stdout))
-	}
 	// An app worker is this binary started by an installed app's launcher to
 	// touch files for it. It returns before anything else, like the program
 	// worker: it takes no lock, reads no settings and opens nothing.

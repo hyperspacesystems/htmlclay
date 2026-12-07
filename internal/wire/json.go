@@ -1,6 +1,8 @@
 package wire
 
 import (
+	"encoding/json"
+	"errors"
 	"net/http"
 	"strings"
 )
@@ -17,4 +19,22 @@ func IsJSONContentType(ct string) bool {
 	mediaType, _, _ := strings.Cut(ct, ";")
 	mediaType = strings.ToLower(strings.TrimSpace(mediaType))
 	return mediaType == "application/json" || strings.HasSuffix(mediaType, "+json")
+}
+
+// DecodeEnvelope reads the envelope an SSE frame carries.
+func DecodeEnvelope(framed []byte) (Envelope, error) {
+	var data []string
+	for _, line := range strings.Split(string(framed), "\n") {
+		if strings.HasPrefix(line, "data:") {
+			data = append(data, strings.TrimPrefix(strings.TrimPrefix(line, "data:"), " "))
+		}
+	}
+	if len(data) == 0 {
+		return Envelope{}, errors.New("SSE frame has no data line")
+	}
+	var env Envelope
+	if err := json.Unmarshal([]byte(strings.Join(data, "\n")), &env); err != nil {
+		return Envelope{}, err
+	}
+	return env, nil
 }

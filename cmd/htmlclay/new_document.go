@@ -26,7 +26,7 @@ const newDocumentAllowFirst = "Allow this page first. HTML Clay is asking you ab
 // code: the page's script wrote these bytes.
 func (a *app) newDocumentForPage(source string, via session.Provenance, html []byte) (string, error) {
 	source = closedPath(source)
-	if !a.documentTrust(source).Ready {
+	if v := a.tierOf(source); v.Warn() || v.Denied {
 		a.askDocument(source, servedOpenProgram)
 		return "", server.ActionRefusal{Message: newDocumentAllowFirst}
 	}
@@ -50,7 +50,7 @@ func (a *app) newDocumentForPage(source string, via session.Provenance, html []b
 			a.rt.logger.Printf("Could not record %s as yours: %v", path, err)
 		}
 	}
-	url, ok := a.serveFile(path, via, a.helpersForNavigation(path))
+	url, ok := a.serveFile(path, via)
 	if !ok {
 		return "", fmt.Errorf("could not serve %s", path)
 	}

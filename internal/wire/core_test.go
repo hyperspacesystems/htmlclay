@@ -16,7 +16,6 @@ import (
 	"time"
 
 	"github.com/panphora/htmlclay/internal/aiedit"
-	"github.com/panphora/htmlclay/internal/config"
 	"github.com/panphora/htmlclay/internal/logging"
 )
 
@@ -231,49 +230,6 @@ func TestM3CoreWithFakeHost(t *testing.T) {
 		}
 	})
 
-	t.Run("ProgramGranted false never starts the program", func(t *testing.T) {
-		core, _, policy, file := newFakeCore(t)
-		marker := filepath.Join(t.TempDir(), "ran")
-		t.Setenv(wireHelperArg, marker)
-		programs := map[string]config.HelperProgram{"marker": helperProgram("marker", structuredHelper(t, "marker"))}
-		if err := core.AttachHelpers(file, programs, nil); err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { core.DetachHelpers(file) })
-		policy.mu.Lock()
-		policy.granted = false
-		policy.mu.Unlock()
-
-		sub := observer(t, core, file)
-		core.Hub.Publish(file, Envelope{
-			V: 1, Type: "wire/request", ID: "run", File: file,
-			Helper: "marker", Document: "none", Payload: json.RawMessage(`{}`),
-		})
-		waitTerminal(t, sub, "run")
-		if _, err := os.Stat(marker); !os.IsNotExist(err) {
-			t.Fatalf("the refused request ran the program: stat err = %v", err)
-		}
-
-		control, _, controlPolicy, controlFile := newFakeCore(t)
-		if err := control.AttachHelpers(controlFile, programs, nil); err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { control.DetachHelpers(controlFile) })
-		controlPolicy.mu.Lock()
-		controlPolicy.granted = true
-		controlPolicy.mu.Unlock()
-
-		controlSub := observer(t, control, controlFile)
-		control.Hub.Publish(controlFile, Envelope{
-			V: 1, Type: "wire/request", ID: "run", File: controlFile,
-			Helper: "marker", Document: "none", Payload: json.RawMessage(`{}`),
-		})
-		waitTerminal(t, controlSub, "run")
-		if _, err := os.Stat(marker); err != nil {
-			t.Fatalf("the granted request never ran the program: %v", err)
-		}
-	})
-
 	t.Run("Shutdown closes every stream", func(t *testing.T) {
 		core, _, _, file := newFakeCore(t)
 		other := filepath.Join(filepath.Dir(file), "other.htmlclay")
@@ -297,7 +253,7 @@ func TestM3CoreWithFakeHost(t *testing.T) {
 	t.Run("two cores with one path do not share frames", func(t *testing.T) {
 		one, _, _, file := newFakeCore(t)
 		root := filepath.Dir(file)
-		two := NewCore(&fakeDocs{root: root, mayUse: true}, &fakePolicy{granted: true}, logging.NewStdout(), func(w http.ResponseWriter, status int, message string) { http.Error(w, message, status) })
+		two := NewCore(&fakeDocs{root: root, mayUse: true}, &fakePolicy{}, logging.NewStdout(), func(w http.ResponseWriter, status int, message string) { http.Error(w, message, status) })
 		t.Cleanup(two.Shutdown)
 
 		firstSub := observer(t, one, file)

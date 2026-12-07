@@ -34,7 +34,9 @@ func newM3RelinkFixture(t *testing.T) *m3RelinkFixture {
 	if err := os.MkdirAll(folder, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	return &m3RelinkFixture{app: a, cfgBase: cfgBase, folder: folder, document: writeHelperPage(t, folder)}
+	document := filepath.Join(folder, "page.htmlclay")
+	writeTestFile(t, document, "<!doctype html><html><body><p>page</p></body></html>")
+	return &m3RelinkFixture{app: a, cfgBase: cfgBase, folder: folder, document: document}
 }
 
 // trust records the fixture's folder as trusted and answers the entry it keeps.
@@ -134,7 +136,7 @@ func TestM3FolderRelink(t *testing.T) {
 			t.Fatalf("fixture: the moved folder's state = %s, want %s", gone.State, appcore.FolderMissing)
 		}
 
-		preview, refusal := shellBackend{f.app}.Check(m3ProgramAction(t, "folder.relink", map[string]any{
+		preview, refusal := shellBackend{f.app}.Check(coreAction(t, "check", "folder.relink", map[string]any{
 			"id": entry.ID, "path": moved,
 		}))
 		if refusal != nil {
@@ -226,7 +228,7 @@ func TestM3FolderRelink(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		preview, refusal := shellBackend{f.app}.Check(m3ProgramAction(t, "folder.relink", map[string]any{
+		preview, refusal := shellBackend{f.app}.Check(coreAction(t, "check", "folder.relink", map[string]any{
 			"id": entry.ID, "path": other,
 		}))
 		if refusal != nil {

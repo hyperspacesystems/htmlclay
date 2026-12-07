@@ -48,8 +48,10 @@ func TestExportDocumentRowsListEveryOpenDocumentWithoutHelperFiltering(t *testin
 	if rows[1].Path != quiet || rows[1].Label != "~/proj/quiet.htmlclay" {
 		t.Errorf("second row = %+v, want the opened document labelled with its ~/ path", rows[1])
 	}
-	if _, ok := helperRowByPath(rows, never); ok {
-		t.Errorf("rows = %+v, want no row for a document that was never opened", rows)
+	for _, row := range rows {
+		if row.Path == never {
+			t.Errorf("rows = %+v, want no row for a document that was never opened", rows)
+		}
 	}
 }
 

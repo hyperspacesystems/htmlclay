@@ -69,7 +69,6 @@ func (a *app) trustFolder(dir string) error {
 		a.rt.logger.Printf("Trusted folder %s is covered by %s; remembered bookmarks use that origin after current folder approval", canonical, anchor)
 	}
 	a.bringLive(canonical)
-	a.refreshHelperDispatchers()
 	return nil
 }
 
@@ -273,7 +272,6 @@ func (a *app) untrustFolder(dir string) error {
 
 	// Programs allowed only by this folder's trust stop for every document
 	// still open, not just the ones re-homed above.
-	a.refreshHelperDispatchers()
 	a.rt.logger.Printf("Trusted folder removed: %s (%d registrations dropped, %d re-homed)", dir, len(dropped), len(reopen))
 	return nil
 }
@@ -339,7 +337,6 @@ func (a *app) mergeFolder(e appcore.Effect) *appcore.Refusal {
 		a.rt.ls.DropSubscribers(p)
 	}
 	a.routeAgain(reopen, "merging "+childPath)
-	a.refreshHelperDispatchers()
 	a.rt.logger.Printf("Merged trusted folder %s into %s (%d documents routed again)", childPath, parentPath, len(reopen))
 	return nil
 }
@@ -450,7 +447,6 @@ func (a *app) trustInsideTrusted(canonical, around string) *appcore.Refusal {
 	}
 	a.bindLive(canonical, true)
 	a.routeAgain(moved, "trusting "+canonical)
-	a.refreshHelperDispatchers()
 	a.rt.logger.Printf("Trusted folder %s inside %s at its own address (%d documents routed again)", canonical, around, len(moved))
 	return nil
 }
@@ -465,21 +461,19 @@ func (a *app) flushOpenPages(subjectID string) *appcore.Refusal {
 	return nil
 }
 
-// routeAgain registers documents again after a change took them from the site
-// that held them, each with the provenance it is given, and attaches its programs
-// where it lands. A document a served folder holds is left at its served address.
+// routeAgain registers HTML files again after a change took them from the site
+// that held them, each with the provenance it is given. An HTML file a served
+// folder holds is left at its served address.
 func (a *app) routeAgain(regs []session.RegistrationInfo, after string) {
 	for _, reg := range regs {
 		if owner, err := a.ResolveDocument(reg.Path); err == nil && owner.Kind == OwnerServed {
 			a.rt.logger.Printf("Leaving %s at its served address %s", reg.Path, owner.URL())
 			continue
 		}
-		s, _, ok := a.route(reg.Path, reg.Via)
-		if !ok {
+		if _, _, ok := a.route(reg.Path, reg.Via); !ok {
 			a.rt.logger.Printf("Could not route %s again after %s", reg.Path, after)
 			continue
 		}
-		a.applyHelperPlan(s.srv.Core, reg.Path, a.helpersForOpen(reg.Path, false))
 	}
 }
 
@@ -655,9 +649,6 @@ func (a *app) serveURL(absPath string) (string, bool) {
 	if !ok {
 		return "", false
 	}
-	// Browser navigation restores stored permissions; only an explicit file
-	// open should ask the user to approve a new program.
-	a.applyHelperPlan(s.srv.Core, absPath, a.helpersForNavigation(absPath))
 	return s.url(rel), true
 }
 
@@ -926,7 +917,6 @@ func (a *app) relinkFolder(e appcore.Effect) *appcore.Refusal {
 		served.Path, served.Identity = canonical, identity
 		a.moveRelinkedMount(served)
 	}
-	a.refreshHelperDispatchers()
 	a.changed()
 	return nil
 }

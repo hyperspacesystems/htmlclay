@@ -4,7 +4,6 @@ import (
 	"context"
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"testing"
 	"time"
@@ -100,132 +99,6 @@ func TestM3ConfirmationEntryPoints(t *testing.T) {
 		}
 	})
 
-	t.Run("a program question for a document", func(t *testing.T) {
-		a, document, program := newSetupConfirmationApp(t)
-		noDialog(t, a)
-		plan := startSetup(t, a, document, "search")
-		request := waitForSetupRequest(t, a, appcore.RequestFound)
-		if request.Path != program {
-			t.Fatalf("the question names %q, want %q", request.Path, program)
-		}
-		if !slices.Contains(request.Answers, helperAnswerAllowDocument) {
-			t.Fatalf("the program question offered %v, want %s among them", request.Answers, helperAnswerAllowDocument)
-		}
-		if err := answerSetup(t, a, "e3", request, helperAnswerAllowDocument, ""); err != nil {
-			t.Fatal(err)
-		}
-		got := testutil.Receive(t, 5*time.Second, "the setup flow", plan)
-		if allowed, ok := got.allowed["search"]; !ok || allowed.Path != program || allowed.AnyDocument {
-			t.Fatalf("allowed = %+v, %v, want one document at %s", allowed, ok, program)
-		}
-	})
-
-	t.Run("the wider program grant is an answer, not a dialog", func(t *testing.T) {
-		a, document, _ := newSetupConfirmationApp(t)
-		noDialog(t, a)
-		plan := startSetup(t, a, document, "search")
-		request := waitForSetupRequest(t, a, appcore.RequestFound)
-		if !slices.Contains(request.Answers, helperAnswerAllowAllTrusted) {
-			t.Fatalf("the program question offered %v, want %s among them", request.Answers, helperAnswerAllowAllTrusted)
-		}
-		if err := answerSetup(t, a, "e4", request, helperAnswerAllowAllTrusted, ""); err != nil {
-			t.Fatal(err)
-		}
-		got := testutil.Receive(t, 5*time.Second, "the setup flow", plan)
-		if allowed, ok := got.allowed["search"]; !ok || !allowed.AnyDocument {
-			t.Fatalf("allowed = %+v, %v, want any-document", allowed, ok)
-		}
-	})
-
-	t.Run("a risky program pick warns in the window", func(t *testing.T) {
-		settledSetup(t)
-		a, document, _ := newSetupConfirmationApp(t)
-		noDialog(t, a)
-		downloads := filepath.Join(a.rt.home, "Downloads")
-		if err := os.MkdirAll(downloads, 0o755); err != nil {
-			t.Fatal(err)
-		}
-		picked := writeTestProgram(t, downloads, "picked", 0o755)
-
-		plan := startSetup(t, a, document, "search")
-		found := waitForSetupRequest(t, a, appcore.RequestFound)
-		if err := answerSetup(t, a, "e5", found, helperAnswerChooseFile, picked); err != nil {
-			t.Fatal(err)
-		}
-		risky := waitForSetupRequest(t, a, appcore.RequestRiskyFile)
-		if risky.Detail != helperDetailInDownloads {
-			t.Fatalf("the risky question says %q, want %s", risky.Detail, helperDetailInDownloads)
-		}
-		if err := answerSetup(t, a, "e6", risky, helperAnswerAllowAnyway, ""); err != nil {
-			t.Fatal(err)
-		}
-		got := testutil.Receive(t, 5*time.Second, "the setup flow", plan)
-		if allowed, ok := got.allowed["search"]; !ok || allowed.Path != picked || allowed.AnyDocument {
-			t.Fatalf("allowed = %+v, %v, want one document at %s", allowed, ok, picked)
-		}
-	})
-
-	t.Run("the program file comes from the window, not a picker", func(t *testing.T) {
-		settledSetup(t)
-		home := t.TempDir()
-		a := newShellTestApp(t, home)
-		noDialog(t, a)
-		closePendingRequests(t, a)
-		document := writeHelperPage(t, home, "search")
-		picked := writeTestProgram(t, t.TempDir(), "search", 0o755)
-
-		plan := startSetup(t, a, document, "search")
-		request := waitForSetupRequest(t, a, appcore.RequestNoFile)
-		if !slices.Contains(request.Answers, helperAnswerChooseFile) {
-			t.Fatalf("the no-file question offered %v, want %s among them", request.Answers, helperAnswerChooseFile)
-		}
-		if err := answerSetup(t, a, "e7", request, helperAnswerChooseFile, picked); err != nil {
-			t.Fatal(err)
-		}
-		got := testutil.Receive(t, 5*time.Second, "the setup flow", plan)
-		if allowed, ok := got.allowed["search"]; !ok || allowed.Path != picked || allowed.AnyDocument {
-			t.Fatalf("allowed = %+v, %v, want one document at %s", allowed, ok, picked)
-		}
-	})
-
-	t.Run("making a program executable waits for an answer", func(t *testing.T) {
-		if runtime.GOOS == "windows" {
-			t.Skip("Windows has no executable bit: a program there runs by its extension, so this question is never asked")
-		}
-		home := t.TempDir()
-		a := newShellTestApp(t, home)
-		noDialog(t, a)
-		closePendingRequests(t, a)
-		document := writeHelperPage(t, home, "search")
-		program := writeTestProgram(t, t.TempDir(), "search", 0o644)
-		if _, err := a.rt.cfg.AddHelperProgram("search", program); err != nil {
-			t.Fatal(err)
-		}
-
-		plan := startSetup(t, a, document, "search")
-		found := waitForSetupRequest(t, a, appcore.RequestFound)
-		if err := answerSetup(t, a, "e8", found, helperAnswerAllowDocument, ""); err != nil {
-			t.Fatal(err)
-		}
-		risky := waitForSetupRequest(t, a, appcore.RequestRiskyFile)
-		if risky.Detail != helperDetailNotExecutable || risky.Path != program {
-			t.Fatalf("the not-executable question = %q at %q, want %s at %s", risky.Detail, risky.Path, helperDetailNotExecutable, program)
-		}
-		if info, err := os.Stat(program); err != nil || info.Mode()&0o111 != 0 {
-			t.Fatalf("the file became executable before the person answered: %v, %v", info, err)
-		}
-		if err := answerSetup(t, a, "e9", risky, helperAnswerAllowAnyway, ""); err != nil {
-			t.Fatal(err)
-		}
-		got := testutil.Receive(t, 5*time.Second, "the setup flow", plan)
-		if _, ok := got.allowed["search"]; !ok {
-			t.Fatalf("allowed = %+v, want search allowed after allow-anyway", got.allowed)
-		}
-		if info, err := os.Stat(program); err != nil || info.Mode()&0o111 == 0 {
-			t.Fatalf("an answered allow-anyway left the file not executable: %v, %v", info, err)
-		}
-	})
-
 	t.Run("Quit keeps its one refusal", func(t *testing.T) {
 		a := newServedTestApp(t, evalTempHome(t), t.TempDir())
 		a.shell = true
@@ -264,43 +137,4 @@ func TestM3ConfirmationEntryPoints(t *testing.T) {
 		}
 	})
 
-	t.Run("relink on the programs page", func(t *testing.T) {
-		settledSetup(t)
-		a := newProgramsApp(t)
-		a.shell = true
-		noDialog(t, a)
-		path := writeTestProgram(t, t.TempDir(), "tweet-score", 0o755)
-		program, err := a.rt.cfg.AddHelperProgram("tweet-score", path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := os.Remove(path); err != nil {
-			t.Fatal(err)
-		}
-		writeTestProgram(t, t.TempDir(), "tweet-score", 0o755)
-
-		if outcome := a.programsAction("relink", program.ID, "", ""); outcome != "unchanged" {
-			t.Fatalf("relink = %q, want unchanged", outcome)
-		}
-		if p, _ := a.rt.cfg.LookupHelperProgram(program.ID); p.Path != path {
-			t.Errorf("a refused relink pointed the program at %q, want %q", p.Path, path)
-		}
-	})
-
-	t.Run("widen on the programs page", func(t *testing.T) {
-		a := newProgramsApp(t)
-		a.shell = true
-		noDialog(t, a)
-		program, err := a.rt.cfg.AddHelperProgram("search", writeTestProgram(t, t.TempDir(), "search", 0o755))
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		if outcome := a.programsAction("widen", program.ID, "", ""); outcome != "unchanged" {
-			t.Fatalf("widen = %q, want unchanged", outcome)
-		}
-		if p, _ := a.rt.cfg.LookupHelperProgram(program.ID); p.AnyDocument {
-			t.Error("a refused widen allowed the program for every trusted document")
-		}
-	})
 }

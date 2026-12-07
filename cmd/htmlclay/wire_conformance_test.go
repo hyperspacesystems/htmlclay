@@ -15,7 +15,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/panphora/htmlclay/internal/config"
 	"github.com/panphora/htmlclay/internal/testutil"
 	"github.com/panphora/htmlclay/internal/wire"
 )
@@ -162,31 +161,10 @@ type conformanceHost struct {
 	streams     map[string]*conformanceStream
 	streamAs    map[string]string
 	refusals    []string
-	// started is the file the waiting program writes once it runs.
-	started string
 }
 
-func conformanceDocument(withHelper bool) string {
-	doc := "<!doctype html>\n<html><head><title>Wire</title></head><body><p>wire</p></body></html>\n"
-	if withHelper {
-		doc = strings.Replace(doc, "</head>", `<meta name="htmlclay-helper" content="search"></head>`, 1)
-	}
-	return doc
-}
-
-// conformanceProgramPath answers the program a case names and, for the waiting
-// program, the file it writes once it runs.
-func conformanceProgramPath(t *testing.T, kind string) (path, started string) {
-	t.Helper()
-	label, ok := map[string]string{"echo": "recorder", "wait": attachmentWaiter, "error": attachmentErrorer}[kind]
-	if !ok {
-		t.Fatalf("unknown program fixture %q", kind)
-	}
-	path, ran := attachmentProgram(t, label)
-	if kind == "wait" {
-		started = ran
-	}
-	return path, started
+func conformanceDocument() string {
+	return "<!doctype html>\n<html><head><title>Wire</title></head><body><p>wire</p></body></html>\n"
 }
 
 func conformanceLooseHost(t *testing.T, c conformanceCase) *conformanceHost {
@@ -198,46 +176,16 @@ func conformanceLooseHost(t *testing.T, c conformanceCase) *conformanceHost {
 	dir := filepath.Join(home, "proj")
 	rel := "doc.htmlclay"
 	document := filepath.Join(dir, rel)
-	writeTestFile(t, document, conformanceDocument(c.Setup.Program != "none"))
+	writeTestFile(t, document, conformanceDocument())
 
 	a := newTestAppWithConfigDir(t, home, t.TempDir())
 	if c.Setup.AIEdit == "on" {
 		a.rt.cfg.SetAIEditEnabled(true)
 	}
-	var program config.HelperProgram
-	started := ""
-	if c.Setup.Program != "none" {
-		var programPath string
-		programPath, started = conformanceProgramPath(t, c.Setup.Program)
-		program, err = a.rt.cfg.AddHelperProgram("search", programPath)
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
 	s, _ := a.openForTest(t, document)
 	resolved, err := filepath.EvalSymlinks(document)
 	if err != nil {
 		t.Fatal(err)
-	}
-	if c.Setup.Program != "none" {
-		if err := a.trustFolder(dir); err != nil {
-			t.Fatalf("trustFolder: %v", err)
-		}
-		if c.Setup.Decision == "allow" {
-			if _, _, err := a.rt.cfg.DecideHelper(config.HelperDecision{
-				Document: resolved,
-				Name:     "search",
-				Program:  program.ID,
-				Allowed:  true,
-				Scope:    a.scopeOf(resolved),
-			}); err != nil {
-				t.Fatal(err)
-			}
-			if err := a.rt.cfg.Save(); err != nil {
-				t.Fatal(err)
-			}
-		}
-		a.refreshHelperDispatchers()
 	}
 	token := ""
 	if registration, ok := s.sessions.LookupByPath(resolved); ok {
@@ -256,49 +204,12 @@ func conformanceLooseHost(t *testing.T, c conformanceCase) *conformanceHost {
 		baseURL:     "http://" + s.host,
 		streams:     map[string]*conformanceStream{},
 		streamAs:    map[string]string{},
-		started:     started,
 	}
 }
 
 func conformanceServedHost(t *testing.T, c conformanceCase) *conformanceHost {
 	t.Helper()
 	stand := servedWireOpen(t)
-	started := ""
-	if c.Setup.Program != "none" {
-		writeTestFile(t, filepath.Join(stand.dir, servedWireDocumentName), conformanceDocument(true))
-		var programPath string
-		programPath, started = conformanceProgramPath(t, c.Setup.Program)
-		program, err := stand.a.rt.cfg.AddHelperProgram("search", programPath)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := stand.a.rt.cfg.Save(); err != nil {
-			t.Fatal(err)
-		}
-		if c.Setup.Decision == "allow" {
-			if _, _, err := stand.a.rt.cfg.DecideHelper(config.HelperDecision{
-				Document: stand.file(t),
-				Name:     "search",
-				Program:  program.ID,
-				Allowed:  true,
-				Scope:    stand.a.scopeOf(stand.file(t)),
-			}); err != nil {
-				t.Fatal(err)
-			}
-			if err := stand.a.rt.cfg.Save(); err != nil {
-				t.Fatal(err)
-			}
-		}
-		request, err := http.NewRequest(http.MethodGet, stand.server.URL+"/"+servedWireDocumentName, nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		request.Host = stand.host
-		response := stand.do(t, request)
-		if response.StatusCode != http.StatusOK {
-			t.Fatalf("page load answered %d: %s", response.StatusCode, servedWireReadBody(t, response))
-		}
-	}
 	other := "http://other.localhost:" + strings.SplitN(stand.host, ":", 2)[1]
 	return &conformanceHost{
 		t:           t,
@@ -311,7 +222,6 @@ func conformanceServedHost(t *testing.T, c conformanceCase) *conformanceHost {
 		baseURL:     stand.server.URL,
 		streams:     map[string]*conformanceStream{},
 		streamAs:    map[string]string{},
-		started:     started,
 	}
 }
 
@@ -489,15 +399,6 @@ func (h *conformanceHost) run(t *testing.T, c conformanceCase) []string {
 				t.Fatalf("stream %q was never opened", step.Stream)
 			}
 			s.see(t, step.Type, step.ID, step.Code)
-			if step.Type == "wire/ack" && h.started != "" {
-				// What follows stops the waiting program. On Windows a stop
-				// sent while the program is still loading does not reach it,
-				// and the host's kill comes seconds later.
-				testutil.Eventually(t, 10*time.Second, "the waiting program to start", func() bool {
-					_, err := os.Stat(h.started)
-					return err == nil
-				})
-			}
 		case "closed":
 			s := h.streams[step.Stream]
 			if s == nil {

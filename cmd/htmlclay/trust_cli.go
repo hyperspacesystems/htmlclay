@@ -9,7 +9,6 @@ import (
 	"github.com/panphora/htmlclay/internal/aitools"
 	"github.com/panphora/htmlclay/internal/codeset"
 	"github.com/panphora/htmlclay/internal/config"
-	"github.com/panphora/htmlclay/internal/htmlfileapps"
 	"github.com/panphora/htmlclay/internal/platform"
 	"github.com/panphora/htmlclay/internal/tier"
 )
@@ -34,12 +33,10 @@ const developerModeOnAppsText = "Developer mode is on. Local HTML files you open
 const trustUsage = `usage: htmlclay trust <file>
    or: htmlclay untrust <file>
    or: htmlclay developer-mode [on|off]
-   or: htmlclay programs [enable|disable]
 
 trust           Trust a file like one you made
 untrust         Clear your saved choice for a file
-developer-mode  Show or set developer mode
-programs        Enable or disable your programs folder`
+developer-mode  Show or set developer mode`
 
 var trustCommands = map[string]bool{"trust": true, "untrust": true, "developer-mode": true, "programs": true}
 
@@ -73,13 +70,10 @@ func runTrust(storeDir, home string, args []string, stdout, stderr io.Writer) in
 	}
 	switch args[0] {
 	case "developer-mode":
-		return switchCmd(args, []string{"on", "off"}, store.SetDeveloper, store.Developer, home, stdout, stderr)
+		return switchCmd(args, []string{"on", "off"}, store.SetDeveloper, store.Developer, stdout, stderr)
 	case "programs":
-		if htmlfileapps.Available() {
-			fmt.Fprintln(stderr, programsRetiredCLIText)
-			return trustExitFailed
-		}
-		return switchCmd(args, []string{"enable", "disable"}, store.SetPrograms, store.Programs, home, stdout, stderr)
+		fmt.Fprintln(stderr, programsRetiredCLIText)
+		return trustExitFailed
 	}
 	if len(args) != 2 {
 		fmt.Fprintln(stderr, trustUsage)
@@ -147,10 +141,9 @@ func trustTarget(arg string) (path, code string, parts int, err error) {
 	return path, set.Hash, set.Parts, nil
 }
 
-// switchCmd runs developer-mode or programs: with on (words[0]) or off
-// (words[1]) it sets the switch, and either way it says where things stand.
-// Switching on creates ~/htmlclay/programs/ so the person can put programs in.
-func switchCmd(args, words []string, set func(bool) error, get func() bool, home string, stdout, stderr io.Writer) int {
+// switchCmd runs developer-mode: with on (words[0]) or off (words[1]) it sets
+// the switch, and either way it says where things stand.
+func switchCmd(args, words []string, set func(bool) error, get func() bool, stdout, stderr io.Writer) int {
 	if len(args) == 2 && args[1] != words[0] && args[1] != words[1] {
 		fmt.Fprintln(stderr, trustUsage)
 		return trustExitUsage
@@ -160,25 +153,11 @@ func switchCmd(args, words []string, set func(bool) error, get func() bool, home
 			fmt.Fprintf(stderr, "htmlclay %s: %v\n", args[0], err)
 			return trustExitFailed
 		}
-		if args[1] == words[0] && !htmlfileapps.Available() {
-			if err := os.MkdirAll(programsFolder(home), 0o755); err != nil {
-				fmt.Fprintf(stderr, "htmlclay %s: cannot create %s: %v\n", args[0], programsFolder(home), err)
-				return trustExitFailed
-			}
-		}
 	}
-	on := get()
-	switch {
-	case args[0] == "developer-mode" && on && htmlfileapps.Available():
-		fmt.Fprintln(stdout, developerModeOnAppsText)
-	case args[0] == "developer-mode" && on:
-		fmt.Fprintf(stdout, "Developer mode is on. Local files you open that were not downloaded count as yours, and programs in %s can run.\n", programsFolder(home))
-	case args[0] == "developer-mode":
+	if !get() {
 		fmt.Fprint(stdout, "Developer mode is off.\n")
-	case on:
-		fmt.Fprintf(stdout, "Programs in %s are on. HTML files you trust can run them.\n", programsFolder(home))
-	default:
-		fmt.Fprintf(stdout, "Programs in %s are off. Run htmlclay programs enable to turn them on.\n", programsFolder(home))
+		return trustExitOK
 	}
+	fmt.Fprintln(stdout, developerModeOnAppsText)
 	return trustExitOK
 }

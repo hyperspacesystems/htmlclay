@@ -339,7 +339,7 @@ func TestM3AIEditTeamDocument(t *testing.T) {
 			s.requireAsks(t, s.neighbor, "n1")
 			s.answer(t, s.neighbor, "allow-document")
 			var listed appcore.Program
-			for _, program := range s.a.programFacts() {
+			for _, program := range s.a.facts().Programs {
 				if program.ID == aiEditProgramID {
 					listed = program
 				}
@@ -354,10 +354,6 @@ func TestM3AIEditTeamDocument(t *testing.T) {
 			s.requireAsks(t, s.document, "e2")
 			s.awaitQuestion(t, s.document)
 			s.requireRuns(t, s.neighbor, "n2")
-			wide, _ := json.Marshal(map[string]any{"programID": aiEditProgramID, "on": true})
-			if _, refusal := s.a.do(context.Background(), appcore.Action{Type: "program.setAllTrusted", Args: wide}, ChannelShell); refusal == nil {
-				t.Fatal("AI editing was widened to all trusted folders")
-			}
 		})
 	}
 

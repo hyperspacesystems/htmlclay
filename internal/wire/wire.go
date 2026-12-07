@@ -3,7 +3,6 @@ package wire
 import (
 	"encoding/json"
 	"errors"
-	"github.com/panphora/htmlclay/internal/sse"
 	"io"
 	"net/http"
 	"sort"
@@ -12,10 +11,8 @@ import (
 	"time"
 
 	"github.com/panphora/htmlclay/internal/aiedit"
-	"github.com/panphora/htmlclay/internal/aitools"
-	"github.com/panphora/htmlclay/internal/builtin"
-	"github.com/panphora/htmlclay/internal/carried"
 	"github.com/panphora/htmlclay/internal/pathrel"
+	"github.com/panphora/htmlclay/internal/sse"
 )
 
 // builtinHelpers is the helpers this server answers itself: the name a page asks
@@ -23,8 +20,6 @@ import (
 var builtinHelpers = map[string]func(*Core, Document, Envelope){
 	aiedit.HelperName:         (*Core).startAIEdit,
 	aiedit.PageToolHelperName: (*Core).startPageTool,
-	aitools.HelperName:        (*Core).startAITools,
-	carried.HelperName:        (*Core).startPrograms,
 }
 
 // The wire is a per-file control channel between a page and a local process. A
@@ -209,14 +204,12 @@ func (s *Core) BoundFiles() []string {
 }
 
 // Forget ends everything the wire holds for path: a running AI edit is
-// cancelled, its programs are detached, its channel is unbound, and every
-// stream on it is closed. The binding's
-// generation keeps counting, so a dispatcher from before cannot match a later
-// binding of the same path. A renamed or removed document is forgotten under
-// its old path.
+// cancelled, its channel is unbound, and every stream on it is closed. The
+// binding's generation keeps counting, so a stream from before cannot match a
+// later binding of the same path. A renamed or removed HTML file is forgotten
+// under its old path.
 func (s *Core) Forget(path string) {
 	s.CancelAIFor(path)
-	s.DetachHelpers(path)
 	s.HelperBindings.mu.Lock()
 	if state, ok := s.HelperBindings.byFile[path]; ok && state.bound {
 		state.bound = false
@@ -950,20 +943,14 @@ func (s *Core) handleWireSend(w http.ResponseWriter, r *http.Request) {
 	if isBrowser {
 		env.From = "page"
 	}
-	if builtin.Is(env.Helper) && aiedit.IsDocument(doc.Path) && (env.Type == "wire/request" || env.Type == "wire/describe") {
+	if isRetiredHelper(env.Helper) && aiedit.IsDocument(doc.Path) && (env.Type == "wire/request" || env.Type == "wire/describe") {
 		tokenOK := s.docs.MayUsePrograms(doc, isBrowser, r.Header.Get(TokenHeader))
 		s.HelperBindings.mu.RUnlock()
 		if !tokenOK {
 			s.writeError(w, http.StatusForbidden, "invalid token")
 			return
 		}
-		s.startBuiltin(doc, env)
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]any{"ok": true, "delivered": 1, "observers": 0})
-		return
-	}
-	if env.Type == "wire/cancel" && s.docs.MayUsePrograms(doc, isBrowser, r.Header.Get(TokenHeader)) && s.cancelBuiltin(doc.Path, env.ID) {
-		s.HelperBindings.mu.RUnlock()
+		s.startRetiredHelper(env)
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]any{"ok": true, "delivered": 1, "observers": 0})
 		return
@@ -988,7 +975,7 @@ func (s *Core) handleWireSend(w http.ResponseWriter, r *http.Request) {
 				json.NewEncoder(w).Encode(map[string]any{"ok": true, "delivered": 1, "observers": 0})
 				return
 			}
-			if tokenOK && (s.cancelAIEdit(doc.Path, env.ID) || s.cancelAITools(doc.Path, env.ID) || s.cancelProgram(doc.Path, env.ID)) {
+			if tokenOK && s.cancelAIEdit(doc.Path, env.ID) {
 				s.HelperBindings.mu.RUnlock()
 				w.Header().Set("Content-Type", "application/json")
 				json.NewEncoder(w).Encode(map[string]any{"ok": true, "delivered": 1, "observers": 0})
@@ -1042,7 +1029,7 @@ func (s *Core) handleWireSend(w http.ResponseWriter, r *http.Request) {
 	// Where this host runs no programs, a page's request to a helper it declares
 	// reaches nobody, and a bare "delivered":0 reads as a program that is not
 	// connected yet. Say why instead, as startPrograms does for carried programs.
-	if handlers == 0 && isBrowser && env.Helper != "" && env.Type == "wire/request" && s.policy != nil && s.programsHost() == nil {
+	if handlers == 0 && isBrowser && env.Helper != "" && env.Type == "wire/request" && s.policy != nil {
 		reply["refused"] = map[string]any{"source": "host", "code": "programs_unavailable", "message": programsUnavailableText}
 	}
 	w.Header().Set("Content-Type", "application/json")

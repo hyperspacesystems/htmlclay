@@ -344,7 +344,6 @@ func (a *app) runDocumentAsk(path, program string, v tier.Verdict, setup bool) (
 	}
 	kept = true
 	a.rt.logger.Printf("Document %s: %s", reply.Choice, path)
-	a.refreshHelperDispatchers()
 	a.changed()
 	return
 }
@@ -427,22 +426,17 @@ func (a *app) keepTeamAllows(store *tier.Store) {
 	}
 }
 
-// settleRefusedDocument stops what a document started and dismisses every
-// question still waiting for it, so a refusal leaves nothing hanging: no
-// helper call parked until it times out, no AI edit running, no built-in
-// program waiting, and no banner on the page.
+// settleRefusedDocument stops what an HTML file started and dismisses every
+// question still waiting for it, so a refusal leaves nothing hanging: no AI
+// edit running and no request waiting for an answer.
 func (a *app) settleRefusedDocument(path string) {
 	a.registry().CloseDocument(path)
 	if core, ok := a.wireCoreFor(path); ok {
 		core.CancelAIFor(path)
-		core.CancelBuiltinFor("", path)
 	}
 	for _, core := range a.servedWireCores() {
 		core.CancelAIFor(path)
-		core.CancelBuiltinFor("", path)
 	}
-	a.cancelBuiltins("", path)
-	a.refreshHelperDispatchers()
 }
 
 // allowDocument records "Allow for this document" for the code the person was
@@ -661,3 +655,10 @@ func (d documentDialog) Ask(_ context.Context, ask confirm.Ask) (confirm.Reply, 
 }
 
 func (documentDialog) Close(string) {}
+
+// scopeOf is what a program decision about document is stored and read as. The
+// folder identity is the one the identity pin uses, so a team folder is still
+// found after it is renamed, moved, or reached through another spelling.
+func (a *app) scopeOf(document string) config.Scope {
+	return a.rt.cfg.ScopeOf(document, platform.DirIdentity)
+}

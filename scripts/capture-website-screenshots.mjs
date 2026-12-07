@@ -5,7 +5,7 @@
 //   1. Compiles a temporary offscreen SwiftUI ShotRenderer (`activationPolicy = .prohibited`,
 //      no Dock icon, no browser) against `macos/Sources/PreviewCore` and `PreviewUI`.
 //   2. Renders Light + Dark PNGs for `panel`, `request.found`, `welcome`, and every
-//      `SettingsPane` in `SettingsPane.allCases` (`general`, `ai`, `folders`, `programs`,
+//      `SettingsPane` in `SettingsPane.allCases` (`general`, `ai`, `folders`,
 //      `sync`, `updates`, `advanced`).
 //   3. Normalizes all Settings panes to a uniform 2x WebP canvas (stretching only the empty
 //      lower area inside the floating sidebar card above its bottom rounded cap so switching
@@ -216,7 +216,7 @@ raw_dir = Path(sys.argv[1])
 out_dir = Path(sys.argv[2])
 include_apps = sys.argv[3] == "1"
 
-settings_keys = ["general", "ai", "folders", "programs", "sync", "updates", "advanced"]
+settings_keys = ["general", "ai", "folders", "sync", "updates", "advanced"]
 settings_imgs = {}
 # Borderless offscreen renders have no macOS traffic-light titlebar buttons, so trim
 # 36pt (72px at 2x) of blank titlebar headroom while preserving the 20px top sidebar cap.

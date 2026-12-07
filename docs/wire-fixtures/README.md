@@ -10,7 +10,9 @@ A case has `name`, `hosts` (`loose`, `served`), `served` (`released` or
 `aiEdit` on/off), and `steps`. A step is `subscribe`, `send`, `see`, `closed`,
 `drop` or `resubscribe`; `as` is `page`, `page-other-origin`, `handler` or
 `local-with-cookie`. `subscribe` and `send` carry `expect.status`. A
-`knownDifference` string reports, rather than fails, the body comparison.
+`knownDifference` string reports, rather than fails, the body comparison. A
+`skip` string reports why this host no longer runs a case: every case whose setup
+names a program is skipped, because HTML Clay no longer runs programs.
 
 Run it with:
 

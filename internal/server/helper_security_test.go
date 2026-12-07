@@ -11,7 +11,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/panphora/htmlclay/internal/aitools"
 	"github.com/panphora/htmlclay/internal/logging"
 )
 
@@ -30,21 +29,9 @@ func helperRelayRequest(t *testing.T, srv *Server, path, body string) *httptest.
 	return w
 }
 
-// folderTools is an ai-tools host where every document has a folder.
-type folderTools struct{}
-
-func (folderTools) Enabled() bool                          { return true }
-func (folderTools) Service() *aitools.Service              { return nil }
-func (folderTools) Preferred() (string, map[string]string) { return "", nil }
-func (folderTools) HasFolder(string) bool                  { return true }
-func (folderTools) Folder(context.Context, string, bool, string, func()) (string, bool, error) {
-	return "", false, nil
-}
-
 func TestHelperBoundRelayRefusesBothAliasesAndLanes(t *testing.T) {
 	for why, setup := range map[string]func(*Server, string){
-		"programs bound":          func(srv *Server, path string) { srv.BindHelpers(path) },
-		"an AI with tools folder": func(srv *Server, path string) { srv.hooks.AITools = folderTools{} },
+		"helpers bound": func(srv *Server, path string) { srv.BindHelpers(path) },
 		"the ai plugin on disk": func(srv *Server, path string) {
 			os.WriteFile(path, []byte(`<!DOCTYPE html><html><head><script src="https://clayjs.com/v1/clay.js?plugins=wire,ai"></script></head><body>hi</body></html>`), 0o644)
 		},

@@ -15,34 +15,32 @@ import (
 	"time"
 
 	"github.com/panphora/htmlclay/internal/appcore"
-	"github.com/panphora/htmlclay/internal/builtin"
-	"github.com/panphora/htmlclay/internal/testutil"
+	"github.com/panphora/htmlclay/internal/config"
+	"github.com/panphora/htmlclay/internal/platform"
 )
 
-// transcriptProgram is the program the recorded documents declare.
-const transcriptProgram = "search"
+// transcriptProgram is the program the recorded documents ask for.
+const transcriptProgram = appcore.AIEditProgram
+
+// transcriptEssay is the team folder the recorded HTML file asks from.
+const transcriptTeamKey = "design"
 
 // transcriptHost answers the host the transcript records: the second launch on a
 // home whose first launch, which nobody recorded, did what milestone 3 made real
 // through the actions the Mac app sends. It trusted notes, writing and the drafts
-// folder inside writing, registered a program, opened one document and allowed
-// the program for it. The restart is what shows the folder ids, the recent row
-// and the program's permissions are kept. asking is the document whose page asks
-// for the program while the stream is recorded.
+// folder inside writing, marked drafts a team folder, allowed AI editing for one
+// HTML file there and opened it. The restart is what shows the folder ids, the
+// recent row and the AI editing allow are kept. asking is the HTML file whose
+// page asks to use AI editing while the stream is recorded.
 func transcriptHost(t *testing.T, home, notes string) (host *app, asking string) {
 	t.Helper()
-	settledSetup(t)
 	writing := filepath.Join(home, "writing")
 	drafts := filepath.Join(writing, "drafts")
-	programs := filepath.Join(home, "apps", "bin")
-	for _, dir := range []string{drafts, programs} {
-		if err := os.MkdirAll(dir, 0o755); err != nil {
-			t.Fatal(err)
-		}
+	if err := os.MkdirAll(drafts, 0o755); err != nil {
+		t.Fatal(err)
 	}
-	allowed := writeHelperPageNamed(t, writing, "todo", transcriptProgram)
-	asking = writeHelperPageNamed(t, drafts, "essay", transcriptProgram)
-	program := writeTestProgram(t, programs, transcriptProgram, 0o755)
+	allowed := writeHTMLFileNamed(t, writing, "todo")
+	asking = writeHTMLFileNamed(t, drafts, "essay")
 
 	cfgBase, configDir := t.TempDir(), t.TempDir()
 	tools := t.TempDir()
@@ -78,14 +76,21 @@ func transcriptHost(t *testing.T, home, notes string) (host *app, asking string)
 	send("folder.trust", map[string]any{"path": notes})
 	send("folder.trust", map[string]any{"path": writing})
 	send("folder.trust", map[string]any{"path": drafts, "acknowledged": []string{warnInsideTrusted}})
-	send("program.add", map[string]any{"name": transcriptProgram, "path": program, "acknowledged": []string{}})
-	send("file.open", map[string]any{"path": allowed})
-	asked := startSetup(t, first, allowed, transcriptProgram)
-	request := waitForSetupRequest(t, first, appcore.RequestFound)
-	if err := answerSetup(t, first, "before-allow", request, helperAnswerAllowDocument, ""); err != nil {
+	if err := first.rt.cfg.MarkTeamFolder(config.TeamFolder{
+		Path:     drafts,
+		Identity: platform.DirIdentity(drafts),
+		Kind:     config.TeamFolderKindTeam,
+		Key:      transcriptTeamKey,
+	}); err != nil {
 		t.Fatal(err)
 	}
-	testutil.Receive(t, transcriptTimeout, "the setup flow before the restart", asked)
+	if _, _, err := first.rt.cfg.AllowAIEditDocument(allowed, config.Scope{Kind: config.ScopeTeam, Key: "team:" + transcriptTeamKey}); err != nil {
+		t.Fatal(err)
+	}
+	if err := first.rt.cfg.Save(); err != nil {
+		t.Fatal(err)
+	}
+	send("file.open", map[string]any{"path": allowed})
 	first.shutdown()
 
 	host = launch()
@@ -93,6 +98,14 @@ func transcriptHost(t *testing.T, home, notes string) (host *app, asking string)
 	// look at the facts must not be.
 	host.core.watchEvery = time.Hour
 	return host, asking
+}
+
+// writeHTMLFileNamed writes an HTML file beside the ones a test already made.
+func writeHTMLFileNamed(t *testing.T, dir, name string) string {
+	t.Helper()
+	path := filepath.Join(dir, name+".htmlclay")
+	writeTestFile(t, path, `<!doctype html><html><head></head><body><p>`+name+`</p></body></html>`)
+	return path
 }
 
 // storedSnapshots reads the stored transcript: its lines, and the snapshot each
@@ -195,7 +208,6 @@ func TestM3ExportedContract(t *testing.T) {
 	drafts := writing + "/drafts"
 	allowed := writing + "/todo.htmlclay"
 	asking := drafts + "/essay.htmlclay"
-	program := transcriptHome + "/apps/bin/" + transcriptProgram
 
 	t.Run("the stream is the five revisions the Mac app's stream tests name, then bye", func(t *testing.T) {
 		var revs []uint64
@@ -243,14 +255,14 @@ func TestM3ExportedContract(t *testing.T) {
 			t.Fatalf("revision 1 holds %d request(s), want the page's one question", len(asked.Requests))
 		}
 		request := asked.Requests[0]
-		if want := []string{helperAnswerDeny, helperAnswerAllowDocument, helperAnswerAllowAllTrusted, helperAnswerChooseFile}; !slices.Equal(request.Answers, want) {
+		if want := []string{helperAnswerDeny, helperAnswerAllowDocument}; !slices.Equal(request.Answers, want) {
 			t.Fatalf("the request offers %v, want %v", request.Answers, want)
 		}
-		if !contractRequestID.MatchString(request.ID) || request.Kind != appcore.RequestFound || request.Revision != 1 {
-			t.Fatalf("the request is %+v, want a found question at revision 1", request)
+		if !contractRequestID.MatchString(request.ID) || request.Kind != appcore.RequestTeamDocument || request.Revision != 1 {
+			t.Fatalf("the request is %+v, want a team question at revision 1", request)
 		}
-		if request.Document != asking || request.Program != transcriptProgram || request.Path != program {
-			t.Fatalf("the request names %q, %q and %q, want %q, %q and %q", request.Document, request.Program, request.Path, asking, transcriptProgram, program)
+		if request.Document != asking || request.Program != transcriptProgram {
+			t.Fatalf("the request names %q and %q, want %q and %q", request.Document, request.Program, asking, transcriptProgram)
 		}
 		if request.DocumentID == nil || *request.DocumentID == "" {
 			t.Fatal("the request does not carry its document's identity")
@@ -271,34 +283,31 @@ func TestM3ExportedContract(t *testing.T) {
 			t.Fatalf("revision 1 holds %d waiting row(s) and %d request(s), want one of each", len(asked.Waiting), len(asked.Requests))
 		}
 		row := asked.Waiting[0]
-		if want := fmt.Sprintf(appcore.TextWaitingProgramRequest, "essay.htmlclay", transcriptProgram); row.Title != want {
+		if want := fmt.Sprintf(appcore.TextWaitingAIEditRequest, "essay.htmlclay"); row.Title != want {
 			t.Fatalf("the waiting row reads %q, want %q", row.Title, want)
 		}
 		if row.Kind != appcore.WaitingProgramRequest || row.SubjectID == nil || *row.SubjectID != asked.Requests[0].ID {
-			t.Fatalf("the waiting row is %+v, want a program request about %s", row, asked.Requests[0].ID)
+			t.Fatalf("the waiting row is %+v, want a request about %s", row, asked.Requests[0].ID)
 		}
-		if !asked.Counts.Dot || asked.Counts.ByPane[appcore.PanePrograms] != 1 {
-			t.Fatalf("the counts are %+v, want one item in programs and the dot", asked.Counts)
+		if !asked.Counts.Dot || asked.Counts.ByPane[appcore.PaneAI] != 1 {
+			t.Fatalf("the counts are %+v, want one item in AI editing and the dot", asked.Counts)
 		}
 		if answered := snapshotAtRev(t, snapshots, 7); len(answered.Waiting) != 0 || answered.Counts.Dot {
 			t.Fatalf("the answered request still waits: %+v, %+v", answered.Waiting, answered.Counts)
 		}
 	})
 
-	t.Run("a program carries its facts", func(t *testing.T) {
+	t.Run("AI editing carries its facts", func(t *testing.T) {
 		for _, snapshot := range snapshots {
-			if len(snapshot.Programs) != 1+len(builtin.IDs) {
-				t.Fatalf("revision %d lists %d program(s), want the registered one and the built-in programs", snapshot.Rev, len(snapshot.Programs))
+			if len(snapshot.Programs) != 1 {
+				t.Fatalf("revision %d lists %d program(s), want the one AI editing row", snapshot.Rev, len(snapshot.Programs))
 			}
-			got := snapshot.Programs[len(builtin.IDs)]
-			if !contractProgramID.MatchString(got.ID) || got.Name != transcriptProgram || got.Path != program || got.FileMissing {
-				t.Fatalf("revision %d lists the program as %+v", snapshot.Rev, got)
+			got := snapshot.Programs[0]
+			if got.ID != appcore.AIEditProgram {
+				t.Fatalf("revision %d lists the program as %+v, want %s", snapshot.Rev, got, appcore.AIEditProgram)
 			}
-			if !slices.Equal(got.AllowedDocuments, []string{allowed}) || got.AllTrustedFolders {
-				t.Fatalf("revision %d says the program may run for %v (all trusted folders: %v), want only %s", snapshot.Rev, got.AllowedDocuments, got.AllTrustedFolders, allowed)
-			}
-			if got.RemovedDocuments == nil || len(got.RemovedDocuments) != 0 {
-				t.Fatalf("revision %d lists removed documents as %v, want an empty list", snapshot.Rev, got.RemovedDocuments)
+			if !slices.Equal(got.AllowedDocuments, []string{allowed}) {
+				t.Fatalf("revision %d says AI editing is allowed for %v, want only %s", snapshot.Rev, got.AllowedDocuments, allowed)
 			}
 		}
 	})
@@ -374,8 +383,8 @@ func TestM3ExportedContract(t *testing.T) {
 			if inside.ParentID == nil || *inside.ParentID != around.ID {
 				t.Fatalf("revision %d gives drafts the parent %v, want %s", snapshot.Rev, inside.ParentID, around.ID)
 			}
-			if !inside.Can.Merge {
-				t.Fatalf("revision %d does not offer to merge drafts into writing", snapshot.Rev)
+			if inside.Can.Merge {
+				t.Fatalf("revision %d offers to merge drafts into writing, which belongs to a team", snapshot.Rev)
 			}
 			if around.ParentID != nil || snapshotFolderAt(t, snapshot, notes).ParentID != nil {
 				t.Fatalf("revision %d gives a folder that is inside no other a parent", snapshot.Rev)

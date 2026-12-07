@@ -368,9 +368,6 @@ func (a *app) restoreHandoffFiles(s *site, entry updateHandoffSite, from string)
 			a.rt.logger.Printf("%s: could not restore the grant on %s: %v", from, root, err)
 		}
 	}
-	for _, document := range restored {
-		a.applyHelperPlan(s.srv.Core, document, a.helpersForNavigation(document))
-	}
 	return n
 }
 

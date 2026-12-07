@@ -2,10 +2,8 @@ package main
 
 import (
 	"fmt"
-	"path/filepath"
 
 	"github.com/panphora/htmlclay/internal/appcore"
-	"github.com/panphora/htmlclay/internal/platform"
 )
 
 // deniedDocumentFacts lists documents with a stored "Don't allow" so the
@@ -32,7 +30,6 @@ func (a *app) clearDocumentDeny(document string) error {
 	a.helperStateMu.Lock()
 	delete(a.documentQuiet, path)
 	a.helperStateMu.Unlock()
-	a.refreshHelperDispatchers()
 	a.changed()
 	return nil
 }
@@ -46,25 +43,4 @@ func (a *app) askDocumentAgainEffect(e appcore.Effect) *appcore.Refusal {
 		return &appcore.Refusal{Code: appcore.RefuseFailed, SubjectID: e.DocumentID}
 	}
 	return nil
-}
-
-func (a *app) askDocumentAgainFromPrograms(document string, dialogs helperApprovalDialogs) (string, error) {
-	store := a.tierStore()
-	if store == nil {
-		return "failed", nil
-	}
-	path := closedPath(document)
-	ans, ok := store.Answer(path)
-	if !ok || !ans.Denied {
-		return "unchanged", nil
-	}
-	message := fmt.Sprintf("Let %s ask for permission again the next time you use it?\n\n    %s\n\nThis clears your earlier Don't allow answer without granting access yet.", filepath.Base(path), a.tildePath(path))
-	choice, err := dialogs.setup("Let "+filepath.Base(path)+" ask again?", message, helperSetupCancel, "Keep Blocked", "Ask Again")
-	if err != nil || choice != platform.ChoiceAffirm {
-		return "unchanged", err
-	}
-	if err := a.clearDocumentDeny(path); err != nil {
-		return "", err
-	}
-	return "ask-again", nil
 }

@@ -2,32 +2,16 @@ package server
 
 import (
 	"errors"
-	"github.com/panphora/htmlclay/internal/wire"
 	"io/fs"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 
-	"github.com/panphora/htmlclay/internal/builtin"
 	"github.com/panphora/htmlclay/internal/session"
 	"github.com/panphora/htmlclay/internal/versions"
+	"github.com/panphora/htmlclay/internal/wire"
 )
-
-// handleHelperSetup is the page asking HTML Clay to connect one program it
-// declares. The page names only the program; HTML Clay finds the file, shows
-// the native dialog, and answers with a coarse state. A page can call this
-// without a click, so what keeps it in check is the dialog itself (no default
-// button, the real file first), one dialog per name at a time, a minute of
-// quiet after a dialog that granted nothing, and Deny lasting until the person
-// opens the document again.
-func (s *Server) handleHelperSetup(w http.ResponseWriter, r *http.Request) {
-	f, ok := s.actionDocument(w, r)
-	if !ok {
-		return
-	}
-	s.HandleSetup(w, r, wire.Document{Path: f.AbsPath, Name: f.RelPath, Ref: f})
-}
 
 // wireCaller classifies who is asking and whether the origin gate admits them.
 //
@@ -212,21 +196,6 @@ func (l looseWire) Poke(doc wire.Document)    { l.s.coord.pokeWatcher(doc.Ref.(*
 
 func (l looseWire) Internal(absPath string) bool { return l.s.isInternal(absPath) }
 
-func (l looseWire) CanAskProgram() bool { return l.s.hooks.AskHelper != nil }
-
-func (l looseWire) AskProgram(file, name string) bool { return l.s.hooks.AskHelper(file, name) }
-
-func (l looseWire) RaiseSetup(file, name string) {
-	if l.s.hooks.RaiseSetup != nil {
-		l.s.hooks.RaiseSetup(file, name)
-	}
-}
-
-func (l looseWire) ProgramGranted(file, name, programID string) bool {
-	granted := l.s.hooks.HelperGranted
-	return granted == nil || granted(file, name, programID)
-}
-
 func (l looseWire) AIEditOffered() bool { return l.s.hooks.AIEditFor != nil }
 
 func (l looseWire) AIEditFor(document string) (on, ask bool) { return l.s.hooks.AIEditFor(document) }
@@ -239,13 +208,6 @@ func (l looseWire) AskAIEdit(document string) {
 
 func (l looseWire) AIEditFiles(document string) bool {
 	return l.s.hooks.AIEditFiles != nil && l.s.hooks.AIEditFiles(document)
-}
-
-func (l looseWire) DocumentTrust(document string) wire.Trust {
-	if l.s.hooks.DocumentTrust == nil {
-		return wire.Trust{Tier: "unknown"}
-	}
-	return l.s.hooks.DocumentTrust(document)
 }
 
 func (l looseWire) NoteAIEditResult(document, elementHTML, tag, resultHTML string) {
@@ -266,10 +228,6 @@ func (l looseWire) AskDocument(document, program string) {
 	}
 }
 
-func (l looseWire) AITools() wire.AIToolsHost { return l.s.hooks.AITools }
-
-func (l looseWire) Programs() wire.ProgramsHost { return l.s.hooks.Programs }
-
 func (l looseWire) AIEditEngines() (string, map[string][]string) {
 	if l.s.hooks.AIEditEngines == nil {
 		return "", nil
@@ -289,24 +247,4 @@ func (l looseWire) AIEditEfforts() map[string]string {
 		return nil
 	}
 	return l.s.hooks.AIEditEfforts()
-}
-
-func (l looseWire) BuiltinFor(document, program string) builtin.Access {
-	if l.s.hooks.BuiltinFor == nil {
-		return builtin.Access{State: builtin.Off}
-	}
-	return l.s.hooks.BuiltinFor(document, program)
-}
-
-func (l looseWire) AskBuiltin(document, program string) {
-	if l.s.hooks.AskBuiltin != nil {
-		l.s.hooks.AskBuiltin(document, program)
-	}
-}
-
-func (l looseWire) RevealFile(path string) error {
-	if l.s.hooks.Reveal == nil {
-		return errors.New("Showing files in your file manager is not available here.")
-	}
-	return l.s.hooks.Reveal(path)
 }

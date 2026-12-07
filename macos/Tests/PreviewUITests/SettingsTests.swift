@@ -61,39 +61,6 @@ final class SettingsTests: XCTestCase {
         XCTAssertEqual(model.route, .pane(.general))
     }
 
-    func testProgramsPaneWords() async throws {
-        _ = NSApplication.shared
-        let served = SampleData.snapshot(for: .servedFolder)
-        guard let search = served.program("search-sh"),
-              let bluesky = served.program("bluesky-studio"),
-              let claySearch = served.program("clay-search") else { return XCTFail("missing sample programs") }
-        XCTAssertEqual(ProgramRow.subtitle(search), "notes.htmlclay may run it")
-        XCTAssertEqual(ProgramRow.subtitle(bluesky), "All HTML files in trusted folders")
-        XCTAssertEqual(ProgramRow.fileName(claySearch), "clay-search")
-        XCTAssertEqual(Strings.Programs.fileMissing(1), "file missing · 1 HTML file uses it")
-
-        let trusted = SampleData.snapshot(for: .trustedFolder)
-        let waiting = ProgramsPane.waitingRequests(trusted)
-        XCTAssertEqual(waiting.map(\.id), ["w-req-todo"])
-        if let item = waiting.first {
-            XCTAssertEqual(ProgramsPane.waitingTitle(item, snapshot: trusted), "todo.htmlclay wants “todo-search”")
-        }
-        guard let todoSearch = trusted.program("todo-search") else { return XCTFail("missing todo-search") }
-        XCTAssertEqual(ProgramRow.subtitle(todoSearch), "No HTML file may run it until you allow one.")
-
-        XCTAssertTrue(ProgramsPane.waitingRequests(SampleData.snapshot(for: .newPerson)).isEmpty)
-
-        let host = SampleHost(persona: .servedFolder)
-        let model = AppModel(host: host, initial: host.current)
-        _ = await host.perform(.removeProgramAccess(programID: "search-sh", document: "notes.htmlclay"))
-        XCTAssertEqual(host.current.program("search-sh")?.allowedDocuments, [])
-        XCTAssertEqual(host.current.program("search-sh")?.removedDocuments, ["notes.htmlclay"])
-
-        let hosting = NSHostingView(rootView: KilnRoot { SettingsView(route: .program("search-sh")) }.environment(model))
-        hosting.layoutSubtreeIfNeeded()
-        XCTAssertGreaterThanOrEqual(hosting.fittingSize.width, 840)
-    }
-
     func testFolderRowShowsEveryActiveLevelPill() {
         let snapshot = SampleData.snapshot(for: .syncedWithTeams)
         guard let panphora = snapshot.folder("panphora") else { return XCTFail("missing panphora") }
@@ -219,18 +186,11 @@ final class SettingsTests: XCTestCase {
         let snapshot = HostSnapshotAdapter.snapshot(from: wire)
         let model = AppModel(host: SampleHost(persona: .servedFolder), initial: snapshot)
         XCTAssertFalse(model.isSample)
-        XCTAssertTrue(SettingsControls.showsPane(.programs, in: snapshot))
         XCTAssertFalse(SettingsControls.showsPane(.sync, in: snapshot))
 
         let settings = NSHostingView(rootView: KilnRoot { SettingsView() }.environment(model))
         settings.layoutSubtreeIfNeeded()
         XCTAssertGreaterThanOrEqual(settings.fittingSize.width, 840)
-
-        model.route = .pane(.programs)
-        let programs = NSHostingView(rootView: KilnRoot { SettingsView() }.environment(model))
-        programs.layoutSubtreeIfNeeded()
-        XCTAssertGreaterThanOrEqual(programs.fittingSize.width, 840)
-        XCTAssertEqual(model.route, .pane(.programs))
     }
 
     func testFolderSheets() {
@@ -256,8 +216,7 @@ final class SettingsTests: XCTestCase {
         for persona in [Persona.newPerson, Persona.syncedWithTeams] {
             let host = SampleHost(persona: persona)
             let model = AppModel(host: host, initial: host.current)
-            var sheets: [PreviewSheet] = [.connect, .accountFolder(username: "panphora"), .addProgram,
-                                          .relinkProgram(programID: "search-sh", path: "~/bin/search.sh")]
+            var sheets: [PreviewSheet] = [.connect, .accountFolder(username: "panphora")]
             if persona == .syncedWithTeams {
                 sheets.append(.teamSetup(folderID: "marketing"))
             }
@@ -277,7 +236,7 @@ final class SettingsTests: XCTestCase {
         let wire = try HostWireCoding.decoder().decode(WireSnapshot.self, from: Data(contentsOf: fixture))
         let liveModel = AppModel(host: SampleHost(persona: .servedFolder), initial: HostSnapshotAdapter.snapshot(from: wire))
         XCTAssertFalse(liveModel.isSample)
-        let liveSheets: [PreviewSheet] = [.connect, .addProgram, .customCommand, .changePort]
+        let liveSheets: [PreviewSheet] = [.connect, .customCommand, .changePort]
         for sheet in liveSheets {
             let hosting = NSHostingView(rootView: KilnRoot(fillsWindow: false) { SettingsSheetView(sheet: sheet, actions: SettingsActions()) }.environment(liveModel))
             hosting.layoutSubtreeIfNeeded()

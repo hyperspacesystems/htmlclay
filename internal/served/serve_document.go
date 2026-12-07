@@ -7,12 +7,12 @@ import (
 	"io/fs"
 	"net/http"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/panphora/htmlclay/internal/clayruntime"
-	"github.com/panphora/htmlclay/internal/htmlutil"
 	"github.com/panphora/htmlclay/internal/specwire"
 )
 
@@ -44,9 +44,6 @@ func (s *rootServer) serveHtml(w http.ResponseWriter, r *http.Request, filePath,
 		if dest := r.Header.Get("Sec-Fetch-Dest"); s.offlineBoot != nil && dest == "document" {
 			served = s.offlineBoot(served)
 		}
-	}
-	if bar := s.setupBar(r, realOrSame(filePath)); bar != nil {
-		served = htmlutil.InjectBanner(served, bar)
 	}
 	w.Header().Set("Content-Type", withCharset("text/html", "utf-8"))
 	w.Header().Set("Vary", "Clay-Source")
@@ -293,4 +290,11 @@ func loadRuntimeReleases(fsys fs.FS) (runtimeRelease, error) {
 		return runtimeRelease{}, fmt.Errorf("local assets: the selected release %q is not bundled", manifest.Selected)
 	}
 	return runtimeRelease{Selected: manifest.Selected, Releases: releases}, nil
+}
+
+func realOrSame(p string) string {
+	if real, err := filepath.EvalSymlinks(p); err == nil {
+		return real
+	}
+	return p
 }

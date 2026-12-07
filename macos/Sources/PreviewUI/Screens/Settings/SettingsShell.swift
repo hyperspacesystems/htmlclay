@@ -77,16 +77,6 @@ public struct SettingsView: View {
                         }
                     default: FoldersPane(actions: actions)
                     }
-                case .programs:
-                    switch activeRoute {
-                    case let .program(id):
-                        if model.snapshot.program(id) != nil {
-                            ProgramPage(programID: id, actions: actions)
-                        } else {
-                            ProgramsPane(actions: actions)
-                        }
-                    default: ProgramsPane(actions: actions)
-                    }
                 case .apps: AppsPane(actions: actions)
                 case .sync: SyncPane(actions: actions)
                 case .updates: UpdatesPane()

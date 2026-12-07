@@ -12,8 +12,7 @@ final class M3ExportedContractTests: XCTestCase {
     private let draftsPath = "/Users/sam/writing/drafts"
     private let allowedDocument = "/Users/sam/writing/todo.htmlclay"
     private let askingDocument = "/Users/sam/writing/drafts/essay.htmlclay"
-    private let offered = [RequestAnswer.deny, RequestAnswer.allowDocument,
-                           RequestAnswer.allowAllTrusted, RequestAnswer.chooseFile]
+    private let offered = [RequestAnswer.deny, RequestAnswer.allowDocument]
 
     private func wire() throws -> [WireSnapshot] {
         let data = try Data(contentsOf: Self.transcript)
@@ -47,18 +46,16 @@ final class M3ExportedContractTests: XCTestCase {
             XCTAssertEqual(onWire.answers, offered, "rev \(sent[index].rev)")
 
             let request = try XCTUnwrap(snapshots[index].requests.first)
-            XCTAssertEqual(request.kind, .found)
+            XCTAssertEqual(request.kind, .teamDocument)
             XCTAssertEqual(request.id, onWire.id)
             XCTAssertEqual(request.revision, 1)
-            XCTAssertEqual(request.program, "search")
-            XCTAssertEqual(request.path, "/Users/sam/apps/bin/search")
+            XCTAssertEqual(request.program, ProgramControls.aiEditID)
             XCTAssertEqual(request.document, askingDocument)
             XCTAssertEqual(request.answers, offered)
             XCTAssertEqual(RequestControls.answers(request, isSample: false), offered)
-            XCTAssertEqual(RequestControls.options(request, isSample: false),
-                           [RequestAnswer.allowDocument, RequestAnswer.allowAllTrusted])
-            XCTAssertTrue(RequestControls.showsAllTrusted(request, isSample: false))
-            XCTAssertNotNil(RequestControls.choice(RequestAnswer.chooseFile, in: request, isSample: false))
+            XCTAssertEqual(RequestControls.options(request, isSample: false), [RequestAnswer.allowDocument])
+            XCTAssertFalse(RequestControls.showsAllTrusted(request, isSample: false))
+            XCTAssertNil(RequestControls.choice(RequestAnswer.chooseFile, in: request, isSample: false))
             XCTAssertNil(RequestControls.choice(RequestAnswer.allowOnce, in: request, isSample: false))
 
             let answer = try XCTUnwrap(HostActionWire.wire(RequestFlow.action(RequestAnswer.deny, request: request)))
@@ -77,31 +74,31 @@ final class M3ExportedContractTests: XCTestCase {
             let item = try XCTUnwrap(snapshot.waiting.first)
             XCTAssertEqual(item.kind, .programRequest)
             XCTAssertEqual(item.subjectID, request.id)
-            XCTAssertEqual(item.title, "essay.htmlclay wants “search”")
+            XCTAssertEqual(item.title, "Allow AI editing for essay.htmlclay?")
             XCTAssertEqual(RequestControls.documentName(request), "essay.htmlclay")
             XCTAssertEqual(RequestControls.optionTitle(RequestAnswer.allowDocument, in: request),
                            Strings.Request.only("essay.htmlclay"))
-            XCTAssertEqual(snapshot.count(in: .programs), 1)
+            XCTAssertEqual(snapshot.count(in: .aiEditing), 1)
         }
     }
 
-    func testAProgramCarriesItsFacts() throws {
+    func testTheProgramCarriesItsFacts() throws {
         let sent = try wire()
         for (index, snapshot) in try shown().enumerated() {
-            XCTAssertEqual(sent[index].programs.filter { !($0.builtin ?? false) }.count, 1)
-            let program = try XCTUnwrap(snapshot.programs.first { !$0.isBuiltin })
-            XCTAssertEqual(program.id.count, 32)
-            XCTAssertEqual(program.name, "search")
-            XCTAssertEqual(program.path, "/Users/sam/apps/bin/search")
+            XCTAssertEqual(sent[index].programs.filter { $0.builtin ?? false }.count, 1)
+            let program = try XCTUnwrap(snapshot.programs.first)
+            XCTAssertEqual(program.id, ProgramControls.aiEditID)
+            XCTAssertEqual(program.name, ProgramControls.aiEditID)
+            XCTAssertTrue(program.isBuiltin)
+            XCTAssertEqual(program.path, String())
             XCTAssertFalse(program.fileMissing)
             XCTAssertEqual(program.allowedDocuments, [allowedDocument])
             XCTAssertFalse(program.allTrustedFolders)
             XCTAssertEqual(program.removedDocuments, [])
-            XCTAssertEqual(ProgramControls.fileName(program), "search")
             XCTAssertEqual(program.allowedDocuments.map(ProgramControls.documentLabel), ["todo.htmlclay"])
             XCTAssertEqual(snapshot.program(program.id), program)
         }
-        XCTAssertEqual(Set(sent.compactMap { $0.programs.first { !($0.builtin ?? false) }?.id }).count, 1)
+        XCTAssertEqual(Set(sent.compactMap { $0.programs.first?.id }).count, 1)
     }
 
     func testARecentDocumentIsListed() throws {
@@ -187,7 +184,7 @@ final class M3ExportedContractTests: XCTestCase {
             XCTAssertNil(notes.parentID)
             XCTAssertEqual(snapshot.children(of: writing.id).map(\.id), [drafts.id])
             XCTAssertEqual(snapshot.children(of: notes.id), [])
-            XCTAssertTrue(FolderControls.showsMerge(child: drafts, hostCan: snapshot.hostCan(HostActionType.merge)))
+            XCTAssertFalse(FolderControls.showsMerge(child: drafts, hostCan: snapshot.hostCan(HostActionType.merge)))
         }
     }
 
@@ -195,12 +192,8 @@ final class M3ExportedContractTests: XCTestCase {
         let built: [HostAction] = [
             .answer(requestID: "r", revision: 1, answer: RequestAnswer.deny),
             .showRequest(requestID: "r"),
-            .addProgram(name: "search", path: "/bin/search"),
-            .relinkProgram(programID: "p", path: "/bin/search"),
-            .removeProgram(programID: "p"),
             .removeProgramAccess(programID: "p", document: "d"),
-            .revealProgram(programID: "p"),
-            .setProgramAllTrusted(programID: "p", on: true),
+            .removeAllProgramAccess(programID: "p"),
             .askProgramAgain(programID: "p", documentID: "d"),
             .openDocument(id: "d"),
             .forgetDocument(id: "d"),
@@ -221,56 +214,12 @@ final class M3ExportedContractTests: XCTestCase {
                 XCTAssertEqual(sent[index].host.can[type], true, "\(type) at rev \(snapshot.rev)")
                 XCTAssertTrue(snapshot.hostCan(type), type)
             }
-            XCTAssertTrue(SettingsControls.showsPane(.programs, in: snapshot))
             XCTAssertTrue(PanelControls.showsAnswer(can: snapshot.hostCan(HostActionType.requestAnswer)))
             XCTAssertTrue(PanelControls.showsExport(isSample: false, can: snapshot.hostCan(HostActionType.documentExport)))
             XCTAssertTrue(snapshot.hostCan(HostActionType.appOpenRecoveredChanges))
             XCTAssertTrue(FolderControls.canRelink(snapshot))
             XCTAssertFalse(snapshot.isSample)
         }
-    }
-
-    func testThePreviewFindsAProgramThroughTheRelinkSheet() async throws {
-        let host = SampleHost(persona: .servedFolder)
-        let model = AppModel(host: host, initial: host.current)
-        model.folderChooser = SampleFolderChooser()
-        let missing = try XCTUnwrap(host.current.programs.first { $0.fileMissing })
-        let files = SampleData.programFiles
-        let current = try XCTUnwrap(files.firstIndex(of: missing.path))
-        let next = files[(current + 1) % files.count]
-
-        ProgramFlow.chooseFile(missing, model: model)
-
-        let deadline = Date().addingTimeInterval(2)
-        while model.sheet == nil && Date() < deadline {
-            try? await Task.sleep(nanoseconds: 10_000_000)
-        }
-        XCTAssertEqual(model.sheet, .relinkProgram(programID: missing.id, path: next))
-
-        let sheet = ProgramSheetModel(kind: .relink(programID: missing.id), model: model, path: next)
-        await sheet.check()
-        let relinked = await sheet.confirm()
-        XCTAssertTrue(relinked)
-        let found = try XCTUnwrap(host.current.program(missing.id))
-        XCTAssertEqual(found.path, next)
-        XCTAssertFalse(found.fileMissing)
-    }
-
-    func testThePreviewAllowsADocumentAgain() async throws {
-        let host = SampleHost(persona: .servedFolder)
-        let model = AppModel(host: host, initial: host.current)
-        let program = try XCTUnwrap(host.current.programs.first { !$0.allowedDocuments.isEmpty && !$0.allTrustedFolders })
-        let document = program.allowedDocuments[0]
-        _ = await model.submit(.removeProgramAccess(programID: program.id, document: document))
-        let removed = try XCTUnwrap(host.current.program(program.id))
-        XCTAssertEqual(removed.removedDocuments, [document])
-
-        let asked = await ProgramFlow.allowAgain(document, program: removed, model: model)
-
-        XCTAssertTrue(asked)
-        let allowed = try XCTUnwrap(host.current.program(program.id))
-        XCTAssertEqual(allowed.removedDocuments, [])
-        XCTAssertTrue(allowed.allowedDocuments.contains(document))
     }
 
     func testThePreviewRemovesADocumentFromRecent() async throws {

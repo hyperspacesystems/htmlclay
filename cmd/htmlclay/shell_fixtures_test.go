@@ -26,7 +26,6 @@ import (
 	"github.com/panphora/htmlclay/internal/appcore"
 	"github.com/panphora/htmlclay/internal/platform"
 	"github.com/panphora/htmlclay/internal/shellapi"
-	"github.com/panphora/htmlclay/internal/testutil"
 )
 
 var updateTranscript = flag.Bool("update", false, "rewrite testdata/shell/events.v1.ndjson from a recorded event stream")
@@ -185,9 +184,9 @@ func recordShellEvents(t *testing.T, home string) []string {
 		_, opened := stream.latestRev()
 		return opened
 	})
-	asked := startSetup(t, a, asking, transcriptProgram)
+	a.askAIEdit(asking)
 	rev := stream.waitSnapshot(t, 0)
-	request := waitForSetupRequest(t, a, appcore.RequestFound)
+	request := waitForSetupRequest(t, a, appcore.RequestTeamDocument)
 
 	do := func(id, actionType string, args any) {
 		t.Helper()
@@ -212,7 +211,6 @@ func recordShellEvents(t *testing.T, home string) []string {
 	}
 	do("2", "folder.setFraming", map[string]any{"id": folderID, "allow": true})
 	do("3", "request.answer", map[string]any{"id": request.ID, "revision": request.Revision, "answer": helperAnswerDeny})
-	testutil.Receive(t, transcriptTimeout, "the setup flow the answer ends", asked)
 
 	close(done)
 	select {

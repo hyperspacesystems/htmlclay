@@ -62,7 +62,6 @@ public struct SettingsSidebar: View {
         case .general: return .slate
         case .aiEditing: return .plum
         case .folders: return .sky
-        case .programs: return .amber
         case .apps: return .amber
         case .sync: return .cobalt
         case .updates: return .jade
@@ -75,7 +74,6 @@ public struct SettingsSidebar: View {
         case .general: return Symbols.gear
         case .aiEditing: return Symbols.sparkles
         case .folders: return Symbols.folder
-        case .programs: return Symbols.program
         case .apps: return "app.badge"
         case .sync: return Symbols.sync
         case .updates: return Symbols.update

@@ -1,7 +1,6 @@
 package served
 
 import (
-	"context"
 	"io"
 	"net/http"
 	"os"
@@ -9,27 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/panphora/htmlclay/internal/aitools"
 	"github.com/panphora/htmlclay/internal/wire"
 )
-
-// folderTools is an ai-tools host where only one document has a folder.
-type folderTools struct{ document string }
-
-func (folderTools) Enabled() bool                          { return true }
-func (folderTools) Service() *aitools.Service              { return nil }
-func (folderTools) Preferred() (string, map[string]string) { return "", nil }
-func (h folderTools) HasFolder(path string) bool           { return path == h.document }
-func (folderTools) Folder(context.Context, string, bool, string, func()) (string, bool, error) {
-	return "", false, nil
-}
-
-type toolsPolicy struct {
-	framesOnly
-	tools folderTools
-}
-
-func (p toolsPolicy) AITools() wire.AIToolsHost { return p.tools }
 
 func TestTheRelayRefusesASnapshotIntoAnAIToolsOrProgramsDocument(t *testing.T) {
 	const blockEditor = `<!doctype html><script src="https://clayjs.com/v1/clay.js?plugins=blockeditor"></script><p>wire</p>`
@@ -48,7 +28,6 @@ func TestTheRelayRefusesASnapshotIntoAnAIToolsOrProgramsDocument(t *testing.T) {
 		want   int
 	}{
 		{"a Block Editor document", blockEditor, framesOnly{}, false, http.StatusOK},
-		{"a document with an AI with tools folder", blockEditor, toolsPolicy{tools: folderTools{document: real}}, false, http.StatusForbidden},
 		{"a document that loads the ai plugin", aiPage, framesOnly{}, false, http.StatusForbidden},
 		{"a document that carries a program", carriedPage, framesOnly{}, false, http.StatusForbidden},
 		{"a document with programs bound", blockEditor, framesOnly{}, true, http.StatusForbidden},

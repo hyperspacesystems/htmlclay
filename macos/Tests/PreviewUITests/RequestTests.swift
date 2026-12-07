@@ -121,18 +121,7 @@ final class RequestTests: XCTestCase {
 
     func testAIEditProgramRowAndPage() {
         _ = NSApplication.shared
-        let ai = aiEditProgram(["roadmap.htmlclay"])
-        let aiTeam = aiEditProgram(["roadmap.htmlclay", "budget.htmlclay", "notes.htmlclay"])
-        XCTAssertEqual(ProgramRow.subtitle(ai), "Allowed for roadmap.htmlclay")
-        XCTAssertEqual(ProgramRow.subtitle(aiTeam), "Allowed for 3 HTML files")
-        XCTAssertEqual(ProgramControls.fileName(ai), "AI editing")
-        XCTAssertFalse(ProgramPage.showsFileControls(ai))
-        XCTAssertTrue(ProgramPage.showsFileControls(Program(id: "todo-search", name: "todo-search", path: "~/bin/todo-search")))
-
         let sample = aiEditRequest()
-        let snapshot = HostSnapshot(requests: [sample.request], waiting: [sample.item])
-        XCTAssertEqual(ProgramsPane.waitingTitle(sample.item, snapshot: snapshot),
-                       Strings.Programs.aiEditWaiting(document: sample.request.document))
 
         let host = SampleHost(persona: .trustedFolder)
         let model = AppModel(host: host, initial: host.current)

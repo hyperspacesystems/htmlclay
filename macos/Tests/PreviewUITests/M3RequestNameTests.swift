@@ -16,21 +16,14 @@ final class M3RequestNameTests: XCTestCase {
         return HostSnapshotAdapter.snapshot(from: asked)
     }
 
-    func testTheProgramsPaneNamesTheDocumentThatAsks() throws {
-        let snapshot = try asking()
-        let request = try XCTUnwrap(snapshot.requests.first)
-        let item = try XCTUnwrap(snapshot.waiting.first)
-        XCTAssertTrue(request.document.hasPrefix("/"))
-        XCTAssertEqual(ProgramsPane.waitingTitle(item, snapshot: snapshot),
-                       Strings.Programs.wants(document: "essay.htmlclay", program: "search"))
-    }
-
     func testATeamRequestNamesTheDocumentThatAsks() throws {
         var request = try XCTUnwrap(try asking().requests.first)
-        XCTAssertEqual(RequestBody.teamTitle(request),
-                       Strings.Request.runNamed(document: "essay.htmlclay", program: "search"))
-        request.program = ProgramControls.aiEditID
+        XCTAssertTrue(request.document.hasPrefix("/"))
+        XCTAssertEqual(request.program, ProgramControls.aiEditID)
         XCTAssertEqual(RequestBody.teamTitle(request),
                        Strings.Request.useAIEditing(document: "essay.htmlclay"))
+        request.program = "todo-search"
+        XCTAssertEqual(RequestBody.teamTitle(request),
+                       Strings.Request.runNamed(document: "essay.htmlclay", program: "todo-search"))
     }
 }

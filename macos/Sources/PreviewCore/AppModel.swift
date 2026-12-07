@@ -63,13 +63,9 @@ public final class AppModel {
         case let .setServed(id, _): return "folder.served." + id
         case let .setSynced(id, _): return "folder.synced." + id
         case let .setFraming(id, _): return "folder.framing." + id
-        case let .setProgramAllTrusted(id, _): return allTrustedSlot(id)
         default: return nil
         }
     }
-
-    /// The slot the all-trusted switch shows while the host decides.
-    public static func allTrustedSlot(_ programID: String) -> String { "program.allTrusted." + programID }
 
     public func send(_ action: HostAction) {
         Task { _ = await self.run(action, announce: true) }
@@ -218,7 +214,6 @@ public final class AppModel {
             route = sameFolder(id, from: previous, in: next).map(SettingsRoute.folder) ?? .pane(.folders)
         case let .folderHistory(id) where next.folder(id) == nil:
             route = sameFolder(id, from: previous, in: next).map(SettingsRoute.folderHistory) ?? .pane(.folders)
-        case let .program(id) where next.program(id) == nil: route = .pane(.programs)
         default: break
         }
     }

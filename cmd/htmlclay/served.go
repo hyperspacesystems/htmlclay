@@ -67,7 +67,6 @@ func (a *app) newServedHost() *served.Host {
 		WorkspaceEntry:  a.workspaceEntry,
 		OnPageLoad:      a.noteServedPageLoad,
 		OnUnsavedReport: a.noteUnsavedReport,
-		BeforePage:      a.bindServedPage,
 		OnStructure:     a.noteServedStructure,
 		OnCreate:        a.noteServedCreate,
 		OnCopy:          a.noteServedCopy,

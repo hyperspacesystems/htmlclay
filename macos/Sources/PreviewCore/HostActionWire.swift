@@ -106,10 +106,6 @@ public enum HostActionWire {
             return WireActionRequest(type: "app.revealLog", args: [:])
         case let .setPort(port, confirmed):
             return WireActionRequest(type: "host.setPort", args: confirmed ? ["port": .int(port), "confirmed": .bool(true)] : ["port": .int(port)])
-        case let .setProgramOn(programID, on):
-            return WireActionRequest(type: "program.setOn", args: ["programID": .string(programID), "on": .bool(on)])
-        case let .openProgramExample(programID):
-            return WireActionRequest(type: "program.openExample", args: ["programID": .string(programID)])
         case let .setAIEditTool(tool):
             return WireActionRequest(type: "prefs.set", args: ["key": .string("aiEditTool"), "value": .string(tool)])
         case let .setAIEditModel(tool, model):
@@ -177,20 +173,10 @@ public enum HostActionWire {
             return WireActionRequest(type: "program.removeAllAccess", args: ["programID": .string(programID)])
         case let .removeReadAccess(id):
             return WireActionRequest(type: HostActionType.readAccessRemove, args: ["id": .string(id)])
-        case let .setProgramAllTrusted(programID, on):
-            return WireActionRequest(type: "program.setAllTrusted", args: ["programID": .string(programID), "on": .bool(on)])
-        case let .addProgram(name, path, acknowledged):
-            return WireActionRequest(type: "program.add", args: ["path": .string(path), "name": .string(name), "acknowledged": .strings(acknowledged)])
-        case let .relinkProgram(programID, path, acknowledged):
-            return WireActionRequest(type: "program.relink", args: ["programID": .string(programID), "path": .string(path), "acknowledged": .strings(acknowledged)])
         case let .relinkFolder(folderID, path, acknowledged):
             return WireActionRequest(type: "folder.relink", args: ["id": .string(folderID), "path": .string(path), "acknowledged": .strings(acknowledged)])
         case let .askProgramAgain(programID, documentID):
             return WireActionRequest(type: "program.askAgain", args: ["programID": .string(programID), "documentID": .string(documentID)])
-        case let .removeProgram(programID):
-            return WireActionRequest(type: "program.remove", args: ["programID": .string(programID)])
-        case let .revealProgram(programID):
-            return WireActionRequest(type: "program.reveal", args: ["programID": .string(programID)])
         case .startUpdate:
             return WireActionRequest(type: "update.start", args: [:])
         case let .updatePrepared(version):

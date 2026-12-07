@@ -16,6 +16,54 @@ import (
 	"github.com/panphora/htmlclay/internal/aiedit"
 )
 
+func helperObserver(t *testing.T, srv *Server, file string) *wire.Sub {
+	t.Helper()
+	sub := &wire.Sub{Key: file, Ch: make(chan []byte, 64), Done: make(chan struct{})}
+	if _, _, err := srv.Hub.Add(sub, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { srv.Hub.Remove(sub) })
+	return sub
+}
+
+func receiveHelperEnvelope(t *testing.T, sub *wire.Sub) wire.Envelope {
+	t.Helper()
+	select {
+	case raw := <-sub.Ch:
+		env, err := wire.DecodeEnvelope(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return env
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for helper frame")
+		return wire.Envelope{}
+	}
+}
+
+func receiveHelperType(t *testing.T, sub *wire.Sub, typ, id string) wire.Envelope {
+	t.Helper()
+	for i := 0; i < 8; i++ {
+		env := receiveHelperEnvelope(t, sub)
+		if env.Type == typ && env.ID == id {
+			return env
+		}
+	}
+	t.Fatalf("did not receive %s for %s", typ, id)
+	return wire.Envelope{}
+}
+
+func helperErrorCode(t *testing.T, env wire.Envelope) string {
+	t.Helper()
+	var payload struct {
+		Code string `json:"code"`
+	}
+	if err := json.Unmarshal(env.Payload, &payload); err != nil {
+		t.Fatal(err)
+	}
+	return payload.Code
+}
+
 func aiEditSend(t *testing.T, srv *Server, token, body string) *httptest.ResponseRecorder {
 	t.Helper()
 	req := httptest.NewRequest("POST", "/_/wire/send", strings.NewReader(body))
@@ -93,28 +141,14 @@ func TestAIEditDiscovery(t *testing.T) {
 	srv.SetHooks(aiEditSwitch(&on))
 
 	meta := aiEditDiscoveryMeta(t, srv, f.AbsPath)
-	if want := append([]wire.HelperMeta{{Name: "ai-edit", State: "ready"}}, builtinUnavailable...); !reflect.DeepEqual(meta, want) {
+	if want := []wire.HelperMeta{{Name: "ai-edit", State: "ready"}}; !reflect.DeepEqual(meta, want) {
 		t.Fatalf("enabled discovery = %+v, want %+v", meta, want)
 	}
 
 	on.Store(false)
 	meta = aiEditDiscoveryMeta(t, srv, f.AbsPath)
-	if want := append([]wire.HelperMeta{{Name: "ai-edit", State: "unavailable"}}, builtinUnavailable...); !reflect.DeepEqual(meta, want) {
+	if want := []wire.HelperMeta{{Name: "ai-edit", State: "unavailable"}}; !reflect.DeepEqual(meta, want) {
 		t.Fatalf("disabled discovery = %+v, want %+v", meta, want)
-	}
-
-	on.Store(true)
-	srv.HelperMu.Lock()
-	if srv.HelperOffline == nil {
-		srv.HelperOffline = make(map[string][]string)
-	}
-	srv.HelperOffline[f.AbsPath] = []string{"search", "ai-edit"}
-	srv.HelperMu.Unlock()
-
-	meta = aiEditDiscoveryMeta(t, srv, f.AbsPath)
-	want := append([]wire.HelperMeta{{Name: "search", State: "unavailable"}, {Name: "ai-edit", State: "ready"}}, builtinUnavailable...)
-	if !reflect.DeepEqual(meta, want) {
-		t.Fatalf("declared-plus-built-in discovery = %+v, want %+v", meta, want)
 	}
 }
 

@@ -11,7 +11,6 @@ import (
 
 	"github.com/panphora/htmlclay/internal/browser"
 	"github.com/panphora/htmlclay/internal/config"
-	"github.com/panphora/htmlclay/internal/htmlfileapps"
 	"github.com/panphora/htmlclay/internal/recents"
 	"github.com/panphora/htmlclay/internal/server"
 	"github.com/panphora/htmlclay/internal/session"
@@ -248,10 +247,6 @@ func (a *app) buildSite(anchor, key string, trusted bool) *site {
 	srv.SetInternalDir(a.rt.configDir)
 	srv.AddPrivateDir(a.rt.mirrorDir)
 	srv.SetSiteLabel(filepath.Base(anchor))
-	askHelper := a.askHelperForUse
-	if htmlfileapps.Available() {
-		askHelper = nil
-	}
 	srv.SetHooks(server.Hooks{
 		Confirm:          a.readConfirmer().Ask,
 		MainFolder:       a.isMainFolder,
@@ -264,10 +259,6 @@ func (a *app) buildSite(anchor, key string, trusted bool) *site {
 		AIEditFor:        a.aiEditFor,
 		AskAIEdit:        a.askAIEdit,
 		AIEditFiles:      a.aiEditFiles,
-		DocumentTrust:    a.documentTrust,
-		AskDocument:      a.askDocumentForWire,
-		AITools:          a.aiToolsHost(),
-		Programs:         a.programsHost(),
 		NoteAIEditResult: a.noteAIEditResult,
 		Saved:            a.documentSaved,
 		Stranger:         a.stranger,
@@ -275,12 +266,7 @@ func (a *app) buildSite(anchor, key string, trusted bool) *site {
 		AIEditEngines:    a.rt.cfg.AIEditEngines,
 		AIEditModels:     a.rt.cfg.AIEditModels,
 		AIEditEfforts:    a.rt.cfg.AIEditEfforts,
-		BuiltinFor:       a.builtinFor,
-		AskBuiltin:       a.askBuiltin,
 		Profile:          a.rt.cfg.SharedPerson,
-		AskHelper:        askHelper,
-		RaiseSetup:       func(file, _ string) { a.raiseOpenQuestions(file) },
-		HelperGranted:    a.helperGranted,
 		Reveal:           browser.Reveal,
 		OpenFolder:       browser.OpenURL,
 		ExportDocument:   a.exportForPage,

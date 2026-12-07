@@ -143,7 +143,6 @@ final class HostSnapshotAdapterTests: XCTestCase {
         XCTAssertTrue(snapshot.waiting.isEmpty)
         XCTAssertEqual(snapshot.totalCount, 2)
         XCTAssertEqual(snapshot.count(in: .folders), 2)
-        XCTAssertEqual(snapshot.count(in: .programs), 0)
         let model = AppModel(host: SampleHost(persona: .newPerson), initial: snapshot)
         XCTAssertTrue(model.showsDot)
     }
@@ -247,13 +246,13 @@ final class HostSnapshotAdapterTests: XCTestCase {
     }
 
     func testSampleSnapshotsUnchanged() {
-        let expected: [Persona: (total: Int, folders: Int, programs: Int)] = [
-            .newPerson: (0, 0, 0),
-            .fiveDocuments: (0, 0, 0),
-            .trustedFolder: (1, 0, 1),
-            .servedFolder: (1, 0, 1),
-            .syncedWithTeams: (3, 2, 1),
-            .localUser: (0, 0, 0),
+        let expected: [Persona: (total: Int, folders: Int)] = [
+            .newPerson: (0, 0),
+            .fiveDocuments: (0, 0),
+            .trustedFolder: (1, 1),
+            .servedFolder: (1, 1),
+            .syncedWithTeams: (3, 3),
+            .localUser: (0, 0),
         ]
         for persona in Persona.allCases {
             let snapshot = SampleData.snapshot(for: persona)
@@ -265,7 +264,6 @@ final class HostSnapshotAdapterTests: XCTestCase {
             let want = expected[persona]!
             XCTAssertEqual(snapshot.totalCount, want.total, persona.rawValue)
             XCTAssertEqual(snapshot.count(in: .folders), want.folders, persona.rawValue)
-            XCTAssertEqual(snapshot.count(in: .programs), want.programs, persona.rawValue)
             XCTAssertTrue(snapshot.hostCan("anything"), persona.rawValue)
         }
     }

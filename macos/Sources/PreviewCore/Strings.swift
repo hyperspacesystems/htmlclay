@@ -98,7 +98,6 @@ public enum Strings {
             case .general: return "General"
             case .aiEditing: return "AI Editing"
             case .folders: return "Folders"
-            case .programs: return "Programs"
             case .sync: return "Sync"
             case .updates: return "Updates"
             case .apps: return "Apps"

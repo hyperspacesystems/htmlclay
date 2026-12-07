@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -55,15 +54,6 @@ func TestTrustCommand(t *testing.T) {
 	if code, out := run("developer-mode", "off"); code != trustExitOK || !strings.Contains(out, "is off") {
 		t.Fatalf("developer-mode off = %d %q", code, out)
 	}
-	if code, out := run("programs", "enable"); code != trustExitOK || !store.Programs() || store.Developer() {
-		t.Fatalf("programs enable = %d %q, programs=%v developer=%v", code, out, store.Programs(), store.Developer())
-	}
-	if info, err := os.Stat(programsFolder(home)); err != nil || !info.IsDir() {
-		t.Fatalf("programs enable did not create %s: %v", programsFolder(home), err)
-	}
-	if code, out := run("programs", "disable"); code != trustExitOK || store.Programs() || !strings.Contains(out, "off") {
-		t.Fatalf("programs disable = %d %q", code, out)
-	}
 	if code, out := run("untrust", filepath.Join(t.TempDir(), "missing.html")); code != trustExitOK || !strings.Contains(out, "missing.html") {
 		t.Fatalf("untrust of a missing file = %d %q, want it to clear the saved choice", code, out)
 	}
@@ -99,8 +89,5 @@ func TestTrustCommandWhereAppsReplacedPrograms(t *testing.T) {
 	code, out = run("developer-mode", "on")
 	if code != trustExitOK || !strings.Contains(out, developerModeOnAppsText) {
 		t.Fatalf("developer-mode on = %d %q, want the apps sentence", code, out)
-	}
-	if _, err := os.Stat(programsFolder(home)); !os.IsNotExist(err) {
-		t.Fatalf("developer-mode on created %s: %v", programsFolder(home), err)
 	}
 }

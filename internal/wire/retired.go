@@ -1,0 +1,63 @@
+package wire
+
+import (
+	"github.com/panphora/htmlclay/internal/aitools"
+	"github.com/panphora/htmlclay/internal/builtin"
+)
+
+// Programs are retired: HTML Clay runs none of them for a page. The names stay
+// here so a page that still asks for one is told what replaced it instead of
+// waiting for a program that will never be there.
+
+const carriedHelperName = "programs"
+
+const programsUnavailableText = "HTML Clay no longer runs programs, so choose Install as app\u2026 in this HTML file's menu to use an HTML file app instead." // copy: Carbon, milestone 6, copy-carbon.md line 6 (a)
+
+const aiToolsUnavailableText = "This HTML file cannot ask an AI agent directly, so choose Install as app\u2026 in this HTML file's menu to use an HTML file app instead."
+
+// RelayBlockedText is live sync's refusal for a document RelayBlocked reports.
+const RelayBlockedText = "live sync is off for a document that runs programs or AI with tools"
+
+// RelayBlocked reports an HTML file live sync must not push a snapshot into:
+// one with helpers bound, or one that can run AI with tools or carries a
+// retired program tag on disk. A snapshot from another tab of the same origin
+// would otherwise run its scripts with that file's abilities. Block Editor
+// pages load none of these.
+func (s *Core) RelayBlocked(path string) bool {
+	return s.HelpersBound(path) || aitools.DocumentCarriesAI(path)
+}
+
+// WhileRelayAllowed runs fn while path may take a relayed snapshot, holding the
+// helper bindings' lock across fn as WhileUnbound does, and reports whether it
+// ran.
+func (s *Core) WhileRelayAllowed(path string, fn func()) bool {
+	if aitools.DocumentCarriesAI(path) {
+		return false
+	}
+	return s.WhileUnbound(path, fn)
+}
+
+func isRetiredHelper(name string) bool {
+	return builtin.Is(name) || name == carriedHelperName || name == aitools.HelperName
+}
+
+// startRetiredHelper answers a page's request to a helper HTML Clay no longer
+// runs, so the page learns what to use instead of waiting for an answer.
+func (s *Core) startRetiredHelper(request Envelope) {
+	switch {
+	case request.Helper == aitools.HelperName:
+		if request.Type != "wire/request" {
+			s.refuseAIEdit(request, "host", "invalid_type", "ai-tools does not support "+request.Type)
+			return
+		}
+		s.refuseAIEdit(request, "host", "ai_unavailable", aiToolsUnavailableText)
+	case builtin.Is(request.Helper):
+		if request.Type == "wire/describe" {
+			s.refuseAIEdit(request, "host", "invalid_type", "This built-in program does not support that request.")
+			return
+		}
+		s.refuseAIEdit(request, "host", "programs_unavailable", programsUnavailableText)
+	case request.Helper == carriedHelperName:
+		s.refuseAIEdit(request, "host", "programs_unavailable", programsUnavailableText)
+	}
+}

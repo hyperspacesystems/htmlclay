@@ -5,6 +5,7 @@
     "served"
   ],
   "served": "released",
+  "skip": "HTML Clay no longer runs programs, so this host answers programs_unavailable instead of running one",
   "setup": {
     "program": "wait",
     "decision": "allow"

@@ -111,3 +111,11 @@ func (a *app) notifyExport(message string) {
 		a.rt.logger.Printf("Could not notify about the export: %v", err)
 	}
 }
+
+func (a *app) helperDocumentOpenLocked(document string) bool {
+	if a.stopping {
+		return false
+	}
+	_, _, ok := a.lookupLocked(document)
+	return ok
+}

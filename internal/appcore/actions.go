@@ -5,8 +5,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-
-	"github.com/panphora/htmlclay/internal/config"
 )
 
 // strictVersion is X.Y.Z, the only version form an updater reports.
@@ -70,7 +68,6 @@ var ActionClasses = map[string]Class{
 	"document.versions":         ClassSafe,
 	"dashboard.open":            ClassSafe,
 	"folder.reveal":             ClassSafe,
-	"program.reveal":            ClassSafe,
 	"folder.copyAddress":        ClassSafe,
 	"waiting.markSeen":          ClassSafe,
 	"request.show":              ClassSafe,
@@ -99,7 +96,6 @@ var ActionClasses = map[string]Class{
 	"folder.stopTrusting":     ClassRevoke,
 	"program.removeAccess":    ClassRevoke,
 	"program.removeAllAccess": ClassRevoke,
-	"program.remove":          ClassRevoke,
 	"readAccess.remove":       ClassRevoke,
 	"app.rename":              ClassRevoke,
 	"app.uninstall":           ClassRevoke,
@@ -117,35 +113,30 @@ var ActionClasses = map[string]Class{
 	"app.claimFile":           ClassGrant,
 	"sync.disconnect":         ClassRevoke,
 
-	"folder.trust":        ClassGrant,
-	"folder.serve":        ClassGrant,
-	"folder.merge":        ClassGrant,
-	"folder.relink":       ClassGrant,
-	"file.open":           ClassGrant,
-	"document.recover":    ClassGrant,
-	"request.answer":      ClassGrant,
-	"program.add":         ClassGrant,
-	"program.relink":      ClassGrant,
-	"program.askAgain":    ClassGrant,
-	"sync.connect":        ClassGrant,
-	"folder.setUpTeam":    ClassGrant,
-	"move.start":          ClassGrant,
-	"aiEdit.setCustom":    ClassGrant,
-	"program.openExample": ClassGrant,
+	"folder.trust":     ClassGrant,
+	"folder.serve":     ClassGrant,
+	"folder.merge":     ClassGrant,
+	"folder.relink":    ClassGrant,
+	"file.open":        ClassGrant,
+	"document.recover": ClassGrant,
+	"request.answer":   ClassGrant,
+	"program.askAgain": ClassGrant,
+	"sync.connect":     ClassGrant,
+	"folder.setUpTeam": ClassGrant,
+	"move.start":       ClassGrant,
+	"aiEdit.setCustom": ClassGrant,
 
-	// These four are a revoke when their switch is false and a grant when it is
+	// These two are a revoke when their switch is false and a grant when it is
 	// true; ClassOf reads the argument.
-	"program.setAllTrusted": ClassGrant,
-	"folder.setSynced":      ClassGrant,
-	"folder.setFraming":     ClassGrant,
-	"program.setOn":         ClassGrant,
+	"folder.setSynced":  ClassGrant,
+	"folder.setFraming": ClassGrant,
 }
 
 // ClassOf is the class of one action, reading the switch for the types whose class
 // depends on it: "on" for two, "allow" for folder.setFraming. An unknown type is 0.
 func ClassOf(a Action) Class {
 	class := ActionClasses[a.Type]
-	if a.Type == "program.setAllTrusted" || a.Type == "folder.setSynced" || a.Type == "program.setOn" || a.Type == "app.setAskAI" {
+	if a.Type == "folder.setSynced" || a.Type == "app.setAskAI" {
 		var args struct {
 			On bool `json:"on"`
 		}
@@ -323,9 +314,6 @@ func Plan(f Facts, a Action) ([]Effect, *Refusal) {
 	if _, ok := ActionClasses[a.Type]; !ok {
 		return nil, &Refusal{Code: RefuseUnknownAction}
 	}
-	if f.Host.AppsAvailable && strings.HasPrefix(a.Type, "program.") && !KeptProgramActions[a.Type] {
-		return nil, &Refusal{Code: RefuseUnknownAction}
-	}
 	var args actionArgs
 	if len(a.Args) > 0 {
 		dec := json.NewDecoder(strings.NewReader(string(a.Args)))
@@ -433,21 +421,6 @@ func Plan(f Facts, a Action) ([]Effect, *Refusal) {
 			return nil, &Refusal{Code: RefusePortSame, Field: "port"}
 		}
 		return one(Effect{Type: a.Type, Port: args.Port, Confirmed: args.Confirmed})
-	case "program.setOn", "program.openExample":
-		p, ok := programByID(f, args.ProgramID)
-		if !ok || !p.Builtin || p.ID == AIEditProgram {
-			return nil, &Refusal{Code: RefuseNoSuchProgram, SubjectID: args.ProgramID}
-		}
-		if a.Type == "program.openExample" {
-			if !p.On {
-				return nil, &Refusal{Code: RefuseNotAllowedNow, SubjectID: p.ID}
-			}
-			return one(Effect{Type: a.Type, ProgramID: p.ID})
-		}
-		if args.On == nil {
-			return bad("on")
-		}
-		return one(Effect{Type: a.Type, ProgramID: p.ID, On: *args.On})
 	case "aiEdit.setModel":
 		tool, ok := aiTool(f, args.Tool)
 		if !ok {
@@ -643,7 +616,7 @@ func Plan(f Facts, a Action) ([]Effect, *Refusal) {
 		}
 		return one(Effect{Type: a.Type, FolderID: ff.ID, On: *args.Allow})
 	case "program.removeAccess":
-		if f.Host.AppsAvailable && args.ProgramID != AIEditProgram {
+		if args.ProgramID != AIEditProgram {
 			return nil, &Refusal{Code: RefuseUnknownAction}
 		}
 		if _, ok := programByID(f, args.ProgramID); !ok {
@@ -664,60 +637,24 @@ func Plan(f Facts, a Action) ([]Effect, *Refusal) {
 		}
 		return one(Effect{Type: a.Type, IDs: []string{args.ID}})
 	case "program.removeAllAccess":
-		if f.Host.AppsAvailable && args.ProgramID != AIEditProgram {
+		if args.ProgramID != AIEditProgram {
 			return nil, &Refusal{Code: RefuseUnknownAction}
 		}
 		if _, ok := programByID(f, args.ProgramID); !ok {
 			return nil, &Refusal{Code: RefuseNoSuchProgram, SubjectID: args.ProgramID}
 		}
 		return one(Effect{Type: a.Type, ProgramID: args.ProgramID})
-	case "program.remove":
-		program, ok := programByID(f, args.ProgramID)
-		if !ok {
-			return nil, &Refusal{Code: RefuseNoSuchProgram, SubjectID: args.ProgramID}
-		}
-		if program.Builtin {
-			return nil, &Refusal{Code: RefuseNotAllowedNow, SubjectID: args.ProgramID}
-		}
-		return one(Effect{Type: a.Type, ProgramID: args.ProgramID})
-	case "program.reveal":
-		program, ok := programByID(f, args.ProgramID)
-		if !ok {
-			return nil, &Refusal{Code: RefuseNoSuchProgram, SubjectID: args.ProgramID}
-		}
-		if program.Builtin {
-			return nil, &Refusal{Code: RefuseNotAllowedNow, SubjectID: args.ProgramID}
-		}
-		return one(Effect{Type: a.Type, ProgramID: args.ProgramID})
 	case "program.askAgain":
-		if args.ProgramID == DocumentTrustProgram {
-			if args.DocumentID == "" {
-				return bad("documentID")
-			}
-			if !slices.ContainsFunc(f.DeniedDocuments, func(d string) bool { return d == args.DocumentID || strings.EqualFold(d, args.DocumentID) }) {
-				return nil, &Refusal{Code: RefuseNoSuchDocument, SubjectID: args.DocumentID}
-			}
-			return one(Effect{Type: a.Type, ProgramID: DocumentTrustProgram, DocumentID: args.DocumentID, Name: DocumentTrustProgram})
-		}
-		if f.Host.AppsAvailable {
+		if args.ProgramID != DocumentTrustProgram {
 			return nil, &Refusal{Code: RefuseUnknownAction}
-		}
-		program, ok := programByID(f, args.ProgramID)
-		if !ok {
-			return nil, &Refusal{Code: RefuseNoSuchProgram, SubjectID: args.ProgramID}
 		}
 		if args.DocumentID == "" {
 			return bad("documentID")
 		}
-		return one(Effect{Type: a.Type, ProgramID: program.ID, DocumentID: args.DocumentID, Name: program.Name})
-	case "program.setAllTrusted":
-		if _, ok := programByID(f, args.ProgramID); !ok {
-			return nil, &Refusal{Code: RefuseNoSuchProgram, SubjectID: args.ProgramID}
+		if !slices.ContainsFunc(f.DeniedDocuments, func(d string) bool { return d == args.DocumentID || strings.EqualFold(d, args.DocumentID) }) {
+			return nil, &Refusal{Code: RefuseNoSuchDocument, SubjectID: args.DocumentID}
 		}
-		if args.On == nil {
-			return bad("on")
-		}
-		return one(Effect{Type: a.Type, ProgramID: args.ProgramID, On: *args.On})
+		return one(Effect{Type: a.Type, ProgramID: DocumentTrustProgram, DocumentID: args.DocumentID, Name: DocumentTrustProgram})
 	case "sync.disconnect":
 		if !f.Sync.Connected {
 			return nil, &Refusal{Code: RefuseNotConnected}
@@ -772,26 +709,6 @@ func Plan(f Facts, a Action) ([]Effect, *Refusal) {
 			return nil, &Refusal{Code: RefuseAnswerNotOffered, Field: "answer", SubjectID: r.ID}
 		}
 		return one(Effect{Type: a.Type, RequestID: r.ID, Revision: r.Revision, Answer: args.Answer, Path: args.Path, Text: args.Text})
-	case "program.add":
-		if args.Path == "" {
-			return bad("path")
-		}
-		if !config.ValidHelperName(args.Name) {
-			return bad("name")
-		}
-		return one(Effect{Type: a.Type, Path: args.Path, Name: args.Name, Acknowledged: args.Acknowledged})
-	case "program.relink":
-		program, ok := programByID(f, args.ProgramID)
-		if !ok {
-			return nil, &Refusal{Code: RefuseNoSuchProgram, SubjectID: args.ProgramID}
-		}
-		if program.Builtin {
-			return nil, &Refusal{Code: RefuseNotAllowedNow, SubjectID: args.ProgramID}
-		}
-		if args.Path == "" {
-			return bad("path")
-		}
-		return one(Effect{Type: a.Type, ProgramID: args.ProgramID, Path: args.Path, Acknowledged: args.Acknowledged})
 	case "sync.connect":
 		// The username is optional (08-sync.md decision 9): blank takes the key's
 		// own account, and a typed one must match it, which only the server knows.

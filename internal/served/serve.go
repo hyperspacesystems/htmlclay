@@ -208,10 +208,6 @@ func (s *rootServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.wireMux.ServeHTTP(w, r)
 		return
 	}
-	if marked && r.Method == http.MethodPost && urlPath == "/helper-setup" {
-		s.serveHelperSetup(w, r)
-		return
-	}
 	if s.service.active() != nil {
 		if forward, name := s.forwardsToService(r, urlPath, marked); forward && s.forwardToService(w, r, name) {
 			return
