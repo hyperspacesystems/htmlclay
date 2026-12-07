@@ -60,6 +60,8 @@ type coreState struct {
 	subs        map[int]chan appcore.Snapshot
 	nextSub     int
 	pending     *time.Timer       // coalescing timer, nil when idle
+	stopped     bool              // true once shutdown stops publishing
+	publishWG   sync.WaitGroup    // tracks in-flight publish() calls
 	requests    *confirm.Registry // the questions waiting for the person
 
 	watching   bool                // the facts watcher runs while anyone subscribes
@@ -869,19 +871,39 @@ func (a *app) bumpRev() {
 func (a *app) changed() {
 	a.core.mu.Lock()
 	defer a.core.mu.Unlock()
-	if a.core.pending != nil {
+	if a.core.stopped || a.core.pending != nil {
 		return
 	}
 	a.core.pending = time.AfterFunc(coreChangeDelay, a.publish)
+}
+
+// stopCore stops the coalescing snapshot timer and waits for any in-flight
+// publish to finish, so no snapshot runs after shutdown or test cleanup.
+func (a *app) stopCore() {
+	a.core.mu.Lock()
+	a.core.stopped = true
+	if a.core.pending != nil {
+		a.core.pending.Stop()
+		a.core.pending = nil
+	}
+	a.core.mu.Unlock()
+	a.core.publishWG.Wait()
 }
 
 // publish is the coalescing timer's body: one new revision, one snapshot, one
 // send per subscriber.
 func (a *app) publish() {
 	a.core.mu.Lock()
+	if a.core.stopped {
+		a.core.pending = nil
+		a.core.mu.Unlock()
+		return
+	}
 	a.core.pending = nil
 	a.core.rev++
+	a.core.publishWG.Add(1)
 	a.core.mu.Unlock()
+	defer a.core.publishWG.Done()
 
 	snapshot := a.snapshot()
 

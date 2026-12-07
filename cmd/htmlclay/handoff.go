@@ -10,6 +10,7 @@ import (
 	"github.com/panphora/htmlclay/internal/update"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/panphora/htmlclay/internal/platform"
@@ -244,6 +245,12 @@ func (a *app) removeUpdateHandoff(path string) {
 func (a *app) restoreHandoffSite(entry updateHandoffSite, from string) (*site, int) {
 	if appID, ok := appIDFromSiteKey(entry.Key); ok {
 		return a.restoreAppHandoffSite(appID, entry, from)
+	}
+	if entry.Key != entry.Anchor {
+		if rec, ok := a.installedAppAtPath(entry.Key); ok && strings.EqualFold(rec.Address, entry.Slug) {
+			entry.Key = appSiteKey(rec.ID)
+			return a.restoreAppHandoffSite(rec.ID, entry, from)
+		}
 	}
 	// The slug must still be the one config remembers for this key. That is what
 	// makes the restored host the host the tab is on, and it refuses an entry

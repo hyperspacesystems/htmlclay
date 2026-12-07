@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/panphora/htmlclay/internal/htmlfileapps"
 	"github.com/panphora/htmlclay/internal/platform"
 	"github.com/panphora/htmlclay/internal/server"
 	"github.com/panphora/htmlclay/internal/session"
@@ -26,6 +27,13 @@ const newDocumentAllowFirst = "Allow this page first. HTML Clay is asking you ab
 // code: the page's script wrote these bytes.
 func (a *app) newDocumentForPage(source string, via session.Provenance, html []byte) (string, error) {
 	source = closedPath(source)
+	if rec, ok := a.installedAppAtPath(source); ok {
+		if rec.Owner != htmlfileapps.OwnerYours || (!a.trustedLive(source) && !a.madeByHTMLClay(source)) {
+			return "", server.ActionRefusal{Message: newDocumentAllowFirst}
+		}
+	} else if !a.trustedLive(source) && !a.madeByHTMLClay(source) && !a.looseFolderSite(source) {
+		return "", server.ActionRefusal{Message: newDocumentAllowFirst}
+	}
 	if v := a.tierOf(source); v.Warn() || v.Denied {
 		a.askDocument(source, servedOpenProgram)
 		return "", server.ActionRefusal{Message: newDocumentAllowFirst}
@@ -45,7 +53,7 @@ func (a *app) newDocumentForPage(source string, via session.Provenance, html []b
 			a.rt.logger.Printf("Could not record %s as a copy of %s: %v", path, source, err)
 		}
 	}
-	if a.tierOf(source).Tier == tier.Mine && a.sameCode(source, path) {
+	if (a.madeByHTMLClay(source) || a.trustedLive(source)) && a.tierOf(source).Tier == tier.Mine && a.sameCode(source, path) {
 		if err := a.recordMadeDocument(path, tier.HowNewDocument); err != nil {
 			a.rt.logger.Printf("Could not record %s as yours: %v", path, err)
 		}

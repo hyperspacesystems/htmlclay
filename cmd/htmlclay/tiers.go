@@ -108,7 +108,7 @@ func (a *app) readTier(document string) (v tier.Verdict, data []byte) {
 	in := tier.Input{
 		Path:       path,
 		Team:       a.scopeOf(path).Kind != config.ScopeLocal,
-		Downloaded: platform.Downloaded(path),
+		Downloaded: !a.madeByHTMLClay(path) && platform.Downloaded(path),
 		Keys:       codeset.Ecosystem,
 	}
 	info, err := os.Stat(path)
@@ -217,7 +217,7 @@ func (a *app) recordMadeDocument(document, how string) error {
 	if store == nil {
 		return fmt.Errorf("HTML Clay has no settings folder to record this in")
 	}
-	marked := platform.Downloaded(path)
+	marked := platform.FileDownloadMark(path)
 	if seen, ok := store.Seen(path); ok && seen.Downloaded {
 		marked = true
 	}

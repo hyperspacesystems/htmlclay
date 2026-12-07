@@ -324,3 +324,22 @@ func TestCarryAppDownloadMarkAcrossRenameSave(t *testing.T) {
 		t.Fatalf("seenMark on movedOut after rename-save = %q, want %q", got, mark2)
 	}
 }
+
+// FileDownloadMark checks only an operating-system download attribute on the
+// file itself, never the Linux Downloads-folder first-sight table, so a file
+// HTML Clay itself created inside ~/Downloads is not mistaken for a download.
+// Bug that fails it: fileMarkDigest falling back to seenMark on Linux.
+func TestFileDownloadMarkIgnoresDownloadsTable(t *testing.T) {
+	tab, dl, _ := openTestDownloads(t)
+	made := filepath.Join(dl, "mine.htmlclay")
+	if err := os.WriteFile(made, []byte("<html></html>"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	tab.note(made)
+	if got, err := seenMark(made); err != nil || got == "" {
+		t.Fatalf("seenMark(made) = %q, %v; want non-empty table mark", got, err)
+	}
+	if FileDownloadMark(made) {
+		t.Fatal("FileDownloadMark(made) = true for a file with no OS download attribute")
+	}
+}

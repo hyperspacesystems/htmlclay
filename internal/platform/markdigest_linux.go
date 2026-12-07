@@ -3,14 +3,18 @@
 package platform
 
 func markDigest(path string) (string, error) {
+	if d, err := fileMarkDigest(path); err != nil || d != "" {
+		return d, err
+	}
+	return seenMark(path)
+}
+
+func fileMarkDigest(path string) (string, error) {
 	mark, err := readXattr(path, downloadMarkAttr)
 	if err != nil {
 		return "", err
 	}
-	if d := originDigest(string(mark)); d != "" {
-		return d, nil
-	}
-	return seenMark(path)
+	return originDigest(string(mark)), nil
 }
 
 func localSaveMark(string) bool { return false }

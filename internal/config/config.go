@@ -1104,10 +1104,11 @@ func (c *Config) dedupeSiteSlugs() {
 	}
 }
 
-// capSiteSlugs enforces siteSlugCap with capSitePorts's rules: trusted folders are never
-// evicted, and among the rest, keys that no longer stat go first. A key may be a file
-// (a loose file in home), so the stat is for existence, not for a directory. Evicted
-// slugs are retired.
+// capSiteSlugs drops remembered site slugs whose paths are gone from disk once
+// the map exceeds siteSlugCap. Trusted folders and any file or folder that
+// still exists on disk are never evicted, so opening many loose files never
+// moves an existing file to a new origin or strands its browser storage.
+// Evicted slugs are retired.
 func (c *Config) capSiteSlugs() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -1118,20 +1119,17 @@ func (c *Config) capSiteSlugs() {
 	for _, w := range c.TrustedFolders {
 		protected[w.Path] = true
 	}
-	var missing, present []string
+	var missing []string
 	for key := range c.SiteSlugs {
 		if protected[key] {
 			continue
 		}
 		if _, err := os.Stat(key); err != nil {
 			missing = append(missing, key)
-		} else {
-			present = append(present, key)
 		}
 	}
 	sort.Strings(missing)
-	sort.Strings(present)
-	for _, key := range append(missing, present...) {
+	for _, key := range missing {
 		if len(c.SiteSlugs) <= siteSlugCap {
 			return
 		}

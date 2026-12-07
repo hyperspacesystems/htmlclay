@@ -1,6 +1,9 @@
 package config
 
 import (
+	"fmt"
+	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -155,5 +158,54 @@ func TestWordSlugNeverReissuesRetiredOrTakenAndFallsBackToTwoWords(t *testing.T)
 	}
 	if gotWord := resetCfg.AllocateWordSlug(nil, func(int) int { return 0 }); gotWord != "htmlclay-"+slugWords[1] {
 		t.Fatalf("AllocateWordSlug after reset with first word owned by app = %q, want %q", gotWord, "htmlclay-"+slugWords[1])
+	}
+}
+
+// TestCapSiteSlugsPreservesExistingLooseFiles guards C5 review fix 10:
+// capSiteSlugs never retires the label of a file or folder that still exists
+// on disk even when more than siteSlugCap (64) loose files are remembered,
+// while still capping and retiring entries whose paths are gone.
+// Bug that fails it: capSiteSlugs evicting present entries past siteSlugCap.
+func TestCapSiteSlugsPreservesExistingLooseFiles(t *testing.T) {
+	base := t.TempDir()
+	bulkDir := t.TempDir()
+	cfg, _, err := LoadFrom(base, noIdentity)
+	if err != nil {
+		t.Fatal(err)
+	}
+	firstFile := filepath.Join(bulkDir, "a-important.htmlclay")
+	if err := os.WriteFile(firstFile, []byte("<html></html>"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	firstSlug := cfg.AllocateWordSlug(nil, nil)
+	cfg.RememberSiteSlug(firstFile, firstSlug)
+	allFiles := map[string]string{firstFile: firstSlug}
+	for i := 0; i < siteSlugCap+5; i++ {
+		p := filepath.Join(bulkDir, fmt.Sprintf("z-item-%03d.htmlclay", i))
+		if err := os.WriteFile(p, []byte("<html></html>"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		slug := cfg.AllocateWordSlug(nil, nil)
+		cfg.RememberSiteSlug(p, slug)
+		allFiles[p] = slug
+	}
+	// Also record a missing file; with >siteSlugCap total entries, missing ones retire while existing ones stay.
+	missingPath := filepath.Join(bulkDir, "gone.htmlclay")
+	missingSlug := cfg.AllocateWordSlug(nil, nil)
+	cfg.RememberSiteSlug(missingPath, missingSlug)
+	if err := cfg.Save(); err != nil {
+		t.Fatal(err)
+	}
+	reloaded, _, err := LoadFrom(base, noIdentity)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for p, want := range allFiles {
+		if got := reloaded.SiteSlug(p); got != want {
+			t.Fatalf("existing file %s lost its slug on reload: got %q, want %q", filepath.Base(p), got, want)
+		}
+	}
+	if got := reloaded.SiteSlug(missingPath); got != "" || !reloaded.SlugInUse(missingSlug) {
+		t.Fatalf("missing path slug after reload = %q (inUse=%v), want evicted and retired", got, reloaded.SlugInUse(missingSlug))
 	}
 }

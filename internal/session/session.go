@@ -895,13 +895,18 @@ func (m *Manager) MoveRegistration(oldPath, newPath string) (*File, error) {
 		m.mu.Unlock()
 		return nil, fmt.Errorf("path %q is already registered under another token", newCleaned)
 	}
+	stranger := m.holdsStranger(newCleaned)
+	oldDir := filepath.Dir(oldKey)
 	delete(m.byPath, oldKey)
+	if oldDir != filepath.Dir(newCleaned) || stranger {
+		m.releaseOpenedRootLocked(oldDir)
+	}
 	m.byPath[newCleaned] = token
 	f.AbsPath = newCleaned
 	f.RelPath = relPath
 	f.Name = filepath.Base(newCleaned)
 	f.setPaths(newCleaned, relPath, filepath.Base(newCleaned))
-	if f.via.Has(ViaOsOpen) && !m.holdsStranger(newCleaned) {
+	if f.via.Has(ViaOsOpen) && !stranger {
 		_ = m.installReadRoot(filepath.Dir(newCleaned), rootOpened)
 	}
 	m.changed(false)
@@ -1031,17 +1036,21 @@ func (m *Manager) Unregister(absPath string) bool {
 	delete(m.byToken, token)
 	defer m.changed(true)
 
-	dir := filepath.Dir(absPath)
+	m.releaseOpenedRootLocked(filepath.Dir(absPath))
+	return true
+}
+
+func (m *Manager) releaseOpenedRootLocked(dir string) {
 	rr, ok := m.readRoots[dir]
 	if !ok || !rr.opened {
-		return true
+		return
 	}
 	for other, tok := range m.byPath {
 		// Only registrations that install opened roots count as holders; a
 		// trusted-folder-only sibling never created this root and must not pin
 		// it past the folder's own revocation.
 		if filepath.Dir(other) == dir && m.byToken[tok].via.Has(ViaOsOpen) {
-			return true
+			return
 		}
 	}
 	rr.opened = false
@@ -1051,7 +1060,6 @@ func (m *Manager) Unregister(absPath string) bool {
 		}
 		delete(m.readRoots, dir)
 	}
-	return true
 }
 
 // installReadRoot records dir as a readable root with the given provenance and,

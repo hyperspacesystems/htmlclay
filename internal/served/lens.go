@@ -6,8 +6,10 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"os"
 	"path"
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	"github.com/panphora/htmlclay/internal/htmlfileapps"
@@ -61,6 +63,52 @@ func activeMarkupPath(rel string) bool {
 func AppLens(root http.Handler, opts AppLensOptions) http.Handler {
 	appRel := cleanLensRel(opts.AppRel)
 	policy := namePolicy(opts.AliasHost)
+	baseDir := ""
+	if rs, ok := root.(*rootServer); ok {
+		baseDir = rs.baseDir
+	}
+
+	sameAppRel := func(rel string) bool {
+		if rel == "" || appRel == "" {
+			return false
+		}
+		if rel == appRel {
+			return true
+		}
+		if !strings.EqualFold(rel, appRel) {
+			return false
+		}
+		if baseDir != "" {
+			p1 := filepath.Join(baseDir, filepath.FromSlash(rel))
+			p2 := filepath.Join(baseDir, filepath.FromSlash(appRel))
+			if fi1, err1 := os.Stat(p1); err1 == nil {
+				if fi2, err2 := os.Stat(p2); err2 == nil {
+					return os.SameFile(fi1, fi2)
+				}
+			}
+		}
+		return runtime.GOOS == "darwin" || runtime.GOOS == "windows"
+	}
+
+	relExists := func(rel string) bool {
+		if baseDir == "" || rel == "" {
+			return false
+		}
+		info, err := os.Stat(filepath.Join(baseDir, filepath.FromSlash(rel)))
+		return err == nil && !info.IsDir()
+	}
+
+	eligibleSelfRedirect := func(r *http.Request) bool {
+		if !pageLoad(r) {
+			return false
+		}
+		switch r.Header.Get("Sec-Fetch-Site") {
+		case "", "none", "same-origin":
+			return true
+		default:
+			return false
+		}
+	}
 
 	sameAppHref := func(href string) bool {
 		if href == "" || appRel == "" {
@@ -71,7 +119,20 @@ func AppLens(root http.Handler, opts AppLensOptions) http.Handler {
 				return false
 			}
 		}
-		return cleanLensRel(resolveResourceFromHref(href)) == appRel
+		return sameAppRel(cleanLensRel(resolveResourceFromHref(href)))
+	}
+
+	redirectSelf := func(w http.ResponseWriter, r *http.Request) {
+		if opts.AliasHost == "" || appRel == "" {
+			sendText(w, r, http.StatusForbidden, "Access denied")
+			return
+		}
+		target := "http://" + opts.AliasHost + "/" + appRel
+		if r.URL.RawQuery != "" {
+			target += "?" + r.URL.RawQuery
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		http.Redirect(w, r, target, http.StatusFound)
 	}
 
 	redirectOther := func(w http.ResponseWriter, r *http.Request, rel string) {
@@ -176,33 +237,33 @@ func AppLens(root http.Handler, opts AppLensOptions) http.Handler {
 				forward(w, r)
 			case getOrHead && hasVersions:
 				m := docTailPattern.FindStringSubmatch(versionsTail)
-				if m == nil || cleanLensRel(m[1]) != appRel {
+				if m == nil || !sameAppRel(cleanLensRel(m[1])) {
 					refuse(w, r)
 					return
 				}
 				forward(w, r)
 			case getOrHead && hasVersion:
 				m := docVersionPattern.FindStringSubmatch(versionTail)
-				if m == nil || cleanLensRel(m[1]) != appRel {
+				if m == nil || !sameAppRel(cleanLensRel(m[1])) {
 					refuse(w, r)
 					return
 				}
 				forward(w, r)
 			case post && hasRestore:
 				m := docVersionPattern.FindStringSubmatch(restoreTail)
-				if m == nil || cleanLensRel(m[1]) != appRel {
+				if m == nil || !sameAppRel(cleanLensRel(m[1])) {
 					refuse(w, r)
 					return
 				}
 				forward(w, r)
 			case (getOrHead || post) && apiName != "":
-				if cleanLensRel(apiName) != appRel {
+				if !sameAppRel(cleanLensRel(apiName)) {
 					refuse(w, r)
 					return
 				}
 				forward(w, r)
 			case (getOrHead || post) && systemPath == "/api":
-				if appRel != "index.html" {
+				if !sameAppRel("index.html") {
 					refuse(w, r)
 					return
 				}
@@ -221,7 +282,7 @@ func AppLens(root http.Handler, opts AppLensOptions) http.Handler {
 				forward(w, r)
 			case getOrHead && strings.HasPrefix(rawPath, theirsPrefix) && len(rawPath) > len(theirsPrefix):
 				decoded, err := decodeOnce(rawPath)
-				if err != nil || cleanLensRel(strings.TrimPrefix(decoded, theirsPrefix)) != appRel {
+				if err != nil || !sameAppRel(cleanLensRel(strings.TrimPrefix(decoded, theirsPrefix))) {
 					refuse(w, r)
 					return
 				}
@@ -313,7 +374,7 @@ func AppLens(root http.Handler, opts AppLensOptions) http.Handler {
 			return
 		}
 		if readDataQuery(r.RequestURI).present {
-			if plainName, ok := plainDataName(r.URL.Path); ok && (getOrHead || post) && cleanLensRel(plainName) == appRel {
+			if plainName, ok := plainDataName(r.URL.Path); ok && (getOrHead || post) && sameAppRel(cleanLensRel(plainName)) {
 				forward(w, r)
 				return
 			}
@@ -339,7 +400,7 @@ func AppLens(root http.Handler, opts AppLensOptions) http.Handler {
 				return
 			}
 			clean := cleanLensRel(decoded)
-			if clean+".html" != appRel && clean+".htmlclay" != appRel {
+			if !sameAppRel(clean+".html") && !sameAppRel(clean+".htmlclay") {
 				refuse(w, r)
 				return
 			}
@@ -353,8 +414,8 @@ func AppLens(root http.Handler, opts AppLensOptions) http.Handler {
 			return
 		}
 		if decoded == "/" {
-			if pageLoad(r) && opts.SiblingAssets {
-				redirectOther(w, r, "")
+			if eligibleSelfRedirect(r) {
+				redirectSelf(w, r)
 				return
 			}
 			refuse(w, r)
@@ -368,17 +429,38 @@ func AppLens(root http.Handler, opts AppLensOptions) http.Handler {
 				forward(w, r)
 				return
 			}
-			if pageLoad(r) {
-				redirectOther(w, r, rel)
+			if sameAppRel(rel) {
+				if pageLoad(r) {
+					redirectSelf(w, r)
+					return
+				}
+				forward(w, r)
 				return
+			}
+			if pageLoad(r) {
+				if relExists(rel) {
+					redirectOther(w, r, rel)
+					return
+				}
+				if eligibleSelfRedirect(r) {
+					redirectSelf(w, r)
+					return
+				}
 			}
 			refuse(w, r)
 			return
 		}
 		if activeMarkupPath(requested) {
+			rel := cleanLensRel(requested)
 			if pageLoad(r) {
-				redirectOther(w, r, cleanLensRel(requested))
-				return
+				if relExists(rel) {
+					redirectOther(w, r, rel)
+					return
+				}
+				if eligibleSelfRedirect(r) {
+					redirectSelf(w, r)
+					return
+				}
 			}
 			refuse(w, r)
 			return

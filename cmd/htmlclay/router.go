@@ -61,30 +61,50 @@ func (a *app) serveHost(w http.ResponseWriter, r *http.Request) {
 	if name == "localhost" || name == "127.0.0.1" || name == "::1" {
 		if apiPath, ok := scriptAPIPath(r); ok {
 			abs := filepath.Join(a.rt.home, filepath.FromSlash(apiPath))
+			canon := canonicalPath(abs)
 			if rec, ok := a.installedAppAtPath(abs); ok {
 				if owner, err := a.ResolveDocument(abs); err == nil && owner.Kind == OwnerServed {
 					rec = a.ensureAppAddress(rec)
 					writeServedElsewhere(w, fileURL(siteHost(rec.Address, a.rt.port), owner.RelativePath))
 					return
 				}
-				if s, _, ok := a.routeAppSite(a.ensureAppAddress(rec), canonicalPath(rec.DocumentPath), session.ViaTrusted); ok {
-					a.dispatch(w, r, s, "")
+				a.mu.Lock()
+				live, _, open := a.lookupLocked(canon)
+				a.mu.Unlock()
+				if open && live != nil {
+					a.dispatch(w, r, live, "")
 					return
 				}
+				if a.trustedLive(canon) {
+					if s, _, ok := a.routeAppSite(a.ensureAppAddress(rec), canonicalPath(rec.DocumentPath), session.ViaTrusted); ok {
+						a.dispatch(w, r, s, "")
+						return
+					}
+				}
+				writeNoFolder(w)
+				return
 			}
 			if owner, err := a.ResolveDocument(abs); err == nil && owner.Kind == OwnerServed {
 				writeServedElsewhere(w, owner.URL())
 				return
 			}
+			a.mu.Lock()
+			live, _, open := a.lookupLocked(canon)
+			a.mu.Unlock()
+			if open && live != nil {
+				a.dispatch(w, r, live, "")
+				return
+			}
 			// A document with an origin of its own is served there, not by
-			// the folder it happens to sit in.
-			if a.ownOrigin(abs) {
-				if s, _, ok := a.route(abs, session.ViaTrusted); ok {
+			// the folder it happens to sit in, and only when already live or
+			// covered by a live trusted folder.
+			if a.trustedLive(canon) && a.ownOrigin(canon) {
+				if s, _, ok := a.route(canon, session.ViaTrusted); ok {
 					a.dispatch(w, r, s, "")
 					return
 				}
 			}
-			if s := a.siteServingPath(apiPath); s != nil {
+			if s := a.siteServingPath(apiPath); s != nil && (!a.ownOrigin(canon) || s.key == canon) {
 				a.dispatch(w, r, s, "")
 				return
 			}
@@ -138,6 +158,13 @@ func (a *app) serveHost(w http.ResponseWriter, r *http.Request) {
 	a.hostMu.RLock()
 	s := a.bySlug[slug]
 	a.hostMu.RUnlock()
+	if s != nil && s.isAppSite() {
+		if appID, ok := appIDFromSiteKey(s.key); ok {
+			a.closeAppSite(appID)
+		}
+		a.serveRetired(w, r, slug)
+		return
+	}
 	if s == nil {
 		// An ad-hoc address with tokens kept at the last quit rebuilds its site here.
 		if s = a.restoreKeptSlug(slug); s == nil {

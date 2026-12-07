@@ -51,10 +51,9 @@ func (a *app) openPath(filePath string) *appcore.Refusal {
 	return nil
 }
 
-// documentURL serves the file at filePath the way an OS open does and returns the
-// address it serves at. It is all of opening except showing the page, which the
-// browser or a document app's window does.
-func (a *app) documentURL(filePath string) (string, *appcore.Refusal) {
+// validateDocumentPath resolves filePath, confirms it exists, and verifies it
+// sits inside the user's home folder, without routing or allocating any site.
+func (a *app) validateDocumentPath(filePath string) (string, *appcore.Refusal) {
 	absPath, err := filepath.Abs(filePath)
 	if err != nil {
 		a.rt.logger.Printf("Error resolving path: %v", err)
@@ -77,6 +76,17 @@ func (a *app) documentURL(filePath string) (string, *appcore.Refusal) {
 	if _, ok := session.ContainWithinHome(a.rt.home, absPath); !ok {
 		a.rt.logger.Printf("Refusing file outside home: %s", absPath)
 		return "", &appcore.Refusal{Code: appcore.RefuseFileOutsideHome}
+	}
+	return absPath, nil
+}
+
+// documentURL serves the file at filePath the way an OS open does and returns the
+// address it serves at. It is all of opening except showing the page, which the
+// browser or a document app's window does.
+func (a *app) documentURL(filePath string) (string, *appcore.Refusal) {
+	absPath, refusal := a.validateDocumentPath(filePath)
+	if refusal != nil {
+		return "", refusal
 	}
 	if rec, ok := a.installedAppAtPath(absPath); ok {
 		return a.documentURLForApp(rec)

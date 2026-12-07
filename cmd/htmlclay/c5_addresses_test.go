@@ -3,16 +3,23 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"encoding/json"
+	"fmt"
+	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/panphora/htmlclay/internal/codeset"
 	"github.com/panphora/htmlclay/internal/config"
@@ -250,6 +257,7 @@ func TestAppAddressServedFolderAndRouter(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.startServed()
+	t.Cleanup(func() { a.served.Close() })
 	entry, refusal, err := a.serveFolderNamed(servedDir, "studio")
 	if err != nil || refusal != nil {
 		t.Fatalf("serveFolderNamed: err=%v refusal=%+v", err, refusal)
@@ -531,9 +539,43 @@ func TestLooseFileReachesItself(t *testing.T) {
 		t.Fatalf("madeHere app GET neighbour html = %d Location=%q, want 302 %q", mNav.Code, mNav.Header().Get("Location"), nURL)
 	}
 	madeRec, _ := a.htmlFileApps.store.ForDocument(made)
+	if madeRec.Owner != htmlfileapps.OwnerYours {
+		t.Fatalf("madeRec.Owner = %q, want yours", madeRec.Owner)
+	}
 	if got := a.appReachPrefix(madeRec, canonicalPath(made), mURL); got != "/Downloads/" {
 		t.Fatalf("appReachPrefix(made) = %q, want /Downloads/", got)
 	}
+	// An explicit OS download xattr stamped onto a madeHere file revokes its madeByHTMLClay reach.
+	overwritten := filepath.Join(downloads, "overwritten.htmlclay")
+	writeTestFile(t, overwritten, page)
+	madeHere(t, a, overwritten)
+	if !a.madeByHTMLClay(overwritten) {
+		t.Fatal("madeByHTMLClay(overwritten) = false before download xattr")
+	}
+	stampExternalDownloadMark(t, overwritten, "overwritten")
+	if a.madeByHTMLClay(overwritten) {
+		t.Fatal("madeByHTMLClay(overwritten) = true after explicit OS download mark")
+	}
+
+	// OwnerElsewhere installed app cannot mint sibling files via /_/new-document/ even with TrustPath(..., HowCommand).
+	if err := a.tierStore().TrustPath(real(t, downloaded), true, tier.HowCommand); err != nil {
+		t.Fatal(err)
+	}
+	dGet := doHostReq(t, a, http.MethodGet, dURL, nil, nil)
+	dTok := extractAttrValue(dGet.Body.String(), "savetoken")
+	dNewDoc := doHostReq(t, a, http.MethodPost, du.Scheme+"://"+du.Host+"/_/new-document/"+dTok, []byte(page), func(r *http.Request) {
+		r.Header.Set("Content-Type", "text/html; charset=utf-8")
+		r.Header.Set("Origin", du.Scheme+"://"+du.Host)
+		r.Header.Set("Sec-Fetch-Site", "same-origin")
+		r.Header.Set("Save-Token", dTok)
+	})
+	if dNewDoc.Code == http.StatusOK {
+		t.Fatalf("OwnerElsewhere app /_/new-document = 200 %s, want refusal", dNewDoc.Body.String())
+	}
+	if _, err := os.Stat(filepath.Join(downloads, "downloaded-new.htmlclay")); err == nil {
+		t.Fatal("OwnerElsewhere app created downloaded-new.htmlclay")
+	}
+
 	go answerInstall(t, a, installAnswerInstall)
 	if err := a.installHTMLFileApp(notMade); err != nil {
 		t.Fatalf("install notMade: %v", err)
@@ -649,9 +691,14 @@ func TestAdoptAddressAndMigration(t *testing.T) {
 	madeHere(t, a, sharedDoc, siblingDoc)
 
 	folderSite, preFolderURL := openSiteURLForTest(t, a, sharedDoc)
-	_, folderSlug := hostSlug(t, preFolderURL)
+	fsu, folderSlug := hostSlug(t, preFolderURL)
 	if config.IsWordSlug(folderSlug) {
 		t.Fatalf("trusted folder got word slug %q, want numbered slug", folderSlug)
+	}
+	preFolderGet := doHostReq(t, a, http.MethodGet, preFolderURL, nil, nil)
+	preFolderTok := extractAttrValue(preFolderGet.Body.String(), "savetoken")
+	if preFolderTok == "" {
+		t.Fatal("pre-install shared folder tab missing savetoken")
 	}
 
 	go answerInstall(t, a, installAnswerInstall)
@@ -666,6 +713,15 @@ func TestAdoptAddressAndMigration(t *testing.T) {
 		t.Fatalf("folder SiteSlug changed from %q to %q", folderSlug, a.rt.cfg.SiteSlug(real(t, proj)))
 	}
 	sharedAppURL, _ := a.documentURL(sharedDoc)
+	// Opus 3: the still-open tab on the shared folder site keeps saving until it reloads.
+	saveOldSharedTab := doHostReq(t, a, http.MethodPost, fsu.Scheme+"://"+fsu.Host+"/_/save/"+preFolderTok, []byte(strings.Replace(page, "v1", "v2-shared", 1)), func(r *http.Request) {
+		r.Header.Set("Origin", fsu.Scheme+"://"+fsu.Host)
+		r.Header.Set("Sec-Fetch-Site", "same-origin")
+		r.Header.Set("Save-Token", preFolderTok)
+	})
+	if saveOldSharedTab.Code != http.StatusOK {
+		t.Fatalf("open shared-folder tab save after install = %d %s, want 200", saveOldSharedTab.Code, saveOldSharedTab.Body.String())
+	}
 	redirFromFolder := doHostReq(t, a, http.MethodGet, preFolderURL, nil, func(r *http.Request) {
 		r.Header.Set("Sec-Fetch-Dest", "document")
 	})
@@ -806,6 +862,7 @@ func TestStorageKeyStripped(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.startServed()
+	t.Cleanup(func() { a.served.Close() })
 	if _, refusal, err := a.serveFolderNamed(servedDir, "servedapps"); err != nil || refusal != nil {
 		t.Fatalf("serveFolderNamed: err=%v refusal=%+v", err, refusal)
 	}
@@ -842,5 +899,571 @@ func TestStorageKeyStripped(t *testing.T) {
 	diskServed, _ := os.ReadFile(servedApp)
 	if strings.Contains(string(diskServed), "data-clay-app") || !strings.Contains(string(diskServed), "entry 3") {
 		t.Fatalf("disk after served save = %q, want entry 3 without data-clay-app", string(diskServed))
+	}
+}
+
+// TestLocateFileRevokesOldRootsAndNeverDoubleRegisters guards Carbon 1:
+// Locate File… (from launcher and Settings) never routes a site before
+// d.store.Locate commits, never leaves a file double-registered across two live
+// sites or pollutes SiteSlugs, and revokes old trusted and opened read roots on
+// app:<id> when locating onto a different or OwnerElsewhere file.
+// Bugs that fail it: resolveLaunch or documentURL running before locateFile, or
+// MoveRegistration keeping oldDir's rr.opened.
+func TestLocateFileRevokesOldRootsAndNeverDoubleRegisters(t *testing.T) {
+	a, _, _ := htmlFileAppsTestApp(t)
+	t.Cleanup(a.closeHTMLFileApps)
+	a.tierStore().SetDeveloper(false)
+
+	vault := filepath.Join(a.rt.home, "vault")
+	secrets := filepath.Join(a.rt.home, "secrets")
+	downloads := filepath.Join(a.rt.home, "Downloads")
+	folderA := filepath.Join(a.rt.home, "folderA")
+	for _, d := range []string{vault, secrets, downloads, folderA} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := a.trustFolderOnlyForTest(vault); err != nil {
+		t.Fatal(err)
+	}
+	writeTestFile(t, filepath.Join(vault, "credentials.json"), `{"apiKey":"SECRET"}`)
+	writeTestFile(t, filepath.Join(secrets, "token.txt"), "GRANTED_SECRET")
+	origApp := filepath.Join(vault, "mine.htmlclay")
+	evilPick := filepath.Join(downloads, "stranger.htmlclay")
+	writeTestFile(t, origApp, `<!DOCTYPE html><html documentid="11111111-1111-4111-8111-111111111111"><head><title>Mine</title><script>window.mine=1</script></head><body>mine</body></html>`)
+	writeTestFile(t, evilPick, `<!DOCTYPE html><html documentid="22222222-2222-4222-8222-222222222222"><head><title>Stranger</title><script>window.evil=2</script></head><body>evil</body></html>`)
+	downloadedHere(t, a, real(t, evilPick))
+
+	go answerInstall(t, a, installAnswerInstall)
+	if err := a.installHTMLFileApp(origApp); err != nil {
+		t.Fatal(err)
+	}
+	rec, _ := a.htmlFileApps.store.ForDocument(origApp)
+	origURL, _ := a.documentURL(origApp)
+	ou, _ := hostSlug(t, origURL)
+	if err := hostOf(t, a, real(t, origApp)).sessions.GrantReadRoot(real(t, secrets)); err != nil {
+		t.Fatal(err)
+	}
+	beforeW := doHostReq(t, a, http.MethodGet, ou.Scheme+"://"+ou.Host+"/vault/credentials.json", nil, func(r *http.Request) {
+		r.Header.Set("Referer", origURL)
+		r.Header.Set("Sec-Fetch-Dest", "empty")
+	})
+	if beforeW.Code != http.StatusOK {
+		t.Fatalf("before locateHTMLFileApp, GET /vault/credentials.json = %d, want 200", beforeW.Code)
+	}
+	beforeGrantW := doHostReq(t, a, http.MethodGet, ou.Scheme+"://"+ou.Host+"/secrets/token.txt", nil, func(r *http.Request) {
+		r.Header.Set("Referer", origURL)
+		r.Header.Set("Sec-Fetch-Dest", "empty")
+	})
+	if beforeGrantW.Code != http.StatusOK {
+		t.Fatalf("before locateHTMLFileApp, GET /secrets/token.txt = %d, want 200", beforeGrantW.Code)
+	}
+	if err := os.Remove(origApp); err != nil {
+		t.Fatal(err)
+	}
+	launch := a.locateHTMLFileApp(rec, evilPick)
+	if launch.Type != "launch" || launch.Owner != string(htmlfileapps.OwnerElsewhere) {
+		t.Fatalf("locateHTMLFileApp = %+v, want launch with Owner=elsewhere", launch)
+	}
+	lu, _ := hostSlug(t, launch.URL)
+	leakW := doHostReq(t, a, http.MethodGet, lu.Scheme+"://"+lu.Host+"/vault/credentials.json", nil, func(r *http.Request) {
+		r.Header.Set("Referer", launch.URL)
+		r.Header.Set("Sec-Fetch-Dest", "empty")
+	})
+	if leakW.Code != http.StatusForbidden {
+		t.Fatalf("after locateHTMLFileApp onto stranger, GET /vault/credentials.json = %d %s, want 403", leakW.Code, leakW.Body.String())
+	}
+	grantLeakW := doHostReq(t, a, http.MethodGet, lu.Scheme+"://"+lu.Host+"/secrets/token.txt", nil, func(r *http.Request) {
+		r.Header.Set("Referer", launch.URL)
+		r.Header.Set("Sec-Fetch-Dest", "empty")
+	})
+	if grantLeakW.Code != http.StatusForbidden {
+		t.Fatalf("after locateHTMLFileApp onto stranger, GET /secrets/token.txt = %d %s, want 403", grantLeakW.Code, grantLeakW.Body.String())
+	}
+
+	// Settings Locate File… on a madeByHTMLClay app in ~/folderA -> ~/Downloads/other.htmlclay.
+	madeApp := filepath.Join(folderA, "writer.htmlclay")
+	writeTestFile(t, filepath.Join(folderA, "notes.txt"), "PRIVATE_NOTES")
+	otherDL := filepath.Join(downloads, "other.htmlclay")
+	writeTestFile(t, madeApp, `<!DOCTYPE html><html documentid="33333333-3333-4333-8333-333333333333"><head><title>Writer</title><script>window.writer=1</script></head><body>w</body></html>`)
+	writeTestFile(t, otherDL, `<!DOCTYPE html><html documentid="44444444-4444-4444-8444-444444444444"><head><title>Other</title><script>window.other=2</script></head><body>o</body></html>`)
+	madeHere(t, a, real(t, madeApp))
+	downloadedHere(t, a, real(t, otherDL))
+
+	go answerInstall(t, a, installAnswerInstall)
+	if err := a.installHTMLFileApp(madeApp); err != nil {
+		t.Fatal(err)
+	}
+	madeRec, _ := a.htmlFileApps.store.ForDocument(madeApp)
+	madeURL, _ := a.documentURL(madeApp)
+	mu, _ := hostSlug(t, madeURL)
+	if err := os.Remove(madeApp); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.locateHTMLFileAppAt(madeRec.ID, otherDL); err != nil {
+		t.Fatalf("locateHTMLFileAppAt: %v", err)
+	}
+	canonOther := real(t, otherDL)
+	a.mu.Lock()
+	siteCount := 0
+	for _, s := range a.sites {
+		if _, ok := s.sessions.LookupByPath(canonOther); ok {
+			siteCount++
+		}
+	}
+	a.mu.Unlock()
+	if siteCount > 1 {
+		t.Fatalf("otherDL registered on %d live sites after locateHTMLFileAppAt, want <= 1", siteCount)
+	}
+	if slug := a.rt.cfg.SiteSlug(canonOther); slug != "" {
+		t.Fatalf("locateHTMLFileAppAt polluted SiteSlugs[otherDL] = %q", slug)
+	}
+	openedLeakW := doHostReq(t, a, http.MethodGet, mu.Scheme+"://"+mu.Host+"/folderA/notes.txt", nil, func(r *http.Request) {
+		r.Header.Set("Referer", mu.Scheme+"://"+mu.Host+"/Downloads/other.htmlclay")
+		r.Header.Set("Sec-Fetch-Dest", "empty")
+	})
+	if openedLeakW.Code != http.StatusForbidden {
+		t.Fatalf("after locateHTMLFileAppAt, GET /folderA/notes.txt = %d %s, want 403", openedLeakW.Code, openedLeakW.Body.String())
+	}
+}
+
+// TestBareHostAPIAppSiteTrustedAndViaOsOpenPromotion guards Carbon 3:
+//   - Bare-host /_/api/ POST to an installed app inside a live trusted folder
+//     succeeds (200) because buildAppSite wires TrustedLive and TrustedCovers.
+//   - Opening that app's word URL after a script request created its site
+//     promotes the registration to ViaOsOpen so browser saves succeed (200).
+//
+// Bugs that fail it: buildAppSite leaving TrustedLive nil, or serveAppSlug not
+// promoting ViaTrusted to ViaOsOpen on a page load.
+func TestBareHostAPIAppSiteTrustedAndViaOsOpenPromotion(t *testing.T) {
+	a, _, _ := htmlFileAppsTestApp(t)
+	t.Cleanup(a.closeHTMLFileApps)
+	a.tierStore().SetDeveloper(false)
+
+	appDir := filepath.Join(a.rt.home, "trusted-apps")
+	if err := os.MkdirAll(appDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.trustFolderOnlyForTest(appDir); err != nil {
+		t.Fatal(err)
+	}
+	diaryHTML := `<!DOCTYPE html><html><head><title>Diary</title><script type="application/json" data-rules-name="api" data-rules-version="1">{"entry":"p"}</script></head><body><p>initial</p></body></html>`
+	instDoc := filepath.Join(appDir, "todo.htmlclay")
+	writeTestFile(t, instDoc, diaryHTML)
+	go answerInstall(t, a, installAnswerInstall)
+	if err := a.installHTMLFileApp(instDoc); err != nil {
+		t.Fatal(err)
+	}
+	rec, _ := a.htmlFileApps.store.ForDocument(instDoc)
+	a.closeAppSite(rec.ID)
+
+	bareOrigin := fmt.Sprintf("http://127.0.0.1:%d", a.rt.port)
+	cliPost := doHostReq(t, a, http.MethodPost, bareOrigin+"/_/api/trusted-apps/todo.htmlclay", []byte(`{"entry":"updated-by-cli"}`), func(r *http.Request) {
+		r.Header.Set("Content-Type", "application/json")
+	})
+	if cliPost.Code != http.StatusOK {
+		t.Fatalf("bare-host POST /_/api/ to installed app in trusted folder = %d %s, want 200", cliPost.Code, cliPost.Body.String())
+	}
+
+	wordURL := fmt.Sprintf("http://%s.localhost:%d/trusted-apps/todo.htmlclay", rec.Address, a.rt.port)
+	wu, _ := hostSlug(t, wordURL)
+	pageW := doHostReq(t, a, http.MethodGet, wordURL, nil, func(r *http.Request) {
+		r.Header.Set("Sec-Fetch-Dest", "document")
+	})
+	if pageW.Code != http.StatusOK {
+		t.Fatalf("GET wordURL = %d", pageW.Code)
+	}
+	tok := extractAttrValue(pageW.Body.String(), "savetoken")
+	if tok == "" {
+		t.Fatal("missing savetoken")
+	}
+	// Untrusting appDir afterwards must keep the already-opened tab saving
+	// because serveAppSlug promoted the ViaTrusted registration to ViaOsOpen.
+	a.untrustFolder(appDir)
+	saveW := doHostReq(t, a, http.MethodPost, wu.Scheme+"://"+wu.Host+"/_/save/"+tok, []byte(strings.Replace(diaryHTML, "initial", "saved-by-browser", 1)), func(r *http.Request) {
+		r.Header.Set("Origin", wu.Scheme+"://"+wu.Host)
+		r.Header.Set("Sec-Fetch-Site", "same-origin")
+		r.Header.Set("Save-Token", tok)
+	})
+	if saveW.Code != http.StatusOK {
+		t.Fatalf("browser save after ViaTrusted API request and untrustFolder = %d %s, want 200", saveW.Code, saveW.Body.String())
+	}
+}
+
+// TestPreC5UpgradeHandoffKeptTokensAndLooseOrigin guards Opus 1/2 and Carbon 6:
+//   - Pre-C5 path-keyed update handoff and save-tokens entries for an app whose
+//     numbered label was adopted by initHTMLFileAppAddresses still restore onto
+//     the app site and keep the open window saving.
+//   - A tester's own loose file (trusted at upgrade, not downloaded) whose
+//     folder already has a remembered numbered slug keeps opening there, while
+//     a file opened for the first time without a folder slug gets a word address.
+//
+// Bugs that fail it: restoreHandoffSite/keptSiteStillMapped skipping path-keyed
+// adopted entries, or looseFolderSite ignoring pre-C5 SiteSlugs[dir].
+func TestPreC5UpgradeHandoffKeptTokensAndLooseOrigin(t *testing.T) {
+	a, _, _ := htmlFileAppsTestApp(t)
+	t.Cleanup(a.closeHTMLFileApps)
+	a.tierStore().SetDeveloper(false)
+
+	dir := filepath.Join(a.rt.home, "Downloads")
+	doc := filepath.Join(dir, "budget.htmlclay")
+	page := `<!DOCTYPE html><html><head><title>Budget</title></head><body>v1</body></html>`
+	writeTestFile(t, doc, page)
+	downloadedHere(t, a, doc)
+	rdoc := real(t, doc)
+	a.rt.cfg.RememberSiteSlug(rdoc, "htmlclay7")
+
+	s, tabURL := openSiteURLForTest(t, a, doc)
+	tu, slug := hostSlug(t, tabURL)
+	if slug != "htmlclay7" {
+		t.Fatalf("pre-C5 slug = %q, want htmlclay7", slug)
+	}
+	get := doHostReq(t, a, http.MethodGet, tabURL, nil, nil)
+	token := extractAttrValue(get.Body.String(), "savetoken")
+	if token == "" {
+		t.Fatal("missing savetoken")
+	}
+	handoffEntry := updateHandoffSite{
+		Key:    s.key,
+		Slug:   s.slug,
+		Anchor: s.anchor,
+		Files: []updateHandoffEntry{{
+			Path: rdoc, Via: session.ViaOsOpen, Token: token, Identity: platform.DirIdentity(rdoc),
+		}},
+	}
+	keptEntry := savedTokenSite{
+		Key:    s.key,
+		Slug:   s.slug,
+		Anchor: s.anchor,
+	}
+	a.mu.Lock()
+	s.close()
+	a.removeSiteLocked(s)
+	a.mu.Unlock()
+
+	id := htmlfileapps.NewID()
+	launcher := filepath.Join(a.rt.home, "Applications", "Budget.app")
+	if err := os.MkdirAll(launcher, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.htmlFileApps.store.Put(htmlfileapps.Record{
+		ID: id, Name: "Budget", DocumentPath: rdoc, LauncherPath: launcher, Owner: htmlfileapps.OwnerElsewhere,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	a.initHTMLFileAppAddresses()
+	rec, _ := a.htmlFileApps.store.Get(id)
+	if rec.Address != "htmlclay7" {
+		t.Fatalf("migrated address = %q, want htmlclay7", rec.Address)
+	}
+	if !a.keptSiteStillMapped(keptEntry) {
+		t.Fatal("keptSiteStillMapped returned false for pre-C5 adopted app entry")
+	}
+	restoredSite, restoredCount := a.restoreHandoffSite(handoffEntry, "test upgrade")
+	if restoredSite == nil || restoredCount != 1 {
+		t.Fatalf("restoreHandoffSite = (%v, %d), want live site with 1 file", restoredSite, restoredCount)
+	}
+	save := doHostReq(t, a, http.MethodPost, tu.Scheme+"://"+tu.Host+"/_/save/"+token, []byte(strings.Replace(page, "v1", "v2", 1)), func(r *http.Request) {
+		r.Header.Set("Origin", tu.Scheme+"://"+tu.Host)
+		r.Header.Set("Sec-Fetch-Site", "same-origin")
+		r.Header.Set("Save-Token", token)
+	})
+	if save.Code != http.StatusOK {
+		t.Fatalf("save after pre-C5 -> C5 upgrade = %d %s, want 200", save.Code, save.Body.String())
+	}
+
+	// Pre-C5 tester's own loose file with remembered SiteSlugs[dir] keeps opening there.
+	notesDir := filepath.Join(a.rt.home, "notes")
+	todoDoc := filepath.Join(notesDir, "todo.html")
+	writeTestFile(t, todoDoc, `<!DOCTYPE html><html><body>x</body></html>`)
+	if err := a.tierStore().TrustPath(real(t, todoDoc), false, tier.HowUpgrade); err != nil {
+		t.Fatal(err)
+	}
+	a.rt.cfg.RememberSiteSlug(real(t, notesDir), "htmlclay4")
+	_, u := openSiteURLForTest(t, a, todoDoc)
+	if _, gotSlug := hostSlug(t, u); gotSlug != "htmlclay4" {
+		t.Fatalf("pre-C5 tester loose file moved from htmlclay4 to %q", gotSlug)
+	}
+	// A new loose file in a folder with no remembered numbered slug gets a word address.
+	freshDir := filepath.Join(a.rt.home, "fresh")
+	freshDoc := filepath.Join(freshDir, "new.html")
+	writeTestFile(t, freshDoc, `<!DOCTYPE html><html><body>y</body></html>`)
+	if err := a.tierStore().TrustPath(real(t, freshDoc), false, tier.HowAnswer); err != nil {
+		t.Fatal(err)
+	}
+	_, fu := openSiteURLForTest(t, a, freshDoc)
+	if _, gotSlug := hostSlug(t, fu); !config.IsWordSlug(gotSlug) {
+		t.Fatalf("post-C5 loose file opened at %q, want word slug", gotSlug)
+	}
+}
+
+// TestAppAddressRenameRefreshCaseSpoofAndRelocatable guards Carbon 5, 8, 9, 10, 12:
+//   - Uninstalled server page strips on-disk data-clay-app (Carbon 10).
+//   - Refreshing a pre-rename URL or GET / on an app's word address redirects
+//     302 (Cache-Control: no-store) to the app's current URL (Carbon 8).
+//   - Case-variant URL on a shared folder host redirects to the app's canonical
+//     word URL with no loop (Carbon 5).
+//   - relocatable accepts an installed .html app while still rejecting an
+//     uninstalled .html file (Carbon 12a).
+//   - Moving an open installed app between two served folders sends Moved (Carbon 12b).
+//   - On macOS, a renamed .app bundle heals in both appRecordByAddress and
+//     installedAppAtPath, while a trashed bundle stops serving its address (Carbon 9).
+func TestAppAddressRenameRefreshCaseSpoofAndRelocatable(t *testing.T) {
+	var bundleMu sync.Mutex
+	var bundleMap map[string][]string
+	if runtime.GOOS == "darwin" {
+		origLookup := appsForBundleID
+		appsForBundleID = func(bid string) []string {
+			bundleMu.Lock()
+			defer bundleMu.Unlock()
+			if bundleMap != nil {
+				return bundleMap[bid]
+			}
+			return nil
+		}
+		t.Cleanup(func() { appsForBundleID = origLookup })
+	}
+	a, _, _ := htmlFileAppsTestApp(t)
+	t.Cleanup(a.closeHTMLFileApps)
+	a.tierStore().SetDeveloper(false)
+
+	dir := filepath.Join(a.rt.home, "misc")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	// 1. Uninstalled page carrying data-clay-app on disk has it stripped on GET.
+	spoofDoc := filepath.Join(dir, "spoof.htmlclay")
+	writeTestFile(t, spoofDoc, `<!DOCTYPE html><html data-clay-app="victim-id"><head><title>Spoof</title></head><body>x</body></html>`)
+	madeHere(t, a, spoofDoc)
+	_, spoofURL := openSiteURLForTest(t, a, spoofDoc)
+	spoofGet := doHostReq(t, a, http.MethodGet, spoofURL, nil, nil)
+	if got := extractAttrValue(spoofGet.Body.String(), "data-clay-app"); got != "" {
+		t.Fatalf("uninstalled server page leaked data-clay-app=%q", got)
+	}
+
+	// 2. Refreshing pre-rename URL and GET / on an app's word address redirect 302 no-store to the new URL.
+	renDoc := filepath.Join(dir, "draft.htmlclay")
+	writeTestFile(t, renDoc, `<!DOCTYPE html><html><head><title>Draft</title></head><body>d</body></html>`)
+	go answerInstall(t, a, installAnswerInstall)
+	if err := a.installHTMLFileApp(renDoc); err != nil {
+		t.Fatal(err)
+	}
+	renRec, _ := a.htmlFileApps.store.ForDocument(renDoc)
+	oldTabURL, _ := a.documentURL(renDoc)
+	newDoc := filepath.Join(dir, "final.htmlclay")
+	if err := os.Rename(renDoc, newDoc); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.locateFile(renRec, newDoc); err != nil {
+		t.Fatalf("locateFile: %v", err)
+	}
+	wantNewURL, _ := a.documentURL(newDoc)
+	nu, _ := hostSlug(t, wantNewURL)
+	for _, target := range []string{oldTabURL, nu.Scheme + "://" + nu.Host + "/"} {
+		w := doHostReq(t, a, http.MethodGet, target, nil, func(r *http.Request) {
+			r.Header.Set("Sec-Fetch-Mode", "navigate")
+			r.Header.Set("Sec-Fetch-Dest", "document")
+			r.Header.Set("Sec-Fetch-Site", "same-origin")
+		})
+		if w.Code != http.StatusFound || w.Header().Get("Location") != wantNewURL || w.Header().Get("Cache-Control") != "no-store" {
+			t.Fatalf("GET %s = %d Location=%q Cache-Control=%q, want 302 %q no-store",
+				target, w.Code, w.Header().Get("Location"), w.Header().Get("Cache-Control"), wantNewURL)
+		}
+		cross := doHostReq(t, a, http.MethodGet, target, nil, func(r *http.Request) {
+			r.Header.Set("Sec-Fetch-Mode", "navigate")
+			r.Header.Set("Sec-Fetch-Dest", "document")
+			r.Header.Set("Sec-Fetch-Site", "cross-site")
+		})
+		if cross.Code != http.StatusForbidden {
+			t.Fatalf("cross-site GET %s = %d, want 403", target, cross.Code)
+		}
+	}
+
+	// 3. Case-variant URL on a shared folder host redirects to canonical word URL (macOS/Windows case-insensitive FS).
+	upperDoc := filepath.Join(dir, "FINAL.htmlclay")
+	if fi1, err1 := os.Stat(newDoc); err1 == nil {
+		if fi2, err2 := os.Stat(upperDoc); err2 == nil && os.SameFile(fi1, fi2) {
+			if err := a.trustFolderOnlyForTest(dir); err != nil {
+				t.Fatal(err)
+			}
+			sibling := filepath.Join(dir, "sib.htmlclay")
+			writeTestFile(t, sibling, `<!DOCTYPE html><html><body>sib</body></html>`)
+			madeHere(t, a, real(t, sibling))
+			folderSite, _ := openSiteURLForTest(t, a, sibling)
+			upperFolderURL := fmt.Sprintf("http://%s/misc/FINAL.htmlclay", folderSite.host)
+			upperW := doHostReq(t, a, http.MethodGet, upperFolderURL, nil, func(r *http.Request) {
+				r.Header.Set("Sec-Fetch-Dest", "document")
+			})
+			if upperW.Code != http.StatusFound || upperW.Header().Get("Location") != wantNewURL {
+				t.Fatalf("case-variant folder GET = %d Location=%q, want 302 %q", upperW.Code, upperW.Header().Get("Location"), wantNewURL)
+			}
+			upperWordW := doHostReq(t, a, http.MethodGet, nu.Scheme+"://"+nu.Host+"/misc/FINAL.htmlclay", nil, func(r *http.Request) {
+				r.Header.Set("Sec-Fetch-Dest", "document")
+			})
+			if upperWordW.Code != http.StatusFound || upperWordW.Header().Get("Location") != wantNewURL {
+				t.Fatalf("case-variant word GET = %d Location=%q, want 302 %q", upperWordW.Code, upperWordW.Header().Get("Location"), wantNewURL)
+			}
+		}
+	}
+
+	// 4. relocatable accepts an installed .html app and rejects an uninstalled .html file.
+	htmlApp := filepath.Join(dir, "index.html")
+	plainHTML := filepath.Join(dir, "plain.html")
+	writeTestFile(t, htmlApp, `<!DOCTYPE html><html><head><title>HTMLApp</title></head><body>h</body></html>`)
+	writeTestFile(t, plainHTML, `<!DOCTYPE html><html><head><title>Plain</title></head><body>p</body></html>`)
+	go answerInstall(t, a, installAnswerInstall)
+	if err := a.installHTMLFileApp(htmlApp); err != nil {
+		t.Fatal(err)
+	}
+	makeNav := func(p string) *http.Request {
+		req := httptest.NewRequest(http.MethodGet, "http://htmlclay99.localhost"+p, nil)
+		req.Header.Set("Sec-Fetch-Mode", "navigate")
+		req.Header.Set("Sec-Fetch-Dest", "document")
+		req.Header.Set("Sec-Fetch-Site", "none")
+		return req
+	}
+	if _, _, ok := a.relocatable(makeNav("/misc/index.html")); !ok {
+		t.Fatal("relocatable rejected installed .html app")
+	}
+	if _, _, ok := a.relocatable(makeNav("/misc/plain.html")); ok {
+		t.Fatal("relocatable accepted uninstalled .html file")
+	}
+
+	// 5. Moving an open installed app between two served folders sends Moved.
+	servedA := filepath.Join(a.rt.home, "served-a")
+	servedB := filepath.Join(a.rt.home, "served-b")
+	for _, d := range []string{servedA, servedB} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a.startServed()
+	t.Cleanup(func() { a.served.Close() })
+	if _, refusal, err := a.serveFolderNamed(servedA, "alpha"); err != nil || refusal != nil {
+		t.Fatalf("serveFolderNamed alpha: err=%v refusal=%+v", err, refusal)
+	}
+	if _, refusal, err := a.serveFolderNamed(servedB, "beta"); err != nil || refusal != nil {
+		t.Fatalf("serveFolderNamed beta: err=%v refusal=%+v", err, refusal)
+	}
+	movedApp := filepath.Join(servedA, "board.html")
+	writeTestFile(t, movedApp, `<!DOCTYPE html><html><head><title>Board</title></head><body>b</body></html>`)
+	go answerInstall(t, a, installAnswerInstall)
+	if err := a.installHTMLFileApp(movedApp); err != nil {
+		t.Fatal(err)
+	}
+	movedRec, _ := a.htmlFileApps.store.ForDocument(movedApp)
+	movedSrv := &htmlfileapps.Server{
+		Store:   a.htmlFileApps.store,
+		Resolve: a.resolveLaunch,
+		Logger:  a.rt.logger,
+		Bridge:  a.openAppSession,
+	}
+	a.htmlFileApps.server = movedSrv
+	clientConn, serverConn := net.Pipe()
+	serveDone := make(chan struct{})
+	go func() {
+		defer close(serveDone)
+		movedSrv.ServeChild(serverConn, movedRec.ID, "secret-move")
+	}()
+	t.Cleanup(func() {
+		clientConn.Close()
+		serverConn.Close()
+		<-serveDone
+	})
+	go func() {
+		_, _ = io.WriteString(clientConn, `{"type":"hello","v":3,"id":"`+movedRec.ID+`","pid":77,"secret":"secret-move"}`+"\n")
+	}()
+	reader := bufio.NewReader(clientConn)
+	if _, err := reader.ReadString('\n'); err != nil {
+		t.Fatalf("read launch: %v", err)
+	}
+	frameCh := make(chan htmlfileapps.Frame, 4)
+	go func() {
+		for {
+			line, rerr := reader.ReadString('\n')
+			if rerr != nil {
+				return
+			}
+			var f htmlfileapps.Frame
+			if json.Unmarshal([]byte(line), &f) == nil {
+				frameCh <- f
+			}
+		}
+	}()
+	destApp := filepath.Join(servedB, "sub", "board.html")
+	if err := os.MkdirAll(filepath.Dir(destApp), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(movedApp, destApp); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.locateFile(movedRec, destApp); err != nil {
+		t.Fatalf("locateFile across served folders: %v", err)
+	}
+	var gotMoved htmlfileapps.Frame
+	select {
+	case gotMoved = <-frameCh:
+	case <-time.After(3 * time.Second):
+		t.Fatal("moving installed app between served folders did not send Moved frame")
+	}
+	if gotMoved.Type != "moved" || gotMoved.Path != "/sub/board.html" || gotMoved.File != canonicalPath(destApp) {
+		t.Fatalf("moved frame = %+v, want type=moved path=/sub/board.html file=%q", gotMoved, canonicalPath(destApp))
+	}
+
+	// 6. On macOS, a renamed .app bundle heals in both appRecordByAddress and installedAppAtPath,
+	// while a trashed bundle stops serving its word address.
+	if runtime.GOOS == "darwin" {
+		macDir := filepath.Join(a.rt.home, "mac-apps")
+		if err := os.MkdirAll(macDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		macDoc := filepath.Join(macDir, "planner.htmlclay")
+		writeTestFile(t, macDoc, `<!DOCTYPE html><html><head><title>MacPlanner</title></head><body>p</body></html>`)
+		go answerInstall(t, a, installAnswerInstall)
+		if err := a.installHTMLFileApp(macDoc); err != nil {
+			t.Fatal(err)
+		}
+		macRec, ok := a.htmlFileApps.store.ForDocument(macDoc)
+		if !ok || macRec.LauncherPath == "" {
+			t.Fatal("missing mac launcher")
+		}
+		macURL, _ := a.documentURL(macDoc)
+		a.closeAppSite(macRec.ID)
+
+		renamedLauncher := filepath.Join(filepath.Dir(macRec.LauncherPath), "RenamedMacPlanner.app")
+		if err := os.Rename(macRec.LauncherPath, renamedLauncher); err != nil {
+			t.Fatal(err)
+		}
+		bundleMu.Lock()
+		bundleMap = map[string][]string{macRec.BundleID: {renamedLauncher}}
+		bundleMu.Unlock()
+		healedGet := doHostReq(t, a, http.MethodGet, macURL, nil, nil)
+		if healedGet.Code != http.StatusOK || extractAttrValue(healedGet.Body.String(), "data-clay-app") != macRec.ID {
+			t.Fatalf("renamed launcher GET = %d data-clay-app=%q, want 200 %q",
+				healedGet.Code, extractAttrValue(healedGet.Body.String(), "data-clay-app"), macRec.ID)
+		}
+		if _, byPath := a.installedAppAtPath(macDoc); !byPath {
+			t.Fatal("installedAppAtPath = false after launcher rename")
+		}
+
+		// Trashing the bundle stops serving its word address.
+		trashedLauncher := filepath.Join(a.rt.home, ".Trash", "RenamedMacPlanner.app")
+		if err := os.MkdirAll(filepath.Dir(trashedLauncher), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Rename(renamedLauncher, trashedLauncher); err != nil {
+			t.Fatal(err)
+		}
+		bundleMu.Lock()
+		bundleMap = map[string][]string{macRec.BundleID: {trashedLauncher}}
+		bundleMu.Unlock()
+		trashedGet := doHostReq(t, a, http.MethodGet, macURL, nil, nil)
+		if trashedGet.Code == http.StatusOK {
+			t.Fatalf("trashed launcher word address still served 200")
+		}
+		if _, byPath := a.installedAppAtPath(macDoc); byPath {
+			t.Fatal("installedAppAtPath = true for trashed launcher")
+		}
 	}
 }

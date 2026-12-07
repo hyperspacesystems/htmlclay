@@ -13,4 +13,6 @@ func markDigest(path string) (string, error) {
 	return zoneDigest(string(stream)), nil
 }
 
+func fileMarkDigest(path string) (string, error) { return markDigest(path) }
+
 func localSaveMark(string) bool { return false }

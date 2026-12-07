@@ -25,6 +25,17 @@ func MarkDigest(path string) (string, error) {
 	return markDigest(path)
 }
 
+// FileDownloadMark reports whether path itself carries an operating-system
+// download attribute (macOS quarantine with the download bit, Windows
+// Zone.Identifier for the internet, or Linux user.xdg.origin.url with an
+// internet origin), without consulting the Linux Downloads-folder first-sight
+// table. Used for files HTML Clay itself created, which are not downloads even
+// when saved inside ~/Downloads on Linux.
+func FileDownloadMark(path string) bool {
+	mark, err := fileMarkDigest(path)
+	return err == nil && mark != ""
+}
+
 // LocalSaveMark reports whether path carries a mark that says a program on
 // this computer saved it: on the Mac, a quarantine record whose flags lack the
 // download bit 0x0001, which Preview and other sandboxed apps put on their own

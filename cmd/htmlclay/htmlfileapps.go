@@ -67,6 +67,8 @@ type htmlFileAppsHost struct {
 	server       *htmlfileapps.Server
 	sweepMu      sync.Mutex
 	sweepPending bool
+	sweepTimer   *time.Timer
+	sweepWG      sync.WaitGroup
 	sweptAt      time.Time
 
 	// grants are the answers the person gave this app's windows, served names
@@ -113,6 +115,7 @@ type htmlFileAppsHost struct {
 	watchMu           sync.Mutex
 	watching          bool
 	watches           map[string]*appWatch
+	watchWG           sync.WaitGroup
 	ownWrites         map[string]ownWriteEcho
 	startupDone       chan struct{}
 	scriptCheckCtx    context.Context
@@ -248,10 +251,16 @@ func (a *app) readInstallFacts(absPath string) (installFacts, error) {
 	if err != nil {
 		return installFacts{}, err
 	}
-	first, _ := a.firstSight(absPath)
-	owner, mark, err := htmlfileapps.DecideOwner(absPath, first)
-	if err != nil {
-		return installFacts{}, err
+	var owner htmlfileapps.Owner
+	var mark string
+	if a.madeByHTMLClay(absPath) {
+		owner = htmlfileapps.OwnerYours
+	} else {
+		first, _ := a.firstSight(absPath)
+		owner, mark, err = htmlfileapps.DecideOwner(absPath, first)
+		if err != nil {
+			return installFacts{}, err
+		}
 	}
 	declaration, _ := htmlfileapps.ParseDeclaration(data)
 	f := installFacts{
@@ -625,7 +634,7 @@ func (a *app) findHTMLFileApp(path string, follow bool) (htmlfileapps.Record, bo
 	abs := canonicalPath(path)
 	records := d.store.List()
 	for _, r := range records {
-		if canonicalPath(r.DocumentPath) != abs {
+		if !sameResolvedPath(r.DocumentPath, abs) {
 			continue
 		}
 		if healed, ok := a.healLauncher(r); ok || appWindowsInProcess {
@@ -656,7 +665,7 @@ func (a *app) findHTMLFileApp(path string, follow bool) (htmlfileapps.Record, bo
 			continue
 		}
 		if moved := a.relocateByBookmark(r); fileExists(moved.DocumentPath) {
-			if canonicalPath(moved.DocumentPath) == abs {
+			if sameResolvedPath(moved.DocumentPath, abs) {
 				return moved, true
 			}
 			continue
@@ -763,12 +772,15 @@ func (a *app) relocateByBookmark(r htmlfileapps.Record) htmlfileapps.Record {
 // window data folder at startup.
 func (a *app) healHTMLFileAppLaunchers() {
 	d := a.htmlFileApps
-	if d == nil {
+	if d == nil || d.closing.Load() {
 		return
 	}
 	d.building.Lock()
 	defer d.building.Unlock()
 	for _, listed := range d.store.List() {
+		if d.closing.Load() {
+			return
+		}
 		if r, ok := d.store.Get(listed.ID); ok {
 			_, _ = a.healLauncher(r)
 		}
@@ -781,12 +793,15 @@ func (a *app) healHTMLFileAppLaunchers() {
 // (moved, or on a disk not mounted) forgets nothing.
 func (a *app) sweepHTMLFileApps() {
 	d := a.htmlFileApps
-	if d == nil {
+	if d == nil || d.closing.Load() {
 		return
 	}
 	d.building.Lock()
 	defer d.building.Unlock()
 	for _, listed := range d.store.List() {
+		if d.closing.Load() {
+			return
+		}
 		r, ok := d.store.Get(listed.ID)
 		if !ok {
 			continue
@@ -986,18 +1001,22 @@ func (a *app) locateHTMLFileApp(r htmlfileapps.Record, picked string) htmlfileap
 	if !isHTMLFile(picked) || inTrash(path) {
 		return htmlfileapps.Launch{Type: "refuse", Code: htmlfileapps.RefuseNotHTML, Path: picked, Title: r.Name}
 	}
-	trial := r
-	trial.DocumentPath = path
-	launch := a.resolveLaunch(trial)
-	if launch.Type != "launch" {
-		return launch
+	validPath, refusal := a.validateDocumentPath(picked)
+	if refusal != nil {
+		code := htmlfileapps.RefuseFailed
+		if refusal.Code == appcore.RefuseFileMissing {
+			code = htmlfileapps.RefuseMissing
+		}
+		return htmlfileapps.Launch{Type: "refuse", Code: code, Path: picked, Title: r.Name}
 	}
-	res, err := a.locateFile(r, path)
-	if err != nil {
+	if _, err := a.locateFile(r, validPath); err != nil {
 		return htmlfileapps.Refuse(htmlfileapps.RefuseFailed)
 	}
-	launch.Owner = string(res.Owner)
-	return launch
+	updated, ok := a.htmlFileApps.store.Get(r.ID)
+	if !ok {
+		return htmlfileapps.Refuse(htmlfileapps.RefuseFailed)
+	}
+	return a.resolveLaunch(updated)
 }
 
 // locateFile points r at the file the person picked. The app's own file at a
@@ -1034,9 +1053,16 @@ func (a *app) locateFile(r htmlfileapps.Record, path string) (htmlfileapps.Locat
 			}
 		}
 	}
+	canonPath := canonicalPath(path)
+	a.detachNonAppSite(canonPath)
+	if !res.Same || res.Owner != htmlfileapps.OwnerYours {
+		// Drop any stale trusted, opened, or granted roots on app:<id> so a
+		// different or non-yours file never inherits the old folder's reach.
+		a.closeAppSite(r.ID)
+	}
 	a.rt.logger.Printf("HTML file apps: %s now opens %s", r.Name, path)
 	if updated, ok := d.store.Get(r.ID); ok {
-		a.afterDocumentMoved(updated, canonicalPath(r.DocumentPath), canonicalPath(path))
+		a.afterDocumentMoved(updated, canonicalPath(r.DocumentPath), canonPath)
 	}
 	a.changed()
 	return res, nil
@@ -1050,10 +1076,17 @@ func (a *app) pickFor(path string) (htmlfileapps.Pick, error) {
 	if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() && info.Size() <= codeset.MaxDocument {
 		data, _ = os.ReadFile(path)
 	}
-	first, _ := a.firstSight(path)
-	owner, mark, err := htmlfileapps.DecideOwner(path, first)
-	if err != nil {
-		return htmlfileapps.Pick{}, err
+	var owner htmlfileapps.Owner
+	var mark string
+	if a.madeByHTMLClay(path) {
+		owner = htmlfileapps.OwnerYours
+	} else {
+		first, _ := a.firstSight(path)
+		var err error
+		owner, mark, err = htmlfileapps.DecideOwner(path, first)
+		if err != nil {
+			return htmlfileapps.Pick{}, err
+		}
 	}
 	pick := htmlfileapps.Pick{Path: path, DocumentID: htmlutil.ReadHTMLClayID(data), Owner: owner, Mark: mark}
 	if set, err := codeset.Of(data); err == nil && data != nil {
@@ -1087,10 +1120,11 @@ func (a *app) locateHTMLFileAppAt(id, picked string) error {
 	if !isHTMLFile(picked) || inTrash(path) {
 		return errNotHTMLFile
 	}
-	if _, refusal := a.documentURL(path); refusal != nil {
+	validPath, refusal := a.validateDocumentPath(picked)
+	if refusal != nil {
 		return refusalError{refusal}
 	}
-	_, err := a.locateFile(r, path)
+	_, err := a.locateFile(r, validPath)
 	return err
 }
 
@@ -1270,7 +1304,18 @@ func (a *app) closeHTMLFileApps() {
 	if d == nil {
 		return
 	}
+	d.sweepMu.Lock()
 	d.closing.Store(true)
+	if d.sweepTimer != nil {
+		d.sweepTimer.Stop()
+		d.sweepTimer = nil
+	}
+	d.sweepPending = false
+	d.sweepMu.Unlock()
+	d.sweepWG.Wait()
+	if d.startupDone != nil {
+		<-d.startupDone
+	}
 	d.watchMu.Lock()
 	cancelScripts := d.scriptCheckCancel
 	d.watchMu.Unlock()
@@ -1416,15 +1461,24 @@ func (d *htmlFileAppsHost) keptAndNever(appID string) ([]appcore.KeptRoot, []str
 func (d *htmlFileAppsHost) sweepSoon(a *app) {
 	d.sweepMu.Lock()
 	defer d.sweepMu.Unlock()
-	if d.sweepPending {
+	if d.sweepPending || d.closing.Load() {
 		return
 	}
 	d.sweepPending = true
 	wait := max(time.Until(d.sweptAt.Add(10*time.Second)), 0)
-	time.AfterFunc(wait, func() {
+	d.sweepTimer = time.AfterFunc(wait, func() {
 		d.sweepMu.Lock()
+		if !d.sweepPending || d.closing.Load() {
+			d.sweepPending = false
+			d.sweepTimer = nil
+			d.sweepMu.Unlock()
+			return
+		}
 		d.sweepPending = false
+		d.sweepTimer = nil
+		d.sweepWG.Add(1)
 		d.sweepMu.Unlock()
+		defer d.sweepWG.Done()
 		a.sweepHTMLFileApps()
 		d.sweepMu.Lock()
 		d.sweptAt = time.Now()

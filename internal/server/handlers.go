@@ -651,9 +651,15 @@ func (s *Server) serveRegistered(w http.ResponseWriter, r *http.Request, f *sess
 			served = s.hooks.AppScripts(r.Context(), f.AbsPath, served, "http://"+r.Host+r.URL.RequestURI())
 		}
 		served = htmlutil.InjectToken(served, f.Token)
-		if r.Header.Get("Clay-Source") != "1" && s.hooks.AppID != nil {
-			if appID := s.hooks.AppID(f.AbsPath); appID != "" {
+		if r.Header.Get("Clay-Source") != "1" {
+			appID := ""
+			if s.hooks.AppID != nil {
+				appID = s.hooks.AppID(f.AbsPath)
+			}
+			if appID != "" {
 				served = htmlutil.InjectAppID(served, appID)
+			} else {
+				served = htmlutil.StripAppID(served)
 			}
 		}
 		served = s.offlineBoot(r, served)

@@ -396,63 +396,78 @@ func TestRandomPortStaysInTheSafeRange(t *testing.T) {
 // is routed to whichever live site serves the file. A browser page is not, and keeps
 // getting the index page.
 func TestBareHostServesAScriptsDataAPIRequestFromTheFolderThatServesIt(t *testing.T) {
-	home, _ := resolveSymlinks(t.TempDir())
-	proj := filepath.Join(home, "proj")
-	notes := filepath.Join(proj, "notes.htmlclay")
-	writeTestFile(t, notes, `<!DOCTYPE html>
+	for _, dev := range []bool{false, true} {
+		t.Run(fmt.Sprintf("developer=%v", dev), func(t *testing.T) {
+			home, _ := resolveSymlinks(t.TempDir())
+			proj := filepath.Join(home, "proj")
+			notes := filepath.Join(proj, "notes.htmlclay")
+			writeTestFile(t, notes, `<!DOCTYPE html>
 <html><head><script type="application/json" data-rules-name="api" data-rules-version="1">{t:"h1"}</script></head>
 <body><h1>REVIEW_CANARY</h1></body></html>
 `)
+			unopened := filepath.Join(home, "elsewhere", "x.htmlclay")
+			writeTestFile(t, unopened, `<!DOCTYPE html>
+<html><head><script type="application/json" data-rules-name="api" data-rules-version="1">{t:"h1"}</script></head>
+<body><h1>PRIVATE_UNOPENED</h1></body></html>
+`)
 
-	a := newTestApp(t, home)
-	if err := a.trustFolderOnlyForTest(proj); err != nil {
-		t.Fatal(err)
-	}
-	liveSite(t, a, proj)
-	bare := "127.0.0.1:" + strconv.Itoa(a.rt.port)
+			a := newTestApp(t, home)
+			if err := a.tierStore().SetDeveloper(dev); err != nil {
+				t.Fatal(err)
+			}
+			if err := a.trustFolderOnlyForTest(proj); err != nil {
+				t.Fatal(err)
+			}
+			liveSite(t, a, proj)
+			bare := "127.0.0.1:" + strconv.Itoa(a.rt.port)
 
-	api := func(target string, mutate func(*http.Request)) *httptest.ResponseRecorder {
-		t.Helper()
-		req := httptest.NewRequest(http.MethodGet, target, nil)
-		req.Host = bare
-		if mutate != nil {
-			mutate(req)
-		}
-		rec := httptest.NewRecorder()
-		a.serveHost(rec, req)
-		return rec
-	}
+			api := func(target string, mutate func(*http.Request)) *httptest.ResponseRecorder {
+				t.Helper()
+				req := httptest.NewRequest(http.MethodGet, target, nil)
+				req.Host = bare
+				if mutate != nil {
+					mutate(req)
+				}
+				rec := httptest.NewRecorder()
+				a.serveHost(rec, req)
+				return rec
+			}
 
-	script := api("/_/api/proj/notes.htmlclay", nil)
-	if script.Code != http.StatusOK || !strings.Contains(script.Body.String(), "REVIEW_CANARY") {
-		t.Fatalf("a local process's data API request on the bare host = %d %q", script.Code, script.Body.String())
-	}
+			script := api("/_/api/proj/notes.htmlclay", nil)
+			if script.Code != http.StatusOK || !strings.Contains(script.Body.String(), "REVIEW_CANARY") {
+				t.Fatalf("a local process's data API request on the bare host = %d %q", script.Code, script.Body.String())
+			}
 
-	crossSite := api("/_/api/proj/notes.htmlclay", func(r *http.Request) {
-		r.Header.Set("Sec-Fetch-Site", "cross-site")
-	})
-	if crossSite.Code == http.StatusOK && strings.Contains(crossSite.Body.String(), "REVIEW_CANARY") {
-		t.Fatalf("a cross-site request was answered with the data: %d %q", crossSite.Code, crossSite.Body.String())
-	}
+			crossSite := api("/_/api/proj/notes.htmlclay", func(r *http.Request) {
+				r.Header.Set("Sec-Fetch-Site", "cross-site")
+			})
+			if crossSite.Code == http.StatusOK && strings.Contains(crossSite.Body.String(), "REVIEW_CANARY") {
+				t.Fatalf("a cross-site request was answered with the data: %d %q", crossSite.Code, crossSite.Body.String())
+			}
 
-	fromElsewhere := api("/_/api/proj/notes.htmlclay", func(r *http.Request) {
-		r.Header.Set("Origin", "http://localhost:3000")
-	})
-	if strings.Contains(fromElsewhere.Body.String(), "REVIEW_CANARY") {
-		t.Fatalf("a browser on another origin was answered with the data: %d %q",
-			fromElsewhere.Code, fromElsewhere.Body.String())
-	}
+			fromElsewhere := api("/_/api/proj/notes.htmlclay", func(r *http.Request) {
+				r.Header.Set("Origin", "http://localhost:3000")
+			})
+			if strings.Contains(fromElsewhere.Body.String(), "REVIEW_CANARY") {
+				t.Fatalf("a browser on another origin was answered with the data: %d %q",
+					fromElsewhere.Code, fromElsewhere.Body.String())
+			}
 
-	noSite := api("/_/api/elsewhere/x.htmlclay", nil)
-	if noSite.Code != http.StatusNotFound || !strings.Contains(noSite.Body.String(), "No open folder") {
-		t.Fatalf("a file no live site serves = %d %q, want 404 No open folder", noSite.Code, noSite.Body.String())
-	}
+			noSite := api("/_/api/elsewhere/x.htmlclay", nil)
+			if noSite.Code != http.StatusNotFound || !strings.Contains(noSite.Body.String(), "No open folder") {
+				t.Fatalf("a file no live site serves = %d %q, want 404 No open folder", noSite.Code, noSite.Body.String())
+			}
+			if slug := a.rt.cfg.SiteSlug(real(t, unopened)); slug != "" {
+				t.Fatalf("unopened bare-host probe allocated SiteSlug %q", slug)
+			}
 
-	escape := api("/_/api/proj/notes.htmlclay", func(r *http.Request) {
-		r.URL.Path = "/_/api/../../etc/x.htmlclay"
-	})
-	if escape.Code != http.StatusNotFound || !strings.Contains(escape.Body.String(), "No open folder") {
-		t.Fatalf("a path that escapes home = %d %q, want 404 No open folder", escape.Code, escape.Body.String())
+			escape := api("/_/api/proj/notes.htmlclay", func(r *http.Request) {
+				r.URL.Path = "/_/api/../../etc/x.htmlclay"
+			})
+			if escape.Code != http.StatusNotFound || !strings.Contains(escape.Body.String(), "No open folder") {
+				t.Fatalf("a path that escapes home = %d %q, want 404 No open folder", escape.Code, escape.Body.String())
+			}
+		})
 	}
 }
 

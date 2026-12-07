@@ -49,9 +49,15 @@ func (s *rootServer) serveHtml(w http.ResponseWriter, r *http.Request, filePath,
 		if s.appScripts != nil && (dest == "" || dest == "document") {
 			served = s.appScripts(r.Context(), realOrSame(filePath), served, "http://"+r.Host+r.RequestURI)
 		}
-		if s.appID != nil && (dest == "" || dest == "document") {
-			if id := s.appID(realOrSame(filePath)); id != "" {
+		if dest == "" || dest == "document" {
+			id := ""
+			if s.appID != nil {
+				id = s.appID(realOrSame(filePath))
+			}
+			if id != "" {
 				served = htmlutil.InjectAppID(served, id)
+			} else {
+				served = htmlutil.StripAppID(served)
 			}
 		}
 		if s.offlineBoot != nil && dest == "document" {

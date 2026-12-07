@@ -99,6 +99,7 @@ func TestSafeName(t *testing.T) {
 		"Safe\u202Elive\u200DApp\u202C":  "SafeliveApp",
 		"\uFEFF\u2066Invoice\u2069\u200B\u200F\u2028Tool": "InvoiceTool",
 		"\u202E\u200D\u200B\uFEFF":                        "fallback",
+		"Soft\u00ADHyphen\u2061App":                       "SoftHyphenApp",
 	}
 	for in, want := range cases {
 		if got := SafeName(in, "fallback"); got != want {
@@ -242,5 +243,38 @@ func TestInstallIDOf(t *testing.T) {
 	}
 	if got := InstallIDOf(filepath.Join(t.TempDir(), "Gone.app")); got != "" {
 		t.Fatalf("InstallIDOf missing = %q", got)
+	}
+}
+
+// Store.ForDocument matches case-variant spellings of the same file on
+// case-insensitive volumes (macOS APFS / Windows NTFS) so a mixed-case URL
+// cannot bypass app lookup. Bug that fails it: comparing r.DocumentPath == absPath.
+func TestStoreForDocumentCaseVariant(t *testing.T) {
+	dir := t.TempDir()
+	lower := filepath.Join(dir, "planner.htmlclay")
+	upper := filepath.Join(dir, "PLANNER.htmlclay")
+	if err := os.WriteFile(lower, []byte("<html></html>"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	fi1, err1 := os.Stat(lower)
+	fi2, err2 := os.Stat(upper)
+	if err1 != nil || err2 != nil || !os.SameFile(fi1, fi2) {
+		t.Skip("filesystem is case-sensitive")
+	}
+	launcher := filepath.Join(t.TempDir(), "Planner.app")
+	if err := os.MkdirAll(launcher, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	s, err := OpenStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := Record{ID: NewID(), Name: "Planner", DocumentPath: lower, LauncherPath: launcher, InstalledAt: time.Now().UTC()}
+	if err := s.Put(rec); err != nil {
+		t.Fatal(err)
+	}
+	got, ok := s.ForDocument(upper)
+	if !ok || got.ID != rec.ID {
+		t.Fatalf("ForDocument(%q) = (%+v, %v), want %s", upper, got, ok, rec.ID)
 	}
 }

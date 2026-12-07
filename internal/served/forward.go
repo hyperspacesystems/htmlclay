@@ -109,7 +109,7 @@ func (s *rootServer) forwardsToService(r *http.Request, urlPath string, marked b
 	switch {
 	case getOrHead && (urlPath == "/sync" || urlPath == "/live-sync/stream"):
 		return true, ""
-	case getOrHead && !marked && workspaceFramed(r) && framedDocument.MatchString(urlPath):
+	case getOrHead && !marked && aliasHost(r) == "" && workspaceFramed(r) && framedDocument.MatchString(urlPath):
 		return true, ""
 	case post && relayAddress(urlPath) && bareAllowed(urlPath, marked):
 		return true, ""

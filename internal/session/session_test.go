@@ -1049,3 +1049,46 @@ func TestOpenAssetDoesNotReopenRootReplacedBySymlink(t *testing.T) {
 		t.Fatalf("expected not found through the original handle, got %v", err)
 	}
 }
+
+// MoveRegistration releases the old directory's opened read root when the file
+// moves to another directory (or onto a stranger file), matching Unregister.
+// Bug that fails it: MoveRegistration installing the new opened root without
+// releasing rr.opened on filepath.Dir(oldKey).
+func TestMoveRegistrationReleasesOldOpenedRoot(t *testing.T) {
+	home, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	dirA := filepath.Join(home, "folderA")
+	dirB := filepath.Join(home, "folderB")
+	for _, d := range []string{dirA, dirB} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fileA := filepath.Join(dirA, "app.htmlclay")
+	secretA := filepath.Join(dirA, "secret.txt")
+	fileB := filepath.Join(dirB, "stranger.htmlclay")
+	for _, p := range []string{fileA, secretA, fileB} {
+		if err := os.WriteFile(p, []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	m := newTestManager(t, home)
+	m.SetFileOnly()
+	m.SetStranger(func(p string) bool { return SamePath(p, fileB) })
+
+	if _, err := m.Register(fileA, ViaOsOpen); err != nil {
+		t.Fatalf("Register(fileA): %v", err)
+	}
+	if _, _, opened, ok := m.AssetRootOpened(secretA); !ok || !opened {
+		t.Fatalf("before move: AssetRootOpened(secretA) = (%v, %v), want true, true", opened, ok)
+	}
+	if _, err := m.MoveRegistration(fileA, fileB); err != nil {
+		t.Fatalf("MoveRegistration: %v", err)
+	}
+	if _, _, _, ok := m.AssetRootOpened(secretA); ok {
+		t.Fatal("after MoveRegistration out of folderA, folderA's opened read root is still readable")
+	}
+}

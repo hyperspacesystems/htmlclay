@@ -13,6 +13,7 @@ import (
 
 	"github.com/panphora/htmlclay/internal/appcore"
 	"github.com/panphora/htmlclay/internal/browser"
+	"github.com/panphora/htmlclay/internal/config"
 	"github.com/panphora/htmlclay/internal/confirm"
 	"github.com/panphora/htmlclay/internal/htmlfileapps"
 	"github.com/panphora/htmlclay/internal/mirror"
@@ -54,15 +55,16 @@ func (a *app) madeByHTMLClay(absPath string) bool {
 		return false
 	}
 	seen, _ := store.Seen(p)
-	if !rec.Marked && (platform.Downloaded(p) || seen.Downloaded) {
+	if !rec.Marked && (platform.FileDownloadMark(p) || seen.Downloaded) {
 		return false
 	}
 	return true
 }
 
 // looseFolderSite reports whether an uninstalled loose file shares its parent
-// folder's numbered site in a browser tab: files HTML Clay created, or files
-// opened in developer mode with no download mark.
+// folder's numbered site in a browser tab: files HTML Clay created, files
+// opened in developer mode with no download mark, or a tester's own pre-C5
+// loose file whose folder already has a remembered numbered slug.
 func (a *app) looseFolderSite(absPath string) bool {
 	if a.madeByHTMLClay(absPath) {
 		return true
@@ -74,9 +76,23 @@ func (a *app) looseFolderSite(absPath string) bool {
 	if v.Reason == tier.ReasonDeveloper {
 		return true
 	}
+	p := closedPath(absPath)
+	var rec tier.MineRecord
+	var hasRec bool
+	var seen tier.SeenRecord
 	if store := a.tierStore(); store != nil {
-		if rec, ok := store.PathTrust(closedPath(absPath)); ok && rec.How == tier.HowDeveloper {
+		rec, hasRec = store.PathTrust(p)
+		seen, _ = store.Seen(p)
+		if hasRec && rec.How == tier.HowDeveloper {
 			return true
+		}
+	}
+	if (!hasRec || !rec.Marked) && !seen.Downloaded && !platform.FileDownloadMark(p) {
+		dir := filepath.Dir(p)
+		if dir != canonicalPath(a.rt.home) {
+			if slug := a.rt.cfg.SiteSlug(dir); slug != "" && !config.IsWordSlug(slug) {
+				return true
+			}
 		}
 	}
 	return false
@@ -137,21 +153,21 @@ func (a *app) initHTMLFileAppAddresses() {
 }
 
 type adoptedAppState struct {
-	adoptedSlug   string
-	restorable    []session.RestorableRegistration
-	grantedRoots  []string
-	droppedShared bool
+	adoptedSlug  string
+	restorable   []session.RestorableRegistration
+	grantedRoots []string
 }
 
 // prepareAppInstallAddress adopts an existing single-file site label for
 // docPath (keeping any live save token for the open tab) or allocates a new
-// word label, and detaches docPath from any shared folder site.
+// word label. A shared folder site's registration is left in place until its
+// open tab reloads (page loads there redirect to the app's address), so the
+// tab's next save still lands.
 func (a *app) prepareAppInstallAddress(docPath string) (string, adoptedAppState) {
 	a.mu.Lock()
 	a.rt.cfg.SetSlugTaken(a.appAddressTaken)
 	var state adoptedAppState
 	var closingOwn *site
-	var unregisterFrom *site
 	for _, s := range a.sites {
 		if s.closed.Load() {
 			continue
@@ -159,9 +175,6 @@ func (a *app) prepareAppInstallAddress(docPath string) (string, adoptedAppState)
 		if s.key == docPath && !s.isAppSite() {
 			closingOwn = s
 			break
-		}
-		if _, ok := s.sessions.LookupByPath(docPath); ok && !s.isAppSite() {
-			unregisterFrom = s
 		}
 	}
 
@@ -184,19 +197,42 @@ func (a *app) prepareAppInstallAddress(docPath string) (string, adoptedAppState)
 		closingOwn.close()
 		a.removeSiteLocked(closingOwn)
 	}
-	if unregisterFrom != nil && unregisterFrom.sessions.Unregister(docPath) {
-		state.droppedShared = true
-	}
 	a.saveConfig("app address " + addr)
 	a.mu.Unlock()
+	return addr, state
+}
 
-	if state.droppedShared && unregisterFrom != nil {
-		unregisterFrom.srv.Core.Forget(docPath)
-		if a.rt.ls != nil {
-			a.rt.ls.DropSubscribers(docPath)
+// detachNonAppSite removes docPath from any non-app live site (closing a
+// one-file loose site or unregistering from a shared folder site) so Locate
+// File… never leaves a file registered on two live sites.
+func (a *app) detachNonAppSite(docPath string) {
+	if docPath == "" {
+		return
+	}
+	a.mu.Lock()
+	var closedOwn []*site
+	var unregistered []*site
+	for _, s := range a.sites {
+		if s.closed.Load() || s.isAppSite() {
+			continue
+		}
+		if s.ownSite() && sameResolvedPath(s.key, docPath) {
+			s.close()
+			a.removeSiteLocked(s)
+			closedOwn = append(closedOwn, s)
+			continue
+		}
+		if s.sessions.Unregister(docPath) {
+			unregistered = append(unregistered, s)
 		}
 	}
-	return addr, state
+	a.mu.Unlock()
+	for _, s := range unregistered {
+		s.srv.Core.Forget(docPath)
+	}
+	if (len(closedOwn) > 0 || len(unregistered) > 0) && a.rt.ls != nil {
+		a.rt.ls.DropSubscribers(docPath)
+	}
 }
 
 func (a *app) rollbackAdoptedAppAddress(docPath, addr string, state adoptedAppState) {
@@ -284,13 +320,29 @@ func (a *app) appRecordByID(appID string) (htmlfileapps.Record, bool) {
 	return a.htmlFileApps.store.Get(appID)
 }
 
+func (a *app) liveAppRecord(r htmlfileapps.Record) (htmlfileapps.Record, bool) {
+	if appWindowsInProcess {
+		return r, true
+	}
+	if healed, ok := a.healLauncher(r); ok {
+		return healed, true
+	}
+	if r.BundleID == "" && htmlfileapps.LauncherPresent(r.LauncherPath) {
+		return r, true
+	}
+	return htmlfileapps.Record{}, false
+}
+
 func (a *app) appRecordByAddress(slug string) (htmlfileapps.Record, bool) {
 	if a == nil || a.htmlFileApps == nil || a.htmlFileApps.store == nil || slug == "" {
 		return htmlfileapps.Record{}, false
 	}
 	for _, r := range a.htmlFileApps.store.List() {
-		if strings.EqualFold(r.Address, slug) {
-			return r, true
+		if !strings.EqualFold(r.Address, slug) {
+			continue
+		}
+		if live, ok := a.liveAppRecord(r); ok {
+			return live, true
 		}
 	}
 	return htmlfileapps.Record{}, false
@@ -300,7 +352,16 @@ func (a *app) installedAppAtPath(absPath string) (htmlfileapps.Record, bool) {
 	if a == nil || a.htmlFileApps == nil || a.htmlFileApps.store == nil || absPath == "" {
 		return htmlfileapps.Record{}, false
 	}
-	return a.htmlFileApps.store.ForDocument(canonicalPath(absPath))
+	abs := canonicalPath(absPath)
+	for _, r := range a.htmlFileApps.store.List() {
+		if !sameResolvedPath(r.DocumentPath, abs) {
+			continue
+		}
+		if live, ok := a.liveAppRecord(r); ok {
+			return live, true
+		}
+	}
+	return htmlfileapps.Record{}, false
 }
 
 func (a *app) installedAppID(absPath string) string {
@@ -503,6 +564,8 @@ func (a *app) buildAppSite(rec htmlfileapps.Record, absPath string) *site {
 			return confirm.Reply{ID: ask.ID, Choice: confirm.ChoiceDeny}, nil
 		},
 		MainFolder:       a.isMainFolder,
+		TrustedCovers:    a.trustedCovers,
+		TrustedLive:      a.trustedLive,
 		AIEditFor:        a.aiEditFor,
 		AskAIEdit:        a.askAIEdit,
 		AIEditFiles:      a.aiEditFiles,
@@ -577,8 +640,10 @@ func (a *app) routeAppSite(rec htmlfileapps.Record, absPath string, via session.
 			return s, rel, ok
 		}
 	}
-	// Ensure no other site holds a duplicate registration for absPath.
-	if other, _, ok := a.lookupLocked(absPath); ok && other != nil && !other.isAppSite() {
+	// Detach any one-file loose site holding absPath; leave a shared folder
+	// site's registration in place so a tab open before install can still save
+	// until it reloads onto the app's address.
+	if other, _, ok := a.lookupLocked(absPath); ok && other != nil && !other.isAppSite() && other.ownSite() {
 		other.sessions.Unregister(absPath)
 	}
 	a.mu.Unlock()
@@ -601,7 +666,7 @@ func (a *app) routeAppSite(rec htmlfileapps.Record, absPath string, via session.
 			return s, rel, ok
 		}
 	}
-	if other, _, ok := a.lookupLocked(absPath); ok && other != nil && !other.isAppSite() {
+	if other, _, ok := a.lookupLocked(absPath); ok && other != nil && !other.isAppSite() && other.ownSite() {
 		other.sessions.Unregister(absPath)
 	}
 	rel, ok := a.registerLocked(pending, absPath, via)
@@ -634,6 +699,9 @@ func (a *app) restoreAppHandoffSite(appID string, entry updateHandoffSite, from 
 
 	s := a.buildAppSite(rec, docPath)
 	a.syncAppSiteTrustedRoot(s, rec.ID)
+	if rec.Owner != htmlfileapps.OwnerYours {
+		entry.GrantedRoots = nil
+	}
 	n := a.restoreHandoffFiles(s, entry, from)
 
 	a.mu.Lock()
@@ -705,12 +773,9 @@ func (a *app) serveAppSlug(w http.ResponseWriter, r *http.Request, slug string) 
 			RedirectFor: func(rel string) string {
 				abs := filepath.Join(mount.folder.Path, filepath.FromSlash(rel))
 				if other, exists := a.installedAppAtPath(abs); exists {
-					other = a.ensureAppAddress(other)
-					target := fileURL(siteHost(other.Address, a.rt.port), rel)
-					if r.URL.RawQuery != "" {
-						target += "?" + r.URL.RawQuery
+					if target, ok := a.appRedirectURL(other, other.DocumentPath, r.URL.RawQuery); ok {
+						return target
 					}
-					return target
 				}
 				return ""
 			},
@@ -740,8 +805,29 @@ func (a *app) serveAppSlug(w http.ResponseWriter, r *http.Request, slug string) 
 		a.serveRetired(w, r, slug)
 		return true
 	}
+	if sitePageLoad(r) && fileExists(docPath) && !inTrash(docPath) {
+		if rel := extractSiteHTMLRel(r.URL.Path); rel != "" {
+			if abs, err := server.ValidatePath(rel, s.sessions.HomeDir()); err == nil && sameResolvedPath(abs, docPath) {
+				if !s.sessions.Via(docPath).Has(session.ViaOsOpen) {
+					_, _ = s.sessions.Register(docPath, session.ViaOsOpen)
+				}
+			}
+		}
+	}
 	a.dispatch(w, r, s, slug)
 	return true
+}
+
+func eligibleAppSelfRedirect(r *http.Request) bool {
+	if !sitePageLoad(r) {
+		return false
+	}
+	switch r.Header.Get("Sec-Fetch-Site") {
+	case "", "none", "same-origin":
+		return true
+	default:
+		return false
+	}
 }
 
 func sitePageLoad(r *http.Request) bool {
@@ -787,11 +873,23 @@ func hasActiveSiteMarkupExt(urlPath string) bool {
 func (a *app) interceptSiteRequest(w http.ResponseWriter, r *http.Request, s *site) bool {
 	if s.isAppSite() {
 		appID, _ := appIDFromSiteKey(s.key)
+		rec, hasRec := a.appRecordByID(appID)
 		ownAbs := ""
-		if rec, ok := a.appRecordByID(appID); ok {
+		if hasRec {
 			ownAbs = canonicalPath(rec.DocumentPath)
 		} else if regs := s.sessions.Registrations(); len(regs) > 0 {
 			ownAbs = canonicalPath(regs[0].Path)
+		}
+		if r.URL.Path == "/" {
+			if hasRec && eligibleAppSelfRedirect(r) && ownAbs != "" && fileExists(ownAbs) {
+				if target, ok := a.appRedirectURL(rec, ownAbs, r.URL.RawQuery); ok {
+					w.Header().Set("Cache-Control", "no-store")
+					http.Redirect(w, r, target, http.StatusFound)
+					return true
+				}
+			}
+			http.Error(w, "Forbidden", http.StatusForbidden)
+			return true
 		}
 		if apiRel, ok := strings.CutPrefix(r.URL.Path, "/_/api/"); ok {
 			abs, err := server.ValidatePath(apiRel, s.sessions.HomeDir())
@@ -813,10 +911,24 @@ func (a *app) interceptSiteRequest(w http.ResponseWriter, r *http.Request, s *si
 		if rel := extractSiteHTMLRel(r.URL.Path); rel != "" {
 			abs, err := server.ValidatePath(rel, s.sessions.HomeDir())
 			if err == nil && sameResolvedPath(abs, ownAbs) {
+				if hasRec && canonicalPath(abs) != ownAbs && sitePageLoad(r) {
+					if target, ok := a.appRedirectURL(rec, ownAbs, r.URL.RawQuery); ok {
+						w.Header().Set("Cache-Control", "no-store")
+						http.Redirect(w, r, target, http.StatusFound)
+						return true
+					}
+				}
 				return false
 			}
-			if err == nil && sitePageLoad(r) {
+			if err == nil && fileExists(abs) && sitePageLoad(r) {
 				if target, ok := a.neighbourRedirectTarget(s, abs, rel, r.URL.RawQuery); ok {
+					w.Header().Set("Cache-Control", "no-store")
+					http.Redirect(w, r, target, http.StatusFound)
+					return true
+				}
+			}
+			if hasRec && eligibleAppSelfRedirect(r) && ownAbs != "" && fileExists(ownAbs) && (err != nil || !fileExists(abs)) {
+				if target, ok := a.appRedirectURL(rec, ownAbs, r.URL.RawQuery); ok {
 					w.Header().Set("Cache-Control", "no-store")
 					http.Redirect(w, r, target, http.StatusFound)
 					return true
@@ -841,7 +953,11 @@ func (a *app) interceptSiteRequest(w http.ResponseWriter, r *http.Request, s *si
 		return false
 	}
 	if rec, ok := a.installedAppAtPath(abs); ok {
-		if target, ok := a.appRedirectURL(rec, abs, r.URL.RawQuery); ok {
+		s.sessions.Unregister(canonicalPath(rec.DocumentPath))
+		if canonAbs := canonicalPath(abs); canonAbs != canonicalPath(rec.DocumentPath) {
+			s.sessions.Unregister(canonAbs)
+		}
+		if target, ok := a.appRedirectURL(rec, rec.DocumentPath, r.URL.RawQuery); ok {
 			w.Header().Set("Cache-Control", "no-store")
 			http.Redirect(w, r, target, http.StatusFound)
 			return true
@@ -861,7 +977,19 @@ func sameResolvedPath(aPath, bPath string) bool {
 	if aPath == "" || bPath == "" {
 		return false
 	}
-	return session.SamePath(canonicalPath(aPath), canonicalPath(bPath))
+	x, y := canonicalPath(aPath), canonicalPath(bPath)
+	if x == y {
+		return true
+	}
+	if !strings.EqualFold(x, y) {
+		return false
+	}
+	if fi1, err1 := os.Stat(x); err1 == nil {
+		if fi2, err2 := os.Stat(y); err2 == nil {
+			return os.SameFile(fi1, fi2)
+		}
+	}
+	return session.SamePath(x, y)
 }
 
 func (a *app) appRedirectURL(rec htmlfileapps.Record, absPath, rawQuery string) (string, bool) {
@@ -958,10 +1086,5 @@ func (a *app) servedInstalledAppRedirect(r *http.Request, folderPath string) (st
 	if !ok {
 		return "", false
 	}
-	rec = a.ensureAppAddress(rec)
-	target := fileURL(siteHost(rec.Address, a.rt.port), cleaned)
-	if r.URL.RawQuery != "" {
-		target += "?" + r.URL.RawQuery
-	}
-	return target, true
+	return a.appRedirectURL(rec, rec.DocumentPath, r.URL.RawQuery)
 }

@@ -478,6 +478,22 @@ func (s *Store) Get(id string) (Record, bool) {
 	return Record{}, false
 }
 
+func sameDocumentPath(a, b string) bool {
+	x, y := filepath.Clean(a), filepath.Clean(b)
+	if x == y {
+		return true
+	}
+	if !strings.EqualFold(x, y) {
+		return false
+	}
+	if fi1, err1 := os.Stat(x); err1 == nil {
+		if fi2, err2 := os.Stat(y); err2 == nil {
+			return os.SameFile(fi1, fi2)
+		}
+	}
+	return runtime.GOOS == "darwin" || runtime.GOOS == "windows"
+}
+
 // ForDocument returns the app installed for the document at absPath. On the Mac a
 // record whose launcher is gone from disk does not count: the person threw it
 // away. On Windows and Linux the record is the app, and a missing shortcut
@@ -486,7 +502,7 @@ func (s *Store) ForDocument(absPath string) (Record, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, r := range s.apps {
-		if r.DocumentPath == absPath && (runtime.GOOS != "darwin" || LauncherPresent(r.LauncherPath)) {
+		if sameDocumentPath(r.DocumentPath, absPath) && (runtime.GOOS != "darwin" || LauncherPresent(r.LauncherPath)) {
 			return r, true
 		}
 	}
@@ -654,21 +670,12 @@ func SafeName(title, fallback string) string {
 func NameOK(title string) bool { return cleanName(title) != "" }
 
 // HiddenRune reports characters page text could use to disguise an app name or
-// question: control characters, line and paragraph separators, bidi overrides,
-// isolates and marks, and zero-width characters. Shared by SafeName and the
-// window question text cleaners so every surface enforces one rule.
+// question: control characters, Unicode format characters (bidi overrides,
+// isolates and marks, zero-width characters, soft hyphens, invisible operators),
+// and line/paragraph separators. Shared by SafeName and the window question
+// text cleaners so every surface enforces one rule.
 func HiddenRune(r rune) bool {
-	switch {
-	case unicode.IsControl(r), unicode.Is(unicode.Zl, r), unicode.Is(unicode.Zp, r):
-		return true
-	case r >= 0x202A && r <= 0x202E, r >= 0x2066 && r <= 0x2069:
-		return true
-	case r == 0x200E, r == 0x200F, r == 0x061C:
-		return true
-	case r >= 0x200B && r <= 0x200D, r == 0x2060, r == 0xFEFF:
-		return true
-	}
-	return false
+	return unicode.IsControl(r) || unicode.Is(unicode.Cf, r) || unicode.Is(unicode.Zl, r) || unicode.Is(unicode.Zp, r)
 }
 
 func cleanName(s string) string {

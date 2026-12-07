@@ -7,6 +7,7 @@ import (
 	"os"
 	"slices"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -392,13 +393,21 @@ func capKeptFiles(sites []savedTokenSite, max int) []savedTokenSite {
 func (a *app) keptSiteStillMapped(e savedTokenSite) bool {
 	if appID, ok := appIDFromSiteKey(e.Key); ok {
 		rec, exists := a.appRecordByID(appID)
-		if !exists || rec.Address != e.Slug {
+		if !exists || !strings.EqualFold(rec.Address, e.Slug) {
 			return false
 		}
 		if owner, err := a.ResolveDocument(rec.DocumentPath); err == nil && owner.Kind == OwnerServed {
 			return false
 		}
 		return true
+	}
+	if e.Key != e.Anchor {
+		if rec, ok := a.installedAppAtPath(e.Key); ok && strings.EqualFold(rec.Address, e.Slug) {
+			if owner, err := a.ResolveDocument(rec.DocumentPath); err == nil && owner.Kind == OwnerServed {
+				return false
+			}
+			return true
+		}
 	}
 	if a.rt.cfg.SiteSlug(e.Key) != e.Slug {
 		return false

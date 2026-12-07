@@ -163,9 +163,13 @@ func (d *htmlFileAppsHost) syncAppWatch(a *app, r htmlfileapps.Record) {
 		d.watches = map[string]*appWatch{}
 	}
 	d.watches[r.ID] = &appWatch{id: r.ID, w: w}
+	d.watchWG.Add(1)
 	d.watchMu.Unlock()
 
-	go a.runAppWatch(r.ID, w)
+	go func() {
+		defer d.watchWG.Done()
+		a.runAppWatch(r.ID, w)
+	}()
 }
 
 func (d *htmlFileAppsHost) stopAppWatch(id string) {
@@ -196,6 +200,7 @@ func (d *htmlFileAppsHost) stopAllAppWatches() {
 	for _, aw := range list {
 		_ = aw.w.Close()
 	}
+	d.watchWG.Wait()
 }
 
 func (a *app) runAppWatch(appID string, w *filewatch.Watcher) {
@@ -372,12 +377,12 @@ func (a *app) afterDocumentMoved(r htmlfileapps.Record, oldPath, newPath string)
 	if oldPath != "" && oldPath != newPath && d.server != nil && d.server.Running(r.ID) {
 		target := reboundURL
 		if target == "" {
-			// Only send a same-origin Moved frame when oldPath and newPath belong
-			// to the same served folder; moves into, out of, or between served
-			// folders cross origins and cannot be rebound via history.replaceState.
-			oldF, oldOK := a.rt.cfg.ServedFolderForPath(oldPath)
-			newF, newOK := a.rt.cfg.ServedFolderForPath(newPath)
-			if oldOK && newOK && oldF.Serving && newF.Serving && oldF.ID == newF.ID {
+			// An installed app keeps its own permanent word address across
+			// served folders, so moving between any two served folders stays on
+			// the same origin and updates the window's URL path via Moved.
+			oldOwner, oldErr := a.ResolveDocument(oldPath)
+			newOwner, newErr := a.ResolveDocument(newPath)
+			if oldErr == nil && newErr == nil && oldOwner.Kind == OwnerServed && newOwner.Kind == OwnerServed {
 				target, _ = a.documentURL(newPath)
 			}
 		}

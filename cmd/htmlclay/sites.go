@@ -335,12 +335,24 @@ func (a *app) discardPendingLocked(s *site) {
 	}
 }
 
-// lookupLocked finds the site where absPath is already registered. Caller holds a.mu.
+// lookupLocked finds the site where absPath is already registered, preferring
+// an app site while a pre-install shared-folder tab stays alive until reload.
+// Caller holds a.mu.
 func (a *app) lookupLocked(absPath string) (*site, string, bool) {
+	var fallback *site
+	var fallbackRel string
 	for _, s := range a.sites {
 		if f, ok := s.sessions.LookupByPath(absPath); ok {
-			return s, f.Rel(), true
+			if s.isAppSite() {
+				return s, f.Rel(), true
+			}
+			if fallback == nil {
+				fallback, fallbackRel = s, f.Rel()
+			}
 		}
+	}
+	if fallback != nil {
+		return fallback, fallbackRel, true
 	}
 	return nil, "", false
 }
@@ -634,6 +646,7 @@ func (a *app) shutdownNow() {
 	parkedPorts := append([]*parked(nil), a.parked...)
 	a.parked = nil
 	a.mu.Unlock()
+	a.stopCore()
 	a.closeHTMLFileApps()
 
 	a.stopRequests()

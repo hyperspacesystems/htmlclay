@@ -1,6 +1,7 @@
 package served
 
 import (
+	"context"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -45,6 +46,7 @@ func TestAliasHost(t *testing.T) {
 	write("timer/lib/helper.js", "window.helper=1")
 	write("timer/img/logo.svg", `<svg xmlns="http://www.w3.org/2000/svg"/>`)
 	notesAbs := write("notes.html", `<!doctype html><html><head><script type="application/json" data-rules-name="api">{"title":"h1"}</script></head><body><h1>Secret Note</h1></body></html>`)
+	write("spoof.html", `<!doctype html><html data-clay-app="victim-app-id"><head><title>Spoof</title></head><body><p>spoof</p></body></html>`)
 
 	host := NewHost(Options{
 		Assets:          assets.ProductFS(),
@@ -205,5 +207,149 @@ func TestAliasHost(t *testing.T) {
 	}
 	if got := do(elsewhereLens, appHost, http.MethodGet, "/timer/style.css", sub, "").Code; got != http.StatusForbidden {
 		t.Fatalf("12b. elsewhere sibling stylesheet = %d, want 403", got)
+	}
+
+	// 13. Uninstalled document strips on-disk data-clay-app (Carbon 10).
+	spoofW := do(root, folderHost, http.MethodGet, "/spoof.html", nav, "")
+	if spoofW.Code != http.StatusOK || strings.Contains(spoofW.Body.String(), "data-clay-app") {
+		t.Fatalf("13. uninstalled served page leaked data-clay-app: code=%d body=%s", spoofW.Code, spoofW.Body.String())
+	}
+
+	// 14. Eligible top-level GET / or nonexistent HTML path on the app's word address
+	// redirects 302 (Cache-Control: no-store) to the app's current URL, while cross-site gets 403 (Carbon 8).
+	wantSelf := "http://" + appHost + "/" + appRel
+	for _, target := range []string{"/", "/timer/old.html"} {
+		rw := do(lens, appHost, http.MethodGet, target, nav, "")
+		if rw.Code != http.StatusFound || rw.Header().Get("Location") != wantSelf || rw.Header().Get("Cache-Control") != "no-store" {
+			t.Fatalf("14. GET %s on appHost = %d Location=%q Cache-Control=%q, want 302 %q no-store",
+				target, rw.Code, rw.Header().Get("Location"), rw.Header().Get("Cache-Control"), wantSelf)
+		}
+		cross := do(lens, appHost, http.MethodGet, target, map[string]string{
+			"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "document",
+		}, "")
+		if cross.Code != http.StatusForbidden {
+			t.Fatalf("14b. cross-site GET %s on appHost = %d, want 403", target, cross.Code)
+		}
+	}
+
+	// 15. Case-variant app path on case-insensitive FS redirects to canonical casing (no loop) and accepts save (Carbon 5).
+	upperAbs := filepath.Join(dir, "timer", "APP.html")
+	if fi1, err1 := os.Stat(appAbs); err1 == nil {
+		if fi2, err2 := os.Stat(upperAbs); err2 == nil && os.SameFile(fi1, fi2) {
+			cw := do(lens, appHost, http.MethodGet, "/timer/APP.html", nav, "")
+			if cw.Code != http.StatusFound || cw.Header().Get("Location") != wantSelf {
+				t.Fatalf("15a. case-variant GET /timer/APP.html = %d Location=%q, want 302 %q", cw.Code, cw.Header().Get("Location"), wantSelf)
+			}
+			cSave := do(lens, appHost, http.MethodPost, "/_/save", saveFrom(appHost, "timer/APP.html"), strings.Replace(appHTML, "v1", "v4 case save", 1))
+			if cSave.Code != http.StatusOK {
+				t.Fatalf("15b. case-variant POST /_/save = %d %s, want 200", cSave.Code, cSave.Body.String())
+			}
+		}
+	}
+}
+
+type testRoundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f testRoundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// TestAliasHostWorkspaceFrameRunsAppPolicy guards Carbon 2: ?workspace-frame on
+// an app's alias word address never proxies directly to the Node service, so
+// AppServed script CSP, X-Clay-Served, AppScripts, and data-clay-app still run.
+// Bug that fails it: forwardsToService omitting aliasHost(r) == "" on workspaceFramed(r).
+func TestAliasHostWorkspaceFrameRunsAppPolicy(t *testing.T) {
+	const (
+		folderHost = "projects.htmlclay.localhost:1212"
+		appHost    = "htmlclay-fig.localhost:1212"
+		appRel     = "timer/app.html"
+		appID      = "app-id-fig-wf"
+	)
+	dir := t.TempDir()
+	p := filepath.Join(dir, filepath.FromSlash(appRel))
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	appHTML := `<!doctype html><html><head><title>Timer</title></head><body><p>v1</p></body></html>`
+	if err := os.WriteFile(p, []byte(appHTML), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	appAbs := realOrSame(p)
+
+	appServedCalls, appScriptsCalls, proxyCalls := 0, 0, 0
+	host := NewHost(Options{
+		Assets:          assets.ProductFS(),
+		CompileTailwind: func(string) (string, error) { return "", nil },
+		Service:         true,
+		Dashboard:       "http://htmlclay.localhost:1212",
+		AppID: func(absPath string) string {
+			if absPath == appAbs {
+				return appID
+			}
+			return ""
+		},
+		AppScripts: func(ctx context.Context, absPath string, served []byte, documentURL string) []byte {
+			if absPath == appAbs {
+				appScriptsCalls++
+			}
+			return served
+		},
+		AppServed: func(absPath string, stored, served []byte, documentURL string) (nonce, policy string) {
+			if absPath == appAbs {
+				appServedCalls++
+				return "nonce-wf", "script-src 'self'"
+			}
+			return "", ""
+		},
+	})
+	t.Cleanup(host.Close)
+	if err := host.SetServicePeer("http://127.0.0.1:19999", strings.Repeat("a", 64), strings.Repeat("b", 16)); err != nil {
+		t.Fatalf("SetServicePeer: %v", err)
+	}
+	root, err := host.AddRoot(RootSpec{ID: "projects", Path: dir, PublicHost: folderHost})
+	if err != nil {
+		t.Fatal(err)
+	}
+	root.(*rootServer).serviceProxy.Transport = testRoundTripFunc(func(r *http.Request) (*http.Response, error) {
+		proxyCalls++
+		hdr := make(http.Header)
+		hdr.Set("Content-Type", "text/html; charset=utf-8")
+		return &http.Response{StatusCode: http.StatusOK, Header: hdr, Body: io.NopCloser(strings.NewReader(appHTML)), Request: r}, nil
+	})
+	lens := AppLens(root, AppLensOptions{
+		FolderHost:    folderHost,
+		AliasHost:     appHost,
+		AppRel:        appRel,
+		SiblingAssets: true,
+	})
+
+	req := httptest.NewRequest(http.MethodGet, "http://"+appHost+"/"+appRel+"?workspace-frame=0", nil)
+	req.Host = appHost
+	req.Header.Set("User-Agent", "HTMLClayApp/2.0")
+	req.Header.Set("Sec-Fetch-Dest", "document")
+	w := httptest.NewRecorder()
+	lens.ServeHTTP(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", w.Code)
+	}
+	if proxyCalls != 0 {
+		t.Fatalf("workspace-frame on alias host proxied to service (%d calls)", proxyCalls)
+	}
+	if appServedCalls != 1 || appScriptsCalls != 1 {
+		t.Fatalf("appServedCalls=%d appScriptsCalls=%d, want 1 and 1", appServedCalls, appScriptsCalls)
+	}
+	if w.Header().Get("X-Clay-Served") != "nonce-wf" {
+		t.Fatalf("X-Clay-Served = %q, want nonce-wf", w.Header().Get("X-Clay-Served"))
+	}
+	if !strings.Contains(w.Body.String(), `data-clay-app="`+appID+`"`) {
+		t.Fatalf("missing data-clay-app in body: %s", w.Body.String())
+	}
+	hasCSP := false
+	for _, v := range w.Header().Values("Content-Security-Policy") {
+		if v == "script-src 'self'" {
+			hasCSP = true
+		}
+	}
+	if !hasCSP {
+		t.Fatalf("missing script-src CSP: %v", w.Header().Values("Content-Security-Policy"))
 	}
 }

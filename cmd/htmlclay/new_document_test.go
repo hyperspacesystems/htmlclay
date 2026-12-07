@@ -61,19 +61,62 @@ func TestNewDocumentKeepsItsSourcesStanding(t *testing.T) {
 		t.Fatal("a copy whose code the page changed is recorded as the person's own")
 	}
 
-	// A stranger's script cannot make files until the person answers its
-	// warning, and Don't allow keeps it so.
+	// A narrowed loose download outside any trusted folder cannot make sibling
+	// files even after Allow or TrustPath(..., HowCommand) (Carbon 4).
 	if _, err := a.newDocumentForPage(stranger, session.ViaOsOpen, []byte(blank)); !errors.As(err, new(server.ActionRefusal)) {
 		t.Fatalf("a stranger nobody allowed made a copy: %v", err)
-	}
-	if _, err := os.Stat(filepath.Join(folder, "shared-new.htmlclay")); err == nil {
-		t.Fatal("the refused copy was written")
 	}
 	v := a.tierOf(stranger)
 	if err := a.allowDocument(real(t, stranger), v.Code); err != nil {
 		t.Fatal(err)
 	}
-	if v := a.tierOf(newDocument(stranger, blank, "shared-new.htmlclay")); v.Tier != tier.Unknown || v.Reason != tier.ReasonDownloaded {
-		t.Fatalf("a blank copy of a download is %s %s, want unknown and downloaded", v.Tier, v.Reason)
+	if _, err := a.newDocumentForPage(stranger, session.ViaOsOpen, []byte(blank)); !errors.As(err, new(server.ActionRefusal)) {
+		t.Fatalf("a narrowed loose download after Allow made a copy: %v", err)
+	}
+	if err := a.tierStore().TrustPath(real(t, stranger), true, tier.HowCommand); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.newDocumentForPage(stranger, session.ViaOsOpen, []byte(blank)); !errors.As(err, new(server.ActionRefusal)) {
+		t.Fatalf("a narrowed loose download after HowCommand made a copy: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(folder, "shared-new.htmlclay")); err == nil {
+		t.Fatal("the refused copy was written")
+	}
+
+	// Inside a live trusted folder, a downloaded document still waits for Allow,
+	// and once allowed its blank copy stays unknown and downloaded (never minted HowNewDocument).
+	trustedDir := filepath.Join(a.rt.home, "trusted")
+	if err := os.MkdirAll(trustedDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.trustFolderOnlyForTest(trustedDir); err != nil {
+		t.Fatal(err)
+	}
+	trustedStranger := filepath.Join(trustedDir, "shared.htmlclay")
+	writeTestFile(t, trustedStranger, tierTestPage)
+	downloadedHere(t, a, trustedStranger)
+	if _, err := a.newDocumentForPage(trustedStranger, session.ViaOsOpen, []byte(blank)); !errors.As(err, new(server.ActionRefusal)) {
+		t.Fatalf("an unallowed download in a trusted folder made a copy: %v", err)
+	}
+	trustedStrangerReal := real(t, trustedStranger)
+	waitFor(t, "the unallowed download question to settle", func() bool {
+		a.helperStateMu.Lock()
+		defer a.helperStateMu.Unlock()
+		return !a.documentAsking[trustedStrangerReal]
+	})
+	tv := a.tierOf(trustedStranger)
+	if err := a.allowDocument(trustedStrangerReal, tv.Code); err != nil {
+		t.Fatal(err)
+	}
+	copyURL, err := a.newDocumentForPage(trustedStranger, session.ViaOsOpen, []byte(blank))
+	if err != nil {
+		t.Fatalf("new document from allowed download in trusted folder: %v", err)
+	}
+	if !strings.HasSuffix(copyURL, "/shared-new.htmlclay") {
+		t.Fatalf("trusted copy url = %q", copyURL)
+	}
+	trustedCopy := filepath.Join(real(t, trustedDir), "shared-new.htmlclay")
+	if cv := a.tierOf(trustedCopy); cv.Tier != tier.Unknown || cv.Reason != tier.ReasonDownloaded {
+		t.Fatalf("a blank copy of a download is %s %s, want unknown and downloaded", cv.Tier, cv.Reason)
 	}
 }

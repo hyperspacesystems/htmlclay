@@ -188,7 +188,10 @@ func (a *app) relocatable(r *http.Request) (rel, abs string, ok bool) {
 		return "", "", false
 	}
 	rel = strings.TrimPrefix(r.URL.Path, "/")
-	if strings.Contains(rel, "\\") || strings.HasPrefix(rel, "_/") || !strings.EqualFold(filepath.Ext(rel), ".htmlclay") {
+	ext := filepath.Ext(rel)
+	isClay := strings.EqualFold(ext, ".htmlclay")
+	isHTML := strings.EqualFold(ext, ".html")
+	if strings.Contains(rel, "\\") || strings.HasPrefix(rel, "_/") || (!isClay && !isHTML) {
 		return "", "", false
 	}
 	for _, part := range strings.Split(rel, "/") {
@@ -199,6 +202,11 @@ func (a *app) relocatable(r *http.Request) (rel, abs string, ok bool) {
 	abs, err := server.ValidatePath(rel, a.rt.home)
 	if err != nil || session.HasHiddenComponent(a.rt.home, abs) || session.EqualOrUnder(abs, a.rt.configDir) || a.rt.versions.Contains(abs) {
 		return "", "", false
+	}
+	if isHTML {
+		if _, installed := a.installedAppAtPath(abs); !installed {
+			return "", "", false
+		}
 	}
 	return rel, abs, true
 }

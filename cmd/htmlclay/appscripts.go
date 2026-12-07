@@ -31,6 +31,7 @@ import (
 	"github.com/panphora/htmlclay/internal/confirm"
 	"github.com/panphora/htmlclay/internal/egress"
 	"github.com/panphora/htmlclay/internal/htmlfileapps"
+	"github.com/panphora/htmlclay/internal/session"
 	"github.com/panphora/htmlclay/internal/shellapi"
 )
 
@@ -283,6 +284,11 @@ func attrOf(tok html.Token, key string) (string, bool) {
 // holds exactly the bytes the panel was planned from.
 func (a *app) fixScripts(ctx context.Context, rec htmlfileapps.Record, planned []byte, fixes []scriptFix) error {
 	access, err := a.documentAccess(rec.DocumentPath)
+	if errors.Is(err, ErrNotReachable) && rec.ID != "" {
+		if _, _, ok := a.routeAppSite(rec, canonicalPath(rec.DocumentPath), session.ViaOsOpen); ok {
+			access, err = a.documentAccess(rec.DocumentPath)
+		}
+	}
 	if err != nil {
 		return err
 	}

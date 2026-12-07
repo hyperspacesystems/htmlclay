@@ -238,6 +238,9 @@ func (a *app) agentTrustedAddress(folder string) string {
 // runs on an origin of its own. The download mark is checked first, because a
 // list walks large folders and hashing every file would make it crawl.
 func (a *app) listedAsStranger(absPath string) bool {
+	if a.madeByHTMLClay(absPath) {
+		return false
+	}
 	if platform.Downloaded(absPath) {
 		return true
 	}
