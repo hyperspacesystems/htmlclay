@@ -41,6 +41,13 @@ func claudeTools(level string) []string {
 	return claudeReadTools
 }
 
+// claudeDotDeny keeps Read, Grep and Glob away from every file and folder
+// whose name starts with a dot, at any depth and through links (Claude Code
+// spike, 2026-11-28): a page's question could ask for .env or .git/config.
+// Only the read level gets it: the change level runs for the person's own
+// files, where editing .gitignore is an ordinary request.
+const claudeDotDeny = `{"permissions":{"deny":["Read(**/.*)","Read(**/.*/**)"]}}`
+
 // claudeArgs is the whole command line after the program. --restricted is
 // what holds Claude Code to the folder and keeps a project's hooks, settings
 // and CLAUDE.md from running; --setting-sources "" loads no settings file at
@@ -63,6 +70,9 @@ func claudeArgs(level, model string, schema json.RawMessage) []string {
 		"--verbose",
 		"--max-turns", claudeMaxTurns,
 		"--json-schema", string(schema),
+	}
+	if level == LevelRead {
+		argv = append(argv, "--settings", claudeDotDeny)
 	}
 	if model != "" {
 		argv = append(argv, "--model", model)

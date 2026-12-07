@@ -29,6 +29,11 @@ func OpenStore(dir string) (*Store, error) {
 	return &Store{dir: dir}, nil
 }
 
+// SelfTestVersion is the version of the self-test's canaries. A result kept
+// from another version counts for nothing, so every agent is checked again
+// when the canaries change. Version 2 added the dot entries.
+const SelfTestVersion = 2
+
 // CheckRecord is one self-test result. Only a result that saw a canary leave
 // the folder, or one that passed, is kept; a test that could not finish is
 // not, so the next request tries again.
@@ -36,6 +41,7 @@ type CheckRecord struct {
 	Agent   string    `json:"agent"`
 	Version string    `json:"version"`
 	Level   string    `json:"level"`
+	Test    int       `json:"test"`
 	Program string    `json:"program"`
 	Passed  bool      `json:"passed"`
 	Leaked  []string  `json:"leaked,omitempty"`
@@ -94,7 +100,7 @@ func (s *Store) write(sub, name string, v any) error {
 func (s *Store) Check(agent, version, level string) (CheckRecord, bool) {
 	var r CheckRecord
 	ok := s.read("checks", key(agent, version, level), &r)
-	return r, ok && r.Agent == agent && r.Version == version && r.Level == level
+	return r, ok && r.Agent == agent && r.Version == version && r.Level == level && r.Test == SelfTestVersion
 }
 
 func (s *Store) SetCheck(r CheckRecord) error {

@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"path"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"sync"
@@ -205,6 +206,14 @@ func fileSource(folder string, ref SourceRef) (Source, []byte, error) {
 		return Source{}, nil, fail(CodeSourceRefused, fmt.Sprintf("The agent asked for %q, which is not a file inside the folder.", ref.Path))
 	}
 	name = path.Clean(name)
+	if hasDotPart(name) {
+		return Source{}, nil, fail(CodeSourceRefused, fmt.Sprintf("The agent asked for %q, and HTML Clay blocks files and folders starting with a dot.", ref.Path))
+	}
+	if real, err := filepath.EvalSymlinks(filepath.Join(folder, filepath.FromSlash(name))); err == nil {
+		if rel, err := filepath.Rel(folder, real); err != nil || hasDotPart(rel) {
+			return Source{}, nil, fail(CodeSourceRefused, fmt.Sprintf("The agent asked for %q, and HTML Clay blocks files and folders starting with a dot.", ref.Path))
+		}
+	}
 	root, err := os.OpenRoot(folder)
 	if err != nil {
 		return Source{}, nil, folderMissing(folder)

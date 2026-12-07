@@ -3,7 +3,10 @@ package aitools
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"regexp"
 	"runtime"
 	"strings"
@@ -72,16 +75,26 @@ type agyResult struct {
 
 var agyRefusedTool = regexp.MustCompile(`required the "([a-z_]+)" permission`)
 
-// runAgy runs agy in the folder. agy keeps its sign-in under the person's own
-// home, so HOME is the real one; the session settings replace its permissions.
+// runAgy runs agy in a copy of the folder without its dot entries (see
+// buildAgyView). agy keeps its sign-in under the person's own home, so HOME is
+// the real one; the session settings replace its permissions.
 func runAgy(ctx context.Context, program string, loginEnv []string, home string, c call) (reply, error) {
-	if agyUnsafePath.MatchString(c.Folder) {
+	viewRoot := filepath.Join(c.Scratch, "view")
+	view := filepath.Join(viewRoot, filepath.Base(c.Folder))
+	defer os.RemoveAll(viewRoot)
+	if agyUnsafePath.MatchString(view) {
 		return reply{}, fail(CodeEngineUnsupported, "Gemini (agy) cannot be held to a folder whose path has brackets, commas, quotes or wildcards. Choose another folder or another agent.")
 	}
 	if len(c.Prompt) > agyMaxPrompt {
 		return reply{}, fail(CodeEngineUnsupported, "This request is too long for Gemini (agy). Ask about a smaller part of the folder, or choose another agent.")
 	}
-	argv := append([]string{program}, agyArgs(c.Folder, c.Prompt, c.Model, c.Schema)...)
+	if err := buildAgyView(c.Folder, view); err != nil {
+		if errors.Is(err, errViewTooBig) {
+			return reply{}, fail(CodeEngineUnsupported, "This folder is too big or has too many files for Gemini (agy). Pick a smaller folder, or choose another agent.")
+		}
+		return reply{}, fail(CodeEngineFailed, fmt.Sprintf("HTML Clay could not prepare the folder for Gemini (agy): %v", err))
+	}
+	argv := append([]string{program}, agyArgs(view, c.Prompt, c.Model, c.Schema)...)
 	total := 0
 	for _, a := range argv {
 		total += len(a) + 3
@@ -91,7 +104,7 @@ func runAgy(ctx context.Context, program string, loginEnv []string, home string,
 	}
 	res := run(ctx, proc{
 		Argv:    argv,
-		Dir:     c.Folder,
+		Dir:     view,
 		Env:     runner.CleanEnv(c.Scratch, agentPath(program, loginEnv), "HOME="+home, "USERPROFILE="+home),
 		Started: c.Started,
 	})

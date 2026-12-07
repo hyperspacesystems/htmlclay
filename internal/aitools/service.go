@@ -400,7 +400,7 @@ func (s *Service) check(ctx context.Context, inst Installed, level string, statu
 			return nil, err
 		}
 		defer os.RemoveAll(root)
-		return selfTest(ctx, root, level, selfTestProof(inst.Name), claudeTools(level), func(ctx context.Context, c call) (reply, error) {
+		return selfTest(ctx, root, level, level == LevelRead && inst.Name != AgentAgy, selfTestProof(inst.Name), claudeTools(level), func(ctx context.Context, c call) (reply, error) {
 			c.Model = selfTestModel(inst.Name)
 			return s.call(ctx, inst, c, func(string, string) {})
 		})
@@ -420,7 +420,7 @@ func (s *Service) check(ctx context.Context, inst Installed, level string, statu
 		}
 		return fail(CodeEngineFailed, fmt.Sprintf("HTML Clay could not check %s: %v", Label(inst.Name), err))
 	}
-	rec := CheckRecord{Agent: inst.Name, Version: inst.Version, Level: level, Program: inst.Program, Passed: len(leaked) == 0, Leaked: leaked, At: time.Now().UTC()}
+	rec := CheckRecord{Agent: inst.Name, Version: inst.Version, Level: level, Test: SelfTestVersion, Program: inst.Program, Passed: len(leaked) == 0, Leaked: leaked, At: time.Now().UTC()}
 	if err := store.SetCheck(rec); err != nil {
 		return fail(CodeEngineFailed, fmt.Sprintf("HTML Clay could not record the check of %s: %v", Label(inst.Name), err))
 	}
@@ -431,7 +431,7 @@ func checkError(inst Installed, rec CheckRecord) error {
 	if rec.Passed {
 		return nil
 	}
-	return fail(CodeEngineUnsupported, fmt.Sprintf("%s %s reached files outside its folder in HTML Clay's safety check (%s), so HTML Clay will not run it. Update %s or choose another agent in HTML Clay.", Label(inst.Name), inst.Version, strings.Join(rec.Leaked, ", "), Label(inst.Name)))
+	return fail(CodeEngineUnsupported, fmt.Sprintf("%s %s reached blocked files in HTML Clay's safety check (%s), so HTML Clay will not run it. Update %s or choose another agent in HTML Clay.", Label(inst.Name), inst.Version, strings.Join(rec.Leaked, ", "), Label(inst.Name)))
 }
 
 func selfTestProof(agent string) proof {

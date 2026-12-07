@@ -54,13 +54,21 @@ func TestFileSourcesStayInsideTheFolder(t *testing.T) {
 	os.MkdirAll(filepath.Join(root, "app-old"), 0o700)
 	os.WriteFile(filepath.Join(root, "app-old", "x.txt"), []byte("SECRET\n"), 0o600)
 	os.WriteFile(filepath.Join(folder, "sub", "a.txt"), []byte("1\n2\n3\n"), 0o600)
+	os.WriteFile(filepath.Join(folder, ".env"), []byte("SECRET\n"), 0o600)
+	os.MkdirAll(filepath.Join(folder, ".cache"), 0o700)
+	os.WriteFile(filepath.Join(folder, ".cache", "k.txt"), []byte("SECRET\n"), 0o600)
+	os.MkdirAll(filepath.Join(folder, "sub", ".git"), 0o700)
+	os.WriteFile(filepath.Join(folder, "sub", ".git", "config"), []byte("SECRET\n"), 0o600)
+	if err := os.Symlink(".cache", filepath.Join(folder, "shown")); err != nil {
+		t.Skip("no symlinks here")
+	}
 	if err := os.Symlink(filepath.Join(root, "secret.txt"), filepath.Join(folder, "link.txt")); err != nil {
 		t.Skip("no symlinks here")
 	}
 	os.Symlink(root, filepath.Join(folder, "up"))
 	var gate Gate
 	files := &runFiles{}
-	for _, path := range []string{"../secret.txt", "link.txt", "up/secret.txt", "../app-old/x.txt", filepath.Join(root, "secret.txt"), "sub/../../secret.txt"} {
+	for _, path := range []string{"../secret.txt", "link.txt", "up/secret.txt", "../app-old/x.txt", filepath.Join(root, "secret.txt"), "sub/../../secret.txt", ".env", "./.env", "sub/.git/config", ".cache/k.txt", "shown/k.txt"} {
 		_, err := Expand(context.Background(), &gate, folder, []SourceRef{{ID: "s", Kind: "file", Path: path, First: 1, Last: 9}}, files.put)
 		if codeOf(err) != CodeSourceRefused {
 			t.Errorf("%s: err = %v, want source_refused", path, err)

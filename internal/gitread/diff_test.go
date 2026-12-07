@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"testing"
@@ -283,6 +284,39 @@ func TestDiffExcludesARenameByEitherName(t *testing.T) {
 	}
 	if !strings.Contains(string(patch.Text), "+var b = 2") {
 		t.Errorf("a modified file was dropped by an exclude pattern that matches no name:\n%s", patch.Text)
+	}
+}
+
+func TestDefaultExcludeLeavesOutDotEntries(t *testing.T) {
+	r := newRepo(t, t.TempDir())
+	names := []string{"a.txt", ".env", ".github/ci.yml", "sub/.secrets/k"}
+	for _, name := range names {
+		r.write(name, "one\n")
+	}
+	r.commit("one")
+	r.run("checkout", "-q", "-b", "feature")
+	for _, name := range names {
+		r.write(name, "two\n")
+	}
+	r.commit("two")
+	patch, err := Diff(context.Background(), r.dir, DiffOptions{Base: "main", Head: "feature", Exclude: DefaultExclude})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := skipped(patch, SkipExcluded)
+	sort.Strings(got)
+	want := []string{".env", ".github/ci.yml", "sub/.secrets/k"}
+	sort.Strings(want)
+	if strings.Join(got, " ") != strings.Join(want, " ") {
+		t.Fatalf("excluded %q, want %q", got, want)
+	}
+	for _, name := range want {
+		if strings.Contains(string(patch.Text), name) {
+			t.Errorf("the patch names the excluded %s:\n%s", name, patch.Text)
+		}
+	}
+	if !strings.Contains(string(patch.Text), "a.txt") {
+		t.Errorf("the patch leaves out a.txt:\n%s", patch.Text)
 	}
 }
 

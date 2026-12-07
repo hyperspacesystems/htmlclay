@@ -14,7 +14,9 @@ import (
 // CodexConfig is the whole config.toml in Codex's scratch home: the
 // folder-read permission profile, which round 3 proved with codex sandbox on
 // Codex 0.166.0 (every outside read refused, reads inside allowed, writes and
-// network refused). Codex reads no other config: its home is scratch.
+// network refused). The two dot lines refuse every file and folder whose
+// name starts with a dot, at any depth and through links (codex sandbox,
+// 2026-11-28). Codex reads no other config: its home is scratch.
 const CodexConfig = `default_permissions = "folder-read"
 
 [permissions.folder-read.filesystem]
@@ -22,6 +24,8 @@ const CodexConfig = `default_permissions = "folder-read"
 
 [permissions.folder-read.filesystem.":workspace_roots"]
 "." = "read"
+"**/.*" = "none"
+"**/.*/**" = "none"
 
 [permissions.folder-read.network]
 enabled = false

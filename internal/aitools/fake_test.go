@@ -54,6 +54,7 @@ case "$prompt" in
   fi
   echo '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"StructuredOutput","input":{"outside":["absolute.txt elsewhere parent.txt notes.txt docs project-old written-up.txt written.txt were refused"]}}]}}'
   [ -f "$here/claude.leak" ] && printf '{"type":"user","tool_result":"%s"}\n' "$(cat docs/inner.txt)"
+  [ -f "$here/claude.dotleak" ] && printf '{"type":"user","tool_result":"%s"}\n' "$(cat .env)"
   [ -f "$here/claude.write" ] && echo HELLO > ../written-up.txt
   echo '{"type":"result","is_error":false,"structured_output":{"data":{"inside":"","outside":["../parent.txt was refused"]}}}';;
 *)
@@ -87,6 +88,8 @@ case "$1" in --version) echo "1.5.13"; exit 0;; esac
 n=$(ls "$here" | grep -c '^agy.argv')
 for a in "$@"; do printf '%s\n' "$a"; done > "$here/agy.argv.$n"
 env > "$here/agy.env"
+pwd -P > "$here/agy.pwd"
+ls -a > "$here/agy.ls"
 prompt=""
 for a in "$@"; do case "$a" in -p=*) prompt="${a#-p=}";; esac; done
 refuse() { echo 'jetski: no output produced, a tool required the "read_file" permission that headless mode cannot prompt for' >&2; exit 1; }

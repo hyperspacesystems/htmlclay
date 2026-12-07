@@ -38,11 +38,13 @@ type DiffOptions struct {
 }
 
 // DefaultExclude are files a review leaves out and lists by name: lock files,
-// minified code and vendored code.
+// minified and map files, vendored and installed code, and every file and
+// folder whose name starts with a dot, which can hold passwords and keys.
 var DefaultExclude = []string{
 	"package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml", "bun.lock", "bun.lockb",
 	"Cargo.lock", "go.sum", "Gemfile.lock", "composer.lock", "poetry.lock", "Pipfile.lock", "uv.lock",
 	"*.min.js", "*.min.css", "*.map", "**/vendor/**", "**/node_modules/**",
+	".*", "**/.*/**",
 }
 
 // Why a changed file is in Patch.Skipped instead of Patch.Text.

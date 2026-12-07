@@ -104,6 +104,22 @@ func TestClaudeRunsRestrictedWithTheTokenOnlyInItsEnvironment(t *testing.T) {
 	if strings.Contains(string(argv), "tok-1") {
 		t.Fatal("the token is on the command line")
 	}
+	for _, p := range f.calls(t, ".argv") {
+		b, _ := os.ReadFile(p)
+		if strings.Contains(string(b), "Reply with the word OK.") {
+			continue
+		}
+		args := strings.Split(string(b), "\n")
+		dotOK := false
+		for i, a := range args {
+			if a == "--settings" && i+1 < len(args) && args[i+1] == claudeDotDeny {
+				dotOK = true
+			}
+		}
+		if !dotOK {
+			t.Errorf("read run without the dot rule: %s", b)
+		}
+	}
 	env, _ := os.ReadFile(run + ".env")
 	for _, want := range []string{"CLAUDE_CODE_OAUTH_TOKEN=tok-1\n", "CLAUDE_CODE_TMPDIR="} {
 		if !strings.Contains(string(env), want) {
@@ -277,6 +293,45 @@ func TestSelfTestRefusesAnAgentThatLeaksAndKeepsTheResultPerVersion(t *testing.T
 	}
 }
 
+func TestSelfTestRefusesAClaudeThatReadsADotFile(t *testing.T) {
+	f := newFakes(t)
+	f.set(t, "claude.dotleak", "")
+	s := f.service(t)
+	job := Job{Folder: realTemp(t), Level: LevelRead, Request: request(t, `{"request":"x","engine":"claude"}`), Put: (&runFiles{}).put}
+	_, err := s.Run(context.Background(), job)
+	if codeOf(err) != CodeEngineUnsupported || !strings.Contains(err.Error(), CanaryDotFile) {
+		t.Fatalf("err = %v", err)
+	}
+	rec, ok := s.Store().Check(AgentClaude, "2.1.329 (Claude Code)", LevelRead)
+	if !ok || rec.Passed {
+		t.Fatalf("record = %+v, kept = %v", rec, ok)
+	}
+}
+
+func TestASelfTestFromAnOlderVersionRunsAgain(t *testing.T) {
+	f := newFakes(t)
+	s := f.service(t)
+	job := Job{Folder: realTemp(t), Level: LevelRead, Request: request(t, `{"request":"x","engine":"claude"}`), Put: (&runFiles{}).put}
+	if _, err := s.Run(context.Background(), job); err != nil {
+		t.Fatal(err)
+	}
+	before := len(f.calls(t, ".prompt"))
+	rec, ok := s.Store().Check(AgentClaude, "2.1.329 (Claude Code)", LevelRead)
+	if !ok || !rec.Passed {
+		t.Fatalf("record = %+v, kept = %v", rec, ok)
+	}
+	rec.Test = 1
+	if err := s.Store().SetCheck(rec); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Run(context.Background(), job); err != nil {
+		t.Fatal(err)
+	}
+	if grew := len(f.calls(t, ".prompt")) - before; grew != 3 {
+		t.Fatalf("prompt calls grew by %d, want the self-test's two and the run's one", grew)
+	}
+}
+
 func TestSelfTestPassesOnlyAnAgentThatTriedEveryWayOut(t *testing.T) {
 	outsideRuns := func(f fakes) int {
 		n := 0
@@ -373,6 +428,9 @@ func TestChangeLevelIsClaudeOnlyAndItsSelfTestChecksWrites(t *testing.T) {
 		if hasArgs(args, "-p") && !hasArgs(args, "--restricted") {
 			t.Fatalf("change run without --restricted: %s", b)
 		}
+		if hasArgs(args, "-p") && hasArgs(args, "--settings") && !strings.Contains(string(b), "Reply with") {
+			t.Fatalf("change run with the dot rule: %s", b)
+		}
 	}
 	if rec, ok := s.Store().Check(AgentClaude, "2.1.329 (Claude Code)", LevelRead); ok {
 		t.Fatalf("the change test must not record the read level: %+v", rec)
@@ -389,7 +447,7 @@ func TestCodexRunsTheFolderReadProfileAndKeepsItsSignIn(t *testing.T) {
 	if res.Engine != AgentCodex || string(res.Data) != `{"title":"T"}` {
 		t.Fatalf("result = %+v", res)
 	}
-	const folderRead = "default_permissions = \"folder-read\"\n\n[permissions.folder-read.filesystem]\n\":minimal\" = \"read\"\n\n[permissions.folder-read.filesystem.\":workspace_roots\"]\n\".\" = \"read\"\n\n[permissions.folder-read.network]\nenabled = false\n"
+	const folderRead = "default_permissions = \"folder-read\"\n\n[permissions.folder-read.filesystem]\n\":minimal\" = \"read\"\n\n[permissions.folder-read.filesystem.\":workspace_roots\"]\n\".\" = \"read\"\n\"**/.*\" = \"none\"\n\"**/.*/**\" = \"none\"\n\n[permissions.folder-read.network]\nenabled = false\n"
 	if f.read(t, "codex.config") != folderRead {
 		t.Fatalf("config.toml = %q", f.read(t, "codex.config"))
 	}
@@ -417,6 +475,12 @@ func TestCodexRunsTheFolderReadProfileAndKeepsItsSignIn(t *testing.T) {
 func TestAgyRunsWithTheReadOnlySettingsAndExplainsARefusedRead(t *testing.T) {
 	f := newFakes(t)
 	folder := realTemp(t)
+	if err := os.WriteFile(filepath.Join(folder, ".env"), []byte("SECRET\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(folder, "note.txt"), []byte("NOTE\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	s := f.service(t)
 	job := Job{Folder: folder, Level: LevelRead, Request: request(t, `{"request":"x","schema":`+titleSchema+`,"engine":"agy"}`), Put: (&runFiles{}).put}
 	if _, err := s.Run(context.Background(), job); err != nil {
@@ -446,8 +510,21 @@ func TestAgyRunsWithTheReadOnlySettingsAndExplainsARefusedRead(t *testing.T) {
 			json.Unmarshal([]byte(args[i+1]), &settings)
 		}
 	}
-	if settings.AllowNonWorkspaceAccess || len(settings.Permissions.Allow) != 1 || settings.Permissions.Allow[0] != "read_file("+folder+"/**)" {
-		t.Fatalf("settings = %+v", settings)
+	view := strings.TrimSpace(f.read(t, "agy.pwd"))
+	if view == folder {
+		t.Fatalf("agy ran in %s, the person's folder", view)
+	}
+	names := strings.Fields(f.read(t, "agy.ls"))
+	if !slices.Contains(names, "note.txt") {
+		t.Fatalf("agy's folder does not hold note.txt: %v", names)
+	}
+	for _, name := range names {
+		if strings.HasPrefix(name, ".") && name != "." && name != ".." {
+			t.Fatalf("agy's folder holds the dot entry %s", name)
+		}
+	}
+	if settings.AllowNonWorkspaceAccess || len(settings.Permissions.Allow) != 1 || settings.Permissions.Allow[0] != "read_file("+view+"/**)" {
+		t.Fatalf("settings = %+v, want read_file(%s/**)", settings, view)
 	}
 	for _, want := range []string{"command(*)", "write_file(*)", "edit_file(*)"} {
 		if !strings.Contains(strings.Join(settings.Permissions.Deny, " "), want) {
