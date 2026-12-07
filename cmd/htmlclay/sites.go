@@ -245,6 +245,7 @@ func (a *app) buildSite(anchor, key string, trusted bool) *site {
 		srv.SetRecalcRunner(a.rt.recalc)
 	}
 	srv.SetInternalDir(a.rt.configDir)
+	srv.AddPrivateDir(a.rt.mirrorDir)
 	srv.SetSiteLabel(filepath.Base(anchor))
 	srv.SetHooks(server.Hooks{
 		Confirm:          a.readConfirmer().Ask,
@@ -284,6 +285,7 @@ func (a *app) buildSite(anchor, key string, trusted bool) *site {
 		OpenApp:          a.openDocumentApp,
 		AppServed:        a.appServed,
 		UnsavedReport:    a.noteUnsavedReport,
+		OfflineBoot:      a.offlineBoot,
 	})
 	s.srv = srv
 	return s
@@ -615,6 +617,10 @@ func (a *app) shutdownNow() {
 		close(a.stopFileTypes)
 		a.stopFileTypes = nil
 	}
+	if a.stopWarming != nil {
+		a.stopWarming()
+		a.stopWarming = nil
+	}
 
 	a.mu.Lock()
 	a.stopping = true
@@ -670,6 +676,10 @@ func (a *app) shutdownNow() {
 			a.rt.httpServer.Close()
 		}
 		cancel()
+	}
+	// After the drain, so a hand-over that finished during it is kept.
+	if a.rt.mirror != nil {
+		a.rt.mirror.Store.Flush()
 	}
 	if a.served != nil {
 		a.served.Close()

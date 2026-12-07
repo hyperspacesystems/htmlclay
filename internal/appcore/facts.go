@@ -31,6 +31,7 @@ type Facts struct {
 
 	RecoveredChanges int            `json:"recoveredChanges"`
 	FileTypes        FileTypes      `json:"fileTypes"`
+	Offline          OfflineState   `json:"offline"`
 	DeniedDocuments  []string       `json:"deniedDocuments,omitempty"`
 	InstalledApps    []InstalledApp `json:"installedApps"`
 	RunningNow       []RunningItem  `json:"runningNow"`

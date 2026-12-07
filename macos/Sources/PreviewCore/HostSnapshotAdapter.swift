@@ -43,7 +43,8 @@ public enum HostSnapshotAdapter {
             deniedDocuments: wire.deniedDocuments ?? [],
             installedApps: apps,
             runningNow: running,
-            notice: wire.notice
+            notice: wire.notice,
+            offline: wire.offline.map { OfflineState(available: $0.available, bytes: $0.bytes, files: $0.files) } ?? OfflineState()
         )
     }
 
@@ -242,7 +243,9 @@ public enum HostSnapshotAdapter {
                            modelEfforts: $0.modelEfforts,
                            command: $0.command ?? "")
             },
-            documentApps: wire.documentApps ?? true
+            documentApps: wire.documentApps ?? true,
+            offlineCopies: wire.offlineCopies ?? true,
+            offlineSpace: OfflineSpace(rawValue: wire.offlineSpace ?? "") ?? .mb500
         )
     }
 

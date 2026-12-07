@@ -66,9 +66,11 @@ public struct WireSnapshot: Codable, Equatable, Sendable {
     public var runningNow: [WireRunningItem]?
     /// A code for one line the panel shows about the apps. Nil when there is none.
     public var notice: String?
+    /// What the offline copies take. Nil from a host older than this round.
+    public var offline: WireOfflineState?
 
     enum CodingKeys: String, CodingKey {
-        case v, rev, epoch, host, documents, folders, programs, requests, waiting, counts, sync, update, preferences, move, recoveredChanges, fileTypes, readAccess, deniedDocuments, installedApps, runningNow, notice
+        case v, rev, epoch, host, documents, folders, programs, requests, waiting, counts, sync, update, preferences, move, recoveredChanges, fileTypes, readAccess, deniedDocuments, installedApps, runningNow, notice, offline
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -94,7 +96,14 @@ public struct WireSnapshot: Codable, Equatable, Sendable {
         try container.encodeIfPresent(installedApps, forKey: .installedApps)
         try container.encodeIfPresent(runningNow, forKey: .runningNow)
         try container.encodeIfPresent(notice, forKey: .notice)
+        try container.encodeIfPresent(offline, forKey: .offline)
     }
+}
+
+public struct WireOfflineState: Codable, Equatable, Sendable {
+    public var available: Bool
+    public var bytes: Int64
+    public var files: Int
 }
 
 public struct WireInstalledApp: Codable, Equatable, Sendable {
@@ -501,6 +510,11 @@ public struct WirePreferences: Codable, Equatable, Sendable {
     public var aiEditTools: [WireAIEditTool]?
     /// Whether a document's menu offers to install it as an app. Nil from an older host.
     public var documentApps: Bool?
+    /// Whether HTML Clay keeps offline copies. Nil from a host older than this round.
+    public var offlineCopies: Bool?
+    /// The space the copies may take: "500mb", "2gb", "10gb" or "unlimited". Empty
+    /// reads as 500mb.
+    public var offlineSpace: String?
 }
 
 public struct WireAIEditTool: Codable, Equatable, Sendable {

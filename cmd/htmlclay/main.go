@@ -1,11 +1,13 @@
 package main
 
 import (
+	"context"
 	_ "embed"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -17,12 +19,15 @@ import (
 	"time"
 
 	"github.com/panphora/htmlclay/internal/aitools"
+	"github.com/panphora/htmlclay/internal/appcore"
 	"github.com/panphora/htmlclay/internal/appworker"
 	"github.com/panphora/htmlclay/internal/carried"
 	"github.com/panphora/htmlclay/internal/config"
 	"github.com/panphora/htmlclay/internal/dashboard"
+	"github.com/panphora/htmlclay/internal/egress"
 	"github.com/panphora/htmlclay/internal/folderlock"
 	"github.com/panphora/htmlclay/internal/logging"
+	"github.com/panphora/htmlclay/internal/mirror"
 	"github.com/panphora/htmlclay/internal/panel"
 	"github.com/panphora/htmlclay/internal/platform"
 	"github.com/panphora/htmlclay/internal/recalc"
@@ -68,12 +73,16 @@ func resolveSymlinks(absPath string) (string, error) {
 // origin becomes its own site (see sites.go) at its own hostname on the one port, so the
 // browser treats unrelated trees as separate origins; the runtime is what they share.
 type appRuntime struct {
-	cfg       *config.Config
-	logger    *logging.Logger
-	versions  *versions.Store
-	si        platform.SingleInstance
-	ls        *server.LiveSync
-	recalc    *recalc.Runner
+	cfg      *config.Config
+	logger   *logging.Logger
+	versions *versions.Store
+	si       platform.SingleInstance
+	ls       *server.LiveSync
+	recalc   *recalc.Runner
+	// mirror answers the offline copy routes on every document origin; nil when its
+	// store could not be opened, which leaves documents exactly as they were.
+	mirror    *mirror.Handler
+	mirrorDir string
 	home      string
 	configDir string
 	// agentToken is what a local program sends to the agent lane, read or made at
@@ -374,6 +383,10 @@ type app struct {
 	// stopFileTypes ends the loop that asks the system again every minute, a
 	// person having changed the default in the system's own settings.
 	stopFileTypes chan struct{}
+	// stopWarming ends the offline copies folder warmer (startWarming).
+	stopWarming context.CancelFunc
+	// warmer is the running folder warmer, nil until startWarming.
+	warmer *mirror.Warmer
 }
 
 func migrateConfigDir() {
@@ -574,6 +587,7 @@ func main() {
 
 	a.startRuntime()
 	a.finishUpgrade()
+	a.startWarming()
 
 	// The Mac app owns the login item and file types; a host it started, or any
 	// host inside its bundle, changes neither.
@@ -788,6 +802,7 @@ func (a *app) startRuntime() {
 
 	a.rt.ls = server.NewLiveSync(a.rt.versions, a.rt.logger)
 	a.rt.recalc = recalc.New(recalc.WithLogger(a.rt.logger.Printf))
+	a.rt.mirror = a.openMirror()
 
 	// A grant must not cover htmlclay's own config tree in either direction: not
 	// a grant inside it, and not a grant of an ancestor that swallows it. The
@@ -806,7 +821,12 @@ func (a *app) startRuntime() {
 	if lErr != nil {
 		library, _ = server.UploadsLibraryDir()
 	}
-	a.rt.guard = func(dir string) bool { return grantForbidden(dir, forbidden, library) }
+	// The offline copies folder is refused as itself and inside it, like the uploads
+	// library: its index lists what every folder's pages load.
+	mirrorDir := a.rt.mirrorDir
+	a.rt.guard = func(dir string) bool {
+		return grantForbidden(dir, forbidden, library) || (mirrorDir != "" && session.EqualOrUnder(dir, mirrorDir))
+	}
 	a.rt.policy = trust.Policy{Home: a.rt.home, Guard: a.rt.guard}
 
 	a.rt.portCandidates = defaultPorts
@@ -816,6 +836,138 @@ func (a *app) startRuntime() {
 	a.service = newServiceRunner(a)
 
 	a.rt.logger.Printf("Runtime ready (home=%s)", a.rt.home)
+}
+
+// offlineCopiesDir is the folder offline copies live in: the OS cache folder, or
+// under HTMLCLAY_CONFIG_BASE when a test or seeded profile set it, so those never
+// share or evict the person's real copies.
+func offlineCopiesDir() (string, error) {
+	if base := os.Getenv("HTMLCLAY_CONFIG_BASE"); base != "" {
+		return filepath.Join(base, "htmlclay-cache", "offline-copies"), nil
+	}
+	cache, err := os.UserCacheDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(cache, "htmlclay", "offline-copies"), nil
+}
+
+// openMirror opens the offline copy store in the user's cache folder: copies the next
+// online open can make again, so they never go in the config folder, a document or a
+// synced folder.
+func (a *app) openMirror() *mirror.Handler {
+	dir, err := offlineCopiesDir()
+	if err != nil {
+		a.rt.logger.Printf("Offline copies are unavailable: %v", err)
+		return nil
+	}
+	store, err := mirror.Open(dir, mirror.LimitsFor(a.rt.cfg.OfflineSpace()))
+	if err != nil {
+		a.rt.logger.Printf("Offline copies are unavailable: %v", err)
+		return nil
+	}
+	// Resolved, so the grant guard and the serve path compare against the spelling
+	// trust resolution lands on.
+	if real, err := filepath.EvalSymlinks(dir); err == nil {
+		dir = real
+	}
+	a.rt.mirrorDir = dir
+	off := func() bool { return a.rt.cfg != nil && !a.rt.cfg.OfflineCopies() }
+	fetch := mirror.NewFetcher(store, testUpstreamDial(os.Getenv("HTMLCLAY_OFFLINE_TEST_UPSTREAM")))
+	fetch.Off = off
+	return &mirror.Handler{Store: store, Fetch: fetch, Off: off}
+}
+
+// testUpstreamDial lets the offline copies end-to-end test reach its stand-in CDN on this
+// computer: list is comma-separated host:port addresses that skip the public internet
+// check. Empty, as in every real launch, is egress.DialPublic alone.
+func testUpstreamDial(list string) func(ctx context.Context, network, addr string) (net.Conn, error) {
+	if list == "" {
+		return nil
+	}
+	allowed := map[string]bool{}
+	for _, addr := range strings.Split(list, ",") {
+		allowed[strings.TrimSpace(addr)] = true
+	}
+	return func(ctx context.Context, network, addr string) (net.Conn, error) {
+		if allowed[addr] {
+			return (&net.Dialer{}).DialContext(ctx, network, addr)
+		}
+		return egress.DialPublic(ctx, network, addr)
+	}
+}
+
+// offlineFacts is what the offline copies take now, for Settings.
+func (a *app) offlineFacts() appcore.OfflineState {
+	if a.rt.mirror == nil {
+		return appcore.OfflineState{}
+	}
+	bytes, files := a.rt.mirror.Store.Usage()
+	return appcore.OfflineState{Available: true, Bytes: bytes, Files: files}
+}
+
+// clearOfflineCopies deletes every offline copy.
+func (a *app) clearOfflineCopies() *appcore.Refusal {
+	if a.rt.mirror == nil {
+		return nil
+	}
+	if a.warmer != nil {
+		a.warmer.Reset()
+	}
+	if err := a.rt.mirror.Store.Clear(); err != nil {
+		a.rt.logger.Printf("Could not clear offline copies: %v", err)
+		return &appcore.Refusal{Code: appcore.RefuseFailed}
+	}
+	return nil
+}
+
+// startWarming copies the static files that HTML files in trusted and served folders
+// load, before they are opened, while offline copies are on.
+func (a *app) startWarming() {
+	if a.rt.mirror == nil || a.rt.mirror.Fetch == nil {
+		return
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	a.stopWarming = cancel
+	w := &mirror.Warmer{Fetch: a.rt.mirror.Fetch, Folders: a.warmFolders, Off: a.rt.mirror.Off}
+	a.warmer = w
+	go w.Run(ctx)
+}
+
+// warmFolders lists the folders being served, then the trusted folders, each once.
+func (a *app) warmFolders() []string {
+	var out []string
+	seen := map[string]bool{}
+	// The same checks the sites and served folders pass before serving: a folder that
+	// went missing, or was replaced by another at the same path, is never walked.
+	add := func(path, identity string) {
+		if seen[path] {
+			return
+		}
+		if info, err := os.Stat(path); err != nil || !info.IsDir() || !trust.IdentityOK(path, identity, a.rt.home) {
+			return
+		}
+		seen[path] = true
+		out = append(out, path)
+	}
+	for _, sf := range a.rt.cfg.ServedFolderList() {
+		if sf.Serving {
+			add(sf.Path, sf.Identity)
+		}
+	}
+	for _, tf := range a.rt.cfg.TrustedFolderList() {
+		add(tf.Path, tf.Identity)
+	}
+	return out
+}
+
+// offlineBoot adds the offline copies boot script to a document load, unless offline
+// copies are switched off or unavailable. The switch is read on every load.
+func (a *app) offlineBoot(html []byte) []byte {
+	if a.rt.mirror == nil || (a.rt.mirror.Off != nil && a.rt.mirror.Off()) {
+		return html
+	}
+	return mirror.Inject(html)
 }
 
 // grantForbidden reports whether a read grant on dir must be refused. The config

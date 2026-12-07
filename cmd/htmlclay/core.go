@@ -238,7 +238,10 @@ func (a *app) facts() appcore.Facts {
 		AIEditTool:        a.aiEditTool(),
 		AIEditTools:       a.aiEditTools(),
 		DocumentApps:      a.rt.cfg.DocumentAppsEnabled(),
+		OfflineCopies:     a.rt.cfg.OfflineCopies(),
+		OfflineSpace:      a.rt.cfg.OfflineSpace(),
 	}
+	f.Offline = a.offlineFacts()
 	f.FileTypes = a.fileTypeFacts()
 	f.Move = a.moveFacts()
 	f.RecoveredChanges = int(a.recovered.n.Load())

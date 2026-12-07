@@ -46,6 +46,7 @@ func Build(f Facts) Snapshot {
 		FileTypes:        f.FileTypes,
 		InstalledApps:    append([]InstalledApp{}, f.InstalledApps...),
 		RunningNow:       append([]RunningItem{}, f.RunningNow...),
+		Offline:          f.Offline,
 	}
 	if f.Notice != "" {
 		s.Notice = f.Notice
