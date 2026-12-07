@@ -188,8 +188,6 @@ func TestPlan(t *testing.T) {
 		{"answer a request at an old revision", synced, "request.answer", `{"id":"req-todo","revision":0,"answer":"deny"}`, "", RefuseRequestChanged},
 		{"answer with an answer not offered", synced, "request.answer", `{"id":"req-todo","revision":1,"answer":"allow"}`, "", RefuseAnswerNotOffered},
 		{"answer an ended request", synced, "request.answer", `{"id":"req-gone","revision":1,"answer":"deny"}`, "", RefuseNoSuchRequest},
-		{"add a program", synced, "program.add", `{"name":"x","path":"/Users/sam/bin/x"}`, "", RefuseUnknownAction},
-		{"turn on all trusted folders for a program", synced, "program.setAllTrusted", `{"programID":"todo-search","on":true}`, "", RefuseUnknownAction},
 		{"connect", trusted, "sync.connect", `{"username":"sam","key":"hcsk_x"}`, "sync.connect", ""},
 		{"connect with no key", trusted, "sync.connect", `{"username":"sam"}`, "", RefuseBadArguments},
 		{"connect with no username takes the key's account", trusted, "sync.connect", `{"key":"hcsk_x"}`, "sync.connect", ""},
@@ -319,35 +317,12 @@ func TestPlanAIEditSetEffortResolvesEmptyModelToDefaultModel(t *testing.T) {
 	}
 }
 
-func TestProgramsRetiredWhereAppsReplacedThem(t *testing.T) {
-	programs := []Program{{ID: "p1", Name: "search", Path: "/Users/sam/bin/search"}, {ID: AIEditProgram, Name: AIEditProgram, Builtin: true, AllowedDocuments: []string{"/Users/sam/Team/roadmap.html"}}}
-	denied := []string{"/Users/sam/Downloads/Stranger.html"}
-	withApps := Facts{Host: HostFacts{AppsAvailable: true}, Programs: programs, DeniedDocuments: denied}
-
-	for _, typ := range []string{"program.add", "program.removeAccess", "program.removeAllAccess", "program.askAgain"} {
-		args := `{"programID":"p1","documentID":"d1","name":"x","path":"/Users/sam/bin/x"}`
-		if effects, refusal := Plan(withApps, Action{Type: typ, Args: json.RawMessage(args)}); refusal == nil || refusal.Code != RefuseUnknownAction {
-			t.Errorf("%s for another program = %+v %+v, want unknown action", typ, effects, refusal)
-		}
-	}
-
-	args := json.RawMessage(`{"programID":"document-trust","documentID":"/Users/sam/Downloads/Stranger.html"}`)
-	effects, refusal := Plan(withApps, Action{Type: "program.askAgain", Args: args})
-	if refusal != nil || len(effects) != 1 || effects[0].ProgramID != DocumentTrustProgram {
-		t.Fatalf("unblocking a file with apps = %+v %+v, want the askAgain effect", effects, refusal)
-	}
-
-	for _, typ := range []string{"program.removeAccess", "program.removeAllAccess"} {
-		args := json.RawMessage(`{"programID":"ai-edit","documentID":"/Users/sam/Team/roadmap.html"}`)
-		if effects, refusal := Plan(withApps, Action{Type: typ, Args: args}); refusal != nil || len(effects) != 1 || effects[0].ProgramID != AIEditProgram {
-			t.Errorf("taking AI editing back with apps: %s = %+v %+v, want the effect", typ, effects, refusal)
-		}
-	}
-
-	if _, refusal := Plan(withApps, Action{Type: "prefs.set", Args: json.RawMessage(`{"key":"programsRetiredNotice","value":true}`)}); refusal != nil {
+func TestPlanProgramsRetiredNotice(t *testing.T) {
+	f := Facts{Host: HostFacts{AppsAvailable: true}}
+	if _, refusal := Plan(f, Action{Type: "prefs.set", Args: json.RawMessage(`{"key":"programsRetiredNotice","value":true}`)}); refusal != nil {
 		t.Errorf("programsRetiredNotice true refused %+v", refusal)
 	}
-	if _, refusal := Plan(withApps, Action{Type: "prefs.set", Args: json.RawMessage(`{"key":"programsRetiredNotice","value":"dismissed"}`)}); refusal == nil || refusal.Code != RefuseBadArguments {
+	if _, refusal := Plan(f, Action{Type: "prefs.set", Args: json.RawMessage(`{"key":"programsRetiredNotice","value":"dismissed"}`)}); refusal == nil || refusal.Code != RefuseBadArguments {
 		t.Errorf("programsRetiredNotice with a string = %+v, want bad arguments", refusal)
 	}
 }

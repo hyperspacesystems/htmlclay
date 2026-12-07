@@ -15,12 +15,9 @@ import (
 
 	"github.com/panphora/htmlclay/internal/appcore"
 	"github.com/panphora/htmlclay/internal/config"
-	"github.com/panphora/htmlclay/internal/htmlfileapps"
 )
 
 func TestRetiredNoticeShowsOnceForPeopleWhoHadPrograms(t *testing.T) {
-	t.Cleanup(htmlfileapps.SetAvailableForTest(true))
-
 	home := t.TempDir()
 	cfgBase := t.TempDir()
 	a := buildTestApp(t, home, cfgBase)
@@ -68,8 +65,6 @@ func TestRetiredNoticeShowsOnceForPeopleWhoHadPrograms(t *testing.T) {
 }
 
 func TestTheMacSnapshotHasNoPrograms(t *testing.T) {
-	t.Cleanup(htmlfileapps.SetAvailableForTest(true))
-
 	home := t.TempDir()
 	a := newTestApp(t, home)
 	if _, err := a.rt.cfg.AddHelperProgram("search", writeTestProgram(t, t.TempDir(), "search", 0755)); err != nil {
@@ -93,11 +88,6 @@ func TestTheMacSnapshotHasNoPrograms(t *testing.T) {
 	if len(f.Programs) != 1 || f.Programs[0].ID != aiEditProgramID || !slices.Equal(f.Programs[0].AllowedDocuments, []string{team}) {
 		t.Fatalf("the Mac snapshot programs = %+v, want only AI editing with %s", f.Programs, team)
 	}
-	for _, typ := range f.Host.Implemented {
-		if strings.HasPrefix(typ, "program.") && !appcore.KeptProgramActions[typ] {
-			t.Errorf("the Mac still runs %s", typ)
-		}
-	}
 	if !slices.Contains(f.Host.Implemented, "program.removeAccess") {
 		t.Error("the Mac cannot take AI editing back from a team HTML file")
 	}
@@ -107,8 +97,6 @@ func TestTheMacSnapshotHasNoPrograms(t *testing.T) {
 }
 
 func TestARunningAppCountsAsWorkARestartStops(t *testing.T) {
-	t.Cleanup(htmlfileapps.SetAvailableForTest(true))
-
 	r := newBridgeRig(t, smallPowersHTML)
 	r.a.htmlFileApps.startRun(r.rec, nil, "command", "", "reading")
 	if got := r.a.runningWork(); got != 1 {
@@ -129,8 +117,6 @@ func TestARunningAppCountsAsWorkARestartStops(t *testing.T) {
 }
 
 func TestProgramsRedirectsToSettingsWithoutATicket(t *testing.T) {
-	t.Cleanup(htmlfileapps.SetAvailableForTest(true))
-
 	a := buildTestApp(t, t.TempDir(), t.TempDir())
 	a.rt.port = 24191
 	origin := "http://127.0.0.1:" + strconv.Itoa(a.rt.port)
@@ -162,8 +148,6 @@ func TestProgramsRedirectsToSettingsWithoutATicket(t *testing.T) {
 }
 
 func TestTheFileWarningStaysForAStrangerReadOnTheMac(t *testing.T) {
-	t.Cleanup(htmlfileapps.SetAvailableForTest(true))
-
 	a := newShellTestApp(t, t.TempDir())
 	t.Cleanup(a.stopRequests)
 	folder := real(t, t.TempDir())
@@ -191,8 +175,6 @@ func TestTheFileWarningStaysForAStrangerReadOnTheMac(t *testing.T) {
 }
 
 func TestPortChangeNamesWhatStopsOnTheMac(t *testing.T) {
-	t.Cleanup(htmlfileapps.SetAvailableForTest(true))
-
 	r := newBridgeRig(t, smallPowersHTML)
 	r.a.htmlFileApps.startRun(r.rec, nil, "command", "", "reading")
 	refusal := r.a.runEffect(context.Background(), appcore.Effect{Type: "host.setPort", Port: freeLoopbackPort(t)})

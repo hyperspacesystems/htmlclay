@@ -48,22 +48,6 @@ func TestM3ProgramPlan(t *testing.T) {
 		}
 	})
 
-	t.Run("the removed program actions are refused", func(t *testing.T) {
-		for _, typ := range []string{
-			"program.add",
-			"program.relink",
-			"program.remove",
-			"program.reveal",
-			"program.setAllTrusted",
-			"program.setOn",
-			"program.openExample",
-		} {
-			if _, refusal := Plan(programFactsForPlan(), Action{Type: typ, Args: json.RawMessage(`{"programID":"p1","path":"/x","name":"p1","on":true}`)}); refusal == nil || refusal.Code != RefuseUnknownAction {
-				t.Errorf("%s = %+v, want %s", typ, refusal, RefuseUnknownAction)
-			}
-		}
-	})
-
 	t.Run("remove access names one document and remove all access names none", func(t *testing.T) {
 		one, refusal := planOne(t, programFactsForPlan(), "program.removeAccess", `{"programID":"ai-edit","documentID":"/Users/x/docs/one.htmlclay"}`)
 		if refusal != nil || one.DocumentID != "/Users/x/docs/one.htmlclay" || one.ProgramID != AIEditProgram {

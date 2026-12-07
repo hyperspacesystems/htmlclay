@@ -35,10 +35,10 @@ import (
 const boxPage = `<!DOCTYPE html><html><head><title>Box Check</title>
 <script type="text/x-clay-app">{"can":["files","full-access","menu-bar"]}</script>
 <script>
-const clay = window.webkit.messageHandlers.clay;
 const report = (step, value) => fetch(REPORT + "/report/" + step, {method: "POST", mode: "no-cors", body: JSON.stringify(value === undefined ? null : value)});
 let n = 0;
-const call = (power, method, args) => clay.postMessage({id: "c" + (++n), power, method, args: args || {}});
+const churn = () => { let s = 0; for (let i = 0; i < 25000; i++) s += ({i, pad: "x".repeat(64)}).i; return s; };
+const call = (power, method, args) => { churn(); return window.webkit.messageHandlers.clay.postMessage({id: "c" + (++n), power, method, args: args || {}}); };
 addEventListener("clayapp", e => report("event", e.detail));
 (async () => {
   try {
@@ -194,7 +194,6 @@ func TestLinuxAppWindowEndToEnd(t *testing.T) {
 	home, _ := filepath.EvalSymlinks(t.TempDir())
 	t.Setenv("XDG_DATA_HOME", filepath.Join(home, ".local", "share"))
 	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, ".cache"))
-	t.Cleanup(htmlfileapps.SetAvailableForTest(true))
 
 	reports := &boxReports{got: make(chan [2]string, 64)}
 	web, err := net.Listen("tcp", "127.0.0.1:0")
