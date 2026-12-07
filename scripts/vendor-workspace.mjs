@@ -72,10 +72,18 @@ async function check() {
 }
 
 const argv = process.argv.slice(2);
-if (argv[0] === "--check") await check();
-else {
+if (argv.includes("--check")) {
+  if (argv.length !== 1) fail("--check takes no other flags");
+  await check();
+} else {
   const at = (flag) => { const i = argv.indexOf(flag); return i < 0 ? undefined : argv[i + 1]; };
   const checkout = at("--workspace");
   if (!checkout) fail("usage: --workspace <hyperclay-workspace checkout> [--ref <git ref>], or --check");
-  await vendor(path.resolve(checkout), at("--ref") ?? "main");
+  const resolved = path.resolve(checkout);
+  let defaultRef = "HEAD";
+  try {
+    const branch = git(resolved, ["symbolic-ref", "--short", "-q", "HEAD"]).trim();
+    if (branch) defaultRef = branch;
+  } catch {}
+  await vendor(resolved, at("--ref") ?? defaultRef);
 }
