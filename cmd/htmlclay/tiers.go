@@ -15,6 +15,7 @@ import (
 	"github.com/panphora/htmlclay/internal/codeset"
 	"github.com/panphora/htmlclay/internal/config"
 	"github.com/panphora/htmlclay/internal/confirm"
+	"github.com/panphora/htmlclay/internal/htmlfileapps"
 	"github.com/panphora/htmlclay/internal/platform"
 	"github.com/panphora/htmlclay/internal/recents"
 	"github.com/panphora/htmlclay/internal/tier"
@@ -31,6 +32,7 @@ const (
 const (
 	documentAnswerDeny    = "deny-document"
 	documentAnswerTrust   = "trust-document"
+	documentAnswerClaim   = "claim-document"
 	documentDialogTitle   = "Make sure you trust %s before allowing it"
 	documentDialogDetail  = "Once allowed, this page can read and change the files in %s, and send anything it sees anywhere on the internet. Allowing this HTML file holds until the page's code changes."
 	teamCodeDialogTitle   = "Let %s run its new code?"
@@ -320,6 +322,11 @@ func (a *app) runDocumentAsk(path, program string, v tier.Verdict, setup bool) (
 		err = a.allowDocument(path, v.Code)
 	case documentAnswerTrust:
 		err = a.trustDocument(path, tier.HowAnswer)
+	case documentAnswerClaim:
+		if !a.askClaim(context.Background(), path) {
+			a.rt.logger.Printf("%s was not made the person's own; its page can ask again in a minute", path)
+			return
+		}
 	case documentAnswerDeny:
 		if err = a.denyDocument(path); err == nil {
 			a.settleRefusedDocument(path)
@@ -509,21 +516,76 @@ func (a *app) documentAsk(path, program string, v tier.Verdict) confirm.Ask {
 		Path:     folder,
 		Identity: platform.DirIdentity(path),
 		Detail:   v.Reason,
-		Answers:  unknownDocumentAnswers(),
+		Answers:  unknownDocumentAnswers(runtime.GOOS),
 	}
 }
 
 // unknownDocumentAnswers are the HTML file warning's answers. On the Mac an
 // installed app's full access depends on whether the file is the person's, so
-// the warning can no longer make a file theirs in one click: a downloaded app
-// would skip the typed phrase (design, milestone 4). Windows and Linux keep the
-// answer until they have apps.
-func unknownDocumentAnswers() []string {
-	answers := appcore.AnswersFor(appcore.RequestUnknownDocument)
-	if runtime.GOOS == "darwin" {
-		answers = slices.DeleteFunc(answers, func(a string) bool { return a == documentAnswerTrust })
+// the warning never makes a file theirs in one click: This File Is Mine opens
+// the typed question first (question 56, m7b). Windows and Linux keep the one
+// click until they have apps (question 98). goos is runtime.GOOS, passed in
+// so the Linux test box checks the Mac's answers too.
+func unknownDocumentAnswers(goos string) []string {
+	drop := documentAnswerClaim
+	if goos == "darwin" {
+		drop = documentAnswerTrust
 	}
-	return answers
+	return slices.DeleteFunc(appcore.AnswersFor(appcore.RequestUnknownDocument), func(a string) bool { return a == drop })
+}
+
+// claimable is a file This File Is Mine may make the person's own: one nobody
+// vouches for, with code HTML Clay could read. A signed file keeps its
+// signature's verdict and a team file stays the team's, because a path the
+// person trusts outranks neither (internal/tier.Of).
+func claimable(v tier.Verdict) bool { return v.Tier == tier.Unknown && v.Code != "" }
+
+// askClaim asks the typed question behind This File Is Mine and, after I
+// UNDERSTAND, records the file at path as the person's own. It reports
+// whether the file is theirs now.
+func (a *app) askClaim(ctx context.Context, path string) bool {
+	v, data := a.readTier(path)
+	if data == nil || !claimable(v) || !a.shell {
+		return false
+	}
+	folder := filepath.Dir(path)
+	q := confirm.Ask{Kind: appcore.RequestClaimDocument, Document: path, Folder: filepath.Base(folder), Path: folder,
+		Detail: v.Reason, Typed: true, Answers: appcore.AnswersFor(appcore.RequestClaimDocument), Raise: true}
+	decl, _ := htmlfileapps.ParseDeclaration(data)
+	if snap, err := htmlfileapps.TakeSnapshot(data, v.Code, decl.Powers()); err == nil {
+		whole := htmlfileapps.Compare(htmlfileapps.Snapshot{}, true, snap, nil)
+		q.CodeChange = &whole
+	}
+	reg := a.registry()
+	reply, err := reg.Ask(ctx, q)
+	if err != nil {
+		return false
+	}
+	reg.Close(reply.ID)
+	if reply.Choice != "allow" || !confirm.PhraseOK(reply.Text) {
+		return false
+	}
+	if now, _ := a.readTier(path); now.Code != v.Code || !claimable(now) {
+		return false // the file changed, or changed hands, while the question was open
+	}
+	if err := a.claimDocument(path); err != nil {
+		a.rt.logger.Printf("Could not record %s as the person's own: %v", path, err)
+		return false
+	}
+	return true
+}
+
+// claimDocument records path as the person's own, the way htmlclay trust
+// records it, but for this path only: the same code elsewhere is still
+// someone else's app, so another download of it still warns.
+func (a *app) claimDocument(path string) error {
+	store := a.tierStore()
+	if store == nil {
+		return fmt.Errorf("HTML Clay has no settings folder to record this in")
+	}
+	path = closedPath(path)
+	seen, _ := store.Seen(path)
+	return store.TrustPath(path, platform.Downloaded(path) || seen.Downloaded, tier.HowAnswer)
 }
 
 // documentDialog is the question where the request window is not there. The

@@ -114,6 +114,7 @@ func TestPlan(t *testing.T) {
 	}{
 		{"unknown type", synced, "folder.paint", `{}`, "", RefuseUnknownAction},
 		{"allow asking for full access again", served, "app.allowAsking", `{"id":"` + appID + `","power":"full-access"}`, "app.allowAsking", ""},
+		{"allow asking for the hourly AI question again", served, "app.allowAsking", `{"id":"` + appID + `","power":"ai-hourly"}`, "app.allowAsking", ""},
 		{"allow asking for a power apps never ask for", served, "app.allowAsking", `{"id":"` + appID + `","power":"bogus"}`, "", RefuseBadArguments},
 		{"unknown argument", synced, "folder.reveal", `{"id":"notes","colour":"red"}`, "", RefuseBadArguments},
 

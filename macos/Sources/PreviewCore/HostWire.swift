@@ -124,18 +124,22 @@ public struct WireInstalledApp: Codable, Equatable, Sendable {
     public var activity: [WireAppActivity]?
     public var fullAccess: String?
     public var fullAccessTyped: Bool?
+    public var follows: Bool?
+    public var claimable: Bool?
     public var allowed: [WireAllowedPower]?
 
     public init(id: String, name: String, path: String, missing: Bool = false, origin: String = "", launcher: String = "",
                 kept: [WireKeptRoot]? = nil, never: [String]? = nil, activity: [WireAppActivity]? = nil,
-                fullAccess: String? = nil, fullAccessTyped: Bool? = nil, allowed: [WireAllowedPower]? = nil) {
+                fullAccess: String? = nil, fullAccessTyped: Bool? = nil, follows: Bool? = nil, claimable: Bool? = nil,
+                allowed: [WireAllowedPower]? = nil) {
         self.id = id; self.name = name; self.path = path; self.missing = missing; self.origin = origin
         self.launcher = launcher; self.kept = kept; self.never = never; self.activity = activity
         self.fullAccess = fullAccess; self.fullAccessTyped = fullAccessTyped; self.allowed = allowed
+        self.follows = follows; self.claimable = claimable
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, name, path, missing, origin, launcher, kept, never, activity, fullAccess, fullAccessTyped, allowed
+        case id, name, path, missing, origin, launcher, kept, never, activity, fullAccess, fullAccessTyped, follows, claimable, allowed
     }
 
     public init(from decoder: Decoder) throws {
@@ -151,6 +155,8 @@ public struct WireInstalledApp: Codable, Equatable, Sendable {
         activity = try container.decodeIfPresent([WireAppActivity].self, forKey: .activity)
         fullAccess = try container.decodeIfPresent(String.self, forKey: .fullAccess)
         fullAccessTyped = try container.decodeIfPresent(Bool.self, forKey: .fullAccessTyped)
+        follows = try container.decodeIfPresent(Bool.self, forKey: .follows)
+        claimable = try container.decodeIfPresent(Bool.self, forKey: .claimable)
         allowed = try container.decodeIfPresent([WireAllowedPower].self, forKey: .allowed)
     }
 
@@ -167,6 +173,8 @@ public struct WireInstalledApp: Codable, Equatable, Sendable {
         try container.encodeIfPresent(activity, forKey: .activity)
         try container.encodeIfPresent(fullAccess, forKey: .fullAccess)
         try container.encodeIfPresent(fullAccessTyped, forKey: .fullAccessTyped)
+        try container.encodeIfPresent(follows, forKey: .follows)
+        try container.encodeIfPresent(claimable, forKey: .claimable)
         try container.encodeIfPresent(allowed, forKey: .allowed)
     }
 }

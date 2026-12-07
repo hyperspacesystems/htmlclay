@@ -13,14 +13,17 @@ final class PanelControlsTests: XCTestCase {
     func testFollowedCodeChangesLastADay() {
         let now = ISO8601DateFormatter().date(from: "2026-11-28T12:00:00Z")!
         let fresh = InstalledApp(id: "a1", name: "Fresh", path: "/tmp/a.htmlclay",
-                                 activity: [AppActivity(at: "2026-11-28T11:00:00Z", kind: "code-change", follow: true)], fullAccess: "follow")
+                                 activity: [AppActivity(at: "2026-11-28T11:00:00Z", kind: "code-change", follow: true)], fullAccess: "allowed", follows: true)
         let old = InstalledApp(id: "a2", name: "Old", path: "/tmp/b.htmlclay",
-                               activity: [AppActivity(at: "2026-11-27T11:00:00Z", kind: "code-change", follow: true)], fullAccess: "follow")
+                               activity: [AppActivity(at: "2026-11-27T11:00:00Z", kind: "code-change", follow: true)], fullAccess: "allowed", follows: true)
         let unfollowed = InstalledApp(id: "a3", name: "Unfollowed", path: "/tmp/c.htmlclay",
-                                      activity: [AppActivity(at: "2026-11-28T11:00:00Z", kind: "code-change", follow: false)], fullAccess: "follow")
+                                      activity: [AppActivity(at: "2026-11-28T11:00:00Z", kind: "code-change", follow: false)], fullAccess: "allowed", follows: true)
         let revoked = InstalledApp(id: "a4", name: "Revoked", path: "/tmp/d.htmlclay",
                                    activity: [AppActivity(at: "2026-11-28T11:00:00Z", kind: "code-change", follow: true)])
-        XCTAssertEqual(PanelControls.followedCodeChanges([fresh, old, unfollowed, revoked], now: now).map(\.id), ["a1"])
+        let smallPower = InstalledApp(id: "a5", name: "Small Power", path: "/tmp/e.htmlclay",
+                                      activity: [AppActivity(at: "2026-11-28T11:00:00Z", kind: "code-change", follow: true)], follows: true)
+        XCTAssertEqual(PanelControls.followedCodeChanges([fresh, old, unfollowed, revoked, smallPower], now: now).map(\.id), ["a1"],
+                       "only an app holding full access earns the 24-hour notice")
     }
 
     func testAppNoticeNamesTheNoEngineCode() {

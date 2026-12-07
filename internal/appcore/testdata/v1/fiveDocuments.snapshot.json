@@ -14,6 +14,7 @@
       "aiEdit.setEffort": false,
       "aiEdit.setModel": false,
       "app.allowAsking": false,
+      "app.claimFile": false,
       "app.clearActivity": false,
       "app.locate": false,
       "app.new": false,

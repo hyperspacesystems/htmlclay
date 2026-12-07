@@ -1,4 +1,4 @@
-package aitools
+package agyview
 
 import (
 	"errors"
@@ -9,11 +9,20 @@ import (
 	"testing"
 )
 
+func agyRealTemp(t *testing.T) string {
+	t.Helper()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
 func TestAgyViewLeavesOutDotEntries(t *testing.T) {
-	root := realTemp(t)
+	root := agyRealTemp(t)
 	folder := filepath.Join(root, "folder")
 	view := filepath.Join(root, "view", "folder")
-	outside := realTemp(t)
+	outside := agyRealTemp(t)
 	write := func(path, body string) {
 		t.Helper()
 		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
@@ -37,7 +46,7 @@ func TestAgyViewLeavesOutDotEntries(t *testing.T) {
 	if err := os.Symlink(filepath.Join(outside, "o.txt"), filepath.Join(folder, "out")); err != nil {
 		t.Skip("no symlinks here")
 	}
-	if err := buildAgyView(folder, view); err != nil {
+	if err := Build(folder, view); err != nil {
 		t.Fatal(err)
 	}
 	var got []string
@@ -75,7 +84,7 @@ func TestAgyViewLeavesOutDotEntries(t *testing.T) {
 }
 
 func TestAgyViewRefusesAFolderPastItsLimit(t *testing.T) {
-	root := realTemp(t)
+	root := agyRealTemp(t)
 	folder := filepath.Join(root, "folder")
 	if err := os.MkdirAll(folder, 0o700); err != nil {
 		t.Fatal(err)
@@ -85,14 +94,14 @@ func TestAgyViewRefusesAFolderPastItsLimit(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	old := agyViewMaxFiles
-	t.Cleanup(func() { agyViewMaxFiles = old })
-	agyViewMaxFiles = 2
-	if err := buildAgyView(folder, filepath.Join(root, "view")); !errors.Is(err, errViewTooBig) {
-		t.Fatalf("err = %v, want errViewTooBig", err)
+	old := maxFiles
+	t.Cleanup(func() { maxFiles = old })
+	maxFiles = 2
+	if err := Build(folder, filepath.Join(root, "view")); !errors.Is(err, ErrTooBig) {
+		t.Fatalf("err = %v, want ErrTooBig", err)
 	}
 
-	dots := realTemp(t)
+	dots := agyRealTemp(t)
 	dotFolder := filepath.Join(dots, "folder")
 	for _, name := range []string{".a", ".b", ".c", "x"} {
 		if err := os.MkdirAll(dotFolder, 0o700); err != nil {
@@ -102,8 +111,8 @@ func TestAgyViewRefusesAFolderPastItsLimit(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	agyViewMaxFiles = 1
-	if err := buildAgyView(dotFolder, filepath.Join(dots, "view")); err != nil {
+	maxFiles = 1
+	if err := Build(dotFolder, filepath.Join(dots, "view")); err != nil {
 		t.Fatalf("dot files counted against the limit: %v", err)
 	}
 }

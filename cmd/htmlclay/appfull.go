@@ -204,7 +204,6 @@ func (s *appSession) fullAccessCall(ctx context.Context, c *appCall, f htmlfilea
 		s.refuse(ctx, c, out)
 		return
 	}
-	s.noteFollowedCode(out)
 	if fsop == nil {
 		s.runCommand(ctx, c, out, run)
 		return
@@ -262,18 +261,15 @@ func (s *appSession) askFullAccess(ctx context.Context, out gateOut, action, tar
 		}
 		row := htmlfileapps.Grant{AppID: rec.ID, Power: "full-access", Answer: htmlfileapps.AnswerAllow,
 			Code: in.Loaded.Hash, Tier: tierName, Typed: typed, At: at}
-		follow := choice == "allow-follow" && dec.Checkbox && now.Tier == tier.Mine && now.Code == in.Loaded.Hash
-		if follow {
-			row.Follow = htmlfileapps.FollowMine
-		}
-		if err := d.grants.Put(row); err != nil {
+		followed, err := d.putAllow(row, now, choice == "allow-follow" && dec.Checkbox && now.Code == in.Loaded.Hash)
+		if err != nil {
 			return gateOut{step: htmlfileapps.StepRefuse, code: "io_error"}, false
 		}
 		if have {
 			s.a.saveSnapshot(rec.ID, snap)
 		}
 		s.a.logApp(rec.ID, htmlfileapps.Activity{Kind: "grant", Power: "full-access", Code: in.Loaded.Hash,
-			Tier: tierName, Typed: typed, Follow: follow})
+			Tier: tierName, Typed: typed, Follow: followed})
 		return gateOut{}, true
 	case "never":
 		d.grants.Put(htmlfileapps.Grant{AppID: rec.ID, Power: "full-access", Answer: htmlfileapps.AnswerNever, Tier: tierName, At: at})
@@ -298,32 +294,31 @@ func (s *appSession) loadedCode(rec htmlfileapps.Record, hash string) (htmlfilea
 	return snap, err == nil
 }
 
-// noteFollowedCode logs, once per code version, that a full-access call ran
-// under code the person did not approve one by one, because their checkbox
-// follows the file (D10).
-func (s *appSession) noteFollowedCode(out gateOut) {
-	hash := out.in.Loaded.Hash
-	if out.in.Verdict.Tier != tier.Mine {
+// noteFollowedCode logs, once per code version, that a call ran under code the
+// person did not approve one by one, because their checkbox follows the file
+// for every power (D13, D18).
+func (s *appSession) noteFollowedCode(appID string, in htmlfileapps.Input) {
+	hash := in.Loaded.Hash
+	if in.Verdict.Tier != tier.Mine {
 		return
 	}
-	for _, r := range out.in.Rows {
-		if r.Power != "full-access" || r.Answer != htmlfileapps.AnswerAllow || r.Follow != htmlfileapps.FollowMine || r.Code == hash {
-			continue
-		}
-		d := s.a.htmlFileApps
-		d.followMu.Lock()
-		seen := d.followSeen[out.rec.ID] == hash
-		if !seen {
-			if d.followSeen == nil {
-				d.followSeen = map[string]string{}
-			}
-			d.followSeen[out.rec.ID] = hash
-		}
-		d.followMu.Unlock()
-		if !seen {
-			s.a.logApp(out.rec.ID, htmlfileapps.Activity{Kind: "code-change", Code: hash, Tier: "mine", Follow: true})
-		}
+	if slices.ContainsFunc(in.Rows, func(r htmlfileapps.Grant) bool {
+		return r.Answer == htmlfileapps.AnswerAllow && r.Follow == htmlfileapps.FollowMine && r.Code == hash
+	}) {
 		return
+	}
+	d := s.a.htmlFileApps
+	d.followMu.Lock()
+	seen := d.followSeen[appID] == hash
+	if !seen {
+		if d.followSeen == nil {
+			d.followSeen = map[string]string{}
+		}
+		d.followSeen[appID] = hash
+	}
+	d.followMu.Unlock()
+	if !seen {
+		s.a.logApp(appID, htmlfileapps.Activity{Kind: "code-change", Code: hash, Tier: "mine", Follow: true})
 	}
 }
 

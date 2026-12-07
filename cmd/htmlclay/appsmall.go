@@ -234,27 +234,31 @@ func (s *appSession) askSmallPower(ctx context.Context, out gateOut, call smallC
 	if call.scope == keepRunningScope {
 		q.Action = "keep-running"
 	}
+	if out.decision.Checkbox {
+		q.Answers = []string{"deny", "never", "allow", "allow-follow"}
+	}
 	choice, _ := s.ask(ctx, out.rec, q)
 	d := s.a.htmlFileApps
 	at := time.Now().UTC()
 	verdict, data := s.a.readTier(out.rec.DocumentPath)
 	switch choice {
-	case "allow":
+	case "allow", "allow-follow":
 		if verdict.Code != out.in.Loaded.Hash {
 			return gateOut{step: htmlfileapps.StepRefuse, code: "code_changed", reload: true}
 		}
 		d.grants.Delete(func(g htmlfileapps.Grant) bool {
 			return g.AppID == out.rec.ID && g.Power == call.key && g.Scope == call.scope && g.Answer == htmlfileapps.AnswerAllow
 		})
-		if d.grants.Put(htmlfileapps.Grant{AppID: out.rec.ID, Power: call.key, Scope: call.scope, Answer: htmlfileapps.AnswerAllow,
-			Code: verdict.Code, Tier: verdict.Tier.String(), At: at}) != nil {
+		followed, err := d.putAllow(htmlfileapps.Grant{AppID: out.rec.ID, Power: call.key, Scope: call.scope, Answer: htmlfileapps.AnswerAllow,
+			Code: verdict.Code, Tier: verdict.Tier.String(), At: at}, verdict, choice == "allow-follow" && out.decision.Checkbox)
+		if err != nil {
 			return gateOut{step: htmlfileapps.StepRefuse, code: "io_error"}
 		}
 		decl, _ := htmlfileapps.ParseDeclaration(data)
 		if snap, err := htmlfileapps.TakeSnapshot(data, verdict.Code, decl.Powers()); err == nil {
 			s.a.saveSnapshot(out.rec.ID, snap)
 		}
-		s.a.logApp(out.rec.ID, htmlfileapps.Activity{Kind: "grant", Power: call.key, Code: verdict.Code, Tier: verdict.Tier.String()})
+		s.a.logApp(out.rec.ID, htmlfileapps.Activity{Kind: "grant", Power: call.key, Code: verdict.Code, Tier: verdict.Tier.String(), Follow: followed})
 		return gateOut{step: htmlfileapps.StepGo, rec: out.rec, in: out.in}
 	case "never":
 		d.grants.Put(htmlfileapps.Grant{AppID: out.rec.ID, Power: call.key, Answer: htmlfileapps.AnswerNever, Tier: verdict.Tier.String(), At: at})

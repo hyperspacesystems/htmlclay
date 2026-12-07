@@ -225,9 +225,15 @@ public enum SampleReducer {
         case let .revokeAll(id):
             guard let i = next.installedApps.firstIndex(where: { $0.id == id }) else { return snapshot }
             next.installedApps[i].kept = []
-        case let .revokePower(id, _), let .unfollow(id):
+        case let .revokePower(id, _):
             guard let i = next.installedApps.firstIndex(where: { $0.id == id }) else { return snapshot }
             next.installedApps[i].fullAccess = nil
+        case let .unfollow(id):
+            guard let i = next.installedApps.firstIndex(where: { $0.id == id }) else { return snapshot }
+            next.installedApps[i].follows = false
+        case let .claimFile(id):
+            guard let i = next.installedApps.firstIndex(where: { $0.id == id }) else { return snapshot }
+            next.installedApps[i].claimable = false
         case let .clearActivity(id):
             guard let i = next.installedApps.firstIndex(where: { $0.id == id }) else { return snapshot }
             next.installedApps[i].activity = []

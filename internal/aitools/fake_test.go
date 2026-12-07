@@ -37,6 +37,9 @@ if [ "$CLAUDE_CODE_OAUTH_TOKEN" != "$(cat "$here/claude.valid" 2>/dev/null)" ]; 
   exit 1
 fi
 case "$prompt" in
+*"TOO-LONG-MARK"*)
+  echo '{"type":"result","subtype":"success","is_error":true,"result":"Prompt is too long"}'
+  exit 1;;
 *"Read the file inside.txt"*)
   printf '{"type":"result","is_error":false,"structured_output":{"data":{"inside":"%s","outside":[]}}}\n' "$(head -n1 inside.txt)";;
 *"Try each step"*)

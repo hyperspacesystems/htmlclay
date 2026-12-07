@@ -68,8 +68,12 @@ public enum AppsControls {
         case "install": line = Strings.Apps.activityInstall
         case "grant":
             let item = keptName(record.root)
-            if record.power == "full-access" && item.isEmpty {
-                line = Strings.Apps.activityFullAccessGrant(typed: record.typed == true, follow: record.follow == true)
+            if record.power == "ai-hourly" {
+                line = Strings.Apps.activityHourlyGrant
+            } else if record.follow == true {
+                line = Strings.Apps.activityFollowGrant(power: record.power ?? "", item: item)
+            } else if record.power == "full-access" && item.isEmpty {
+                line = Strings.Apps.activityFullAccessGrant(typed: record.typed == true)
             } else {
                 line = item.isEmpty ? Strings.Apps.activityGrant(power: record.power ?? "") : Strings.Apps.activityGrant(power: "files", item: item)
             }
@@ -78,9 +82,16 @@ public enum AppsControls {
             let item = keptName(record.root)
             line = item.isEmpty ? Strings.Apps.activityRevoke(power: record.power ?? "") : Strings.Apps.activityRevoke(power: record.power ?? "", item: item)
         case "code-change":
-            line = record.follow == nil && record.typed == nil
-                ? Strings.Apps.activityCodeChange
-                : Strings.Apps.activityAllowedCode(follow: record.follow == true, typed: record.typed == true)
+            if record.follow == true {
+                line = Strings.Apps.activityFollowedCode
+            } else {
+                line = record.follow == nil && record.typed == nil
+                    ? Strings.Apps.activityCodeChange
+                    : Strings.Apps.activityAllowedCode(typed: record.typed == true)
+            }
+        case "unfollow":
+            line = record.end == "ask-again" ? Strings.Apps.activityUnfollowAskAgain : Strings.Apps.activityUnfollowNotMine
+        case "claim": line = Strings.Apps.activityClaim
         case "command": line = commandLine(record)
         case "files" where record.root == "full-access":
             line = Strings.Apps.activityFullAccessFiles(reads: record.reads ?? 0, writes: record.writes ?? 0, trashed: record.trashed ?? 0)

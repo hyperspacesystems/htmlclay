@@ -115,3 +115,24 @@ func TestJudge(t *testing.T) {
 		})
 	}
 }
+
+// TestAFollowedSmallPowerGoesOnStaleCode: a window that loaded code A while the
+// file is now at B, with a follow row for the menu bar item, goes on for the
+// menu bar item, and asks the code-change question once the row is plain.
+// Guards: Judge's stale branch. Bug that fails it: the follow counted for full
+// access only.
+func TestAFollowedSmallPowerGoesOnStaleCode(t *testing.T) {
+	mine := tier.Verdict{Tier: tier.Mine}
+	row := Grant{AppID: testApp, Power: "menu-bar", Scope: "keep-running", Answer: AnswerAllow, Code: codeA, Tier: "mine", At: time.Now()}
+	in := Input{Verdict: mine, Loaded: codeset.Set{Hash: codeA}, Declared: []string{"menu-bar"}, Key: "menu-bar", Scope: "keep-running"}
+	row.Follow = FollowMine
+	in.Rows = []Grant{row}
+	if g := Judge(in, codeB, false); g.Step != StepGo || !g.Decision.ByFollow {
+		t.Fatalf("a followed menu bar item on new code = step %d, want go", g.Step)
+	}
+	row.Follow = ""
+	in.Rows = []Grant{row}
+	if g := Judge(in, codeB, false); g.Step != StepAskCodeChange || g.Prior != codeA {
+		t.Fatalf("a plain menu bar row on new code = step %d prior %q, want the code-change question", g.Step, g.Prior)
+	}
+}

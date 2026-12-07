@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log"
 	"net"
@@ -90,7 +91,12 @@ func (f *socketFixture) ask(t *testing.T, line string) (Launch, net.Conn) {
 	return launch, conn
 }
 
-func hello(id string) string { return `{"type":"hello","v":1,"id":"` + id + `"}` }
+func hello(id string) string { return helloAt(1, id) }
+
+// helloAt is a launcher's first line in one protocol version.
+func helloAt(version int, id string) string {
+	return fmt.Sprintf(`{"type":"hello","v":%d,"id":"%s"}`, version, id)
+}
 
 // A sealed launcher gets its document's current address, after the host checked
 // its code hash against the record. Bug that fails it: answering before Verify.
@@ -525,9 +531,9 @@ func TestVersion1HelloIsServedAndResealedAfterItCloses(t *testing.T) {
 }
 
 // A hello from a newer HTML Clay is refused, not half-served.
-func TestHelloAboveVersion2IsRefused(t *testing.T) {
+func TestHelloAboveVersion3IsRefused(t *testing.T) {
 	f := startSocket(t)
-	launch, _ := f.ask(t, `{"type":"hello","v":3,"id":"`+f.record.ID+`"}`)
+	launch, _ := f.ask(t, `{"type":"hello","v":4,"id":"`+f.record.ID+`"}`)
 	if launch.Type != "refuse" || launch.Code != RefuseFailed {
 		t.Fatalf("hello = %+v", launch)
 	}
@@ -607,4 +613,42 @@ func TestAFrameOverTheLimitClosesTheConnection(t *testing.T) {
 		time.Sleep(5 * time.Millisecond)
 	}
 	t.Fatal("the session's Close did not run")
+}
+
+// A launcher from milestone 7a speaks protocol 2: it still opens, it has no
+// session, and it is rebuilt once its window closes, so the 22 MiB ask and the
+// pick message reach it. Bugs that fail it: ProtocolVersion left at 2 while the
+// launcher says 3 (a v2 launcher would then get a bridge session), or Reseal
+// never being asked for the older protocol.
+func TestVersion2HelloIsServedAndResealedAfterItCloses(t *testing.T) {
+	f := startSocket(t)
+	bridged := false
+	f.srv.Bridge = func(r Record, pid int, send func(Frame) bool) Session {
+		bridged = true
+		return &fakeSession{}
+	}
+	resealed := make(chan Record, 1)
+	f.srv.Reseal = func(r Record) { resealed <- r }
+	conn, _, launch := f.dialHello(t, helloAt(2, f.record.ID))
+	if launch.Type != "launch" {
+		t.Fatalf("hello = %+v", launch)
+	}
+	if bridged {
+		t.Fatal("Bridge was called for a protocol 2 launcher")
+	}
+	io.WriteString(conn, `{"type":"call","id":"1.1","power":"ai","method":"available"}`+"\n")
+	select {
+	case r := <-resealed:
+		t.Fatalf("resealed %s while its window was open", r.Name)
+	case <-time.After(100 * time.Millisecond):
+	}
+	conn.Close()
+	select {
+	case r := <-resealed:
+		if r.ID != f.record.ID {
+			t.Fatalf("resealed %+v", r)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("Reseal was never asked")
+	}
 }

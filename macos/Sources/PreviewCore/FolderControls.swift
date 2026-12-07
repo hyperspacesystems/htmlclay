@@ -30,6 +30,7 @@ public enum HostActionType {
     public static let appRevokeAll = "app.revokeAll"
     public static let appRevokePower = "app.revokePower"
     public static let appUnfollow = "app.unfollow"
+    public static let appClaimFile = "app.claimFile"
     public static let appClearActivity = "app.clearActivity"
     public static let appStop = "app.stop"
     public static let appNew = "app.new"

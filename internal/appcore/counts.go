@@ -133,6 +133,8 @@ func waiting(f Facts) []WaitingItem {
 			title = fmt.Sprintf(TextWaitingFolderReadAgain, document, r.Folder)
 		case RequestUnknownDocument:
 			title = fmt.Sprintf(TextWaitingUnknownDocument, document, r.Folder)
+		case RequestClaimDocument:
+			title = fmt.Sprintf(TextWaitingClaimDocument, document)
 		case RequestAppPower:
 			name := r.Detail
 			if name == "" {
@@ -227,6 +229,8 @@ func counts(items []WaitingItem, panes []string) Counts {
 // for a smaller power, else the keep question's.
 func appPowerTitle(name, power, target string) string {
 	switch power {
+	case "ai-hourly":
+		return fmt.Sprintf(TextWaitingAppAIHourly, name)
 	case "notifications":
 		return fmt.Sprintf(TextWaitingAppNotifications, name)
 	case "clipboard":

@@ -39,11 +39,27 @@ const appBridgeHTML = `<!DOCTYPE html><html><head><title>Journal</title>` +
 	`<script type="text/x-clay-app">{"can":["files"]}</script>` +
 	`<script>function mount() { return 1; }</script></head><body></body></html>`
 
+// appBridgeFullHTML is appBridgeHTML plus full access, for a test that keeps a
+// folder and commands in one app.
+const appBridgeFullHTML = `<!DOCTYPE html><html><head><title>Journal</title>` +
+	`<script type="text/x-clay-app">{"can":["files","full-access"]}</script>` +
+	`<script>function mount() { return 1; }</script></head><body></body></html>`
+
 func newBridgeRig(t *testing.T, html string) *bridgeRig {
+	t.Helper()
+	return newBridgeRigPrepared(t, html, nil)
+}
+
+// newBridgeRigPrepared is newBridgeRig with prepare run on the app and its
+// document after the file is written and before the install reads it.
+func newBridgeRigPrepared(t *testing.T, html string, prepare func(*app, string)) *bridgeRig {
 	t.Helper()
 	a, doc, _ := htmlFileAppsTestApp(t)
 	if err := os.WriteFile(doc, []byte(html), 0o644); err != nil {
 		t.Fatal(err)
+	}
+	if prepare != nil {
+		prepare(a, doc)
 	}
 	go answerInstall(t, a, installAnswerInstall)
 	if err := a.installHTMLFileApp(doc); err != nil {
@@ -548,4 +564,64 @@ func TestOneQuestionPerAppAtATime(t *testing.T) {
 		t.Fatalf("%d questions open at once, want 1", n)
 	}
 	r.answer(appcore.RequestAppCodeChange, "deny")
+}
+
+// TestAFileLeavingMineEndsTheFollow: a followed app holding full access and a
+// kept folder loses only full access when its file stops being the person's
+// own; the folder stays for the code it was answered for, and both lines are
+// logged. Guards: the follow ends for the whole app. Bug that fails it: the
+// unfollow done only for full access calls, as the old DropRow was.
+func TestAFileLeavingMineEndsTheFollow(t *testing.T) {
+	r := newBridgeRig(t, appBridgeFullHTML)
+	madeHere(t, r.a, r.doc)
+	r.startWorker()
+	r.freshLoad()
+	folder := t.TempDir()
+	r.call("1.1", "files", "chooseFolder", map[string]any{"keep": true})
+	r.answerPick("1.1", folder)
+	r.answer(appcore.RequestAppPower, "allow-follow")
+	h := r.handleOf("1.1")
+	r.call("1.2", "full-access", "stat", map[string]any{"path": folder})
+	r.answer(appcore.RequestAppFullAccess, "allow")
+	r.reply("1.2")
+	followed := 0
+	for _, row := range r.rows() {
+		if row.Follow == htmlfileapps.FollowMine {
+			followed++
+		}
+	}
+	if followed != 2 {
+		t.Fatalf("rows = %+v, want the kept folder and full access following", r.rows())
+	}
+
+	// The file stops being the person's own: a download mark the person denied.
+	if err := r.a.tierStore().Deny(r.doc); err != nil {
+		t.Fatal(err)
+	}
+	r.drop()
+	r.call("1.3", "files", "kept", nil)
+	var list []handle
+	if reply := r.reply("1.3"); !reply.OK || json.Unmarshal(reply.Value, &list) != nil || len(list) != 1 || list[0].ID != h.ID {
+		t.Fatalf("kept after the file left = %+v (%v), want the folder for its answered code", reply, list)
+	}
+	for _, row := range r.rows() {
+		if row.Power == "full-access" {
+			t.Fatalf("full access survived the file leaving: %+v", row)
+		}
+		if row.Follow != "" {
+			t.Fatalf("row %+v still follows", row)
+		}
+	}
+	revoked, unfollowed := false, false
+	for _, act := range htmlfileapps.RecentActivity(r.a.rt.configDir, r.rec.ID, 20) {
+		if act.Kind == "revoke" && act.Power == "full-access" {
+			revoked = true
+		}
+		if act.Kind == "unfollow" && act.End == "not-mine" {
+			unfollowed = true
+		}
+	}
+	if !revoked || !unfollowed {
+		t.Fatalf("activity = %+v, want a revoke and an unfollow that ended not-mine", htmlfileapps.RecentActivity(r.a.rt.configDir, r.rec.ID, 20))
+	}
 }

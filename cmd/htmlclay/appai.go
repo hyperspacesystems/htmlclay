@@ -14,33 +14,43 @@ import (
 
 	"github.com/panphora/htmlclay/internal/aiedit"
 	"github.com/panphora/htmlclay/internal/aitools"
+	"github.com/panphora/htmlclay/internal/appcore"
 	"github.com/panphora/htmlclay/internal/appworker"
 	"github.com/panphora/htmlclay/internal/codeset"
+	"github.com/panphora/htmlclay/internal/confirm"
 	"github.com/panphora/htmlclay/internal/htmlfileapps"
 )
 
-// Ask AI limits (01-design.md, "Ask AI reading files" and "Powers").
+// Ask AI limits (01-design.md, "Ask AI reading files" and "Powers"). The sizes
+// only guard HTML Clay's memory: each engine refuses what its model cannot
+// take, and that refusal reaches the page as too_large. At 60 asks in an hour
+// the person is asked whether the app may keep asking today.
 const (
-	askMaxIn      = 256 << 10 // prompt plus system
-	askMaxOut     = 256 << 10
+	askMaxSend    = 4 << 20 // the prompt, the system text and every attached file
+	askMaxOut     = 4 << 20
+	askMaxFiles   = 20
 	askPerHour    = 60
 	askAcrossApps = 2
 )
 
 // askSlots holds the Ask AI limits: one ask per app, two across apps, and 60
-// an hour per app.
+// an hour per app unless the person let the app keep asking today.
 type askSlots struct {
 	mu      sync.Mutex
 	running map[string]bool        // app id → an ask in flight
 	recent  map[string][]time.Time // app id → when its asks of the last hour started
+	allowed map[string]time.Time   // app id → when "keep asking today" ends
 }
 
-// take reserves a slot for appID, or says which limit refused it.
+// take reserves a slot for appID, or says which limit refused it: busy, or
+// hourly when the app started 60 asks in the last hour and may not go past
+// that today. hourly reserves nothing, so a question waiting for the person
+// never holds a slot other apps need.
 func (q *askSlots) take(appID string, now time.Time) (release func(), code string) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	if q.running == nil {
-		q.running, q.recent = map[string]bool{}, map[string][]time.Time{}
+		q.running, q.recent, q.allowed = map[string]bool{}, map[string][]time.Time{}, map[string]time.Time{}
 	}
 	if q.running[appID] || len(q.running) >= askAcrossApps {
 		return nil, "busy"
@@ -52,8 +62,8 @@ func (q *askSlots) take(appID string, now time.Time) (release func(), code strin
 		}
 	}
 	q.recent[appID] = kept
-	if len(kept) >= askPerHour {
-		return nil, "rate_limited"
+	if len(kept) >= askPerHour && !now.Before(q.allowed[appID]) {
+		return nil, "hourly"
 	}
 	q.running[appID] = true
 	q.recent[appID] = append(kept, now)
@@ -62,6 +72,28 @@ func (q *askSlots) take(appID string, now time.Time) (release func(), code strin
 		delete(q.running, appID)
 		q.mu.Unlock()
 	}, ""
+}
+
+// allowToday lets appID go past the hourly limit until midnight on this Mac.
+func (q *askSlots) allowToday(appID string, now time.Time) {
+	y, m, d := now.In(time.Local).Date()
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if q.allowed == nil {
+		q.allowed = map[string]time.Time{}
+	}
+	q.allowed[appID] = time.Date(y, m, d+1, 0, 0, 0, 0, time.Local)
+}
+
+// freesAt is when appID's oldest ask of the last hour leaves the hour, so the
+// app is under the limit again.
+func (q *askSlots) freesAt(appID string, now time.Time) time.Time {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if r := q.recent[appID]; len(r) > 0 {
+		return r[0].Add(time.Hour)
+	}
+	return now
 }
 
 type askArgs struct {
@@ -85,14 +117,6 @@ var askAIWith = aiedit.Ask
 var askFolderWith = func(ctx context.Context, a *app, job aitools.AskJob) (aitools.AskResult, error) {
 	return a.aiToolsService().Ask(ctx, job)
 }
-
-// Ask AI read limits (01-design.md, "Size limits").
-const (
-	askMaxFiles     = 20
-	askMaxFileBytes = 256 << 10
-	askMaxAttached  = 1 << 20
-	askMaxFolderIn  = 64 << 10 // aitools' own request limit
-)
 
 // askRead is ai.ask's read option on the wire: one folder handle, up to 20
 // file handles (the app's own file is "document"), or, with full access, one
@@ -125,7 +149,7 @@ func askRefusal(code string) gateOut { return gateOut{step: htmlfileapps.StepRef
 // what the app already holds counts: its own file, handles picked in this
 // load, roots it keeps for its loaded code, and a path when it holds full
 // access. A refusal comes back as a gateOut for refuse.
-func (s *appSession) resolveRead(ctx context.Context, rec htmlfileapps.Record, raw json.RawMessage) (askInput, gateOut, bool) {
+func (s *appSession) resolveRead(ctx context.Context, rec htmlfileapps.Record, raw json.RawMessage, room int) (askInput, gateOut, bool) {
 	var r askRead
 	if json.Unmarshal(raw, &r) != nil {
 		return askInput{}, askRefusal("invalid"), false
@@ -140,7 +164,7 @@ func (s *appSession) resolveRead(ctx context.Context, rec htmlfileapps.Record, r
 		return askInput{}, askRefusal("invalid"), false
 	}
 	if r.Path != "" {
-		in, out, ok := s.readPath(ctx, rec, r.Path)
+		in, out, ok := s.readPath(ctx, rec, r.Path, room)
 		in.byPath = true
 		return in, out, ok
 	}
@@ -167,7 +191,7 @@ func (s *appSession) resolveRead(ctx context.Context, rec htmlfileapps.Record, r
 			if err != nil {
 				return askInput{}, askRefusal("io_error"), false
 			}
-			if info.Size() > askMaxFileBytes {
+			if info.Size() > int64(room) {
 				return askInput{}, askRefusal("too_large"), false
 			}
 			data, err := os.ReadFile(rec.DocumentPath)
@@ -183,7 +207,7 @@ func (s *appSession) resolveRead(ctx context.Context, rec htmlfileapps.Record, r
 			if root.Kind != "file" {
 				return askInput{}, askRefusal("invalid"), false
 			}
-			text, code := s.readForAsk(ctx, &appworker.FSOp{Call: "read", Root: filepath.Dir(root.Path), Path: filepath.Base(root.Path), Deny: s.a.rt.configDir})
+			text, code := s.readForAsk(ctx, &appworker.FSOp{Call: "read", Root: filepath.Dir(root.Path), Path: filepath.Base(root.Path), Deny: s.a.rt.configDir}, room-total)
 			if code != "" {
 				return askInput{}, askRefusal(code), false
 			}
@@ -191,7 +215,7 @@ func (s *appSession) resolveRead(ctx context.Context, rec htmlfileapps.Record, r
 			f = askFile{name: filepath.Base(root.Path), text: text}
 			in.handles = append(in.handles, id)
 		}
-		if total += len(f.text); total > askMaxAttached {
+		if total += len(f.text); total > room {
 			return askInput{}, askRefusal("too_large"), false
 		}
 		in.files = append(in.files, f)
@@ -222,7 +246,7 @@ func (s *appSession) readRoot(ctx context.Context, id string) (htmlfileapps.Root
 
 // readPath reads a path the page named, which only an app holding full access
 // for its loaded code may do: a folder goes to the agent, a file is attached.
-func (s *appSession) readPath(ctx context.Context, rec htmlfileapps.Record, path string) (askInput, gateOut, bool) {
+func (s *appSession) readPath(ctx context.Context, rec htmlfileapps.Record, path string, room int) (askInput, gateOut, bool) {
 	if !filepath.IsAbs(path) {
 		return askInput{}, askRefusal("invalid"), false
 	}
@@ -251,10 +275,10 @@ func (s *appSession) readPath(ctx context.Context, rec htmlfileapps.Record, path
 		}
 		return askInput{folder: folder}, gateOut{}, true
 	}
-	if entry.Size > askMaxFileBytes {
+	if entry.Size > int64(room) {
 		return askInput{}, askRefusal("too_large"), false
 	}
-	text, code := s.readForAsk(ctx, &appworker.FSOp{Call: "read", Path: path, Deny: s.a.rt.configDir, Full: true})
+	text, code := s.readForAsk(ctx, &appworker.FSOp{Call: "read", Path: path, Deny: s.a.rt.configDir, Full: true}, room)
 	if code != "" {
 		return askInput{}, askRefusal(code), false
 	}
@@ -289,8 +313,8 @@ func holdsPath(dir, path string) bool {
 }
 
 // readForAsk reads one file through the app's worker, so macOS judges the read
-// as the app's, and refuses one larger than Ask AI attaches.
-func (s *appSession) readForAsk(ctx context.Context, op *appworker.FSOp) (string, string) {
+// as the app's, and refuses one larger than what is left of the ask's room.
+func (s *appSession) readForAsk(ctx context.Context, op *appworker.FSOp, room int) (string, string) {
 	res, code := s.workerOp(ctx, appworker.Op{Op: "fs", FS: op})
 	if code == "" {
 		code = res.Code
@@ -302,7 +326,7 @@ func (s *appSession) readForAsk(ctx context.Context, op *appworker.FSOp) (string
 	if json.Unmarshal(res.Value, &data) != nil {
 		return "", "io_error"
 	}
-	if len(data) > askMaxFileBytes {
+	if len(data) > room {
 		return "", "too_large"
 	}
 	return strings.ToValidUTF8(string(data), "�"), ""
@@ -326,12 +350,15 @@ func withFiles(prompt string, files []askFile) string {
 // askErrorCode is the page's code for an ask that failed, from aiedit's
 // engines or, for a folder ask, from aitools.
 func askErrorCode(err error, asJSON bool) string {
+	if errors.Is(err, errAgentDenied) {
+		return "permission_denied"
+	}
 	var coded *aiedit.Error
 	if errors.As(err, &coded) {
-		switch coded.Code {
-		case "too_large":
+		switch {
+		case coded.Code == "too_large", coded.Code == "engine_failed" && (coded.Message == "reply too large" || aitools.TooLong(coded.Message)):
 			return "too_large"
-		case "engine_unavailable", "unknown_engine", "engine_unsupported":
+		case coded.Code == "engine_unavailable", coded.Code == "unknown_engine", coded.Code == "engine_unsupported":
 			return "no_engine"
 		}
 		return "unavailable"
@@ -339,6 +366,8 @@ func askErrorCode(err error, asJSON bool) string {
 	var tools *aitools.Error
 	if errors.As(err, &tools) {
 		switch tools.Code {
+		case aitools.CodeTooLarge:
+			return "too_large"
 		case aitools.CodeEngineUnsupported, aitools.CodeLevelUnavailable:
 			return "no_engine"
 		case aitools.CodeFolderMissing:
@@ -381,7 +410,7 @@ func (s *appSession) askAI(ctx context.Context, c *appCall, f htmlfileapps.Frame
 		s.fail(c.id, "invalid")
 		return
 	}
-	if len(args.Prompt)+len(args.System) > askMaxIn {
+	if len(args.Prompt)+len(args.System) > askMaxSend {
 		s.fail(c.id, "too_large")
 		return
 	}
@@ -392,7 +421,7 @@ func (s *appSession) askAI(ctx context.Context, c *appCall, f htmlfileapps.Frame
 	}
 	var in askInput
 	if len(args.Read) > 0 && string(args.Read) != "null" {
-		got, refusal, ok := s.resolveRead(ctx, out.rec, args.Read)
+		got, refusal, ok := s.resolveRead(ctx, out.rec, args.Read, askMaxSend-len(args.Prompt)-len(args.System))
 		if !ok {
 			s.refuse(ctx, c, refusal)
 			return
@@ -402,10 +431,6 @@ func (s *appSession) askAI(ctx context.Context, c *appCall, f htmlfileapps.Frame
 		c.reads = in.handles
 		c.fullAccess = c.fullAccess || in.byPath
 		s.mu.Unlock()
-	}
-	if in.folder != "" && len(args.Prompt)+len(args.System) > askMaxFolderIn {
-		s.fail(c.id, "too_large")
-		return
 	}
 	def, engines := s.a.rt.cfg.AIEditEngines()
 	// A folder ask runs the agent of the engine the person chose, with its
@@ -434,6 +459,15 @@ func (s *appSession) askAI(ctx context.Context, c *appCall, f htmlfileapps.Frame
 	}
 	s.a.setNotice("")
 	release, code := s.a.htmlFileApps.asks.take(out.rec.ID, time.Now())
+	if code == "hourly" {
+		if code = s.askPastHourly(ctx, out); code == "" {
+			release, code = s.a.htmlFileApps.asks.take(out.rec.ID, time.Now())
+		}
+	}
+	if code == "stopped" {
+		s.stopped(c)
+		return
+	}
 	if code != "" {
 		s.fail(c.id, code)
 		return
@@ -477,7 +511,7 @@ func (s *appSession) askAI(ctx context.Context, c *appCall, f htmlfileapps.Frame
 	if in.folder != "" {
 		var r aitools.AskResult
 		r, err = askFolderWith(askCtx, s.a, aitools.AskJob{App: out.rec.Name, Folder: in.folder, Prompt: args.Prompt, System: args.System,
-			JSON: args.JSON, Agent: agent, Model: agentModel})
+			JSON: args.JSON, Agent: agent, Model: agentModel, Start: workerAgent{s}})
 		result = aiedit.AskResult{Text: r.Text, Engine: r.Engine, Model: r.Model}
 		if err == nil {
 			onText(r.Text)
@@ -517,6 +551,35 @@ func (s *appSession) askAI(ctx context.Context, c *appCall, f htmlfileapps.Frame
 	}
 	s.a.logApp(out.rec.ID, htmlfileapps.Activity{Kind: "ai", Engine: result.Engine, Model: result.Model, Root: in.folder, Files: len(in.files),
 		In: len(args.Prompt) + len(args.System), Out: sent, Ms: time.Since(started).Milliseconds(), End: end})
+}
+
+// askPastHourly asks whether the app may keep asking AI today, once it has
+// started 60 asks in the last hour. It returns "" when the ask may take its
+// slot again, rate_limited when it may not, or stopped.
+func (s *appSession) askPastHourly(ctx context.Context, out gateOut) string {
+	d := s.a.htmlFileApps
+	rec, in := out.rec, out.in
+	in.Key, in.Scope, in.Rows = htmlfileapps.KeyAIHourly, "", d.grants.Rows(rec.ID)
+	if htmlfileapps.Decide(in).Kind == htmlfileapps.Never {
+		return "rate_limited"
+	}
+	choice, _ := s.ask(ctx, rec, confirm.Ask{Kind: appcore.RequestAppPower, Scope: htmlfileapps.KeyAIHourly, Power: htmlfileapps.KeyAIHourly})
+	now := time.Now()
+	tierName := in.Verdict.Tier.String()
+	switch {
+	case ctx.Err() != nil:
+		return "stopped"
+	case choice == "allow":
+		d.asks.allowToday(rec.ID, now)
+		s.a.logApp(rec.ID, htmlfileapps.Activity{Kind: "grant", Power: htmlfileapps.KeyAIHourly, Tier: tierName})
+		return ""
+	case choice == "never":
+		d.grants.Put(htmlfileapps.Grant{AppID: rec.ID, Power: htmlfileapps.KeyAIHourly, Answer: htmlfileapps.AnswerNever, Tier: tierName, At: now.UTC()})
+		s.a.logApp(rec.ID, htmlfileapps.Activity{Kind: "never", Power: htmlfileapps.KeyAIHourly, Tier: tierName})
+		return "rate_limited"
+	}
+	d.quietFor(rec.ID, htmlfileapps.KeyAIHourly, time.Until(d.asks.freesAt(rec.ID, now)))
+	return "rate_limited"
 }
 
 // holdsFullAccess reports whether this load may use full access now without a

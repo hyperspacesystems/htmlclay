@@ -115,6 +115,8 @@ struct AppsPane: View {
     private func row(_ app: InstalledApp) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             mainRow(app)
+            followSection(app)
+            claimSection(app)
             keptSection(app)
             askAISection(app)
             fullAccessSection(app)
@@ -156,24 +158,45 @@ struct AppsPane: View {
         }
     }
 
+    /// One line while the app follows its HTML file, with the way to end it.
+    @ViewBuilder private func followSection(_ app: InstalledApp) -> some View {
+        if app.follows == true {
+            KilnRow(title: Strings.Apps.followsRow) {
+                Image(systemName: "checkmark.circle")
+                    .font(.system(size: 13))
+                    .foregroundStyle(kiln.muted)
+            } trailing: {
+                Button(Strings.Apps.askAgainOnCodeChanges) { model.send(.unfollow(id: app.id)) }
+                    .buttonStyle(KilnButtonStyle(.plain))
+            }
+        }
+    }
+
+    /// This File Is Mine, for an app whose HTML file is nobody's yet: it opens
+    /// the typed question rather than acting in one click.
+    @ViewBuilder private func claimSection(_ app: InstalledApp) -> some View {
+        if app.claimable == true {
+            KilnRow(title: Strings.Apps.thisFileIsMine, subtitle: Strings.Apps.thisFileIsMineSub) {
+                Image(systemName: "questionmark.circle")
+                    .font(.system(size: 13))
+                    .foregroundStyle(kiln.muted)
+            } trailing: {
+                Button(Strings.Apps.thisFileIsMine) { model.send(.claimFile(id: app.id)) }
+                    .buttonStyle(KilnButtonStyle(.plain))
+            }
+        }
+    }
+
     /// Full access the app holds: one line, and the way to take it back.
     @ViewBuilder private func fullAccessSection(_ app: InstalledApp) -> some View {
         if let fullAccess = app.fullAccess, !fullAccess.isEmpty {
-            KilnRow(title: fullAccess == "follow"
-                        ? Strings.Apps.fullAccessFollowRow
-                        : Strings.Apps.fullAccessAllowedRow(typed: app.fullAccessTyped == true)) {
+            KilnRow(title: Strings.Apps.fullAccessAllowedRow(typed: app.fullAccessTyped == true)) {
                 Image(systemName: "lock.open")
                     .font(.system(size: 13))
                     .foregroundStyle(kiln.muted)
             } trailing: {
-                HStack(spacing: 8) {
-                    if fullAccess == "follow" {
-                        Button(Strings.Apps.askAgainOnCodeChanges) { model.send(.unfollow(id: app.id)) }
-                            .buttonStyle(KilnButtonStyle(.plain))
-                    }
-                    Button(Strings.Apps.revoke) { model.send(.revokePower(id: app.id, key: "full-access")) }
-                        .buttonStyle(KilnButtonStyle(.plain))
-                }
+                Button(Strings.Apps.revoke) { model.send(.revokePower(id: app.id, key: "full-access")) }
+                    .buttonStyle(KilnButtonStyle(.plain))
             }
         }
     }

@@ -106,8 +106,9 @@ func TestPickReadWriteInAFolder(t *testing.T) {
 }
 
 // TestAPickThatNamesAForbiddenPlaceIsRefused: a panel that names the config
-// folder or a dot folder gets no handle. Bug that fails it: pick skipping
-// RootAllowed.
+// folder or a dot folder gets no handle, and the panel opens again with the
+// reason; cancelling then answers permission_denied. Bug that fails it: pick
+// skipping RootAllowed.
 func TestAPickThatNamesAForbiddenPlaceIsRefused(t *testing.T) {
 	r := newBridgeRig(t, appBridgeHTML)
 	r.freshLoad()
@@ -119,6 +120,10 @@ func TestAPickThatNamesAForbiddenPlaceIsRefused(t *testing.T) {
 		id := []string{"1.1", "1.2"}[i]
 		r.call(id, "files", "chooseFolder", nil)
 		r.answerPick(id, path)
+		if steps := r.waitNatives(id, 2); steps[1].Message == "" {
+			t.Fatalf("%s reopened the panel with no reason", path)
+		}
+		r.sendPick(id, "")
 		if f := r.finalReply(id); f.Code != "permission_denied" {
 			t.Fatalf("%s answered %+v, want permission_denied", path, f)
 		}
@@ -347,3 +352,113 @@ func argsJSON(t *testing.T, v any) json.RawMessage {
 
 // sentWorkerOp reports whether the host sent an op to the worker.
 func (r *bridgeRig) sentWorkerOp() bool { return r.count("worker", "") > 0 }
+
+// waitNatives waits for n native steps for one call id.
+func (r *bridgeRig) waitNatives(id string, n int) []htmlfileapps.Frame {
+	r.t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		var out []htmlfileapps.Frame
+		for _, f := range r.sent() {
+			if f.Type == "reply" && f.ID == id && f.Native {
+				out = append(out, f)
+			}
+		}
+		if len(out) >= n {
+			return out
+		}
+		time.Sleep(2 * time.Millisecond)
+	}
+	r.t.Fatalf("no %d native steps for %s; frames %+v", n, id, r.sent())
+	return nil
+}
+
+// sendPick reports a panel's choice without waiting for a step first.
+func (r *bridgeRig) sendPick(id, path string) {
+	r.t.Helper()
+	if path == "" {
+		r.sess.Frame(htmlfileapps.Frame{Type: "native", ID: id, Value: json.RawMessage("null")})
+		return
+	}
+	value, err := json.Marshal(map[string]string{"path": path})
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	r.sess.Frame(htmlfileapps.Frame{Type: "native", ID: id, Value: value})
+}
+
+// hasFinalReply reports whether the call has its answer yet.
+func (r *bridgeRig) hasFinalReply(id string) bool {
+	for _, f := range r.sent() {
+		if f.Type == "reply" && f.ID == id && !f.Native {
+			return true
+		}
+	}
+	return false
+}
+
+// TestARefusedPickShowsThePanelAgain: a pick of the home folder reopens the
+// panel with the reason at its top and the page gets no answer yet, so the
+// person can pick again; Cancel after a refusal answers permission_denied, and
+// Cancel with no refusal answers null. Guards D38 and D39. Bug that fails it:
+// today's one round, which answers permission_denied at once with no message.
+func TestARefusedPickShowsThePanelAgain(t *testing.T) {
+	r := newBridgeRig(t, appBridgeHTML)
+	r.freshLoad()
+	home, err := os.UserHomeDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	r.call("1.1", "files", "chooseFolder", nil)
+	r.answerPick("1.1", home)
+	if steps := r.waitNatives("1.1", 2); steps[1].Message != pickRefusedHome {
+		t.Fatalf("the second panel's message = %q, want the home folder's reason", steps[1].Message)
+	}
+	if r.hasFinalReply("1.1") {
+		t.Fatal("the pick answered the page before the person picked again")
+	}
+	r.sendPick("1.1", t.TempDir())
+	if h := r.handleOf("1.1"); h.Kind != "directory" {
+		t.Fatalf("handle after the second pick = %+v, want the folder", h)
+	}
+
+	r.call("1.2", "files", "chooseFolder", nil)
+	r.answerPick("1.2", home)
+	r.waitNatives("1.2", 2)
+	r.sendPick("1.2", "")
+	if f := r.finalReply("1.2"); f.Code != "permission_denied" {
+		t.Fatalf("Cancel after a refusal answered %+v, want permission_denied", f)
+	}
+
+	r.call("1.3", "files", "chooseFolder", nil)
+	r.answerPick("1.3", "")
+	if f := r.finalReply("1.3"); !f.OK || string(f.Value) != "null" {
+		t.Fatalf("Cancel with no refusal answered %+v, want null", f)
+	}
+}
+
+// TestKeepingTheSameFolderAgainKeepsTheFollow: keeping the same folder path
+// again with a plain Allow does not drop the app's follow, which was on the
+// folder's old row. Guards: a second keep of one folder. Bug that fails it: the
+// follow read after the old row is deleted.
+func TestKeepingTheSameFolderAgainKeepsTheFollow(t *testing.T) {
+	r := newBridgeRig(t, appBridgeHTML)
+	r.startWorker()
+	r.freshLoad()
+	folder := t.TempDir()
+	r.call("1.1", "files", "chooseFolder", map[string]any{"keep": true})
+	r.answerPick("1.1", folder)
+	r.answer(appcore.RequestAppPower, "allow-follow")
+	r.handleOf("1.1")
+	if !htmlfileapps.Following(r.rows()) {
+		t.Fatalf("rows = %+v, want the app to follow after Allow and Follow", r.rows())
+	}
+	r.call("1.2", "files", "chooseFolder", map[string]any{"keep": true})
+	r.answerPick("1.2", folder)
+	r.answer(appcore.RequestAppPower, "allow")
+	r.handleOf("1.2")
+	if !htmlfileapps.Following(r.rows()) {
+		t.Fatalf("rows = %+v, want the app still following after keeping the same folder again", r.rows())
+	}
+}

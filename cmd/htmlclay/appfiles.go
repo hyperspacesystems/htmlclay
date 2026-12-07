@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"path/filepath"
 	"time"
 
@@ -35,6 +36,18 @@ type fileArgs struct {
 }
 
 var pickKinds = map[string]string{"chooseFolder": htmlfileapps.PickFolder, "chooseFile": htmlfileapps.PickFile, "saveFile": htmlfileapps.PickSave}
+
+// The lines that say why a pick was refused, shown at the top of the panel
+// that opens again (D38). They live in the host so a later change needs no
+// re-seal.
+const (
+	pickRefusedHome     = "An HTML file app cannot use your whole home folder or anything above it. Choose a folder inside it, such as Documents or a project folder. Apps that need everything ask for full access."
+	pickRefusedLibrary  = "Your Library folder holds other apps' data and items that run at login, so an HTML file app cannot use it. Choose another folder instead. iCloud Drive and cloud storage folders are fine."
+	pickRefusedHidden   = "Names starting with a dot hold settings and keys, so an HTML file app cannot use them. Choose a folder or file without any name starting with a dot in its path."
+	pickRefusedConfig   = "HTML Clay keeps its own settings in this folder, so an HTML file app cannot use it. Choose another folder."
+	pickRefusedSaveName = "HTML Clay cannot save to that file name because it starts with a dot or matches a folder or link already there. Choose another name."
+	pickRefusedKind     = "That item does not match what this app asked to open. Choose a regular folder or file instead."
+)
 
 var fileCalls = map[string]string{
 	"readText": "read", "readBytes": "read", "writeText": "write", "writeBytes": "write",
@@ -77,23 +90,36 @@ func (s *appSession) pick(ctx context.Context, c *appCall, f htmlfileapps.Frame)
 		delete(s.natives, c.id)
 		s.mu.Unlock()
 	}()
-	s.send(htmlfileapps.Frame{Type: "reply", ID: c.id, OK: true, Native: true})
-	var path string
-	select {
-	case path = <-wait:
-	case <-ctx.Done():
-		s.stopped(c)
-		return
-	}
-	if path == "" {
-		s.ok(c.id, nil)
-		return
-	}
 	kind := pickKinds[f.Method]
-	real, err := htmlfileapps.RootAllowed(path, kind, s.a.rt.configDir)
-	if err != nil {
-		s.fail(c.id, "permission_denied")
-		return
+	message, refusedOnce := "", false
+	var real string
+	for {
+		s.send(htmlfileapps.Frame{Type: "reply", ID: c.id, OK: true, Native: true, Message: message})
+		var path string
+		select {
+		case path = <-wait:
+		case <-ctx.Done():
+			s.stopped(c)
+			return
+		}
+		if path == "" {
+			if refusedOnce {
+				s.fail(c.id, "permission_denied")
+			} else {
+				s.ok(c.id, nil)
+			}
+			return
+		}
+		var err error
+		if real, err = htmlfileapps.RootAllowed(path, kind, s.a.rt.configDir); err == nil {
+			break
+		}
+		var why *htmlfileapps.PathRefusal
+		if !errors.As(err, &why) {
+			s.fail(c.id, "permission_denied")
+			return
+		}
+		refusedOnce, message = true, pickRefusedMessage(why.Reason, kind)
 	}
 	root := htmlfileapps.Root{ID: newHandleID(), Kind: "file", Path: real, Writable: true}
 	if kind == htmlfileapps.PickFolder {
@@ -111,6 +137,25 @@ func (s *appSession) pick(ctx context.Context, c *appCall, f htmlfileapps.Frame)
 		s.keep(ctx, root)
 	}
 	s.ok(c.id, handle{ID: root.ID, Name: filepath.Base(real), Kind: root.Kind})
+}
+
+// pickRefusedMessage is the line the panel shows at its top when the person
+// picked something no app may have, saying why and what to pick instead.
+func pickRefusedMessage(reason, kind string) string {
+	switch reason {
+	case htmlfileapps.RefusedHome:
+		return pickRefusedHome
+	case htmlfileapps.RefusedLibrary:
+		return pickRefusedLibrary
+	case htmlfileapps.RefusedHidden:
+		return pickRefusedHidden
+	case htmlfileapps.RefusedConfig:
+		return pickRefusedConfig
+	}
+	if kind == htmlfileapps.PickSave {
+		return pickRefusedSaveName
+	}
+	return pickRefusedKind
 }
 
 // native delivers the path a panel returned to the pick that asked for it. A
@@ -142,35 +187,41 @@ func (s *appSession) keep(ctx context.Context, root htmlfileapps.Root) {
 	if out.step != htmlfileapps.StepAskPower {
 		return
 	}
-	choice, _ := s.ask(ctx, out.rec, confirm.Ask{
+	q := confirm.Ask{
 		Kind:   appcore.RequestAppPower,
 		Scope:  htmlfileapps.KeyFilesKeep,
 		Power:  htmlfileapps.KeyFilesKeep,
 		Target: filepath.Base(root.Path),
 		Loads:  scriptHosts(out.in.Loaded.Unpinned),
-	})
+	}
+	if out.decision.Checkbox {
+		q.Answers = []string{"deny", "never", "allow", "allow-follow"}
+	}
+	choice, _ := s.ask(ctx, out.rec, q)
 	d := s.a.htmlFileApps
 	at := time.Now().UTC()
 	verdict, data := s.a.readTier(out.rec.DocumentPath)
 	switch choice {
-	case "allow":
+	case "allow", "allow-follow":
 		if verdict.Code != out.in.Loaded.Hash {
 			return // the file's code changed while the question was open
 		}
 		root.Bookmark, _ = bookmarkFor(root.Path)
 		row := htmlfileapps.Grant{AppID: out.rec.ID, Power: "files", Scope: root.ID, Answer: htmlfileapps.AnswerAllow,
 			Code: verdict.Code, Tier: verdict.Tier.String(), Root: &root, At: at}
+		follow := choice == "allow-follow" && out.decision.Checkbox || htmlfileapps.Following(d.grants.Rows(out.rec.ID))
 		d.grants.Delete(func(g htmlfileapps.Grant) bool {
 			return g.AppID == out.rec.ID && g.Power == "files" && g.Root != nil && g.Root.Path == root.Path
 		})
-		if d.grants.Put(row) != nil {
+		followed, err := d.putAllow(row, verdict, follow)
+		if err != nil {
 			return
 		}
 		decl, _ := htmlfileapps.ParseDeclaration(data)
 		if snap, err := htmlfileapps.TakeSnapshot(data, verdict.Code, decl.Powers()); err == nil {
 			s.a.saveSnapshot(out.rec.ID, snap)
 		}
-		s.a.logApp(out.rec.ID, htmlfileapps.Activity{Kind: "grant", Power: "files", Root: root.Path, Code: verdict.Code, Tier: verdict.Tier.String()})
+		s.a.logApp(out.rec.ID, htmlfileapps.Activity{Kind: "grant", Power: "files", Root: root.Path, Code: verdict.Code, Tier: verdict.Tier.String(), Follow: followed})
 	case "never":
 		d.grants.Put(htmlfileapps.Grant{AppID: out.rec.ID, Power: htmlfileapps.KeyFilesKeep, Answer: htmlfileapps.AnswerNever, Tier: verdict.Tier.String(), At: at})
 		s.a.logApp(out.rec.ID, htmlfileapps.Activity{Kind: "never", Power: htmlfileapps.KeyFilesKeep, Tier: verdict.Tier.String()})
@@ -213,7 +264,7 @@ func (s *appSession) kept(ctx context.Context, c *appCall) {
 	}
 	list := []handle{}
 	for _, r := range s.a.htmlFileApps.grants.Rows(rec.ID) {
-		if r.Power != "files" || r.Answer != htmlfileapps.AnswerAllow || r.Root == nil || r.Code != hash {
+		if r.Power != "files" || r.Answer != htmlfileapps.AnswerAllow || r.Root == nil || (r.Code != hash && r.Follow != htmlfileapps.FollowMine) {
 			continue
 		}
 		if root, ok := s.a.followRoot(rec.ID, r); ok {
@@ -379,6 +430,12 @@ type waiter struct {
 // its result. code is non-empty when no result came: the window or the worker
 // went away (io_error), the call stopped (stopped), or the op took too long.
 func (s *appSession) workerOp(ctx context.Context, op appworker.Op) (workerResult, string) {
+	return s.workerOpFor(ctx, op, workerWait)
+}
+
+// workerOpFor is workerOp with its own patience, for the worker's copy of a
+// folder for agy.
+func (s *appSession) workerOpFor(ctx context.Context, op appworker.Op, wait time.Duration) (workerResult, string) {
 	op.ID = newHandleID()
 	w := waiter{results: make(chan workerResult, 1), gone: make(chan struct{})}
 	s.mu.Lock()
@@ -398,7 +455,7 @@ func (s *appSession) workerOp(ctx context.Context, op appworker.Op) (workerResul
 	if err != nil || !s.send(htmlfileapps.Frame{Type: "worker", Data: data}) {
 		return workerResult{}, "io_error"
 	}
-	timer := time.NewTimer(workerWait)
+	timer := time.NewTimer(wait)
 	defer timer.Stop()
 	select {
 	case r := <-w.results:

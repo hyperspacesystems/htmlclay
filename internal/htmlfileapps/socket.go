@@ -15,7 +15,9 @@ import (
 )
 
 // ProtocolVersion is the launcher protocol this host speaks.
-const ProtocolVersion = 2
+// 3: ai.ask carries up to 22 MiB of arguments, and a pick's native reply may
+// carry the message for a refused pick.
+const ProtocolVersion = 3
 
 // Refusal codes a launcher shows its own sentence for.
 const (

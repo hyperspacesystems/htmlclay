@@ -25,6 +25,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/panphora/htmlclay/internal/agyview"
 	"github.com/panphora/htmlclay/internal/procsweep"
 )
 
@@ -98,7 +99,7 @@ type ExecValue struct {
 }
 
 type FSOp struct {
-	Call string `json:"call"`           // "read" | "write" | "list" | "stat" | "mkdir" | "remove"
+	Call string `json:"call"`           // "read" | "write" | "list" | "stat" | "mkdir" | "remove" | "copy-view"
 	Root string `json:"root,omitempty"` // the real path of the picked folder; required in milestone 3
 	Path string `json:"path"`           // relative to Root; "" is Root itself (list and stat only)
 	Data []byte `json:"data,omitempty"`
@@ -295,6 +296,9 @@ func endOf(k *KillOp) string {
 }
 
 func doFS(f FSOp) (json.RawMessage, string) {
+	if f.Call == "copy-view" {
+		return copyView(f)
+	}
 	if f.Full {
 		return doFullFS(f)
 	}
@@ -540,6 +544,31 @@ func mkdir(root *os.Root, rel string, deny fs.FileInfo) (json.RawMessage, string
 		if !info.IsDir() || info.Mode()&fs.ModeSymlink != 0 || os.SameFile(info, deny) {
 			return nil, CodeDenied
 		}
+	}
+	return nil, ""
+}
+
+// copyView makes Gemini (agy)'s copy of a folder without its dot entries in
+// the app's own process, so macOS judges every read of the folder as the app's
+// (m7b plan, D24). Root is the folder and Path the copy's absolute path in the
+// ask's scratch folder.
+func copyView(f FSOp) (json.RawMessage, string) {
+	if !filepath.IsAbs(f.Root) || !filepath.IsAbs(f.Path) || f.Deny == "" {
+		return nil, CodeInvalid
+	}
+	deny, err := os.Stat(f.Deny)
+	if err != nil {
+		return nil, CodeDenied
+	}
+	root := resolveExisting(f.Root)
+	if aboveOrAt(root, deny) || holds(root, f.Deny) {
+		return nil, CodeDenied
+	}
+	if err := agyview.Build(root, f.Path); err != nil {
+		if errors.Is(err, agyview.ErrTooBig) {
+			return nil, CodeTooLarge
+		}
+		return nil, ioCode(err)
 	}
 	return nil, ""
 }

@@ -23,6 +23,9 @@ type AskJob struct {
 	// one agent or none: an app's question never goes to another provider.
 	Agent string
 	Model string
+	// Start runs the agent where macOS judges its reads as the app's; nil runs
+	// it in HTML Clay's own process.
+	Start Starter
 }
 
 // AskResult is a folder ask's answer.
@@ -95,7 +98,7 @@ func (s *Service) Ask(ctx context.Context, job AskJob) (AskResult, error) {
 	}
 	defer os.RemoveAll(dir)
 	model := job.Model
-	r, err := s.call(ctx, inst, call{Folder: folder, Prompt: AskPrompt(job, baseName(folder)), Schema: askSchema, Level: LevelRead, Model: model, Scratch: dir}, status)
+	r, err := s.call(ctx, inst, call{Folder: folder, Prompt: AskPrompt(job, baseName(folder)), Schema: askSchema, Level: LevelRead, Model: model, Scratch: dir, Start: job.Start}, status)
 	if err != nil {
 		return AskResult{}, err
 	}

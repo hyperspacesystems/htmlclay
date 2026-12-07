@@ -98,7 +98,7 @@ final class RequestFlowTests: XCTestCase {
         let power = ProgramRequest(id: "r1", kind: .appPower, document: "/tmp/focus.htmlclay", program: "",
                                    detail: "Focus Timer", power: "files-keep", target: "Notes")
         XCTAssertEqual(RequestControls.answers(power, isSample: true),
-                       [RequestAnswer.deny, RequestAnswer.never, RequestAnswer.allow])
+                       [RequestAnswer.deny, RequestAnswer.never, RequestAnswer.allow, RequestAnswer.allowFollow])
         XCTAssertEqual(RequestControls.choice(RequestAnswer.deny, in: power, isSample: true)?.title,
                        Strings.Request.notNow)
         XCTAssertEqual(RequestControls.choice(RequestAnswer.never, in: power, isSample: true)?.title,
@@ -189,6 +189,27 @@ final class RequestFlowTests: XCTestCase {
     /// The typed warning's Allow works only for the exact phrase, and the
     /// answer carries what was typed. Bug that fails it: the local check
     /// trimming nothing.
+    /// A smaller power's question shows the same box, and its Allow sends
+    /// allow-follow while the box is ticked. Bug that fails it: the box offered
+    /// on full access only.
+    func testASmallPowersAllowSendsTheFollowAnswer() {
+        let mine = ProgramRequest(id: "r1", kind: .appPower, document: "/tmp/focus.htmlclay", program: "",
+                                  detail: "Focus Timer", answers: ["deny", "never", "allow", "allow-follow"], power: "menu-bar")
+        XCTAssertTrue(RequestControls.showsFollowCheckbox(mine, isSample: false))
+        XCTAssertEqual(RequestControls.allowAnswer(followChecked: true, request: mine), RequestAnswer.allowFollow)
+        XCTAssertEqual(RequestControls.allowAnswer(followChecked: false, request: mine), RequestAnswer.allow)
+        XCTAssertEqual(RequestControls.choice(RequestAnswer.allow, in: mine, isSample: false)?.title, Strings.Request.allow)
+    }
+
+    /// The hourly question says Keep Asking Today on Allow and has no box.
+    func testTheHourlyQuestionNamesKeepAskingToday() {
+        let hourly = ProgramRequest(id: "r1", kind: .appPower, document: "/tmp/focus.htmlclay", program: "",
+                                    detail: "Focus Timer", answers: ["deny", "never", "allow"], power: "ai-hourly")
+        XCTAssertFalse(RequestControls.showsFollowCheckbox(hourly, isSample: false))
+        XCTAssertEqual(RequestControls.choice(RequestAnswer.allow, in: hourly, isSample: false)?.title, Strings.Request.keepAskingToday)
+        XCTAssertEqual(RequestControls.choice(RequestAnswer.deny, in: hourly, isSample: false)?.title, Strings.Request.notNow)
+    }
+
     func testATypedAnswerNeedsTheExactPhrase() {
         let request = ProgramRequest(id: "r1", kind: .appFullAccess, document: "/tmp/focus.htmlclay", program: "",
                                      detail: "Focus Timer", revision: 7,
@@ -220,6 +241,19 @@ final class RequestFlowTests: XCTestCase {
         folderRead.kind = .folderRead
         let readItem = WaitingItem(id: "w4", kind: .programRequest, title: "Receipts", subjectID: folderRead.id)
         XCTAssertNil(RequestFlow.closeAction(itemID: readItem.id, in: HostSnapshot(requests: [folderRead], waiting: [readItem])))
+    }
+
+    /// This File Is Mine: the sample question needs the typed phrase, its
+    /// buttons are David\u{2019}s words, and closing it answers Not Now. Bug that
+    /// fails it: the claim treated as a one-click warning, or closing it left
+    /// the page waiting.
+    func testThisFileIsMineNeedsThePhraseAndClosingItSaysNotNow() {
+        let (request, item) = SampleData.request(.claimDocument)
+        XCTAssertTrue(RequestControls.needsPhrase(request))
+        XCTAssertEqual(RequestControls.choice(RequestAnswer.allow, in: request, isSample: true)?.title, Strings.Request.thisFileIsMine)
+        XCTAssertEqual(RequestControls.choice(RequestAnswer.deny, in: request, isSample: true)?.title, Strings.Request.notNow)
+        XCTAssertEqual(RequestFlow.closeAction(itemID: item.id, in: HostSnapshot(requests: [request], waiting: [item])),
+                       .answer(requestID: request.id, revision: request.revision, answer: RequestAnswer.deny, path: String()))
     }
 
     func testOneClickSendsOneAnswerWithTheRequestsIDAndRevision() throws {

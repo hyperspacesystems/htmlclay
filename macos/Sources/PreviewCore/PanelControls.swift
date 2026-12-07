@@ -61,7 +61,7 @@ public enum PanelControls {
     public static func waitingTitle(_ item: WaitingItem, request: ProgramRequest?, appsAvailable: Bool, programLine: String) -> String {
         if appsAvailable { return item.title }
         switch request?.kind {
-        case .installApp, .appPower, .appCodeChange, .appFullAccess, .appUnpinned: return item.title
+        case .installApp, .appPower, .appCodeChange, .appFullAccess, .appUnpinned, .claimDocument: return item.title
         default: return programLine
         }
     }
@@ -75,12 +75,12 @@ public enum PanelControls {
         }
     }
 
-    /// Apps whose code changed in the last day while full access followed
-    /// their file (end question 97).
+    /// Apps whose code changed in the last day while they followed their file,
+    /// for any power they hold (end question 97).
     public static func followedCodeChanges(_ apps: [InstalledApp], now: Date = Date()) -> [InstalledApp] {
         let formatter = ISO8601DateFormatter()
         return apps.filter { app in
-            guard app.fullAccess == "follow",
+            guard app.follows == true && app.fullAccess == "allowed",
                   let record = app.activity.first(where: { $0.kind == "code-change" && $0.follow == true }),
                   let at = formatter.date(from: record.at) else { return false }
             return now.timeIntervalSince(at) < 24 * 60 * 60

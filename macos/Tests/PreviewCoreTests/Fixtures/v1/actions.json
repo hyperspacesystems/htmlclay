@@ -18,6 +18,10 @@
       "class": "grant"
     },
     {
+      "type": "app.claimFile",
+      "class": "grant"
+    },
+    {
       "type": "app.clearActivity",
       "class": "revoke"
     },

@@ -64,6 +64,7 @@ struct RequestBody: View {
         case .folderReadAgain: folderReadAgainContent
         case .builtinProgram: builtinProgramContent
         case .unknownDocument: unknownDocumentContent
+        case .claimDocument: claimDocumentContent
         case .aiTools: aiToolsContent
         case .installApp: installAppContent
         case .appPower: appPowerContent
@@ -89,10 +90,14 @@ struct RequestBody: View {
             if let loads = request.loads, !loads.isEmpty {
                 noteLine(Strings.Request.loadsCodeFrom(loads))
             }
+            if showsFollowCheckbox { followRow }
             buttonsRow {
                 if let deny = choice(RequestAnswer.deny) { button(deny).keyboardShortcut(.defaultAction) }
                 if let never = choice(RequestAnswer.never) { button(never) }
-                if let allow = choice(RequestAnswer.allow) { button(allow) }
+                if let allow = choice(RequestAnswer.allow) {
+                    Button(allow.title) { send(allowedAnswer, text: phrase) }
+                        .buttonStyle(KilnButtonStyle(.plain))
+                }
             }
         }
     }
@@ -293,7 +298,30 @@ struct RequestBody: View {
             stackedButtons {
                 if let allow = choice(RequestAnswer.allowDocument) { wideButton(allow) }
                 if let trust = choice(RequestAnswer.trustDocument) { wideButton(trust) }
+                if let claim = choice(RequestAnswer.claimDocument) { wideButton(claim) }
                 if let deny = choice(RequestAnswer.denyDocument) { wideButton(deny) }
+            }
+        }
+    }
+
+    /// This File Is Mine: the typed question that makes this one HTML file the
+    /// person's own, with what changed since the code HTML Clay last saw.
+    private var claimDocumentContent: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            titleLine(Strings.Request.claimTitle(RequestControls.documentName(request)))
+            leadLine(Strings.Request.claimLead)
+            noteLine(Strings.Request.claimLimit)
+            phraseField
+            if let change = request.codeChange, !change.diff.isEmpty {
+                diffDisclosure(change, label: Strings.Request.showCode)
+            }
+            buttonsRow {
+                if let deny = choice(RequestAnswer.deny) { button(deny).keyboardShortcut(.defaultAction) }
+                if let allow = choice(RequestAnswer.allow) {
+                    Button(allow.title) { send(allow.answer, text: phrase) }
+                        .buttonStyle(KilnButtonStyle(.plain))
+                        .disabled(!RequestControls.phraseOK(phrase))
+                }
             }
         }
     }

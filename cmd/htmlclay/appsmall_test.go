@@ -286,3 +286,74 @@ func TestSetMenuKeepsItsLimits(t *testing.T) {
 		t.Fatalf("null sections = %+v, want native yes", reply)
 	}
 }
+
+// TestTickingTheBoxOnASmallPowerFollowsEveryPower: the box on a menu bar
+// question makes the whole app follow its file, so every power the app holds
+// stops asking after a code change, joined later grants follow too, and the
+// code-change line is logged once. Guards: one follow for the whole app. Bug
+// that fails it: putAllow not calling FollowAll, or a new grant not joining.
+func TestTickingTheBoxOnASmallPowerFollowsEveryPower(t *testing.T) {
+	r := newBridgeRig(t, smallPowersHTML)
+	madeHere(t, r.a, r.doc)
+	r.freshLoad()
+	r.call("1.1", "shortcuts", "register", map[string]string{"accelerator": "Cmd+Shift+J"})
+	r.answer(appcore.RequestAppPower, "allow")
+	r.reply("1.1")
+
+	r.call("1.2", "menu-bar", "set", map[string]any{"title": "25:00"})
+	q := r.answer(appcore.RequestAppPower, "allow-follow")
+	if !slices.Contains(q.Answers, "allow-follow") {
+		t.Fatalf("the menu bar question offers %v, want the follow box", q.Answers)
+	}
+	if reply := r.reply("1.2"); !reply.OK || !reply.Native {
+		t.Fatalf("menu-bar.set with the box = %+v, want native yes", reply)
+	}
+	rows := r.rows()
+	if len(rows) != 2 {
+		t.Fatalf("rows = %+v, want the shortcut and the menu bar item", rows)
+	}
+	for _, row := range rows {
+		if row.Answer != htmlfileapps.AnswerAllow || row.Follow != htmlfileapps.FollowMine {
+			t.Fatalf("row %+v does not follow, want every power to follow", row)
+		}
+	}
+
+	hash := r.rewrite(strings.Replace(smallPowersHTML, "tick", "tock", 1))
+	r.freshLoad()
+	r.drop()
+	r.call("1.3", "menu-bar", "set", map[string]any{"title": "24:59"})
+	r.noQuestion(appcore.RequestAppPower, 200*time.Millisecond)
+	if reply := r.reply("1.3"); !reply.OK || !reply.Native {
+		t.Fatalf("the menu bar item after a code change = %+v, want native yes with no question", reply)
+	}
+	r.call("1.4", "shortcuts", "register", map[string]string{"accelerator": "Cmd+Shift+J"})
+	r.noQuestion(appcore.RequestAppPower, 200*time.Millisecond)
+	if reply := r.reply("1.4"); !reply.OK || !reply.Native {
+		t.Fatalf("the shortcut after a code change = %+v, want native yes with no question", reply)
+	}
+	followed := 0
+	for _, act := range htmlfileapps.RecentActivity(r.a.rt.configDir, r.rec.ID, 20) {
+		if act.Kind == "code-change" && act.Follow && act.Code == hash {
+			followed++
+		}
+	}
+	if followed != 1 {
+		t.Fatalf("%d followed code-change lines, want one for %s", followed, hash)
+	}
+
+	r.call("1.5", "always-on-top", "set", map[string]any{"on": true})
+	q = r.answer(appcore.RequestAppPower, "allow")
+	if slices.Contains(q.Answers, "allow-follow") {
+		t.Fatalf("the always-on-top question offers %v, want no box while the app follows", q.Answers)
+	}
+	r.reply("1.5")
+	joined := false
+	for _, row := range r.rows() {
+		if row.Power == "always-on-top" {
+			joined = row.Follow == htmlfileapps.FollowMine
+		}
+	}
+	if !joined {
+		t.Fatalf("rows = %+v, want the new power to join the follow", r.rows())
+	}
+}

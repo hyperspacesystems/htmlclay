@@ -3,7 +3,7 @@
   "protocol": 1,
   "package": "0.16.0",
   "entry": {
-    "javascript": "main-KVZWGSGT.js",
+    "javascript": "main-YIXFOXQO.js",
     "css": [
       "main-2HRJQP5E.css"
     ]
@@ -60,9 +60,9 @@
       "sha256": "53ad43a055cfbf4afc57aaf9f15e900042343a0fe2081ee22df30ef0f2b9368c"
     },
     {
-      "path": "main-KVZWGSGT.js",
-      "bytes": 1872407,
-      "sha256": "4c3dbd3b41f9a1d58a8f7c5b44eadd7b508c195fadbe8c1215134c26dbd14b9b"
+      "path": "main-YIXFOXQO.js",
+      "bytes": 1872597,
+      "sha256": "2514d2fac8cca67a4d6b19e95c9b95fcdac44a571e28213ba4eaba0ad5d184c7"
     }
   ]
 }

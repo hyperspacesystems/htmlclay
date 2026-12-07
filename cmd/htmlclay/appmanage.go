@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"slices"
 	"time"
 
@@ -385,10 +386,47 @@ func (a *app) runningNowFacts() []appcore.RunningItem {
 	return out
 }
 
-// unfollowFullAccess is Settings' Ask Again on Code Changes: the follow row
-// becomes a plain row for the file's code as it is now, so the next code
-// change asks. A file that is no longer the person's keeps nothing.
-func (a *app) unfollowFullAccess(appID string) error {
+// putAllow writes one allow the person just gave. It follows the file when
+// the person ticked the box (tick) or the app already follows, and only while
+// the file is the person's own at the code they were shown; a tick then makes
+// every row the app holds follow too. followed reports whether it follows.
+func (d *htmlFileAppsHost) putAllow(row htmlfileapps.Grant, verdict tier.Verdict, tick bool) (followed bool, err error) {
+	mine := verdict.Tier == tier.Mine && verdict.Code == row.Code
+	if mine && (tick || htmlfileapps.Following(d.grants.Rows(row.AppID))) {
+		row.Follow = htmlfileapps.FollowMine
+	}
+	if err := d.grants.Put(row); err != nil {
+		return false, err
+	}
+	if row.Follow != "" && tick {
+		if _, err := d.grants.FollowAll(row.AppID); err != nil {
+			return true, err
+		}
+	}
+	return row.Follow != "", nil
+}
+
+// endFollow ends an app's follow once its file is no longer the person's own:
+// full access goes and must be asked again, and the rest stays for the code
+// each was answered for.
+func (a *app) endFollow(appID string, verdict tier.Verdict, end string) []htmlfileapps.Grant {
+	gone, err := a.htmlFileApps.grants.Unfollow(appID, "", time.Now().UTC())
+	if err != nil {
+		return nil
+	}
+	for _, r := range gone {
+		a.logApp(appID, htmlfileapps.Activity{Kind: "revoke", Power: r.Power, Code: r.Code, Tier: verdict.Tier.String()})
+	}
+	a.logApp(appID, htmlfileapps.Activity{Kind: "unfollow", Tier: verdict.Tier.String(), End: end})
+	a.changed()
+	return gone
+}
+
+// unfollowApp is Ask Again on Code Changes: the app stops following its HTML
+// file. On a file still the person's own, everything it held stays allowed
+// for the code the file has now, so only the next code change asks; on a file
+// no longer theirs, it ends as Decide's rule 6 does.
+func (a *app) unfollowApp(appID string) error {
 	d := a.htmlFileApps
 	if d == nil {
 		return errNoSuchApp
@@ -397,29 +435,52 @@ func (a *app) unfollowFullAccess(appID string) error {
 	if !ok {
 		return errNoSuchApp
 	}
-	gone, err := d.grants.Delete(func(g htmlfileapps.Grant) bool {
-		return g.AppID == appID && g.Power == "full-access" && g.Follow == htmlfileapps.FollowMine
-	})
-	if err != nil || len(gone) == 0 {
-		return err
+	if !htmlfileapps.Following(d.grants.Rows(appID)) {
+		return nil
 	}
 	verdict, data := a.readTier(rec.DocumentPath)
 	if verdict.Tier != tier.Mine || data == nil {
-		a.logApp(appID, htmlfileapps.Activity{Kind: "revoke", Power: "full-access", Tier: verdict.Tier.String()})
-		if v, ok := d.sessions.Load(appID); ok {
-			v.(*appSession).revoke([]string{"full-access"}, false, nil)
+		gone := a.endFollow(appID, verdict, "not-mine")
+		if len(gone) > 0 {
+			if v, ok := d.sessions.Load(appID); ok {
+				v.(*appSession).revoke([]string{"full-access"}, false, nil)
+			}
 		}
 		return nil
 	}
-	at := time.Now().UTC()
-	if err := d.grants.Put(htmlfileapps.Grant{AppID: appID, Power: "full-access", Answer: htmlfileapps.AnswerAllow,
-		Code: verdict.Code, Tier: verdict.Tier.String(), At: at}); err != nil {
+	if _, err := d.grants.Unfollow(appID, verdict.Code, time.Now().UTC()); err != nil {
 		return err
 	}
 	decl, _ := htmlfileapps.ParseDeclaration(data)
 	if snap, err := htmlfileapps.TakeSnapshot(data, verdict.Code, decl.Powers()); err == nil {
 		a.saveSnapshot(appID, snap)
 	}
-	a.logApp(appID, htmlfileapps.Activity{Kind: "grant", Power: "full-access", Code: verdict.Code, Tier: verdict.Tier.String()})
+	a.logApp(appID, htmlfileapps.Activity{Kind: "unfollow", Code: verdict.Code, Tier: verdict.Tier.String(), End: "ask-again"})
+	a.changed()
+	return nil
+}
+
+// claimApp opens This File Is Mine's typed question for an installed app's
+// HTML file and returns at once; the answer arrives in the Request window.
+func (a *app) claimApp(appID string) error {
+	d := a.htmlFileApps
+	if d == nil {
+		return errNoSuchApp
+	}
+	rec, ok := d.store.Get(appID)
+	if !ok {
+		return errNoSuchApp
+	}
+	if v, _ := a.readTier(rec.DocumentPath); !claimable(v) {
+		return errNotClaimable
+	}
+	go func() {
+		if !a.askClaim(context.Background(), rec.DocumentPath) {
+			return
+		}
+		a.logApp(appID, htmlfileapps.Activity{Kind: "claim", Tier: tier.Mine.String()})
+		a.refreshHelperDispatchers()
+		a.changed()
+	}()
 	return nil
 }

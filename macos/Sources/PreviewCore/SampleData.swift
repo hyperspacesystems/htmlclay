@@ -158,6 +158,11 @@ public enum SampleData {
         case .found:
             request = ProgramRequest(id: "req-sample-found", kind: kind, document: "todo.htmlclay", program: "todo-search", folder: "Notes", path: "~/Documents/todo/tools/search.sh")
             title = "todo.htmlclay wants to run todo-search"
+        case .claimDocument:
+            request = ProgramRequest(id: "req-sample-claimDocument", kind: kind, document: "invoice.html", program: "", folder: "Downloads", path: "~/Downloads", detail: "downloaded",
+                                     answers: [RequestAnswer.deny, RequestAnswer.allow],
+                                     codeChange: CodeChange(scripts: 1, diff: ["- const note = \"old\";", "+ const note = \"new\";"]), typed: true)
+            title = Strings.Request.claimTitle("invoice.html")
         case .noFile:
             request = ProgramRequest(id: "req-sample-noFile", kind: kind, document: "todo.htmlclay", program: "todo-search", folder: "Notes")
             title = "todo.htmlclay wants to run todo-search"

@@ -1,6 +1,6 @@
 //go:build darwin
 
-package aitools
+package agyview
 
 import "golang.org/x/sys/unix"
 

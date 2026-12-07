@@ -78,6 +78,8 @@ public enum HostActionWire {
             return WireActionRequest(type: HostActionType.appRevokePower, args: ["id": .string(id), "key": .string(key)])
         case let .unfollow(id):
             return WireActionRequest(type: HostActionType.appUnfollow, args: ["id": .string(id)])
+        case let .claimFile(id):
+            return WireActionRequest(type: HostActionType.appClaimFile, args: ["id": .string(id)])
         case let .clearActivity(id):
             return WireActionRequest(type: HostActionType.appClearActivity, args: ["id": .string(id)])
         case let .stopRun(id, run):

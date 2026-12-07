@@ -55,6 +55,29 @@ final class AppsControlsTests: XCTestCase {
         XCTAssertTrue(AppsControls.activity(files, app: app).hasPrefix("Asked Claude about 2 files"), AppsControls.activity(files, app: app))
     }
 
+    /// A granted permission the app follows says so, a followed code change says
+    /// so, and both ways the follow ends have their own line. Bug that fails it:
+    /// the follow worded as full access only.
+    func testFollowActivityLines() {
+        let app = InstalledApp(id: "a1", name: "Y", path: "/tmp/y.htmlclay")
+        let menuBar = AppActivity(at: "2026-01-01T10:00:00Z", kind: "grant", power: "menu-bar", follow: true)
+        XCTAssertTrue(AppsControls.activity(menuBar, app: app).hasPrefix("Allowed menu bar and background while this HTML file stays yours"), AppsControls.activity(menuBar, app: app))
+        let full = AppActivity(at: "2026-01-01T10:00:00Z", kind: "grant", power: "full-access", follow: true)
+        XCTAssertTrue(AppsControls.activity(full, app: app).hasPrefix("Allowed full access while this HTML file stays yours"), AppsControls.activity(full, app: app))
+        let folder = AppActivity(at: "2026-01-01T10:00:00Z", kind: "grant", power: "files", root: "/Users/sam/Notes", follow: true)
+        XCTAssertTrue(AppsControls.activity(folder, app: app).hasPrefix("Allowed keeping Notes while this HTML file stays yours"), AppsControls.activity(folder, app: app))
+        let change = AppActivity(at: "2026-01-01T10:00:00Z", kind: "code-change", follow: true)
+        XCTAssertTrue(AppsControls.activity(change, app: app).hasPrefix("Code changed without asking while this HTML file stays yours"), AppsControls.activity(change, app: app))
+        let lost = AppActivity(at: "2026-01-01T10:00:00Z", kind: "unfollow", end: "not-mine")
+        XCTAssertTrue(AppsControls.activity(lost, app: app).hasPrefix("Asking again on code changes because this HTML file is no longer yours"), AppsControls.activity(lost, app: app))
+        let again = AppActivity(at: "2026-01-01T10:00:00Z", kind: "unfollow", end: "ask-again")
+        XCTAssertTrue(AppsControls.activity(again, app: app).hasPrefix("Chose Ask Again on Code Changes"), AppsControls.activity(again, app: app))
+        let hourly = AppActivity(at: "2026-01-01T10:00:00Z", kind: "grant", power: "ai-hourly")
+        XCTAssertTrue(AppsControls.activity(hourly, app: app).hasPrefix("Allowed asking AI more than 60 times an hour until midnight"), AppsControls.activity(hourly, app: app))
+        let hourlyNever = AppActivity(at: "2026-01-01T10:00:00Z", kind: "never", power: "ai-hourly")
+        XCTAssertTrue(AppsControls.activity(hourlyNever, app: app).hasPrefix("Chose Never for asking AI more than 60 times an hour"), AppsControls.activity(hourlyNever, app: app))
+    }
+
     func testAppsSubtitleShortensTheHomeFolder() {
         let path = NSHomeDirectory() + "/x.htmlclay"
         let app = InstalledApp(id: "a1", name: "X", path: path, origin: "mine")

@@ -13,6 +13,24 @@ const MaxRelBytes = 1024
 // ErrPathRefused is a picked path or a relative path an app may not use.
 var ErrPathRefused = errors.New("htmlfileapps: path refused")
 
+// PathRefusal is why a picked path was refused, so the panel can say what to
+// pick instead (D40). It still satisfies errors.Is(err, ErrPathRefused).
+type PathRefusal struct{ Reason string }
+
+func (e *PathRefusal) Error() string        { return "htmlfileapps: path refused: " + e.Reason }
+func (e *PathRefusal) Is(target error) bool { return target == ErrPathRefused }
+
+func refused(reason string) error { return &PathRefusal{Reason: reason} }
+
+// Why a picked path was refused.
+const (
+	RefusedHome    = "home"    // the home folder or a folder above it: /Users, /
+	RefusedLibrary = "library" // ~/Library or inside it, outside iCloud Drive and the cloud storage folders
+	RefusedHidden  = "hidden"  // a name starting with a dot
+	RefusedConfig  = "config"  // HTML Clay's own settings folder
+	RefusedKind    = "kind"    // not a folder, not a file, or a save name that cannot be used
+)
+
 // SafeRel reports whether rel may name something inside a picked folder:
 // relative, at most MaxRelBytes, no NUL, and no empty, "." or ".." component
 // and no component starting with "." (dot folders such as .ssh and .git, and
@@ -62,32 +80,35 @@ func RootAllowed(path, kind, configDir string) (string, error) {
 	switch kind {
 	case PickFolder, PickSave:
 		if !info.IsDir() {
-			return "", ErrPathRefused
+			return "", refused(RefusedKind)
 		}
 	case PickFile:
 		if !info.Mode().IsRegular() {
-			return "", ErrPathRefused
+			return "", refused(RefusedKind)
 		}
 	default:
-		return "", ErrPathRefused
+		return "", refused(RefusedKind)
 	}
 	if kind == PickSave {
 		name := filepath.Base(path)
 		if name == "" || name == "." || name == ".." || strings.HasPrefix(name, ".") {
-			return "", ErrPathRefused
+			return "", refused(RefusedKind)
 		}
 		if existing, err := os.Lstat(filepath.Join(real, name)); err == nil && !existing.Mode().IsRegular() {
-			return "", ErrPathRefused
+			return "", refused(RefusedKind)
 		}
 		real = filepath.Join(real, name)
 	}
 	for _, c := range strings.Split(real, string(filepath.Separator)) {
 		if strings.HasPrefix(c, ".") {
-			return "", ErrPathRefused
+			return "", refused(RefusedHidden)
 		}
 	}
-	if InsideConfig(real, configDir) || libraryRefused(real) {
-		return "", ErrPathRefused
+	if InsideConfig(real, configDir) {
+		return "", refused(RefusedConfig)
+	}
+	if why := libraryRefused(real); why != "" {
+		return "", refused(why)
 	}
 	return real, nil
 }
@@ -106,20 +127,22 @@ var homeLibrary = func() string {
 // keep through File Provider.
 var libraryCloudFolders = []string{"Mobile Documents", "CloudStorage"}
 
-// libraryRefused reports whether real may not be picked because of ~/Library,
+// libraryRefused says why real may not be picked because of ~/Library,
 // comparing file identity because macOS file names ignore case. ~/Library holds
 // what runs at login, browser profiles, keychains and every other app's data,
 // so a pick may be neither ~/Library nor a folder above it (the home folder,
-// /Users, /), nor inside it except inside its cloud folders. A computer with no
-// ~/Library (a Linux test box) refuses nothing here.
-func libraryRefused(real string) bool {
+// /Users, /), nor inside it except inside its cloud folders. It answers
+// RefusedLibrary for ~/Library and inside it, RefusedHome for a folder above it,
+// and "" for a folder it may have. A computer with no ~/Library (a Linux test
+// box) refuses nothing here.
+func libraryRefused(real string) string {
 	lib := homeLibrary()
 	if lib == "" {
-		return false
+		return ""
 	}
 	libInfo, err := os.Stat(lib)
 	if err != nil {
-		return false
+		return ""
 	}
 	var clouds []os.FileInfo
 	for _, name := range libraryCloudFolders {
@@ -131,11 +154,11 @@ func libraryRefused(real string) bool {
 		if info, err := os.Stat(p); err == nil {
 			for _, cloud := range clouds {
 				if os.SameFile(info, cloud) {
-					return false
+					return ""
 				}
 			}
 			if os.SameFile(info, libInfo) {
-				return true
+				return RefusedLibrary
 			}
 		}
 		if parent := filepath.Dir(p); parent == p {
@@ -144,14 +167,14 @@ func libraryRefused(real string) bool {
 	}
 	realInfo, err := os.Stat(real)
 	if err != nil {
-		return false // a save target not made yet contains nothing
+		return "" // a save target not made yet contains nothing
 	}
 	for p := lib; ; p = filepath.Dir(p) {
 		if info, err := os.Stat(p); err == nil && os.SameFile(info, realInfo) {
-			return true
+			return RefusedHome
 		}
 		if parent := filepath.Dir(p); parent == p {
-			return false
+			return ""
 		}
 	}
 }

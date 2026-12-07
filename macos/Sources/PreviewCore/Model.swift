@@ -282,7 +282,7 @@ public struct Program: Codable, Equatable, Identifiable, Sendable {
 
 public struct ProgramRequest: Codable, Equatable, Identifiable, Sendable {
     public enum Kind: String, Codable, CaseIterable, Sendable {
-        case found, noFile, teamDocument, riskyFile, folderRead, folderReadAgain, builtinProgram, unknownDocument, aiTools, installApp
+        case found, noFile, teamDocument, riskyFile, folderRead, folderReadAgain, builtinProgram, unknownDocument, claimDocument, aiTools, installApp
         case appPower, appCodeChange, appFullAccess, appUnpinned
     }
     public var id: String
@@ -720,15 +720,20 @@ public struct InstalledApp: Codable, Equatable, Identifiable, Sendable {
     public var kept: [KeptRoot]
     public var never: [String]
     public var activity: [AppActivity]
-    /// "follow" while full access follows the person's file, "allowed" for one
-    /// code version, empty when the app holds no full access.
+    /// "allowed" while an allow row grants full access for some code version,
+    /// empty when the app holds none.
     public var fullAccess: String?
     public var fullAccessTyped: Bool?
+    /// The app's grants follow its HTML file while it stays the person's; This
+    /// File Is Mine can make the file their own.
+    public var follows: Bool?
+    public var claimable: Bool?
     public var allowed: [AllowedPower]?
-    public init(id: String, name: String, path: String, missing: Bool = false, origin: String = "", launcher: String = "", kept: [KeptRoot] = [], never: [String] = [], activity: [AppActivity] = [], fullAccess: String? = nil, fullAccessTyped: Bool? = nil, allowed: [AllowedPower]? = nil) {
+    public init(id: String, name: String, path: String, missing: Bool = false, origin: String = "", launcher: String = "", kept: [KeptRoot] = [], never: [String] = [], activity: [AppActivity] = [], fullAccess: String? = nil, fullAccessTyped: Bool? = nil, follows: Bool? = nil, claimable: Bool? = nil, allowed: [AllowedPower]? = nil) {
         self.id = id; self.name = name; self.path = path; self.missing = missing; self.origin = origin
         self.launcher = launcher; self.kept = kept; self.never = never; self.activity = activity
         self.fullAccess = fullAccess; self.fullAccessTyped = fullAccessTyped; self.allowed = allowed
+        self.follows = follows; self.claimable = claimable
     }
 }
 
@@ -907,6 +912,8 @@ public enum HostAction: Equatable, Sendable {
     /// Takes one power back, and turns the follow checkbox off, from Settings.
     case revokePower(id: String, key: String)
     case unfollow(id: String)
+    /// Opens the typed This File Is Mine question for an installed app's file.
+    case claimFile(id: String)
     case clearActivity(id: String)
     case stopRun(id: String, run: String)
     case newApp(prompt: String)

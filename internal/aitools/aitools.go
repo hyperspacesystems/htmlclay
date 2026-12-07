@@ -56,7 +56,34 @@ const (
 	CodeSourceRefused     = "source_refused"
 	CodeSourceTooLarge    = "source_too_large"
 	CodeBusy              = "helper_busy"
+	CodeTooLarge          = "too_large"
 )
+
+// tooLongWords are what each engine prints when a prompt is longer than its
+// model takes (m7b plan, spike 2): Claude Code's result text and its API's
+// wording, the Gemini API's through agy, and Codex's error code and sentence.
+var tooLongWords = []string{
+	"prompt is too long",
+	"input is too long",
+	"exceeds the maximum number of tokens",
+	"context_length_exceeded",
+	"ran out of room in the model's context window",
+	"exceeds max context tokens",
+	"context window exceeded",
+	"contextwindowexceeded",
+}
+
+// TooLong reports whether an engine's own words say the prompt was longer
+// than its model takes.
+func TooLong(text string) bool {
+	text = strings.ToLower(text)
+	for _, w := range tooLongWords {
+		if strings.Contains(text, w) {
+			return true
+		}
+	}
+	return false
+}
 
 // Error is a refusal written for the person, with the code the page branches on.
 type Error struct {
@@ -65,9 +92,14 @@ type Error struct {
 	// refused is an agent that stopped at a tool its rules refused, which the
 	// self-test counts as holding.
 	refused bool
+	// cause is the run's own error, kept so a caller can still recognise it
+	// (a starter's refusal reaches the page as permission_denied).
+	cause error
 }
 
 func (e *Error) Error() string { return e.Message }
+
+func (e *Error) Unwrap() error { return e.cause }
 
 func fail(code, message string) *Error { return &Error{Code: code, Message: message} }
 

@@ -60,6 +60,16 @@ const (
 	maxOutput      = 8 << 20
 )
 
+// Starter is where an agent process runs. Nil is HTML Clay's own process. An
+// app's ask passes the app's worker, so macOS judges every read the agent
+// makes as the app's, not HTML Clay's.
+type Starter interface {
+	Start(ctx context.Context, spec runner.Spec) (runner.Process, error)
+	// CopyView copies folder into view without its dot entries, for agy, in the
+	// same process the agent will run under (see D24).
+	CopyView(ctx context.Context, folder, view string) error
+}
+
 // call is one run of an agent.
 type call struct {
 	Folder string
@@ -71,6 +81,8 @@ type call struct {
 	Scratch string
 	// Started is called once the agent process is running.
 	Started func()
+	// Start runs the agent where macOS judges its reads as the app's.
+	Start Starter
 }
 
 // reply is what one run produced.
@@ -99,6 +111,8 @@ type proc struct {
 	Dir   string
 	Env   []string
 	Stdin string
+	// Start runs the process where macOS judges its reads as the app's.
+	Start Starter
 	// Line sees each line of standard output as it arrives. Returning false
 	// kills the run.
 	Line func(line []byte) bool
@@ -129,7 +143,11 @@ func run(ctx context.Context, p proc) procResult {
 		}
 	}
 	errs := &capped{limit: 64 << 10}
-	process, err := runner.Start(ctx, runner.Spec{Argv: p.Argv, Dir: p.Dir, Env: p.Env, Stdin: strings.NewReader(p.Stdin), Stdout: out, Stderr: errs})
+	start := runner.Start
+	if p.Start != nil {
+		start = p.Start.Start
+	}
+	process, err := start(ctx, runner.Spec{Argv: p.Argv, Dir: p.Dir, Env: p.Env, Stdin: strings.NewReader(p.Stdin), Stdout: out, Stderr: errs})
 	if err != nil {
 		return procResult{Err: err}
 	}

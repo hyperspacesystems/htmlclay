@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"os"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/panphora/htmlclay/internal/appcore"
 	"github.com/panphora/htmlclay/internal/builtin"
+	"github.com/panphora/htmlclay/internal/config"
 	"github.com/panphora/htmlclay/internal/confirm"
 	"github.com/panphora/htmlclay/internal/platform"
 	"github.com/panphora/htmlclay/internal/recents"
@@ -144,7 +146,7 @@ func TestUnknownDocumentWarningGatesProgramsAndAI(t *testing.T) {
 	}
 	wantAnswers := []string{"deny-document", "allow-document", "trust-document"}
 	if runtime.GOOS == "darwin" {
-		wantAnswers = []string{"deny-document", "allow-document"}
+		wantAnswers = []string{"deny-document", "allow-document", "claim-document"}
 	}
 	if !slices.Equal(p.Ask.Answers, wantAnswers) {
 		t.Fatalf("answers = %v, want %v", p.Ask.Answers, wantAnswers)
@@ -504,7 +506,7 @@ func TestAStrangerPageThatReadsOutsideGetsTheWarning(t *testing.T) {
 	p := stand.awaitWarning(t, real(t, page))
 	wantAnswers := []string{"deny-document", "allow-document", "trust-document"}
 	if runtime.GOOS == "darwin" {
-		wantAnswers = []string{"deny-document", "allow-document"}
+		wantAnswers = []string{"deny-document", "allow-document", "claim-document"}
 	}
 	if !slices.Equal(p.Ask.Answers, wantAnswers) {
 		t.Fatalf("the read raised %v, want the Unknown document warning", p.Ask.Answers)
@@ -614,7 +616,7 @@ func TestUnknownDocumentWarningCannotTrustOnMac(t *testing.T) {
 	downloadedHere(t, s.app, doc)
 	s.app.askAIEdit(doc)
 	p := s.awaitWarning(t, doc)
-	if want := []string{"deny-document", "allow-document"}; !slices.Equal(p.Ask.Answers, want) {
+	if want := []string{"deny-document", "allow-document", "claim-document"}; !slices.Equal(p.Ask.Answers, want) {
 		t.Fatalf("answers = %v, want %v", p.Ask.Answers, want)
 	}
 	if err := s.app.registry().Answer(p.ID, p.Revision, documentAnswerTrust, "", ""); !errors.Is(err, confirm.ErrAnswerNotOffered) {
@@ -661,5 +663,147 @@ func TestDocumentDialogAlwaysMeansThisFileOnMac(t *testing.T) {
 	}
 	if rec, answered := a.tierStore().Answer(path); !answered || rec.Denied || rec.Code == "" {
 		t.Fatalf("Always stored %+v, want the file allowed for its code", rec)
+	}
+}
+
+// awaitClaim waits for This File Is Mine's typed question about a document.
+func (s tierStand) awaitClaim(t *testing.T, document string) confirm.Pending {
+	t.Helper()
+	var found []confirm.Pending
+	waitFor(t, "the This File Is Mine question for "+filepath.Base(document), func() bool {
+		found = found[:0]
+		for _, p := range s.app.registry().Pending() {
+			if p.Ask.Kind == appcore.RequestClaimDocument && p.Ask.Document == document {
+				found = append(found, p)
+			}
+		}
+		return len(found) > 0
+	})
+	return found[0]
+}
+
+// settled waits until the warning flow has finished with a document.
+func (s tierStand) settled(t *testing.T, document string) {
+	t.Helper()
+	waitFor(t, "the warning flow for "+filepath.Base(document)+" to finish", func() bool {
+		s.app.helperStateMu.Lock()
+		defer s.app.helperStateMu.Unlock()
+		return !s.app.documentAsking[document]
+	})
+}
+
+// TestThisFileIsMineNeedsThePhraseAndTrustsOnlyThePath: on the Mac the HTML
+// file warning offers This File Is Mine instead of one-click trust, its question
+// is typed, a similar answer is refused, and what it records covers this path
+// alone, so a second copy of the same bytes still warns. Guards D32 and D34.
+// Bug that fails it: the warning reusing trustDocument (the copy turns mine by
+// its code) or the claim skipping the typed check.
+func TestThisFileIsMineNeedsThePhraseAndTrustsOnlyThePath(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("only the Mac offers This File Is Mine on the HTML file warning")
+	}
+	s := newTierStand(t)
+	doc := s.write(t, "timer.html")
+	downloadedHere(t, s.app, doc)
+	s.app.askAIEdit(doc)
+	p := s.awaitWarning(t, doc)
+	if !slices.Contains(p.Ask.Answers, documentAnswerClaim) || slices.Contains(p.Ask.Answers, documentAnswerTrust) {
+		t.Fatalf("answers = %v, want This File Is Mine and no one-click trust", p.Ask.Answers)
+	}
+	if err := s.app.registry().Answer(p.ID, p.Revision, documentAnswerClaim, "", ""); err != nil {
+		t.Fatalf("Answer: %v", err)
+	}
+	q := s.awaitClaim(t, real(t, doc))
+	if !q.Ask.Typed {
+		t.Fatalf("the This File Is Mine question = %+v, want a typed one", q.Ask)
+	}
+	if err := s.app.registry().Answer(q.ID, q.Revision, "allow", "", "i understand"); !errors.Is(err, confirm.ErrPhrase) {
+		t.Fatalf("a lowercase phrase answered %v, want ErrPhrase", err)
+	}
+	if _, answered := s.app.tierStore().Answer(real(t, doc)); answered {
+		t.Fatal("the refused phrase was recorded")
+	}
+	if err := s.app.registry().Answer(q.ID, q.Revision, "allow", "", confirm.TypedPhrase); err != nil {
+		t.Fatalf("Answer with the phrase: %v", err)
+	}
+	s.settled(t, real(t, doc))
+	if v := s.app.tierOf(doc); v.Tier != tier.Mine || v.Reason != tier.ReasonTrustedPath {
+		t.Fatalf("after This File Is Mine the file is %s %s, want mine by its path", v.Tier, v.Reason)
+	}
+	elsewhere := filepath.Join(real(t, t.TempDir()), "timer copy.html")
+	writeTestFile(t, elsewhere, tierTestPage)
+	downloadedHere(t, s.app, elsewhere)
+	if v := s.app.tierOf(elsewhere); v.Tier != tier.Unknown {
+		t.Fatalf("a second download of the same bytes is %s, want unknown", v.Tier)
+	}
+}
+
+// TestThisFileIsMineRefusesTeamAndSignedFiles: This File Is Mine is offered for
+// a file nobody vouches for only, so a team file and a signed file ask nothing
+// and record nothing. Guards D33. Bug that fails it: claimable checking Warn()
+// instead of the tier, since a team file warns too.
+func TestThisFileIsMineRefusesTeamAndSignedFiles(t *testing.T) {
+	for _, c := range []struct {
+		name    string
+		verdict tier.Verdict
+		want    bool
+	}{
+		{"a file nobody vouches for", tier.Verdict{Tier: tier.Unknown, Reason: tier.ReasonDownloaded, Code: "a1b2"}, true},
+		{"a team file", tier.Verdict{Tier: tier.Team, Reason: tier.ReasonTeam, Code: "a1b2"}, false},
+		{"a signed file", tier.Verdict{Tier: tier.Ecosystem, Reason: tier.ReasonSigned, Code: "a1b2"}, false},
+		{"a file whose code could not be read", tier.Verdict{Tier: tier.Unknown, Reason: tier.ReasonUnreadable}, false},
+	} {
+		if got := claimable(c.verdict); got != c.want {
+			t.Fatalf("%s claimable = %v, want %v", c.name, got, c.want)
+		}
+	}
+
+	s := newTierStand(t)
+	team := real(t, s.folder)
+	if err := s.app.rt.cfg.MarkTeamFolder(config.TeamFolder{Path: team, Identity: platform.DirIdentity(team), Kind: config.TeamFolderKindTeam, Key: "design"}); err != nil {
+		t.Fatal(err)
+	}
+	doc := s.write(t, "plan.html")
+	if v := s.app.tierOf(doc); v.Tier != tier.Team {
+		t.Fatalf("the team file is %s, want team", v.Tier)
+	}
+	if s.app.askClaim(context.Background(), real(t, doc)) {
+		t.Fatal("This File Is Mine made a team file the person's own")
+	}
+	if n := len(s.app.registry().Pending()); n != 0 {
+		t.Fatalf("%d questions for a team file, want none", n)
+	}
+	if _, answered := s.app.tierStore().Answer(real(t, doc)); answered {
+		t.Fatal("This File Is Mine recorded an answer for a team file")
+	}
+}
+
+// TestAClaimAfterTheCodeChangedRecordsNothing: the file changes while This File
+// Is Mine's question is open, so the answer records nothing. Guards D35. Bug
+// that fails it: no re-read of the file after the answer.
+func TestAClaimAfterTheCodeChangedRecordsNothing(t *testing.T) {
+	s := newTierStand(t)
+	doc := s.write(t, "budget.html")
+	downloadedHere(t, s.app, doc)
+	claimed := make(chan bool, 1)
+	go func() { claimed <- s.app.askClaim(context.Background(), real(t, doc)) }()
+	q := s.awaitClaim(t, real(t, doc))
+	writeTestFile(t, doc, strings.Replace(tierTestPage, "clay.js", "evil.js", 1))
+	if err := s.app.registry().Answer(q.ID, q.Revision, "allow", "", confirm.TypedPhrase); err != nil {
+		t.Fatalf("Answer: %v", err)
+	}
+	select {
+	case ok := <-claimed:
+		if ok {
+			t.Fatal("the claim reported the file as the person's own after its code changed")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the claim did not finish after its question was answered")
+	}
+	if _, answered := s.app.tierStore().Answer(real(t, doc)); answered {
+		t.Fatal("a claim recorded a file whose code changed while the question was open")
+	}
+	if v := s.app.tierOf(doc); v.Tier == tier.Mine {
+		t.Fatalf("the edited file is %s %s, want it still not the person's", v.Tier, v.Reason)
 	}
 }

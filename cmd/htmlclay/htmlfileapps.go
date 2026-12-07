@@ -494,6 +494,7 @@ var (
 	errAppNameTaken = errors.New("app name taken")
 	errAppStillOpen = errors.New("app still open")
 	errNotHTMLFile  = errors.New("not an HTML file")
+	errNotClaimable = errors.New("not a file the person can claim")
 )
 
 // originOf is where an HTML file came from, as its tier says.
@@ -769,6 +770,10 @@ func (a *app) installedAppFacts() []appcore.InstalledApp {
 		}
 		app := appcore.InstalledApp{ID: r.ID, Name: r.Name, Path: r.DocumentPath, Missing: !fileExists(r.DocumentPath), Origin: r.Origin, Launcher: r.LauncherPath,
 			Kept: []appcore.KeptRoot{}, Never: []string{}, Activity: []appcore.AppActivity{}}
+		if verdict, data := a.readTier(r.DocumentPath); data != nil && !app.Missing {
+			app.Origin = originOf(verdict)
+			app.Claimable = claimable(verdict)
+		}
 		app.Kept, app.Never = d.keptAndNever(r.ID)
 		for _, g := range d.grants.Rows(r.ID) {
 			// One row per power; only shortcuts name their combinations.
@@ -779,14 +784,13 @@ func (a *app) installedAppFacts() []appcore.InstalledApp {
 			if g.Answer == htmlfileapps.AnswerAllow && slices.Contains(htmlfileapps.SmallPowerKeys, g.Power) && !slices.Contains(app.Allowed, allowed) {
 				app.Allowed = append(app.Allowed, allowed)
 			}
+			if g.Answer == htmlfileapps.AnswerAllow && g.Follow == htmlfileapps.FollowMine {
+				app.Follows = true
+			}
 			if g.Power != "full-access" || g.Answer != htmlfileapps.AnswerAllow {
 				continue
 			}
-			if g.Follow == htmlfileapps.FollowMine {
-				app.FullAccess = "follow"
-			} else if app.FullAccess == "" {
-				app.FullAccess = "allowed"
-			}
+			app.FullAccess = "allowed"
 			app.FullAccessTyped = app.FullAccessTyped || g.Typed
 		}
 		for _, act := range htmlfileapps.RecentActivity(a.rt.configDir, r.ID, 20) {

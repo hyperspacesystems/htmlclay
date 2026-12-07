@@ -173,11 +173,23 @@ public enum Strings {
         public static func activityNever(_ power: String) -> String { power == "ai" ? "Turned off Ask AI" : "Chose Never for \(powerName(power))" }
         public static func activityRevoke(power: String, item: String = "") -> String { item.isEmpty ? "Removed permission for \(powerName(power))" : "Removed access to \(item)" }
         public static let activityCodeChange = "Allowed updated code"
-        public static let fullAccessFollowRow = "Full access · Allowed while this file stays yours"
+        public static let activityFollowedCode = "Code changed without asking while this HTML file stays yours"
+        public static func activityFollowGrant(power: String = "", item: String = "") -> String {
+            if !item.isEmpty { return "Allowed keeping \(item) while this HTML file stays yours" }
+            return "Allowed \(power == "full-access" ? "full access" : powerName(power)) while this HTML file stays yours"
+        }
+        public static let activityUnfollowNotMine = "Asking again on code changes because this HTML file is no longer yours"
+        public static let activityUnfollowAskAgain = "Chose Ask Again on Code Changes"
+        public static let activityHourlyGrant = "Allowed asking AI more than 60 times an hour until midnight"
+        public static let activityClaim = "Marked this HTML file as yours (typed I UNDERSTAND)"
+        public static let followsRow = "Doesn't ask again after code changes while this HTML file stays yours"
+        public static let fullAccessAllowed = "Full access · Allowed"
         public static func fullAccessAllowedRow(typed: Bool) -> String {
-            typed ? "Full access · Allowed for this code version (typed I UNDERSTAND)" : "Full access · Allowed for this code version"
+            typed ? Strings.Apps.fullAccessAllowed + " (typed I UNDERSTAND)" : Strings.Apps.fullAccessAllowed
         }
         public static let askAgainOnCodeChanges = "Ask Again on Code Changes"
+        public static let thisFileIsMine = "This File Is Mine"
+        public static let thisFileIsMineSub = "Opens a prompt where you type I UNDERSTAND to treat this HTML file as yours."
         public static let revoke = "Revoke"
         public static func activityCommandStart(_ command: String) -> String { "Started \(command)" }
         public static func activityCommandEnd(_ end: String, exitCode: Int? = nil, duration: String = "", command: String = "") -> String {
@@ -756,6 +768,7 @@ public enum Strings {
         public static func title(_ document: String) -> String { "Let \(document) run a program?" }
         public static let dontAllow = "Don't allow"
         public static let allow = "Allow"
+        public static let keepAskingToday = "Keep Asking Today"
         // COPY: the install question, placeholders until Carbon writes them.
         public static func installTitle(_ name: String) -> String { "Install \(name) as an app?" }
         public static func installLead(_ document: String) -> String { "It opens in its own window and saves to \(document). It goes in HTML Clay Apps, in the Applications folder in your home folder." }
@@ -763,6 +776,7 @@ public enum Strings {
         public static func keepTitle(_ app: String, _ folder: String) -> String { "Let \(app) keep using \(folder)?" }
         public static func smallPowerTitle(_ power: String, app: String, target: String) -> String {
             switch power {
+            case "ai-hourly": return "\(app) has asked AI 60 times in the last hour. Let it keep asking today?"
             case "notifications": return "Let \(app) show notifications?"
             case "clipboard": return "Let \(app) copy to the clipboard?"
             case "clipboard-read": return "Let \(app) read the clipboard?"
@@ -774,6 +788,7 @@ public enum Strings {
         }
         public static func smallPowerBody(_ power: String, app: String, target: String, keepRunning: Bool) -> String {
             switch power {
+            case "ai-hourly": return "Each Ask AI request runs your AI agent and uses your AI plan. Keep Asking Today removes the hourly limit for this HTML file app until midnight. Not Now makes the app wait until it is under 60 in an hour again. Never for This App keeps the 60 an hour limit for good and never asks about it again, while Ask AI stays on."
             case "notifications": return "\(app) can show alerts on this Mac while it runs. You can turn this off anytime in Settings › Apps."
             case "clipboard": return "\(app) can copy text to your clipboard, replacing what you copied last, without reading what is there now. You can remove this anytime in Settings › Apps."
             case "clipboard-read": return "\(app) can read text from your clipboard while it runs, including passwords or other private text you copied. You can remove this anytime in Settings › Apps."
@@ -854,7 +869,7 @@ public enum Strings {
         public static let typeToConfirm = "Type I UNDERSTAND to confirm"
         public static let keepLimited = "Keep Limited"
         public static let codeChangeNeedsPhrase = "This HTML file wasn't made on this Mac, so its updated code needs I UNDERSTAND again to keep full access."
-        public static let followMineNote = "Edits to this HTML file keep working without another prompt. If the file moves to a shared folder or comes from outside this Mac, HTML Clay asks again."
+        public static let followMineNote = "Covers every permission this app has now and any you allow later when this HTML file's code changes. HTML Clay asks again if the file stops being yours or you choose Ask Again on Code Changes in Settings."
 
         /// The refusal panel for outside scripts no hash covers.
         public static func unpinnedOtherLead(_ app: String) -> String {
@@ -936,6 +951,10 @@ public enum Strings {
         public static let unknownUnrecorded = "HTML Clay has no record of where this file came from."
         public static let unknownBrokenSignature = "This file's signature does not match its code."
         public static let trustLikeMine = "Trust it like a file I made"
+        public static let thisFileIsMine = "This File Is Mine"
+        public static func claimTitle(_ document: String) -> String { "Treat \(document) as an HTML file you made?" }
+        public static let claimLead = "HTML Clay stops warning about this HTML file, and AI editing works without that warning. An HTML file app installed from it asks fewer questions, such as showing notifications without asking and offering the checkbox to skip prompts after code changes. Only this file counts as yours, not other copies of it."
+        public static let claimLimit = "Do not choose this if you did not write this HTML file and do not trust where it came from. You can undo it later by running htmlclay untrust on the file in Terminal."
         public static let useThisFile = "Use this file?"
         public static let riskyNote = "Programs that just arrived are the most common way to be tricked."
         public static let chooseAnother = "Choose another"
@@ -1036,6 +1055,7 @@ public enum Strings {
             case .folderReadAgain: return "A page asks to trust its own folder"
             case .builtinProgram: return "A page asks to use a built-in program"
             case .unknownDocument: return "An HTML file nobody vouches for"
+            case .claimDocument: return "Confirm an HTML file is yours"
             case .aiTools: return "A page asks your AI agent to read a folder"
             case .installApp: return "A page asks to install as an app"
             case .appPower: return "An app asks for permission"
@@ -1333,6 +1353,7 @@ extension Strings {
         public static let menuBar = "menu bar and background"
         public static let alwaysOnTop = "staying on top of other windows"
         public static let fullAccess = "full access to commands and files"
+        public static let aiHourly = "asking AI more than 60 times an hour"
         public static func name(_ power: String) -> String {
             switch power {
             case "files": return files
@@ -1345,6 +1366,7 @@ extension Strings {
             case "menu-bar": return menuBar
             case "always-on-top": return alwaysOnTop
             case "full-access": return fullAccess
+            case "ai-hourly": return aiHourly
             default: return power
             }
         }

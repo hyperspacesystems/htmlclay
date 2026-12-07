@@ -15,6 +15,9 @@ public enum RequestAnswer {
     public static let chooseFolder = "choose-folder"
     public static let allowAnyway = "allow-anyway"
     public static let trustDocument = "trust-document"
+    /// The HTML file warning's This File Is Mine: the typed question that makes
+    /// this one file the person's own.
+    public static let claimDocument = "claim-document"
     /// Installs the document as its own app.
     public static let install = "install"
     /// An installed app's questions: Not Now stores nothing, Never turns the
@@ -139,6 +142,8 @@ public enum RequestControls {
         case (.appFullAccess, RequestAnswer.allow): return Strings.Request.allowFullAccess
         case (.appUnpinned, RequestAnswer.deny):
             return RequestControls.offersFixScripts(request) ? Strings.Request.notNowUnpinned : Strings.Request.ok
+        case (.claimDocument, RequestAnswer.deny): return Strings.Request.notNow
+        case (.claimDocument, RequestAnswer.allow): return Strings.Request.thisFileIsMine
         case (.appUnpinned, RequestAnswer.fixScripts):
             return RequestControls.fixAction(request) == "copy" ? Strings.Request.copyIntoFile : Strings.Request.pinTheseScripts
         default: break
@@ -147,7 +152,8 @@ public enum RequestControls {
             switch answer {
             case RequestAnswer.deny: return Strings.Request.notNow
             case RequestAnswer.never: return Strings.Request.neverForThisApp
-            case RequestAnswer.allow: return Strings.Request.allow
+            case RequestAnswer.allow:
+                return request.kind == .appPower && request.power == "ai-hourly" ? Strings.Request.keepAskingToday : Strings.Request.allow
             default: return answer
             }
         }
@@ -170,6 +176,7 @@ public enum RequestControls {
         case RequestAnswer.chooseFolder: return Strings.Request.chooseAFolder
         case RequestAnswer.allowAnyway: return Strings.Request.allowAnyway
         case RequestAnswer.trustDocument: return Strings.Request.trustLikeMine
+        case RequestAnswer.claimDocument: return Strings.Request.thisFileIsMine
         case RequestAnswer.install: return Strings.Request.installApp
         default: return answer
         }
@@ -194,13 +201,15 @@ public enum RequestControls {
         case .builtinProgram:
             return [RequestAnswer.deny, RequestAnswer.allowDocument]
         case .unknownDocument:
-            return [RequestAnswer.denyDocument, RequestAnswer.allowDocument]
+            return [RequestAnswer.denyDocument, RequestAnswer.allowDocument, RequestAnswer.claimDocument]
+        case .claimDocument:
+            return [RequestAnswer.deny, RequestAnswer.allow]
         case .aiTools:
             return [RequestAnswer.deny, RequestAnswer.chooseFolder]
         case .installApp:
             return [RequestAnswer.deny, RequestAnswer.install]
         case .appPower, .appCodeChange:
-            return [RequestAnswer.deny, RequestAnswer.never, RequestAnswer.allow]
+            return [RequestAnswer.deny, RequestAnswer.never, RequestAnswer.allow, RequestAnswer.allowFollow]
         case .appFullAccess:
             return [RequestAnswer.deny, RequestAnswer.never, RequestAnswer.allow, RequestAnswer.allowFollow]
         case .appUnpinned:
@@ -278,7 +287,7 @@ public enum RequestFlow {
         guard let item = snapshot.waiting.first(where: { $0.id == itemID }),
               let request = snapshot.requests.first(where: { $0.id == item.subjectID }),
               request.kind == .installApp || request.kind == .appPower || request.kind == .appCodeChange
-                || request.kind == .appFullAccess || request.kind == .appUnpinned
+                || request.kind == .appFullAccess || request.kind == .appUnpinned || request.kind == .claimDocument
         else { return nil }
         return action(RequestAnswer.deny, request: request)
     }

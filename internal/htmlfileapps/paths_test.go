@@ -128,3 +128,55 @@ func TestAPickNeverReachesLibrary(t *testing.T) {
 		}
 	}
 }
+
+// TestRootAllowedSaysWhy: a refused pick says why, so the panel can name what
+// to pick instead, and the home folder and ~/Library get different reasons.
+// Guards D40. Bug that fails it: libraryRefused answering library for the home
+// folder, which would tell the person the wrong reason.
+func TestRootAllowedSaysWhy(t *testing.T) {
+	base, _ := filepath.EvalSymlinks(t.TempDir())
+	home := filepath.Join(base, "home")
+	lib := filepath.Join(home, "Library")
+	for _, d := range []string{"Library/Mobile Documents/notes", "Library/Preferences", ".ssh", "Documents"} {
+		if err := os.MkdirAll(filepath.Join(home, d), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	config := filepath.Join(base, "config")
+	if err := os.MkdirAll(config, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(home, "Documents", "notes.txt")
+	if err := os.WriteFile(file, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	saved := homeLibrary
+	homeLibrary = func() string { return lib }
+	t.Cleanup(func() { homeLibrary = saved })
+
+	for _, c := range []struct{ name, path, kind, reason string }{
+		{"the home folder", home, PickFolder, RefusedHome},
+		{"a folder above the home folder", base, PickFolder, RefusedHome},
+		{"~/Library", lib, PickFolder, RefusedLibrary},
+		{"a folder inside ~/Library", filepath.Join(lib, "Preferences"), PickFolder, RefusedLibrary},
+		{"a hidden folder", filepath.Join(home, ".ssh"), PickFolder, RefusedHidden},
+		{"HTML Clay's settings folder", config, PickFolder, RefusedConfig},
+		{"a file picked as a folder", file, PickFolder, RefusedKind},
+	} {
+		_, err := RootAllowed(c.path, c.kind, config)
+		var why *PathRefusal
+		if !errors.As(err, &why) {
+			t.Errorf("%s: RootAllowed = %v, want a refusal that says why", c.name, err)
+			continue
+		}
+		if why.Reason != c.reason {
+			t.Errorf("%s: refusal reason = %q, want %q", c.name, why.Reason, c.reason)
+		}
+		if !errors.Is(err, ErrPathRefused) {
+			t.Errorf("%s: errors.Is(err, ErrPathRefused) = false", c.name)
+		}
+	}
+	if _, err := RootAllowed(filepath.Join(lib, "Mobile Documents", "notes"), PickFolder, config); err != nil {
+		t.Errorf("an iCloud Drive folder = %v, want allowed", err)
+	}
+}

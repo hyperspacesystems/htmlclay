@@ -98,7 +98,7 @@ final class HostLink: @unchecked Sendable {
     deinit { close(fd) }
 
     func hello(id: String) throws -> Launch {
-        guard send(#"{"type":"hello","v":2,"id":"\#(id)","pid":\#(getpid())}"#) else { throw LauncherError.protocolError }
+        guard send(#"{"type":"hello","v":3,"id":"\#(id)","pid":\#(getpid())}"#) else { throw LauncherError.protocolError }
         let reply = try readLine()
         var forever = timeval(tv_sec: 0, tv_usec: 0)
         setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &forever, socklen_t(MemoryLayout<timeval>.size))

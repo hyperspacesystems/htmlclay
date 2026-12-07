@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -16,6 +17,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/panphora/htmlclay/internal/agyview"
+	"github.com/panphora/htmlclay/internal/runner"
 	"github.com/panphora/htmlclay/internal/testutil"
 )
 
@@ -798,5 +801,184 @@ func TestAskReadsAFolderAndAnswersText(t *testing.T) {
 	res, err = f.service(t).Ask(context.Background(), AskJob{App: "Journal", Folder: realTemp(t), Prompt: "What is here?", Agent: "agy"})
 	if err == nil || res.Text != "" {
 		t.Fatalf("ask with Gemini missing = %+v, %v; want an error and no other agent's answer", res, err)
+	}
+}
+
+// TestTooLongWordsFromEachEngine: every engine's own words for a prompt longer
+// than its model takes are recognised, and an ordinary error is not. Guards:
+// each engine's refusal becomes too_large. Bug that fails it: a case-sensitive
+// match, or a word list missing Codex's sentence.
+func TestTooLongWordsFromEachEngine(t *testing.T) {
+	long := []string{
+		"Prompt is too long",
+		"Prompt is too long · automatic compaction failed: x",
+		"Input is too long for requested model",
+		"400 input token count exceeds the maximum number of tokens allowed (1048576)",
+		`{"type":"error","code":"context_length_exceeded"}`,
+		"Codex ran out of room in the model's context window. Start a new thread or clear earlier history before retrying.",
+		"Codex error: ContextWindowExceeded",
+		"exceeds max context tokens (1048576)",
+	}
+	for _, text := range long {
+		if !TooLong(text) {
+			t.Errorf("TooLong(%q) = false, want true", text)
+		}
+	}
+	for _, text := range []string{"Invalid bearer token", "Claude Code stopped without an answer."} {
+		if TooLong(text) {
+			t.Errorf("TooLong(%q) = true, want false", text)
+		}
+	}
+}
+
+// TestClaudeTooLongIsTooLarge: Claude Code's own "Prompt is too long" result is
+// too_large, not an engine failure. Guards: the Claude Code path. Bug that
+// fails it: the check placed after the generic engine_failed return.
+func TestClaudeTooLongIsTooLarge(t *testing.T) {
+	f := newFakes(t)
+	_, err := f.service(t).Ask(context.Background(), AskJob{App: "Journal", Folder: realTemp(t), Prompt: "TOO-LONG-MARK and a question", Agent: "claude"})
+	if codeOf(err) != CodeTooLarge {
+		t.Fatalf("err = %v, want too_large", err)
+	}
+}
+
+// recordingStarter runs an agent where the test can see it, and counts the
+// views it builds.
+type recordingStarter struct {
+	specs  []runner.Spec
+	stdins []string
+	views  [][2]string
+}
+
+func (r *recordingStarter) Start(ctx context.Context, spec runner.Spec) (runner.Process, error) {
+	var stdin string
+	if spec.Stdin != nil {
+		data, err := io.ReadAll(spec.Stdin)
+		if err != nil {
+			return nil, err
+		}
+		stdin = string(data)
+		spec.Stdin = strings.NewReader(stdin)
+	}
+	r.specs = append(r.specs, spec)
+	r.stdins = append(r.stdins, stdin)
+	return runner.Start(ctx, spec)
+}
+
+func (r *recordingStarter) CopyView(ctx context.Context, folder, view string) error {
+	r.views = append(r.views, [2]string{folder, view})
+	return agyview.Build(folder, view)
+}
+
+// TestAskRunsTheAgentThroughTheStarter: a job with a starter runs the agent
+// exactly once through it, with the argv, the token in its environment and the
+// prompt on stdin that internal/aitools built, and the self-test's runs stay in
+// HTML Clay's own process. Guards: the app's ask runs where macOS judges its
+// reads as the app's. Bug that fails it: run ignoring p.Start, or one runner
+// not passing c.Start.
+func TestAskRunsTheAgentThroughTheStarter(t *testing.T) {
+	f := newFakes(t)
+	f.set(t, "claude.answer", `{"data":"hello"}`)
+	start := &recordingStarter{}
+	res, err := f.service(t).Ask(context.Background(), AskJob{App: "Journal", Folder: realTemp(t), Prompt: "What is here?", Agent: "claude", Start: start})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Text != "hello" {
+		t.Fatalf("result = %+v, want hello", res)
+	}
+	if len(start.specs) != 1 {
+		t.Fatalf("the starter ran %d times, want the ask once and the self-test nowhere", len(start.specs))
+	}
+	spec := start.specs[0]
+	claude := filepath.Join(f.bin, "claude")
+	if spec.Argv[0] != claude {
+		t.Fatalf("argv[0] = %q, want the agent at %q", spec.Argv[0], claude)
+	}
+	token := ""
+	for _, env := range spec.Env {
+		if strings.HasPrefix(env, "CLAUDE_CODE_OAUTH_TOKEN=") {
+			token = strings.TrimPrefix(env, "CLAUDE_CODE_OAUTH_TOKEN=")
+		}
+	}
+	if token != "tok-1" {
+		t.Fatalf("the token in the environment = %q, want the one HTML Clay read", token)
+	}
+	for _, arg := range spec.Argv {
+		if strings.Contains(arg, "tok-1") {
+			t.Fatalf("the token reached the command line: %q", arg)
+		}
+	}
+	data := start.stdins[0]
+	var asked string
+	for _, path := range f.calls(t, ".prompt") {
+		body, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(body), "What is here?") {
+			asked = string(body)
+		}
+	}
+	if asked == "" || strings.TrimSpace(asked) != strings.TrimSpace(data) {
+		t.Fatalf("the starter's stdin does not match the prompt the fake recorded (%d bytes)", len(data))
+	}
+}
+
+// TestAgyCopiesItsViewThroughTheStarter: agy's dot-free copy is made by the
+// starter, in the process the agent will run under, with the real folder and a
+// view under the ask's scratch. Guards: agy's reads are the app's too. Bug that
+// fails it: runAgy still calling agyview.Build directly.
+func TestAgyCopiesItsViewThroughTheStarter(t *testing.T) {
+	f := newFakes(t)
+	f.set(t, "agy.answer", `{"data":"hello"}`)
+	start := &recordingStarter{}
+	folder := realTemp(t)
+	if err := os.WriteFile(filepath.Join(folder, ".env"), []byte("SECRET\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.service(t).Ask(context.Background(), AskJob{App: "Journal", Folder: folder, Prompt: "What is here?", Agent: "agy", Start: start}); err != nil {
+		t.Fatal(err)
+	}
+	if len(start.views) != 1 {
+		t.Fatalf("the starter built %d views, want one", len(start.views))
+	}
+	folder, _ = filepath.EvalSymlinks(folder)
+	if start.views[0][0] != folder {
+		t.Fatalf("the view came from %q, want the real folder %q", start.views[0][0], folder)
+	}
+	if !strings.Contains(start.views[0][1], "view") || filepath.Dir(filepath.Dir(start.views[0][1])) == folder {
+		t.Fatalf("the view went to %q, want a copy under the ask's scratch folder", start.views[0][1])
+	}
+}
+
+// refusingStarter is a worker that macOS refused: no agent starts and no copy
+// is made.
+type refusingStarter struct{ err error }
+
+func (r refusingStarter) Start(ctx context.Context, spec runner.Spec) (runner.Process, error) {
+	return refusedProc{r.err}, nil
+}
+
+func (r refusingStarter) CopyView(ctx context.Context, folder, view string) error { return r.err }
+
+type refusedProc struct{ err error }
+
+func (p refusedProc) Wait() error { return p.err }
+func (p refusedProc) Kill() error { return nil }
+func (p refusedProc) Pid() int    { return 0 }
+
+// TestAStarterRefusalStaysReachable: a starter's refusal stays recognisable in
+// the error Ask returns, so the page can show it as permission_denied. Guards:
+// the worker's refusal reaching the person. Bug that fails it: Error without
+// Unwrap, or a runner dropping the starter's cause.
+func TestAStarterRefusalStaysReachable(t *testing.T) {
+	f := newFakes(t)
+	errRefused := errors.New("refused")
+	for _, agent := range []string{"claude", "codex", "agy"} {
+		_, err := f.service(t).Ask(context.Background(), AskJob{App: "Journal", Folder: realTemp(t), Prompt: "What is here?", Agent: agent, Start: refusingStarter{errRefused}})
+		if !errors.Is(err, errRefused) {
+			t.Errorf("%s: err = %v, want the starter's refusal", agent, err)
+		}
 	}
 }

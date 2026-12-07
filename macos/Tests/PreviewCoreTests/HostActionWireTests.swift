@@ -68,6 +68,7 @@ final class HostActionWireTests: XCTestCase {
         .revokeAll(id: "a1"),
         .revokePower(id: "a1", key: "full-access"),
         .unfollow(id: "a1"),
+        .claimFile(id: "a1"),
         .clearActivity(id: "a1"),
         .stopRun(id: "a1", run: "run1"),
         .newApp(prompt: "a focus timer"),

@@ -11,6 +11,7 @@ import (
 	"runtime"
 	"strings"
 
+	"github.com/panphora/htmlclay/internal/agyview"
 	"github.com/panphora/htmlclay/internal/runner"
 )
 
@@ -66,6 +67,15 @@ func agyArgs(folder, prompt, model string, schema json.RawMessage) []string {
 	return append(argv, "-p="+prompt)
 }
 
+// copyView makes agy's dot-free copy in the process the agent runs under, so
+// an app's ask never reads the folder as HTML Clay.
+func copyView(ctx context.Context, c call, view string) error {
+	if c.Start != nil {
+		return c.Start.CopyView(ctx, c.Folder, view)
+	}
+	return agyview.Build(c.Folder, view)
+}
+
 type agyResult struct {
 	Status           string          `json:"status"`
 	Response         string          `json:"response"`
@@ -76,7 +86,7 @@ type agyResult struct {
 var agyRefusedTool = regexp.MustCompile(`required the "([a-z_]+)" permission`)
 
 // runAgy runs agy in a copy of the folder without its dot entries (see
-// buildAgyView). agy keeps its sign-in under the person's own home, so HOME is
+// copyView). agy keeps its sign-in under the person's own home, so HOME is
 // the real one; the session settings replace its permissions.
 func runAgy(ctx context.Context, program string, loginEnv []string, home string, c call) (reply, error) {
 	viewRoot := filepath.Join(c.Scratch, "view")
@@ -86,13 +96,15 @@ func runAgy(ctx context.Context, program string, loginEnv []string, home string,
 		return reply{}, fail(CodeEngineUnsupported, "Gemini (agy) cannot be held to a folder whose path has brackets, commas, quotes or wildcards. Choose another folder or another agent.")
 	}
 	if len(c.Prompt) > agyMaxPrompt {
-		return reply{}, fail(CodeEngineUnsupported, "This request is too long for Gemini (agy). Ask about a smaller part of the folder, or choose another agent.")
+		return reply{}, fail(CodeTooLarge, "This request is too long for Gemini (agy). Ask about a smaller part of the folder, or choose another agent.")
 	}
-	if err := buildAgyView(c.Folder, view); err != nil {
-		if errors.Is(err, errViewTooBig) {
-			return reply{}, fail(CodeEngineUnsupported, "This folder is too big or has too many files for Gemini (agy). Pick a smaller folder, or choose another agent.")
+	if err := copyView(ctx, c, view); err != nil {
+		if errors.Is(err, agyview.ErrTooBig) {
+			return reply{}, fail(CodeTooLarge, "This folder is too big or has too many files for Gemini (agy). Pick a smaller folder, or choose another agent.")
 		}
-		return reply{}, fail(CodeEngineFailed, fmt.Sprintf("HTML Clay could not prepare the folder for Gemini (agy): %v", err))
+		e := fail(CodeEngineFailed, fmt.Sprintf("HTML Clay could not prepare this folder for Gemini (agy): %v", err))
+		e.cause = err
+		return reply{}, e
 	}
 	argv := append([]string{program}, agyArgs(view, c.Prompt, c.Model, c.Schema)...)
 	total := 0
@@ -100,13 +112,14 @@ func runAgy(ctx context.Context, program string, loginEnv []string, home string,
 		total += len(a) + 3
 	}
 	if runtime.GOOS == "windows" && total > 32000 {
-		return reply{}, fail(CodeEngineUnsupported, "This request is too long for Gemini (agy). Ask about a smaller part of the folder, or choose another agent.")
+		return reply{}, fail(CodeTooLarge, "This request is too long for Gemini (agy). Ask about a smaller part of the folder, or choose another agent.")
 	}
 	res := run(ctx, proc{
 		Argv:    argv,
 		Dir:     view,
 		Env:     runner.CleanEnv(c.Scratch, agentPath(program, loginEnv), "HOME="+home, "USERPROFILE="+home),
 		Started: c.Started,
+		Start:   c.Start,
 	})
 	out := append(append([]byte(nil), res.Stdout...), res.Stderr...)
 	if err := ctx.Err(); err != nil {
@@ -132,12 +145,17 @@ func runAgy(ctx context.Context, program string, loginEnv []string, home string,
 		if t := tail(res.Stderr, 300); t != "" {
 			message += " It said: " + t
 		}
-		return reply{Output: out}, fail(CodeEngineFailed, message)
+		e := fail(CodeEngineFailed, message)
+		e.cause = res.Err
+		return reply{Output: out}, e
 	}
 	if r.Status != "SUCCESS" {
 		message := strings.TrimSpace(r.Error)
 		if message == "" {
 			message = strings.ToLower(r.Status)
+		}
+		if TooLong(message) {
+			return reply{Output: out}, fail(CodeTooLarge, "This question and folder are more than Gemini (agy) can take at once. Ask about a smaller part of the folder.")
 		}
 		return reply{Output: out}, fail(CodeEngineFailed, "Gemini (agy) could not answer: "+message)
 	}

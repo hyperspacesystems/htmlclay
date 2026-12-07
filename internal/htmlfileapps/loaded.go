@@ -6,8 +6,6 @@ import (
 	"slices"
 	"sync"
 	"time"
-
-	"github.com/panphora/htmlclay/internal/tier"
 )
 
 // ServedLife is how long a served nonce waits for its window's page frame.
@@ -130,9 +128,9 @@ func Judge(in Input, current string, picked bool) Gate {
 		return Gate{Decision: d, Step: StepGo}
 	}
 	if current != in.Loaded.Hash {
-		// David's checkbox covers every code version while the file stays the
-		// person's, wherever the new code came from (item 48).
-		if d.Kind == Granted && in.Key == "full-access" && followGrants(in) {
+		// The follow covers every code version while the file stays the
+		// person's, wherever the new code came from (item 48), for every power.
+		if d.Kind == Granted && d.ByFollow {
 			return Gate{Decision: d, Step: StepGo}
 		}
 		if len(HeldFor(in.Rows, in.Loaded.Hash)) > 0 {
@@ -150,17 +148,4 @@ func Judge(in Input, current string, picked bool) Gate {
 		return Gate{Decision: d, Step: StepAskCodeChange, Prior: prior}
 	}
 	return Gate{Decision: d, Step: StepAskPower}
-}
-
-// followGrants reports whether a full-access follow row is what grants in.
-func followGrants(in Input) bool {
-	if in.Verdict.Tier != tier.Mine {
-		return false
-	}
-	for _, r := range in.Rows {
-		if r.Power == "full-access" && r.Answer == AnswerAllow && r.Follow == FollowMine {
-			return true
-		}
-	}
-	return false
 }

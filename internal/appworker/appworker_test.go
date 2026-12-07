@@ -650,3 +650,62 @@ func TestFullFileOpsListDotNamesTrashLinksAndStatMissingFolders(t *testing.T) {
 		t.Errorf("stat under a missing folder: code %q, value %s, want null", res.Code, res.Value)
 	}
 }
+
+// TestCopyViewLeavesOutDotEntries: the worker makes agy's copy of a folder
+// without its dot entries, in the app's own process, and refuses the config
+// folder. Guards: the worker's copy keeps the parent's rule. Bug that fails it:
+// copy-view placed after the Root checks that refuse an absolute path, or
+// missing the deny check.
+func TestCopyViewLeavesOutDotEntries(t *testing.T) {
+	root, config := fixture(t)
+	os.WriteFile(filepath.Join(root, ".env"), []byte("SECRET"), 0o600)
+	if err := os.MkdirAll(filepath.Join(root, "a"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "a", "b.txt"), []byte("B"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	other := filepath.Join(filepath.Dir(root), "other-config")
+	if err := os.MkdirAll(other, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	view := filepath.Join(t.TempDir(), "view", "home")
+	ops := []Op{
+		{ID: "1", Op: "fs", FS: &FSOp{Call: "copy-view", Root: root, Path: view, Deny: other}},
+		{ID: "2", Op: "fs", FS: &FSOp{Call: "copy-view", Root: root, Path: filepath.Join(t.TempDir(), "view"), Deny: root}},
+		{ID: "3", Op: "fs", FS: &FSOp{Call: "copy-view", Root: root, Path: "relative", Deny: config}},
+		{ID: "4", Op: "fs", FS: &FSOp{Call: "copy-view", Root: root, Path: filepath.Join(t.TempDir(), "view4"), Deny: config}},
+	}
+	r := runOps(t, ops...)
+	if r[0].Code != "" || !r[0].Done {
+		t.Fatalf("copy-view = %+v, want it made", r[0])
+	}
+	var got []string
+	err := filepath.WalkDir(view, func(p string, d os.DirEntry, err error) error {
+		if err != nil || p == view {
+			return err
+		}
+		rel, err := filepath.Rel(view, p)
+		if err != nil {
+			return err
+		}
+		got = append(got, filepath.ToSlash(rel))
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"Library", "Library/Application Support", "Library/Application Support/htmlclay", "Library/Application Support/htmlclay/apps", "Library/Application Support/htmlclay/apps/grants.json", "a", "a/b.txt", "escape.txt", "git-link", "notes", "notes/a.txt"}
+	if strings.Join(got, " ") != strings.Join(want, " ") {
+		t.Fatalf("view holds %v, want %v", got, want)
+	}
+	if r[1].Code != CodeDenied {
+		t.Fatalf("the config folder itself = %+v, want permission_denied", r[1])
+	}
+	if r[2].Code != CodeInvalid {
+		t.Fatalf("a relative view = %+v, want invalid", r[2])
+	}
+	if r[3].Code != CodeDenied {
+		t.Fatalf("a folder holding the config folder = %+v, want permission_denied", r[3])
+	}
+}

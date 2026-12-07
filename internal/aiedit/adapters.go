@@ -19,7 +19,7 @@ import (
 
 const (
 	maxStdout      = 4 << 20
-	stderrTail     = 400
+	stderrTail     = 4096
 	childWaitDelay = 2 * time.Second
 )
 

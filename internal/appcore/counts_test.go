@@ -62,6 +62,17 @@ func TestCountsEachKind(t *testing.T) {
 	if !s.Counts.Dot {
 		t.Error("dot is off with unseen items that earn it")
 	}
+
+	more := Build(Facts{Requests: []RequestFact{
+		{ID: "hourly", Kind: RequestAppPower, Document: "/Users/sam/timer.htmlclay", Detail: "Focus Timer", Power: "ai-hourly"},
+		{ID: "claim", Kind: RequestClaimDocument, Document: "/Users/sam/notes.htmlclay"},
+	}})
+	if want := fmt.Sprintf(TextWaitingAppAIHourly, "Focus Timer"); more.Waiting[0].Title != want {
+		t.Errorf("hourly AI question title = %q, want %q", more.Waiting[0].Title, want)
+	}
+	if want := fmt.Sprintf(TextWaitingClaimDocument, "notes.htmlclay"); more.Waiting[1].Title != want {
+		t.Errorf("This File Is Mine title = %q, want %q", more.Waiting[1].Title, want)
+	}
 }
 
 func TestCountsDotClearsWhenSeen(t *testing.T) {
@@ -156,7 +167,7 @@ func TestCountsUnknownDocumentTitleNamesTheFolder(t *testing.T) {
 	if title := s.Waiting[0].Title; !strings.Contains(title, "invoice.html") || !strings.Contains(title, "Downloads") {
 		t.Errorf("unknown document title = %q, want the document and the folder it can reach", title)
 	}
-	if got := s.Requests[0].Answers; !slices.Equal(got, []string{"deny-document", "allow-document", "trust-document"}) {
+	if got := s.Requests[0].Answers; !slices.Equal(got, []string{"deny-document", "allow-document", "trust-document", "claim-document"}) {
 		t.Errorf("unknown document answers = %v", got)
 	}
 }

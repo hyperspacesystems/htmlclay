@@ -78,6 +78,7 @@ func runCodex(ctx context.Context, program string, loginEnv []string, home strin
 		Env:     runner.CleanEnv(c.Scratch, agentPath(program, loginEnv), "CODEX_HOME="+codexHome),
 		Stdin:   c.Prompt,
 		Started: c.Started,
+		Start:   c.Start,
 	})
 	writeBackCodexAuth(home, auth, scratchAuth)
 	out := append(append([]byte(nil), res.Stdout...), res.Stderr...)
@@ -85,12 +86,17 @@ func runCodex(ctx context.Context, program string, loginEnv []string, home strin
 		return reply{Output: out}, err
 	}
 	text, readErr := os.ReadFile(outFile)
+	if res.Err != nil && TooLong(string(out)) {
+		return reply{Output: out}, fail(CodeTooLarge, "This question and folder are more than Codex's model can take at once. Ask about a smaller part of the folder.")
+	}
 	if res.Err != nil || readErr != nil {
 		message := "Codex stopped without an answer."
 		if t := tail(res.Stderr, 300); t != "" {
 			message += " It said: " + t
 		}
-		return reply{Output: out}, fail(CodeEngineFailed, message)
+		e := fail(CodeEngineFailed, message)
+		e.cause = res.Err
+		return reply{Output: out}, e
 	}
 	out = append(out, text...)
 	answer, ok := jsonObject(string(text))

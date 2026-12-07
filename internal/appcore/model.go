@@ -67,10 +67,14 @@ type InstalledApp struct {
 	Kept     []KeptRoot    `json:"kept"`
 	Never    []string      `json:"never"`
 	Activity []AppActivity `json:"activity"`
-	// FullAccess is "follow" when a follow row grants full access, "allowed"
-	// when a plain row does for some code version, and empty when none does.
+	// FullAccess is "allowed" when an allow row grants full access for some
+	// code version, and empty when none does.
 	FullAccess      string `json:"fullAccess,omitempty"`
 	FullAccessTyped bool   `json:"fullAccessTyped,omitempty"`
+	// Follows says the app's grants follow its HTML file while it stays the
+	// person's; Claimable says This File Is Mine can make the file their own.
+	Follows   bool `json:"follows,omitempty"`
+	Claimable bool `json:"claimable,omitempty"`
 	// Allowed are the smaller powers the app holds an allow row for, one per
 	// key and scope; Scope is a shortcut's key combination.
 	Allowed []AllowedPower `json:"allowed,omitempty"`
@@ -307,6 +311,9 @@ const (
 	RequestFolderReadAgain = "folderReadAgain"
 	RequestBuiltinProgram  = "builtinProgram"
 	RequestUnknownDocument = "unknownDocument"
+	// RequestClaimDocument asks, behind a typed I UNDERSTAND, whether an HTML
+	// file nobody vouches for is one the person made.
+	RequestClaimDocument = "claimDocument"
 	// RequestAITools asks the person for the folder a page's AI agent reads,
 	// or, when Program is not AIToolsProgram, the folder one of the page's own
 	// carried programs reads.

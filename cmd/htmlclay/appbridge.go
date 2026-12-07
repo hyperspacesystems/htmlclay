@@ -291,13 +291,13 @@ func appErrorMessage(code string) string {
 	case "busy":
 		return "Too many calls are running at once or another Ask AI request is still in flight, so wait for the current call to finish before starting another."
 	case "rate_limited":
-		return "This HTML file app reached its hourly Ask AI limit, so wait a bit before sending more questions."
+		return "This HTML file app reached 60 Ask AI requests in an hour and the person did not allow more today, so wait before sending another request."
 	case "no_engine":
 		return "Ask AI needs Claude Code, Codex, or Gemini set up in HTML Clay Settings under AI Editing before this app can ask questions."
 	case "bad_json":
 		return "The AI reply was not valid JSON, so ask the model to return only raw JSON or call ask without the json option."
 	case "too_large":
-		return "The request, file, or AI reply exceeded the size limit, so send smaller input or ask for a shorter reply."
+		return "The request, a file, or the AI reply was longer than the AI model accepts or past HTML Clay's 4 MiB limit, so send less text or ask for a shorter reply."
 	case "invalid":
 		return "The call's arguments or handle are invalid, so check the parameter types, lengths, and handle ID passed to ClayJS."
 	case "unavailable":
@@ -346,15 +346,18 @@ func (s *appSession) check(ctx context.Context, key, scope string) gateOut {
 			Rows:     d.grants.Rows(rec.ID),
 		}
 		g := htmlfileapps.Judge(in, verdict.Code, picked)
-		if g.Decision.DropRow >= 0 {
-			drop := in.Rows[g.Decision.DropRow]
-			d.grants.Delete(func(r htmlfileapps.Grant) bool {
-				return r.AppID == drop.AppID && r.Power == drop.Power && r.Follow == drop.Follow && r.Code == drop.Code
-			})
-			s.a.logApp(rec.ID, htmlfileapps.Activity{Kind: "revoke", Power: drop.Power, Code: drop.Code, Tier: verdict.Tier.String()})
+		if g.Decision.Unfollow {
+			gone := s.a.endFollow(rec.ID, verdict, "not-mine")
+			if slices.ContainsFunc(gone, func(r htmlfileapps.Grant) bool { return r.Power == "full-access" }) {
+				s.stopCommands("revoked")
+			}
+			continue
 		}
 		switch g.Step {
 		case htmlfileapps.StepGo:
+			if g.Decision.ByFollow {
+				s.noteFollowedCode(rec.ID, in)
+			}
 			return gateOut{step: htmlfileapps.StepGo, rec: rec, in: in}
 		case htmlfileapps.StepAskPower:
 			return gateOut{step: htmlfileapps.StepAskPower, rec: rec, in: in, decision: g.Decision}
@@ -414,13 +417,10 @@ func (s *appSession) codeChange(ctx context.Context, rec htmlfileapps.Record, g 
 	s.mu.Unlock()
 	full := slices.Contains(held, "full-access")
 	q := confirm.Ask{Kind: appcore.RequestAppCodeChange, Scope: "code-change", Loads: loads, CodeChange: &change}
-	if full {
-		switch verdict.Tier {
-		case tier.Mine:
-			q.Answers = []string{"deny", "never", "allow", "allow-follow"}
-		case tier.Team, tier.Unknown:
-			q.Typed = true // an outside edit never rides an old approval
-		}
+	if verdict.Tier == tier.Mine {
+		q.Answers = []string{"deny", "never", "allow", "allow-follow"}
+	} else if full && (verdict.Tier == tier.Team || verdict.Tier == tier.Unknown) {
+		q.Typed = true // an outside edit never rides an old approval
 	}
 	if g.Stale {
 		// The window may be running the new code already (live sync changes
@@ -439,17 +439,12 @@ func (s *appSession) codeChange(ctx context.Context, rec htmlfileapps.Record, g 
 		if q.Typed && !confirm.PhraseOK(text) {
 			return gateOut{step: htmlfileapps.StepRefuse, code: "dismissed"}, false
 		}
-		follow := choice == "allow-follow" && full && verdict.Tier == tier.Mine
-		var except []string
-		if follow {
-			except = []string{"full-access"} // the follow row replaces it; a plain copy would outlive the file being theirs
-		}
-		if _, err := d.grants.Approve(rec.ID, g.Prior, current, verdict.Tier.String(), at, except...); err != nil {
+		follow := choice == "allow-follow" && verdict.Tier == tier.Mine
+		if _, err := d.grants.Approve(rec.ID, g.Prior, current, verdict.Tier.String(), at); err != nil {
 			return gateOut{step: htmlfileapps.StepRefuse, code: "io_error"}, false
 		}
 		if follow {
-			if err := d.grants.Put(htmlfileapps.Grant{AppID: rec.ID, Power: "full-access", Answer: htmlfileapps.AnswerAllow,
-				Code: current, Follow: htmlfileapps.FollowMine, Tier: verdict.Tier.String(), At: at}); err != nil {
+			if _, err := d.grants.FollowAll(rec.ID); err != nil {
 				return gateOut{step: htmlfileapps.StepRefuse, code: "io_error"}, false
 			}
 		}

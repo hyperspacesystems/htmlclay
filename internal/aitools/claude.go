@@ -146,6 +146,7 @@ func runClaude(ctx context.Context, program string, loginEnv []string, token str
 		Env:     claudeEnv(c.Scratch, agentPath(program, loginEnv), token),
 		Stdin:   c.Prompt,
 		Started: c.Started,
+		Start:   c.Start,
 		Line: func(line []byte) bool {
 			var ev claudeEvent
 			if json.Unmarshal(line, &ev) != nil {
@@ -191,7 +192,9 @@ func runClaude(ctx context.Context, program string, loginEnv []string, token str
 		if t := tail(res.Stderr, 300); t != "" {
 			message += " It said: " + t
 		}
-		return reply{Output: out}, fail(CodeEngineFailed, message)
+		e := fail(CodeEngineFailed, message)
+		e.cause = res.Err
+		return reply{Output: out}, e
 	}
 	if result.IsError {
 		if result.APIErrorStatus == 401 {
@@ -200,6 +203,9 @@ func runClaude(ctx context.Context, program string, loginEnv []string, token str
 		message := strings.TrimSpace(result.Result)
 		if message == "" {
 			message = result.Subtype
+		}
+		if TooLong(message) {
+			return reply{Output: out, Tools: tools}, fail(CodeTooLarge, "This question and folder are more than "+Label(AgentClaude)+"'s model can take at once. Ask about a smaller part of the folder.")
 		}
 		return reply{Output: out, Tools: tools}, fail(CodeEngineFailed, "Claude Code could not answer: "+message)
 	}

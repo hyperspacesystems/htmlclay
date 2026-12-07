@@ -45,6 +45,7 @@ var implementedActions = []string{
 	"app.revokeAll",
 	"app.revokePower",
 	"app.unfollow",
+	"app.claimFile",
 	"app.setAskAI",
 	"app.stop",
 	"app.uninstall",
@@ -124,7 +125,7 @@ func (a *app) implemented() []string {
 		if (typ == "app.open" || typ == "app.reveal" || typ == "app.revealFile" || typ == "app.rename" || typ == "app.uninstall" || typ == "app.locate" ||
 			typ == "app.removeFolder" || typ == "app.revokeAll" || typ == "app.stop" || typ == "app.allowAsking" || typ == "app.setAskAI" || typ == "app.clearActivity" ||
 			typ == "app.new" || typ == "app.newStop" ||
-			typ == "app.revokePower" || typ == "app.unfollow") && a.htmlFileApps == nil {
+			typ == "app.revokePower" || typ == "app.unfollow" || typ == "app.claimFile") && a.htmlFileApps == nil {
 			continue
 		}
 		// The Mac app checks for updates through Sparkle; only it reports what
@@ -324,7 +325,7 @@ func (a *app) runEffect(ctx context.Context, e appcore.Effect) *appcore.Refusal 
 		return nil
 	case "app.open", "app.reveal", "app.revealFile", "app.rename", "app.uninstall", "app.locate",
 		"app.removeFolder", "app.revokeAll", "app.stop", "app.allowAsking", "app.setAskAI", "app.clearActivity",
-		"app.revokePower", "app.unfollow":
+		"app.revokePower", "app.unfollow", "app.claimFile":
 		return a.runAppEffect(e)
 	case "document.open":
 		for _, doc := range a.facts().Documents {
@@ -1157,7 +1158,9 @@ func (a *app) runAppEffect(e appcore.Effect) *appcore.Refusal {
 			return g.Answer == htmlfileapps.AnswerAllow && g.Power == e.Key
 		}, false))
 	case "app.unfollow":
-		return appRefusal(a.unfollowFullAccess(r.ID))
+		return appRefusal(a.unfollowApp(r.ID))
+	case "app.claimFile":
+		return appRefusal(a.claimApp(r.ID))
 	case "app.setAskAI":
 		return appRefusal(a.setAppAskAI(r.ID, e.On))
 	case "app.allowAsking":

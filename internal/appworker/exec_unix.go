@@ -51,7 +51,7 @@ func (w *worker) exec(op Op) {
 	if err := cmd.Start(); err != nil {
 		w.rmu.Unlock()
 		pipe.Close()
-		w.send(Result{ID: op.ID, Done: true, Code: CodeIO})
+		w.send(Result{ID: op.ID, Done: true, Code: ioCode(err)})
 		return
 	}
 	pipe.Started()

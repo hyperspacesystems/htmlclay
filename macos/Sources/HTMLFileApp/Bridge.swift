@@ -80,7 +80,8 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         let args = body["args"] as? [String: Any] ?? [:]
         guard JSONSerialization.isValidJSONObject(args),
               let encoded = try? JSONSerialization.data(withJSONObject: args) else { return deny("invalid") }
-        let limit = (method == "writeBytes" || method == "writeText") ? 22 << 20 : 1 << 20
+        let big = method == "writeBytes" || method == "writeText" || (power == "ai" && method == "ask")
+        let limit = big ? 22 << 20 : 1 << 20
         guard encoded.count <= limit else { return deny("too_large") }
         let key = "\(load).\(id)"
         guard pending[key] == nil else { return deny("invalid") }
@@ -139,7 +140,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         case "reply":
             guard let key = line["id"] as? String, pending[key] != nil else { return true }
             if line["native"] as? Bool == true {
-                native(key)
+                native(key, message: line["message"] as? String ?? "")
             } else if line["ok"] as? Bool == true {
                 finish(key, ["ok": true, "value": line["value"] ?? NSNull()])
             } else {
@@ -192,9 +193,11 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
 
     /// The host said yes to this call id. The launcher acts only on the method
     /// it recorded for that id, never on anything the host line carries.
-    private func native(_ key: String) {
+    private func native(_ key: String, message: String = "") {
         guard let call = calls[key] else { return }
-        if call.power == "files", Self.pickMethods.contains(call.method) { return pick(key, call.method, call.args) }
+        if call.power == "files", Self.pickMethods.contains(call.method) {
+            return pick(key, call.method, call.args, refusal: message)
+        }
         if Powers.calls.contains("\(call.power).\(call.method)") {
             Task { finish(key, await powers.act(call.power, call.method, call.args)) }
             return
@@ -240,8 +243,9 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
     }
 
     /// Shows the system panel for a pick the host approved and reports the
-    /// person's choice back; the host checks the path and answers the page.
-    private func pick(_ key: String, _ method: String, _ args: [String: Any]) {
+    /// person's choice back; the host checks the path and answers the page. When
+    /// the host refused the last choice, refusal says why at the panel's top.
+    private func pick(_ key: String, _ method: String, _ args: [String: Any], refusal: String = "") {
         guard !panelOpen, let window else { return finish(key, ["ok": false, "code": "busy"]) }
         let panel: NSSavePanel
         if method == "saveFile" {
@@ -262,6 +266,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         }
         if let title = args["title"] as? String { panel.title = String(title.prefix(80)) }
         if args["keep"] as? Bool == true { panel.message = keepMessage(appName, method == "chooseFolder") }
+        if !refusal.isEmpty { panel.message = String(refusal.prefix(400)) }
         panelOpen = true
         panel.beginSheetModal(for: window) { [weak self] result in
             guard let self else { return }

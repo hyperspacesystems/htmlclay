@@ -114,6 +114,7 @@ var ActionClasses = map[string]Class{
 	"app.clearActivity":       ClassRevoke,
 	"app.revokePower":         ClassRevoke,
 	"app.unfollow":            ClassRevoke,
+	"app.claimFile":           ClassGrant,
 	"sync.disconnect":         ClassRevoke,
 
 	"folder.trust":        ClassGrant,
@@ -191,7 +192,8 @@ var requestAnswers = map[string][]string{
 	RequestFolderRead:      {"deny", "allow-once", "trust-folder"},
 	RequestFolderReadAgain: {"deny", "trust-folder"},
 	RequestBuiltinProgram:  {"deny", "allow-document"},
-	RequestUnknownDocument: {"deny-document", "allow-document", "trust-document"},
+	RequestUnknownDocument: {"deny-document", "allow-document", "trust-document", "claim-document"},
+	RequestClaimDocument:   {"deny", "allow"},
 	RequestAITools:         {"deny", "choose-folder"},
 	RequestInstallApp:      {"deny", "install"},
 	RequestAppPower:        {"deny", "never", "allow"},
@@ -202,7 +204,7 @@ var requestAnswers = map[string][]string{
 
 // appAskablePowers are the powers Settings' Allow Asking may turn back on
 // after the person chose Never.
-var appAskablePowers = []string{"files", "files-keep", "ai", "full-access", "notifications", "clipboard", "clipboard-read", "shortcuts", "menu-bar", "always-on-top"}
+var appAskablePowers = []string{"files", "files-keep", "ai", "ai-hourly", "full-access", "notifications", "clipboard", "clipboard-read", "shortcuts", "menu-bar", "always-on-top"}
 
 // AnswersFor is the answers a request of kind offers, in button order.
 func AnswersFor(kind string) []string { return slices.Clone(requestAnswers[kind]) }
@@ -348,7 +350,7 @@ func Plan(f Facts, a Action) ([]Effect, *Refusal) {
 		return one(Effect{Type: a.Type, DocumentID: args.ID})
 	case "app.open", "app.reveal", "app.revealFile", "app.rename", "app.uninstall", "app.locate",
 		"app.removeFolder", "app.revokeAll", "app.stop", "app.allowAsking", "app.setAskAI", "app.clearActivity",
-		"app.revokePower", "app.unfollow":
+		"app.revokePower", "app.unfollow", "app.claimFile":
 		if args.ID == "" {
 			return bad("id")
 		}

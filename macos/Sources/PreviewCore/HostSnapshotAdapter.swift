@@ -67,6 +67,8 @@ public enum HostSnapshotAdapter {
             },
             fullAccess: wire.fullAccess,
             fullAccessTyped: wire.fullAccessTyped,
+            follows: wire.follows,
+            claimable: wire.claimable,
             allowed: wire.allowed?.map { AllowedPower(power: $0.power, scope: $0.scope) }
         )
     }
