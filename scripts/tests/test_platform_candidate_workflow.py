@@ -72,13 +72,18 @@ class PlatformWorkflowTests(unittest.TestCase):
         self.assertNotIn('concurrency', self.workflow)
 
     def test_dispatch_contract(self):
-        self.assertEqual(self.workflow['run-name'], 'platform ${{ inputs.attempt }}')
+        self.assertEqual(self.workflow['run-name'],
+                         "platform ${{ inputs.attempt }}${{ inputs.mac_runner != '' && format(' on {0}', inputs.mac_runner) || '' }}")
         self.assertEqual(set(self.workflow['on']), {'workflow_dispatch'})
         inputs = self.workflow['on']['workflow_dispatch']['inputs']
-        self.assertEqual(set(inputs), {'attempt', 'manifest_identity', 'candidate_sha256', 'app', 'candidate_key'})
-        for value in inputs.values():
-            self.assertEqual(value['type'], 'string')
-            self.assertIs(value['required'], True)
+        self.assertEqual(set(inputs), {'attempt', 'manifest_identity', 'candidate_sha256', 'app', 'candidate_key',
+                                       'mac_runner'})
+        for name in ('attempt', 'manifest_identity', 'candidate_sha256', 'app', 'candidate_key'):
+            self.assertEqual(inputs[name]['type'], 'string')
+            self.assertIs(inputs[name]['required'], True)
+        self.assertEqual(inputs['mac_runner']['type'], 'string')
+        self.assertIs(inputs['mac_runner']['required'], False)
+        self.assertEqual(inputs['mac_runner']['default'], '')
         self.assertEqual(self.workflow['permissions'], {'contents': 'read'})
         self.assertEqual(self.workflow['env']['WORKFLOW_SHA'], '${{ github.workflow_sha }}')
         uploads = [s['with'] for s in self.jobs['verify']['steps']
@@ -142,6 +147,11 @@ class PlatformWorkflowTests(unittest.TestCase):
     def test_macos_build_is_a_release_build_and_verified(self):
         assert_macos_release_build(self, self.jobs)
 
+    def test_mac_jobs_honor_optional_mac_runner_input(self):
+        for name in ('test-macos', 'build-macos'):
+            self.assertEqual(self.jobs[name]['runs-on'],
+                             "${{ inputs.mac_runner || vars.MAC_RUNNER || 'macos-15' }}")
+
     def test_sparkle_step_requires_the_legacy_item_for_2_x(self):
         assert_sparkle_legacy_item_policy(self, self.jobs)
         self.assertIn('[ "${VERSION%%.*}" -ge 2 ]', sparkle_step(self.jobs)['run'])
@@ -198,7 +208,8 @@ class PlatformWorkflowTests(unittest.TestCase):
         mac = {s.get('name'): s for s in self.jobs['build-macos']['steps']}
         self.assertEqual(mac['Build, sign & notarize (universal)']['run'], 'bash packaging/macos/build.sh --universal')
         self.assertIn('SPARKLE_PUBLIC_ED_KEY', mac['Build, sign & notarize (universal)']['env'])
-        sparkle = next(s for s in self.jobs['sparkle']['steps'] if s.get('name') == 'Sign the Sparkle update')
+        self.assertNotIn('sparkle', self.jobs)
+        sparkle = next(s for s in self.jobs['build-macos']['steps'] if s.get('name') == 'Sign the Sparkle update')
         self.assertIn('touch sparkle-out/SKIPPED', sparkle['run'])
         self.assertIn('exit 1', sparkle['run'])
         feed = next(s for s in self.jobs['update-feed']['steps'] if s.get('name') == 'Prepare and sign private update feed')

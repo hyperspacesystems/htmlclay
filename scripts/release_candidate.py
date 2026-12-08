@@ -11,7 +11,7 @@ IDENTITY_FIELDS = ("workflow_sha", "candidate_sha256", "attempt", "manifest_iden
 LINUX_CHECKS = ("install-uninstall", "serve-save", "tray-nobus", "login-item", "prompts")
 
 
-MAC_RUNNER = "${{ vars.MAC_RUNNER || 'macos-15' }}"
+MAC_RUNNER = "${{ inputs.mac_runner || vars.MAC_RUNNER || 'macos-15' }}"
 
 
 def job_graph():
@@ -68,17 +68,17 @@ def job_graph():
                      {"kind": "verify", "name": "Verify the signed bundle",
                       "command": 'bash packaging/macos/verify-bundle.sh --universal --hardened '
                                  'HTMLClay.app "$VERSION" com.htmlclay.HTMLClay',
-                      "env": {"HTMLCLAY_RELEASE_BUILD": "1"}}],
+                      "env": {"HTMLCLAY_RELEASE_BUILD": "1"}},
+                     {"kind": "prepare", "name": "Sign the Sparkle update",
+                      "command": 'bash packaging/macos/sparkle-appcast.sh "$VERSION" '
+                                 '"HTMLClay-${VERSION}-universal.app.zip" sparkle-out',
+                      "optional_key_policy": "neither key: SKIPPED; one key: fail; both keys: sign",
+                      "legacy_item": "packaging/macos/appcast-legacy-item.xml",
+                      "legacy_item_policy": "present: second item; missing for 2.x: fail",
+                      "required_when_enabled": ["HTMLClay-{version}-universal.app.zip", "appcast.xml"]}],
                  "artifacts": ["HTMLClay-{version}-universal.dmg",
-                               "HTMLClay-{version}-universal.app.zip"]})
-    jobs.append({"id": "sparkle", "kind": "prepare", "needs": ["verify", "build-macos"],
-                 "command": 'bash packaging/macos/sparkle-appcast.sh "$VERSION" '
-                            '"HTMLClay-${VERSION}-universal.app.zip" sparkle-out',
-                 "optional_key_policy": "neither key: SKIPPED; one key: fail; both keys: sign",
-                 "legacy_item": "packaging/macos/appcast-legacy-item.xml",
-                 "legacy_item_policy": "present: second item; missing for 2.x: fail",
-                 "artifacts": ["sparkle-out/"],
-                 "required_when_enabled": ["HTMLClay-{version}-universal.app.zip", "appcast.xml"]})
+                               "HTMLClay-{version}-universal.app.zip",
+                               "sparkle-out/"]})
     jobs.append({"id": "update-feed", "kind": "prepare",
                  "needs": ["verify", "build-linux-amd64", "build-linux-arm64",
                            "build-windows-amd64", "build-windows-arm64"],

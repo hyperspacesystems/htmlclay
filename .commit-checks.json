@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "checks": [
+    {
+      "name": "go tests build on windows and linux",
+      "paths": ["*.go", "go.mod", "go.sum"],
+      "run": ["bash", "scripts/commit-check-go.sh"],
+      "pass_files": true
+    }
+  ]
+}

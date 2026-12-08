@@ -16,7 +16,7 @@ SPEC.loader.exec_module(candidate)
 EXPECTED_IDS = [
     "verify", "test-macos", "test-linux", "test-windows", "license", "conformance",
     "build-linux-amd64", "build-linux-arm64", "build-windows-amd64", "build-windows-arm64",
-    "build-macos", "sparkle", "update-feed", "checksums",
+    "build-macos", "update-feed", "checksums",
     "linux-amd64-install-uninstall", "linux-amd64-serve-save", "linux-amd64-tray-nobus",
     "linux-amd64-login-item", "linux-amd64-prompts",
     "linux-arm64-install-uninstall", "linux-arm64-serve-save", "linux-arm64-tray-nobus",
@@ -54,7 +54,6 @@ class ReleaseCandidateTests(unittest.TestCase):
             if job["kind"] in ("test", "build"):
                 self.assertEqual(job["needs"], ["verify"])
         jobs = {job["id"]: job for job in candidate.job_graph()}
-        self.assertEqual(jobs["sparkle"]["needs"], ["verify", "build-macos"])
         self.assertEqual(jobs["update-feed"]["needs"], ["verify", "build-linux-amd64",
                          "build-linux-arm64", "build-windows-amd64", "build-windows-arm64"])
         self.assertEqual(jobs["checksums"]["needs"], ["verify", "build-linux-amd64",
@@ -178,8 +177,10 @@ class ReleaseCandidateTests(unittest.TestCase):
                     self.assertIn("sign", [step["kind"] for step in job["steps"]])
                     self.assertTrue(next(step for step in job["steps"]
                                          if step["kind"] == "verify-signature")["timestamp_required"])
-        self.assertIn("one key: fail", jobs["sparkle"]["optional_key_policy"])
-        self.assertIn("appcast.xml", jobs["sparkle"]["required_when_enabled"])
+        sparkle = next(step for step in jobs["build-macos"]["steps"]
+                       if step["name"] == "Sign the Sparkle update")
+        self.assertIn("one key: fail", sparkle["optional_key_policy"])
+        self.assertIn("appcast.xml", sparkle["required_when_enabled"])
         self.assertTrue(jobs["update-feed"]["frozen_date_required"])
         self.assertIn("seed without key id: fail", jobs["update-feed"]["optional_key_policy"])
 
@@ -198,10 +199,15 @@ class ReleaseCandidateTests(unittest.TestCase):
                          r'HTMLClay\.app "\$VERSION" com\.htmlclay\.HTMLClay$')
 
     def test_sparkle_job_names_the_legacy_item(self):
-        sparkle = next(job for job in candidate.job_graph() if job["id"] == "sparkle")
+        mac = next(job for job in candidate.job_graph() if job["id"] == "build-macos")
+        sparkle = next(step for step in mac["steps"]
+                       if step["name"] == "Sign the Sparkle update")
         self.assertEqual(sparkle["legacy_item"], "packaging/macos/appcast-legacy-item.xml")
         self.assertEqual(sparkle["legacy_item_policy"],
                          "present: second item; missing for 2.x: fail")
+        contract = json.loads(subprocess.check_output(
+            [sys.executable, str(SCRIPT), "contract"], text=True))
+        self.assertIn("sparkle-out.tar.gz", contract["artifacts"])
 
     def test_identity_contract(self):
         artifact = candidate.identity_artifact(INPUTS)

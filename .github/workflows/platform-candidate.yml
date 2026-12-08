@@ -1,5 +1,5 @@
 name: Platform candidate
-run-name: platform ${{ inputs.attempt }}
+run-name: platform ${{ inputs.attempt }}${{ inputs.mac_runner != '' && format(' on {0}', inputs.mac_runner) || '' }}
 'on':
   workflow_dispatch:
     inputs:
@@ -23,6 +23,11 @@ run-name: platform ${{ inputs.attempt }}
         description: candidate key
         required: true
         type: string
+      mac_runner:
+        description: Optional macOS runner label override
+        required: false
+        type: string
+        default: ''
 permissions:
   contents: read
 env:
@@ -74,7 +79,7 @@ jobs:
         AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_CANDIDATES_SECRET_ACCESS_KEY }}
   test-macos:
     name: test-macos
-    runs-on: ${{ vars.MAC_RUNNER || 'macos-15' }}
+    runs-on: ${{ inputs.mac_runner || vars.MAC_RUNNER || 'macos-15' }}
     needs:
     - verify
     timeout-minutes: 45
@@ -729,7 +734,7 @@ jobs:
         AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_CANDIDATES_SECRET_ACCESS_KEY }}
   build-macos:
     name: build-macos
-    runs-on: ${{ vars.MAC_RUNNER || 'macos-15' }}
+    runs-on: ${{ inputs.mac_runner || vars.MAC_RUNNER || 'macos-15' }}
     needs:
     - verify
     timeout-minutes: 45
@@ -820,44 +825,6 @@ jobs:
     - name: Retain HTMLClay-${{ needs.verify.outputs.version }}-universal.app.zip
       run: python3 "$GITHUB_WORKSPACE/trusted/scripts/platform_candidate_io.py" retain "candidate/HTMLClay-${{ needs.verify.outputs.version
         }}-universal.app.zip" "HTMLClay-${{ needs.verify.outputs.version }}-universal.app.zip"
-      working-directory: .
-      env:
-        AWS_ACCESS_KEY_ID: ${{ secrets.R2_CANDIDATES_ACCESS_KEY_ID }}
-        AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_CANDIDATES_SECRET_ACCESS_KEY }}
-  sparkle:
-    name: sparkle
-    runs-on: ${{ vars.MAC_RUNNER || 'macos-15' }}
-    needs:
-    - verify
-    - build-macos
-    timeout-minutes: 45
-    defaults:
-      run:
-        shell: bash
-        working-directory: candidate
-    steps:
-    - uses: actions/checkout@v4
-      with:
-        ref: ${{ github.workflow_sha }}
-        path: trusted
-    - uses: actions/setup-python@v5
-      with:
-        python-version: '3.12'
-    - name: Install private storage CLI
-      run: python3 -m pip install awscli
-      working-directory: .
-    - name: Download private candidate
-      run: python3 trusted/scripts/platform_candidate_io.py download transfer "candidate.tar.gz" "candidate-input/candidate.tar.gz"
-      working-directory: .
-      env:
-        AWS_ACCESS_KEY_ID: ${{ secrets.R2_CANDIDATES_ACCESS_KEY_ID }}
-        AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_CANDIDATES_SECRET_ACCESS_KEY }}
-    - name: Extract verified candidate
-      run: |
-        python3 trusted/scripts/platform_candidate_io.py extract candidate-input/candidate.tar.gz candidate
-      working-directory: .
-    - name: Download private HTMLClay-${{ needs.verify.outputs.version }}-universal.app.zip
-      run: python3 trusted/scripts/platform_candidate_io.py download out "HTMLClay-${{ needs.verify.outputs.version }}-universal.app.zip" "candidate/HTMLClay-${{ needs.verify.outputs.version }}-universal.app.zip"
       working-directory: .
       env:
         AWS_ACCESS_KEY_ID: ${{ secrets.R2_CANDIDATES_ACCESS_KEY_ID }}
