@@ -18,6 +18,13 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 EXPIRED = 'candidate expired or incomplete: requalify'
 
+# The only paths a promotion may find changed after the tested release commit: its
+# own download-link commit and the changelog pages. hypersave's drift check ignores
+# the same paths (RELEASE_OWNED in hypersave/testing/receipt.py) and passes its list
+# to --check, which refuses when the two differ.
+RELEASE_OWNED = ('CHANGELOG.md', 'website/changelog.html', 'website/changelog/index.html',
+                 'website/download/index.html', 'website/index.html')
+
 
 def run(*args, **kwargs):
     return subprocess.check_output(args, text=True, **kwargs).strip()
@@ -228,6 +235,28 @@ def publish(record, directory):
     put('htmlclay-release-info.json', 'htmlclay-release-info.json', 'application/json')
 
 
+def check_changelog(version):
+    # What's new in the app opens htmlclay.com/changelog#v<version>; a promotion
+    # publishes the downloads, so CHANGELOG.md and the rendered pages must already say what they are.
+    changelog = ROOT / 'CHANGELOG.md'
+    if not changelog.exists() or f'## [{version}]' not in changelog.read_text():
+        raise ValueError(f'CHANGELOG.md has no [{version}] section: add it, '
+                         'run node scripts/build-changelog.mjs, commit both, then promote again')
+    for rel in ('website/changelog.html', 'website/changelog/index.html'):
+        page = ROOT / rel
+        if not page.exists() or f'id="v{version}"' not in page.read_text():
+            raise ValueError(f'{rel} has no v{version} section: add it to CHANGELOG.md, '
+                             'run node scripts/build-changelog.mjs, commit both, then promote again')
+
+
+def check_release_owned(argument):
+    listed = set(filter(None, argument.split(',')))
+    if listed != set(RELEASE_OWNED):
+        raise ValueError('hypersave ignores %s after the release commit, and promotion allows %s: '
+                         'make RELEASE_OWNED["htmlclay"] in hypersave/testing/receipt.py match'
+                         % (', '.join(sorted(listed)), ', '.join(sorted(RELEASE_OWNED))))
+
+
 def promote(record, directory, no_install=False):
     release, version = record['release_sha'], record['version']
     if run('git', 'status', '--porcelain'):
@@ -235,12 +264,7 @@ def promote(record, directory, no_install=False):
     current = re.search(r'var version = "([^"]+)"', (ROOT / 'cmd/htmlclay/main.go').read_text())[1]
     if current != version:
         raise ValueError('source version differs from promotion version; requalify')
-    # What's new in the app opens htmlclay.com/changelog#v<version>; a promotion
-    # publishes the downloads, so the page must already say what they are.
-    page = ROOT / 'website/changelog.html'
-    if not page.exists() or f'id="v{version}"' not in page.read_text():
-        raise ValueError(f'website/changelog.html has no v{version} section: add it to CHANGELOG.md, '
-                         'run node scripts/build-changelog.mjs, commit both, then promote again')
+    check_changelog(version)
     head = run('git', 'rev-parse', 'HEAD')
     if head != release:
         try:
@@ -248,8 +272,7 @@ def promote(record, directory, no_install=False):
         except subprocess.CalledProcessError as error:
             raise ValueError('checkout differs from promotion release commit; requalify') from error
         changed = run('git', 'log', '-m', '--format=', '--name-only', release + '..' + head).splitlines()
-        site = ('website/index.html', 'website/download/index.html', 'website/changelog.html', 'website/changelog/index.html', 'CHANGELOG.md')
-        if any(path and path not in site for path in changed):
+        if any(path and path not in RELEASE_OWNED for path in changed):
             raise ValueError('checkout differs from promotion release commit; requalify')
     run('git', 'fetch', '--tags', '--quiet', 'origin')
     tag = 'v' + version
@@ -313,10 +336,28 @@ def promote(record, directory, no_install=False):
 
 
 def main(args):
-    if not args or (args[0] == '--check' and len(args) != 2):
-        raise ValueError('use <record> [--no-install], --check <record>, or publish')
+    usage = 'use <record> [--no-install], --check <record> [--release-owned=<paths>] [--check-changelog], or publish'
+    if not args:
+        raise ValueError(usage)
     if args[0] == '--check':
-        validate(json.loads(Path(args[1]).read_text()), qualified_only=True)
+        if len(args) < 2:
+            raise ValueError(usage)
+        record_path, extras = args[1], args[2:]
+        release_owned_arg = None
+        want_changelog = False
+        for opt in extras:
+            if opt.startswith('--release-owned='):
+                release_owned_arg = opt.split('=', 1)[1]
+            elif opt == '--check-changelog':
+                want_changelog = True
+            else:
+                raise ValueError(usage)
+        if release_owned_arg is not None:
+            check_release_owned(release_owned_arg)
+        record = json.loads(Path(record_path).read_text())
+        validate(record, qualified_only=True)
+        if want_changelog:
+            check_changelog(record['version'])
         return
     if args[0] == 'publish':
         text = os.environ['PROMOTION_RECORD']

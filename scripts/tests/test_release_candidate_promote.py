@@ -25,6 +25,9 @@ class PromotionTests(unittest.TestCase):
         (self.root / 'cmd/htmlclay/main.go').write_text('var version = "1.2.3"\n')
         (self.root / 'website').mkdir()
         (self.root / 'website/changelog.html').write_text('<article class="release" id="v1.2.3">')
+        (self.root / 'CHANGELOG.md').write_text('## [1.2.3] - 2026-11-01\n')
+        (self.root / 'website/changelog').mkdir(parents=True)
+        (self.root / 'website/changelog/index.html').write_text('<article class="release" id="v1.2.3">')
         self.record = dict(schema=2, app='htmlclay', version='1.2.3', source_sha='a' * 40, release_sha='e' * 40,
                            manifest_identity='b' * 64, candidate_sha256='c' * 64,
                            payload_date='2026-11-01T10:00:00.000Z', bucket='hyperclay-candidates')
@@ -430,6 +433,30 @@ class PromotionTests(unittest.TestCase):
         record.write_text(json.dumps(invalid))
         with self.assertRaisesRegex(ValueError, 'schema 2'):
             promotion.main(['--check', str(record)])
+        self.assertEqual(self.commands, [])
+
+    def test_check_refuses_when_hypersave_ignores_different_paths(self):
+        # hypersave's drift check and this promotion each keep a list of the paths a
+        # release may change after the tested commit. If hypersave ignores a path that
+        # promotion refuses, the train ships its other units and then stops here.
+        record = self.root / 'record.json'
+        record.write_text(json.dumps(self.record))
+        promotion.main(['--check', str(record), '--release-owned=' + ','.join(promotion.RELEASE_OWNED)])
+        with self.assertRaisesRegex(ValueError, 'make RELEASE_OWNED'):
+            promotion.main(['--check', str(record), '--release-owned=website/index.html'])
+        self.assertEqual(self.commands, [])
+
+    def test_check_changelog_refuses_missing_version_and_passes_when_present(self):
+        record = self.root / 'record.json'
+        record.write_text(json.dumps(self.record))
+        promotion.main(['--check', str(record), '--check-changelog'])
+        (self.root / 'website/changelog/index.html').write_text('<article class="release" id="v1.2.2">')
+        with self.assertRaisesRegex(ValueError, 'no v1.2.3 section'):
+            promotion.main(['--check', str(record), '--check-changelog'])
+        (self.root / 'website/changelog/index.html').write_text('<article class="release" id="v1.2.3">')
+        (self.root / 'CHANGELOG.md').write_text('## [1.2.2] - 2026-10-01\n')
+        with self.assertRaisesRegex(ValueError, r'no \[1\.2\.3\] section'):
+            promotion.main(['--check', str(record), '--check-changelog'])
         self.assertEqual(self.commands, [])
 
     def test_utc_dates_normalize_without_rewriting_retained_bytes(self):
