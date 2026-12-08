@@ -365,6 +365,13 @@ func (s *rootServer) appActions(r *http.Request, name, pathToken string) ordered
 	if s.pageCall != nil && s.pageEvents != nil && s.publicHost != "" && pathToken != "" && !pagecall.FromAppWindow(r) && aliasHost(r) == "" {
 		actions = append(actions, kv{Key: "commands", Value: orderedObject{{Key: "post", Value: "/_/page-call/" + pathToken}}})
 	}
+	if s.agentOffered != nil && s.agentSend != nil && s.publicHost != "" && pathToken != "" && !pagecall.FromAppWindow(r) && aliasHost(r) == "" {
+		if filePath, err := resolveWriteTarget(s.registry, name); err == nil {
+			if label, ok := s.agentOffered(filePath); ok {
+				actions = append(actions, kv{Key: "agent", Value: orderedObject{{Key: "post", Value: "/_/agent-send/" + pathToken}, {Key: "label", Value: label}}})
+			}
+		}
+	}
 	hook := s.htmlFileApp
 	if hook == nil {
 		return actions

@@ -53,6 +53,10 @@ type rootServer struct {
 	// Options.PageEvents).
 	pageCall   func(ctx context.Context, page pagecall.Ref, body []byte) (status int, reply []byte)
 	pageEvents func(ctx context.Context, page pagecall.Ref, send func(line []byte) bool)
+	// agentOffered and agentSend are Send to Agent (Options.AgentOffered and
+	// Options.AgentSend).
+	agentOffered func(absPath string) (label string, ok bool)
+	agentSend    func(ctx context.Context, page pagecall.Ref, body []byte) (status int, reply []byte)
 	// heldCopy finds a held conflict's kept server copy (Options.HeldCopy).
 	heldCopy        func(rootID, rel string) (string, bool)
 	onExternalWrite func(absPath string, data []byte)
@@ -339,6 +343,7 @@ func (s *rootServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	openAppToken, hasOpenAppToken := singleSegmentTail(urlPath, "/open-app/")
 	openToken, hasOpenToken := singleSegmentTail(urlPath, "/open/")
 	pageCallToken, hasPageCallToken := singleSegmentTail(urlPath, "/page-call/")
+	agentSendToken, hasAgentSendToken := singleSegmentTail(urlPath, "/agent-send/")
 	pageEventsToken, hasPageEventsToken := singleSegmentTail(urlPath, "/page-events/")
 	docActionBase, docActionToken, hasDocAction := matchDocumentActionPath(urlPath)
 	// Express matches its routes non-strictly, so `/upload` answers `/upload/` too.
@@ -384,6 +389,8 @@ func (s *rootServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		err = s.serveOpenPath(w, r, openToken)
 	case marked && r.Method == http.MethodPost && hasPageCallToken:
 		err = s.servePageCall(w, r, pageCallToken)
+	case marked && r.Method == http.MethodPost && hasAgentSendToken:
+		err = s.serveAgentSend(w, r, agentSendToken)
 	case marked && r.Method == http.MethodGet && hasPageEventsToken:
 		err = s.servePageEvents(w, r, pageEventsToken)
 	case marked && r.Method == http.MethodPost && hasDocAction:

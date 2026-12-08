@@ -290,6 +290,8 @@ func (a *app) buildSite(anchor, key string, trusted bool) *site {
 		AppID:                a.installedAppID,
 		UnsavedReport:        a.noteUnsavedReport,
 		OfflineBoot:          a.offlineBoot,
+		AgentOffered:         a.agentOffered,
+		AgentSend:            a.agentSend,
 	}
 	// Page commands run only for a loose file at its own address; pages that
 	// share a trusted folder's address get none (page scripts P2).

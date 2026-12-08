@@ -32,6 +32,7 @@ func (framesOnly) AIEditModels() map[string]string                 { return nil 
 func (framesOnly) AIEditEfforts() map[string]string                { return nil }
 func (framesOnly) NoteAIEditResult(string, string, string, string) {}
 func (framesOnly) NoteDocumentSaved(string, []byte)                {}
+func (framesOnly) RelayBlockedDocument(string) bool                { return false }
 
 const (
 	wireRootID           = "wire-root"

@@ -27,16 +27,8 @@ func (s *Core) appInstalled(path string) bool {
 	return ok && p.AppInstalled(path)
 }
 
-type relayBlockedPolicy interface {
-	RelayBlockedDocument(document string) bool
-}
-
 func (s *Core) relayBlockedByPolicy(path string) bool {
-	if s.appInstalled(path) {
-		return true
-	}
-	p, ok := s.policy.(relayBlockedPolicy)
-	return ok && p.RelayBlockedDocument(path)
+	return s.appInstalled(path) || (s.policy != nil && s.policy.RelayBlockedDocument(path))
 }
 
 // RelayBlocked reports an HTML file live sync must not push a snapshot into:
@@ -58,10 +50,16 @@ func (s *Core) RelayBlockedFor(path string, data []byte) bool {
 // helper bindings' lock across fn as WhileUnbound does, and reports whether it
 // ran.
 func (s *Core) WhileRelayAllowed(path string, fn func()) bool {
-	if s.relayBlockedByPolicy(path) || aitools.DocumentCarriesAI(path) {
+	if aitools.DocumentCarriesAI(path) {
 		return false
 	}
-	return s.WhileUnbound(path, fn)
+	s.HelperBindings.mu.RLock()
+	defer s.HelperBindings.mu.RUnlock()
+	if s.HelperBindings.byFile[path].bound || s.relayBlockedByPolicy(path) {
+		return false
+	}
+	fn()
+	return true
 }
 
 func isRetiredHelper(name string) bool {

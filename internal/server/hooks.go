@@ -161,6 +161,14 @@ type Hooks struct {
 	PageCall   func(ctx context.Context, page pagecall.Ref, body []byte) (status int, reply []byte)
 	PageEvents func(ctx context.Context, page pagecall.Ref, send func(line []byte) bool)
 
+	// AgentOffered answers the agent program absPath is linked to and whether
+	// its page may message it, so the page menu offers Send to Agent. It names
+	// the program, never the session. Nil offers nothing.
+	AgentOffered func(absPath string) (label string, ok bool)
+	// AgentSend handles one Send to Agent from a page's tab. Nil hides the
+	// action.
+	AgentSend func(ctx context.Context, page pagecall.Ref, body []byte) (status int, reply []byte)
+
 	// ExportDocument zips a document with its uploads into Downloads and shows it.
 	// Nil hides the action.
 	ExportDocument func(absPath string) error

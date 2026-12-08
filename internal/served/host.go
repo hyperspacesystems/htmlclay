@@ -116,6 +116,12 @@ type Options struct {
 	// served folder as the Ref's Root. Nil hides both.
 	PageCall   func(ctx context.Context, page pagecall.Ref, body []byte) (status int, reply []byte)
 	PageEvents func(ctx context.Context, page pagecall.Ref, send func(line []byte) bool)
+	// AgentOffered answers the agent program absPath is linked to and whether
+	// its page may message it. It names the program, never the session. Nil
+	// offers nothing.
+	AgentOffered func(absPath string) (label string, ok bool)
+	// AgentSend is one Send to Agent from a page's tab. Nil hides the route.
+	AgentSend func(ctx context.Context, page pagecall.Ref, body []byte) (status int, reply []byte)
 	// HeldCopy answers where sync kept the server's version of rel while a
 	// conflict over it is held: the record's remoteCopy, relative to the root.
 	// GET /_/sync/theirs/<rel> serves it. Nil serves nothing there.
@@ -194,6 +200,8 @@ func NewHost(o Options) *Host {
 		openPath:        o.OpenPath,
 		pageCall:        o.PageCall,
 		pageEvents:      o.PageEvents,
+		agentOffered:    o.AgentOffered,
+		agentSend:       o.AgentSend,
 		events:          newEventRing(),
 	}
 	if o.Service {

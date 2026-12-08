@@ -68,6 +68,9 @@ const (
 	codePatchUnsupported = "patch-unsupported"
 
 	codeUnauthorized = "unauthorized"
+
+	codeBindingRefused = "binding-refused"
+	codeInvalidBinding = "invalid-binding"
 )
 
 // The sentences a refusal carries, so the lane never invents wording at a call
@@ -93,6 +96,11 @@ const (
 	textPatchUnsupported     = "This document's folder only accepts whole data. Read the data, change it, and send it as data."
 	textDataTooLarge         = "That data is too large for HTML Clay to write at once. Send fewer fields, or save the whole document."
 	textUnauthorized         = "This request did not include the current agent token. Send the token from %s as Authorization: Bearer <token>."
+	textBindingBody          = "Send a JSON binding naming path, kind and session."
+	textBindingPath          = "Name the file whose binding you want with ?path=."
+	textBindingNotFound      = "That file has no agent session linked to it."
+	textBindingRefused       = "HTML Clay will not link that file to a session. It is a download, an installed app, or in a shared folder."
+	textInvalidBinding       = "That is not a link HTML Clay can store. Name an absolute path, claude or agy, and a session id."
 )
 
 // Version is one kept version of a document.
@@ -134,6 +142,28 @@ type DataWrite struct {
 	IfMatch string
 }
 
+// SessionBinding is one link between an HTML file and an agent session, as the
+// lane reads and writes it.
+type SessionBinding struct {
+	ID        string `json:"id"`
+	Path      string `json:"path"`
+	Kind      string `json:"kind"`
+	Session   string `json:"session"`
+	Cwd       string `json:"cwd,omitempty"`
+	Name      string `json:"name,omitempty"`
+	OnNotify  string `json:"onNotify,omitempty"`
+	Source    string `json:"source,omitempty"`
+	CreatedAt string `json:"createdAt,omitempty"`
+}
+
+// BindingHost is the app as this lane writes session links. A host that does
+// not implement it answers that route as absent.
+type BindingHost interface {
+	PutBinding(ctx context.Context, req SessionBinding) (SessionBinding, error)
+	GetBinding(ctx context.Context, path string) (SessionBinding, bool, error)
+	DeleteBinding(ctx context.Context, id string) (bool, error)
+}
+
 // Host is the app as this lane sees it.
 type Host interface {
 	Version() string
@@ -147,6 +177,12 @@ var (
 
 	// ErrNotFound is a document or version that is not there.
 	ErrNotFound = errors.New("not found")
+
+	// ErrBindingRefused is a file this app will not link to a session.
+	ErrBindingRefused = errors.New("binding refused")
+
+	// ErrInvalidBinding is a link this app cannot store.
+	ErrInvalidBinding = errors.New("invalid binding")
 )
 
 // WriteResult is what a write answers: the stamp the document now has, whether its
@@ -330,6 +366,18 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case kind == "data" && r.Method == http.MethodPost:
 		h.writeData(w, r, id)
 		return
+	case kind == "bindings" && r.Method == http.MethodPost:
+		h.putBinding(w, r)
+		return
+	case kind == "bindings" && r.Method == http.MethodGet:
+		h.getBinding(w, r)
+		return
+	case kind == "binding" && r.Method == http.MethodDelete:
+		h.deleteBinding(w, r, id)
+		return
+	case kind == "bindings" || kind == "binding":
+		refuse(w, http.StatusMethodNotAllowed, codeMethodNotAllowed, textMethodNotAllowed)
+		return
 	case kind == "restore" || r.Method != http.MethodGet:
 		refuse(w, http.StatusMethodNotAllowed, codeMethodNotAllowed, textMethodNotAllowed)
 		return
@@ -376,6 +424,15 @@ func route(path string) (kind, id, versionID string) {
 		return "whoami", "", ""
 	case "/documents":
 		return "documents", "", ""
+	case "/bindings":
+		return "bindings", "", ""
+	}
+	binding, ok := strings.CutPrefix(rest, "/bindings/")
+	if ok {
+		if binding == "" || strings.Contains(binding, "/") {
+			return "", "", ""
+		}
+		return "binding", binding, ""
 	}
 	tail, ok := strings.CutPrefix(rest, "/documents/")
 	if !ok {

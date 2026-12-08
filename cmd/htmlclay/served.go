@@ -91,6 +91,8 @@ func (a *app) newServedHost() *served.Host {
 		OpenPath:       a.openForPage,
 		PageCall:       a.pageCall,
 		PageEvents:     a.pageEvents,
+		AgentOffered:   a.agentOffered,
+		AgentSend:      a.agentSend,
 		InstallApp:     a.servedAppAction(a.installHTMLFileApp),
 		OpenApp:        a.servedAppAction(a.openHTMLFileApp),
 		AppServed:      a.appServed,
@@ -162,9 +164,6 @@ func (a *app) noteServedStructure(rootID, from, to string, isDir bool) {
 		return
 	}
 	store := a.recentsStore()
-	if store == nil {
-		return
-	}
 	fromPath := filepath.Join(folder.Path, filepath.FromSlash(from))
 	if a.served != nil {
 		if core, ok := a.served.Wire(rootID); ok {
@@ -176,8 +175,10 @@ func (a *app) noteServedStructure(rootID, from, to string, isDir bool) {
 		}
 	}
 	toPath := filepath.Join(folder.Path, filepath.FromSlash(to))
-	if err := store.Rebind(fromPath, toPath); err != nil {
-		a.rt.logger.Printf("Could not follow the rename of %s to %s: %v", fromPath, toPath, err)
+	if store != nil {
+		if err := store.Rebind(fromPath, toPath); err != nil {
+			a.rt.logger.Printf("Could not follow the rename of %s to %s: %v", fromPath, toPath, err)
+		}
 	}
 	// Moving a download keeps it a download, which the mark on disk carries;
 	// the records a tier keeps for the file follow it too.
@@ -192,6 +193,9 @@ func (a *app) noteServedStructure(rootID, from, to string, isDir bool) {
 		a.rt.logger.Printf("Could not move the command answers of %s to %s: %v", fromPath, toPath, err)
 	} else {
 		a.changed()
+	}
+	if err := a.sessionBindings().Rebind(oldPage, canonicalPath(toPath)); err != nil {
+		a.rt.logger.Printf("Could not move the session link of %s to %s: %v", fromPath, toPath, err)
 	}
 	a.noteAppStructureMove(fromPath, toPath, isDir)
 }

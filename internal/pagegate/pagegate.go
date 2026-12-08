@@ -118,6 +118,7 @@ func New(host Host) *Gate {
 func AgentNotifyNeed() Need {
 	return Need{
 		Capability:     "agent.notify",
+		RefuseApps:     true,
 		RefuseShared:   true,
 		NeedTrusted:    true,
 		FolderRule:     true,

@@ -305,6 +305,15 @@ type documentActions struct {
 	// already installed. At most one is present, and neither in the app's window.
 	InstallApp *postAction `json:"installApp,omitempty"`
 	OpenApp    *postAction `json:"openApp,omitempty"`
+	// Agent is Send to Agent: the agent program this file is linked to, and
+	// where its tab posts. It carries no session, address or folder.
+	Agent *agentAction `json:"agent,omitempty"`
+}
+
+// agentAction names the Send to Agent route and the program behind it.
+type agentAction struct {
+	Post  string `json:"post"`
+	Label string `json:"label,omitempty"`
 }
 
 // postAction names a same-origin URL the page POSTs to, rather than one it

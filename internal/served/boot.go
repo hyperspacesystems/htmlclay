@@ -82,6 +82,10 @@ type config struct {
 	// Options.PageEvents).
 	pageCall   func(ctx context.Context, page pagecall.Ref, body []byte) (status int, reply []byte)
 	pageEvents func(ctx context.Context, page pagecall.Ref, send func(line []byte) bool)
+	// agentOffered and agentSend are Send to Agent (Options.AgentOffered and
+	// Options.AgentSend).
+	agentOffered func(absPath string) (label string, ok bool)
+	agentSend    func(ctx context.Context, page pagecall.Ref, body []byte) (status int, reply []byte)
 	// internalDir is the app's own data folder (Options.InternalDir).
 	internalDir string
 	// events is the process's one frame stream: every root's commits and

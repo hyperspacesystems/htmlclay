@@ -7,17 +7,17 @@ import (
 	"github.com/panphora/htmlclay/internal/pagecall"
 )
 
-// pageCommandTarget names the page a command route is for, or answers the
+// pageTokenTarget names the page a token-bound tab route is for, or answers the
 // refusal itself. It needs the page's own token, so the trial host, which
 // mints none, has no such route, and a same-origin request naming the page.
-func (s *rootServer) pageCommandTarget(w http.ResponseWriter, r *http.Request, pathToken string) (string, bool) {
+func (s *rootServer) pageTokenTarget(w http.ResponseWriter, r *http.Request, pathToken string, available bool) (string, bool) {
 	refuse := func(status int, message string) (string, bool) {
 		uploadAnswer(w, r, status, orderedObject{{Key: "ok", Value: false}, {Key: "message", Value: message}})
 		return "", false
 	}
-	// The live-room service's own calls skip the page token check; commands are
-	// never one of them.
-	if s.pageCall == nil || s.pageEvents == nil || s.publicHost == "" || pathToken == "" || pagecall.FromAppWindow(r) || s.fromService(r) {
+	// The live-room service's own calls skip the page token check; tab action
+	// routes are never one of them.
+	if !available || s.publicHost == "" || pathToken == "" || pagecall.FromAppWindow(r) || s.fromService(r) {
 		return refuse(http.StatusNotFound, "This action is not available.")
 	}
 	href := documentURLHeader(r)
@@ -33,6 +33,10 @@ func (s *rootServer) pageCommandTarget(w http.ResponseWriter, r *http.Request, p
 		return refuse(http.StatusNotFound, "No document named.")
 	}
 	return filePath, true
+}
+
+func (s *rootServer) pageCommandTarget(w http.ResponseWriter, r *http.Request, pathToken string) (string, bool) {
+	return s.pageTokenTarget(w, r, pathToken, s.pageCall != nil && s.pageEvents != nil)
 }
 
 // servePageCall is one call from a page's tab to its commands.

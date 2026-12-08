@@ -23,11 +23,32 @@ func (h appPageGateHost) InstalledAppOwner(path string) (htmlfileapps.Owner, boo
 func (h appPageGateHost) SharedOn(path string) bool { return h.a.sharedOn(path) }
 
 func (h appPageGateHost) DecideOwner(path string) (htmlfileapps.Owner, string, error) {
+	return decideDocumentOwner(h.a.tierStore(), path)
+}
+
+// decideDocumentOwner decides ownership for browser-tab capabilities and
+// session bindings: a downloaded file becomes OwnerYours once the person
+// explicitly claimed it via This File Is Mine (PathTrust with Marked == true),
+// while keeping its current platform mark digest so a later download replacing
+// the file still invalidates stored links.
+func decideDocumentOwner(store *tier.Store, path string) (htmlfileapps.Owner, string, error) {
+	closed := closedPath(path)
 	var seen tier.SeenRecord
-	if store := h.a.tierStore(); store != nil {
-		seen, _ = store.Seen(closedPath(path))
+	var claimed bool
+	if store != nil {
+		seen, _ = store.Seen(closed)
+		if rec, ok := store.PathTrust(closed); ok && rec.Marked {
+			claimed = true
+		}
 	}
-	return htmlfileapps.DecideOwner(path, seen)
+	owner, mark, err := htmlfileapps.DecideOwner(path, seen)
+	if err != nil {
+		return "", "", err
+	}
+	if owner == htmlfileapps.OwnerElsewhere && claimed {
+		return htmlfileapps.OwnerYours, mark, nil
+	}
+	return owner, mark, nil
 }
 
 func (h appPageGateHost) DownloadedPages(root string) ([]string, bool) {
@@ -60,5 +81,5 @@ func (a *app) pageGate() *pagegate.Gate {
 // active headless service callers in M5). Installed apps are checked by
 // wire.Core via AppInstalled so the app list is never walked twice.
 func (a *app) relayBlockedDocument(path string) bool {
-	return false
+	return a.isSessionBound(path)
 }

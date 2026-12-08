@@ -33,6 +33,7 @@ var systemRoutes = map[string]bool{
 	"open":              true,
 	"page-call":         true,
 	"page-events":       true,
+	"agent-send":        true,
 	"versions-folder":   true,
 	"export":            true,
 	"code-editor":       true,
@@ -196,7 +197,7 @@ func isPageOnlyWriteRoute(urlPath string, marked bool) bool {
 		switch systemRouteSegment(urlPath) {
 		case "save", "restore", "upload", "data-loss", "unsaved",
 			"install-app", "open-app",
-			"reveal", "open", "page-call", "versions-folder", "export", "code-editor", "duplicate",
+			"reveal", "open", "page-call", "agent-send", "versions-folder", "export", "code-editor", "duplicate",
 			"sync", "live-sync", "presence":
 			return true
 		}

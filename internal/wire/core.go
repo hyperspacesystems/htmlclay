@@ -46,6 +46,9 @@ type Policy interface {
 	NoteAIEditResult(document, elementHTML, tag, resultHTML string)
 	// NoteDocumentSaved hears the bytes a page saved into document.
 	NoteDocumentSaved(document string, data []byte)
+	// RelayBlockedDocument reports a document live sync must not push a
+	// snapshot into beyond an installed HTML file app.
+	RelayBlockedDocument(document string) bool
 }
 
 type Core struct {

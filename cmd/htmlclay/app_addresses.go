@@ -601,6 +601,8 @@ func (a *app) buildAppSite(rec htmlfileapps.Record, absPath string) *site {
 		AppID:                a.installedAppID,
 		UnsavedReport:        a.noteUnsavedReport,
 		OfflineBoot:          a.offlineBoot,
+		AgentOffered:         a.agentOffered,
+		AgentSend:            a.agentSend,
 	})
 	s.srv = srv
 	return s

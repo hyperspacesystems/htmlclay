@@ -40,6 +40,7 @@ import (
 	"github.com/panphora/htmlclay/internal/server"
 	"github.com/panphora/htmlclay/internal/service"
 	"github.com/panphora/htmlclay/internal/session"
+	"github.com/panphora/htmlclay/internal/sessionbind"
 	"github.com/panphora/htmlclay/internal/shellapi"
 	"github.com/panphora/htmlclay/internal/synchistory"
 	"github.com/panphora/htmlclay/internal/tray"
@@ -390,6 +391,14 @@ type app struct {
 	stopWarming context.CancelFunc
 	// warmer is the running folder warmer, nil until startWarming.
 	warmer *mirror.Warmer
+	// bindings is the file linking HTML files to agent sessions, made on first
+	// use. See agentsession_host.go.
+	bindings     *sessionbind.Store
+	bindingsOnce sync.Once
+	// agentHub is the discovery sources, relay transport, rate limit and
+	// in-flight dedupe Send to Agent uses, made on first use.
+	agentHub     *agentSessionHub
+	agentHubOnce sync.Once
 }
 
 func migrateConfigDir() {
@@ -512,6 +521,9 @@ func main() {
 		os.Exit(code)
 	}
 	if code, handled := trustDispatch(os.Args); handled {
+		os.Exit(code)
+	}
+	if code, handled := sessionDispatch(os.Args); handled {
 		os.Exit(code)
 	}
 	if code, handled := syncDispatch(os.Args); handled {

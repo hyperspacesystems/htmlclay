@@ -32,6 +32,7 @@ func (recordingWirePolicy) AIEditEngines() (string, map[string][]string)    { re
 func (recordingWirePolicy) AIEditModels() map[string]string                 { return nil }
 func (recordingWirePolicy) AIEditEfforts() map[string]string                { return nil }
 func (recordingWirePolicy) NoteAIEditResult(string, string, string, string) {}
+func (recordingWirePolicy) RelayBlockedDocument(string) bool                { return false }
 func (p recordingWirePolicy) NoteDocumentSaved(doc string, data []byte) {
 	if p.saved != nil {
 		p.saved(doc, data)
