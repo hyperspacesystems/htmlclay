@@ -1,0 +1,190 @@
+[
+  {
+    "name": "first version",
+    "before": null,
+    "after": "<p>hi</p>",
+    "change": {
+      "first": true
+    }
+  },
+  {
+    "name": "whitespace only",
+    "before": "<p>hi</p>\n",
+    "after": "<p>hi</p>   ",
+    "change": {
+      "same": true
+    }
+  },
+  {
+    "name": "two rows added to a table under a caption",
+    "before": "<table><caption>Beds</caption><tr><td>a</td></tr></table>",
+    "after": "<table><caption>Beds</caption><tr><td>a</td></tr><tr><td>b</td></tr><tr><td>c</td></tr></table>",
+    "change": {
+      "rows": 2,
+      "text": true,
+      "where": "Beds"
+    }
+  },
+  {
+    "name": "one list item removed",
+    "before": "<h2>Todo</h2><ul><li>a</li><li>b</li></ul>",
+    "after": "<h2>Todo</h2><ul><li>a</li></ul>",
+    "change": {
+      "items": -1,
+      "text": true,
+      "where": "Todo"
+    }
+  },
+  {
+    "name": "three boxes checked",
+    "before": "<input type=\"checkbox\"><input type=\"checkbox\"><input type=\"checkbox\"><input type=\"checkbox\" checked>",
+    "after": "<input type=\"checkbox\" checked><input type=\"checkbox\" checked><input type=\"checkbox\" checked><input type=\"checkbox\" checked>",
+    "change": {
+      "checked": 3
+    }
+  },
+  {
+    "name": "one box cleared",
+    "before": "<input type=checkbox checked>",
+    "after": "<input type=checkbox>",
+    "change": {
+      "unchecked": 1
+    }
+  },
+  {
+    "name": "text edited under the nearest heading",
+    "before": "<h1>Plan</h1><h2>Garden &amp; beds</h2><p>Tomatoes</p><h2>Later</h2><p>x</p>",
+    "after": "<h1>Plan</h1><h2>Garden &amp; beds</h2><p>Peppers</p><h2>Later</h2><p>x</p>",
+    "change": {
+      "text": true,
+      "where": "Garden & beds"
+    }
+  },
+  {
+    "name": "text edited before any heading",
+    "before": "<p>one</p><h2>After</h2>",
+    "after": "<p>two</p><h2>After</h2>",
+    "change": {
+      "text": true
+    }
+  },
+  {
+    "name": "script and style changes only",
+    "before": "<style>p{color:red}</style><script>let a=1</script><p>x</p>",
+    "after": "<style>p{color:blue}</style><script>let a=2</script><p>x</p>",
+    "change": {
+      "other": true
+    }
+  },
+  {
+    "name": "an attribute changed",
+    "before": "<div class=\"a\">x</div>",
+    "after": "<div class=\"b\">x</div>",
+    "change": {
+      "other": true
+    }
+  },
+  {
+    "name": "a field value changed",
+    "before": "<label>Name <input type=\"text\" value=\"Ann\"></label>",
+    "after": "<label>Name <input type=\"text\" value=\"Anna\"></label>",
+    "change": {
+      "fields": 1
+    }
+  },
+  {
+    "name": "textarea text changed",
+    "before": "<legend>Notes</legend><textarea>one</textarea>",
+    "after": "<legend>Notes</legend><textarea>two</textarea>",
+    "change": {
+      "fields": 1,
+      "text": true,
+      "where": "Notes"
+    }
+  },
+  {
+    "name": "an image added",
+    "before": "<p>x</p>",
+    "after": "<p>x</p><img src=\"a.png\">",
+    "change": {
+      "images": 1
+    }
+  },
+  {
+    "name": "comment changes are not text",
+    "before": "<!-- a --><p>x</p>",
+    "after": "<!-- b --><p>x</p>",
+    "change": {
+      "other": true
+    }
+  },
+  {
+    "name": "a long heading is cut to 60 characters",
+    "before": "<h3>Long heading words Long heading words Long heading words Long heading words Long heading words Long heading words </h3><p>a</p>",
+    "after": "<h3>Long heading words Long heading words Long heading words Long heading words Long heading words Long heading words </h3><p>b</p>",
+    "change": {
+      "text": true,
+      "where": "Long heading words Long heading words Long heading words Lon"
+    }
+  },
+  {
+    "name": "text appended at the end",
+    "before": "<h2>Log</h2><p>a</p>",
+    "after": "<h2>Log</h2><p>a</p><p>b</p>",
+    "change": {
+      "text": true,
+      "where": "Log"
+    }
+  },
+  {
+    "name": "unclosed tags are text",
+    "before": "<p>a</p><a <a <a",
+    "after": "<p>b</p><a <a <a",
+    "change": {
+      "text": true
+    }
+  },
+  {
+    "name": "a style that mentions a script tag",
+    "before": "<style>/* <script> */</style><p>Hi</p><script>x</script>",
+    "after": "<style>/* <script> */</style><p>Hello</p><script>x</script>",
+    "change": {
+      "text": true
+    }
+  },
+  {
+    "name": "an unknown entity stays as written",
+    "before": "<h2>&constructor;</h2><p>a</p>",
+    "after": "<h2>&constructor;</h2><p>b</p>",
+    "change": {
+      "text": true,
+      "where": "&constructor;"
+    }
+  },
+  {
+    "name": "uppercase tags",
+    "before": "<TABLE><TR><TD>a</TD></TR></TABLE><INPUT TYPE=CHECKBOX>",
+    "after": "<TABLE><TR><TD>a</TD></TR><TR><TD>b</TD></TR></TABLE><INPUT TYPE=CHECKBOX CHECKED>",
+    "change": {
+      "rows": 1,
+      "checked": 1,
+      "text": true
+    }
+  },
+  {
+    "name": "a no-break space counts as whitespace",
+    "before": "<p>a b</p>",
+    "after": "<p>a b</p>",
+    "change": {
+      "same": true
+    }
+  },
+  {
+    "name": "a tag cut off at the end of the file",
+    "before": "<p>a</p><div class=\"x\"",
+    "after": "<p>a</p><div class=\"y\"",
+    "change": {
+      "text": true
+    }
+  }
+]

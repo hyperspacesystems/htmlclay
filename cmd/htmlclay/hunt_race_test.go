@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -15,6 +16,7 @@ import (
 	"time"
 
 	"github.com/panphora/htmlclay/internal/appcore"
+	"github.com/panphora/htmlclay/internal/versions"
 )
 
 // The three races this file hunts: a person renaming the document an open tab
@@ -156,12 +158,25 @@ func huntRaceRefused(results []huntRaceSave) string {
 	return strings.Join(parts, ",")
 }
 
-// huntRaceScan walks every root and answers which files hold each save marker,
-// plus every file that holds two saves at once.
-func huntRaceScan(t *testing.T, roots []string) (map[string][]string, []string) {
+// huntRaceScan answers which files hold each save marker, plus every file that
+// holds two saves at once. Every root is walked raw except the version store: a
+// stored version can be compressed, so the store is asked for each version's bytes
+// instead of matched against the file on disk.
+func huntRaceScan(t *testing.T, store *versions.Store, roots []string) (map[string][]string, []string) {
 	t.Helper()
 	holds := map[string][]string{}
 	var mixed []string
+	record := func(path string, data []byte) {
+		marks := huntRaceFileMarks(data)
+		for _, mark := range marks {
+			holds[mark] = append(holds[mark], path)
+		}
+		if len(marks) > 1 {
+			sort.Strings(marks)
+			mixed = append(mixed, path+" holds "+strings.Join(marks, ","))
+		}
+	}
+	storeDir := filepath.Clean(store.BaseDir())
 	for _, root := range roots {
 		if root == "" {
 			continue
@@ -180,28 +195,69 @@ func huntRaceScan(t *testing.T, roots []string) (map[string][]string, []string) 
 				return walkErr
 			}
 			if entry.IsDir() {
+				if filepath.Clean(path) == storeDir {
+					return filepath.SkipDir
+				}
+				return nil
+			}
+			if strings.HasPrefix(filepath.Clean(path), storeDir+string(filepath.Separator)) {
 				return nil
 			}
 			data, readErr := os.ReadFile(path)
 			if readErr != nil {
 				return nil
 			}
-			marks := huntRaceFileMarks(data)
-			for _, mark := range marks {
-				holds[mark] = append(holds[mark], path)
-			}
-			if len(marks) > 1 {
-				sort.Strings(marks)
-				mixed = append(mixed, path+" holds "+strings.Join(marks, ","))
-			}
+			record(path, data)
 			return nil
 		})
 		if err != nil {
 			t.Fatalf("walk %s: %v", root, err)
 		}
 	}
+	huntRaceScanStore(t, store, storeDir, record)
 	sort.Strings(mixed)
 	return holds, mixed
+}
+
+// huntRaceScanStore feeds record every version the store holds, read through the
+// store so a compressed version is matched on its own bytes.
+func huntRaceScanStore(t *testing.T, store *versions.Store, storeDir string, record func(path string, data []byte)) {
+	t.Helper()
+	folders, err := os.ReadDir(storeDir)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return
+		}
+		t.Fatalf("read the version store %s: %v", storeDir, err)
+	}
+	for _, folder := range folders {
+		if !folder.IsDir() {
+			continue
+		}
+		folderDir := filepath.Join(storeDir, folder.Name())
+		data, err := os.ReadFile(filepath.Join(folderDir, "meta.json"))
+		if err != nil {
+			continue
+		}
+		var m struct {
+			Key     string `json:"key"`
+			AbsPath string `json:"absPath"`
+		}
+		if json.Unmarshal(data, &m) != nil || m.Key == "" {
+			continue
+		}
+		entries, err := store.List(m.Key, m.AbsPath)
+		if err != nil {
+			continue
+		}
+		for _, e := range entries {
+			body, err := store.Read(m.Key, m.AbsPath, e.Name)
+			if err != nil {
+				continue
+			}
+			record(filepath.Join(folderDir, e.Name), body)
+		}
+	}
 }
 
 // huntRaceLost is the acknowledged markers no file holds: the saves a person was
@@ -329,7 +385,7 @@ func TestHuntSaveRaces(t *testing.T) {
 		if len(acked) == 0 {
 			t.Errorf("(z) not one of the %d saves answered 200, so this subtest watched nothing: refused=%s", huntRaceSaves, huntRaceRefused(results))
 		}
-		holds, mixed := huntRaceScan(t, []string{dir, a.rt.versions.BaseDir()})
+		holds, mixed := huntRaceScan(t, a.rt.versions, []string{dir, a.rt.versions.BaseDir()})
 		lost := huntRaceLost(acked, holds)
 		if len(lost) > 0 {
 			t.Errorf("(a) %d of the %d acknowledged saves are in no document and in no version: %v", len(lost), len(acked), lost)
@@ -417,7 +473,7 @@ func TestHuntSaveRaces(t *testing.T) {
 			}
 		}
 
-		holds, mixed := huntRaceScan(t, []string{dir, a.rt.versions.BaseDir()})
+		holds, mixed := huntRaceScan(t, a.rt.versions, []string{dir, a.rt.versions.BaseDir()})
 		lost := huntRaceLost(acked, holds)
 		if len(lost) > 0 {
 			t.Errorf("(b) %d of the %d acknowledged saves are in neither index.html nor a version: %v", len(lost), len(acked), lost)
@@ -561,7 +617,7 @@ func TestHuntSaveRaces(t *testing.T) {
 			t.Errorf("(c) %s does not hold the save the new served address took: %q", page, onDisk)
 		}
 
-		holds, mixed := huntRaceScan(t, []string{proj, a.rt.versions.BaseDir()})
+		holds, mixed := huntRaceScan(t, a.rt.versions, []string{proj, a.rt.versions.BaseDir()})
 		lost := huntRaceLost(acked, holds)
 		if len(lost) > 0 {
 			t.Errorf("(c) %d of the %d acknowledged saves are in neither the document nor a version: %v", len(lost), len(acked), lost)

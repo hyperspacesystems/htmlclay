@@ -775,12 +775,9 @@ const recentVersionsChecked = 3
 // holds exactly content, or "" when none does, so bytes already kept need no
 // second copy.
 func (s *Server) recentVersionHolding(key, absPath string, content []byte) string {
-	entries, err := s.versions.List(key, absPath)
+	entries, err := s.versions.Recent(key, absPath, recentVersionsChecked)
 	if err != nil {
 		return ""
-	}
-	if len(entries) > recentVersionsChecked {
-		entries = entries[:recentVersionsChecked]
 	}
 	want := versions.Hash(content)
 	for _, entry := range entries {

@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 const (
@@ -51,7 +52,7 @@ func pruneHistoryRootForTest(t *testing.T, s *Store, key, absPath string) {
 		t.Fatal(err)
 	}
 	defer ref.Close()
-	pruneDir(ref.root)
+	s.pruneDir(ref, time.Now())
 }
 
 // diskBytes is a document with one recognized block editor article, so a

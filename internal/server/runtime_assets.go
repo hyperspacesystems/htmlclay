@@ -73,6 +73,12 @@ func (s *Server) canonicalForWrite(host string, data []byte) []byte {
 	return canonicalForWriteWithDir(host, s.internalDir, data)
 }
 
+// CanonicalForWrite is canonicalForWrite for a caller outside the server that
+// writes a copy of a document, so the copy is stored the way a save stores one.
+func CanonicalForWrite(host, internalDir string, data []byte) []byte {
+	return canonicalForWriteWithDir(host, internalDir, data)
+}
+
 func canonicalForWriteWithDir(host, internalDir string, data []byte) []byte {
 	if !utf8.Valid(data) {
 		return data

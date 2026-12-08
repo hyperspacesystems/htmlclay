@@ -4,8 +4,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"strings"
 	"testing"
@@ -68,6 +70,13 @@ func lookupHistoryDirForTest(t *testing.T, s *Store, key, absPath string) string
 // throttle, the way the pruner's per-history deletion runs.
 func pruneHistoryForTest(t *testing.T, s *Store, key, absPath string) {
 	t.Helper()
+	pruneHistoryAtForTest(t, s, key, absPath, time.Now())
+}
+
+// pruneHistoryAtForTest prunes one history at an explicit clock, so a test can
+// reach a thinning cutoff without waiting for real time.
+func pruneHistoryAtForTest(t *testing.T, s *Store, key, absPath string, now time.Time) {
+	t.Helper()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	vroot, err := s.openVersionsRoot(false)
@@ -80,7 +89,7 @@ func pruneHistoryForTest(t *testing.T, s *Store, key, absPath string) {
 		t.Fatal(err)
 	}
 	defer ref.Close()
-	pruneDir(ref.root)
+	s.pruneDir(ref, now)
 }
 
 func doc(body string) []byte {
@@ -413,6 +422,51 @@ func TestTimestampCollisionsStayOrdered(t *testing.T) {
 	}
 }
 
+// Two names for one instant are two versions, and the listing puts them in one
+// order every time. Without the name tie-break the order came from the directory
+// read, so a page could show them in either order.
+func TestSameInstantVersionsSortTheSameWayEveryTime(t *testing.T) {
+	s := newStore(t)
+	path := "/home/u/one-instant.html"
+	key := Key(path, nil)
+	dir := historyDirForTest(t, s, key, path)
+
+	offset := "2026-08-25-14-30-00-000+0000.html"
+	legacy := "2026-08-25-14-30-00-000Z.html"
+	for _, name := range []string{offset, legacy} {
+		if err := os.WriteFile(filepath.Join(dir, name), doc(name), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	hroot, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer hroot.Close()
+
+	var first []string
+	for i := 0; i < 50; i++ {
+		entries, err := listEntries(hroot)
+		if err != nil {
+			t.Fatal(err)
+		}
+		names := make([]string, len(entries))
+		for j, e := range entries {
+			names[j] = e.Name
+		}
+		if i == 0 {
+			first = names
+			continue
+		}
+		if strings.Join(names, ",") != strings.Join(first, ",") {
+			t.Fatalf("listing %d put the same instant in the order %v, the first listing put %v", i, names, first)
+		}
+	}
+	if len(first) != 2 {
+		t.Fatalf("listing returned %d versions, want 2: %v", len(first), first)
+	}
+}
+
 // UTC removes DST repetition but not a system clock rollback. When the clock
 // would produce a name at or before the newest existing entry, the new version is
 // appended after that entry instead of being trusted.
@@ -600,7 +654,7 @@ func TestPruneKeepsNewestAndRecentUnion(t *testing.T) {
 	dir := historyDirForTest(t, s, key, path)
 
 	// 30 ancient versions plus 3 recent ones.
-	ancient := time.Now().UTC().Add(-90 * 24 * time.Hour)
+	ancient := time.Date(2020, 1, 15, 12, 0, 0, 0, time.UTC)
 	var ancientNames []string
 	for i := 0; i < 30; i++ {
 		name := entryName(ancient.Add(time.Duration(i)*time.Minute), 0)
@@ -640,6 +694,57 @@ func TestPruneKeepsNewestAndRecentUnion(t *testing.T) {
 	}
 }
 
+// An unreadable meta.json means the pins are unknown, and then neither a backup nor
+// a prune may act as if there were none: the pin the guard kept is the only copy of
+// data the user cannot get back any other way.
+func TestUnreadableMetaNeitherDropsPinsNorRewritesIt(t *testing.T) {
+	s := newStore(t)
+	path := "/home/u/damaged-meta.html"
+	key := Key(path, nil)
+	dir := historyDirForTest(t, s, key, path)
+
+	pinnedAt := time.Date(2020, 1, 15, 12, 0, 0, 0, time.UTC)
+	s.now = func() time.Time { return pinnedAt }
+	if _, err := s.Backup(key, path, doc("pinned data")); err != nil {
+		t.Fatal(err)
+	}
+	entries, err := s.List(key, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pinned := entries[0].Name
+	if err := s.Pin(key, path, pinned); err != nil {
+		t.Fatal(err)
+	}
+
+	// meta.json is unreadable, the way a damaged file or another program holding it
+	// on Windows leaves it.
+	if err := os.WriteFile(filepath.Join(dir, "meta.json"), []byte("{"), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	now := time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
+	for i := 0; i < MinKeep; i++ {
+		s.now = func() time.Time { return now.Add(time.Duration(i) * time.Minute) }
+		if _, err := s.Backup(key, path, doc(fmt.Sprintf("later save %d", i))); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if got, err := os.ReadFile(filepath.Join(dir, "meta.json")); err != nil || string(got) != "{" {
+		t.Fatalf("meta.json after the backups = %q, %v, want the unreadable bytes left alone", got, err)
+	}
+
+	pruneHistoryAtForTest(t, s, key, path, now.Add(time.Hour))
+
+	if _, err := os.Lstat(filepath.Join(dir, pinned)); err != nil {
+		t.Fatalf("thinning removed the pinned version whose pins were unknown: %v", err)
+	}
+	if got, err := os.ReadFile(filepath.Join(dir, "meta.json")); err != nil || string(got) != "{" {
+		t.Fatalf("meta.json after the prune = %q, %v, want the unreadable bytes left alone", got, err)
+	}
+}
+
 func TestPruneNeverDeletesWhenUnderFloor(t *testing.T) {
 	s := newStore(t)
 	path := "/home/u/small.html"
@@ -658,6 +763,71 @@ func TestPruneNeverDeletesWhenUnderFloor(t *testing.T) {
 	entries, _ := s.List(key, path)
 	if len(entries) != 5 {
 		t.Fatalf("pruning deleted below the %d-version floor: %d left", MinKeep, len(entries))
+	}
+}
+
+// A summary describes the difference from the version before it. Once a thinning
+// removes that version, the survivor's summary is recomputed against the nearest
+// surviving earlier version, so it still describes a difference a person can see.
+func TestPruneRecomputesChangeOfSurvivorWhosePredecessorWent(t *testing.T) {
+	s := newStore(t)
+	path := "/home/u/summaries.html"
+	key := Key(path, nil)
+
+	table := func(rows int) string {
+		body := ""
+		for i := 0; i < rows; i++ {
+			body += fmt.Sprintf("<tr><td>bed %d</td></tr>", i)
+		}
+		return "<table><caption>Beds</caption>" + body + "</table>"
+	}
+	// Five versions inside two months, so the month tier keeps only the newest of
+	// each and the three older ones go.
+	old := []time.Time{
+		time.Date(2020, 1, 1, 12, 0, 0, 0, time.UTC),
+		time.Date(2020, 1, 2, 12, 0, 0, 0, time.UTC),
+		time.Date(2020, 1, 3, 12, 0, 0, 0, time.UTC),
+		time.Date(2020, 2, 1, 12, 0, 0, 0, time.UTC),
+		time.Date(2020, 2, 2, 12, 0, 0, 0, time.UTC),
+	}
+	for i, at := range old {
+		at := at
+		s.now = func() time.Time { return at }
+		if _, err := s.Backup(key, path, doc(table(i+1))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Enough newer versions to lift the retention floor off the five above.
+	newer := time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
+	for i := 0; i < MinKeep; i++ {
+		at := newer.Add(time.Duration(i) * time.Minute)
+		s.now = func() time.Time { return at }
+		if _, err := s.Backup(key, path, doc(fmt.Sprintf("filler %d", i))); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	pruneHistoryAtForTest(t, s, key, path, newer.Add(time.Hour))
+
+	entries, err := s.List(key, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	byName := make(map[string]Entry, len(entries))
+	for _, e := range entries {
+		byName[e.Name] = e
+	}
+	january := byName[entryName(old[2], 0)]
+	february := byName[entryName(old[4], 0)]
+	if january.Name == "" || february.Name == "" {
+		t.Fatalf("the thinning removed a version the month tier keeps: %d left", len(entries))
+	}
+	if january.Change == nil || !january.Change.First {
+		t.Fatalf("the oldest survivor's change = %+v, want first", january.Change)
+	}
+	want := Change{Rows: 2, Text: true, Where: "Beds"}
+	if february.Change == nil || *february.Change != want {
+		t.Fatalf("the survivor's change = %+v, want %+v, the difference from the surviving predecessor", february.Change, want)
 	}
 }
 
@@ -1079,12 +1249,12 @@ func TestIdentityLookupAndClaimAreOneTransaction(t *testing.T) {
 	}
 }
 
-// plantAncientAndRecentForTest writes 30 versions past MaxAge plus 3 recent ones
-// into dir and returns the names it planted, oldest first.
+// plantAncientAndRecentForTest writes 30 versions past every hour and day slot
+// plus 3 recent ones into dir and returns the names it planted, oldest first.
 func plantAncientAndRecentForTest(t *testing.T, dir string) []string {
 	t.Helper()
 	var names []string
-	ancient := time.Now().UTC().Add(-90 * 24 * time.Hour)
+	ancient := time.Date(2020, 1, 15, 12, 0, 0, 0, time.UTC)
 	for i := 0; i < 30; i++ {
 		name := entryName(ancient.Add(time.Duration(i)*time.Minute), 0)
 		names = append(names, name)
@@ -1104,9 +1274,9 @@ func plantAncientAndRecentForTest(t *testing.T, dir string) []string {
 }
 
 // A version the guard pinned is the only copy of data the user cannot get back
-// any other way, so no pruning rule may remove it: neither MaxAge nor the MinKeep
-// window, which counts only unpinned versions.
-func TestPinSurvivesPruningPastMaxAgeAndMinKeep(t *testing.T) {
+// any other way, so no pruning rule may remove it: neither the tiered schedule nor
+// the MinKeep window, which counts only unpinned versions.
+func TestPinSurvivesPruningPastTheScheduleAndMinKeep(t *testing.T) {
 	s := newStore(t)
 	path := "/home/u/pinned.html"
 	key := Key(path, nil)
@@ -1479,6 +1649,48 @@ func TestKeptDeleteNamesSkipsCopiesKeptLater(t *testing.T) {
 	}
 }
 
+// A kept copy stored as a delta whose plain twin is gone still reports its real
+// size: the changes page shows what the version holds, not 0 KB.
+func TestKeptListReportsTheSizeOfACompressedVersion(t *testing.T) {
+	s := newStore(t)
+	path := "/home/u/sized.html"
+	key := Key(path, nil)
+	dir := historyDirForTest(t, s, key, path)
+
+	bodies := []string{"first body", "second body", "third body"}
+	for _, body := range bodies {
+		if _, err := s.Backup(key, path, doc(body)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	entries, err := s.List(key, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	kept := entries[1]
+	if kept.plain || kept.delta == "" {
+		t.Fatalf("the middle version is not stored as a delta alone: %+v", kept)
+	}
+	if err := s.Pin(key, path, kept.Name); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(dir, kept.Name)); err != nil {
+		t.Fatal(err)
+	}
+
+	histories, err := s.ListKept()
+	if err != nil {
+		t.Fatalf("ListKept: %v", err)
+	}
+	if len(histories) != 1 || len(histories[0].Entries) != 1 {
+		t.Fatalf("ListKept = %+v, want the one kept copy", histories)
+	}
+	want := int64(len(doc(bodies[1])))
+	if got := histories[0].Entries[0].Size; got != want {
+		t.Fatalf("the kept version reports %d bytes, want %d", got, want)
+	}
+}
+
 func TestKeptListSkipsAPinWhoseFileIsGone(t *testing.T) {
 	s := newStore(t)
 	path := "/home/u/gone.html"
@@ -1529,5 +1741,176 @@ func TestKeptPathAnswersOnlyForAPinnedVersionOnDisk(t *testing.T) {
 	}
 	if _, err := s.KeptPath("..", names[0]); !errors.Is(err, ErrNotKept) {
 		t.Fatalf("KeptPath through .. = %v, want ErrNotKept", err)
+	}
+}
+
+func TestBackupRecordsChanges(t *testing.T) {
+	s := newStore(t)
+	path := filepath.Join(t.TempDir(), "plan.html")
+	key := Key(path, nil)
+	contents := []string{
+		"<h1>Plan</h1><p>one</p>",
+		"<h1>Plan</h1><p>two</p>",
+		"<h1>Plan</h1><ul><li>x</li></ul>",
+	}
+	for _, content := range contents {
+		if _, err := s.Backup(key, path, []byte(content)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	entries, err := s.List(key, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 3 {
+		t.Fatalf("got %d versions, want 3", len(entries))
+	}
+	want := []*Change{
+		{Items: 1, Text: true, Where: "Plan"},
+		{Text: true, Where: "Plan"},
+		{First: true},
+	}
+	for i, entry := range entries {
+		if !reflect.DeepEqual(entry.Change, want[i]) {
+			t.Fatalf("version %d change = %+v, want %+v", i, entry.Change, want[i])
+		}
+	}
+
+	data, err := os.ReadFile(filepath.Join(historyDirForTest(t, s, key, path), "meta.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m meta
+	if err := json.Unmarshal(data, &m); err != nil {
+		t.Fatal(err)
+	}
+	if len(m.Changes) != 3 {
+		t.Fatalf("meta records %d changes, want 3", len(m.Changes))
+	}
+	for i, entry := range entries {
+		change, ok := m.Changes[entry.Name]
+		if !ok {
+			t.Fatalf("meta records no change for %s", entry.Name)
+		}
+		if !reflect.DeepEqual(change, *want[i]) {
+			t.Fatalf("meta change for %s = %+v, want %+v", entry.Name, change, *want[i])
+		}
+	}
+}
+
+func TestChangesDropThinnedVersions(t *testing.T) {
+	s := newStore(t)
+	path := filepath.Join(t.TempDir(), "plan.html")
+	key := Key(path, nil)
+	for i := 0; i < 23; i++ {
+		content := fmt.Sprintf("<h1>Plan</h1><p>step %d</p>", i)
+		if _, err := s.Backup(key, path, []byte(content)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dir := historyDirForTest(t, s, key, path)
+
+	entries, err := s.List(key, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 23 {
+		t.Fatalf("got %d versions, want 23", len(entries))
+	}
+	var pruned []string
+	for _, entry := range entries[len(entries)-3:] {
+		pruned = append(pruned, entry.Name)
+	}
+
+	pruneHistoryAtForTest(t, s, key, path, time.Now().Add(400*24*time.Hour))
+	if kept, err := s.List(key, path); err != nil {
+		t.Fatal(err)
+	} else if len(kept) != 20 {
+		t.Fatalf("thinning kept %d versions, want 20", len(kept))
+	}
+
+	if _, err := s.Backup(key, path, []byte("<h1>Plan</h1><p>final</p>")); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(dir, "meta.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m meta
+	if err := json.Unmarshal(data, &m); err != nil {
+		t.Fatal(err)
+	}
+	if len(m.Changes) != 21 {
+		t.Fatalf("meta records %d changes, want 21", len(m.Changes))
+	}
+	for _, name := range pruned {
+		if _, ok := m.Changes[name]; ok {
+			t.Fatalf("meta still describes thinned version %s", name)
+		}
+	}
+}
+
+func TestUnpin(t *testing.T) {
+	s := newStore(t)
+	path := filepath.Join(t.TempDir(), "plan.html")
+	key := Key(path, nil)
+	if _, err := s.Backup(key, path, []byte("<p>one</p>")); err != nil {
+		t.Fatal(err)
+	}
+	entries, err := s.List(key, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	name := entries[0].Name
+	if err := s.Pin(key, path, name); err != nil {
+		t.Fatal(err)
+	}
+	if pinned, err := s.Pinned(key, path); err != nil || len(pinned) != 1 || pinned[0] != name {
+		t.Fatalf("pinned = %v, %v, want [%s]", pinned, err, name)
+	}
+	if err := s.Unpin(key, path, name); err != nil {
+		t.Fatal(err)
+	}
+	if pinned, err := s.Pinned(key, path); err != nil || len(pinned) != 0 {
+		t.Fatalf("pinned = %v, %v, want none", pinned, err)
+	}
+	if err := s.Unpin(key, path, name); err != nil {
+		t.Fatalf("unpinning an unpinned version: %v", err)
+	}
+	missing := entryName(time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC), 0)
+	if err := s.Unpin(key, path, missing); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("unpinning a missing version returned %v, want fs.ErrNotExist", err)
+	}
+}
+
+// A pinned version must not take its day's schedule slot: the ordinary version of
+// that day has to survive thinning, so deleting the kept copy later leaves the day
+// with a version.
+func TestPinnedVersionDoesNotTakeAScheduleSlot(t *testing.T) {
+	s := newStore(t)
+	path := "/home/u/slot.html"
+	key := Key(path, nil)
+	dir := historyDirForTest(t, s, key, path)
+	day := time.Date(2026, 3, 10, 0, 0, 0, 0, time.UTC)
+	morning := entryName(day.Add(9*time.Hour), 0)
+	afternoon := entryName(day.Add(15*time.Hour), 0)
+	for i, name := range []string{morning, afternoon} {
+		if err := os.WriteFile(filepath.Join(dir, name), doc(fmt.Sprintf("day%d", i)), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	recent := time.Date(2026, 4, 1, 12, 0, 0, 0, time.UTC)
+	for i := 0; i < MinKeep; i++ {
+		name := entryName(recent.Add(time.Duration(i)*time.Minute), 0)
+		if err := os.WriteFile(filepath.Join(dir, name), doc(fmt.Sprintf("recent%d", i)), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.Pin(key, path, afternoon); err != nil {
+		t.Fatal(err)
+	}
+	pruneHistoryAtForTest(t, s, key, path, recent.Add(2*time.Hour))
+	if _, err := os.Lstat(filepath.Join(dir, morning)); err != nil {
+		t.Fatalf("the ordinary version of a day with a pinned version was thinned: %v", err)
 	}
 }

@@ -1,11 +1,11 @@
 {
   "version": 1,
   "protocol": 1,
-  "package": "0.16.0",
+  "package": "0.17.0",
   "entry": {
-    "javascript": "main-7NZUZOKI.js",
+    "javascript": "main-UJFU6K6B.js",
     "css": [
-      "main-6I3S6Y4Q.css"
+      "main-JEYYS7QP.css"
     ]
   },
   "assets": [
@@ -55,14 +55,14 @@
       "sha256": "6e4f2958c3a7c4a80acde4e5a679abe7e01bc1e30b92be3c7a8b696ef401d101"
     },
     {
-      "path": "main-6I3S6Y4Q.css",
-      "bytes": 404166,
-      "sha256": "3fa50a02c454c030aa6670f6c2ffcdf4f2cfaaacc2629b0e7dfc307d144d6bbc"
+      "path": "main-JEYYS7QP.css",
+      "bytes": 425003,
+      "sha256": "80918f2b66e83213184b5999947068531b13a79b7316fb8833279242edb15547"
     },
     {
-      "path": "main-7NZUZOKI.js",
-      "bytes": 1898519,
-      "sha256": "ff4f5082d6a993285e7d0c06af37cb26deb79c1d65a914017af043554b08b01a"
+      "path": "main-UJFU6K6B.js",
+      "bytes": 1950453,
+      "sha256": "ebb5facacaf93e55d85d8fde97005ac02567c9bd3e48bbfafd45b98f5f33586c"
     }
   ]
 }

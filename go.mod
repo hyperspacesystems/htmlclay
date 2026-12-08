@@ -5,6 +5,7 @@ go 1.26.4
 require (
 	fyne.io/systray v1.12.2
 	github.com/andybalholm/cascadia v1.3.4
+	github.com/klauspost/compress v1.20.1
 	golang.org/x/net v0.57.0
 	golang.org/x/sys v0.47.0
 )

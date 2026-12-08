@@ -5,6 +5,8 @@ import (
 	"io/fs"
 	"os"
 	"time"
+
+	"github.com/panphora/htmlclay/internal/versions"
 )
 
 // historyPageSize is how many versions one page of history holds.
@@ -13,12 +15,13 @@ const historyPageSize = 50
 // historyItem is one kept version of a document, in the one shape the app and
 // the dashboard read whether the document is loose or served.
 type historyItem struct {
-	ID         string `json:"id"`
-	CreatedAt  string `json:"createdAt"`
-	Size       int64  `json:"size"`
-	Kind       string `json:"kind"`
-	Pinned     bool   `json:"pinned"`
-	Restorable bool   `json:"restorable"`
+	ID         string           `json:"id"`
+	CreatedAt  string           `json:"createdAt"`
+	Size       int64            `json:"size"`
+	Kind       string           `json:"kind"`
+	Pinned     bool             `json:"pinned,omitempty"`
+	Change     *versions.Change `json:"change,omitempty"`
+	Restorable bool             `json:"restorable"`
 }
 
 // historyDocument names the document whose kept versions are read: a served
@@ -46,6 +49,9 @@ func (a *app) countHistory(doc historyDocument) (int, error) {
 // countHistoryNewest is countHistory and the id of the newest version it counted:
 // the history's own state, which a remembered count is checked against.
 func (a *app) countHistoryNewest(doc historyDocument) (int, string, error) {
+	if doc.RootID == "" {
+		return a.countLooseHistory(doc.Path)
+	}
 	items, err := a.readHistoryPage(doc, "", -1)
 	if err != nil {
 		return 0, "", err
@@ -55,6 +61,22 @@ func (a *app) countHistoryNewest(doc historyDocument) (int, string, error) {
 		newest = items[0].ID
 	}
 	return len(items), newest, nil
+}
+
+// countLooseHistory counts a loose document's kept versions without reading one:
+// the count is the whole history's state, not a page of it.
+func (a *app) countLooseHistory(absPath string) (int, string, error) {
+	if a.rt.versions == nil {
+		return 0, "", errors.New("no version store")
+	}
+	data, err := os.ReadFile(absPath)
+	if err != nil {
+		if !errors.Is(err, fs.ErrNotExist) {
+			return 0, "", err
+		}
+		data = nil
+	}
+	return a.rt.versions.Count(absPath, data)
 }
 
 // readHistoryPage is readHistory with the page size a caller wants.
@@ -93,6 +115,7 @@ func (a *app) readLooseHistory(absPath, before string, limit int) ([]historyItem
 			Size:       entry.Size,
 			Kind:       "saved",
 			Pinned:     entry.Pinned,
+			Change:     entry.Change,
 			Restorable: present,
 		})
 	}

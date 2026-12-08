@@ -81,7 +81,7 @@ func (wt *watcher) foldDiskOverwrite(f *session.File, key, hash string, data []b
 	if wt.versions == nil || key == "" {
 		return data, hash, true
 	}
-	entries, err := wt.versions.List(key, f.AbsPath)
+	entries, err := wt.versions.Recent(key, f.AbsPath, 20)
 	if err != nil || len(entries) == 0 {
 		return data, hash, true
 	}

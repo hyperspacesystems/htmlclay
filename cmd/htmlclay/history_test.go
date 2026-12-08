@@ -148,12 +148,34 @@ func looseVersionFiles(t *testing.T, a *app, absPath string) []string {
 	}
 	names := make([]string, 0, len(entries))
 	for _, entry := range entries {
-		if _, _, err := versions.ParseEntryName(entry.Name()); err == nil {
-			names = append(names, entry.Name())
+		name := entry.Name()
+		if _, _, err := versions.ParseEntryName(name); err == nil || strings.HasSuffix(name, ".zst") {
+			names = append(names, name)
 		}
 	}
 	sort.Strings(names)
 	return names
+}
+
+// looseVersionIDs is the distinct versions a document's history holds, read from
+// the file names: a plain copy is named by its id, and a delta file starts with
+// the id of the version it stores (<id>.from-<keyframe stamp>.zst).
+func looseVersionIDs(t *testing.T, a *app, absPath string) []string {
+	t.Helper()
+	ids := map[string]bool{}
+	for _, name := range looseVersionFiles(t, a, absPath) {
+		if i := strings.Index(name, ".html.from-"); i >= 0 {
+			ids[name[:i+len(".html")]] = true
+		} else if !strings.HasSuffix(name, ".zst") {
+			ids[name] = true
+		}
+	}
+	out := make([]string, 0, len(ids))
+	for id := range ids {
+		out = append(out, id)
+	}
+	sort.Strings(out)
+	return out
 }
 
 // servedHistoryDir is the served store folder of one document under a root.
@@ -474,7 +496,7 @@ func TestM3VersionCounts(t *testing.T) {
 		fx := newCountFixture(t)
 		keepLooseVersion(t, fx.app, fx.file, "<!doctype html>\n<html><body><p>one</p></body></html>\n")
 		keepLooseVersion(t, fx.app, fx.file, "<!doctype html>\n<html><body><p>two</p></body></html>\n")
-		want := len(looseVersionFiles(t, fx.app, fx.file))
+		want := len(looseVersionIDs(t, fx.app, fx.file))
 		row := documentRow(t, fx.app, fx.file)
 		if row.VersionsKept != want || want == 0 {
 			t.Fatalf("a loose document reports %d versions kept, want the %d in its store", row.VersionsKept, want)

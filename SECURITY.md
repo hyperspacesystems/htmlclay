@@ -133,7 +133,7 @@ A trusted folder is HTML Clay's durable write grant. Every HTML Clay file in it,
 
 Plainly: **one hostile HTML file inside a trusted folder can rewrite every other HTML Clay file in that folder.** It can open each sibling in a visible tab, read that page's save token through the shared origin, and overwrite it. A silent background fetch still receives no token, so this path is visible, but it is possible.
 
-Version history records saves made through HTML Clay and normally keeps at least the last 20 versions plus everything from the last 60 days. It helps recover from page based overwrites. It is not protection from a helper, which can change or delete the version store with the user's file permissions.
+Version history records saves made through HTML Clay and normally keeps pinned and safety copies, at least the newest 20 versions, every version from the last 48 hours, and tiered snapshots after that (hourly for 14 days, daily for 90 days, weekly for 1 year, and monthly forever). It helps recover from page based overwrites. It is not protection from a helper, which can change or delete the version store with the user's file permissions.
 
 Untrusting a folder closes that origin, revokes registrations created only through the trust, closes their live streams, and rechecks any later save. Files you opened yourself remain open on another origin because opening a file was a separate decision. Stored helper decisions for those files remain separate from folder trust.
 

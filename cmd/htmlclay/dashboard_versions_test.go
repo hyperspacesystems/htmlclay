@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/panphora/htmlclay/internal/htmlutil"
 	"github.com/panphora/htmlclay/internal/specwire"
 )
 
@@ -77,6 +78,61 @@ func restoreVersion(t *testing.T, c *dashboardNoService, id, version, ifMatch st
 	}
 	return c.request(http.MethodPost, "/api/app/documents/"+url.PathEscape(id)+"/versions/"+url.PathEscape(version)+"/restore", nil, headers)
 }
+
+// currentBytes asks a recent document's current bytes and answers its status,
+// headers and body.
+func currentBytes(t *testing.T, c *dashboardNoService, id string) (int, http.Header, string) {
+	t.Helper()
+	target := c.server.URL + "/api/app/documents/" + url.PathEscape(id) + "/current"
+	r, err := http.NewRequest(http.MethodGet, target, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Host = c.host
+	r.Header.Set("Cookie", c.cookie)
+	r.Header.Set("X-Workspace-Token", c.token)
+	r.Header.Set("Origin", "http://"+c.host)
+	r.Header.Set("Sec-Fetch-Site", "same-origin")
+	res, err := http.DefaultClient.Do(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	body, err := io.ReadAll(res.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return res.StatusCode, res.Header, string(body)
+}
+
+// pinVersion pins or unpins one kept version.
+func pinVersion(t *testing.T, c *dashboardNoService, id, version string, pinned bool) (int, string) {
+	t.Helper()
+	return c.api(http.MethodPost, "/api/app/documents/"+url.PathEscape(id)+"/versions/"+url.PathEscape(version)+"/pin",
+		map[string]any{"pinned": pinned})
+}
+
+// copyVersion writes one kept version beside the document under name.
+func copyVersion(t *testing.T, c *dashboardNoService, id, version, name string) (int, string) {
+	t.Helper()
+	return c.api(http.MethodPost, "/api/app/documents/"+url.PathEscape(id)+"/versions/"+url.PathEscape(version)+"/copy",
+		map[string]any{"name": name})
+}
+
+// pinnedItem answers whether one kept version reads pinned in the versions answer.
+func pinnedItem(t *testing.T, c *dashboardNoService, id, version string) bool {
+	t.Helper()
+	for _, item := range mustRecentVersions(t, c, id).Items {
+		if item.ID == version {
+			return item.Pinned
+		}
+	}
+	t.Fatalf("the versions of %s do not hold %s", id, version)
+	return false
+}
+
+// validCopyID is a canonical document id for the bytes a copy test cleans.
+const validCopyID = "3f2a1b4c-5d6e-4f70-8a9b-0c1d2e3f4a5b"
 
 // versionWith answers the id of the one kept version whose bytes hold marker.
 func versionWith(t *testing.T, c *dashboardNoService, id, marker string) string {
@@ -289,6 +345,90 @@ func TestM3RecentVersions(t *testing.T) {
 		}
 		if string(onDisk) != current {
 			t.Fatalf("a refused restore changed the document to %q", onDisk)
+		}
+	})
+
+	t.Run("the current bytes are the bytes on disk, as plain text", func(t *testing.T) {
+		fx := newRecentVersionsFixture(t, current)
+		status, header, body := currentBytes(t, fx.dash, fx.id)
+		if status != http.StatusOK || body != current {
+			t.Fatalf("the current bytes = %d %q, want %q", status, body, current)
+		}
+		if got := header.Get("Content-Type"); got != "text/plain; charset=utf-8" {
+			t.Fatalf("Content-Type = %q", got)
+		}
+		if got := header.Get("Content-Security-Policy"); got != "sandbox" {
+			t.Fatalf("Content-Security-Policy = %q, want sandbox", got)
+		}
+		if got := header.Get("Cache-Control"); got != "no-store" {
+			t.Fatalf("Cache-Control = %q, want no-store", got)
+		}
+	})
+
+	t.Run("a version pins and unpins, and the versions answer says so", func(t *testing.T) {
+		fx := newRecentVersionsFixture(t, current)
+		older := versionWith(t, fx.dash, fx.id, "kept older")
+		status, body := pinVersion(t, fx.dash, fx.id, older, true)
+		if status != http.StatusOK || !strings.Contains(body, `"pinned":true`) {
+			t.Fatalf("the pin = %d %s", status, body)
+		}
+		if pinned := pinnedItem(t, fx.dash, fx.id, older); !pinned {
+			t.Fatal("the pinned version reads unpinned in the versions answer")
+		}
+		status, body = pinVersion(t, fx.dash, fx.id, older, false)
+		if status != http.StatusOK || !strings.Contains(body, `"pinned":false`) {
+			t.Fatalf("the unpin = %d %s", status, body)
+		}
+		if pinned := pinnedItem(t, fx.dash, fx.id, older); pinned {
+			t.Fatal("the unpinned version still reads pinned in the versions answer")
+		}
+		if status, body := pinVersion(t, fx.dash, fx.id, "2026-01-02-03-04-05-006Z.html", true); status != http.StatusNotFound {
+			t.Fatalf("pinning an unknown version = %d %s, want 404", status, body)
+		}
+	})
+
+	t.Run("a copy is written cleaned, never over a file, and only under a usable name", func(t *testing.T) {
+		fx := newRecentVersionsFixture(t, current)
+		marked := htmlutil.InjectBanner([]byte(`<html documentid="`+validCopyID+`" savetoken="t0ken"><body><p>kept older</p></body></html>`),
+			htmlutil.WrapBanner([]byte(`<div>open?</div>`)))
+		keepLooseVersion(t, fx.app, fx.path, string(marked))
+		name := versionWith(t, fx.dash, fx.id, "kept older")
+
+		status, body := copyVersion(t, fx.dash, fx.id, name, "kept-copy.html")
+		if status != http.StatusOK || !strings.Contains(body, `"name":"kept-copy.html"`) {
+			t.Fatalf("the copy = %d %s", status, body)
+		}
+		copied, err := os.ReadFile(filepath.Join(filepath.Dir(fx.path), "kept-copy.html"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(copied), "kept older") {
+			t.Fatalf("the copy holds %q, want the version's bytes", copied)
+		}
+		for _, gone := range []string{"documentid", "savetoken", "htmlclay-banner"} {
+			if strings.Contains(string(copied), gone) {
+				t.Fatalf("the copy still carries %q: %q", gone, copied)
+			}
+		}
+
+		if status, body := copyVersion(t, fx.dash, fx.id, name, "kept-copy.html"); status != http.StatusConflict || !strings.Contains(body, "A file with that name already exists.") {
+			t.Fatalf("a copy over an existing file = %d %s, want 409", status, body)
+		}
+		for _, bad := range []string{"../x.html", ".html", "a:b.html", "x.txt", "sub/x.html"} {
+			if status, body := copyVersion(t, fx.dash, fx.id, name, bad); status != http.StatusBadRequest {
+				t.Fatalf("a copy named %q = %d %s, want 400", bad, status, body)
+			}
+		}
+		if status, body := copyVersion(t, fx.dash, fx.id, "2026-01-02-03-04-05-006Z.html", "gone.html"); status != http.StatusNotFound {
+			t.Fatalf("a copy of an unknown version = %d %s, want 404", status, body)
+		}
+	})
+
+	t.Run("a versions answer carries what changed", func(t *testing.T) {
+		fx := newRecentVersionsFixture(t, current)
+		page := mustRecentVersions(t, fx.dash, fx.id)
+		if len(page.Items) != 2 || page.Items[0].Change == nil || !page.Items[0].Change.Text {
+			t.Fatalf("the newest version's change = %+v, want the text difference from the version before it", page.Items[0].Change)
 		}
 	})
 

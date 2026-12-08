@@ -19,6 +19,8 @@ import (
 	"time"
 
 	"github.com/panphora/htmlclay/internal/appcore"
+	"github.com/panphora/htmlclay/internal/htmlutil"
+	"github.com/panphora/htmlclay/internal/platform"
 	"github.com/panphora/htmlclay/internal/recents"
 	"github.com/panphora/htmlclay/internal/server"
 	"github.com/panphora/htmlclay/internal/session"
@@ -590,6 +592,12 @@ func (d *dashboardApp) document(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		d.versions(w, r, id)
+	case len(segments) == 1 && segments[0] == "current":
+		if r.Method != http.MethodGet {
+			dashboardUnsupported(w)
+			return
+		}
+		d.current(w, r, id)
 	case len(segments) == 2 && segments[0] == "versions" && segments[1] != "":
 		if r.Method != http.MethodGet {
 			dashboardUnsupported(w)
@@ -602,6 +610,18 @@ func (d *dashboardApp) document(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		d.restore(w, r, id, segments[1])
+	case len(segments) == 3 && segments[0] == "versions" && segments[1] != "" && segments[2] == "pin":
+		if r.Method != http.MethodPost {
+			dashboardUnsupported(w)
+			return
+		}
+		d.pinVersion(w, r, id, segments[1])
+	case len(segments) == 3 && segments[0] == "versions" && segments[1] != "" && segments[2] == "copy":
+		if r.Method != http.MethodPost {
+			dashboardUnsupported(w)
+			return
+		}
+		d.copyVersion(w, r, id, segments[1])
 	default:
 		dashboardMissing(w)
 	}
@@ -732,6 +752,166 @@ func (d *dashboardApp) version(w http.ResponseWriter, r *http.Request, id, name 
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Cache-Control", "no-store")
 	w.Write(data)
+}
+
+// current answers the bytes on disk as plain text, never as a page: the version
+// panel compares the version a person picked against what the file holds now.
+func (d *dashboardApp) current(w http.ResponseWriter, r *http.Request, id string) {
+	doc, ok := d.a.dashboardRecent(id)
+	if !ok || !doc.present {
+		dashboardMissing(w)
+		return
+	}
+	if doc.served {
+		refuseDashboard(w, http.StatusConflict, dashboardRefuseNotRestorable, textVersionNotRestorable)
+		return
+	}
+	h := w.Header()
+	h.Set("Content-Type", "text/plain; charset=utf-8")
+	h.Set("Content-Security-Policy", "sandbox")
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("Cache-Control", "no-store")
+	w.Write(doc.data)
+}
+
+// pinVersion keeps one version until a person unpins it, or lets the schedule
+// thin it again. It answers the state it left the version in.
+func (d *dashboardApp) pinVersion(w http.ResponseWriter, r *http.Request, id, name string) {
+	doc, ok := d.a.dashboardRecent(id)
+	if !ok {
+		dashboardMissing(w)
+		return
+	}
+	if doc.served {
+		refuseDashboard(w, http.StatusConflict, dashboardRefuseNotRestorable, textVersionNotRestorable)
+		return
+	}
+	var body struct {
+		Pinned bool `json:"pinned"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, dashboardMaxBody)).Decode(&body); err != nil {
+		writeDashboardJSON(w, http.StatusBadRequest, map[string]string{"error": "That pin request wasn't understood.", "reason": "bad-arguments"})
+		return
+	}
+	if d.a.rt.versions == nil {
+		dashboardMissing(w)
+		return
+	}
+	var err error
+	if body.Pinned {
+		err = d.a.rt.versions.Pin(doc.key, doc.path, name)
+	} else {
+		err = d.a.rt.versions.Unpin(doc.key, doc.path, name)
+	}
+	if err != nil {
+		switch {
+		case errors.Is(err, fs.ErrNotExist), errors.Is(err, versions.ErrNoHistory):
+			dashboardMissing(w)
+		case errors.Is(err, versions.ErrBadName):
+			writeDashboardJSON(w, http.StatusBadRequest, map[string]string{"error": "That version name wasn't understood.", "reason": "bad-arguments"})
+		default:
+			writeDashboardJSON(w, http.StatusInternalServerError, map[string]string{"error": http.StatusText(http.StatusInternalServerError), "reason": "write"})
+		}
+		return
+	}
+	writeDashboardJSON(w, http.StatusOK, map[string]any{"ok": true, "pinned": body.Pinned})
+}
+
+// errExistingCopy is the answer to a copy whose name a file already holds.
+const errExistingCopy = "A file with that name already exists."
+
+// validVersionCopyName reports whether name is one file name a version copy may
+// take: one path segment, not hidden, with no separator, colon or control
+// character, ending in .html or .htmlclay.
+func validVersionCopyName(name string) bool {
+	if name == "" || strings.HasPrefix(name, ".") || strings.ContainsAny(name, `/\:`) {
+		return false
+	}
+	for _, r := range name {
+		if r < 0x20 || r == 0x7f {
+			return false
+		}
+	}
+	switch strings.ToLower(path.Ext(name)) {
+	case ".html", ".htmlclay":
+		return true
+	}
+	return false
+}
+
+// copyVersion writes one kept version's bytes as a new file beside the document,
+// cleaned the way a new document is, and never replaces a file.
+func (d *dashboardApp) copyVersion(w http.ResponseWriter, r *http.Request, id, name string) {
+	doc, ok := d.a.dashboardRecent(id)
+	if !ok {
+		dashboardMissing(w)
+		return
+	}
+	if doc.served {
+		refuseDashboard(w, http.StatusConflict, dashboardRefuseNotRestorable, textVersionNotRestorable)
+		return
+	}
+	var body struct {
+		Name string `json:"name"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, dashboardMaxBody)).Decode(&body); err != nil || !validVersionCopyName(body.Name) {
+		writeDashboardJSON(w, http.StatusBadRequest, map[string]string{"error": "That file name can't be used.", "reason": "bad-name"})
+		return
+	}
+	if d.a.rt.versions == nil {
+		dashboardMissing(w)
+		return
+	}
+	site, _, ok := d.a.looseWriter(doc.path)
+	if !ok {
+		refuseDashboard(w, http.StatusConflict, dashboardRefuseNotRestorable, textVersionNotRestorable)
+		return
+	}
+	data, err := d.a.rt.versions.Read(doc.key, doc.path, name)
+	if err != nil {
+		switch {
+		case errors.Is(err, fs.ErrNotExist), errors.Is(err, versions.ErrNoHistory):
+			dashboardMissing(w)
+		case errors.Is(err, versions.ErrBadName):
+			writeDashboardJSON(w, http.StatusBadRequest, map[string]string{"error": "That version name wasn't understood.", "reason": "bad-arguments"})
+		default:
+			writeDashboardJSON(w, http.StatusInternalServerError, map[string]string{"error": http.StatusText(http.StatusInternalServerError), "reason": "read"})
+		}
+		return
+	}
+	data = server.CanonicalForWrite(site.host, d.a.rt.configDir, htmlutil.StripHTMLClayID(htmlutil.StripBanner(htmlutil.StripToken(data))))
+	dir := filepath.Dir(doc.path)
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		writeDashboardJSON(w, http.StatusInternalServerError, map[string]string{"error": http.StatusText(http.StatusInternalServerError), "reason": "write"})
+		return
+	}
+	defer root.Close()
+	out, err := root.OpenFile(body.Name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if errors.Is(err, fs.ErrExist) {
+		writeDashboardJSON(w, http.StatusConflict, map[string]string{"error": errExistingCopy, "reason": "conflict"})
+		return
+	}
+	if err != nil {
+		writeDashboardJSON(w, http.StatusInternalServerError, map[string]string{"error": http.StatusText(http.StatusInternalServerError), "reason": "write"})
+		return
+	}
+	_, writeErr := out.Write(data)
+	if err := errors.Join(writeErr, out.Close()); err != nil {
+		_ = root.Remove(body.Name)
+		writeDashboardJSON(w, http.StatusInternalServerError, map[string]string{"error": http.StatusText(http.StatusInternalServerError), "reason": "write"})
+		return
+	}
+	target := filepath.Join(dir, body.Name)
+	if err := platform.KeepDownloadMark(doc.path, target); err != nil {
+		d.a.rt.logger.Printf("Could not copy the download mark of %s to %s: %v", doc.path, target, err)
+	}
+	if store := d.a.tierStore(); store != nil {
+		if err := store.NoteCopy(doc.path, target); err != nil {
+			d.a.rt.logger.Printf("Could not record %s as a copy of %s: %v", target, doc.path, err)
+		}
+	}
+	writeDashboardJSON(w, http.StatusOK, map[string]any{"ok": true, "name": body.Name})
 }
 
 // restore puts one kept version back through the loose host's own restore, so

@@ -82,13 +82,10 @@ const newestDifferingScan = 20
 // ones named by hash. The watcher backs up the incoming bytes before the guard
 // runs, so the newest version IS the clobber and the one before it is the data.
 func (h *GuardHistory) NewestDifferingFrom(hash string) ([]byte, bool) {
-	entries, err := h.versions.List(h.key, h.absPath)
+	entries, err := h.versions.Recent(h.key, h.absPath, newestDifferingScan)
 	if err != nil {
 		log.Printf("dataguard: could not list versions for %s: %v", h.absPath, err)
 		return nil, false
-	}
-	if len(entries) > newestDifferingScan {
-		entries = entries[:newestDifferingScan]
 	}
 	for _, entry := range entries {
 		body, err := h.versions.Read(h.key, h.absPath, entry.Name)

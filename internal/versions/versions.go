@@ -1,11 +1,21 @@
-// Package versions stores plain, uncompressed backups of HTML files.
+// Package versions stores the version history of HTML files.
 //
 // Layout:
 //
 //	<UserConfigDir>/htmlclay/versions/            0700
 //	    notes-a3f19c2b/                           <basename>-<8 hex display suffix>
-//	        2026-07-19-14-22-08-431-0400.html     0600, uncompressed, local + offset
+//	        2026-07-19-14-22-08-431-0400.html     0600, the newest and pinned versions
+//	        2026-07-19-14-22-08-431-0400.html.from-2026-07-19-09-31-02-118-0400.zst
+//	        2026-07-19-09-31-02-118-0400.key.html.zst
 //	        meta.json                             {name, absPath, key, updatedAt, pinned}
+//
+// A version's id is always its plain .html name. Its bytes live either in that
+// plain file, which is the whole version, or in a zstd frame beside it: a keyframe
+// holds one version's whole bytes, and a delta holds a version compressed against
+// the group's keyframe, named for the version and for the keyframe it is read
+// against. The newest version and every pinned version also keep their plain file,
+// so the folder always shows something a person can open; the rest are compressed
+// once a newer version replaces them.
 //
 // A version filename carries LOCAL wall time so it reads correctly in a file
 // browser, followed by the signed UTC offset that was in force at that moment.
@@ -49,8 +59,6 @@ import (
 )
 
 const (
-	// MaxAge is the age past which a version is eligible for deletion.
-	MaxAge = 60 * 24 * time.Hour
 	// MinKeep is the number of newest versions always retained per history,
 	// regardless of age. Pruning retains the union of the two rules.
 	MinKeep = 20
@@ -138,11 +146,26 @@ type Entry struct {
 	// Pinned marks a version that is kept until the user deletes it: pruning
 	// never removes it, however old it is.
 	Pinned bool `json:"pinned,omitempty"`
+	// Change describes what changed from the previous version to this one.
+	Change *Change `json:"change,omitempty"`
+
+	// plain records that the version has its own self-contained .html file.
+	plain bool
+	// delta names the version's compressed delta, "" when it has none.
+	delta string
+	// keyframe names the compressed copy of the version its delta is read
+	// against, "" when the version continues no group.
+	keyframe string
+	// deltaBytes is the delta file's own size, which the group budget counts.
+	deltaBytes int64
 }
 
 func (e Entry) before(other Entry) bool {
 	if e.Time.Equal(other.Time) {
-		return e.Seq < other.Seq
+		if e.Seq != other.Seq {
+			return e.Seq < other.Seq
+		}
+		return e.Name < other.Name
 	}
 	return e.Time.Before(other.Time)
 }
@@ -162,6 +185,8 @@ type meta struct {
 	// Pruning removes a pinned entry never, and a pinned copy does not count
 	// toward MinKeep: it is kept in addition to the newest ones.
 	Pinned []string `json:"pinned,omitempty"`
+	// Changes describes each named version relative to the one before it.
+	Changes map[string]Change `json:"changes,omitempty"`
 }
 
 type history struct {
@@ -198,6 +223,14 @@ type Store struct {
 	// demonstrate that: whichever finishes first makes the other's answer correct.
 	// Tests only; nil everywhere else.
 	afterIdentityLookup func()
+	// keyframe caches the decoded bytes of the last keyframe a publish encoded
+	// against, keyed by its name, size and modification instant. One entry is
+	// enough: a publish reads only its own group's keyframe, so a group change
+	// evicts the last one.
+	keyframe struct {
+		id   string
+		data []byte
+	}
 }
 
 // New returns a store rooted at baseDir, which is created lazily on first write.
@@ -596,12 +629,34 @@ func (s *Store) openHistory(vroot *os.Root, key, absPath string, create bool) (*
 	return &historyRef{folder: folder, root: root}, nil
 }
 
-func writeMeta(root *os.Root, key, absPath string) error {
+// metaChange is one version's description recorded by a meta write.
+type metaChange struct {
+	name   string
+	change Change
+}
+
+func writeMeta(root *os.Root, key, absPath string, add ...metaChange) error {
 	// A pin outlives the meta rewrites around it: the next backup of the same
-	// document must not quietly unpin the copy the guard kept.
+	// document must not quietly unpin the copy the guard kept. A description
+	// does too, except for a version the folder no longer holds.
 	var pinned []string
+	var changes map[string]Change
 	if old, err := readMeta(root); err == nil {
 		pinned = old.Pinned
+		changes = old.Changes
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if len(changes) > 0 {
+		changes = changesStillStored(root, changes)
+	}
+	if len(add) > 0 {
+		if changes == nil {
+			changes = make(map[string]Change, len(add))
+		}
+		for _, c := range add {
+			changes[c.name] = c.change
+		}
 	}
 	return publishMeta(root, meta{
 		Name:      filepath.Base(absPath),
@@ -609,7 +664,28 @@ func writeMeta(root *os.Root, key, absPath string) error {
 		Key:       key,
 		UpdatedAt: time.Now().UTC().Format(time.RFC3339),
 		Pinned:    pinned,
+		Changes:   changes,
 	})
+}
+
+// changesStillStored drops descriptions for versions a thinning has removed.
+// When the listing fails, they are kept rather than lost.
+func changesStillStored(root *os.Root, changes map[string]Change) map[string]Change {
+	entries, err := listEntries(root)
+	if err != nil {
+		return changes
+	}
+	stored := make(map[string]bool, len(entries))
+	for _, e := range entries {
+		stored[e.Name] = true
+	}
+	kept := make(map[string]Change, len(changes))
+	for name, change := range changes {
+		if stored[name] {
+			kept[name] = change
+		}
+	}
+	return kept
 }
 
 // publishMeta writes m out as the history's meta.json, atomically.
@@ -712,31 +788,91 @@ func ParseEntryName(name string) (time.Time, int, error) {
 // first, by parsed instant rather than by filename. Names carry a zone, so two
 // versions written either side of a DST fall-back order correctly even though
 // their wall times repeat.
+//
+// One version is one entry however it is stored: the plain .html file and the
+// delta that names the same stamp are folded together, so a listing answers ids
+// exactly as it did before versions were compressed. A keyframe is nobody's
+// version; it is found through the deltas that name it.
 func listEntries(root *os.Root) ([]Entry, error) {
 	dirents, err := readDirNames(root, ".")
 	if err != nil {
 		return nil, err
 	}
-	entries := make([]Entry, 0, len(dirents))
+	byName := make(map[string]*Entry, len(dirents))
 	for _, d := range dirents {
 		if d.IsDir() {
 			continue
 		}
-		t, seq, err := ParseEntryName(d.Name())
+		name, keyframe := d.Name(), ""
+		if m := deltaRe.FindStringSubmatch(name); m != nil {
+			name, keyframe = m[1], m[2]+keyframeSuffix
+		}
+		t, seq, err := ParseEntryName(name)
 		if err != nil {
 			continue
 		}
-		var size int64
-		if info, iErr := d.Info(); iErr == nil {
-			if !info.Mode().IsRegular() {
-				continue
-			}
-			size = info.Size()
+		info, iErr := d.Info()
+		if iErr != nil || !info.Mode().IsRegular() {
+			continue
 		}
-		entries = append(entries, Entry{Name: d.Name(), Time: t, Seq: seq, Size: size})
+		size := info.Size()
+		e := byName[name]
+		if e == nil {
+			e = &Entry{Name: name, Time: t, Seq: seq}
+			byName[name] = e
+		}
+		if keyframe == "" {
+			e.plain, e.Size = true, size
+		} else {
+			e.delta, e.keyframe, e.deltaBytes = d.Name(), keyframe, size
+		}
+	}
+	entries := make([]Entry, 0, len(byName))
+	for _, e := range byName {
+		entries = append(entries, *e)
 	}
 	sort.Slice(entries, func(i, j int) bool { return entries[i].before(entries[j]) })
 	return entries, nil
+}
+
+// withSizes fills in the reported size of every version stored only as a delta,
+// reading it out of the frame header rather than decoding the version. Plain
+// versions already carry their file size.
+func (s *Store) withSizes(ref *historyRef, entries []Entry) []Entry {
+	for i := range entries {
+		e := &entries[i]
+		if e.plain || e.delta == "" {
+			continue
+		}
+		name := e.delta
+		if e.deltaBytes == 0 {
+			name = e.keyframe
+		}
+		if size, ok := frameContentSize(ref.root, name); ok {
+			e.Size = size
+			continue
+		}
+		// A frame under 256 bytes carries no content size in its header, so the only
+		// honest answer is to decode it.
+		if data, err := s.readVersion(ref, *e); err == nil {
+			e.Size = int64(len(data))
+		}
+	}
+	return entries
+}
+
+// findEntry is the one version of that name in the opened history root.
+func findEntry(root *os.Root, name string) (Entry, error) {
+	entries, err := listEntries(root)
+	if err != nil {
+		return Entry{}, err
+	}
+	for _, e := range entries {
+		if e.Name == name {
+			return e, nil
+		}
+	}
+	return Entry{}, fs.ErrNotExist
 }
 
 // ClaimStatus is the outcome of Claim.
@@ -1030,7 +1166,7 @@ func (s *Store) RebindTo(key string, data []byte, absPath string) error {
 // It reports whether a new version was actually written: identical content is
 // deduped and reports false with a nil error.
 func (s *Store) Backup(key, absPath string, content []byte) (bool, error) {
-	_, wrote, err := s.publish(key, absPath, content)
+	_, wrote, err := s.publish(key, absPath, content, false)
 	return wrote, err
 }
 
@@ -1038,12 +1174,25 @@ func (s *Store) Backup(key, absPath string, content []byte) (bool, error) {
 // holds exactly those bytes: the newest version when it already matches, else
 // the one just written. Callers that pin the result never re-read the version,
 // so a version too large for Read is still kept and named.
+//
+// The version Keep writes stands alone: it is stored plain, never as a delta, and
+// never becomes a keyframe. A kept copy is the one file a person is told to open,
+// so it must read without the group around it, and the pin that follows must be
+// able to point at a whole version.
 func (s *Store) Keep(key, absPath string, content []byte) (string, error) {
-	name, _, err := s.publish(key, absPath, content)
+	name, _, err := s.publish(key, absPath, content, true)
 	return name, err
 }
 
-func (s *Store) publish(key, absPath string, content []byte) (string, bool, error) {
+// publish stores content under a new version id and leaves the folder in its
+// steady state: the newest version and every pinned version have a plain .html
+// file, and every other version is compressed.
+//
+// The write order is what keeps a crash from ever leaving a delta that names a
+// missing keyframe: keyframe first, then the delta, then the plain twin, then the
+// twins of older versions are dropped, and meta.json last. A failure to encode is
+// not a failed backup: the plain file alone then holds the version.
+func (s *Store) publish(key, absPath string, content []byte, standalone bool) (string, bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -1057,80 +1206,204 @@ func (s *Store) publish(key, absPath string, content []byte) (string, bool, erro
 		return "", false, err
 	}
 	defer ref.Close()
-	hroot := ref.root
 
-	entries, err := listEntries(hroot)
+	entries, err := listEntries(ref.root)
 	if err != nil {
 		return "", false, err
 	}
+	// previous is the newest version's bytes, already read for the duplicate
+	// check. previousOK is false when there is no earlier version to compare
+	// against, or when the newest one could not be read.
+	var previous []byte
+	hasPrevious := len(entries) > 0
+	previousOK := len(entries) == 0
+	if hasPrevious {
+		newest := entries[len(entries)-1]
+		var existing []byte
+		var rErr error
+		if newest.plain {
+			existing, rErr = ref.root.ReadFile(newest.Name)
+		} else {
+			existing, rErr = s.readVersion(ref, newest)
+		}
+		if rErr == nil {
+			previous = existing
+			previousOK = true
+			if Hash(existing) == Hash(content) {
+				return newest.Name, false, nil
+			}
+		}
+	}
 
-	want := Hash(content)
+	name := s.nextName(entries)
+	if !standalone && len(content) <= maxEntrySize {
+		// A damaged keyframe must never block the mandatory safety copy a restore
+		// takes, so a failed encode falls through to a plain, self-contained file.
+		_ = s.storeEncoded(ref, entries, name, content)
+	}
+	if err := publishNew(ref.root, name, content); err != nil {
+		return "", false, fmt.Errorf("cannot publish version: %w", err)
+	}
+	if after, lErr := listEntries(ref.root); lErr == nil {
+		if pinned, ok := readPins(ref.root); ok {
+			_ = dropStaleTwins(ref.root, after, pinned)
+		}
+	}
+	var record []metaChange
+	if previousOK {
+		if change, ok := Describe(previous, hasPrevious, content); ok {
+			record = []metaChange{{name: name, change: change}}
+		}
+	}
+	if err := writeMeta(ref.root, key, absPath, record...); err != nil {
+		return name, true, err
+	}
+	return name, true, nil
+}
+
+// nextName picks the new version's id from the listing: the clock's stamp, or, if
+// the clock would sort at or before the newest entry (a system clock rollback),
+// that entry's stamp with the next free collision suffix.
+func (s *Store) nextName(entries []Entry) string {
+	t, seq := s.now(), 0
 	if len(entries) > 0 {
 		newest := entries[len(entries)-1]
-		if existing, rErr := hroot.ReadFile(newest.Name); rErr == nil && Hash(existing) == want {
-			return newest.Name, false, nil
+		if !newest.before(Entry{Time: t}) {
+			t, seq = newest.Time, newest.Seq+1
 		}
 	}
-
-	t := s.now()
-	seq := 0
-	if len(entries) > 0 {
-		newest := entries[len(entries)-1]
-		candidate := Entry{Time: t, Seq: 0}
-		// The recorded offset removes DST repetition but not a system clock
-		// rollback. When the clock would produce a name sorting at or before the
-		// newest entry, append after that entry instead of trusting the clock.
-		if !newest.before(candidate) {
-			t = newest.Time
-			seq = newest.Seq + 1
-		}
+	taken := make(map[string]bool, len(entries))
+	for _, e := range entries {
+		taken[e.Name] = true
 	}
-
-	tmpName, err := writeTemp(hroot, content)
-	if err != nil {
-		return "", false, err
-	}
-	defer hroot.Remove(tmpName)
-
-	for i := 0; i < 1000; i++ {
-		final := entryName(t, seq)
-		// Root.Link is both exclusive (EEXIST on collision) and atomic, so a crash
-		// never leaves a half-written version under a real name.
-		err = hroot.Link(tmpName, final)
-		if err == nil {
-			if sErr := syncDirRoot(hroot); sErr != nil {
-				return final, true, sErr
-			}
-			if err := writeMeta(hroot, key, absPath); err != nil {
-				return final, true, err
-			}
-			return final, true, nil
-		}
-		if !errors.Is(err, fs.ErrExist) {
-			break
-		}
+	for taken[entryName(t, seq)] {
 		seq++
 	}
+	return entryName(t, seq)
+}
 
-	// Filesystems without hard links fall back to reserve-then-rename.
-	for i := 0; i < 1000; i++ {
-		final := entryName(t, seq)
-		if _, sErr := hroot.Lstat(final); sErr == nil {
-			seq++
+// publishNew writes content under final beneath root: a synced temp file linked
+// into place, so a crash leaves either the whole file or nothing. Filesystems
+// without hard links fall back to reserve-then-rename.
+func publishNew(root *os.Root, final string, content []byte) error {
+	tmp, err := writeTemp(root, content)
+	if err != nil {
+		return err
+	}
+	defer root.Remove(tmp)
+	if err := root.Link(tmp, final); err != nil {
+		if errors.Is(err, fs.ErrExist) {
+			return err
+		}
+		if _, sErr := root.Lstat(final); sErr == nil {
+			return fs.ErrExist
+		}
+		if rErr := root.Rename(tmp, final); rErr != nil {
+			return rErr
+		}
+	}
+	return syncDirRoot(root)
+}
+
+// readPins returns the pinned version names and whether they are known. They are
+// unknown when meta.json exists but cannot be read (held by another program on
+// Windows, or damaged), and then nothing may be deleted or rewritten on their account.
+func readPins(root *os.Root) (map[string]bool, bool) {
+	m, err := readMeta(root)
+	if err != nil {
+		return map[string]bool{}, errors.Is(err, fs.ErrNotExist)
+	}
+	pinned := make(map[string]bool, len(m.Pinned))
+	for _, name := range m.Pinned {
+		pinned[name] = true
+	}
+	return pinned, true
+}
+
+// dropStaleTwins removes the plain file of every version that no longer needs one:
+// not the newest, which the Backups folder shows as an ordinary .html, not a
+// pinned version, which "Reveal in Finder" opens, and not a version with no delta
+// to read instead.
+func dropStaleTwins(root *os.Root, entries []Entry, pinned map[string]bool) error {
+	removed := false
+	var first error
+	for i, e := range entries {
+		if i == len(entries)-1 || !e.plain || e.delta == "" || pinned[e.Name] {
 			continue
 		}
-		if rErr := hroot.Rename(tmpName, final); rErr != nil {
-			return "", false, rErr
+		if info, err := root.Lstat(e.keyframe); err != nil || !info.Mode().IsRegular() {
+			continue
 		}
-		if sErr := syncDirRoot(hroot); sErr != nil {
-			return final, true, sErr
+		if err := root.Remove(e.Name); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			if first == nil {
+				first = err
+			}
+			continue
 		}
-		if err := writeMeta(hroot, key, absPath); err != nil {
-			return final, true, err
-		}
-		return final, true, nil
+		removed = true
 	}
-	return "", false, fmt.Errorf("cannot publish version: %w", err)
+	if removed {
+		if err := syncDirRoot(root); err != nil && first == nil {
+			first = err
+		}
+	}
+	return first
+}
+
+// removeVersion deletes one version's every stored file: its plain twin and its
+// delta. A keyframe is not a version's own file; collectKeyframes decides those.
+func removeVersion(root *os.Root, e Entry) error {
+	for _, name := range []string{e.Name, e.delta} {
+		if name == "" || (name == e.Name && !e.plain) {
+			continue
+		}
+		if err := root.Remove(name); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+	}
+	return nil
+}
+
+// collectKeyframes removes every keyframe no remaining delta names. It runs after
+// the versions that named them are gone, so a delta is never left pointing at a
+// keyframe that has been collected.
+func collectKeyframes(root *os.Root) error {
+	dirents, err := readDirNames(root, ".")
+	if err != nil {
+		return err
+	}
+	used := make(map[string]bool)
+	var keyframes []string
+	for _, d := range dirents {
+		if d.IsDir() {
+			continue
+		}
+		if m := deltaRe.FindStringSubmatch(d.Name()); m != nil {
+			used[m[2]+keyframeSuffix] = true
+		} else if keyframeRe.MatchString(d.Name()) {
+			keyframes = append(keyframes, d.Name())
+		}
+	}
+	removed := false
+	var first error
+	for _, name := range keyframes {
+		if used[name] {
+			continue
+		}
+		if err := root.Remove(name); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			if first == nil {
+				first = err
+			}
+			continue
+		}
+		removed = true
+	}
+	if removed {
+		if err := syncDirRoot(root); err != nil && first == nil {
+			first = err
+		}
+	}
+	return first
 }
 
 // writeTemp writes content to a hidden same-directory temp beneath root and
@@ -1160,6 +1433,17 @@ func writeTemp(root *os.Root, content []byte) (string, error) {
 
 // List returns key's versions, newest first.
 func (s *Store) List(key, absPath string) ([]Entry, error) {
+	return s.recent(key, absPath, -1)
+}
+
+// Recent returns key's newest n versions, newest first, with their sizes. A caller
+// that looks through a few of the newest reads no more than the frame headers it
+// needs, so a look at three versions does not decode a history.
+func (s *Store) Recent(key, absPath string, n int) ([]Entry, error) {
+	return s.recent(key, absPath, n)
+}
+
+func (s *Store) recent(key, absPath string, n int) ([]Entry, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -1185,26 +1469,90 @@ func (s *Store) List(key, absPath string) ([]Entry, error) {
 	if err != nil {
 		return nil, err
 	}
+	if n >= 0 && len(entries) > n {
+		entries = entries[len(entries)-n:]
+	}
 	entries = entriesWithPins(ref, entries)
 	for i, j := 0, len(entries)-1; i < j; i, j = i+1, j-1 {
 		entries[i], entries[j] = entries[j], entries[i]
 	}
-	return entries, nil
+	return s.withSizes(ref, entries), nil
+}
+
+// Count returns how many versions the document at absPath keeps and the name of
+// the newest. data is the document's bytes while it is on disk, and nil once it is
+// gone; a document whose bytes name no history of its own is found through the
+// history bound to its path, exactly as Page finds it. It reads no version.
+func (s *Store) Count(absPath string, data []byte) (int, string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	vroot, err := s.openVersionsRoot(false)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return 0, "", nil
+		}
+		return 0, "", err
+	}
+	defer vroot.Close()
+	if err := s.load(vroot); err != nil {
+		return 0, "", err
+	}
+
+	key := Key(absPath, data)
+	entries, ref, err := s.pageEntries(vroot, key)
+	if err != nil {
+		return 0, "", err
+	}
+	if len(entries) == 0 {
+		if bound, ok := s.keyBoundTo(absPath); ok && bound != key {
+			if ref != nil {
+				ref.Close()
+			}
+			if entries, ref, err = s.pageEntries(vroot, bound); err != nil {
+				return 0, "", err
+			}
+		}
+	}
+	if ref != nil {
+		ref.Close()
+	}
+	if len(entries) == 0 {
+		return 0, "", nil
+	}
+	newest := entries[0]
+	for _, e := range entries[1:] {
+		if orderOf(e).newerThan(orderOf(newest)) {
+			newest = e
+		}
+	}
+	return len(entries), newest.Name, nil
 }
 
 // entriesWithPins marks the versions meta.json names as kept until the user
-// deletes them. It only reads.
+// deletes them, and attaches the description recorded for each. It only reads.
 func entriesWithPins(ref *historyRef, entries []Entry) []Entry {
 	m, err := readMeta(ref.root)
-	if err != nil || len(m.Pinned) == 0 {
+	if err != nil {
 		return entries
 	}
-	pinned := make(map[string]bool, len(m.Pinned))
+	for i := range entries {
+		entries[i].Pinned = false
+		entries[i].Change = nil
+	}
 	for _, name := range m.Pinned {
-		pinned[name] = true
+		for i := range entries {
+			if entries[i].Name == name {
+				entries[i].Pinned = true
+				break
+			}
+		}
 	}
 	for i := range entries {
-		entries[i].Pinned = pinned[entries[i].Name]
+		if change, ok := m.Changes[entries[i].Name]; ok {
+			change := change
+			entries[i].Change = &change
+		}
 	}
 	return entries
 }
@@ -1278,14 +1626,20 @@ func (s *Store) Page(absPath string, data []byte, before string, limit int) ([]E
 	}
 
 	key := Key(absPath, data)
-	entries, err := s.pageEntries(vroot, key)
+	entries, ref, err := s.pageEntries(vroot, key)
 	if err != nil {
 		return nil, err
 	}
+	if ref != nil {
+		defer ref.Close()
+	}
 	if len(entries) == 0 {
 		if bound, ok := s.keyBoundTo(absPath); ok && bound != key {
-			if entries, err = s.pageEntries(vroot, bound); err != nil {
+			if entries, ref, err = s.pageEntries(vroot, bound); err != nil {
 				return nil, err
+			}
+			if ref != nil {
+				defer ref.Close()
 			}
 		}
 	}
@@ -1305,7 +1659,7 @@ func (s *Store) Page(absPath string, data []byte, before string, limit int) ([]E
 	if limit >= 0 && len(entries) > limit {
 		entries = entries[:limit]
 	}
-	return entries, nil
+	return s.withSizes(ref, entries), nil
 }
 
 // Newest returns the key the document at absPath is filed under, its newest
@@ -1353,8 +1707,9 @@ func (s *Store) Newest(absPath string) (string, Entry, []byte, error) {
 	if len(entries) == 0 {
 		return "", Entry{}, nil, ErrNoHistory
 	}
+	ref := &historyRef{folder: h.folder, root: root}
 	newest := entries[len(entries)-1]
-	data, err := readEntry(root, newest.Name)
+	data, err := s.readVersion(ref, newest)
 	if err != nil {
 		return "", Entry{}, nil, err
 	}
@@ -1363,26 +1718,27 @@ func (s *Store) Newest(absPath string) (string, Entry, []byte, error) {
 
 // pageEntries reads one history as a read leaves it: the versions stay in the
 // order the listing put them in, and no folder is renamed because the document
-// changed its name.
-func (s *Store) pageEntries(vroot *os.Root, key string) ([]Entry, error) {
+// changed its name. The returned ref is open for the caller to read frame headers
+// through; the caller closes it, and it is nil when key has no history.
+func (s *Store) pageEntries(vroot *os.Root, key string) ([]Entry, *historyRef, error) {
 	h, ok := s.index[key]
 	if !ok || h.folder == "" {
-		return nil, nil
+		return nil, nil, nil
 	}
 	root, err := openVerifiedChild(vroot, h.folder, false)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
-			return nil, nil
+			return nil, nil, nil
 		}
-		return nil, err
+		return nil, nil, err
 	}
 	ref := &historyRef{folder: h.folder, root: root}
-	defer ref.Close()
-	entries, err := listEntries(ref.root)
+	entries, err := listEntries(root)
 	if err != nil {
-		return nil, err
+		ref.Close()
+		return nil, nil, err
 	}
-	return entriesWithPins(ref, entries), nil
+	return entriesWithPins(ref, entries), ref, nil
 }
 
 // keyBoundTo is the key whose history is bound to absPath. The smallest key
@@ -1426,15 +1782,26 @@ func (s *Store) Pin(key, absPath, name string) error {
 	if err != nil {
 		return err
 	}
-	found := false
-	for _, e := range entries {
+	var found *Entry
+	for i, e := range entries {
 		if e.Name == name {
-			found = true
+			found = &entries[i]
 			break
 		}
 	}
-	if !found {
-		return fmt.Errorf("no version named %q in this history", name)
+	if found == nil {
+		return fmt.Errorf("no version named %q in this history: %w", name, fs.ErrNotExist)
+	}
+	// A kept copy is found by path and opened by a person, so the version must
+	// exist as a plain file before the pin that protects it is recorded.
+	if !found.plain {
+		content, rErr := s.readVersion(ref, *found)
+		if rErr != nil {
+			return rErr
+		}
+		if err := publishNew(ref.root, name, content); err != nil && !errors.Is(err, fs.ErrExist) {
+			return err
+		}
 	}
 	m, err := readMeta(ref.root)
 	if err != nil {
@@ -1446,6 +1813,58 @@ func (s *Store) Pin(key, absPath, name string) error {
 		}
 	}
 	m.Pinned = append(m.Pinned, name)
+	return publishMeta(ref.root, m)
+}
+
+// Unpin stops keeping name until the user deletes it. Unpinning a version that
+// was not pinned is not an error; a name that is not a version in this history
+// is refused with fs.ErrNotExist.
+func (s *Store) Unpin(key, absPath, name string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if _, _, err := ParseEntryName(name); err != nil {
+		return err
+	}
+	vroot, err := s.openVersionsRoot(false)
+	if err != nil {
+		return err
+	}
+	defer vroot.Close()
+	ref, err := s.openHistory(vroot, key, absPath, false)
+	if err != nil {
+		return err
+	}
+	defer ref.Close()
+
+	entries, err := listEntries(ref.root)
+	if err != nil {
+		return err
+	}
+	found := false
+	for _, e := range entries {
+		if e.Name == name {
+			found = true
+			break
+		}
+	}
+	if !found {
+		return fs.ErrNotExist
+	}
+	m, err := readMeta(ref.root)
+	if err != nil {
+		return err
+	}
+	kept := make([]string, 0, len(m.Pinned))
+	for _, pinned := range m.Pinned {
+		if pinned != name {
+			kept = append(kept, pinned)
+		}
+	}
+	if len(kept) == len(m.Pinned) {
+		return nil
+	}
+	m.Pinned = kept
 	return publishMeta(ref.root, m)
 }
 
@@ -1553,12 +1972,19 @@ func removeKept(hroot *os.Root, m meta, drop func(name string) bool) (int, error
 	if err := publishMeta(hroot, m); err != nil {
 		return 0, err
 	}
+	versions := make(map[string]Entry, len(entries))
+	for _, e := range entries {
+		versions[e.Name] = e
+	}
 	for _, name := range remove {
-		if err := hroot.Remove(name); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		if err := removeVersion(hroot, versions[name]); err != nil {
 			return 0, err
 		}
 	}
-	return len(remove), syncDirRoot(hroot)
+	if err := syncDirRoot(hroot); err != nil {
+		return 0, err
+	}
+	return len(remove), collectKeyframes(hroot)
 }
 
 // ListKept returns every kept copy in the store, newest version first per
@@ -1596,8 +2022,8 @@ func (s *Store) ListKept() ([]KeptHistory, error) {
 			continue
 		}
 		entries, err := listEntries(hroot)
-		hroot.Close()
 		if err != nil {
+			hroot.Close()
 			continue
 		}
 		pinned := make(map[string]bool, len(m.Pinned))
@@ -1612,6 +2038,8 @@ func (s *Store) ListKept() ([]KeptHistory, error) {
 			entries[i].Pinned = true
 			history = append(history, entries[i])
 		}
+		history = s.withSizes(&historyRef{folder: d.Name(), root: hroot}, history)
+		hroot.Close()
 		if len(history) == 0 {
 			continue
 		}
@@ -1649,8 +2077,11 @@ func (s *Store) DeleteKept(folder, name string) error {
 		return err
 	}
 	defer hroot.Close()
-	_, err = removeKept(hroot, m, func(n string) bool { return n == name })
-	return err
+	if _, err := removeKept(hroot, m, func(n string) bool { return n == name }); err != nil {
+		return err
+	}
+	s.ensureNewestTwin(&historyRef{folder: folder, root: hroot})
+	return nil
 }
 
 // DeleteKeptNames removes the named kept copies of one document and reports how
@@ -1682,7 +2113,33 @@ func (s *Store) DeleteKeptNames(folder string, names []string) (int, error) {
 		return 0, err
 	}
 	defer hroot.Close()
-	return removeKept(hroot, m, func(name string) bool { return drop[name] })
+	n, err := removeKept(hroot, m, func(name string) bool { return drop[name] })
+	if err != nil {
+		return 0, err
+	}
+	s.ensureNewestTwin(&historyRef{folder: folder, root: hroot})
+	return n, nil
+}
+
+// ensureNewestTwin gives the newest version its plain file back after a kept copy
+// is deleted. The newest version is the one the Backups folder shows as an ordinary
+// .html, and deleting a kept copy is the one removal that can leave it compressed.
+func (s *Store) ensureNewestTwin(ref *historyRef) {
+	entries, err := listEntries(ref.root)
+	if err != nil || len(entries) == 0 {
+		return
+	}
+	newest := entries[len(entries)-1]
+	if newest.plain {
+		return
+	}
+	content, err := s.readVersion(ref, newest)
+	if err != nil {
+		return
+	}
+	if err := publishNew(ref.root, newest.Name, content); err != nil && !errors.Is(err, fs.ErrExist) {
+		return
+	}
 }
 
 // KeptPath returns the on-disk path of one kept copy. It answers only for a name
@@ -1725,9 +2182,21 @@ func (s *Store) KeptPath(folder, name string) (string, error) {
 		return "", err
 	}
 	for _, e := range entries {
-		if e.Name == name {
-			return filepath.Join(s.baseDir, folder, name), nil
+		if e.Name != name {
+			continue
 		}
+		// The answer is a path a person opens, so a version stored only as a delta
+		// gets its plain twin before it is named.
+		if !e.plain {
+			content, rErr := s.readVersion(&historyRef{folder: folder, root: hroot}, e)
+			if rErr != nil {
+				return "", rErr
+			}
+			if err := publishNew(hroot, name, content); err != nil && !errors.Is(err, fs.ErrExist) {
+				return "", err
+			}
+		}
+		return filepath.Join(s.baseDir, folder, name), nil
 	}
 	return "", ErrNotKept
 }
@@ -1755,7 +2224,11 @@ func (s *Store) Read(key, absPath, name string) ([]byte, error) {
 	}
 	defer ref.Close()
 
-	return readEntry(ref.root, name)
+	entry, err := findEntry(ref.root, name)
+	if err != nil {
+		return nil, err
+	}
+	return s.readVersion(ref, entry)
 }
 
 func readEntry(hroot *os.Root, name string) ([]byte, error) {
@@ -1805,62 +2278,86 @@ func (s *Store) MaybePrune(key, absPath string) {
 	}
 	defer ref.Close()
 	s.lastPrune[key] = time.Now()
-	pruneDir(ref.root)
+	s.pruneDir(ref, time.Now())
 }
 
 // PruneAll prunes every history, including folders left behind by a failed
 // rename. Called once at startup. A history whose folder is a symlink or is
 // otherwise not a real directory is refused, deleting nothing.
+//
+// The store lock is taken per history, not for the whole sweep: the first run
+// after an update can delete thousands of files, and a save must wait for one
+// history at most rather than for all of them.
 func (s *Store) PruneAll() {
 	s.mu.Lock()
-	defer s.mu.Unlock()
+	vroot, err := s.openVersionsRoot(false)
+	if err != nil {
+		s.mu.Unlock()
+		return
+	}
+	if err := s.load(vroot); err != nil {
+		vroot.Close()
+		s.mu.Unlock()
+		return
+	}
+	dirents, err := readDirNames(vroot, ".")
+	vroot.Close()
+	if err != nil {
+		s.mu.Unlock()
+		return
+	}
+	var folders []string
+	for _, d := range dirents {
+		if d.IsDir() {
+			folders = append(folders, d.Name())
+		}
+	}
+	s.mu.Unlock()
 
+	now := time.Now()
+	for _, folder := range folders {
+		s.mu.Lock()
+		s.pruneFolder(folder, now)
+		s.mu.Unlock()
+	}
+}
+
+// pruneFolder prunes one history beneath the versions directory, deleting a
+// provisional history whole once it has aged out. Caller holds s.mu.
+func (s *Store) pruneFolder(folder string, now time.Time) {
 	vroot, err := s.openVersionsRoot(false)
 	if err != nil {
 		return
 	}
 	defer vroot.Close()
-	if err := s.load(vroot); err != nil {
-		return
-	}
-	dirents, err := readDirNames(vroot, ".")
+	hroot, err := openVerifiedChild(vroot, folder, false)
 	if err != nil {
 		return
 	}
-	now := time.Now()
-	for _, d := range dirents {
-		if !d.IsDir() {
-			continue
-		}
-		hroot, err := openVerifiedChild(vroot, d.Name(), false)
-		if err != nil {
-			continue
-		}
-		m, mErr := readMeta(hroot)
+	m, mErr := readMeta(hroot)
 
-		// A provisional history is a first-open snapshot that no save ever made
-		// durable. Once it ages out, delete it whole (pruneDir only trims within a
-		// history and always keeps MinKeep, so a one-entry snapshot is otherwise
-		// immortal). Deleting an opened-but-never-saved file's snapshot is
-		// deliberate: recovery of pre-first-save state is best-effort. A pin is the
-		// exception: it marks real data the guard kept, so a pinned history is never
-		// reclaimed this way.
-		if mErr == nil && m.Provisional && len(m.Pinned) == 0 && provisionalExpired(m.UpdatedAt, now) {
-			hroot.Close()
-			if rErr := vroot.RemoveAll(d.Name()); rErr == nil {
-				if m.Key != "" {
-					delete(s.index, m.Key)
-				}
-			}
-			continue
-		}
-
-		pruneDir(hroot)
-		if mErr == nil && m.Key != "" {
-			s.lastPrune[m.Key] = now
-		}
+	// A provisional history is a first-open snapshot that no save ever made
+	// durable. Once it ages out, delete it whole (pruneDir only trims within a
+	// history and always keeps MinKeep, so a one-entry snapshot is otherwise
+	// immortal). Deleting an opened-but-never-saved file's snapshot is
+	// deliberate: recovery of pre-first-save state is best-effort. A pin is the
+	// exception: it marks real data the guard kept, so a pinned history is never
+	// reclaimed this way.
+	if mErr == nil && m.Provisional && len(m.Pinned) == 0 && provisionalExpired(m.UpdatedAt, now) {
 		hroot.Close()
+		if rErr := vroot.RemoveAll(folder); rErr == nil {
+			if h, ok := s.index[m.Key]; ok && h.folder == folder {
+				delete(s.index, m.Key)
+			}
+		}
+		return
 	}
+
+	s.pruneDir(&historyRef{folder: folder, root: hroot}, now)
+	if mErr == nil && m.Key != "" {
+		s.lastPrune[m.Key] = now
+	}
+	hroot.Close()
 }
 
 // provisionalExpired reports whether a provisional history's last update is older
@@ -1874,38 +2371,112 @@ func provisionalExpired(updatedAt string, now time.Time) bool {
 	return now.Sub(t) > ProvisionalMaxAge
 }
 
-// pruneDir deletes versions older than MaxAge while always retaining the newest
-// MinKeep, keeping the union of the two sets. A pinned version is never deleted
-// and does not count toward MinKeep: it is kept in addition to the newest ones.
-// Deletion goes through the opened history root, so it can never resolve outside
-// the store.
-func pruneDir(hroot *os.Root) {
+// pruneDir thins one history to the tiered schedule and leaves the folder in its
+// steady state: every version the schedule does not keep loses its plain twin and
+// its delta, the newest unpinned MinKeep are always retained, stale twins go, and
+// finally the keyframes no remaining delta names.
+//
+// A pinned version is never thinned and does not count toward MinKeep: it is kept
+// in addition to the newest ones. A legacy plain version is self-contained, so the
+// schedule applies to it too, and deleting one affects nothing else. Deletion goes
+// through the opened history root, so it can never resolve outside the store.
+//
+// A version left behind by a thinning no longer has the predecessor its summary
+// was worked out against, so its change is recomputed against the nearest
+// surviving earlier version, and meta.json is written once with those.
+func (s *Store) pruneDir(ref *historyRef, now time.Time) {
+	hroot := ref.root
 	entries, err := listEntries(hroot)
 	if err != nil {
 		return
 	}
-	pinned := make(map[string]bool)
-	if m, mErr := readMeta(hroot); mErr == nil {
-		for _, name := range m.Pinned {
-			pinned[name] = true
+	// Pins live in meta.json. When it exists but cannot be read, the pins are
+	// unknown, and thinning could delete the copies the data guard kept, so this
+	// history is left alone until meta.json reads again.
+	pinned, ok := readPins(hroot)
+	if !ok {
+		return
+	}
+	// Pinned versions never take a schedule slot: one that did would push out the
+	// ordinary version of its hour, day, week or month, and deleting the kept copy
+	// later would then leave that whole period empty.
+	var unpinned []Entry
+	for _, e := range entries {
+		if !pinned[e.Name] {
+			unpinned = append(unpinned, e)
 		}
 	}
-	cutoff := time.Now().Add(-MaxAge)
-	kept := 0
-	for i := len(entries) - 1; i >= 0; i-- {
-		e := entries[i]
-		if pinned[e.Name] {
-			continue
-		}
-		kept++
-		if kept <= MinKeep {
-			continue
-		}
-		if e.Time.After(cutoff) {
-			continue
-		}
-		hroot.Remove(e.Name)
+	times := make([]time.Time, len(unpinned))
+	for i, e := range unpinned {
+		times[i] = e.Time
 	}
+	retained := Retained(times, now, time.UTC)
+	removed := make(map[string]bool)
+	for i := len(unpinned) - 1; i >= 0; i-- {
+		if len(unpinned)-i <= MinKeep || retained[i] {
+			continue
+		}
+		removeVersion(hroot, unpinned[i])
+		removed[unpinned[i].Name] = true
+	}
+	syncDirRoot(hroot)
+	if after, err := listEntries(hroot); err == nil {
+		dropStaleTwins(hroot, after, pinned)
+	}
+	collectKeyframes(hroot)
+	s.recomputeChanges(ref, entries, removed)
+}
+
+// recomputeChanges rewrites the change recorded for every surviving version
+// whose immediate predecessor a thinning removed, so its summary still
+// describes the difference from a version a person can compare against. A
+// survivor with no earlier survivor is the history's first version again.
+//
+// The pins were read before the thinning and meta.json is only rewritten through
+// writeMeta, which refuses to rewrite one it cannot read.
+func (s *Store) recomputeChanges(ref *historyRef, before []Entry, removed map[string]bool) {
+	if len(removed) == 0 {
+		return
+	}
+	var record []metaChange
+	for i, e := range before {
+		if i == 0 || removed[e.Name] || !removed[before[i-1].Name] {
+			continue
+		}
+		change := Change{First: true}
+		if earlier := nearestSurvivor(before, i, removed); earlier != nil {
+			was, wasErr := s.readVersion(ref, *earlier)
+			now, nowErr := s.readVersion(ref, e)
+			if wasErr != nil || nowErr != nil {
+				continue
+			}
+			described, ok := Describe(was, true, now)
+			if !ok {
+				continue
+			}
+			change = described
+		}
+		record = append(record, metaChange{name: e.Name, change: change})
+	}
+	if len(record) == 0 {
+		return
+	}
+	m, err := readMeta(ref.root)
+	if err != nil {
+		return
+	}
+	_ = writeMeta(ref.root, m.Key, m.AbsPath, record...)
+}
+
+// nearestSurvivor is the latest version before index i that the thinning kept,
+// or nil when every earlier version was removed.
+func nearestSurvivor(entries []Entry, i int, removed map[string]bool) *Entry {
+	for k := i - 1; k >= 0; k-- {
+		if !removed[entries[k].Name] {
+			return &entries[k]
+		}
+	}
+	return nil
 }
 
 // PublishBytes writes data as name beneath root durably: a synced temp file renamed over name, then

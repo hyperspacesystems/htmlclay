@@ -122,7 +122,8 @@ async function handleWorkspaceRoute({ req, res, url, root, route, settings, sync
     if (!response.ok) return relayRefusal(res, response);
     const body = await response.json();
     return sendJson(res, 200, { versions: body.versions.map(item => ({ id: item.name, savedAt: item.time,
-      bytes: item.size, ...(item.kind ? { kind: item.kind } : {}) })) });
+      bytes: item.size, ...(item.kind ? { kind: item.kind } : {}),
+      ...(item.pinned ? { pinned: true } : {}), ...(item.change ? { change: item.change } : {}) })) });
   }
   if (route === 'version' && req.method === 'GET') {
     const rel = documentPath(url.searchParams.get('path'));
