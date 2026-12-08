@@ -36,6 +36,9 @@ var errAppWindowsClosed = errors.New("HTML Clay is not serving app windows")
 
 // openAppWith opens an installed app. Tests replace it.
 var openAppWith = func(a *app, r htmlfileapps.Record) error {
+	if r.Windowless {
+		return errors.New("headless services have no window")
+	}
 	if !appWindowsInProcess {
 		return openLauncher(r.LauncherPath)
 	}

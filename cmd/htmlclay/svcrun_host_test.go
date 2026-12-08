@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -46,7 +47,7 @@ func useRealServiceRunner(t *testing.T) {
 	if err != nil {
 		t.Skip("node is not installed")
 	}
-	if out, err := exec.Command(node, "--version").Output(); err != nil || string(out[:3]) != "v24" {
+	if out, err := exec.Command(node, "--version").Output(); err != nil || !strings.HasPrefix(strings.TrimSpace(string(out)), "v24.") {
 		t.Skipf("the service runner needs Node 24, this node says %q", out)
 	}
 	script, err := filepath.Abs(filepath.Join("..", "..", "service", "svc.cjs"))
@@ -293,5 +294,133 @@ func TestHeadlessServiceCallAndOutsideEdit(t *testing.T) {
 		if item.AppID == rec.ID {
 			t.Fatalf("Running now = %+v, want no row for a stopped service", a.runningNowFacts())
 		}
+	}
+}
+
+// Concurrent power uses on a cold bridge share one bridge: Promise.all of four
+// clay.use calls all resolve non-null. Bug: two callers each built a bridge and
+// closed the other's session, so a use answered null.
+func TestHeadlessServiceConcurrentUseDoesNotRace(t *testing.T) {
+	useRealServiceRunner(t)
+	a, _, _ := htmlFileAppsTestApp(t)
+	const declaration = `{"window":"none","can":["files"],"provides":{"name":"local-search","ops":{"race":{"label":"Race"}}}}`
+	const code = `globalThis.clay.provide('race', async () => {
+  const [a, b, c, d] = await Promise.all([clay.use('files'), clay.use('data'), clay.use('files'), clay.use('data')]);
+  return { a: a !== null, b: b !== null, c: c !== null, d: d !== null };
+});`
+	doc := filepath.Join(a.rt.home, "local-search.htmlclay")
+	if err := os.WriteFile(doc, []byte(serviceDoc(declaration, code)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	go answerInstallWithText(t, a, installAnswerInstall, "")
+	if err := a.installHTMLFileApp(doc); err != nil {
+		t.Fatalf("install: %v", err)
+	}
+	out, err := a.callHeadlessService(context.Background(), "local-search", svcrun.CallRequest{Op: "race", Args: json.RawMessage(`{}`)})
+	if err != nil {
+		t.Fatalf("race: %v", err)
+	}
+	var got map[string]bool
+	if err := json.Unmarshal(out, &got); err != nil {
+		t.Fatalf("race answered %s: %v", out, err)
+	}
+	for _, name := range []string{"a", "b", "c", "d"} {
+		if !got[name] {
+			t.Fatalf("concurrent clay.use answered %s = false, want every use resolved", out)
+		}
+	}
+}
+
+// A save that adds an op stops the running worker, records what the service
+// provides now, and starts the keepRunning service again, so the new op runs.
+func TestHeadlessServiceSaveRefreshesProvidesAndRestartsKeepRunning(t *testing.T) {
+	useRealServiceRunner(t)
+	a, _, _ := htmlFileAppsTestApp(t)
+	const before = `{"window":"none","can":["files"],"provides":{"name":"local-search","keepRunning":true,"ops":{"find":{"label":"Find"}}}}`
+	const after = `{"window":"none","can":["files"],"provides":{"name":"local-search","keepRunning":true,"ops":{"find":{"label":"Find"},"added":{"label":"Added"}}}}`
+	code := `globalThis.clay.provide('find', async () => 'first');
+globalThis.clay.provide('added', async () => 'second');`
+	doc := filepath.Join(a.rt.home, "local-search.htmlclay")
+	if err := os.WriteFile(doc, []byte(serviceDoc(before, code)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	go answerInstallWithText(t, a, installAnswerInstall, "")
+	if err := a.installHTMLFileApp(doc); err != nil {
+		t.Fatalf("install: %v", err)
+	}
+	rec := installedFor(t, a, doc)
+	waitFor(t, "the keepRunning service to run", func() bool {
+		return a.htmlFileApps.svcMgr != nil && a.htmlFileApps.svcMgr.State(rec.ID).Status == svcrun.StatusRunning
+	})
+
+	data := []byte(serviceDoc(after, code))
+	if err := os.WriteFile(doc, data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	a.documentSaved(doc, data)
+	want := htmlfileapps.ServiceCodeHash(data)
+	if want == "" {
+		t.Fatal("the edited service has no code hash")
+	}
+	waitFor(t, "the service to run its new code", func() bool {
+		state := a.htmlFileApps.svcMgr.State(rec.ID)
+		return state.Status == svcrun.StatusRunning && state.CodeHash == want
+	})
+	now, ok := a.htmlFileApps.store.Get(rec.ID)
+	if !ok || now.Provides == nil || now.Provides.Ops["added"].Label != "Added" {
+		t.Fatalf("stored provides = %+v, want the added op", now.Provides)
+	}
+	out, err := a.callHeadlessService(context.Background(), "local-search", svcrun.CallRequest{Op: "added", Args: json.RawMessage(`{}`)})
+	if err != nil {
+		t.Fatalf("the added op: %v", err)
+	}
+	if string(out) != `"second"` {
+		t.Fatalf("added = %s, want the restarted worker's answer", out)
+	}
+}
+
+// A headless service renames without building a launcher, refuses a Locate File
+// onto a file from elsewhere, and a second install of its own file opens no
+// window and adds no record.
+func TestHeadlessServiceRenameLocateAndDuplicateInstall(t *testing.T) {
+	a, _, opened := htmlFileAppsTestApp(t)
+	doc := filepath.Join(a.rt.home, "local-search.htmlclay")
+	if err := os.WriteFile(doc, []byte(serviceDoc(searchDeclaration, searchCode)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	go answerInstallWithText(t, a, installAnswerInstall, "")
+	if err := a.installHTMLFileApp(doc); err != nil {
+		t.Fatalf("install: %v", err)
+	}
+	rec := installedFor(t, a, doc)
+
+	if err := a.renameHTMLFileApp(rec.ID, "Renamed Search"); err != nil {
+		t.Fatalf("rename: %v", err)
+	}
+	if renamed, ok := a.htmlFileApps.store.Get(rec.ID); !ok || renamed.Name != htmlfileapps.SafeName("Renamed Search", rec.Name) {
+		t.Fatalf("renamed record = %+v, want the new name", renamed)
+	}
+	if entries, err := os.ReadDir(a.htmlFileApps.appsFolder); err == nil && len(entries) != 0 {
+		t.Fatalf("rename made %d entries in %s, want no launcher for a service", len(entries), a.htmlFileApps.appsFolder)
+	}
+
+	downloaded := filepath.Join(a.rt.home, "downloaded.htmlclay")
+	if err := os.WriteFile(downloaded, []byte(serviceDoc(searchDeclaration, searchCode)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	markDownloaded(t, downloaded)
+	if _, err := a.locateFile(rec, downloaded); !errors.Is(err, errNotClaimable) {
+		t.Fatalf("locate onto a file from elsewhere = %v, want errNotClaimable", err)
+	}
+
+	before := len(a.htmlFileApps.store.List())
+	if err := a.installHTMLFileApp(doc); err != nil {
+		t.Fatalf("a duplicate install: %v", err)
+	}
+	if after := len(a.htmlFileApps.store.List()); after != before {
+		t.Fatalf("a duplicate install made %d records, want %d", after, before)
+	}
+	if len(*opened) != 0 {
+		t.Fatalf("a duplicate install opened %v, want no window", *opened)
 	}
 }

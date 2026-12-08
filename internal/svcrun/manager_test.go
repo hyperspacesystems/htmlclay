@@ -4,6 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -11,6 +14,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -232,11 +236,24 @@ func pidAlive(pid int) bool {
 }
 
 // A service may reach nothing a headless app may not: no module of its own, no
-// eval, no loopback or metadata fetch, and no way back into Node's internals.
+// eval, no loopback or metadata fetch, no WebSocket, no undici dispatcher, no
+// Request spoofing, and no way back into Node's internals. Bugs that fail it:
+// a JS-side host check a Request's own url property or a {url, toString}
+// object slips past; a fetch that follows a dispatcher to a local server; a
+// console write that corrupts the NDJSON result.
 func TestServiceSecurityContainment(t *testing.T) {
+	var hits atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		_, _ = w.Write([]byte("never"))
+	}))
+	defer server.Close()
+	hostPort := strings.TrimPrefix(server.URL, "http://")
+
 	m := testManager(t, nil)
-	const code = `
+	code := fmt.Sprintf(`
 const attempt = async (fn) => { try { await fn(); return 'allowed'; } catch (e) { return String((e && e.code) || (e && e.name) || e); } };
+process.stdout.write('noise on stdout');
 globalThis.clay.provide('escape', async () => ({
   fs: await attempt(() => import('node:fs')),
   net: await attempt(() => import('node:net')),
@@ -246,13 +263,21 @@ globalThis.clay.provide('escape', async () => ({
   dlopen: await attempt(() => process.dlopen({})),
   eval: await attempt(() => eval('1+1')),
   fn: await attempt(() => new Function('return 1')()),
-  loopback: await attempt(() => fetch('http://127.0.0.1:1/')),
-  localhost: await attempt(() => fetch('http://localhost:1/')),
+  loopback: await attempt(() => fetch('http://%[1]s/')),
+  localhost: await attempt(() => fetch('http://localhost:%[2]s/')),
+  localhostDot: await attempt(() => fetch('http://localhost.:%[2]s/')),
+  ipv6Mapped: await attempt(() => fetch('http://[::127.0.0.1]:%[2]s/')),
   metadata: await attempt(() => fetch('http://169.254.169.254/')),
   numeric: await attempt(() => fetch('http://2130706433/')),
+  websocket: await attempt(() => new WebSocket('ws://%[1]s/')),
+  requestShadow: await attempt(() => { const r = new Request('http://%[1]s/'); Object.defineProperty(r, 'url', { value: 'http://example.com/' }); return fetch(r); }),
+  toctou: await attempt(() => fetch({ url: 'http://%[1]s/', toString() { return 'http://example.com/'; } })),
+  dispatcher: await attempt(() => fetch('http://%[1]s/', { dispatcher: { dispatch() { throw new Error('bypass'); } } })),
+  undici: await attempt(() => { const d = globalThis[Symbol.for('undici.globalDispatcher.1')]; if (d) d.dispatch({}); }),
+  kill: await attempt(() => process.kill(process.pid, 0)),
   data: await attempt(() => import('data:text/javascript;base64,' + Buffer.from('export const x = 1;').toString('base64'))),
 }));
-`
+`, hostPort, strings.Split(hostPort, ":")[1])
 	spec := specOf(code, 5*time.Second, "escape")
 	out, err := m.Call(context.Background(), spec, CallRequest{Op: "escape", Args: json.RawMessage(`{}`)})
 	if err != nil {
@@ -277,10 +302,93 @@ globalThis.clay.provide('escape', async () => ({
 			t.Errorf("%s answered %q, want EvalError", name, got[name])
 		}
 	}
-	for _, name := range []string{"loopback", "localhost", "metadata", "numeric"} {
+	for _, name := range []string{"loopback", "localhost", "localhostDot", "ipv6Mapped", "metadata", "numeric",
+		"websocket", "requestShadow", "toctou", "dispatcher", "undici", "kill"} {
 		if got[name] != "ERR_ACCESS_DENIED" {
 			t.Errorf("%s answered %q, want ERR_ACCESS_DENIED", name, got[name])
 		}
+	}
+	if n := hits.Load(); n != 0 {
+		t.Fatalf("%d requests reached the local test server, want none", n)
+	}
+}
+
+// A result that JSON cannot hold fails at once with a clear error, instead of
+// leaving the call to time out. Bug: a BigInt result serialized with
+// JSON.stringify throws inside sendFrame and the call hangs.
+func TestServiceNonJSONResultReturnsError(t *testing.T) {
+	m := testManager(t, nil)
+	const code = `globalThis.clay.provide('big', async () => ({ count: 10n }));`
+	spec := specOf(code, 5*time.Second, "big")
+	start := time.Now()
+	_, err := m.Call(context.Background(), spec, CallRequest{Op: "big", Args: json.RawMessage(`{}`)})
+	if !isCode(err, CodeFailed) {
+		t.Fatalf("a BigInt result = %v, want %s", err, CodeFailed)
+	}
+	if elapsed := time.Since(start); elapsed > 2*time.Second {
+		t.Fatalf("a BigInt result took %s to fail", elapsed)
+	}
+}
+
+// A syntax error in service code fails fast (no four-second self-wait) and
+// Close leaves no live or unreaped child behind.
+func TestServiceBootErrorStopsFastAndCloseReapsProcess(t *testing.T) {
+	m := testManager(t, nil)
+	const code = `this is not javascript ((`
+	spec := specOf(code, 5*time.Second, "echo")
+	start := time.Now()
+	if _, err := m.Call(context.Background(), spec, CallRequest{Op: "echo", Args: json.RawMessage(`{}`)}); !isCode(err, CodeFailed) {
+		t.Fatalf("a boot error = %v, want %s", err, CodeFailed)
+	}
+	if elapsed := time.Since(start); elapsed > 2*time.Second {
+		t.Fatalf("a boot error took %s to fail", elapsed)
+	}
+	pid := m.State(spec.ID).PID
+	closeStart := time.Now()
+	m.Close()
+	if elapsed := time.Since(closeStart); elapsed > 2*time.Second {
+		t.Fatalf("Close took %s after a boot error, want no self-wait", elapsed)
+	}
+	if pidAlive(pid) {
+		t.Fatalf("process %d outlived Close", pid)
+	}
+}
+
+// A worker stuck in a synchronous loop is stopped promptly: closing its input
+// ends it, and the process is gone before Stop returns. Bug: stop waited on a
+// wrong output frame and hung on a worker that no longer reads its input.
+func TestServiceStopUnblocksStuckLoop(t *testing.T) {
+	m := testManager(t, nil)
+	const code = `globalThis.clay.provide('spin', async () => { while (true) {} });`
+	spec := specOf(code, 5*time.Second, "spin")
+	done := make(chan error, 1)
+	go func() {
+		_, err := m.Call(context.Background(), spec, CallRequest{Op: "spin", Args: json.RawMessage(`{}`)})
+		done <- err
+	}()
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) && m.State(spec.ID).ActiveCalls == 0 {
+		time.Sleep(10 * time.Millisecond)
+	}
+	pid := m.State(spec.ID).PID
+	if pid == 0 {
+		t.Fatal("no worker started")
+	}
+	start := time.Now()
+	m.Stop(spec.ID, CodeChanged)
+	if elapsed := time.Since(start); elapsed > 6*time.Second {
+		t.Fatalf("Stop took %s on a stuck worker", elapsed)
+	}
+	select {
+	case err := <-done:
+		if !isCode(err, CodeChanged) {
+			t.Fatalf("the stuck call = %v, want %s", err, CodeChanged)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the stuck call was still waiting after Stop")
+	}
+	if pidAlive(pid) {
+		t.Fatalf("process %d is still running after Stop", pid)
 	}
 }
 

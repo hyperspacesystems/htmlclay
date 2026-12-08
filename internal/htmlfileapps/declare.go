@@ -119,9 +119,10 @@ func (w WindowSpec) MarshalJSON() ([]byte, error) {
 
 // ParseDeclaration reads the declaration from the saved file, never the DOM.
 // ok is false when there is none, there are two or more (both are ignored), or
-// its JSON is not one object of at most 16 KiB. The whole file is read, up to
-// HTML Clay's save limit, so a large data block ahead of the tag never hides
-// it, and a tag inside <template> is not a declaration.
+// its JSON is not one object of at most 16 KiB. The tree is parsed the way a
+// browser parses it, so a tag inside <template>, <noscript> or a foreign
+// namespace is not a declaration, and the whole file is read, up to HTML Clay's
+// save limit, so a large data block ahead of the tag never hides it.
 func ParseDeclaration(doc []byte) (d Declaration, ok bool) {
 	if codeset.IsUTF16(doc) {
 		return Declaration{}, false
@@ -129,49 +130,22 @@ func ParseDeclaration(doc []byte) (d Declaration, ok bool) {
 	if len(doc) > declarationScan {
 		doc = doc[:declarationScan]
 	}
-	z := html.NewTokenizer(bytes.NewReader(doc))
-	var found [][]byte
-	inTemplate := 0
-	for {
-		switch z.Next() {
-		case html.ErrorToken:
-			if len(found) != 1 {
-				return Declaration{}, false
-			}
-			return decodeDeclaration(found[0])
-		case html.StartTagToken:
-			name, hasAttr := z.TagName()
-			switch string(name) {
-			case "template":
-				inTemplate++
-			case "script":
-				if inTemplate > 0 || !hasAttr || !declarationTag(z) {
-					continue
-				}
-				var body []byte
-				if z.Next() == html.TextToken {
-					body = slices.Clone(z.Text())
-				}
-				found = append(found, body)
-			}
-		case html.EndTagToken:
-			if name, _ := z.TagName(); string(name) == "template" && inTemplate > 0 {
-				inTemplate--
-			}
-		}
+	root, err := html.Parse(bytes.NewReader(doc))
+	if err != nil {
+		return Declaration{}, false
 	}
-}
-
-func declarationTag(z *html.Tokenizer) bool {
-	for {
-		key, val, more := z.TagAttr()
-		if string(key) == "type" && strings.EqualFold(strings.TrimSpace(string(val)), declarationType) {
+	var found [][]byte
+	walkAppElements(root, func(n *html.Node) bool {
+		if n.Data != "script" || !attrEqualFold(n, "type", declarationType) {
 			return true
 		}
-		if !more {
-			return false
-		}
+		found = append(found, []byte(textContent(n)))
+		return false
+	})
+	if len(found) != 1 {
+		return Declaration{}, false
 	}
+	return decodeDeclaration(found[0])
 }
 
 func decodeDeclaration(raw []byte) (Declaration, bool) {

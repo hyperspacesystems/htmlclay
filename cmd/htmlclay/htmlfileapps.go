@@ -178,6 +178,9 @@ func (a *app) installHTMLFileApp(absPath string) error {
 		return server.ActionRefusal{Message: textInstallHidden}
 	}
 	if record, ok := a.findHTMLFileApp(absPath, true); ok {
+		if record.Windowless {
+			return nil
+		}
 		return a.openApp(record)
 	}
 	if d.recentlyDeclined(absPath) {
@@ -277,10 +280,7 @@ func (a *app) installHTMLFileApp(absPath string) error {
 // name an installed one already provides replaces it.
 func (a *app) installHeadlessService(absPath string, facts *installFacts, choice string) error {
 	d := a.htmlFileApps
-	if old, taken := d.store.ServiceNameTaken(facts.serviceName, ""); taken {
-		a.stopServiceWorker(old.ID, "replaced")
-		a.forgetHTMLFileApp(old)
-	}
+	old, taken := d.store.ServiceNameTaken(facts.serviceName, "")
 	docPath := canonicalPath(absPath)
 	address, adopted := a.prepareAppInstallAddress(docPath)
 	record := htmlfileapps.Record{
@@ -305,6 +305,10 @@ func (a *app) installHeadlessService(absPath string, facts *installFacts, choice
 	if err := d.store.Put(record); err != nil {
 		a.rollbackAdoptedAppAddress(docPath, address, adopted)
 		return err
+	}
+	if taken {
+		a.stopServiceWorker(old.ID, "replaced")
+		a.forgetHTMLFileApp(old)
 	}
 	a.finishAppInstallAddress(record, adopted)
 	d.recordOwnWrite(record.DocumentPath, facts.data)
@@ -331,16 +335,17 @@ func (a *app) installHeadlessService(absPath string, facts *installFacts, choice
 // installFacts is what the install question shows and the record keeps, read
 // from the HTML file at one moment.
 type installFacts struct {
-	data    []byte
-	name    string
-	origin  string
-	owner   htmlfileapps.Owner
-	mark    string
-	claimed bool
-	code    string
-	reach   []string
-	powers  []string
-	ignored []string
+	data            []byte
+	name            string
+	origin          string
+	owner           htmlfileapps.Owner
+	mark            string
+	claimed         bool
+	code            string
+	serviceCodeHash string
+	reach           []string
+	powers          []string
+	ignored         []string
 	// The fields below describe a windowless service: what it provides, the
 	// labels of its ops, and the service an install would replace.
 	service        bool
@@ -375,6 +380,7 @@ func (a *app) readInstallFacts(absPath string) (installFacts, error) {
 		f.code = set.HashV2
 	}
 	f.reach = appReach(owner, data)
+	f.serviceCodeHash = htmlfileapps.ServiceCodeHash(data)
 	if declaration.IsService() {
 		f.service = true
 		f.serviceName = declaration.Provides.Name
@@ -401,7 +407,7 @@ func (a *app) readInstallFacts(absPath string) (installFacts, error) {
 // app it is, its download mark, its code and the powers it declares.
 func (f installFacts) sameAs(g installFacts) bool {
 	return f.owner == g.owner && f.mark == g.mark && f.code == g.code && slices.Equal(f.powers, g.powers) &&
-		f.service == g.service && f.serviceName == g.serviceName
+		f.service == g.service && f.serviceName == g.serviceName && f.serviceCodeHash == g.serviceCodeHash
 }
 
 // askInstall asks the install question about facts and returns the person's
@@ -584,14 +590,14 @@ func (a *app) documentOutsideEdited(document string, data []byte) {
 		if r.Mark != "" {
 			platform.CarryAppDownloadMark(abs, r.Mark)
 		}
-		if r.Windowless {
-			a.headlessServiceEdited(r, abs, data, code)
-		}
 		mark, _ := appMarkDigest(abs)
 		if err := d.store.OutsideEdit(r.ID, code, mark, appReach(r.Owner, data), a.sharedOn(abs)); err != nil {
 			a.rt.logger.Printf("HTML file apps: could not record outside edit on %s: %v", r.Name, err)
 		} else {
 			changed = true
+		}
+		if r.Windowless {
+			a.reconcileHeadlessService(r, abs, data)
 		}
 		if len(bookmark) > 0 || len(folderBookmark) > 0 {
 			if _, err := d.store.Update(r.ID, func(x *htmlfileapps.Record) {
@@ -636,6 +642,9 @@ func (a *app) noteHTMLFileAppSaved(document string, data []byte) {
 			} else if asks != htmlfileapps.NeedsAnswer(r) {
 				changed = true
 			}
+		}
+		if r.Windowless {
+			a.reconcileHeadlessService(r, abs, data)
 		}
 		if len(bookmark) > 0 || len(folderBookmark) > 0 {
 			if _, err := d.store.Update(r.ID, func(x *htmlfileapps.Record) {
@@ -1193,6 +1202,26 @@ func (a *app) locateFile(r htmlfileapps.Record, path string) (htmlfileapps.Locat
 	if err != nil {
 		return htmlfileapps.LocateResult{}, err
 	}
+	if r.Windowless {
+		a.stopServiceWorker(r.ID, "code_changed")
+		if pick.Owner != htmlfileapps.OwnerYours {
+			return htmlfileapps.LocateResult{}, errNotClaimable
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return htmlfileapps.LocateResult{}, errNotHTMLFile
+		}
+		decl, ok := htmlfileapps.ParseDeclaration(data)
+		if !ok || !decl.IsService() {
+			return htmlfileapps.LocateResult{}, errNotHTMLFile
+		}
+		if _, ok := htmlfileapps.ExtractServiceScript(data); !ok {
+			return htmlfileapps.LocateResult{}, errNotHTMLFile
+		}
+		if _, taken := d.store.ServiceNameTaken(decl.Provides.Name, r.ID); taken {
+			return htmlfileapps.LocateResult{}, errAppNameTaken
+		}
+	}
 	res, err := d.store.Locate(r.ID, pick, func() ([]string, error) {
 		dropped, err := d.grants.DropForNewFile(r.ID)
 		for _, power := range dropped {
@@ -1225,6 +1254,18 @@ func (a *app) locateFile(r htmlfileapps.Record, path string) (htmlfileapps.Locat
 		a.closeAppSite(r.ID)
 	}
 	a.rt.logger.Printf("HTML file apps: %s now opens %s", r.Name, path)
+	if r.Windowless {
+		if data, err := os.ReadFile(path); err == nil {
+			if decl, ok := htmlfileapps.ParseDeclaration(data); ok && decl.IsService() {
+				if _, err := d.store.Update(r.ID, func(x *htmlfileapps.Record) {
+					x.ServiceName = decl.Provides.Name
+					x.Provides = decl.Provides
+				}); err != nil {
+					a.rt.logger.Printf("HTML file apps: could not record what %s provides now: %v", r.Name, err)
+				}
+			}
+		}
+	}
 	if updated, ok := d.store.Get(r.ID); ok {
 		a.afterDocumentMoved(updated, canonicalPath(r.DocumentPath), canonPath)
 	}
@@ -1378,6 +1419,15 @@ func (a *app) renameHTMLFileApp(id, newName string) error {
 	}
 	if d.store.NameTaken(name, id) {
 		return errAppNameTaken
+	}
+	if r.Windowless {
+		d.building.Lock()
+		defer d.building.Unlock()
+		if _, err := d.store.Update(id, func(x *htmlfileapps.Record) { x.Name = name }); err != nil {
+			return err
+		}
+		a.changed()
+		return nil
 	}
 	d.building.Lock()
 	defer d.building.Unlock()

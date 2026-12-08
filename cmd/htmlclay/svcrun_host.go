@@ -5,10 +5,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"flag"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -20,6 +23,7 @@ import (
 	"github.com/panphora/htmlclay/internal/procsweep"
 	"github.com/panphora/htmlclay/internal/service"
 	"github.com/panphora/htmlclay/internal/svcrun"
+	"github.com/panphora/htmlclay/internal/update"
 )
 
 // serviceBridgeMu and serviceBridges hold one power bridge per running headless
@@ -59,18 +63,32 @@ func (d *htmlFileAppsHost) takeServiceBridge(id string) {
 	}
 }
 
+// devServiceRuntime answers a service runner in a build that does not bundle
+// one. Tests set it; production reads the environment instead.
+var devServiceRuntime func() (string, string, error)
+
 // resolveServiceRuntime answers the node binary and the svc.cjs runner a
-// headless service's code runs in.
+// headless service's code runs in. A released build runs only the runner it
+// shipped with, from its own runtime root, never anything an environment
+// variable points at.
 func (a *app) resolveServiceRuntime() (string, string, error) {
+	if service.Bundled() {
+		cmd, err := service.Install(serviceRuntimeRoot(a.rt.configDir), update.Unjudged(update.UpdatesDir(a.rt.configDir)))
+		if err != nil {
+			return "", "", err
+		}
+		if len(cmd) == 0 {
+			return "", "", errors.New("the bundled service runner is missing")
+		}
+		return cmd[0], filepath.Join(filepath.Dir(cmd[len(cmd)-1]), "svc.cjs"), nil
+	}
+	if node := os.Getenv("HTMLCLAY_SVC_NODE"); node != "" {
+		if script := os.Getenv("HTMLCLAY_SVC_SCRIPT"); script != "" {
+			return node, script, nil
+		}
+	}
 	if cmd := strings.Fields(os.Getenv("HTMLCLAY_SVC_CMD")); len(cmd) >= 2 {
 		return cmd[0], cmd[1], nil
-	}
-	if service.Bundled() {
-		if cmd, err := service.Install(serviceRuntimeRoot(a.rt.configDir), false); err == nil && len(cmd) > 0 {
-			return cmd[0], filepath.Join(filepath.Dir(cmd[len(cmd)-1]), "svc.cjs"), nil
-		} else if err != nil {
-			a.rt.logger.Printf("Headless services: could not install the bundled runner: %v", err)
-		}
 	}
 	if cmd := strings.Fields(os.Getenv("HTMLCLAY_SERVICE_CMD")); len(cmd) > 1 {
 		script := filepath.Join(filepath.Dir(cmd[len(cmd)-1]), "svc.cjs")
@@ -78,18 +96,23 @@ func (a *app) resolveServiceRuntime() (string, string, error) {
 			return cmd[0], script, nil
 		}
 	}
-	node, err := exec.LookPath("node")
-	if err != nil {
-		return "", "", errors.New("node is not installed")
+	if devServiceRuntime != nil {
+		return devServiceRuntime()
 	}
-	if base, err := os.Getwd(); err == nil {
-		for i := 0; i < 5; i++ {
-			candidate := filepath.Join(base, "service", "svc.cjs")
-			if fileExists(candidate) {
-				abs, _ := filepath.Abs(candidate)
-				return node, abs, nil
+	if flag.Lookup("test.v") != nil {
+		node, err := exec.LookPath("node")
+		if err != nil {
+			return "", "", errors.New("node is not installed")
+		}
+		if base, err := os.Getwd(); err == nil {
+			for i := 0; i < 5; i++ {
+				candidate := filepath.Join(base, "service", "svc.cjs")
+				if fileExists(candidate) {
+					abs, _ := filepath.Abs(candidate)
+					return node, abs, nil
+				}
+				base = filepath.Dir(base)
 			}
-			base = filepath.Dir(base)
 		}
 	}
 	return "", "", errors.New("no service runner is installed")
@@ -112,10 +135,11 @@ func (a *app) ensureServiceManager() *svcrun.Manager {
 		return nil
 	}
 	d.svcMgr = svcrun.New(svcrun.Config{
-		NodePath:    node,
-		ScriptPath:  script,
-		OnPowerCall: a.headlessPowerCall,
-		Logf:        func(format string, args ...any) { a.rt.logger.Printf(format, args...) },
+		NodePath:      node,
+		ScriptPath:    script,
+		OnPowerCall:   a.headlessPowerCall,
+		OnStateChange: func(string, svcrun.State) { a.changed() },
+		Logf:          func(format string, args ...any) { a.rt.logger.Printf(format, args...) },
 	})
 	return d.svcMgr
 }
@@ -173,26 +197,84 @@ func (a *app) serviceSpecFor(rec htmlfileapps.Record) (svcrun.Spec, error) {
 	if err != nil {
 		return svcrun.Spec{}, &svcrun.ServiceError{Code: svcrun.CodeNotInstalled, Message: "The service's HTML file is missing."}
 	}
+	decl, ok := htmlfileapps.ParseDeclaration(data)
+	if !ok || !decl.IsService() || !strings.EqualFold(decl.Provides.Name, rec.ServiceName) {
+		return svcrun.Spec{}, &svcrun.ServiceError{Code: svcrun.CodeNotInstalled, Message: "The service's HTML file no longer declares this service."}
+	}
+	hash := htmlfileapps.ServiceCodeHash(data)
+	if hash == "" {
+		code := svcrun.CodeNotInstalled
+		if htmlfileapps.NeedsAnswer(rec) {
+			code = svcrun.CodeChanged
+		}
+		return svcrun.Spec{}, &svcrun.ServiceError{Code: code, Message: "The service's HTML file has no service code."}
+	}
 	code, ok := htmlfileapps.ExtractServiceScript(data)
 	if !ok {
 		return svcrun.Spec{}, &svcrun.ServiceError{Code: svcrun.CodeNotInstalled, Message: "The service's HTML file has no service code."}
 	}
-	hash := ""
-	if set, err := codeset.Of(data); err == nil {
-		hash = set.HashV2
-	} else if accepted := rec.Code.Accepted; len(accepted) > 0 {
-		hash = accepted[len(accepted)-1]
-	}
-	decl, _ := htmlfileapps.ParseDeclaration(data)
 	spec := svcrun.Spec{ID: rec.ID, Name: rec.ServiceName, CodeHash: hash, Code: code,
-		Ops: rec.Provides.Ops, KeepRunning: rec.Provides.KeepRunning}
-	if decl.IsService() {
-		spec.Powers = decl.Powers()
+		Ops: decl.Provides.Ops, KeepRunning: decl.Provides.KeepRunning, Powers: decl.Powers()}
+	if decl.Provides.IdleMs > 0 {
+		spec.IdleTimeout = time.Duration(decl.Provides.IdleMs) * time.Millisecond
 	}
-	if rec.Provides.IdleMs > 0 {
-		spec.IdleTimeout = time.Duration(rec.Provides.IdleMs) * time.Millisecond
+	if !sameProvides(rec.Provides, decl.Provides) && !htmlfileapps.NeedsAnswer(rec) {
+		if d := a.htmlFileApps; d != nil {
+			if _, err := d.store.Update(rec.ID, func(x *htmlfileapps.Record) { x.Provides = decl.Provides }); err != nil {
+				a.rt.logger.Printf("Headless services: could not record what %s provides now: %v", rec.Name, err)
+			}
+		}
 	}
 	return spec, nil
+}
+
+// sameProvides reports whether two declarations provide the same thing.
+func sameProvides(a, b *htmlfileapps.ServiceSpec) bool {
+	return reflect.DeepEqual(a, b)
+}
+
+// reconcileHeadlessService is every write path's one reconciliation: it stops a
+// running worker whose code or declaration changed, keeps the stored
+// declaration current, and starts a keepRunning service again.
+func (a *app) reconcileHeadlessService(rec htmlfileapps.Record, abs string, data []byte) {
+	d := a.htmlFileApps
+	if d == nil {
+		return
+	}
+	updated, ok := d.store.Get(rec.ID)
+	if !ok || !updated.Windowless {
+		return
+	}
+	svcHash := htmlfileapps.ServiceCodeHash(data)
+	d.svcMu.Lock()
+	mgr := d.svcMgr
+	d.svcMu.Unlock()
+	if mgr != nil {
+		switch state := mgr.State(updated.ID); state.Status {
+		case svcrun.StatusRunning, svcrun.StatusStarting, svcrun.StatusRestarting:
+			if svcHash == "" || svcHash != state.CodeHash || htmlfileapps.NeedsAnswer(updated) {
+				a.stopServiceWorker(updated.ID, svcrun.CodeChanged)
+			}
+		}
+	}
+	if htmlfileapps.NeedsAnswer(updated) {
+		return
+	}
+	decl, ok := htmlfileapps.ParseDeclaration(data)
+	if !ok || !decl.IsService() || !strings.EqualFold(decl.Provides.Name, updated.ServiceName) {
+		return
+	}
+	if !sameProvides(updated.Provides, decl.Provides) {
+		var err error
+		updated, err = d.store.Update(updated.ID, func(x *htmlfileapps.Record) { x.Provides = decl.Provides })
+		if err != nil {
+			a.rt.logger.Printf("Headless services: could not record what %s provides now: %v", updated.Name, err)
+			return
+		}
+	}
+	if updated.Owner == htmlfileapps.OwnerYours && decl.Provides.KeepRunning {
+		go a.ensureServiceRunning(updated)
+	}
 }
 
 // ensureServiceRunning starts a service whose declaration asked to keep
@@ -259,29 +341,6 @@ func (a *app) callHeadlessService(ctx context.Context, serviceName string, req s
 	return out, err
 }
 
-// headlessServiceEdited stops a running service whose code changed outside
-// HTML Clay at once, and keeps its declaration current for an edit the person
-// made on their own file.
-func (a *app) headlessServiceEdited(rec htmlfileapps.Record, abs string, data []byte, code string) {
-	accepted := ""
-	if list := rec.Code.Accepted; len(list) > 0 {
-		accepted = list[len(list)-1]
-	}
-	if code != "" && code != accepted {
-		a.stopServiceWorker(rec.ID, "code_changed")
-	}
-	if rec.Owner != htmlfileapps.OwnerYours || a.sharedOn(abs) {
-		return
-	}
-	decl, ok := htmlfileapps.ParseDeclaration(data)
-	if !ok || !decl.IsService() || decl.Provides.Name != rec.ServiceName {
-		return
-	}
-	if _, err := a.htmlFileApps.store.Update(rec.ID, func(x *htmlfileapps.Record) { x.Provides = decl.Provides }); err != nil {
-		a.rt.logger.Printf("Headless services: could not record what %s provides now: %v", rec.Name, err)
-	}
-}
-
 // headlessPowerCall brokers one call of a power from service code into the same
 // appSession an app window uses.
 func (a *app) headlessPowerCall(ctx context.Context, serviceID string, call svcrun.PowerCall) svcrun.PowerReply {
@@ -301,7 +360,8 @@ func (a *app) headlessPowerCall(ctx context.Context, serviceID string, call svcr
 }
 
 // serviceBridgeFor answers the bridge of a service, building one when it has
-// none or its code changed under it.
+// none or its code changed under it. Two callers that arrive together share one
+// bridge; the loser closes the bridge it built and never stored.
 func (a *app) serviceBridgeFor(rec htmlfileapps.Record) (*servicePowerBridge, error) {
 	d := a.htmlFileApps
 	hash := ""
@@ -310,15 +370,41 @@ func (a *app) serviceBridgeFor(rec htmlfileapps.Record) (*servicePowerBridge, er
 			hash = set.HashV2
 		}
 	}
-	if b := d.serviceBridge(rec.ID); b != nil && b.hash == hash {
-		return b, nil
+	d.svcBridgesMu.Lock()
+	if cur := d.svcBridges[rec.ID]; cur != nil && cur.hash == hash && !cur.isDead() {
+		d.svcBridgesMu.Unlock()
+		return cur, nil
 	}
-	b, err := newServicePowerBridge(a, rec, hash)
+	d.svcBridgesMu.Unlock()
+
+	nw, err := newServicePowerBridge(a, rec, hash)
 	if err != nil {
 		return nil, err
 	}
-	d.putServiceBridge(rec.ID, b)
-	return b, nil
+	d.svcBridgesMu.Lock()
+	if d.svcBridges == nil {
+		d.svcBridges = map[string]*servicePowerBridge{}
+	}
+	if cur := d.svcBridges[rec.ID]; cur != nil && cur.hash == hash && !cur.isDead() {
+		d.svcBridgesMu.Unlock()
+		nw.close()
+		return cur, nil
+	}
+	old := d.svcBridges[rec.ID]
+	d.svcBridges[rec.ID] = nw
+	d.sessions.Store(rec.ID, nw.session)
+	d.svcBridgesMu.Unlock()
+	if old != nil && old != nw {
+		old.close()
+	}
+	return nw, nil
+}
+
+// isDead reports whether the bridge has been closed.
+func (b *servicePowerBridge) isDead() bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.dead
 }
 
 // servicePowerBridge is one service's connection to HTML Clay's powers: an
@@ -357,10 +443,10 @@ func newServicePowerBridge(a *app, rec htmlfileapps.Record, hash string) (*servi
 		natives: map[string]chan string{}, waiters: map[string]waiter{}}
 	s.load = "svc1"
 	s.loaded = htmlfileapps.Loaded{Path: rec.DocumentPath, Hash: hash, Can: decl.Powers()}
-	b.session = s
-	if d := a.htmlFileApps; d != nil {
-		d.sessions.Store(rec.ID, s)
+	if set, err := codeset.Of(data); err == nil {
+		s.loaded.Unpinned = set.UnpinnedV2
 	}
+	b.session = s
 	return b, nil
 }
 
@@ -467,6 +553,17 @@ func (b *servicePowerBridge) finish(id string, reply svcrun.PowerReply) bool {
 	return true
 }
 
+// serviceInform shows a background notification where the desktop has one.
+// Tests replace it so they never pop a notification.
+var serviceInform = defaultServiceInform
+
+func defaultServiceInform(title, body string) error {
+	if runtime.GOOS == "windows" {
+		return errors.New("background notifications are unavailable on Windows")
+	}
+	return platform.Inform(title, body)
+}
+
 // native is a reply the launcher would have done itself: the clipboard, a
 // notification, and nothing else. appSession replies only with {ID, OK, Native},
 // so the original power, method and args come from the recorded bridgeCall.
@@ -501,7 +598,7 @@ func (b *servicePowerBridge) native(f htmlfileapps.Frame) bool {
 		}
 		return b.finish(f.ID, svcrun.PowerReply{OK: true, Value: json.RawMessage("null")})
 	case "notifications":
-		if err := platform.Inform(args.Title, args.Body); err != nil {
+		if err := serviceInform(args.Title, args.Body); err != nil {
 			return b.finish(f.ID, svcrun.PowerReply{Code: "unavailable", Message: err.Error()})
 		}
 		return b.finish(f.ID, svcrun.PowerReply{OK: true, Value: json.RawMessage("null")})
@@ -520,9 +617,15 @@ func (b *servicePowerBridge) workerSend(data []byte) bool {
 	b.mu.Unlock()
 	if w == nil {
 		var err error
-		nw, err := startServiceAppWorker(func(line []byte) {
+		var nw *serviceAppWorker
+		nw, err = startServiceAppWorker(func(line []byte) {
 			b.session.Frame(htmlfileapps.Frame{Type: "worker", Data: line})
 		}, func() {
+			b.mu.Lock()
+			if b.work == nw {
+				b.work = nil
+			}
+			b.mu.Unlock()
 			b.session.Frame(htmlfileapps.Frame{Type: "worker", Name: "gone"})
 		})
 		if err != nil {

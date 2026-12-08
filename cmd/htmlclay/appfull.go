@@ -506,6 +506,9 @@ func (a *app) noteAppWrite(path string, data []byte) {
 		if err := d.store.AppWrite(r.ID, code, mark, a.sharedOn(r.DocumentPath)); err != nil {
 			a.rt.logger.Printf("HTML file apps: could not record an app's write on %s: %v", r.Name, err)
 		}
+		if r.Windowless {
+			a.reconcileHeadlessService(r, canonicalPath(path), data)
+		}
 	}
 	a.changed()
 }

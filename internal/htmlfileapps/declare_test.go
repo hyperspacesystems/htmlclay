@@ -241,3 +241,52 @@ func TestServiceScriptIsHashed(t *testing.T) {
 		t.Fatal("one byte of service code changed and the hash did not")
 	}
 }
+
+// A self-closing <template/> is a template that never closes, so the browser
+// puts everything after it inside a template: a declaration or service script
+// there is not one. Bugs that fail it: a tokenizer walk that treats </template>
+// as the only way out, or a parser walk that does not skip the subtree.
+func TestSelfClosingTemplateHidesScripts(t *testing.T) {
+	const declaration = `{"window":"none","provides":{"name":"local-search","ops":{"a":{"label":"A"}}}}`
+	doc := `<!doctype html><template/><script type="text/x-clay-app">` + declaration +
+		`</script><script type="text/x-clay-service">clay.provide('a', () => 1)</script>`
+	if d, ok := ParseDeclaration([]byte(doc)); ok {
+		t.Fatalf("a declaration inside an unclosed template parsed: %+v", d)
+	}
+	if code, ok := ExtractServiceScript([]byte(doc)); ok {
+		t.Fatalf("a service script inside an unclosed template parsed: %q", code)
+	}
+	if hash := ServiceCodeHash([]byte(doc)); hash != "" {
+		t.Fatalf("ServiceCodeHash of a hidden service = %q, want empty", hash)
+	}
+}
+
+// Swapping two service script tags, or changing what the declaration provides,
+// always changes ServiceCodeHash, because it hashes the ordered script text and
+// the canonical provides block as well as the code set. Bug: hashing only
+// codeset.HashV2, which sorts the parts and so ignores the swap.
+func TestServiceCodeHash(t *testing.T) {
+	declaration := `{"window":"none","provides":{"name":"local-search","ops":{"a":{"label":"A"}}}}`
+	other := `{"window":"none","provides":{"name":"local-search","ops":{"a":{"label":"B"}}}}`
+	doc := func(d, first, second string) string {
+		return `<!doctype html><script type="text/x-clay-app">` + d + `</script>` +
+			`<script type="text/x-clay-service">` + first + `</script>` +
+			`<script type="text/x-clay-service">` + second + `</script>`
+	}
+	a := doc(declaration, "clay.provide('one', () => 1)", "clay.provide('two', () => 2)")
+	swapped := doc(declaration, "clay.provide('two', () => 2)", "clay.provide('one', () => 1)")
+	changed := doc(other, "clay.provide('one', () => 1)", "clay.provide('two', () => 2)")
+	hashA := ServiceCodeHash([]byte(a))
+	if hashA == "" {
+		t.Fatal("ServiceCodeHash of a service is empty")
+	}
+	if again := ServiceCodeHash([]byte(a)); again != hashA {
+		t.Fatalf("ServiceCodeHash is not stable: %q, then %q", hashA, again)
+	}
+	if got := ServiceCodeHash([]byte(swapped)); got == hashA {
+		t.Fatal("swapping two service scripts did not change ServiceCodeHash")
+	}
+	if got := ServiceCodeHash([]byte(changed)); got == hashA {
+		t.Fatal("changing what the declaration provides did not change ServiceCodeHash")
+	}
+}

@@ -843,14 +843,21 @@ func (a *app) runAppEffect(e appcore.Effect) *appcore.Refusal {
 	}
 	switch e.Type {
 	case "app.open":
+		if r.Windowless {
+			return &appcore.Refusal{Code: appcore.RefuseAppFailed}
+		}
 		if err := a.openApp(r); err != nil {
 			a.rt.logger.Printf("Could not open %s: %v", r.LauncherPath, err)
 			return &appcore.Refusal{Code: appcore.RefuseAppFailed}
 		}
 		return nil
 	case "app.reveal":
-		if err := a.revealPath(r.LauncherPath); err != nil {
-			a.rt.logger.Printf("Could not show %s: %v", r.LauncherPath, err)
+		reveal := r.LauncherPath
+		if r.Windowless {
+			reveal = r.DocumentPath
+		}
+		if err := a.revealPath(reveal); err != nil {
+			a.rt.logger.Printf("Could not show %s: %v", reveal, err)
 			return &appcore.Refusal{Code: appcore.RefuseAppFailed}
 		}
 		return nil

@@ -41,7 +41,9 @@ type Config struct {
 	ScriptPath string
 	// OnPowerCall brokers one call of a power into HTML Clay.
 	OnPowerCall func(ctx context.Context, serviceID string, call PowerCall) PowerReply
-	Logf        func(format string, args ...any)
+	// OnStateChange is called, outside every lock, when a service's state moves.
+	OnStateChange func(serviceID string, st State)
+	Logf          func(format string, args ...any)
 
 	MaxConcurrentPerService int
 	MaxReplyBytes           int64
@@ -105,6 +107,32 @@ func New(cfg Config) *Manager {
 func (m *Manager) logf(format string, args ...any) {
 	if m.cfg.Logf != nil {
 		m.cfg.Logf(format, args...)
+	}
+}
+
+// trackGoroutine starts fn as a goroutine the manager waits for in Close. It
+// answers false, without starting anything, once the manager is closed, so a
+// goroutine never joins the wait group after Close began waiting.
+func (m *Manager) trackGoroutine(fn func()) bool {
+	m.mu.Lock()
+	if m.closed {
+		m.mu.Unlock()
+		return false
+	}
+	m.wg.Add(1)
+	m.mu.Unlock()
+	go func() {
+		defer m.wg.Done()
+		fn()
+	}()
+	return true
+}
+
+// notifyState tells the host a service's state moved. It runs outside every
+// manager lock.
+func (m *Manager) notifyState(serviceID string) {
+	if m.cfg.OnStateChange != nil {
+		m.cfg.OnStateChange(serviceID, m.State(serviceID))
 	}
 }
 
@@ -279,6 +307,11 @@ func (m *Manager) stateLocked(spec Spec) *serviceState {
 		st = &serviceState{}
 		m.states[spec.ID] = st
 	}
+	if st.hash != "" && st.hash != spec.CodeHash {
+		st.failed = false
+		st.crashes = nil
+		st.lastErr = ""
+	}
 	st.name, st.hash, st.keep = spec.Name, spec.CodeHash, spec.KeepRunning
 	return st
 }
@@ -331,7 +364,7 @@ func (m *Manager) ensure(ctx context.Context, spec Spec) (*worker, error) {
 		nw := &worker{mgr: m, spec: spec, status: StatusStarting, ready: make(chan struct{})}
 		m.workers[spec.ID] = nw
 		m.mu.Unlock()
-		if err := nw.start(); err != nil {
+		if err := nw.start(ctx); err != nil {
 			m.mu.Lock()
 			if m.workers[spec.ID] == nw {
 				delete(m.workers, spec.ID)
@@ -456,7 +489,7 @@ func (m *Manager) workerEnv() []string {
 }
 
 // start launches the worker and waits for its ready line.
-func (w *worker) start() error {
+func (w *worker) start(ctx context.Context) error {
 	m := w.mgr
 	script := m.cfg.ScriptPath
 	if real, err := filepath.EvalSymlinks(script); err == nil {
@@ -465,6 +498,19 @@ func (w *worker) start() error {
 	if m.cfg.NodePath == "" || script == "" {
 		return w.failed(&ServiceError{Code: CodeNotInstalled, Message: "This build cannot run headless service apps."})
 	}
+	m.mu.Lock()
+	if m.closed {
+		m.mu.Unlock()
+		return w.failed(&ServiceError{Code: CodeHostStopped, Message: "HTML Clay is shutting down."})
+	}
+	wgTracked := true
+	m.wg.Add(1)
+	m.mu.Unlock()
+	defer func() {
+		if wgTracked {
+			m.wg.Done()
+		}
+	}()
 	cmd := exec.Command(m.cfg.NodePath, "--permission", "--allow-fs-read="+script, "--no-addons",
 		"--disallow-code-generation-from-strings", script)
 	cmd.Env = m.workerEnv()
@@ -495,7 +541,11 @@ func (w *worker) start() error {
 	w.readDone = make(chan struct{})
 	w.mu.Unlock()
 
-	go w.read(stdout)
+	go func() {
+		defer m.wg.Done()
+		w.read(stdout)
+	}()
+	wgTracked = false
 
 	mentions := make([]bootOp, 0, len(w.spec.Ops))
 	for name, op := range w.spec.Ops {
@@ -516,6 +566,8 @@ func (w *worker) start() error {
 	defer timer.Stop()
 	select {
 	case <-w.ready:
+	case <-ctx.Done():
+		return contextError(ctx)
 	case <-timer.C:
 		w.stop(CodeTimeout)
 		return w.failed(&ServiceError{Code: CodeTimeout, Message: "The service took too long to start."})
@@ -782,9 +834,20 @@ func (w *worker) handle(msg message) {
 		}
 		w.mu.Unlock()
 		w.markReady()
+		w.mgr.notifyState(w.spec.ID)
 	case "boot_error":
 		w.failed(&ServiceError{Code: CodeFailed, Message: "The service could not load: " + msg.Message})
-		w.stop(CodeFailed)
+		w.mu.Lock()
+		if w.stopping == "" {
+			w.stopping = CodeFailed
+		}
+		stdin := w.stdin
+		w.mu.Unlock()
+		w.closeOnce.Do(func() {
+			if stdin != nil {
+				_ = stdin.Close()
+			}
+		})
 	case "result":
 		w.mu.Lock()
 		c := w.calls[msg.ID]
@@ -850,9 +913,7 @@ func (w *worker) powerCall(msg message) {
 		cancel()
 		return
 	}
-	w.mgr.wg.Add(1)
-	go func() {
-		defer w.mgr.wg.Done()
+	tracked := w.mgr.trackGoroutine(func() {
 		defer func() {
 			w.mu.Lock()
 			delete(w.power, msg.ID)
@@ -860,7 +921,9 @@ func (w *worker) powerCall(msg message) {
 			cancel()
 		}()
 		reply := PowerReply{Code: "unavailable"}
-		if w.mgr.cfg.OnPowerCall != nil {
+		if msg.Power == "net" && msg.Method == "fetch" {
+			reply = brokerFetch(ctx, msg.Args)
+		} else if w.mgr.cfg.OnPowerCall != nil {
 			call := PowerCall{ID: msg.ID, Power: msg.Power, Method: msg.Method, Args: msg.Args,
 				OnEvent: func(stream string, data json.RawMessage) {
 					_ = w.send(message{Type: "power_event", ID: msg.ID, Stream: stream, Data: data})
@@ -872,7 +935,10 @@ func (w *worker) powerCall(msg message) {
 			value = nil
 		}
 		_ = w.send(message{Type: "power_reply", ID: msg.ID, Ok: reply.OK, Value: value, Code: reply.Code, Message: reply.Message})
-	}()
+	})
+	if !tracked {
+		cancel()
+	}
 }
 
 // stop ends this worker: its calls fail with reason, then the process goes.
@@ -893,19 +959,18 @@ func (w *worker) stop(reason string) {
 	w.power = map[string]context.CancelFunc{}
 	stdin := w.stdin
 	w.mu.Unlock()
-	for _, c := range calls {
-		w.failCall(c, &ServiceError{Code: reason, Message: "The service stopped."})
-	}
-	for id, cancel := range power {
-		cancel()
-		_ = w.send(message{Type: "power_reply", ID: id, Ok: false, Code: CodeCancelled, Message: "The service stopped."})
-	}
-	w.markReady()
 	w.closeOnce.Do(func() {
 		if stdin != nil {
 			_ = stdin.Close()
 		}
 	})
+	for _, c := range calls {
+		w.failCall(c, &ServiceError{Code: reason, Message: "The service stopped."})
+	}
+	for _, cancel := range power {
+		cancel()
+	}
+	w.markReady()
 	w.waitExit(stopGrace)
 	w.mu.Lock()
 	w.status = StatusStopped
@@ -916,6 +981,7 @@ func (w *worker) stop(reason string) {
 		delete(m.workers, w.spec.ID)
 	}
 	m.mu.Unlock()
+	m.notifyState(w.spec.ID)
 }
 
 // waitExit waits for the process to end, killing it when it does not.
@@ -988,6 +1054,7 @@ func (w *worker) reap() {
 
 // crashed records a crash and decides whether to start the code again.
 func (m *Manager) crashed(w *worker, keep bool) {
+	defer m.notifyState(w.spec.ID)
 	now := time.Now()
 	m.mu.Lock()
 	st := m.stateLocked(w.spec)
@@ -1020,9 +1087,7 @@ func (m *Manager) crashed(w *worker, keep bool) {
 	st.restart = true
 	spec := w.spec
 	m.mu.Unlock()
-	m.wg.Add(1)
-	go func() {
-		defer m.wg.Done()
+	m.trackGoroutine(func() {
 		select {
 		case <-time.After(backoff):
 		case <-m.done():
@@ -1043,7 +1108,7 @@ func (m *Manager) crashed(w *worker, keep bool) {
 			st.restart = false
 		}
 		m.mu.Unlock()
-	}()
+	})
 }
 
 // done answers a channel that closes when the manager does.

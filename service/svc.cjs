@@ -16,20 +16,39 @@ const stdin = process.stdin;
 const util = require('node:util');
 const mod = require('node:module');
 
-// Everything the service prints goes to stderr, so its own logs never corrupt
-// the NDJSON on stdout.
-for (const name of ['log', 'info', 'warn', 'error', 'debug', 'trace', 'dir', 'table']) {
-  console[name] = (...args) => {
-    try {
-      process.stderr.write(util.format(...args) + '\n');
-    } catch {}
-  };
+// Everything the service prints, and anything it writes to stdout, goes to
+// stderr, so its own logs never corrupt the NDJSON on stdout.
+const stderrWrite = process.stderr.write.bind(process.stderr);
+try {
+  Object.defineProperty(process.stdout, 'write', {
+    value: (...args) => stderrWrite(...args),
+    writable: false,
+    configurable: false,
+  });
+} catch {}
+const { Console } = require('node:console');
+const serviceConsole = new Console(process.stderr, process.stderr);
+try {
+  Object.defineProperty(globalThis, 'console', {
+    value: serviceConsole,
+    writable: false,
+    configurable: false,
+  });
+} catch {
+  globalThis.console = serviceConsole;
+}
+
+function trySendFrame(obj) {
+  try {
+    writeRaw(JSON.stringify(obj) + '\n');
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, err };
+  }
 }
 
 function sendFrame(obj) {
-  try {
-    writeRaw(JSON.stringify(obj) + '\n');
-  } catch {}
+  trySendFrame(obj);
 }
 
 function denied(message) {
@@ -83,35 +102,117 @@ function blockedHost(rawHost) {
   return false;
 }
 
-// fetch reaches the internet and nothing on this computer: a service cannot
-// ask HTML Clay's own control port, another local program, or a cloud metadata
-// endpoint what it may do.
-const realFetch = globalThis.fetch;
-if (typeof realFetch === 'function') {
-  const clayFetch = (input, init) => {
-    let url;
-    try {
-      if (input instanceof URL) url = input;
-      else if (input && typeof input === 'object' && typeof input.url === 'string') url = new URL(input.url);
-      else url = new URL(String(input));
-    } catch (err) {
-      throw denied('This URL cannot be read: ' + (err && err.message));
-    }
-    if (url.protocol !== 'http:' && url.protocol !== 'https:') {
-      throw denied('Headless service apps may only fetch http and https URLs.');
-    }
-    if (blockedHost(url.hostname)) {
-      throw denied('Headless service apps may not reach this computer or a private network.');
-    }
-    const options = Object.assign({}, init, { redirect: 'error' });
-    return realFetch.call(globalThis, input, options);
-  };
-  try {
-    Object.defineProperty(globalThis, 'fetch', { value: clayFetch, writable: false, configurable: false });
-  } catch {}
+// fetch reaches the internet through HTML Clay and nothing on this computer: a
+// service cannot ask HTML Clay's own control port, another local program, or a
+// cloud metadata endpoint what it may do. HTML Clay does the network call
+// itself, checking every address and refusing every redirect, so no dispatcher,
+// no redirect and no DNS answer can route around this.
+const RequestCtor = globalThis.Request;
+const HeadersCtor = globalThis.Headers;
+const ResponseCtor = globalThis.Response;
+const requestUrlGetter = RequestCtor && Object.getOwnPropertyDescriptor(RequestCtor.prototype, 'url')
+  ? Object.getOwnPropertyDescriptor(RequestCtor.prototype, 'url').get
+  : null;
+
+function fetchInputURL(input) {
+  if (typeof RequestCtor === 'function' && requestUrlGetter && input instanceof RequestCtor) {
+    return requestUrlGetter.call(input);
+  }
+  if (input instanceof URL) return input.href;
+  if (typeof input === 'string') return input;
+  throw denied('fetch requires a URL string, URL, or Request.');
 }
 
-// Node's own escape hatches, closed before any service code runs.
+async function fetchBody(init, input, method) {
+  if (init && Object.prototype.hasOwnProperty.call(init, 'body') && init.body !== undefined && init.body !== null) {
+    const body = init.body;
+    if (typeof body === 'string') return Buffer.from(body, 'utf8');
+    if (body instanceof Uint8Array) return Buffer.from(body.buffer, body.byteOffset, body.byteLength);
+    if (body instanceof ArrayBuffer) return Buffer.from(body);
+    if (ArrayBuffer.isView(body)) return Buffer.from(body.buffer, body.byteOffset, body.byteLength);
+    throw denied('The fetch body must be text or bytes.');
+  }
+  if (method !== 'GET' && method !== 'HEAD' && typeof RequestCtor === 'function' && input instanceof RequestCtor) {
+    return Buffer.from(await input.arrayBuffer());
+  }
+  return Buffer.alloc(0);
+}
+
+const clayFetch = async (input, init) => {
+  const options = init && typeof init === 'object' ? init : {};
+  const rawUrl = fetchInputURL(input);
+  let parsed;
+  try {
+    parsed = new URL(rawUrl);
+  } catch (err) {
+    throw denied('This URL cannot be read: ' + String((err && err.message) || err));
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    throw denied('Headless service apps may only fetch http and https URLs.');
+  }
+  const fromRequest = typeof RequestCtor === 'function' && input instanceof RequestCtor ? input : null;
+  const method = String(options.method || (fromRequest && fromRequest.method) || 'GET').toUpperCase();
+  const headers = {};
+  const source = options.headers !== undefined ? options.headers : fromRequest ? fromRequest.headers : undefined;
+  if (source !== undefined && source !== null) {
+    new HeadersCtor(source).forEach((value, key) => {
+      headers[key] = value;
+    });
+  }
+  const body = await fetchBody(options, input, method);
+  const reply = await powerRequest('net', 'fetch', {
+    url: parsed.href,
+    method,
+    headers,
+    bodyBase64: body.length ? body.toString('base64') : '',
+  }, options.signal);
+  if (!reply.ok) {
+    if (reply.code === 'ERR_ACCESS_DENIED') throw denied(reply.message || 'Fetch blocked.');
+    throw failure(reply);
+  }
+  const value = valueOf(reply) || {};
+  const status = Number(value.status) || 200;
+  const responseInit = { status, statusText: value.statusText || '', headers: value.headers || {} };
+  const bytes = Buffer.from(value.bodyBase64 || '', 'base64');
+  if (status === 204 || status === 205 || status === 304) {
+    return new ResponseCtor(null, responseInit);
+  }
+  return new ResponseCtor(bytes, responseInit);
+};
+try {
+  Object.defineProperty(globalThis, 'fetch', { value: clayFetch, writable: false, configurable: false });
+} catch {}
+
+// The network clients and Node internals a service might use to reach around
+// HTML Clay's fetch are closed before any service code runs.
+function lockGlobal(name, value) {
+  try {
+    Object.defineProperty(globalThis, name, { value, writable: false, configurable: false });
+  } catch {
+    try {
+      globalThis[name] = value;
+    } catch {}
+  }
+}
+function disabledConstructor(message) {
+  return function () {
+    throw denied(message);
+  };
+}
+lockGlobal('WebSocket', disabledConstructor('WebSocket is disabled in headless service apps.'));
+lockGlobal('EventSource', disabledConstructor('EventSource is disabled in headless service apps.'));
+try {
+  Object.defineProperty(globalThis, Symbol.for('undici.globalDispatcher.1'), {
+    value: Object.freeze({
+      dispatch() {
+        throw denied('Direct network dispatch is disabled in headless service apps.');
+      },
+    }),
+    writable: false,
+    configurable: false,
+  });
+} catch {}
+
 try {
   Object.defineProperty(process, 'getBuiltinModule', { value: undefined, writable: false, configurable: false });
 } catch {}
@@ -135,6 +236,15 @@ try {
       const err = new Error('Internal bindings are disabled');
       err.code = 'ERR_ACCESS_DENIED';
       throw err;
+    },
+    writable: false,
+    configurable: false,
+  });
+} catch {}
+try {
+  Object.defineProperty(process, 'kill', {
+    value: () => {
+      throw denied('Signalling processes is disabled in headless service apps.');
     },
     writable: false,
     configurable: false,
@@ -215,7 +325,10 @@ const powerClients = {
       kept: () => callValue('files', 'kept', null),
       readText: (handle, path) => op('readText')(handle, path),
       readBytes: (handle, path) => op('readBytes')(handle, path).then(base64ToBytes),
-      writeText: (handle, path, text) => op('writeText')(handle, path, { text: String(text) }),
+      writeText: (handle, path, text) => {
+        if (typeof text !== 'string') throw new TypeError('files.writeText takes the text to write.');
+        return op('writeText')(handle, path, { text });
+      },
       writeBytes: (handle, path, bytes) => op('writeBytes')(handle, path, { bytes: bytesToBase64(bytes) }),
       list: (handle, path) => op('list')(handle, path),
       stat: (handle, path) => op('stat')(handle, path),
@@ -241,7 +354,10 @@ const powerClients = {
       },
       readText: (path) => op('readText')(path),
       readBytes: (path) => op('readBytes')(path).then(base64ToBytes),
-      writeText: (path, text) => op('writeText')(path, { text: String(text) }),
+      writeText: (path, text) => {
+        if (typeof text !== 'string') throw new TypeError('full-access.writeText takes the text to write.');
+        return op('writeText')(path, { text });
+      },
       writeBytes: (path, bytes) => op('writeBytes')(path, { bytes: bytesToBase64(bytes) }),
       list: (path) => op('list')(path),
       stat: (path) => op('stat')(path),
@@ -256,13 +372,19 @@ const powerClients = {
     },
   }),
   clipboard: () => ({
-    writeText: (text) => callValue('clipboard', 'writeText', { text: String(text) }),
+    writeText: (text) => {
+      if (typeof text !== 'string') throw new TypeError('clipboard.writeText takes the text to copy.');
+      return callValue('clipboard', 'writeText', { text });
+    },
     readText: () => callValue('clipboard', 'readText', null),
   }),
   notifications: () => ({
     show: (options) => {
       const opts = options || {};
-      return callValue('notifications', 'show', { title: String(opts.title), body: opts.body, tag: opts.tag });
+      if (typeof opts.title !== 'string' || !opts.title.trim()) {
+        throw new TypeError('notifications.show takes a title.');
+      }
+      return callValue('notifications', 'show', { title: opts.title, body: opts.body, tag: opts.tag });
     },
   }),
   data: () => ({
@@ -305,6 +427,10 @@ try {
 // Every import the service code itself makes is refused, so it cannot reach a
 // module no power brokers.
 let allowedEntry = '';
+if (typeof mod.registerHooks !== 'function') {
+  sendFrame({ type: 'boot_error', message: 'Node 24 module.registerHooks is required.' });
+  process.exit(3);
+}
 try {
   mod.registerHooks({
     resolve(specifier, context, nextResolve) {
@@ -318,7 +444,8 @@ try {
     },
   });
 } catch (err) {
-  process.stderr.write('service: no module hooks: ' + String((err && err.message) || err) + '\n');
+  sendFrame({ type: 'boot_error', message: 'Could not install module hooks: ' + String((err && err.message) || err) });
+  process.exit(3);
 }
 
 function invoke(message) {
@@ -339,7 +466,11 @@ function invoke(message) {
   const api = Object.freeze({
     signal: controller.signal,
     progress(data) {
-      sendFrame({ type: 'progress', id: message.id, data: data === undefined ? null : data });
+      const sent = trySendFrame({ type: 'progress', id: message.id, data: data === undefined ? null : data });
+      if (!sent.ok) {
+        process.stderr.write('service: a progress value could not be serialized to JSON: ' +
+          String((sent.err && sent.err.message) || sent.err) + '\n');
+      }
     },
     caller: Object.freeze(message.caller && typeof message.caller === 'object' ? message.caller : {}),
   });
@@ -352,7 +483,16 @@ function invoke(message) {
   result.then(
     (value) => {
       inFlight.delete(message.id);
-      sendFrame({ type: 'result', id: message.id, ok: true, value: value === undefined ? null : value });
+      const sent = trySendFrame({ type: 'result', id: message.id, ok: true, value: value === undefined ? null : value });
+      if (!sent.ok) {
+        trySendFrame({
+          type: 'result',
+          id: message.id,
+          ok: false,
+          code: 'service_failed',
+          message: 'The result could not be serialized to JSON: ' + String((sent.err && sent.err.message) || sent.err),
+        });
+      }
     },
     (err) => {
       inFlight.delete(message.id);

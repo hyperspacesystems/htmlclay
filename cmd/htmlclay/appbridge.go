@@ -522,6 +522,7 @@ func (s *appSession) codeChange(ctx context.Context, rec htmlfileapps.Record, in
 	if err := d.store.AcceptCode(recNow.ID, target, mark, reach); err != nil {
 		return gateOut{step: htmlfileapps.StepRefuse, code: "io_error"}, false
 	}
+	s.a.reconcileHeadlessService(recNow, recNow.DocumentPath, data)
 	s.a.saveSnapshot(recNow.ID, after)
 	s.a.logApp(recNow.ID, htmlfileapps.Activity{Kind: "code-change", Code: target})
 	s.a.changed()
