@@ -43,9 +43,17 @@ func (a *app) openFile(filePath string) {
 // openPath opens one file the way an OS open does and says why not. The Mac app
 // shows the refusal itself (file.open), so this sends no notification.
 func (a *app) openPath(filePath string) *appcore.Refusal {
-	target, refusal := a.documentURL(filePath)
+	target, servedDoc, refusal := a.documentTarget(filePath)
 	if refusal != nil {
 		return refusal
+	}
+	// On a cold start opening a document inside a served folder, wait for the
+	// live-room service to attach and reconcile roots before handing the browser
+	// the URL so the first save does not race startup with a 503. Loose files
+	// skip this wait, and startServed itself stays non-blocking so update health
+	// reports immediately while a bundled service unpacks.
+	if servedDoc && a.service != nil && a.service.enabled() {
+		a.service.waitReady(serviceSpawnTimeout)
 	}
 	a.launchBrowser(target)
 	return nil
@@ -84,12 +92,17 @@ func (a *app) validateDocumentPath(filePath string) (string, *appcore.Refusal) {
 // address it serves at. It is all of opening except showing the page, which the
 // browser or a document app's window does.
 func (a *app) documentURL(filePath string) (string, *appcore.Refusal) {
+	target, _, refusal := a.documentTarget(filePath)
+	return target, refusal
+}
+
+func (a *app) documentTarget(filePath string) (string, bool, *appcore.Refusal) {
 	absPath, refusal := a.validateDocumentPath(filePath)
 	if refusal != nil {
-		return "", refusal
+		return "", false, refusal
 	}
 	if rec, ok := a.installedAppAtPath(absPath); ok {
-		return a.documentURLForApp(rec)
+		return a.documentTargetForApp(rec)
 	}
 	// A file inside a served folder is opened where it is served, not by a site of
 	// its own: the served host is its only writer.
@@ -102,15 +115,15 @@ func (a *app) documentURL(filePath string) (string, *appcore.Refusal) {
 		}
 		a.rt.logger.Printf("Serving %s at %s", filepath.Base(absPath), owner.URL())
 		a.noteOpen(absPath, recents.HowServed, true)
-		return owner.URL(), nil
+		return owner.URL(), true, nil
 	}
 
 	target, ok := a.serveFile(absPath, session.ViaOsOpen)
 	if !ok {
-		return "", &appcore.Refusal{Code: appcore.RefuseFailed}
+		return "", false, &appcore.Refusal{Code: appcore.RefuseFailed}
 	}
 	a.rt.logger.Printf("Serving %s at %s", filepath.Base(absPath), target)
-	return target, nil
+	return target, false, nil
 }
 
 // serveFile registers absPath in its site with the provenance via, records the

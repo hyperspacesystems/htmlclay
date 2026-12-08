@@ -8,11 +8,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/panphora/htmlclay/internal/appcore"
+	"github.com/panphora/htmlclay/internal/platform"
 	"github.com/panphora/htmlclay/internal/service"
 )
 
@@ -331,4 +333,161 @@ func TestServiceQuitClosesIt(t *testing.T) {
 
 	a.shutdown()
 	waitForServiceGone(t, a, 8*time.Second)
+}
+
+// slowServiceTarget points HTMLCLAY_SERVICE_CMD at a wrapper that waits before it
+// runs the stub service, so a host that does not wait for its service answers a
+// save made right after startup with the retryable 503.
+func slowServiceTarget(t *testing.T, delay string) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("the slow wrapper is a shell script")
+	}
+	stubServiceCommand(t)
+	t.Setenv("HTMLCLAY_STUB_ADMIT", "stale")
+	parts := strings.Fields(os.Getenv("HTMLCLAY_SERVICE_CMD"))
+	for i, part := range parts {
+		parts[i] = "'" + part + "'"
+	}
+	script := filepath.Join(t.TempDir(), "slow-service")
+	if err := os.WriteFile(script, []byte("#!/bin/sh\nsleep "+delay+"\nexec "+strings.Join(parts, " ")+"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HTMLCLAY_SERVICE_CMD", script)
+}
+
+// newColdStartServiceApp builds an app the way main does at launch with a folder
+// already being served: the runner first, then the folder's config entry, then
+// startServed, which is the call that opens the folder's address.
+func newColdStartServiceApp(t *testing.T, home, dir string) *app {
+	t.Helper()
+	a := buildTestApp(t, home, t.TempDir())
+	a.rt.port = servedTestPort
+	a.service = newServiceRunner(a)
+	t.Cleanup(func() {
+		if a.service != nil {
+			a.service.close()
+		}
+		if a.served != nil {
+			a.served.Close()
+		}
+	})
+	if _, err := a.rt.cfg.AddServedFolder(dir, platform.DirIdentity(dir), "notes"); err != nil {
+		t.Fatalf("AddServedFolder: %v", err)
+	}
+	a.startServed()
+	return a
+}
+
+// TestWaitReadyWaitsUntilServiceAttached is the cold start: startServed returns
+// promptly while the slow service unpacks/starts, and openPath waits for the
+// service to attach before launching the browser so the first save on the
+// folder's address is decided by the service instead of the host's retryable 503.
+func TestWaitReadyWaitsUntilServiceAttached(t *testing.T) {
+	slowServiceTarget(t, "1")
+	home := evalTempHome(t)
+	dir := filepath.Join(home, "notes")
+	doc := filepath.Join(dir, "index.html")
+	writeTestFile(t, doc, servedTestDocument)
+
+	started := time.Now()
+	a := newColdStartServiceApp(t, home, dir)
+	if startElapsed := time.Since(started); startElapsed > 500*time.Millisecond {
+		t.Fatalf("startServed took %v, want it not to block on the slow service", startElapsed)
+	}
+	var openedURL string
+	a.rt.launchBrowser = func(u string) error {
+		openedURL = u
+		return nil
+	}
+	if refusal := a.openPath(doc); refusal != nil {
+		t.Fatalf("openPath refused: %+v", refusal)
+	}
+	if waited := time.Since(started); waited < 500*time.Millisecond {
+		t.Fatalf("openPath returned after %v, want it to wait for the slow service", waited)
+	}
+	if openedURL == "" {
+		t.Fatal("openPath did not launch the browser with the served URL")
+	}
+	if state := a.service.state(); state != appcore.ServiceRunning {
+		t.Fatalf("host.service = %q after openPath, want %q", state, appcore.ServiceRunning)
+	}
+	if !a.service.waitReady(5 * time.Second) {
+		t.Fatal("waitReady = false with the service attached")
+	}
+
+	sent := strings.Replace(servedTestDocument, "<p>first</p>", "<p>second</p>", 1)
+	rec := servedPageSave(t, a, servedHostName("notes", servedTestPort), "index.html", sent, nil)
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("the first save after startup = %d (%s), want the service's 409 stale", rec.Code, rec.Body.String())
+	}
+}
+
+// TestOpenPathLooseFileDoesNotWaitForService ensures opening an unserved loose
+// HTML file never blocks on the live-room service starting for another served folder.
+func TestOpenPathLooseFileDoesNotWaitForService(t *testing.T) {
+	slowServiceTarget(t, "2")
+	home := evalTempHome(t)
+	dir := filepath.Join(home, "notes")
+	writeTestFile(t, filepath.Join(dir, "index.html"), servedTestDocument)
+	loose := filepath.Join(home, "loose.htmlclay")
+	writeTestFile(t, loose, servedTestDocument)
+
+	a := newColdStartServiceApp(t, home, dir)
+	a.rt.launchBrowser = func(string) error { return nil }
+	started := time.Now()
+	if refusal := a.openPath(loose); refusal != nil {
+		t.Fatalf("openPath(loose) refused: %+v", refusal)
+	}
+	if elapsed := time.Since(started); elapsed > 500*time.Millisecond {
+		t.Fatalf("openPath(loose) waited %v on the slow served-folder service, want immediate launch", elapsed)
+	}
+}
+
+// TestWaitReadyReturnsPromptlyWhenServiceExitsOrDisabled keeps startup instant
+// when there is no service to wait for: no program at all, or a program that
+// exits before it attaches.
+func TestWaitReadyReturnsPromptlyWhenServiceExitsOrDisabled(t *testing.T) {
+	if service.Bundled() {
+		t.Skip("a bundled build always runs its own service")
+	}
+
+	t.Run("no service program", func(t *testing.T) {
+		t.Setenv("HTMLCLAY_SERVICE_CMD", "")
+		a := buildTestApp(t, evalTempHome(t), t.TempDir())
+		r := newServiceRunner(a)
+		started := time.Now()
+		if r.waitReady(5 * time.Second) {
+			t.Fatal("waitReady = true with no service program")
+		}
+		if elapsed := time.Since(started); elapsed > 50*time.Millisecond {
+			t.Fatalf("waitReady took %v with no service program, want an immediate false", elapsed)
+		}
+	})
+
+	t.Run("the program exits at once", func(t *testing.T) {
+		if runtime.GOOS == "windows" {
+			t.Skip("the dead wrapper is a shell script")
+		}
+		dead := filepath.Join(t.TempDir(), "dead-service")
+		if err := os.WriteFile(dead, []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("HTMLCLAY_SERVICE_CMD", dead)
+		a := buildTestApp(t, evalTempHome(t), t.TempDir())
+		a.rt.port = servedTestPort
+		r := newServiceRunner(a)
+		a.service = r
+		t.Cleanup(r.close)
+		a.rt.syncHeld.Store(true)
+		r.want()
+
+		started := time.Now()
+		if r.waitReady(5 * time.Second) {
+			t.Fatal("waitReady = true after the service program exited")
+		}
+		if elapsed := time.Since(started); elapsed > 2*time.Second {
+			t.Fatalf("waitReady took %v after the service exited, want the state change to wake it", elapsed)
+		}
+	})
 }

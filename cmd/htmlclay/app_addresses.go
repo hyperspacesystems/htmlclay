@@ -412,32 +412,37 @@ func (a *app) ensureAppAddress(rec htmlfileapps.Record) htmlfileapps.Record {
 }
 
 func (a *app) documentURLForApp(rec htmlfileapps.Record) (string, *appcore.Refusal) {
+	target, _, refusal := a.documentTargetForApp(rec)
+	return target, refusal
+}
+
+func (a *app) documentTargetForApp(rec htmlfileapps.Record) (string, bool, *appcore.Refusal) {
 	absPath, err := filepath.Abs(rec.DocumentPath)
 	if err != nil {
-		return "", &appcore.Refusal{Code: appcore.RefuseFailed}
+		return "", false, &appcore.Refusal{Code: appcore.RefuseFailed}
 	}
 	if _, err := os.Stat(absPath); os.IsNotExist(err) {
-		return "", &appcore.Refusal{Code: appcore.RefuseFileMissing}
+		return "", false, &appcore.Refusal{Code: appcore.RefuseFileMissing}
 	}
 	absPath, err = resolveSymlinks(absPath)
 	if err != nil {
-		return "", &appcore.Refusal{Code: appcore.RefuseFailed}
+		return "", false, &appcore.Refusal{Code: appcore.RefuseFailed}
 	}
 	if _, ok := session.ContainWithinHome(a.rt.home, absPath); !ok {
-		return "", &appcore.Refusal{Code: appcore.RefuseFileOutsideHome}
+		return "", false, &appcore.Refusal{Code: appcore.RefuseFileOutsideHome}
 	}
 	rec = a.ensureAppAddress(rec)
 	if owner, err := a.ResolveDocument(absPath); err == nil && owner.Kind == OwnerServed {
 		target := fileURL(siteHost(rec.Address, a.rt.port), owner.RelativePath)
 		a.noteOpen(absPath, recents.HowServed, true)
-		return target, nil
+		return target, true, nil
 	}
 	s, rel, ok := a.routeAppSite(rec, absPath, session.ViaOsOpen)
 	if !ok {
-		return "", &appcore.Refusal{Code: appcore.RefuseFailed}
+		return "", false, &appcore.Refusal{Code: appcore.RefuseFailed}
 	}
 	a.noteOpen(absPath, recents.HowFile, true)
-	return s.url(rel), nil
+	return s.url(rel), false, nil
 }
 
 func (a *app) appURLWithoutOpen(rec htmlfileapps.Record) (string, bool) {

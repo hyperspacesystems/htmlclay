@@ -27,6 +27,7 @@ import (
 	"time"
 
 	"github.com/panphora/htmlclay/internal/clayruntime"
+	"github.com/panphora/htmlclay/internal/confirm"
 	"github.com/panphora/htmlclay/internal/logging"
 	"github.com/panphora/htmlclay/internal/server"
 	"github.com/panphora/htmlclay/internal/session"
@@ -105,6 +106,13 @@ func run(root string, stdout io.Writer, stdin io.Reader) error {
 	// The version store, blockeditor-state sidecars included, lives under the served folder,
 	// so a restart on the same folder reopens the history a real install would keep.
 	srv := server.New(ln, mgr, logger, versions.New(filepath.Join(resolved, stateDir, "versions")))
+	// Headless test fixture: deny out-of-scope read prompts immediately instead
+	// of raising a native OS dialog on the operator's desktop during conformance runs.
+	srv.SetHooks(server.Hooks{
+		Confirm: func(context.Context, confirm.Ask) (confirm.Reply, error) {
+			return confirm.Reply{Choice: confirm.ChoiceDeny}, nil
+		},
+	})
 	baseURL := "http://" + srv.Host()
 
 	paths, err := fixtureDocuments(resolved)

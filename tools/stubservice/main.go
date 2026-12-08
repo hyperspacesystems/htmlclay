@@ -159,6 +159,14 @@ func (s stub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch r.URL.Path {
+	case "/v1/admit":
+		// A save asks the service to admit its write. A test that wants the service
+		// to decide the write sets HTMLCLAY_STUB_ADMIT to the refusal code.
+		if code := os.Getenv("HTMLCLAY_STUB_ADMIT"); code != "" {
+			writeJSON(w, map[string]any{"decision": "refuse", "status": http.StatusConflict, "code": code})
+			return
+		}
+		http.Error(w, http.StatusText(http.StatusNotFound), http.StatusNotFound)
 	case "/v1/flush":
 		writeJSON(w, s.flush())
 	case "/v1/roots":

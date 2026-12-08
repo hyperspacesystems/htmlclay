@@ -1580,13 +1580,16 @@ func (a *app) resolveLaunch(record htmlfileapps.Record) htmlfileapps.Launch {
 		return htmlfileapps.Launch{Type: "refuse", Code: htmlfileapps.RefuseMissing, Path: record.DocumentPath, Title: record.Name}
 	}
 	record = a.ensureAppAddress(record)
-	target, refusal := a.documentURLForApp(record)
+	target, servedDoc, refusal := a.documentTargetForApp(record)
 	if refusal != nil {
 		code := htmlfileapps.RefuseFailed
 		if refusal.Code == appcore.RefuseFileMissing {
 			code = htmlfileapps.RefuseMissing
 		}
 		return htmlfileapps.Launch{Type: "refuse", Code: code, Path: record.DocumentPath, Title: record.Name}
+	}
+	if servedDoc && a.service != nil && a.service.enabled() {
+		a.service.waitReady(serviceSpawnTimeout)
 	}
 	u, err := url.Parse(target)
 	if err != nil {

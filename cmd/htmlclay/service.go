@@ -91,11 +91,13 @@ type serviceRunner struct {
 	install func() ([]string, error) // extracts the bundled program; nil without one
 	dataDir string                   // <config dir>/service
 
-	mu      sync.Mutex
-	machine service.Machine
-	proc    *service.Process
-	peer    serviceClient // the running process's URL and secret, zero when none
-	timer   *time.Timer
+	mu         sync.Mutex
+	machine    service.Machine
+	proc       *service.Process
+	peer       serviceClient // the running process's URL and secret, zero when none
+	timer      *time.Timer
+	stateCh    chan struct{} // closed when state or rootsReady changes; nil when no one waits
+	rootsReady bool          // true once reconcileRoots has completed for the current Running process
 	// afterSave, when a test sets it, runs once close's final save has finished.
 	afterSave func()
 
@@ -201,6 +203,13 @@ func (r *serviceRunner) step(ev service.Event) {
 	before := r.machine.State()
 	cmds := r.machine.Step(time.Now(), ev)
 	after := r.machine.State()
+	if after != service.Running {
+		r.rootsReady = false
+	}
+	if before != after && r.stateCh != nil {
+		close(r.stateCh)
+		r.stateCh = nil
+	}
 	r.mu.Unlock()
 	for _, cmd := range cmds {
 		r.run(cmd)
@@ -318,6 +327,15 @@ func (r *serviceRunner) spawn() {
 	}
 	r.step(service.Event{Kind: service.Attached})
 	r.reconcileRoots(host.Roots)
+	r.mu.Lock()
+	if r.proc == proc && r.machine.State() == service.Running {
+		r.rootsReady = true
+		if r.stateCh != nil {
+			close(r.stateCh)
+			r.stateCh = nil
+		}
+	}
+	r.mu.Unlock()
 	r.a.sendSyncWanted()
 }
 
@@ -393,6 +411,37 @@ func (r *serviceRunner) want() {
 	r.a.servedMu.RUnlock()
 	on = on || r.a.rt.syncHeld.Load() || r.a.rt.syncConnecting.Load() > 0
 	r.step(service.Event{Kind: service.Want, On: on})
+}
+
+// waitReady waits until the initial service startup settles out of Starting
+// (either attached and Running, or exited/failed) or timeout elapses. It
+// returns true when the service is Running (so SetServicePeer and Attach have
+// already succeeded) and returns immediately when the service is off or disabled.
+func (r *serviceRunner) waitReady(timeout time.Duration) bool {
+	if !r.enabled() {
+		return false
+	}
+	deadline := time.NewTimer(timeout)
+	defer deadline.Stop()
+	for {
+		r.mu.Lock()
+		st := r.machine.State()
+		if st != service.Starting && !(st == service.Running && !r.rootsReady) {
+			ready := st == service.Running && r.rootsReady
+			r.mu.Unlock()
+			return ready
+		}
+		if r.stateCh == nil {
+			r.stateCh = make(chan struct{})
+		}
+		ch := r.stateCh
+		r.mu.Unlock()
+		select {
+		case <-ch:
+		case <-deadline.C:
+			return false
+		}
+	}
 }
 
 // restart starts the service again after it failed, on a person's request.

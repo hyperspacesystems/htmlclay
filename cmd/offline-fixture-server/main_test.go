@@ -311,6 +311,34 @@ func TestOfflineFixtureServerServesTheContract(t *testing.T) {
 		}
 	})
 
+	t.Run("unregistered sibling denies without prompting", func(t *testing.T) {
+		extraDir := filepath.Join(root, "_")
+		if err := os.MkdirAll(extraDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(extraDir, "secret.txt"), []byte("nope"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		req, err := http.NewRequest(http.MethodGet, f.baseURL+"/_/secret.txt", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Referer", f.documents["board.html"].URL)
+		client := &http.Client{Timeout: 5 * time.Second}
+		started := time.Now()
+		resp, err := client.Do(req)
+		if err != nil {
+			t.Fatalf("GET unregistered sibling failed (would hang if native dialog popped up): %v", err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusForbidden {
+			t.Errorf("GET unregistered sibling = %d, want 403", resp.StatusCode)
+		}
+		if elapsed := time.Since(started); elapsed > 3*time.Second {
+			t.Errorf("GET unregistered sibling took %v, want immediate headless deny", elapsed)
+		}
+	})
+
 	t.Run("sigterm", func(t *testing.T) {
 		if runtime.GOOS == "windows" {
 			t.Skip("Windows cannot deliver SIGTERM; the graceful exit is checked on macOS and Linux")
