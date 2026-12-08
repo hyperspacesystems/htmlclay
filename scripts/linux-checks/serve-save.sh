@@ -36,6 +36,17 @@ code="$(curl -s -o /dev/null -w '%{http_code}' "$ORIGIN$URLPATH")"
 [ "$code" = "200" ] || fail "own origin got $code, expected 200"
 pass "Host gate: 403 foreign, 200 own"
 
+# Wait for the bundled live-room service to attach before conformance sends its
+# first save; otherwise the initial POST /_/save races extraction and gets 503.
+ready=0
+for ((i=0; i<300; i++)); do
+  if grep -qF "The live-room service started" "$LAB/htmlclay.log" 2>/dev/null; then
+    ready=1; break
+  fi
+  sleep 0.1
+done
+[ "$ready" = "1" ] || fail "the live-room service never started within 30s"
+
 # The packaged app serves only documents it has registered, so its frozen rows run in the
 # standalone conformance-linux job instead; this check runs the page and http engines.
 if [ -f "$REPO/platform-candidate.json" ] && [ -f "$REPO/candidate.json" ]; then
