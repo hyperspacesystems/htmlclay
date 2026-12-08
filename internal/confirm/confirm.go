@@ -96,6 +96,14 @@ type Ask struct {
 	// do, for the full-access question.
 	Typed  bool
 	Action string
+	// Service, ServiceName, ServiceSummary, ServiceOps and ReplaceService
+	// describe a headless service's install question: what it provides, the
+	// ops it offers, and the service it replaces.
+	Service        bool
+	ServiceName    string
+	ServiceSummary string
+	ServiceOps     []string
+	ReplaceService string
 	// Fixes are the unpinned scripts the refusal panel lists, and what fixing
 	// would do to each.
 	Fixes []htmlfileapps.ScriptFix
@@ -337,7 +345,7 @@ func (r *Registry) Answer(id string, revision uint64, choice, path, text string)
 		r.mu.Unlock()
 		return ErrBadPath
 	}
-	if req.ask.Typed && (choice == "allow" || choice == "allow-follow") {
+	if req.ask.Typed && (choice == "allow" || choice == "allow-follow" || choice == "installMine") {
 		if !PhraseOK(text) {
 			r.mu.Unlock()
 			return ErrPhrase

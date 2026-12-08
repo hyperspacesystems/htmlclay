@@ -224,3 +224,51 @@ func TestStoreV2AcceptedListIsBounded(t *testing.T) {
 		t.Fatalf("Accepted = %q, want defghijc", got)
 	}
 }
+
+// A windowless service's record keeps no launcher path, and still answers for
+// its document on the Mac: the person never had a launcher to throw away. Bugs
+// that fail it: ForDocument requiring LauncherPresent("") on macOS, or a service
+// name matched case-sensitively.
+func TestStoreWindowlessService(t *testing.T) {
+	config := t.TempDir()
+	s, err := OpenStore(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc := filepath.Join(t.TempDir(), "local-search.htmlclay")
+	if err := os.WriteFile(doc, []byte(`<script type="text/x-clay-app">{"window":"none"}</script>`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	rec := Record{ID: "0123456789abcdef", Name: "Local Search", DocumentPath: doc, LauncherPath: "",
+		InstalledAt: time.Now().UTC(), Owner: OwnerYours, Windowless: true, ServiceName: "local-search",
+		Provides: &ServiceSpec{Name: "local-search", Ops: map[string]OpSpec{"search": {Label: "Search"}}}}
+	if err := s.Put(rec); err != nil {
+		t.Fatal(err)
+	}
+	again, err := OpenStore(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, ok := again.Get(rec.ID)
+	if !ok || !got.Windowless || !got.IsService() || got.ServiceName != "local-search" || got.LauncherPath != "" {
+		t.Fatalf("read back %+v, %v", got, ok)
+	}
+	if got.Provides == nil || got.Provides.Ops["search"].Label != "Search" {
+		t.Fatalf("provides read back %+v, want the ops", got.Provides)
+	}
+	if _, ok := again.ForDocument(doc); !ok {
+		t.Fatal("ForDocument did not answer for a windowless service")
+	}
+	if byName, ok := again.ByServiceName("Local-Search"); !ok || byName.ID != rec.ID {
+		t.Fatalf("ByServiceName = %+v, %v, want it matched ignoring case", byName, ok)
+	}
+	if other, taken := again.ServiceNameTaken("LOCAL-SEARCH", "another-id"); !taken || other.ID != rec.ID {
+		t.Fatalf("ServiceNameTaken = %+v, %v, want the installed service", other, taken)
+	}
+	if _, taken := again.ServiceNameTaken("local-search", rec.ID); taken {
+		t.Fatal("ServiceNameTaken matched the record it was told to skip")
+	}
+	if _, taken := again.ServiceNameTaken("other-service", ""); taken {
+		t.Fatal("ServiceNameTaken matched a different name")
+	}
+}

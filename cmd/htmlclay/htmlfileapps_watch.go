@@ -137,6 +137,9 @@ func (a *app) startAppFileWatches() {
 
 	for _, r := range d.store.List() {
 		d.syncAppWatch(a, r)
+		if r.IsService() && r.Owner == htmlfileapps.OwnerYours && r.Provides != nil && r.Provides.KeepRunning && !htmlfileapps.NeedsAnswer(r) {
+			go a.ensureServiceRunning(r)
+		}
 	}
 }
 

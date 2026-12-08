@@ -47,6 +47,11 @@ func (a *app) requestFacts() []appcore.RequestFact {
 			Typed:               p.Ask.Typed,
 			Action:              p.Ask.Action,
 			Fixes:               p.Ask.Fixes,
+			Service:             p.Ask.Service,
+			ServiceName:         p.Ask.ServiceName,
+			ServiceSummary:      p.Ask.ServiceSummary,
+			ServiceOps:          p.Ask.ServiceOps,
+			ReplaceService:      p.Ask.ReplaceService,
 		})
 	}
 	return facts

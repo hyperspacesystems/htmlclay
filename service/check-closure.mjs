@@ -27,6 +27,9 @@ const ALLOWED_LAZY_ELECTRON = new Set([
 
 const ENTRY_FILES = [
   'main.cjs',
+  // The headless service runner reads stdin on load, so it is checked for its
+  // imports only, never loaded here.
+  'svc.cjs',
   'sync.cjs',
   'shell.cjs',
   'recover.cjs',

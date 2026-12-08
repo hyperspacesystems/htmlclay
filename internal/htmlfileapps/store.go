@@ -80,9 +80,18 @@ type Record struct {
 	// Loader is the loader version in the Mac bundle: 0 for a bundle that
 	// holds a full copy of the window program, and always 0 elsewhere.
 	Loader int `json:"loader,omitempty"`
+	// Windowless marks a headless service, which has no app window and no
+	// desktop launcher. ServiceName is the name it provides, and Provides what
+	// it declared.
+	Windowless  bool         `json:"windowless,omitempty"`
+	ServiceName string       `json:"serviceName,omitempty"`
+	Provides    *ServiceSpec `json:"provides,omitempty"`
 	// Extra holds the keys a later HTML Clay wrote, written back unchanged.
 	Extra map[string]json.RawMessage `json:"-"`
 }
+
+// IsService reports whether the record is a headless service.
+func (r Record) IsService() bool { return r.Windowless && r.ServiceName != "" }
 
 // CodeState is what code the app may run with its grants.
 type CodeState struct {
@@ -502,13 +511,39 @@ func sameDocumentPath(a, b string) bool {
 
 // ForDocument returns the app installed for the document at absPath. On the Mac a
 // record whose launcher is gone from disk does not count: the person threw it
-// away. On Windows and Linux the record is the app, and a missing shortcut
-// never loses it.
+// away. A headless service has no launcher, so it always counts. On Windows and
+// Linux the record is the app, and a missing shortcut never loses it.
 func (s *Store) ForDocument(absPath string) (Record, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, r := range s.apps {
-		if sameDocumentPath(r.DocumentPath, absPath) && (runtime.GOOS != "darwin" || LauncherPresent(r.LauncherPath)) {
+		if sameDocumentPath(r.DocumentPath, absPath) && (r.Windowless || runtime.GOOS != "darwin" || LauncherPresent(r.LauncherPath)) {
+			return r, true
+		}
+	}
+	return Record{}, false
+}
+
+// ByServiceName returns the windowless service that provides name, ignoring
+// case, as a service name is judged.
+func (s *Store) ByServiceName(name string) (Record, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, r := range s.apps {
+		if r.Windowless && strings.EqualFold(r.ServiceName, name) {
+			return r, true
+		}
+	}
+	return Record{}, false
+}
+
+// ServiceNameTaken returns the service other than exceptID that provides name,
+// ignoring case.
+func (s *Store) ServiceNameTaken(name, exceptID string) (Record, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, r := range s.apps {
+		if r.ID != exceptID && r.Windowless && strings.EqualFold(r.ServiceName, name) {
 			return r, true
 		}
 	}

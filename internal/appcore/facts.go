@@ -130,6 +130,11 @@ type RequestFact struct {
 	Typed               bool                     `json:"typed,omitempty"`
 	Action              string                   `json:"action,omitempty"`
 	Fixes               []htmlfileapps.ScriptFix `json:"fixes,omitempty"`
+	Service             bool                     `json:"service,omitempty"`
+	ServiceName         string                   `json:"serviceName,omitempty"`
+	ServiceSummary      string                   `json:"serviceSummary,omitempty"`
+	ServiceOps          []string                 `json:"serviceOps,omitempty"`
+	ReplaceService      string                   `json:"replaceService,omitempty"`
 }
 
 // EventFact is something that happened and waits for the person, other than what

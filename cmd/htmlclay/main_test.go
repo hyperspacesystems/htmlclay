@@ -23,6 +23,12 @@ func TestMain(m *testing.M) {
 	if len(os.Args) > 1 && os.Args[1] == appworker.PageArg {
 		os.Exit(appworker.PageMain())
 	}
+	if len(os.Args) > 1 && os.Args[1] == appworker.Arg {
+		appworker.Trash = workerTrash
+		appworker.Bookmark = workerBookmark
+		appworker.ResolveBookmark = workerResolveBookmark
+		os.Exit(appworker.Main())
+	}
 	if len(os.Args) > 2 && os.Args[1] == appwindow.Arg {
 		appworker.Trash = workerTrash
 		appworker.Bookmark = workerBookmark

@@ -123,6 +123,7 @@ const PATH_READERS = new Map([
 // shipped: the Go host answers /_/clayjs/ itself and never forwards it here.
 const DATA_FILES = [
   'package.json',
+  'svc.cjs',
   'BUILD.json',
   'workspace-manifest.json',
   'local/assets',

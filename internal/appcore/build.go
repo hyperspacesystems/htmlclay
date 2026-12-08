@@ -169,6 +169,11 @@ func Build(f Facts) Snapshot {
 			Typed:               r.Typed,
 			Action:              r.Action,
 			Fixes:               r.Fixes,
+			Service:             r.Service,
+			ServiceName:         r.ServiceName,
+			ServiceSummary:      r.ServiceSummary,
+			ServiceOps:          slices.Clone(r.ServiceOps),
+			ReplaceService:      r.ReplaceService,
 		})
 	}
 	panes := countedPanes

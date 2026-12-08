@@ -95,6 +95,10 @@ type InstalledApp struct {
 	// set when something shares that folder or a switch above it is on, so
 	// an app installed outside any listed folder has one too.
 	Shared *FolderShared `json:"shared"`
+	// Windowless marks a headless service: no window, no launcher, and
+	// ServiceName is the name it provides.
+	Windowless  bool   `json:"windowless,omitempty"`
+	ServiceName string `json:"serviceName,omitempty"`
 }
 
 // PageGrant is one page HTML Clay serves in a browser tab that the person
@@ -413,6 +417,13 @@ type Request struct {
 	Typed  bool                     `json:"typed,omitempty"`
 	Action string                   `json:"action,omitempty"`
 	Fixes  []htmlfileapps.ScriptFix `json:"fixes,omitempty"`
+	// Service, ServiceName, ServiceSummary, ServiceOps and ReplaceService
+	// describe a headless service's install question.
+	Service        bool     `json:"service,omitempty"`
+	ServiceName    string   `json:"serviceName,omitempty"`
+	ServiceSummary string   `json:"serviceSummary,omitempty"`
+	ServiceOps     []string `json:"serviceOps,omitempty"`
+	ReplaceService string   `json:"replaceService,omitempty"`
 }
 
 // Waiting kinds: the preview's eight, and a removal sync holds (08-sync.md 8.34).
