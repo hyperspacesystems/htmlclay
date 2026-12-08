@@ -3,6 +3,16 @@
 Releases before 1.9.0 are recorded in the ecosystem changelog at
 [changelog.hyperclay.com](https://changelog.hyperclay.com).
 
+## [2.1.0] - 2026-12-07
+
+### Added
+- **Redesigned Version history**: loose HTML files under **Recent** now open the same timeline screen as workspaces, with retention period groups (**Last 48 hours**, **Past 2 weeks**, **Past 3 months**, **Past year**, and **Older**), a jump bar, **Pinned** and source filters, side-by-side and unified **Compare** diffs against the current HTML file, **Pin / Unpin**, and **Save a copy**.
+- **One-line change summaries**: each saved version records a plain summary of what changed from the previous version (such as added rows, checked boxes, or edited text), computed locally without AI.
+- **Years of history in a fraction of the space**: older unpinned versions are stored as standard `zstd` keyframes and raw-dictionary delta frames (`<stamp>.key.html.zst` and `<id>.from-<stamp>.zst`) that you can recover with the stock `zstd` CLI even without HTML Clay, while the newest version and every pinned or kept copy keep a plain `.html` copy on disk.
+
+### Changed
+- **Tiered retention schedule**: instead of keeping every save for 60 days and then dropping them, HTML Clay now keeps every version from the last 48 hours, the newest per hour for 14 days, per day for 90 days, per ISO week for 1 year, and per month forever (evaluated in UTC, shown in local time), alongside the newest 20 versions, every pinned version, and every **Before restore** safety copy.
+
 ## [2.0.3] - 2026-12-07
 
 ### Added

@@ -59,6 +59,23 @@
       <div class="timeline-wrap">
         <div class="timeline">
 
+      <article class="release" id="v2.1.0">
+        <time class="release-date" datetime="2026-12-07">December 7, 2026</time>
+        <div class="release-notes">
+          <h2><a href="#v2.1.0">2.1.0</a></h2>
+          <h3>Added</h3>
+          <ul>
+            <li><strong>Redesigned Version history</strong>: loose HTML files under <strong>Recent</strong> now open the same timeline screen as workspaces, with retention period groups (<strong>Last 48 hours</strong>, <strong>Past 2 weeks</strong>, <strong>Past 3 months</strong>, <strong>Past year</strong>, and <strong>Older</strong>), a jump bar, <strong>Pinned</strong> and source filters, side-by-side and unified <strong>Compare</strong> diffs against the current HTML file, <strong>Pin / Unpin</strong>, and <strong>Save a copy</strong>.</li>
+            <li><strong>One-line change summaries</strong>: each saved version records a plain summary of what changed from the previous version (such as added rows, checked boxes, or edited text), computed locally without AI.</li>
+            <li><strong>Years of history in a fraction of the space</strong>: older unpinned versions are stored as standard <code>zstd</code> keyframes and raw-dictionary delta frames (<code>&lt;stamp&gt;.key.html.zst</code> and <code>&lt;id&gt;.from-&lt;stamp&gt;.zst</code>) that you can recover with the stock <code>zstd</code> CLI even without HTML Clay, while the newest version and every pinned or kept copy keep a plain <code>.html</code> copy on disk.</li>
+          </ul>
+          <h3>Changed</h3>
+          <ul>
+            <li><strong>Tiered retention schedule</strong>: instead of keeping every save for 60 days and then dropping them, HTML Clay now keeps every version from the last 48 hours, the newest per hour for 14 days, per day for 90 days, per ISO week for 1 year, and per month forever (evaluated in UTC, shown in local time), alongside the newest 20 versions, every pinned version, and every <strong>Before restore</strong> safety copy.</li>
+          </ul>
+        </div>
+      </article>
+
       <article class="release" id="v2.0.3">
         <time class="release-date" datetime="2026-12-07">December 7, 2026</time>
         <div class="release-notes">
