@@ -3,7 +3,7 @@
 Releases before 1.9.0 are recorded in the ecosystem changelog at
 [changelog.hyperclay.com](https://changelog.hyperclay.com).
 
-## [2.0.2] - 2026-12-07
+## [2.0.3] - 2026-12-07
 
 ### Added
 - **Installed HTML file apps**: open any HTML file and choose **Install as app…** in its menu, or choose **Install an app…** in the HTML Clay menu or **Settings › Apps**. The app opens in its own window, saves back into the same HTML file, syncs live with open tabs and Hyperclay, and adds an app launcher on Mac, a Start Menu shortcut on Windows, or an applications menu entry on Linux. Double clicking the HTML file opens its installed app, and **Uninstall…** (or moving a Mac app to the Trash) removes the app and its permissions while leaving your HTML file and version history untouched.
