@@ -441,9 +441,10 @@ class PromotionTests(unittest.TestCase):
         # promotion refuses, the train ships its other units and then stops here.
         record = self.root / 'record.json'
         record.write_text(json.dumps(self.record))
+        self.assertEqual(promotion.RELEASE_OWNED, ('website/download/index.html', 'website/index.html'))
         promotion.main(['--check', str(record), '--release-owned=' + ','.join(promotion.RELEASE_OWNED)])
         with self.assertRaisesRegex(ValueError, 'make RELEASE_OWNED'):
-            promotion.main(['--check', str(record), '--release-owned=website/index.html'])
+            promotion.main(['--check', str(record), '--release-owned=CHANGELOG.md,website/index.html'])
         self.assertEqual(self.commands, [])
 
     def test_check_changelog_refuses_missing_version_and_passes_when_present(self):

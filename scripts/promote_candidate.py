@@ -19,11 +19,11 @@ ROOT = Path(__file__).resolve().parents[1]
 EXPIRED = 'candidate expired or incomplete: requalify'
 
 # The only paths a promotion may find changed after the tested release commit: its
-# own download-link commit and the changelog pages. hypersave's drift check ignores
-# the same paths (RELEASE_OWNED in hypersave/testing/receipt.py) and passes its list
-# to --check, which refuses when the two differ.
-RELEASE_OWNED = ('CHANGELOG.md', 'website/changelog.html', 'website/changelog/index.html',
-                 'website/download/index.html', 'website/index.html')
+# own download-link commit (changelogs are now committed by `hypersave --prepare`
+# before qualification). hypersave's drift check ignores the same paths
+# (RELEASE_OWNED in hypersave/testing/receipt.py) and passes its list to --check,
+# which refuses when the two differ.
+RELEASE_OWNED = ('website/download/index.html', 'website/index.html')
 
 
 def run(*args, **kwargs):
