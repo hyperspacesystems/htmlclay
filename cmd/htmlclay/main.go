@@ -30,6 +30,7 @@ import (
 	"github.com/panphora/htmlclay/internal/folderlock"
 	"github.com/panphora/htmlclay/internal/logging"
 	"github.com/panphora/htmlclay/internal/mirror"
+	"github.com/panphora/htmlclay/internal/pagegate"
 	"github.com/panphora/htmlclay/internal/panel"
 	"github.com/panphora/htmlclay/internal/peeruid"
 	"github.com/panphora/htmlclay/internal/platform"
@@ -307,6 +308,8 @@ type app struct {
 	// made on first use.
 	pages     *pageScripts
 	pagesOnce sync.Once
+	gate      *pagegate.Gate
+	gateOnce  sync.Once
 	// openDenials holds the names refused at a document's last direct open. A
 	// refusal is never stored in config, so every re-resolve during that open
 	// applies it from here; the next direct open clears it and asks again.

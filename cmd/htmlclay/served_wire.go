@@ -20,6 +20,9 @@ func (p servedWirePolicy) AIEditFiles(document string) bool {
 func (p servedWirePolicy) AppInstalled(document string) bool {
 	return p.a.isInstalledAppDocument(document)
 }
+func (p servedWirePolicy) RelayBlockedDocument(document string) bool {
+	return p.a.relayBlockedDocument(document)
+}
 func (p servedWirePolicy) AIEditEngines() (string, map[string][]string) {
 	return p.a.rt.cfg.AIEditEngines()
 }

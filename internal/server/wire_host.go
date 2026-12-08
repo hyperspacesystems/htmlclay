@@ -214,6 +214,10 @@ func (l looseWire) AppInstalled(document string) bool {
 	return l.s.hooks.AppInstalled != nil && l.s.hooks.AppInstalled(document)
 }
 
+func (l looseWire) RelayBlockedDocument(document string) bool {
+	return l.s.hooks.RelayBlockedDocument != nil && l.s.hooks.RelayBlockedDocument(document)
+}
+
 func (l looseWire) NoteAIEditResult(document, elementHTML, tag, resultHTML string) {
 	if l.s.hooks.NoteAIEditResult != nil {
 		l.s.hooks.NoteAIEditResult(document, elementHTML, tag, resultHTML)

@@ -571,6 +571,7 @@ func TestADownloadedPageInAServedFolderAsksToClaimItFirst(t *testing.T) {
 	p.mu.Lock()
 	p.quiet = map[string]time.Time{}
 	p.mu.Unlock()
+	a.pageGate().ClearQuiet()
 	asked = answerAsks(t, a,
 		askStep{appcore.RequestClaimDocument, "allow", confirm.TypedPhrase},
 		askStep{appcore.RequestAppFullAccess, "allow", ""},
@@ -586,9 +587,7 @@ func TestADownloadedPageInAServedFolderAsksToClaimItFirst(t *testing.T) {
 	if err := a.pageCommands().revoke(pagegrants.IDFor(page)); err != nil {
 		t.Fatal(err)
 	}
-	p.mu.Lock()
-	p.folders = map[string]folderScan{}
-	p.mu.Unlock()
+	a.pageGate().InvalidateFolders()
 	done := make(chan map[string]any, 1)
 	go func() { done <- runPage(t, a, page, folder, "0000000000000004", "printf", "hi") }()
 	pageAsk := answerAsks(t, a, askStep{appcore.RequestAppFullAccess, "allow", confirm.TypedPhrase})
@@ -617,9 +616,7 @@ func TestADownloadedPageInAServedFolderAsksToClaimItFirst(t *testing.T) {
 	if !a.stranger(wide) {
 		t.Fatal("a downloaded page HTML Clay cannot read is served with its scripts on")
 	}
-	p.mu.Lock()
-	p.folders = map[string]folderScan{}
-	p.mu.Unlock()
+	a.pageGate().InvalidateFolders()
 	refused = runPage(t, a, page, folder, "0000000000000005", "printf", "hi")
 	if refused["code"] != "folder_downloads" || !strings.Contains(fmt.Sprint(refused["message"]), "wide.html") {
 		t.Fatalf("a run beside a downloaded page HTML Clay cannot read = %v, want folder_downloads naming it", refused)

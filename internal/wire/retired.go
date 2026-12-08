@@ -27,26 +27,38 @@ func (s *Core) appInstalled(path string) bool {
 	return ok && p.AppInstalled(path)
 }
 
+type relayBlockedPolicy interface {
+	RelayBlockedDocument(document string) bool
+}
+
+func (s *Core) relayBlockedByPolicy(path string) bool {
+	if s.appInstalled(path) {
+		return true
+	}
+	p, ok := s.policy.(relayBlockedPolicy)
+	return ok && p.RelayBlockedDocument(path)
+}
+
 // RelayBlocked reports an HTML file live sync must not push a snapshot into:
 // one with helpers bound, an installed HTML file app, or an HTML file that
 // declares app powers, AI tools or a retired program tag on disk. A snapshot
 // from another tab of the same origin would otherwise run its scripts with that
 // file's abilities. Block Editor pages load none of these.
 func (s *Core) RelayBlocked(path string) bool {
-	return s.HelpersBound(path) || s.appInstalled(path) || aitools.DocumentCarriesAI(path)
+	return s.HelpersBound(path) || s.relayBlockedByPolicy(path) || aitools.DocumentCarriesAI(path)
 }
 
 // RelayBlockedFor is RelayBlocked for path holding data, the bytes a save just
 // wrote, so the save need not read the file again under its lock.
 func (s *Core) RelayBlockedFor(path string, data []byte) bool {
-	return s.HelpersBound(path) || s.appInstalled(path) || aitools.BytesCarryAI(data)
+	return s.HelpersBound(path) || s.relayBlockedByPolicy(path) || aitools.BytesCarryAI(data)
 }
 
 // WhileRelayAllowed runs fn while path may take a relayed snapshot, holding the
 // helper bindings' lock across fn as WhileUnbound does, and reports whether it
 // ran.
 func (s *Core) WhileRelayAllowed(path string, fn func()) bool {
-	if s.appInstalled(path) || aitools.DocumentCarriesAI(path) {
+	if s.relayBlockedByPolicy(path) || aitools.DocumentCarriesAI(path) {
 		return false
 	}
 	return s.WhileUnbound(path, fn)

@@ -24,6 +24,7 @@ import (
 	"github.com/panphora/htmlclay/internal/confirm"
 	"github.com/panphora/htmlclay/internal/htmlfileapps"
 	"github.com/panphora/htmlclay/internal/pagecall"
+	"github.com/panphora/htmlclay/internal/pagegate"
 	"github.com/panphora/htmlclay/internal/pagegrants"
 	"github.com/panphora/htmlclay/internal/platform"
 	"github.com/panphora/htmlclay/internal/runner"
@@ -46,11 +47,6 @@ const (
 	// are large but hold few pages).
 	pageFolderScanLimit  = 20000
 	pageFolderEntryLimit = 500000
-	// pageFolderScanKeep is how long a served folder's walk is reused.
-	pageFolderScanKeep = 10 * time.Second
-	// pageFolderAskMax is how many downloaded pages a folder may hold and still
-	// be asked about one by one.
-	pageFolderAskMax = 3
 )
 
 const (
@@ -82,18 +78,10 @@ type pageScripts struct {
 	runs    map[string]*pageRun          // by pageRunKey, live and recently ended
 	subs    map[string]map[*pageSub]bool // by page path
 	asking  map[string]chan struct{}     // one question per page (or served folder) at a time
-	quiet   map[string]time.Time         // a minute of quiet after a dismissed question, by page path or folder key
-	folders map[string]folderScan        // each served folder's last walk, by root
+	quiet   map[string]time.Time         // a minute of quiet after a dismissed question, by page path
 	closing bool
 	done    chan struct{}  // closed at quit, once the runs' exit lines are queued, which ends every event stream
 	live    sync.WaitGroup // one per run still executing
-}
-
-// folderScan is one walk of a served folder for downloaded pages.
-type folderScan struct {
-	files    []string
-	complete bool
-	at       time.Time
 }
 
 // pageRun is one command a page started.
@@ -122,7 +110,7 @@ func (a *app) pageCommands() *pageScripts {
 	a.pagesOnce.Do(func() {
 		a.pages = &pageScripts{a: a, grants: pagegrants.Open(a.rt.configDir),
 			workers: map[string]*pageWorker{}, runs: map[string]*pageRun{}, subs: map[string]map[*pageSub]bool{},
-			asking: map[string]chan struct{}{}, quiet: map[string]time.Time{}, folders: map[string]folderScan{},
+			asking: map[string]chan struct{}{}, quiet: map[string]time.Time{},
 			done: make(chan struct{})}
 	})
 	return a.pages
@@ -291,7 +279,7 @@ func (p *pageScripts) gate(ctx context.Context, page pagecall.Ref, path, action 
 		return "never", ""
 	}
 	if page.Root != "" {
-		if code, message := p.folderGate(ctx, path, page.Root); code != "" {
+		if code, message := p.a.pageGate().FolderGate(ctx, path, page.Root, pageCommandsNeed()); code != "" {
 			return code, message
 		}
 	}
@@ -376,14 +364,28 @@ func (p *pageScripts) gate(ctx context.Context, page pagecall.Ref, path, action 
 // of, which would run with the page's commands while its site could change it
 // at any time (D-P2.11). fetch keeps the copies too, for an allowed page.
 func (p *pageScripts) pinned(ctx context.Context, page pagecall.Ref, path string, fetch bool) (string, string) {
-	unpinned, ok := p.a.pageUnpinned(ctx, path, page.DocumentURL, fetch)
-	if !ok {
-		return "io_error", ""
+	return p.a.pageGate().CheckPinned(ctx, page, path, fetch, pageUnpinnedText)
+}
+
+// pageCommandsNeed is P2's admission policy for clay.use("full-access") in a
+// browser tab, with P2's exact refusal text.
+func pageCommandsNeed() pagegate.Need {
+	return pagegate.Need{
+		Capability:          "commands",
+		RefuseApps:          true,
+		RefuseShared:        true,
+		FolderRule:          true,
+		AskFolderClaim:      true,
+		FolderWhyText:       pageFolderWhyText,
+		FolderManyText:      pageFolderManyText,
+		FolderTooBigText:    pageFolderTooBigText,
+		FolderRefusedText:   pageFolderRefusedText,
+		FolderCannotAskText: pageFolderCannotAskText,
+		FolderAppText:       pageFolderAppText,
+		SharedFolderText:    pageSharedFolderText,
+		InstalledAppText:    pageInstalledAppText,
+		UnpinnedText:        pageUnpinnedText,
 	}
-	if len(unpinned) > 0 {
-		return "unpinned_script", fmt.Sprintf(pageUnpinnedText, unpinned[0])
-	}
-	return "", ""
 }
 
 func (p *pageScripts) askSem(path string) chan struct{} {
@@ -395,91 +397,6 @@ func (p *pageScripts) askSem(path string) chan struct{} {
 		p.asking[path] = sem
 	}
 	return sem
-}
-
-// folderGate runs the served-folder rule one question at a time per folder,
-// and keeps a refused folder quiet for a minute so a page that polls does not
-// raise the question again and again.
-func (p *pageScripts) folderGate(ctx context.Context, path, root string) (string, string) {
-	key := "folder\x00" + root
-	p.mu.Lock()
-	until := p.quiet[key]
-	p.mu.Unlock()
-	if time.Now().Before(until) {
-		return "folder_downloads", pageFolderRefusedText
-	}
-	sem := p.askSem(key)
-	select {
-	case sem <- struct{}{}:
-	case <-ctx.Done():
-		return "dismissed", ""
-	}
-	defer func() { <-sem }()
-	code, message, refused := p.folderRule(ctx, path, root)
-	if refused {
-		p.mu.Lock()
-		p.quiet[key] = time.Now().Add(pageAskQuietFor)
-		p.mu.Unlock()
-	}
-	return code, message
-}
-
-// folderRule is David's served-folder rule: while an HTML file there came from
-// elsewhere and is not marked as the person's, no page there runs commands.
-// Each such file other than the asking page (whose own question covers it)
-// gets the This File Is Mine question with why; yes to every one lets the run
-// go on. refused reports the person said no to a question, which keeps the
-// folder quiet for a minute.
-func (p *pageScripts) folderRule(ctx context.Context, path, root string) (code, message string, refused bool) {
-	files, complete := p.downloadedPagesCached(root)
-	if !complete {
-		return "folder_downloads", pageFolderTooBigText, false
-	}
-	var others []string
-	for _, f := range files {
-		if canonicalPath(f) != path {
-			others = append(others, f)
-		}
-	}
-	if len(others) > pageFolderAskMax {
-		return "folder_downloads", fmt.Sprintf(pageFolderManyText, len(others)), false
-	}
-	for _, f := range others {
-		// This File Is Mine on an installed app from elsewhere would make it
-		// yours and drop its network limit, which a page's command must never do
-		// unseen.
-		if rec, ok := p.a.installedAppAtPath(f); ok && rec.Owner != htmlfileapps.OwnerYours {
-			return "folder_downloads", fmt.Sprintf(pageFolderAppText, filepath.Base(f)), false
-		}
-		if !p.a.claimAskable(f) {
-			return "folder_downloads", fmt.Sprintf(pageFolderCannotAskText, filepath.Base(f)), false
-		}
-	}
-	for _, f := range others {
-		if !p.a.askClaimFor(ctx, f, fmt.Sprintf(pageFolderWhyText, filepath.Base(f))) {
-			return "folder_downloads", pageFolderRefusedText, ctx.Err() == nil
-		}
-		p.mu.Lock()
-		delete(p.folders, root)
-		p.mu.Unlock()
-	}
-	return "", "", false
-}
-
-// downloadedPagesCached is downloadedPages, reusing a walk of the same folder
-// from the last pageFolderScanKeep.
-func (p *pageScripts) downloadedPagesCached(root string) ([]string, bool) {
-	p.mu.Lock()
-	scan, ok := p.folders[root]
-	p.mu.Unlock()
-	if ok && time.Since(scan.at) < pageFolderScanKeep {
-		return scan.files, scan.complete
-	}
-	files, complete := p.a.downloadedPages(root)
-	p.mu.Lock()
-	p.folders[root] = folderScan{files: files, complete: complete, at: time.Now()}
-	p.mu.Unlock()
-	return files, complete
 }
 
 var errStopWalk = errors.New("stop walking")

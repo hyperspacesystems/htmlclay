@@ -180,6 +180,11 @@ type Hooks struct {
 	// when Install as app is hidden in menus.
 	AppInstalled func(absPath string) bool
 
+	// RelayBlockedDocument reports whether live-sync snapshot relay must stay
+	// off for absPath (for example, an installed app, an agent-bound HTML file,
+	// or an active headless service caller).
+	RelayBlockedDocument func(absPath string) bool
+
 	// InstallApp asks the person, installs the document as its own app and opens
 	// it. OpenApp opens the app already installed. An ActionRefusal is shown to
 	// the page as written.

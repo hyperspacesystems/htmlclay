@@ -180,6 +180,8 @@ func TestRelayBlockedWhereAnHTMLFileRunsPrograms(t *testing.T) {
 	zeroDeclInstalled := write("installed.htmlclay", `<!doctype html><html><head><script src="/clay.js?plugins=sync"></script></head><body><p>Timer</p></body></html>`)
 	policy.appInstalled = map[string]bool{zeroDeclInstalled: true}
 	plain := write("plain.htmlclay", `<!doctype html><html><head><title>Notes</title></head><body><p>A note.</p></body></html>`)
+	policyBlocked := write("agent-bound.htmlclay", `<!doctype html><html><head><title>Notes</title></head><body><p>A note.</p></body></html>`)
+	policy.relayBlocked = map[string]bool{policyBlocked: true}
 
 	if !core.RelayBlocked(carried) {
 		t.Fatal("live sync is allowed into an HTML file that carries a program")
@@ -198,8 +200,20 @@ func TestRelayBlockedWhereAnHTMLFileRunsPrograms(t *testing.T) {
 	if !core.RelayBlocked(bound) {
 		t.Fatal("live sync is allowed into an HTML file with helpers bound")
 	}
+	if !core.RelayBlocked(policyBlocked) {
+		t.Fatal("live sync relay is allowed into an HTML file the relay policy blocks")
+	}
+	if !core.RelayBlockedFor(policyBlocked, []byte(`<!doctype html><html><body><p>A note.</p></body></html>`)) {
+		t.Fatal("live sync relay is allowed for a save of an HTML file the relay policy blocks")
+	}
+	if core.WhileRelayAllowed(policyBlocked, func() { t.Fatal("relayed a snapshot into an HTML file the relay policy blocks") }) {
+		t.Fatal("WhileRelayAllowed reported it relayed into an HTML file the relay policy blocks")
+	}
 	if core.RelayBlocked(plain) {
 		t.Fatal("live sync is refused for a plain Block Editor page")
+	}
+	if core.RelayBlockedFor(plain, []byte(`<!doctype html><html><body><p>A note.</p></body></html>`)) {
+		t.Fatal("live sync relay is refused for a save of a plain Block Editor page")
 	}
 	if core.WhileRelayAllowed(carried, func() { t.Fatal("relayed a snapshot into an HTML file that carries a program") }) {
 		t.Fatal("WhileRelayAllowed reported it relayed into an HTML file that carries a program")
