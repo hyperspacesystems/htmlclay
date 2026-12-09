@@ -197,4 +197,49 @@ extension HostWireTests {
         XCTAssertEqual(app.serviceOps, ["Find", "Slow"])
         XCTAssertEqual(app.serviceError, "Restarted once.")
     }
+
+    /// Guards: all seven service request fields survive HostSnapshotAdapter.snapshot(from:)
+    /// so Mac dialogs render the downloaded-service trust prompt and full-access caller warning.
+    /// Bug that fails it: HostSnapshotAdapter.request(_:) dropping wire.service or wire.preferFile.
+    func testServiceRequestsSurviveHostSnapshotAdapter() throws {
+        var raw = try XCTUnwrap(JSONSerialization.jsonObject(with: try data("newPerson.snapshot.json")) as? [String: Any])
+        raw["requests"] = [
+            [
+                "id": "req-install", "kind": "installApp", "revision": 1,
+                "document": "/Users/sam/Downloads/link-check.htmlclay", "program": "", "folder": "",
+                "path": "/Users/sam/Downloads/link-check.htmlclay", "detail": "Link checker",
+                "answers": ["deny", "installMine"], "typed": true,
+                "service": true, "serviceName": "link-check", "serviceSummary": "Checks links.",
+                "serviceOps": ["Check links"], "replaceService": "Old checker",
+            ],
+            [
+                "id": "req-caller", "kind": "serviceCaller", "revision": 1,
+                "document": "/Users/sam/notes/list.htmlclay", "program": "link-check", "folder": "notes",
+                "path": "/Users/sam/notes", "detail": "Link checker",
+                "answers": ["deny", "never", "allow-file", "allow-folder"],
+                "serviceName": "link-check", "serviceSummary": "Checks links.",
+                "serviceOps": ["Check links"], "preferFile": true,
+                "serviceWarning": "This service has full access to run commands and change files on this Mac.",
+            ],
+        ]
+        let decoded = try HostWireCoding.decoder().decode(WireSnapshot.self, from: JSONSerialization.data(withJSONObject: raw))
+        let snapshot = HostSnapshotAdapter.snapshot(from: decoded)
+        XCTAssertEqual(snapshot.requests.count, 2)
+
+        let installReq = snapshot.requests[0]
+        XCTAssertEqual(installReq.service, true)
+        XCTAssertEqual(installReq.serviceName, "link-check")
+        XCTAssertEqual(installReq.serviceSummary, "Checks links.")
+        XCTAssertEqual(installReq.serviceOps, ["Check links"])
+        XCTAssertEqual(installReq.replaceService, "Old checker")
+        XCTAssertTrue(RequestControls.isServiceInstallClaim(installReq))
+
+        let callerReq = snapshot.requests[1]
+        XCTAssertEqual(callerReq.kind, .serviceCaller)
+        XCTAssertEqual(callerReq.serviceName, "link-check")
+        XCTAssertEqual(callerReq.preferFile, true)
+        XCTAssertEqual(callerReq.serviceWarning, "This service has full access to run commands and change files on this Mac.")
+        XCTAssertEqual(callerReq.serviceOps, ["Check links"])
+        XCTAssertTrue(RequestControls.serviceCallerBody(callerReq).contains("“link-check”"))
+    }
 }

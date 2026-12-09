@@ -217,7 +217,14 @@ public enum HostSnapshotAdapter {
             codeChange: wire.codeChange,
             typed: wire.typed,
             action: wire.action,
-            fixes: wire.fixes
+            fixes: wire.fixes,
+            service: wire.service,
+            serviceName: wire.serviceName,
+            serviceSummary: wire.serviceSummary,
+            serviceOps: wire.serviceOps,
+            replaceService: wire.replaceService,
+            preferFile: wire.preferFile,
+            serviceWarning: wire.serviceWarning
         )
     }
 

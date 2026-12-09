@@ -266,7 +266,7 @@ func TestHeadlessServiceCallAndOutsideEdit(t *testing.T) {
 	}
 	running := false
 	for _, item := range a.runningNowFacts() {
-		if item.AppID == rec.ID && item.Kind == "service" && item.AppName == "local-search" {
+		if item.AppID == rec.ID && item.Kind == "service" && item.AppName == rec.Name {
 			running = true
 		}
 	}

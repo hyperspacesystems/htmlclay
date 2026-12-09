@@ -124,7 +124,7 @@ func (a *app) implemented() []string {
 			typ == "app.removeFolder" || typ == "app.revokeAll" || typ == "app.allowAsking" || typ == "app.setAskAI" || typ == "app.setShared" || typ == "app.clearActivity" ||
 			typ == "app.new" || typ == "app.newStop" ||
 			typ == "app.revokePower" || typ == "app.unfollow" || typ == "app.claimFile" || typ == "app.install" ||
-			typ == "app.stopService" || typ == "app.restartService" || typ == "serviceGrant.remove") && a.htmlFileApps == nil {
+			typ == "app.stopService" || typ == "app.restartService") && a.htmlFileApps == nil {
 			continue
 		}
 		// The Mac app checks for updates through Sparkle; only it reports what
@@ -864,7 +864,10 @@ func (a *app) runAppEffect(e appcore.Effect) *appcore.Refusal {
 	switch e.Type {
 	case "app.open":
 		if r.Windowless {
-			return &appcore.Refusal{Code: appcore.RefuseAppFailed}
+			if !fileExists(r.DocumentPath) {
+				return &appcore.Refusal{Code: appcore.RefuseFileMissing, SubjectID: e.DocumentID}
+			}
+			return a.openPath(r.DocumentPath)
 		}
 		if err := a.openApp(r); err != nil {
 			a.rt.logger.Printf("Could not open %s: %v", r.LauncherPath, err)

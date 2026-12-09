@@ -859,15 +859,24 @@ func (a *app) syncServiceRuns() {
 		if state.Status != svcrun.StatusRunning && state.Status != svcrun.StatusRestarting {
 			continue
 		}
-		if _, ok := d.svcRuns[state.ServiceID]; ok {
+		id := state.ServiceID
+		displayName := state.ServiceName
+		if rec, ok := d.store.Get(id); ok && rec.Name != "" {
+			displayName = rec.Name
+		}
+		if runID, ok := d.svcRuns[id]; ok {
+			d.runMu.Lock()
+			if item := d.runs[runID]; item != nil {
+				item.AppName = displayName
+			}
+			d.runMu.Unlock()
 			continue
 		}
-		id := state.ServiceID
 		started := state.StartedAt
 		if started.IsZero() {
 			started = time.Now()
 		}
-		d.svcRuns[id] = d.addRun(&runningItem{AppID: id, AppName: state.ServiceName, Kind: "service", Started: started,
+		d.svcRuns[id] = d.addRun(&runningItem{AppID: id, AppName: displayName, Kind: "service", Started: started,
 			stop: func() { a.stopServiceWorker(id, "stopped") }})
 	}
 }

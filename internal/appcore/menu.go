@@ -14,7 +14,6 @@ const (
 	MenuPauseSync         = "pauseSync"
 	MenuNeedsYou          = "needsYou"
 	MenuRunningNow        = "runningNow"
-	MenuRunningServiceRow = "runningService:"
 	MenuStopServicePrefix = "stopService:"
 	MenuOpenDashboard     = "openDashboard"
 	MenuOpenFile          = "openFile"
@@ -98,13 +97,12 @@ func MenuRows(s Snapshot, phase UpdatePhase) []MenuRow {
 		if item.Kind != "service" {
 			continue
 		}
+		if len(runningServices) >= menuListCap {
+			break
+		}
 		runningServices = append(runningServices, MenuRow{
-			ID:      MenuRunningServiceRow + item.ID,
+			ID:      MenuStopServicePrefix + item.ID,
 			Enabled: true,
-			Children: []MenuRow{{
-				ID:      MenuStopServicePrefix + item.ID,
-				Enabled: true,
-			}},
 		})
 	}
 	if len(runningServices) > 0 {
@@ -206,15 +204,13 @@ func MenuTitle(row MenuRow, s Snapshot, phase UpdatePhase) string {
 		}
 		return TextMenuQuitMac
 	}
-	if strings.HasPrefix(row.ID, MenuRunningServiceRow) {
-		id := strings.TrimPrefix(row.ID, MenuRunningServiceRow)
+	if strings.HasPrefix(row.ID, MenuStopServicePrefix) {
+		id := strings.TrimPrefix(row.ID, MenuStopServicePrefix)
 		for _, item := range s.RunningNow {
 			if item.ID == id {
 				return fmt.Sprintf(TextTrayRunningService, item.AppName)
 			}
 		}
-	}
-	if strings.HasPrefix(row.ID, MenuStopServicePrefix) {
 		return TextTrayStopService
 	}
 	for _, d := range s.Documents {

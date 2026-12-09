@@ -3,7 +3,7 @@
   "protocol": 1,
   "package": "0.18.0",
   "entry": {
-    "javascript": "main-JF7ZQZ5K.js",
+    "javascript": "main-CSNOIYEU.js",
     "css": [
       "main-JEYYS7QP.css"
     ]
@@ -55,14 +55,14 @@
       "sha256": "6e4f2958c3a7c4a80acde4e5a679abe7e01bc1e30b92be3c7a8b696ef401d101"
     },
     {
+      "path": "main-CSNOIYEU.js",
+      "bytes": 1961579,
+      "sha256": "79646d56507a2e7021673780054a2d38e7387e1c108f9194a39b2ca42ca4603a"
+    },
+    {
       "path": "main-JEYYS7QP.css",
       "bytes": 425003,
       "sha256": "80918f2b66e83213184b5999947068531b13a79b7316fb8833279242edb15547"
-    },
-    {
-      "path": "main-JF7ZQZ5K.js",
-      "bytes": 1961533,
-      "sha256": "3af59b4fb2bc3379086b9e68ff909f5b2bdf196b3102750bb6d87c75ccc0bf14"
     }
   ]
 }

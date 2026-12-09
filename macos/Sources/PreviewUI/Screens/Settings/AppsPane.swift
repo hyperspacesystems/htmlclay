@@ -457,7 +457,6 @@ struct AppsPane: View {
                         } else {
                             Button(Strings.Apps.showHTMLFile) { send(.revealAppFile(id: app.id), sample: Strings.Preview.wouldShowInFinder(displayName)) }
                         }
-                        Button(Strings.Apps.showInFinder) { send(.revealApp(id: app.id), sample: Strings.Preview.wouldShowInFinder(displayName)) }
                         Divider()
                         Button(Strings.Apps.rename) { newName = app.name; renaming = app }
                         Button(Strings.Apps.uninstall) { uninstalling = app }
@@ -469,6 +468,13 @@ struct AppsPane: View {
                     .accessibilityLabel(Text(displayName))
                 }
             }
+            codeStateSection(app)
+            clipboardReadsSection(app)
+            followSection(app)
+            if !app.kept.isEmpty { keptSection(app) }
+            askAISection(app)
+            sharedSection(app)
+            fullAccessSection(app)
             allowedSection(app)
             neverSection(app)
             serviceCallersSection(app)
@@ -478,14 +484,15 @@ struct AppsPane: View {
 
     @ViewBuilder private func serviceCallersSection(_ app: InstalledApp) -> some View {
         let grants = model.snapshot.serviceGrants.filter { $0.serviceID == app.id }
-        if !grants.isEmpty {
-            subHeader(Strings.Apps.serviceCallersTitle)
-            ForEach(grants) { grant in
-                KilnRow(title: RequestControls.cleanText(grant.callerLabel), subtitle: AppsControls.serviceCallerSubtitle(grant)) {
-                    if AppsControls.canRemoveServiceGrant(model.snapshot) {
-                        Button(Strings.Apps.removeKept) { removingGrant = grant }
-                            .buttonStyle(KilnButtonStyle(.plain))
-                    }
+        subHeader(Strings.Apps.serviceCallersTitle)
+        if grants.isEmpty {
+            KilnNoteRow(Strings.Apps.serviceCallersEmpty)
+        }
+        ForEach(grants) { grant in
+            KilnRow(title: RequestControls.cleanText(grant.callerLabel), subtitle: AppsControls.serviceCallerSubtitle(grant)) {
+                if AppsControls.canRemoveServiceGrant(model.snapshot) {
+                    Button(Strings.Apps.removeKept) { removingGrant = grant }
+                        .buttonStyle(KilnButtonStyle(.plain))
                 }
             }
         }

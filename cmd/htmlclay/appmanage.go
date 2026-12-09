@@ -197,7 +197,9 @@ func (a *app) flushFileCounts(appID string) {
 // addRun records one thing an app runs, for Running now.
 func (d *htmlFileAppsHost) addRun(item *runningItem) string {
 	item.ID = newHandleID()[:16]
-	item.Started = time.Now()
+	if item.Started.IsZero() {
+		item.Started = time.Now()
+	}
 	if item.call != nil {
 		item.call.run = item.ID
 	}

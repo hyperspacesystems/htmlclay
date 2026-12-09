@@ -363,17 +363,14 @@ func TestMenuRowsRunningService(t *testing.T) {
 		t.Fatalf("running now row = %+v, want one enabled child", row)
 	}
 	svc := row.Children[0]
-	if svc.ID != MenuRunningServiceRow+"run-service" || !svc.Enabled {
+	if svc.ID != MenuStopServicePrefix+"run-service" || !svc.Enabled {
 		t.Fatalf("service row = %+v", svc)
 	}
-	if len(svc.Children) != 1 || svc.Children[0].ID != MenuStopServicePrefix+"run-service" || !svc.Children[0].Enabled {
-		t.Fatalf("service row children = %+v", svc.Children)
+	if len(svc.Children) != 0 {
+		t.Fatalf("service row children = %+v, want flat two-level menu", svc.Children)
 	}
 	if got, want := MenuTitle(svc, s, UpdatePhase{}), "local-search \u00b7 Background service"; got != want {
 		t.Fatalf("service title = %q, want %q", got, want)
-	}
-	if got := MenuTitle(svc.Children[0], s, UpdatePhase{}); got != TextTrayStopService {
-		t.Fatalf("stop title = %q, want %q", got, TextTrayStopService)
 	}
 	if got := MenuTitle(row, s, UpdatePhase{}); got != TextMenuRunningNow {
 		t.Fatalf("running now title = %q, want %q", got, TextMenuRunningNow)

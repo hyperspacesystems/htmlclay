@@ -299,8 +299,6 @@ func (p *pageServices) run(ctx context.Context, call *svcTabCall, f serviceCallF
 	}
 	snapshot := p.resultLine(call)
 	p.mu.Unlock()
-	p.a.logApp(rec.ID, htmlfileapps.Activity{Kind: "service-call", Power: "service:" + rec.ServiceName, Run: call.id,
-		Phase: "end", End: call.code})
 	p.publish(call.page, snapshot)
 }
 
@@ -512,8 +510,8 @@ func (p *pageServices) dismissFinished(now time.Time) {
 }
 
 // cancelCallsForGrant stops running page calls whose caller the grant covered:
-// the page file itself, or, for a folder grant, any page inside it.
-func (p *pageServices) cancelCallsForGrant(serviceID, callerOrigin string) {
+// the page file itself, or, for a folder grant, direct children (or subtree when recursive).
+func (p *pageServices) cancelCallsForGrant(serviceID, callerOrigin string, recursive bool) {
 	p.mu.Lock()
 	var cancels []context.CancelFunc
 	for _, c := range p.calls {
@@ -523,7 +521,11 @@ func (p *pageServices) cancelCallsForGrant(serviceID, callerOrigin string) {
 		matched := serviceFilePrefix+c.page == callerOrigin
 		if !matched && strings.HasPrefix(callerOrigin, serviceFolderPrefix) {
 			dir := strings.TrimSuffix(callerOrigin[len(serviceFolderPrefix):], string(filepath.Separator))
-			matched = c.page == dir || strings.HasPrefix(c.page, dir+string(filepath.Separator))
+			if recursive {
+				matched = c.page == dir || strings.HasPrefix(c.page, dir+string(filepath.Separator))
+			} else {
+				matched = filepath.Dir(c.page) == dir
+			}
 		}
 		if matched {
 			cancels = append(cancels, c.cancel)
@@ -545,7 +547,7 @@ func (a *app) removeServiceGrant(grantID string) *appcore.Refusal {
 	if !ok {
 		return &appcore.Refusal{Code: appcore.RefuseAppFailed, SubjectID: grantID}
 	}
-	a.pageServices().cancelCallsForGrant(row.ServiceID, row.CallerOrigin)
+	a.pageServices().cancelCallsForGrant(row.ServiceID, row.CallerOrigin, row.Recursive)
 	if d := a.htmlFileApps; d != nil && strings.HasPrefix(row.CallerOrigin, serviceAppPrefix) {
 		if v, ok := d.sessions.Load(strings.TrimPrefix(row.CallerOrigin, serviceAppPrefix)); ok {
 			v.(*appSession).revoke([]string{"service:" + row.ServiceName}, false, nil)
@@ -908,7 +910,6 @@ func (s *appSession) serviceCall(ctx context.Context, c *appCall, f htmlfileapps
 				s.send(htmlfileapps.Frame{Type: "event", ID: c.id, Name: "progress", Data: data})
 			},
 		})
-		endCode := ""
 		if err != nil {
 			var se *svcrun.ServiceError
 			switch {
@@ -917,17 +918,13 @@ func (s *appSession) serviceCall(ctx context.Context, c *appCall, f htmlfileapps
 				revoked := c.revoked
 				s.mu.Unlock()
 				if revoked {
-					endCode = "revoked"
 					s.fail(c.id, "revoked")
 				} else {
-					endCode = "stopped"
 					s.fail(c.id, "stopped")
 				}
 			case errors.As(err, &se):
-				endCode = se.Code
 				s.failWith(c.id, se.Code, se.Message)
 			default:
-				endCode = svcrun.CodeFailed
 				s.fail(c.id, svcrun.CodeFailed)
 			}
 		} else {
@@ -936,8 +933,6 @@ func (s *appSession) serviceCall(ctx context.Context, c *appCall, f htmlfileapps
 			}
 			s.ok(c.id, out)
 		}
-		s.a.logApp(svcRec.ID, htmlfileapps.Activity{Kind: "service-call", Power: "service:" + svcRec.ServiceName, Run: c.id,
-			Phase: "end", End: endCode})
 	default:
 		s.fail(c.id, "invalid")
 	}

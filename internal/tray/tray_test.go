@@ -105,6 +105,41 @@ func TestChildrenFillTheirSlotsAndTheRestHide(t *testing.T) {
 	}
 }
 
+// Guards: a running background service in appcore.MenuRows populates a real
+// clickable child slot under Running now in the tray instead of rendering a
+// dead submenu. Bug that fails it: omitting MenuRunningNow from childSlots or
+// nesting services three levels deep.
+func TestRunningNowSubmenuPopulatesServiceSlots(t *testing.T) {
+	snap := appcore.Snapshot{
+		RunningNow: []appcore.RunningItem{
+			{ID: "run-1", AppID: "app-1", AppName: "Link checker", Kind: "service"},
+		},
+	}
+	phase := appcore.PhaseOf(snap)
+	var convert func([]appcore.MenuRow) []MenuItem
+	convert = func(rows []appcore.MenuRow) []MenuItem {
+		out := make([]MenuItem, 0, len(rows))
+		for _, r := range rows {
+			out = append(out, MenuItem{ID: r.ID, Title: appcore.MenuTitle(r, snap, phase), Enabled: r.Enabled, Children: convert(r.Children)})
+		}
+		return out
+	}
+	top, children := planRows(convert(appcore.MenuRows(snap, phase)))
+	if s := top[appcore.MenuRunningNow]; !s.visible || !s.enabled || s.title != appcore.TextMenuRunningNow {
+		t.Fatalf("runningNow top row = %+v", s)
+	}
+	slots := children[appcore.MenuRunningNow]
+	if len(slots) != 8 {
+		t.Fatalf("runningNow slots = %d, want 8", len(slots))
+	}
+	if !slots[0].visible || !slots[0].enabled || slots[0].title != "Link checker · Background service" {
+		t.Fatalf("runningNow slot 0 = %+v", slots[0])
+	}
+	if slots[1].visible {
+		t.Fatalf("runningNow slot 1 unexpectedly visible: %+v", slots[1])
+	}
+}
+
 // The menu is built again when its rows or lines change, as when sync connects
 // and a line and two rows appear under the status row, and never for a new
 // title, enabled state or child: a rebuild closes a menu the person has open.

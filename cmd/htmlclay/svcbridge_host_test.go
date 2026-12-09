@@ -741,14 +741,14 @@ func TestAnInstalledAppInABrowserTabCannotCallAService(t *testing.T) {
 	}
 }
 
-// TestAMainFolderLooseFileIsNotOfferedTheFolder: a page in ~/Downloads offers
-// only its file, never a recursive folder answer.
+// TestAMainFolderLooseFileIsNotOfferedTheFolder: a page in a main personal
+// folder (such as ~/Desktop) offers only its file, never a folder-wide answer.
 // Bug that fails it: folderOriginFor naming a main personal folder as a choice.
 func TestAMainFolderLooseFileIsNotOfferedTheFolder(t *testing.T) {
 	useRealServiceRunner(t)
 	a, _, _ := htmlFileAppsTestApp(t)
 	installBridgeService(t, a, "powered-search", poweredServiceDeclaration, bridgeServiceCode)
-	page := filepath.Join(a.rt.home, "Downloads", "page.html")
+	page := filepath.Join(a.rt.home, "Desktop", "page.html")
 	writeCaller(t, page)
 
 	asks, stop := answerServiceCallers(t, a, "allow-file")
@@ -761,7 +761,7 @@ func TestAMainFolderLooseFileIsNotOfferedTheFolder(t *testing.T) {
 		t.Fatalf("%d caller questions, want one: %+v", len(asked), asked)
 	}
 	if !slices.Equal(asked[0].Answers, []string{"deny", "never", "allow-file"}) {
-		t.Fatalf("a Downloads page is offered %v, want deny, never and allow-file only", asked[0].Answers)
+		t.Fatalf("a Desktop page is offered %v, want deny, never and allow-file only", asked[0].Answers)
 	}
 	if asked[0].Folder != "" {
 		t.Fatalf("the question names folder %q, want none", asked[0].Folder)
@@ -905,6 +905,14 @@ func TestServiceEffectsStopAndRestartTheWorker(t *testing.T) {
 	if len(facts) != 1 || facts[0].ServiceStatus != string(svcrun.StatusRunning) {
 		t.Fatalf("facts = %+v, want the running service's status", facts)
 	}
+	runs := a.runningNowFacts()
+	if len(runs) != 1 || runs[0].Kind != "service" || runs[0].AppName != rec.Name {
+		t.Fatalf("runningNowFacts = %+v, want one service run named %q (not raw slug)", runs, rec.Name)
+	}
+	firstStarted := runs[0].Started
+	if again := a.runningNowFacts(); len(again) != 1 || again[0].Started != firstStarted {
+		t.Fatalf("runningNowFacts after second call = %+v, want Started %q preserved", again, firstStarted)
+	}
 
 	if refusal := a.runEffect(context.Background(), appcore.Effect{Type: "app.stopService", DocumentID: rec.ID}); refusal != nil {
 		t.Fatalf("app.stopService refused: %+v", refusal)
@@ -916,6 +924,18 @@ func TestServiceEffectsStopAndRestartTheWorker(t *testing.T) {
 	nextServiceEvent(t, lines, "result")
 	waitServiceCalls(t, a, page)
 
+	// One completed call writes one clean service-call activity entry, not a
+	// second Phase:"end" record.
+	var serviceCallEntries int
+	for _, entry := range htmlfileapps.RecentActivity(a.rt.configDir, rec.ID, 20) {
+		if entry.Kind == "service-call" {
+			serviceCallEntries++
+		}
+	}
+	if serviceCallEntries != 1 {
+		t.Fatalf("service-call activity count = %d, want 1", serviceCallEntries)
+	}
+
 	if refusal := a.runEffect(context.Background(), appcore.Effect{Type: "app.restartService", DocumentID: rec.ID}); refusal != nil {
 		t.Fatalf("app.restartService refused: %+v", refusal)
 	}
@@ -923,6 +943,32 @@ func TestServiceEffectsStopAndRestartTheWorker(t *testing.T) {
 		status, _ := a.serviceRunnerState(rec.ID)
 		return status == string(svcrun.StatusRunning)
 	})
+}
+
+// Open on a windowless background service opens its HTML file in the browser
+// (rather than refusing because there is no app window), and refuses cleanly
+// when the HTML file is missing.
+func TestWindowlessServiceAppOpenOpensTheHTMLFile(t *testing.T) {
+	a, _, _ := htmlFileAppsTestApp(t)
+	var openedURL string
+	a.rt.launchBrowser = func(u string) error { openedURL = u; return nil }
+	const declaration = `{"window":"none","can":["files"],"provides":{"name":"local-search","summary":"Find your notes.","ops":{"find":{"label":"Find"}}}}`
+	rec := installBridgeService(t, a, "local-search", declaration, bridgeServiceCode)
+
+	if refusal := a.runEffect(context.Background(), appcore.Effect{Type: "app.open", DocumentID: rec.ID}); refusal != nil {
+		t.Fatalf("app.open on windowless service refused: %+v", refusal)
+	}
+	if openedURL == "" {
+		t.Fatal("app.open on windowless service did not open the HTML file in the browser")
+	}
+
+	if err := os.Remove(rec.DocumentPath); err != nil {
+		t.Fatal(err)
+	}
+	refusal := a.runEffect(context.Background(), appcore.Effect{Type: "app.open", DocumentID: rec.ID})
+	if refusal == nil || refusal.Code != appcore.RefuseFileMissing {
+		t.Fatalf("app.open with missing HTML file = %+v, want %q", refusal, appcore.RefuseFileMissing)
+	}
 }
 
 // Settings words a service's summary and ops from its declaration, whether or

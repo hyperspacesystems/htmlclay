@@ -74,8 +74,9 @@ type MenuHooks struct {
 // childSlots is how many rows each submenu can show: up to eight items, and for
 // Recent one more for its "No recent documents" row.
 var childSlots = map[string]int{
-	appcore.MenuNeedsYou: 8,
-	appcore.MenuRecent:   9,
+	appcore.MenuNeedsYou:   8,
+	appcore.MenuRunningNow: 8,
+	appcore.MenuRecent:     9,
 }
 
 // slotState is what one menu item should show.
