@@ -123,7 +123,7 @@ func (h agentHost) Access(ctx context.Context, absPath string) (agentlane.Access
 	if err != nil {
 		return nil, agentlane.Document{}, agentError(err)
 	}
-	return agentAccess{access: access}, h.a.agentDocument(absPath), nil
+	return agentAccess{access: access, app: h.a, path: absPath}, h.a.agentDocument(absPath), nil
 }
 
 // walkAgentFolder calls add for every document under folder, at any depth. Names
@@ -288,7 +288,11 @@ func (a *app) agentDocument(absPath string) agentlane.Document {
 }
 
 // agentAccess adapts one document's own access lane to what this lane offers.
-type agentAccess struct{ access DocumentAccess }
+type agentAccess struct {
+	access DocumentAccess
+	app    *app
+	path   string
+}
 
 func (d agentAccess) Read(ctx context.Context) ([]byte, string, error) {
 	html, etag, err := d.access.Read(ctx)
@@ -321,6 +325,9 @@ func (d agentAccess) Version(ctx context.Context, id string) ([]byte, error) {
 
 func (d agentAccess) Save(ctx context.Context, html []byte, ifMatch, saveID string) (agentlane.WriteResult, error) {
 	result, err := d.access.Save(ctx, Save{HTML: html, IfMatch: ifMatch, SaveID: saveID})
+	if err == nil && result.Changed && d.app != nil {
+		d.app.agentTurns().NotifyFileUpdated(canonicalPath(d.path), "agent-lane")
+	}
 	return agentResult(result), agentError(err)
 }
 

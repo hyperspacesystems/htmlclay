@@ -46,6 +46,8 @@ type Snapshot struct {
 	InstalledApps []InstalledApp `json:"installedApps"`
 	// RunningNow is what every app runs now, oldest first.
 	RunningNow []RunningItem `json:"runningNow"`
+	// LinkedFiles are the HTML files linked to agent sessions, newest first.
+	LinkedFiles []LinkedFile `json:"linkedFiles,omitempty"`
 	// PageGrants are the pages the person answered about running commands,
 	// always an array on the wire.
 	PageGrants []PageGrant `json:"pageGrants"`
@@ -530,6 +532,20 @@ type Preferences struct {
 	// load; OfflinePolicy is what those copies keep.
 	OfflineCopies bool          `json:"offlineCopies"`
 	OfflinePolicy OfflinePolicy `json:"offlinePolicy"`
+	// AgentSessions lets HTML files send to agent sessions from their own Cmd+J
+	// bar.
+	AgentSessions bool `json:"agentSessions"`
+}
+
+// LinkedFile is one HTML file linked to an agent session, for Settings.
+type LinkedFile struct {
+	ID           string `json:"id"`
+	Path         string `json:"path"`
+	Name         string `json:"name"`
+	Kind         string `json:"kind"`
+	ProgramLabel string `json:"programLabel"`
+	SessionLabel string `json:"sessionLabel"`
+	CreatedAt    string `json:"createdAt"`
 }
 
 // OfflinePolicy is what offline copies keep while they are on.

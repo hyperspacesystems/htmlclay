@@ -5,6 +5,7 @@ struct AIEditingPane: View {
     let actions: SettingsActions
     @Environment(AppModel.self) private var model
     @Environment(\.kiln) private var kiln
+    @State private var confirmingUnlinkAll = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -35,10 +36,68 @@ struct AIEditingPane: View {
                         .padding(.top, 14)
                 }
             }
+            agentSessionsGroup
             allowedTeamFiles
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.bottom, 32)
+        .alert(Strings.AgentSessions.unlinkAllTitle, isPresented: $confirmingUnlinkAll) {
+            Button(Strings.AgentSessions.cancel, role: .cancel) {}
+            Button(Strings.AgentSessions.unlinkAllConfirm, role: .destructive) { model.send(.unlinkAllAgentFiles) }
+        } message: {
+            Text(Strings.AgentSessions.unlinkAllBody)
+        }
+    }
+
+    @ViewBuilder private var agentSessionsGroup: some View {
+        KilnCard {
+            KilnRow(title: Strings.AgentSessions.title, subtitle: Strings.AgentSessions.help) {
+                Toggle(isOn: Binding(
+                    get: { model.snapshot.preferences.agentSessions },
+                    set: { model.send(.setAgentSessions($0)) }
+                )) {
+                    Text(Strings.AgentSessions.title)
+                }
+                .toggleStyle(KilnSwitchStyle())
+            }
+        }
+        .padding(.top, 18)
+
+        KilnGroupTitle(Strings.AgentSessions.linkedHeading)
+        KilnCard {
+            KilnNoteRow(Strings.AgentSessions.linkedHelp)
+            if model.snapshot.linkedFiles.isEmpty {
+                KilnRowDivider()
+                KilnRow(title: Strings.AgentSessions.linkedEmpty) {
+                    EmptyView()
+                }
+            } else {
+                ForEach(Array(model.snapshot.linkedFiles.enumerated()), id: \.element.id) { _, file in
+                    KilnRowDivider()
+                    KilnRow(title: file.name, subtitle: linkedSubtitle(file), leading: {
+                        Image(systemName: Symbols.doc)
+                            .font(.system(size: 14))
+                            .foregroundStyle(kiln.muted)
+                    }, trailing: {
+                        if model.can(HostActionType.agentUnlink) {
+                            Button(Strings.AgentSessions.unlink) { model.send(.unlinkAgentFile(id: file.id)) }
+                                .buttonStyle(KilnButtonStyle(.plain))
+                        }
+                    })
+                }
+                if model.can(HostActionType.agentUnlinkAll) && model.snapshot.linkedFiles.count > 1 {
+                    KilnRowDivider()
+                    KilnRow(title: Strings.AgentSessions.unlinkAll) {
+                        Button(Strings.AgentSessions.unlinkAll) { confirmingUnlinkAll = true }
+                            .buttonStyle(KilnButtonStyle(.plain))
+                    }
+                }
+            }
+        }
+    }
+
+    private func linkedSubtitle(_ file: LinkedFile) -> String {
+        file.sessionLabel.isEmpty ? file.programLabel : "\(file.programLabel) · \(file.sessionLabel)"
     }
 
     @ViewBuilder private var allowedTeamFiles: some View {

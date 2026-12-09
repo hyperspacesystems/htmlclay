@@ -555,18 +555,21 @@ public struct PreferenceState: Codable, Equatable, Sendable {
     public var offlineCopies: Bool
     /// What offline copies keep while they are on.
     public var offlinePolicy: OfflinePolicy
-    public init(openAtLogin: Bool = true, aiEditing: Bool = true, appearance: Appearance = .system, yourName: String = "", useName: Bool = false, openAtLoginChosen: Bool = true, aiEditTool: String = "", aiEditTools: [AIEditTool] = [], htmlFileApps: Bool = true, offlineCopies: Bool = true, offlinePolicy: OfflinePolicy = OfflinePolicy()) {
+    /// Whether HTML files may send to agent sessions from their own ⌘J bar.
+    public var agentSessions: Bool
+    public init(openAtLogin: Bool = true, aiEditing: Bool = true, appearance: Appearance = .system, yourName: String = "", useName: Bool = false, openAtLoginChosen: Bool = true, aiEditTool: String = "", aiEditTools: [AIEditTool] = [], htmlFileApps: Bool = true, offlineCopies: Bool = true, offlinePolicy: OfflinePolicy = OfflinePolicy(), agentSessions: Bool = true) {
         self.useName = useName
         self.openAtLogin = openAtLogin; self.aiEditing = aiEditing; self.appearance = appearance; self.yourName = yourName
         self.openAtLoginChosen = openAtLoginChosen
         self.aiEditTool = aiEditTool; self.aiEditTools = aiEditTools
         self.htmlFileApps = htmlFileApps
         self.offlineCopies = offlineCopies; self.offlinePolicy = offlinePolicy
+        self.agentSessions = agentSessions
     }
 
     private enum CodingKeys: String, CodingKey {
         case openAtLogin, aiEditing, appearance, yourName, useName, openAtLoginChosen, aiEditTool, aiEditTools,
-             htmlFileApps, offlineCopies, offlinePolicy
+             htmlFileApps, offlineCopies, offlinePolicy, agentSessions
     }
 
     public init(from decoder: Decoder) throws {
@@ -582,6 +585,22 @@ public struct PreferenceState: Codable, Equatable, Sendable {
         htmlFileApps = try container.decodeIfPresent(Bool.self, forKey: .htmlFileApps) ?? true
         offlineCopies = try container.decodeIfPresent(Bool.self, forKey: .offlineCopies) ?? true
         offlinePolicy = try container.decodeIfPresent(OfflinePolicy.self, forKey: .offlinePolicy) ?? OfflinePolicy()
+        agentSessions = try container.decodeIfPresent(Bool.self, forKey: .agentSessions) ?? true
+    }
+}
+
+/// One HTML file linked to an agent session, for Settings.
+public struct LinkedFile: Codable, Equatable, Identifiable, Sendable {
+    public var id: String
+    public var path: String
+    public var name: String
+    public var kind: String
+    public var programLabel: String
+    public var sessionLabel: String
+    public var createdAt: String
+    public init(id: String, path: String, name: String, kind: String, programLabel: String, sessionLabel: String, createdAt: String) {
+        self.id = id; self.path = path; self.name = name; self.kind = kind
+        self.programLabel = programLabel; self.sessionLabel = sessionLabel; self.createdAt = createdAt
     }
 }
 
@@ -802,15 +821,17 @@ public struct HostSnapshot: Codable, Equatable, Sendable {
     public var offline: OfflineState
     /// True when the host wants the one-time banner about programs retired for apps.
     public var programsRetiredNotice: Bool
+    /// The HTML files linked to agent sessions, newest first.
+    public var linkedFiles: [LinkedFile]
 
     private enum CodingKeys: String, CodingKey {
         case documents, folders, programs, requests, waiting, sync, update, preferences,
              localMoveOffer, hostStopped, rev, epoch, host, hostCounts, moveFolders, moveBlockers,
              recoveredChanges, readAccess, deniedDocuments, installedApps, runningNow, pageGrants, newApp, notice, offline,
-             programsRetiredNotice
+             programsRetiredNotice, linkedFiles
     }
 
-    public init(documents: [RecentDocument] = [], folders: [Folder] = [], programs: [Program] = [], requests: [ProgramRequest] = [], waiting: [WaitingItem] = [], sync: SyncState = SyncState(), update: UpdateState = UpdateState(), preferences: PreferenceState = PreferenceState(), localMoveOffer: Bool = false, hostStopped: Bool = false, rev: Int = 0, epoch: String = "", host: HostInfo = HostInfo(), hostCounts: WaitCounts? = nil, moveFolders: [MoveFolderInfo] = [], moveBlockers: MoveBlockers = MoveBlockers(), isSample: Bool = false, recoveredChanges: Int = 0, readAccess: [ReadAccess] = [], deniedDocuments: [String] = [], installedApps: [InstalledApp] = [], runningNow: [RunningItem] = [], pageGrants: [PageGrant] = [], newApp: NewAppRun? = nil, notice: String? = nil, offline: OfflineState = OfflineState(), programsRetiredNotice: Bool = false) {
+    public init(documents: [RecentDocument] = [], folders: [Folder] = [], programs: [Program] = [], requests: [ProgramRequest] = [], waiting: [WaitingItem] = [], sync: SyncState = SyncState(), update: UpdateState = UpdateState(), preferences: PreferenceState = PreferenceState(), localMoveOffer: Bool = false, hostStopped: Bool = false, rev: Int = 0, epoch: String = "", host: HostInfo = HostInfo(), hostCounts: WaitCounts? = nil, moveFolders: [MoveFolderInfo] = [], moveBlockers: MoveBlockers = MoveBlockers(), isSample: Bool = false, recoveredChanges: Int = 0, readAccess: [ReadAccess] = [], deniedDocuments: [String] = [], installedApps: [InstalledApp] = [], runningNow: [RunningItem] = [], pageGrants: [PageGrant] = [], newApp: NewAppRun? = nil, notice: String? = nil, offline: OfflineState = OfflineState(), programsRetiredNotice: Bool = false, linkedFiles: [LinkedFile] = []) {
         self.documents = documents; self.folders = folders; self.programs = programs; self.requests = requests
         self.waiting = waiting; self.sync = sync; self.update = update; self.preferences = preferences
         self.localMoveOffer = localMoveOffer
@@ -829,6 +850,7 @@ public struct HostSnapshot: Codable, Equatable, Sendable {
         self.notice = notice
         self.offline = offline
         self.programsRetiredNotice = programsRetiredNotice
+        self.linkedFiles = linkedFiles
     }
 
     /// A decoded snapshot is never sample data: isSample stays out of the JSON.
@@ -860,6 +882,7 @@ public struct HostSnapshot: Codable, Equatable, Sendable {
         notice = try container.decodeIfPresent(String.self, forKey: .notice)
         offline = try container.decodeIfPresent(OfflineState.self, forKey: .offline) ?? OfflineState()
         programsRetiredNotice = try container.decodeIfPresent(Bool.self, forKey: .programsRetiredNotice) ?? false
+        linkedFiles = try container.decodeIfPresent([LinkedFile].self, forKey: .linkedFiles) ?? []
         isSample = false
     }
 
@@ -888,6 +911,11 @@ public enum HostAction: Equatable, Sendable {
     case setHTMLFileApps(Bool)
     case dismissProgramsRetiredNotice
     case setOfflineCopies(Bool)
+    case setAgentSessions(Bool)
+    /// Clears one HTML file's agent session link.
+    case unlinkAgentFile(id: String)
+    /// Clears every HTML file's agent session link.
+    case unlinkAllAgentFiles
     case setOfflinePolicy(OfflinePolicy)
     case clearOfflineCopies
     case setAppearance(Appearance)

@@ -20,6 +20,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/panphora/htmlclay/internal/agentturns"
 	"github.com/panphora/htmlclay/internal/aitools"
 	"github.com/panphora/htmlclay/internal/appcore"
 	"github.com/panphora/htmlclay/internal/appwindow"
@@ -399,6 +400,10 @@ type app struct {
 	// in-flight dedupe Send to Agent uses, made on first use.
 	agentHub     *agentSessionHub
 	agentHubOnce sync.Once
+	// turns is the registry of Cmd+J live-session turns running now and of the
+	// versions they can undo to, made on first use. See agent_turns.go.
+	turns     *agentturns.Manager
+	turnsOnce sync.Once
 }
 
 func migrateConfigDir() {
@@ -524,6 +529,9 @@ func main() {
 		os.Exit(code)
 	}
 	if code, handled := sessionDispatch(os.Args); handled {
+		os.Exit(code)
+	}
+	if code, handled := agentDispatch(os.Args); handled {
 		os.Exit(code)
 	}
 	if code, handled := syncDispatch(os.Args); handled {

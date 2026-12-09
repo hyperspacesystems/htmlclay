@@ -111,6 +111,9 @@ type DocumentAccess interface {
 	Version(ctx context.Context, id string) ([]byte, error)
 	Save(ctx context.Context, req Save) (Result, error)
 	Restore(ctx context.Context, versionID, ifMatch, saveID string) (Result, error)
+	// KeepVersion stores data as a kept version of this document and answers the
+	// version's name, which Restore takes back.
+	KeepVersion(ctx context.Context, data []byte) (string, error)
 	ReadData(ctx context.Context) (data []byte, etag string, err error)
 	WriteData(ctx context.Context, req DataWrite) (Result, error)
 }
@@ -303,6 +306,16 @@ func (d servedDocumentAccess) Restore(ctx context.Context, versionID, ifMatch, s
 	return writeResult(saved.Etag, saved.Changed, saved.Replaced, err)
 }
 
+func (d servedDocumentAccess) KeepVersion(ctx context.Context, data []byte) (string, error) {
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	if d.app.served == nil {
+		return "", errors.New("no served folders")
+	}
+	return d.app.served.KeepVersion(d.rootID, d.rel, data)
+}
+
 func (d servedDocumentAccess) ReadData(ctx context.Context) ([]byte, string, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, "", err
@@ -418,6 +431,16 @@ func (d looseDocumentAccess) Restore(ctx context.Context, versionID, ifMatch, sa
 		IfMatch: ifMatch, SaveID: saveID, Owned: d.owned,
 	})
 	return writeResult(saved.Etag, saved.Changed, saved.Replaced, err)
+}
+
+func (d looseDocumentAccess) KeepVersion(ctx context.Context, data []byte) (string, error) {
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	if err := d.register(); err != nil {
+		return "", err
+	}
+	return d.server.KeepVersion(d.path, data)
 }
 
 func (d looseDocumentAccess) ReadData(ctx context.Context) ([]byte, string, error) {

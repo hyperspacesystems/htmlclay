@@ -232,6 +232,9 @@ type AIEditSettings struct {
 	// Efforts is the reasoning effort each engine runs with, by engine name. A
 	// missing or empty entry is HTML Clay's default for that engine.
 	Efforts map[string]string `json:"efforts,omitempty"`
+	// AgentSessions lets HTML files send to agent sessions from a page's own
+	// Cmd+J bar. A missing setting reads as on.
+	AgentSessions *bool `json:"agentSessions,omitempty"`
 }
 
 // sitePortCap bounds the remembered-port map. Every entry becomes a bound
@@ -1225,6 +1228,25 @@ func (c *Config) SetAIEditEnabled(v bool) {
 		c.AIEdit = &AIEditSettings{}
 	}
 	c.AIEdit.Enabled = &v
+}
+
+// AgentSessionsEnabled reports whether HTML files may send to agent sessions. A
+// missing setting reads as on; only an explicit false turns it off.
+func (c *Config) AgentSessionsEnabled() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.AIEdit == nil || c.AIEdit.AgentSessions == nil || *c.AIEdit.AgentSessions
+}
+
+// SetAgentSessionsEnabled records the agent sessions switch under the lock,
+// keeping every other AI editing setting.
+func (c *Config) SetAgentSessionsEnabled(v bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.AIEdit == nil {
+		c.AIEdit = &AIEditSettings{}
+	}
+	c.AIEdit.AgentSessions = &v
 }
 
 // HTMLFileAppsEnabled reports under the lock whether documents offer "Install as

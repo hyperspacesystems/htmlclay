@@ -175,6 +175,9 @@ func (a *app) isSessionBound(absPath string) bool {
 // agentOffered answers the program a file's Send to Agent calls, and whether
 // its page may call it at all.
 func (a *app) agentOffered(absPath string) (string, bool) {
+	if !a.rt.cfg.AgentSessionsEnabled() {
+		return "", false
+	}
 	path := canonicalPath(absPath)
 	b, ok := a.sessionBindings().ForPath(path)
 	if !ok {
@@ -202,6 +205,9 @@ func (a *app) agentSend(ctx context.Context, page pagecall.Ref, body []byte) (in
 	}
 	if req.Mode != "" && req.Mode != "notify" {
 		return http.StatusBadRequest, pageFail("invalid_request", "The request is not valid.")
+	}
+	if !a.rt.cfg.AgentSessionsEnabled() {
+		return http.StatusOK, pageFail("sessions_disabled", agentSessionsOffText)
 	}
 	action := req.Action
 	if action == "" {
@@ -304,6 +310,10 @@ func (a *app) noteAgentActivity(path, kind, action, via string, err error) {
 	if !ok {
 		code, _ = relayFailure(err)
 	}
+	mode := "notify"
+	if action == "turn" {
+		mode = "turn"
+	}
 	line, marshalErr := json.Marshal(struct {
 		At     string `json:"at"`
 		File   string `json:"file"`
@@ -317,7 +327,7 @@ func (a *app) noteAgentActivity(path, kind, action, via string, err error) {
 		At:     time.Now().UTC().Format(time.RFC3339),
 		File:   filepath.Base(path),
 		Kind:   kind,
-		Mode:   "notify",
+		Mode:   mode,
 		Action: action,
 		Via:    via,
 		OK:     ok,

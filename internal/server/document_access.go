@@ -49,6 +49,20 @@ func (s *Server) ReadDocumentVersion(absPath, name string) ([]byte, error) {
 	return s.versions.Read(key, absPath, name)
 }
 
+// KeepVersion stores content as a kept version of one registered document, under
+// the identity that document's history already uses, and answers the version's
+// name. Nothing is written to the document.
+func (s *Server) KeepVersion(absPath string, content []byte) (string, error) {
+	f, ok := s.sessions.LookupByPath(absPath)
+	if !ok {
+		return "", ErrNotOwned
+	}
+	f.Lock()
+	key := historyKey(f)
+	f.Unlock()
+	return s.versions.Keep(key, absPath, content)
+}
+
 // DocumentSave is a program's whole-document write to a document this server
 // has registered: the bytes, the stamp the program read and the id its save is
 // remembered by.

@@ -101,6 +101,8 @@ const (
 	textBindingNotFound      = "That file has no agent session linked to it."
 	textBindingRefused       = "HTML Clay will not link that file to a session. It is a download, an installed app, or in a shared folder."
 	textInvalidBinding       = "That is not a link HTML Clay can store. Name an absolute path, claude or agy, and a session id."
+	textTurnBody             = "Send a JSON body with text, or with note for done."
+	textTurnNotFound         = "No live turn is running under that turn id."
 )
 
 // Version is one kept version of a document.
@@ -162,6 +164,13 @@ type BindingHost interface {
 	PutBinding(ctx context.Context, req SessionBinding) (SessionBinding, error)
 	GetBinding(ctx context.Context, path string) (SessionBinding, bool, error)
 	DeleteBinding(ctx context.Context, id string) (bool, error)
+}
+
+// TurnHost is the app as this lane hears a live-session turn's own progress. A
+// host that does not implement it answers both routes as absent.
+type TurnHost interface {
+	ReportTurnStatus(ctx context.Context, turnID, text string) (bool, error)
+	ReportTurnDone(ctx context.Context, turnID, note string) (bool, error)
 }
 
 // Host is the app as this lane sees it.
@@ -366,6 +375,12 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case kind == "data" && r.Method == http.MethodPost:
 		h.writeData(w, r, id)
 		return
+	case kind == "turn" && r.Method == http.MethodPost:
+		h.reportTurn(w, r, id, versionID)
+		return
+	case kind == "turn":
+		refuse(w, http.StatusMethodNotAllowed, codeMethodNotAllowed, textMethodNotAllowed)
+		return
 	case kind == "bindings" && r.Method == http.MethodPost:
 		h.putBinding(w, r)
 		return
@@ -426,6 +441,15 @@ func route(path string) (kind, id, versionID string) {
 		return "documents", "", ""
 	case "/bindings":
 		return "bindings", "", ""
+	}
+	turn, ok := strings.CutPrefix(rest, "/turns/")
+	if ok {
+		segments := strings.Split(turn, "/")
+		switch {
+		case len(segments) == 2 && segments[0] != "" && (segments[1] == "status" || segments[1] == "done"):
+			return "turn", segments[0], segments[1]
+		}
+		return "", "", ""
 	}
 	binding, ok := strings.CutPrefix(rest, "/bindings/")
 	if ok {

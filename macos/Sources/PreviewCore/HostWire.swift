@@ -74,9 +74,11 @@ public struct WireSnapshot: Codable, Equatable, Sendable {
     public var offline: WireOfflineState?
     /// True while the one-time banner saying installed HTML file apps replaced programs is due. Nil from a host older than this round.
     public var programsRetiredNotice: Bool?
+    /// The HTML files linked to agent sessions. Nil from a host older than this round.
+    public var linkedFiles: [WireLinkedFile]?
 
     enum CodingKeys: String, CodingKey {
-        case v, rev, epoch, host, documents, folders, programs, requests, waiting, counts, sync, update, preferences, move, recoveredChanges, fileTypes, readAccess, deniedDocuments, installedApps, runningNow, pageGrants, newApp, notice, offline, programsRetiredNotice
+        case v, rev, epoch, host, documents, folders, programs, requests, waiting, counts, sync, update, preferences, move, recoveredChanges, fileTypes, readAccess, deniedDocuments, installedApps, runningNow, pageGrants, newApp, notice, offline, programsRetiredNotice, linkedFiles
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -106,6 +108,7 @@ public struct WireSnapshot: Codable, Equatable, Sendable {
         try container.encodeIfPresent(notice, forKey: .notice)
         try container.encodeIfPresent(offline, forKey: .offline)
         try container.encodeIfPresent(programsRetiredNotice, forKey: .programsRetiredNotice)
+        try container.encodeIfPresent(linkedFiles, forKey: .linkedFiles)
     }
 }
 
@@ -635,6 +638,18 @@ public struct WirePreferences: Codable, Equatable, Sendable {
     public var offlineCopies: Bool?
     /// What offline copies keep while they are on. Nil from a host older than this round.
     public var offlinePolicy: WireOfflinePolicy?
+    /// Whether HTML files may send to agent sessions. Nil from a host older than this round.
+    public var agentSessions: Bool?
+}
+
+public struct WireLinkedFile: Codable, Equatable, Sendable {
+    public var id: String
+    public var path: String
+    public var name: String
+    public var kind: String
+    public var programLabel: String
+    public var sessionLabel: String
+    public var createdAt: String
 }
 
 public struct WireAIEditTool: Codable, Equatable, Sendable {

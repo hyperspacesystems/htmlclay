@@ -102,6 +102,9 @@ final class HostActionWireTests: XCTestCase {
         .showRequest(requestID: "r1"),
         .connect(username: "sam", key: "abc123"),
         .revealSyncLog,
+        .setAgentSessions(false),
+        .unlinkAgentFile(id: "link-1"),
+        .unlinkAllAgentFiles,
         .quit(force: true),
     ]
 

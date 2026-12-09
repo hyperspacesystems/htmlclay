@@ -36,6 +36,7 @@ type Facts struct {
 	ProgramsRetiredNotice bool           `json:"programsRetiredNotice,omitempty"`
 	InstalledApps         []InstalledApp `json:"installedApps"`
 	RunningNow            []RunningItem  `json:"runningNow"`
+	LinkedFiles           []LinkedFile   `json:"linkedFiles,omitempty"`
 	PageGrants            []PageGrant    `json:"pageGrants"`
 	// NewApp is New App writing a file, or nil.
 	NewApp *NewAppRun `json:"newApp,omitempty"`

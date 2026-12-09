@@ -8,6 +8,7 @@ import (
 	"github.com/panphora/htmlclay/internal/confirm"
 	"github.com/panphora/htmlclay/internal/pagecall"
 	"github.com/panphora/htmlclay/internal/session"
+	"github.com/panphora/htmlclay/internal/wire"
 )
 
 // Hooks are the decisions a site's server cannot make for itself. Each one
@@ -165,6 +166,17 @@ type Hooks struct {
 	// its page may message it, so the page menu offers Send to Agent. It names
 	// the program, never the session. Nil offers nothing.
 	AgentOffered func(absPath string) (label string, ok bool)
+	// AgentSessionsOffered reports whether this host offers Cmd+J live sessions
+	// for a document at all. Nil offers none.
+	AgentSessionsOffered func(document string) bool
+	// ListAgentSessions answers the sessions a document may pick from, named by
+	// opaque handles. Nil answers none.
+	ListAgentSessions func(ctx context.Context, document, root, docURL string) (any, error)
+	// RunAgentSessionTurn sends one Cmd+J turn and watches its file. Nil refuses.
+	RunAgentSessionTurn func(ctx context.Context, req wire.SessionTurnRequest, status func(text string)) (wire.SessionTurnResult, error)
+	// UndoAgentSessionTurn puts back the version a finished turn replaced. Nil
+	// refuses.
+	UndoAgentSessionTurn func(ctx context.Context, document, turnID string) error
 	// AgentSend handles one Send to Agent from a page's tab. Nil hides the
 	// action.
 	AgentSend func(ctx context.Context, page pagecall.Ref, body []byte) (status int, reply []byte)

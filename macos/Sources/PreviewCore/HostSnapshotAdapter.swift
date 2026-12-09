@@ -47,7 +47,12 @@ public enum HostSnapshotAdapter {
             newApp: wire.newApp.map { NewAppRun(sentence: $0.sentence, started: $0.started) },
             notice: wire.notice,
             offline: wire.offline.map { OfflineState(available: $0.available, bytes: $0.bytes, files: $0.files) } ?? OfflineState(),
-            programsRetiredNotice: wire.programsRetiredNotice ?? false
+            programsRetiredNotice: wire.programsRetiredNotice ?? false,
+            linkedFiles: (wire.linkedFiles ?? []).map {
+                LinkedFile(id: $0.id, path: $0.path, name: $0.name, kind: $0.kind,
+                           programLabel: $0.programLabel, sessionLabel: $0.sessionLabel,
+                           createdAt: $0.createdAt)
+            }
         )
     }
 
@@ -265,7 +270,8 @@ public enum HostSnapshotAdapter {
             },
             htmlFileApps: wire.htmlFileApps ?? true,
             offlineCopies: wire.offlineCopies ?? true,
-            offlinePolicy: offlinePolicy(wire.offlinePolicy)
+            offlinePolicy: offlinePolicy(wire.offlinePolicy),
+            agentSessions: wire.agentSessions ?? true
         )
     }
 

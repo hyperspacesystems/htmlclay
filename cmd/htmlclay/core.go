@@ -22,6 +22,7 @@ import (
 	"github.com/panphora/htmlclay/internal/pathrel"
 	"github.com/panphora/htmlclay/internal/platform"
 	"github.com/panphora/htmlclay/internal/recents"
+	"github.com/panphora/htmlclay/internal/sessions"
 	"github.com/panphora/htmlclay/internal/tier"
 	"github.com/panphora/htmlclay/internal/trust"
 )
@@ -253,7 +254,9 @@ func (a *app) facts() appcore.Facts {
 		HTMLFileApps:      a.rt.cfg.HTMLFileAppsEnabled(),
 		OfflineCopies:     a.rt.cfg.OfflineCopies(),
 		OfflinePolicy:     offlinePolicyOf(a.rt.cfg.OfflineSettings()),
+		AgentSessions:     a.rt.cfg.AgentSessionsEnabled(),
 	}
+	f.LinkedFiles = a.linkedFilesFacts()
 	f.Offline = a.offlineFacts()
 	f.FileTypes = a.fileTypeFacts()
 	f.Move = a.moveFacts()
@@ -261,6 +264,29 @@ func (a *app) facts() appcore.Facts {
 	f.DeniedDocuments = a.deniedDocumentFacts()
 	f.ProgramsRetiredNotice = a.shouldShowProgramsRetiredNotice()
 	return f
+}
+
+// linkedFilesFacts lists the HTML files linked to agent sessions, newest first,
+// naming the program and the session as a person reads them, never the session's
+// id or folder.
+func (a *app) linkedFilesFacts() []appcore.LinkedFile {
+	rows := a.sessionBindings().List()
+	out := make([]appcore.LinkedFile, 0, len(rows))
+	for _, b := range rows {
+		out = append(out, appcore.LinkedFile{
+			ID:           b.ID,
+			Path:         b.Path,
+			Name:         filepath.Base(b.Path),
+			Kind:         b.Kind,
+			ProgramLabel: sessions.LabelFor(sessions.Kind(b.Kind)),
+			SessionLabel: b.Name,
+			CreatedAt:    b.CreatedAt,
+		})
+	}
+	slices.SortStableFunc(out, func(x, y appcore.LinkedFile) int {
+		return strings.Compare(y.CreatedAt, x.CreatedAt)
+	})
+	return out
 }
 
 // hasAIToolsFolders reports whether a page was ever let use AI tools in a

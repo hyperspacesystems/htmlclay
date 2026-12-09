@@ -16,7 +16,7 @@ const programsUnavailableText = "HTML Clay no longer runs programs, so choose In
 const aiToolsUnavailableText = "This HTML file cannot ask an AI agent directly, so choose Install as app\u2026 in this HTML file's menu to use an HTML file app instead."
 
 // RelayBlockedText is live sync's refusal for an HTML file RelayBlocked reports.
-const RelayBlockedText = "live sync relay is off for an HTML file app or an HTML file with wire helpers"
+const RelayBlockedText = "live sync relay is off for installed HTML file apps and HTML files with wire helpers or linked agent sessions"
 
 type appInstalledPolicy interface {
 	AppInstalled(document string) bool

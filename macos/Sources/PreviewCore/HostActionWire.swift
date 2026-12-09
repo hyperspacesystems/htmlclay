@@ -161,6 +161,12 @@ public enum HostActionWire {
             return WireActionRequest(type: "prefs.set", args: ["key": .string("programsRetiredNotice"), "value": .bool(true)])
         case let .setOfflineCopies(on):
             return WireActionRequest(type: "prefs.set", args: ["key": .string("offlineCopies"), "value": .bool(on)])
+        case let .setAgentSessions(on):
+            return WireActionRequest(type: "prefs.set", args: ["key": .string("agentSessions"), "value": .bool(on)])
+        case let .unlinkAgentFile(id):
+            return WireActionRequest(type: HostActionType.agentUnlink, args: ["id": .string(id)])
+        case .unlinkAllAgentFiles:
+            return WireActionRequest(type: HostActionType.agentUnlinkAll, args: [:])
         case let .setOfflinePolicy(policy):
             return WireActionRequest(type: "prefs.set", args: ["key": .string("offlinePolicy"), "value": .offlinePolicy(policy)])
         case .clearOfflineCopies:

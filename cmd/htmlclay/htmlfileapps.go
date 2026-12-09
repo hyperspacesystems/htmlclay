@@ -423,6 +423,7 @@ func (a *app) noteBeforeOwnWrite(document string, data []byte) {
 
 // documentSaved is both servers' save hook.
 func (a *app) documentSaved(document string, data []byte) {
+	a.agentTurns().NoteTabSave(canonicalPath(document), data)
 	a.noteHTMLFileAppSaved(document, data)
 	a.noteDocumentSaved(document, data)
 }
@@ -431,6 +432,7 @@ var appMarkDigest = platform.MarkDigest
 
 // documentOutsideEdited is both servers' outside-edit hook.
 func (a *app) documentOutsideEdited(document string, data []byte) {
+	a.agentTurns().NotifyFileUpdated(canonicalPath(document), "file-watcher")
 	d := a.htmlFileApps
 	if d == nil {
 		return

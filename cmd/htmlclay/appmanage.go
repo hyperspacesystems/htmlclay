@@ -468,6 +468,7 @@ func htmlFileAppPath(d *htmlFileAppsHost, appID string) string {
 func (a *app) runningNowFacts() []appcore.RunningItem {
 	out := []appcore.RunningItem{}
 	items := append(a.htmlFileApps.runningNow(), a.pageCommands().runningNow()...)
+	items = append(items, a.runningAgentTurns()...)
 	slices.SortStableFunc(items, func(a, b runningItem) int { return a.Started.Compare(b.Started) })
 	for _, item := range items {
 		out = append(out, appcore.RunningItem{ID: item.ID, AppID: item.AppID, AppName: item.AppName,

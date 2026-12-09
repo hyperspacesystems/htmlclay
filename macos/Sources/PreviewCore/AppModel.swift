@@ -55,6 +55,7 @@ public final class AppModel {
         case .setAIEditing: return "prefs.aiEditing"
         case .setHTMLFileApps: return "prefs.htmlFileApps"
         case .setOfflineCopies: return "prefs.offlineCopies"
+        case .setAgentSessions: return "prefs.agentSessions"
         case .setOfflinePolicy: return "prefs.offlinePolicy"
         case .setAppearance: return "prefs.appearance"
         case .setYourName: return "prefs.yourName"

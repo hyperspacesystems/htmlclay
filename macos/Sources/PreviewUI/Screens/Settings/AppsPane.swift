@@ -77,6 +77,10 @@ struct AppsPane: View {
                                 .buttonStyle(KilnButtonStyle(.plain))
                         }
                     }
+                    if model.snapshot.runningNow.contains(where: { $0.kind == "agent-turn" }) {
+                        KilnRowDivider()
+                        KilnNoteRow(Strings.AgentSessions.runningTurnStopNote)
+                    }
                 }
             }
             KilnGroupTitle(Strings.Apps.installedTitle)

@@ -101,8 +101,12 @@ func TestPlan(t *testing.T) {
 	pageRun := newPerson
 	pageRun.InstalledApps = nil
 	pageRun.RunningNow = []RunningItem{{ID: "0000000000000001", AppID: pageID, AppName: "page.html", Kind: "command", Label: "npm run dev"}}
+	turnRun := newPerson
+	turnRun.RunningNow = []RunningItem{{ID: "turn_0123456789abcdef1234", AppID: "agent-turn", AppName: "page.html", Kind: "agent-turn", Label: "Editing in Claude Code"}}
 	granted := newPerson
 	granted.PageGrants = []PageGrant{{ID: pageID, Name: "page.html", Path: "/Users/sam/page.html", Answer: "allow", Owner: "yours", At: "2026-11-12T14:58:00Z"}}
+	linked := newPerson
+	linked.LinkedFiles = []LinkedFile{{ID: "link-1", Path: "/Users/sam/page.html", Name: "page.html", Kind: "claude"}}
 	reading := synced
 	reading.ReadAccess = []ReadAccess{{ID: "a1b2", Folder: "/Users/x/Receipts", Pages: []string{"/Users/x/notes/receipts.htmlclay"}}}
 	builtins.Programs = append(builtins.Programs,
@@ -138,12 +142,19 @@ func TestPlan(t *testing.T) {
 		{"copy a served folder's address", synced, "folder.copyAddress", `{"id":"prototypes"}`, "folder.copyAddress", ""},
 		{"copy the address of a folder not served", synced, "folder.copyAddress", `{"id":"notes"}`, "", RefuseNotAllowedNow},
 		{"mark seen", synced, "waiting.markSeen", `{"ids":["w-req-todo"]}`, "waiting.markSeen", ""},
+		{"unlink a linked file", linked, "agent.unlink", `{"id":"link-1"}`, "agent.unlink", ""},
+		{"unlink a file that is not linked", linked, "agent.unlink", `{"id":"link-9"}`, "", RefuseAppFailed},
+		{"unlink with no id", linked, "agent.unlink", `{}`, "", RefuseBadArguments},
+		{"unlink every linked file", linked, "agent.unlinkAll", `{}`, "agent.unlinkAll", ""},
+		{"unlink every file when none is linked", synced, "agent.unlinkAll", `{}`, "", RefuseAppFailed},
 		{"mark nothing seen", synced, "waiting.markSeen", `{"ids":[]}`, "", RefuseBadArguments},
 		{"set a preference", synced, "prefs.set", `{"key":"aiEditing","value":false}`, "prefs.set", ""},
 		{"set appearance", synced, "prefs.set", `{"key":"appearance","value":"dark"}`, "prefs.set", ""},
 		{"set appearance to nonsense", synced, "prefs.set", `{"key":"appearance","value":"purple"}`, "", RefuseBadArguments},
 		{"set a preference with the wrong type", synced, "prefs.set", `{"key":"aiEditing","value":"yes"}`, "", RefuseBadArguments},
 		{"set an unknown preference", synced, "prefs.set", `{"key":"theme","value":true}`, "", RefuseUnknownPreference},
+		{"turn agent sessions off", synced, "prefs.set", `{"key":"agentSessions","value":false}`, "prefs.set", ""},
+		{"set agent sessions to something that is not a switch", synced, "prefs.set", `{"key":"agentSessions","value":"no"}`, "", RefuseBadArguments},
 		{"set the offline policy", synced, "prefs.set", `{"key":"offlinePolicy","value":{"mode":"default","space":"500mb","limited":false,"images":true,"video":true,"audio":true,"limitMB":0}}`, "prefs.set", ""},
 		{"set an offline space limit under 50 MB", synced, "prefs.set", `{"key":"offlinePolicy","value":{"mode":"full","space":"500mb","limited":true,"images":true,"video":true,"audio":true,"limitMB":10}}`, "", RefuseBadArguments},
 		{"set an unlimited offline mode", synced, "prefs.set", `{"key":"offlinePolicy","value":{"mode":"unlimited","space":"500mb","limited":false,"images":true,"video":true,"audio":true,"limitMB":0}}`, "", RefuseBadArguments},
@@ -208,6 +219,9 @@ func TestPlan(t *testing.T) {
 		{"quit Local with nothing offered", synced, "move.quitLocal", `{}`, "", RefuseNothingToMove},
 		{"stop a page's run", pageRun, "app.stop", `{"id":"` + pageID + `","run":"0000000000000001"}`, "app.stop", ""},
 		{"stop a page's run that is not running", pageRun, "app.stop", `{"id":"` + pageID + `","run":"0000000000000009"}`, "", RefuseAppFailed},
+		{"stop a live-session turn", turnRun, "app.stop", `{"id":"agent-turn","run":"turn_0123456789abcdef1234"}`, "app.stop", ""},
+		{"stop a turn that is not running", turnRun, "app.stop", `{"id":"agent-turn","run":"turn_ffffffffffffffffffff"}`, "", RefuseAppFailed},
+		{"stop a turn with no run", turnRun, "app.stop", `{"id":"agent-turn"}`, "", RefuseBadArguments},
 		{"remove a page's command answer", granted, "page.revoke", `{"id":"` + pageID + `"}`, "page.revoke", ""},
 		{"remove a page's command answer the list does not have", granted, "page.revoke", `{"id":"page-ffffffffffffffff"}`, "", RefuseAppFailed},
 	}

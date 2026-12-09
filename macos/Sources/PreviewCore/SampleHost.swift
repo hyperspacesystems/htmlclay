@@ -54,6 +54,9 @@ public enum SampleReducer {
         case let .setHTMLFileApps(on): next.preferences.htmlFileApps = on
         case .dismissProgramsRetiredNotice: next.programsRetiredNotice = false
         case let .setOfflineCopies(on): next.preferences.offlineCopies = on; if !on { next.offline = OfflineState(available: true) }
+        case let .setAgentSessions(on): next.preferences.agentSessions = on
+        case let .unlinkAgentFile(id): next.linkedFiles.removeAll { $0.id == id }
+        case .unlinkAllAgentFiles: next.linkedFiles = []
         case let .setOfflinePolicy(policy): next.preferences.offlinePolicy = policy
         case .clearOfflineCopies: next.offline = OfflineState(available: true)
         case let .setAppearance(appearance): next.preferences.appearance = appearance

@@ -1,6 +1,8 @@
 package main
 
 import (
+	"context"
+
 	"github.com/panphora/htmlclay/internal/wire"
 )
 
@@ -43,4 +45,21 @@ func (p servedWirePolicy) AIEditEfforts() map[string]string {
 	return p.a.rt.cfg.AIEditEfforts()
 }
 
+func (p servedWirePolicy) AgentSessionsOffered(document string) bool {
+	return p.a.AgentSessionsOffered(document)
+}
+
+func (p servedWirePolicy) ListAgentSessions(ctx context.Context, document, root, docURL string) (any, error) {
+	return p.a.ListAgentSessions(ctx, document, root, docURL)
+}
+
+func (p servedWirePolicy) RunAgentSessionTurn(ctx context.Context, req wire.SessionTurnRequest, status func(text string)) (wire.SessionTurnResult, error) {
+	return p.a.RunAgentSessionTurn(ctx, req, status)
+}
+
+func (p servedWirePolicy) UndoAgentSessionTurn(ctx context.Context, document, turnID string) error {
+	return p.a.UndoAgentSessionTurn(ctx, document, turnID)
+}
+
 var _ wire.Policy = servedWirePolicy{}
+var _ wire.AgentSessionPolicy = servedWirePolicy{}

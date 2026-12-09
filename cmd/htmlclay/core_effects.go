@@ -28,6 +28,8 @@ var implementedActions = []string{
 	"aiEdit.setCustom",
 	"aiEdit.setEffort",
 	"aiEdit.setModel",
+	"agent.unlink",
+	"agent.unlinkAll",
 	"app.allowAsking",
 	"app.clearActivity",
 	"app.locate",
@@ -332,6 +334,22 @@ func (a *app) runEffect(ctx context.Context, e appcore.Effect) *appcore.Refusal 
 			a.rt.logger.Printf("Could not remove a page's command answer: %v", err)
 			return &appcore.Refusal{Code: appcore.RefuseAppFailed}
 		}
+		return nil
+	case "agent.unlink":
+		if _, err := a.sessionBindings().Delete(e.DocumentID); err != nil {
+			a.rt.logger.Printf("Could not clear an agent session link: %v", err)
+			return &appcore.Refusal{Code: appcore.RefuseAppFailed}
+		}
+		a.changed()
+		return nil
+	case "agent.unlinkAll":
+		for _, row := range a.sessionBindings().List() {
+			if _, err := a.sessionBindings().Delete(row.ID); err != nil {
+				a.rt.logger.Printf("Could not clear an agent session link: %v", err)
+				return &appcore.Refusal{Code: appcore.RefuseAppFailed}
+			}
+		}
+		a.changed()
 		return nil
 	case "document.open":
 		for _, doc := range a.facts().Documents {
@@ -652,6 +670,15 @@ func (a *app) setPreference(e appcore.Effect) *appcore.Refusal {
 		a.rt.cfg.SetHTMLFileAppsEnabled(on)
 		a.saveConfig("preference htmlFileApps")
 		return nil
+	case "agentSessions":
+		var on bool
+		if json.Unmarshal(e.Value, &on) != nil {
+			return &appcore.Refusal{Code: appcore.RefuseBadArguments, Field: "value"}
+		}
+		a.rt.cfg.SetAgentSessionsEnabled(on)
+		a.saveConfig("preference agentSessions")
+		a.changed()
+		return nil
 	case "programsRetiredNotice":
 		var dismissed bool
 		if json.Unmarshal(e.Value, &dismissed) != nil {
@@ -798,6 +825,10 @@ func (a *app) setLoginItem(on bool) error {
 
 // runAppEffect runs one of Settings' app actions against the install store.
 func (a *app) runAppEffect(e appcore.Effect) *appcore.Refusal {
+	if e.Type == "app.stop" && e.DocumentID == "agent-turn" {
+		a.stopAgentTurn(e.Key)
+		return nil
+	}
 	if e.Type == "app.stop" && strings.HasPrefix(e.DocumentID, "page-") {
 		a.pageCommands().stop(e.DocumentID, e.Key)
 		return nil

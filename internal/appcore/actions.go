@@ -110,6 +110,8 @@ var ActionClasses = map[string]Class{
 	"app.clearActivity":       ClassRevoke,
 	"app.revokePower":         ClassRevoke,
 	"app.unfollow":            ClassRevoke,
+	"agent.unlink":            ClassRevoke,
+	"agent.unlinkAll":         ClassRevoke,
 	"app.claimFile":           ClassGrant,
 	"app.install":             ClassGrant,
 	"sync.disconnect":         ClassRevoke,
@@ -172,6 +174,7 @@ var preferenceKeys = map[string]string{
 	"offlineCopies": "bool",
 	"offlinePolicy": "offlinePolicy",
 	"htmlFileApps":  "bool",
+	"agentSessions": "bool",
 
 	"programsRetiredNotice": "bool",
 }
@@ -332,6 +335,17 @@ func Plan(f Facts, a Action) ([]Effect, *Refusal) {
 	}
 	one := func(e Effect) ([]Effect, *Refusal) { return []Effect{e}, nil }
 
+	// A live-session turn is stopped with app.stop and the turn's own id, which
+	// is never an installed app's.
+	if a.Type == "app.stop" && args.ID == "agent-turn" {
+		if args.Run == "" {
+			return bad("run")
+		}
+		if !slices.ContainsFunc(f.RunningNow, func(x RunningItem) bool { return x.AppID == "agent-turn" && x.ID == args.Run }) {
+			return nil, &Refusal{Code: RefuseAppFailed, SubjectID: args.ID}
+		}
+		return one(Effect{Type: a.Type, DocumentID: args.ID, Key: args.Run})
+	}
 	// A page's run (page scripts P2) is stopped with app.stop and the page's
 	// id, which is never an installed app's.
 	if a.Type == "app.stop" && strings.HasPrefix(args.ID, "page-") {
@@ -421,6 +435,19 @@ func Plan(f Facts, a Action) ([]Effect, *Refusal) {
 			e.Key = args.Run
 		}
 		return one(e)
+	case "agent.unlink":
+		if args.ID == "" {
+			return bad("id")
+		}
+		if !slices.ContainsFunc(f.LinkedFiles, func(x LinkedFile) bool { return x.ID == args.ID }) {
+			return nil, &Refusal{Code: RefuseAppFailed, SubjectID: args.ID}
+		}
+		return one(Effect{Type: a.Type, DocumentID: args.ID})
+	case "agent.unlinkAll":
+		if len(f.LinkedFiles) == 0 {
+			return nil, &Refusal{Code: RefuseAppFailed}
+		}
+		return one(Effect{Type: a.Type})
 	case "file.open", "app.install":
 		if args.Path == "" {
 			return bad("path")

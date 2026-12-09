@@ -21,7 +21,13 @@ import (
 // AI Editing switch gates it, and one request runs per document at a time.
 
 const (
-	aiEditBudget        = 5 * time.Minute
+	aiEditBudget = 5 * time.Minute
+	// sessionTurnBudget is how long a Cmd+J live-session turn watches its file.
+	// It is longer than one-shot AI editing because a person is talking to a live
+	// session, not waiting on a single engine run.
+	sessionTurnBudget = 15 * time.Minute
+	// sessionListBudget bounds auditioning the sessions a page may pick from.
+	sessionListBudget   = 5 * time.Second
 	aiEditProgressEvery = 250 * time.Millisecond
 	maxAIEditEnvelope   = 1 << 20
 	aiEditOffText       = "AI Editing is off. Turn it on in HTML Clay's menu."
@@ -32,6 +38,9 @@ const (
 type HelperMeta struct {
 	Name  string `json:"name"`
 	State string `json:"state"`
+	// Sessions says this document may send to agent sessions from its own
+	// Cmd+J bar.
+	Sessions bool `json:"sessions,omitempty"`
 }
 
 type AIEditRun struct {
@@ -66,6 +75,46 @@ func encodeHelperJSON(value any) json.RawMessage {
 	return json.RawMessage(bytes.TrimSuffix(buf.Bytes(), []byte("\n")))
 }
 
+// AgentSessionPolicy is the live-session half of the ai-edit helper: the
+// sessions a document may pick from, one turn sent into one of them, and the
+// undo of a finished turn. A Policy that does not implement it offers no Cmd+J
+// sessions at all.
+type AgentSessionPolicy interface {
+	AgentSessionsOffered(document string) bool
+	ListAgentSessions(ctx context.Context, document, root, docURL string) (any, error)
+	RunAgentSessionTurn(ctx context.Context, req SessionTurnRequest, status func(text string)) (SessionTurnResult, error)
+	UndoAgentSessionTurn(ctx context.Context, document, turnID string) error
+}
+
+// SessionTurnRequest is one Cmd+J turn as the page describes it. The page names
+// a session by the opaque handle list-sessions gave it, never by its id.
+type SessionTurnRequest struct {
+	Document      string
+	Root          string
+	DocumentURL   string
+	SessionHandle string
+	EditID        string
+	Tag           string
+	ElementHTML   string
+	Comment       string
+	Quote         string
+	ContextRefs   []string
+}
+
+// SessionTurnResult is what a finished turn answers the page.
+type SessionTurnResult struct {
+	Mode          string `json:"mode"`
+	TurnID        string `json:"turnId"`
+	Target        string `json:"target"`
+	UndoAvailable bool   `json:"undoAvailable"`
+	Note          string `json:"note,omitempty"`
+}
+
+func (s *Core) agentSessions() (AgentSessionPolicy, bool) {
+	sp, ok := s.policy.(AgentSessionPolicy)
+	return sp, ok
+}
+
 func (s *Core) aiEditOffered() bool {
 	return s.policy.AIEditOffered()
 }
@@ -77,10 +126,15 @@ func (s *Core) aiEditMeta(file string) (HelperMeta, bool) {
 		return HelperMeta{}, false
 	}
 	state := "unavailable"
-	if on, ask := s.policy.AIEditFor(file); on || ask {
+	on, ask := s.policy.AIEditFor(file)
+	if on || ask {
 		state = "ready"
 	}
-	return HelperMeta{Name: aiedit.HelperName, State: state}, true
+	meta := HelperMeta{Name: aiedit.HelperName, State: state}
+	if sp, ok := s.agentSessions(); ok && sp.AgentSessionsOffered(file) {
+		meta.Sessions = true
+	}
+	return meta, true
 }
 
 func (s *Core) publishAIEdit(request Envelope, typ, text string, payload any) {
@@ -111,6 +165,37 @@ func (s *Core) refuseAIEdit(request Envelope, source, code, text string) {
 // startAIEdit registers the request and runs it in the background. The caller
 // has already checked the document's token.
 func (s *Core) startAIEdit(doc Document, request Envelope) {
+	if request.Type == "wire/describe" {
+		s.refuseAIEdit(request, "host", "invalid_type", "ai-edit does not support wire/describe")
+		return
+	}
+	// Mode 2 live-session operations (list-sessions, session-turn, undo-turn)
+	// are governed by AgentSessionsEnabled + pagegate rather than one-shot
+	// AIEditFor, so opening Cmd+J on an untrusted file never pops AskAIEdit,
+	// turning off one-shot AI Editing still allows live-session turns and Undo,
+	// and turning off Agent Sessions reaches RunAgentSessionTurn's exact copy.
+	var opCheck struct {
+		Op            string `json:"op"`
+		SessionHandle string `json:"sessionHandle"`
+		TurnID        string `json:"turnId"`
+	}
+	if len(request.Payload) > 0 {
+		if err := json.Unmarshal(request.Payload, &opCheck); err != nil {
+			s.refuseAIEdit(request, "application", "invalid_request", "malformed ai-edit request")
+			return
+		}
+	}
+	switch {
+	case opCheck.Op == "list-sessions":
+		s.listAgentSessions(doc, request)
+		return
+	case opCheck.Op == "undo-turn":
+		s.undoAgentSessionTurn(doc, request, opCheck.TurnID)
+		return
+	case opCheck.Op == "session-turn" || opCheck.SessionHandle != "":
+		s.startAgentSessionTurn(doc, request, opCheck.SessionHandle, payloadFrom(request))
+		return
+	}
 	if on, ask := s.policy.AIEditFor(doc.Path); !on {
 		if ask {
 			s.policy.AskAIEdit(doc.Path)
@@ -120,10 +205,7 @@ func (s *Core) startAIEdit(doc Document, request Envelope) {
 		s.refuseAIEdit(request, "host", "helper_not_granted", aiEditOffText)
 		return
 	}
-	if request.Type == "wire/describe" {
-		s.refuseAIEdit(request, "host", "invalid_type", "ai-edit does not support wire/describe")
-		return
-	}
+
 	var payload aiedit.Payload
 	if err := json.Unmarshal(request.Payload, &payload); err != nil {
 		s.refuseAIEdit(request, "application", "invalid_request", "malformed ai-edit request")
@@ -156,6 +238,129 @@ func (s *Core) startAIEdit(doc Document, request Envelope) {
 
 	s.publishAIEdit(request, "wire/ack", "", map[string]any{"mode": "jsonl", "budgetMs": aiEditBudget.Milliseconds()})
 	go s.RunAIEdit(ctx, cancel, doc.Path, request, payload)
+}
+
+// payloadFrom reads the ai-edit payload a session turn's page sent.
+func payloadFrom(request Envelope) aiedit.Payload {
+	var payload aiedit.Payload
+	if len(request.Payload) > 0 {
+		_ = json.Unmarshal(request.Payload, &payload)
+	}
+	return payload
+}
+
+// listAgentSessions answers the sessions a document may pick from. It takes no
+// per-document run slot: opening the Cmd+J bar must answer at once.
+func (s *Core) listAgentSessions(doc Document, request Envelope) {
+	sp, ok := s.agentSessions()
+	if !ok || !sp.AgentSessionsOffered(doc.Path) {
+		s.publishAIEdit(request, "wire/done", "", emptySessionList())
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), sessionListBudget)
+	go func() {
+		defer cancel()
+		res, err := sp.ListAgentSessions(ctx, doc.Path, "", "")
+		if err != nil {
+			s.publishAIEdit(request, "wire/done", "", emptySessionList())
+			return
+		}
+		s.publishAIEdit(request, "wire/done", "", res)
+	}()
+}
+
+func emptySessionList() map[string]any {
+	return map[string]any{"enabled": false, "bound": nil, "sessions": []any{}}
+}
+
+// undoAgentSessionTurn puts back the version a finished turn replaced.
+func (s *Core) undoAgentSessionTurn(doc Document, request Envelope, turnID string) {
+	sp, ok := s.agentSessions()
+	if !ok {
+		s.refuseAIEdit(request, "host", "sessions_unavailable", sessionUnavailableText)
+		return
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), aiEditBudget)
+		defer cancel()
+		if err := sp.UndoAgentSessionTurn(ctx, doc.Path, turnID); err != nil {
+			s.refuseAIEdit(request, "host", "undo_unavailable", err.Error())
+			return
+		}
+		s.publishAIEdit(request, "wire/done", "", map[string]any{"ok": true, "restored": true})
+	}()
+}
+
+const sessionUnavailableText = "This HTML file cannot send to agent sessions."
+
+const sessionTimeoutText = "Stopped watching after 15 minutes, but later edits to this HTML file still save normally."
+
+// startAgentSessionTurn registers one turn's run slot and watches for it in the
+// background. The slot lives as long as the watch, which a page's own wire/cancel
+// ends without touching the agent session.
+func (s *Core) startAgentSessionTurn(doc Document, request Envelope, handle string, payload aiedit.Payload) {
+	sp, ok := s.agentSessions()
+	if !ok {
+		s.refuseAIEdit(request, "host", "sessions_unavailable", sessionUnavailableText)
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), sessionTurnBudget)
+	s.AIEdit.Mu.Lock()
+	if s.AIEdit.Running == nil {
+		s.AIEdit.Running = make(map[string]AIEditRun)
+	}
+	if run, busy := s.AIEdit.Running[doc.Path]; busy {
+		s.AIEdit.Mu.Unlock()
+		cancel()
+		if run.ID == request.ID {
+			s.refuseAIEdit(request, "host", "duplicate_request", "a request with this id is already running")
+			s.Hub.forgetTerminal(request.File, request.ID)
+		} else {
+			s.refuseAIEdit(request, "host", "helper_busy", "An AI edit is already running on this HTML file.")
+		}
+		return
+	}
+	s.AIEdit.Running[doc.Path] = AIEditRun{ID: request.ID, Cancel: cancel}
+	s.AIEdit.Mu.Unlock()
+	s.Hub.forgetTerminal(request.File, request.ID)
+
+	s.publishAIEdit(request, "wire/ack", "", map[string]any{"mode": "session", "budgetMs": sessionTurnBudget.Milliseconds()})
+
+	go func() {
+		release := func() {
+			cancel()
+			s.AIEdit.Mu.Lock()
+			if run, ok := s.AIEdit.Running[doc.Path]; ok && run.ID == request.ID {
+				delete(s.AIEdit.Running, doc.Path)
+			}
+			s.AIEdit.Mu.Unlock()
+		}
+		status := func(text string) {
+			s.publishAIEdit(request, "wire/status", text, nil)
+		}
+		result, err := sp.RunAgentSessionTurn(ctx, SessionTurnRequest{
+			Document:      doc.Path,
+			SessionHandle: handle,
+			EditID:        payload.EditID,
+			Tag:           payload.Tag,
+			ElementHTML:   payload.ElementHTML,
+			Comment:       payload.Comment,
+			Quote:         payload.Quote,
+			ContextRefs:   payload.ContextRefs,
+		}, status)
+		ctxErr := ctx.Err() // read before release, whose cancel() would set it
+		release()
+		switch {
+		case err == nil:
+			s.publishAIEdit(request, "wire/done", "", result)
+		case errors.Is(ctxErr, context.DeadlineExceeded):
+			s.refuseAIEdit(request, "host", "turn_timeout", sessionTimeoutText)
+		case ctxErr != nil || errors.Is(err, context.Canceled):
+			s.refuseAIEdit(request, "host", "helper_cancelled", "helper cancelled")
+		default:
+			s.refuseAIEdit(request, "application", "session_turn_failed", err.Error())
+		}
+	}()
 }
 
 func (s *Core) RunAIEdit(ctx context.Context, cancel context.CancelFunc, file string, request Envelope, payload aiedit.Payload) {

@@ -35,6 +35,8 @@ public enum AppsControls {
             return Strings.Apps.runningCommandRow(command: label, duration: time)
         case "menu-bar":
             return Strings.Apps.runningMenuBarRow(duration: time)
+        case "agent-turn":
+            return label.isEmpty ? Strings.Apps.runningAIRow(engine: SettingsControls.aiToolTitle(run.engine), duration: time) : label
         default:
             let engine = SettingsControls.aiToolTitle(run.engine)
             if !label.isEmpty {
@@ -87,6 +89,7 @@ public enum AppsControls {
         switch run.kind {
         case "command": return "terminal"
         case "menu-bar": return "menubar.rectangle"
+        case "agent-turn": return "sparkles"
         default: return "sparkles"
         }
     }

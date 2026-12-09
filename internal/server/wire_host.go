@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"errors"
 	"io/fs"
 	"net/http"
@@ -228,6 +229,31 @@ func (l looseWire) NoteDocumentSaved(document string, data []byte) {
 	if l.s.hooks.Saved != nil {
 		l.s.hooks.Saved(document, data)
 	}
+}
+
+func (l looseWire) AgentSessionsOffered(document string) bool {
+	return l.s.hooks.AgentSessionsOffered != nil && l.s.hooks.AgentSessionsOffered(document)
+}
+
+func (l looseWire) ListAgentSessions(ctx context.Context, document, root, docURL string) (any, error) {
+	if l.s.hooks.ListAgentSessions == nil {
+		return nil, nil
+	}
+	return l.s.hooks.ListAgentSessions(ctx, document, root, docURL)
+}
+
+func (l looseWire) RunAgentSessionTurn(ctx context.Context, req wire.SessionTurnRequest, status func(text string)) (wire.SessionTurnResult, error) {
+	if l.s.hooks.RunAgentSessionTurn == nil {
+		return wire.SessionTurnResult{}, errors.New("this host runs no agent sessions")
+	}
+	return l.s.hooks.RunAgentSessionTurn(ctx, req, status)
+}
+
+func (l looseWire) UndoAgentSessionTurn(ctx context.Context, document, turnID string) error {
+	if l.s.hooks.UndoAgentSessionTurn == nil {
+		return errors.New("this host runs no agent sessions")
+	}
+	return l.s.hooks.UndoAgentSessionTurn(ctx, document, turnID)
 }
 
 func (l looseWire) AskDocument(document, program string) {

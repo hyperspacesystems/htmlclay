@@ -275,6 +275,10 @@ public struct PanelView: View {
                     .buttonStyle(KilnButtonStyle(.plain))
                 }
             }
+            if runs.contains(where: { $0.kind == "agent-turn" }) {
+                KilnRowDivider()
+                KilnNoteRow(Strings.AgentSessions.runningTurnStopNote)
+            }
         }
     }
 

@@ -603,6 +603,10 @@ func (a *app) buildAppSite(rec htmlfileapps.Record, absPath string) *site {
 		OfflineBoot:          a.offlineBoot,
 		AgentOffered:         a.agentOffered,
 		AgentSend:            a.agentSend,
+		AgentSessionsOffered: a.AgentSessionsOffered,
+		ListAgentSessions:    a.ListAgentSessions,
+		RunAgentSessionTurn:  a.RunAgentSessionTurn,
+		UndoAgentSessionTurn: a.UndoAgentSessionTurn,
 	})
 	s.srv = srv
 	return s

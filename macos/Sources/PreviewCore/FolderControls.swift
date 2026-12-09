@@ -72,6 +72,8 @@ public enum HostActionType {
     public static let serviceRestart = "service.restart"
     public static let prefsSet = "prefs.set"
     public static let offlineClear = "offline.clear"
+    public static let agentUnlink = "agent.unlink"
+    public static let agentUnlinkAll = "agent.unlinkAll"
 }
 
 /// The folder page's decisions, away from the views: what each switch shows and

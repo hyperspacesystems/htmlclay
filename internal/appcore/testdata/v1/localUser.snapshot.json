@@ -10,6 +10,8 @@
     "service": "off",
     "stopped": false,
     "can": {
+      "agent.unlink": false,
+      "agent.unlinkAll": false,
       "aiEdit.setCustom": false,
       "aiEdit.setEffort": false,
       "aiEdit.setModel": false,
@@ -142,7 +144,8 @@
       "video": false,
       "audio": false,
       "limitMB": 0
-    }
+    },
+    "agentSessions": false
   },
   "move": {
     "state": "offered",

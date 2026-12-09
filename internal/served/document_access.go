@@ -168,6 +168,30 @@ func (h *Host) RestoreDocument(rootID, rel, versionID string, save DocumentSave)
 	})
 }
 
+// KeepVersion stores content as a kept version of one served document and
+// answers the version's name its history lists. Nothing is written to the
+// document.
+func (h *Host) KeepVersion(rootID, rel string, content []byte) (string, error) {
+	server, err := h.rootFor(rootID)
+	if err != nil {
+		return "", err
+	}
+	filePath, err := resolveWriteTarget(server.registry, rel)
+	if err != nil {
+		return "", err
+	}
+	unlock := server.commit.locks.lock(filePath)
+	defer unlock()
+	if err := h.held(server, rootID, rel, filePath, nil); err != nil {
+		return "", err
+	}
+	published := CreateBackup(server.baseDir, backupSiteName(rel), content, nil)
+	if published == nil {
+		return "", errors.New("served: the current version could not be kept")
+	}
+	return published.Filename, nil
+}
+
 // held resolves a document's owner again once its lock is held: the folder may
 // have stopped being served, or the document may have moved, while the write
 // waited for the lock. A nil answer means the document is still this folder's

@@ -131,6 +131,7 @@ func AgentNotifyNeed() Need {
 func AgentListNeed() Need {
 	return Need{
 		Capability:     "agent.list",
+		RefuseApps:     true,
 		RefuseShared:   true,
 		NeedTrusted:    true,
 		FolderRule:     true,
@@ -142,6 +143,7 @@ func AgentListNeed() Need {
 func AgentTurnNeed() Need {
 	return Need{
 		Capability:     "agent.turn",
+		RefuseApps:     true,
 		RefuseShared:   true,
 		NeedTrusted:    true,
 		FolderRule:     true,

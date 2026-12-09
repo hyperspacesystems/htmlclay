@@ -795,6 +795,21 @@ public enum Strings {
         public static let unavailable = "HTML Clay could not open its cache folder on this Mac, so offline copies are unavailable right now."
         public static let cancel = "Cancel"
     }
+    // Carbon High, agent sessions and linked HTML files (matching hyperclay-workspace settings-copy.ts).
+    public enum AgentSessions {
+        public static let title = "Let HTML files send to agent sessions"
+        public static let help = "Linked HTML files can message or send ⌘J edits to Claude Code and Antigravity sessions on this Mac."
+        public static let linkedHeading = "Linked HTML files"
+        public static let linkedHelp = "HTML files listed here are linked to a running or resumable agent session."
+        public static let linkedEmpty = "No HTML files are linked yet."
+        public static let unlink = "Unlink"
+        public static let unlinkAll = "Unlink all"
+        public static let unlinkAllTitle = "Unlink all HTML files?"
+        public static let unlinkAllBody = "This removes every session link and leaves your HTML files untouched on disk."
+        public static let unlinkAllConfirm = "Unlink all"
+        public static let runningTurnStopNote = "Stopping leaves your terminal session running and only stops watching in HTML Clay."
+        public static let cancel = "Cancel"
+    }
     public enum Request {
         public static func title(_ document: String) -> String { "Let \(document) run a program?" }
         public static let dontAllow = "Don't allow"
