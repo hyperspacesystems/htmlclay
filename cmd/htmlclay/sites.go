@@ -677,6 +677,7 @@ func (a *app) shutdownNow() {
 	a.stopCore()
 	a.closeHTMLFileApps()
 	a.closePageCommands()
+	a.closePageServices()
 
 	a.stopRequests()
 	a.closeAITools()

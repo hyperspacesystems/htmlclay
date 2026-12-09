@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/panphora/htmlclay/internal/appcore"
@@ -313,7 +314,7 @@ func (s *appSession) callsByRun(run string) *appCall {
 // revokeGrants deletes the rows match accepts for appID, records each, tells
 // the open window which powers it lost, and stops the calls using them.
 // forgetPicks also drops the folders and files picked in this load (Revoke All).
-func (a *app) revokeGrants(appID string, match func(htmlfileapps.Grant) bool, forgetPicks bool) error {
+func (a *app) revokeGrants(appID string, match func(htmlfileapps.Grant) bool, forgetPicks bool, keys ...string) error {
 	d := a.htmlFileApps
 	if d == nil {
 		return errNoSuchApp
@@ -344,6 +345,42 @@ func (a *app) revokeGrants(appID string, match func(htmlfileapps.Grant) bool, fo
 			if !slices.Contains(powers, power) {
 				powers = append(powers, power)
 			}
+		}
+		goneSvc, err := a.serviceGrants().DeleteForCaller("app:"+appID, true)
+		if err != nil {
+			a.rt.logger.Printf("Service calls: could not revoke %s\u0027s service grants: %v", appID, err)
+		} else {
+			for _, row := range goneSvc {
+				power := "service:" + row.ServiceName
+				if !slices.Contains(powers, power) {
+					powers = append(powers, power)
+				}
+				a.logApp(appID, htmlfileapps.Activity{Kind: "revoke", Power: power, End: row.CallerOrigin})
+			}
+		}
+	}
+	for _, key := range keys {
+		slug := strings.TrimPrefix(key, "service:")
+		if slug == key {
+			continue
+		}
+		svcRec, ok := d.store.ByServiceName(slug)
+		if !ok {
+			continue
+		}
+		for _, row := range a.serviceGrants().ListForService(svcRec.ID) {
+			if row.CallerOrigin != "app:"+appID {
+				continue
+			}
+			if _, _, err := a.serviceGrants().Delete(row.ID); err != nil {
+				a.rt.logger.Printf("Service calls: could not revoke %s\u0027s service grant: %v", appID, err)
+				continue
+			}
+			power := "service:" + row.ServiceName
+			if !slices.Contains(powers, power) {
+				powers = append(powers, power)
+			}
+			a.logApp(appID, htmlfileapps.Activity{Kind: "revoke", Power: power, End: row.CallerOrigin})
 		}
 	}
 	if v, ok := d.sessions.Load(appID); ok {

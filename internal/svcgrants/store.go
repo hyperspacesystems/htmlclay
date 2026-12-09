@@ -36,8 +36,11 @@ type Row struct {
 	CallerLabel  string `json:"callerLabel"`
 	Answer       string `json:"answer"`
 	Mark         string `json:"mark,omitempty"`
-	At           string `json:"at"`
-	extra        map[string]json.RawMessage
+	// Recursive marks a folder grant that reaches the folder's whole tree (a
+	// served-folder root or a trusted-folder anchor), not just its direct files.
+	Recursive bool   `json:"recursive,omitempty"`
+	At        string `json:"at"`
+	extra     map[string]json.RawMessage
 }
 
 func (r *Row) UnmarshalJSON(data []byte) error {
@@ -155,6 +158,40 @@ func (s *Store) Match(serviceID string, origins []string) (Row, bool) {
 	return Row{}, false
 }
 
+// MatchForPath is the row that decides one service for the file at canonPath:
+// an answer about this file, then one about its direct folder, then the deepest
+// recursive folder answer above it. It agrees with HasActiveGrantForPath.
+func (s *Store) MatchForPath(serviceID, canonPath string) (Row, bool) {
+	if canonPath == "" {
+		return Row{}, false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if i := s.index(serviceID, "file:"+canonPath); i >= 0 {
+		return s.rows[i], true
+	}
+	if i := s.index(serviceID, "folder:"+filepath.Clean(filepath.Dir(canonPath))); i >= 0 {
+		return s.rows[i], true
+	}
+	best, at := -1, 0
+	for i, r := range s.rows {
+		if r.ServiceID != serviceID || !r.Recursive {
+			continue
+		}
+		dir, ok := strings.CutPrefix(r.CallerOrigin, "folder:")
+		if !ok || !inside(dir, canonPath) {
+			continue
+		}
+		if best < 0 || len(filepath.Clean(dir)) > at {
+			best, at = i, len(filepath.Clean(dir))
+		}
+	}
+	if best >= 0 {
+		return s.rows[best], true
+	}
+	return Row{}, false
+}
+
 // Put stores the answer r for its service and caller, replacing that pair's row.
 func (s *Store) Put(r Row) error {
 	s.mu.Lock()
@@ -202,6 +239,40 @@ func (s *Store) Delete(id string) (Row, bool, error) {
 	}
 	s.rows = rows
 	return gone, true, nil
+}
+
+// DeleteForCaller removes every row for one caller origin (or, when allowOnly,
+// only its allow rows) and returns them, so a caller that goes away takes its
+// answers with it.
+func (s *Store) DeleteForCaller(callerOrigin string, allowOnly bool) ([]Row, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.err != nil {
+		return nil, s.err
+	}
+	var gone []Row
+	rows := slices.DeleteFunc(slices.Clone(s.rows), func(r Row) bool {
+		if r.CallerOrigin != callerOrigin || (allowOnly && r.Answer != AnswerAllow) {
+			return false
+		}
+		gone = append(gone, r)
+		return true
+	})
+	kept := slices.DeleteFunc(slices.Clone(s.kept), func(raw json.RawMessage) bool {
+		var k struct {
+			CallerOrigin string `json:"callerOrigin"`
+			Answer       string `json:"answer"`
+		}
+		return json.Unmarshal(raw, &k) == nil && k.CallerOrigin == callerOrigin && (!allowOnly || k.Answer == AnswerAllow)
+	})
+	if len(rows) == len(s.rows) && len(kept) == len(s.kept) {
+		return nil, nil
+	}
+	if err := s.writeAll(rows, kept); err != nil {
+		return nil, err
+	}
+	s.rows, s.kept = rows, kept
+	return gone, nil
 }
 
 // DeleteForService removes every row for one service, which HTML Clay calls when
@@ -266,8 +337,14 @@ func (s *Store) HasActiveGrantForPath(canonPath string) bool {
 		if r.CallerOrigin == "file:"+canonPath {
 			return true
 		}
-		if dir, ok := strings.CutPrefix(r.CallerOrigin, "folder:"); ok && inside(dir, canonPath) {
-			return true
+		if dir, ok := strings.CutPrefix(r.CallerOrigin, "folder:"); ok {
+			if r.Recursive {
+				if inside(dir, canonPath) {
+					return true
+				}
+			} else if filepath.Clean(filepath.Dir(canonPath)) == filepath.Clean(dir) {
+				return true
+			}
 		}
 	}
 	return false

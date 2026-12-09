@@ -16,6 +16,7 @@ import (
 	"github.com/panphora/htmlclay/internal/htmlfileapps"
 	"github.com/panphora/htmlclay/internal/pagecall"
 	"github.com/panphora/htmlclay/internal/pagegate"
+	"github.com/panphora/htmlclay/internal/session"
 	"github.com/panphora/htmlclay/internal/svcgrants"
 	"github.com/panphora/htmlclay/internal/svcrun"
 )
@@ -187,6 +188,9 @@ func (p *pageServices) call(ctx context.Context, page pagecall.Ref, body []byte)
 // person a question: `clay.use("service:<slug>")` must reach this to decide
 // whether the page may ask at all.
 func (p *pageServices) describe(ctx context.Context, page pagecall.Ref, path, service string) []byte {
+	if p.grants.Err() != nil {
+		return pageFail("io_error", "")
+	}
 	_, code, message := p.a.pageGate().Check(ctx, page, pagegate.ServiceProbeNeed())
 	if code != "" {
 		return pageFail(pageGateCallerCode(code), message)
@@ -195,8 +199,7 @@ func (p *pageServices) describe(ctx context.Context, page pagecall.Ref, path, se
 	if reply != nil {
 		return reply
 	}
-	origins, _ := p.originsForPage(page, path)
-	if row, ok := p.grants.Match(rec.ID, origins); ok && row.Answer == svcgrants.AnswerNever {
+	if row, ok := p.grants.MatchForPath(rec.ID, path); ok && row.Answer == svcgrants.AnswerNever {
 		return pageFail("never", "")
 	}
 	return pageOK(map[string]any{"name": rec.ServiceName, "summary": summaryOf(rec), "ops": sortedOpNames(spec.Ops)})
@@ -205,6 +208,9 @@ func (p *pageServices) describe(ctx context.Context, page pagecall.Ref, path, se
 // invoke authorizes the caller, checks the call against the service's
 // declaration and starts it, answering with the call's id before it finishes.
 func (p *pageServices) invoke(ctx context.Context, page pagecall.Ref, path string, f serviceCallFrame) []byte {
+	if p.grants.Err() != nil {
+		return pageFail("io_error", "")
+	}
 	if !pageRunID.MatchString(f.ID) {
 		return pageFail("invalid", "")
 	}
@@ -226,9 +232,12 @@ func (p *pageServices) invoke(ctx context.Context, page pagecall.Ref, path strin
 	if err := htmlfileapps.ValidateOpArgs(opSpec, f.Args); err != nil {
 		return pageFail(svcrun.CodeInvalidArgs, err.Error())
 	}
-	origins, labels := p.originsForPage(page, path)
-	if reply := p.authorizeCaller(ctx, rec, spec, path, origins, labels, res.Mark); reply != nil {
+	origins, labels, recursive := p.originsForPage(page, path)
+	if reply := p.authorizeCaller(ctx, rec, spec, path, origins, labels, recursive, res.Mark); reply != nil {
 		return reply
+	}
+	if code, message := p.a.pageGate().CheckPinned(ctx, page, path, true, ""); code != "" {
+		return pageFail(pageGateCallerCode(code), message)
 	}
 	var timeout time.Duration
 	if f.TimeoutMs > 0 {
@@ -351,7 +360,13 @@ func (p *pageServices) result(path, id string) []byte {
 	if !call.ended {
 		return pageFail("running", "")
 	}
-	return p.resultLine(call).line()
+	if call.ok {
+		if len(call.value) == 0 {
+			return pageOK(nil)
+		}
+		return pageOK(call.value)
+	}
+	return pageFail(call.code, call.message)
 }
 
 // runningLocked is how many calls one page has going now.
@@ -521,37 +536,51 @@ func (a *app) serviceForCall(service string) (htmlfileapps.Record, svcrun.Spec, 
 
 // originsForPage is who a page is as a service caller, most specific first: the
 // file itself, then the folder HTML Clay serves (or the page's own folder).
-func (p *pageServices) originsForPage(page pagecall.Ref, path string) ([]string, []string) {
+func (p *pageServices) originsForPage(page pagecall.Ref, path string) ([]string, []string, bool) {
 	origins := []string{serviceFilePrefix + path}
 	labels := []string{filepath.Base(path)}
-	folder, label := p.folderOriginFor(page, path)
+	folder, label, recursive := p.folderOriginFor(page, path)
 	if folder != "" {
 		origins = append(origins, folder)
 		labels = append(labels, label)
 	}
-	return origins, labels
+	return origins, labels, recursive
 }
 
 // folderOriginFor names the folder a page's answer may cover: the served
-// folder it is in, or else the folder holding it when that is a real choice.
-func (p *pageServices) folderOriginFor(page pagecall.Ref, path string) (origin, label string) {
+// folder it is in, a trusted folder above it, or else the folder holding it
+// when that is a real choice. recursive marks a folder whose whole tree the
+// answer covers.
+func (p *pageServices) folderOriginFor(page pagecall.Ref, path string) (origin, label string, recursive bool) {
+	home := canonicalPath(p.a.rt.home)
 	if page.Root != "" {
 		root := canonicalPath(page.Root)
-		return serviceFolderPrefix + root, filepath.Base(root)
+		return serviceFolderPrefix + root, filepath.Base(root), true
+	}
+	if anchor, ok := p.a.trustedAnchor(path); ok {
+		anchorCanon := canonicalPath(anchor)
+		if anchorCanon != home && !p.a.isMainFolder(anchorCanon) {
+			return serviceFolderPrefix + anchorCanon, filepath.Base(anchorCanon), true
+		}
 	}
 	dir := canonicalPath(filepath.Dir(path))
-	home := canonicalPath(p.a.rt.home)
-	if dir == home || dir == filepath.Dir(dir) || dir == "" {
-		return "", ""
+	if dir == "" || dir == home || dir == filepath.Dir(dir) {
+		return "", "", false
 	}
-	return serviceFolderPrefix + dir, filepath.Base(dir)
+	if _, ok := session.ContainWithinHome(p.a.rt.home, dir); !ok {
+		return "", "", false
+	}
+	if p.a.isMainFolder(dir) || !p.a.mayTrustFromPrompt(dir) {
+		return "", "", false
+	}
+	return serviceFolderPrefix + dir, filepath.Base(dir), false
 }
 
 // authorizeCaller is the one question a caller sees before its first call: it
 // checks the answers already given, asks when there are none, and records what
 // the person chose. A refusal is the reply to answer with, or nil to go on.
-func (p *pageServices) authorizeCaller(ctx context.Context, rec htmlfileapps.Record, spec svcrun.Spec, path string, origins, labels []string, mark string) []byte {
-	if allowed, reply := p.standingAnswer(rec.ID, origins, mark); reply != nil {
+func (p *pageServices) authorizeCaller(ctx context.Context, rec htmlfileapps.Record, spec svcrun.Spec, path string, origins, labels []string, recursive bool, mark string) []byte {
+	if allowed, reply := p.standingAnswer(rec.ID, path, mark); reply != nil {
 		return reply
 	} else if allowed {
 		return nil
@@ -564,7 +593,7 @@ func (p *pageServices) authorizeCaller(ctx context.Context, rec htmlfileapps.Rec
 	}
 	defer func() { <-sem }()
 	// Another call may have answered while this one waited for its turn.
-	if allowed, reply := p.standingAnswer(rec.ID, origins, mark); reply != nil {
+	if allowed, reply := p.standingAnswer(rec.ID, path, mark); reply != nil {
 		return reply
 	} else if allowed {
 		return nil
@@ -602,8 +631,11 @@ func (p *pageServices) authorizeCaller(ctx context.Context, rec htmlfileapps.Rec
 		if reply.Choice == "allow-folder" && len(origins) > 1 {
 			i = 1
 		}
+		if _, ok := p.a.htmlFileApps.store.Get(rec.ID); !ok {
+			return pageFail(svcrun.CodeNotInstalled, "")
+		}
 		if err := p.grants.Put(svcgrants.Row{ServiceID: rec.ID, ServiceName: rec.ServiceName,
-			CallerOrigin: origins[i], CallerLabel: labels[i], Answer: svcgrants.AnswerAllow, Mark: mark, At: at}); err != nil {
+			CallerOrigin: origins[i], CallerLabel: labels[i], Answer: svcgrants.AnswerAllow, Recursive: i == 1 && recursive, Mark: mark, At: at}); err != nil {
 			p.a.rt.logger.Printf("Service calls: could not keep the answer for %s: %v", labels[i], err)
 			return pageFail("io_error", "")
 		}
@@ -628,8 +660,8 @@ func (p *pageServices) authorizeCaller(ctx context.Context, rec htmlfileapps.Rec
 
 // standingAnswer is the caller's answer as it stands now: allowed, refused with
 // the reply to answer with, or neither (ask).
-func (p *pageServices) standingAnswer(serviceID string, origins []string, mark string) (bool, []byte) {
-	row, ok := p.grants.Match(serviceID, origins)
+func (p *pageServices) standingAnswer(serviceID, path string, mark string) (bool, []byte) {
+	row, ok := p.grants.MatchForPath(serviceID, path)
 	if !ok {
 		return false, nil
 	}
@@ -665,7 +697,9 @@ func pageGateCallerCode(code string) string {
 	switch code {
 	case "untrusted":
 		return "caller_untrusted"
-	case "shared_folder", "folder_downloads", "unpinned_script", "dismissed":
+	case "dismissed":
+		return "caller_denied"
+	case "shared_folder", "folder_downloads", "unpinned_script":
 		return code
 	}
 	return code
@@ -731,13 +765,32 @@ func (s *appSession) serviceCall(ctx context.Context, c *appCall, f htmlfileapps
 	s.mu.Lock()
 	loaded := s.loaded
 	s.mu.Unlock()
+	if loaded.Hash == "" {
+		s.pushReload()
+		s.fail(c.id, "code_changed")
+		return
+	}
 	if !slices.Contains(loaded.Can, f.Power) {
+		s.fail(c.id, "not_declared")
+		return
+	}
+	diskHash, diskCan, _ := s.diskCode(appRec.DocumentPath)
+	if diskHash != "" && diskHash != loaded.Hash && !slices.Contains(appRec.Code.Accepted, diskHash) {
+		s.pushReload()
+		s.fail(c.id, "code_changed")
+		return
+	}
+	if diskHash != "" && !slices.Contains(diskCan, f.Power) {
 		s.fail(c.id, "not_declared")
 		return
 	}
 	d := s.a.htmlFileApps
 	if d == nil {
 		s.fail(c.id, svcrun.CodeNotInstalled)
+		return
+	}
+	if s.a.serviceGrants().Err() != nil {
+		s.fail(c.id, "io_error")
 		return
 	}
 	svcRec, ok := d.store.ByServiceName(slug)
@@ -765,6 +818,11 @@ func (s *appSession) serviceCall(ctx context.Context, c *appCall, f htmlfileapps
 		}
 		s.ok(c.id, value)
 	case "invoke":
+		if len(loaded.Unpinned) > 0 {
+			go s.offerScriptFix(appRec)
+			s.send(htmlfileapps.Frame{Type: "reply", ID: c.id, Code: "unpinned_script", Message: appErrorMessage("unpinned_script"), URL: loaded.Unpinned[0]})
+			return
+		}
 		var req struct {
 			Op        string          `json:"op"`
 			Args      json.RawMessage `json:"args"`
@@ -787,7 +845,7 @@ func (s *appSession) serviceCall(ctx context.Context, c *appCall, f htmlfileapps
 			s.failWith(c.id, svcrun.CodeInvalidArgs, err.Error())
 			return
 		}
-		if !s.authorizeServiceCaller(ctx, c.id, appRec, svcRec, spec, callerOrigin) {
+		if !s.authorizeServiceCaller(ctx, c, appRec, svcRec, spec, callerOrigin) {
 			return
 		}
 		var timeout time.Duration
@@ -803,19 +861,36 @@ func (s *appSession) serviceCall(ctx context.Context, c *appCall, f htmlfileapps
 				s.send(htmlfileapps.Frame{Type: "event", ID: c.id, Name: "progress", Data: data})
 			},
 		})
+		endCode := ""
 		if err != nil {
 			var se *svcrun.ServiceError
-			if errors.As(err, &se) {
+			switch {
+			case ctx.Err() != nil:
+				s.mu.Lock()
+				revoked := c.revoked
+				s.mu.Unlock()
+				if revoked {
+					endCode = "revoked"
+					s.fail(c.id, "revoked")
+				} else {
+					endCode = "stopped"
+					s.fail(c.id, "stopped")
+				}
+			case errors.As(err, &se):
+				endCode = se.Code
 				s.failWith(c.id, se.Code, se.Message)
-				return
+			default:
+				endCode = svcrun.CodeFailed
+				s.fail(c.id, svcrun.CodeFailed)
 			}
-			s.fail(c.id, svcrun.CodeFailed)
-			return
+		} else {
+			if len(out) == 0 {
+				out = json.RawMessage("null")
+			}
+			s.ok(c.id, out)
 		}
-		if len(out) == 0 {
-			out = json.RawMessage("null")
-		}
-		s.ok(c.id, out)
+		s.a.logApp(svcRec.ID, htmlfileapps.Activity{Kind: "service-call", Power: "service:" + svcRec.ServiceName, Run: c.id,
+			Phase: "end", End: endCode})
 	default:
 		s.fail(c.id, "invalid")
 	}
@@ -824,7 +899,8 @@ func (s *appSession) serviceCall(ctx context.Context, c *appCall, f htmlfileapps
 // authorizeServiceCaller is the one question an app's first call to a service
 // sees. It answers the call with a failure itself and reports false when the
 // person did not allow it.
-func (s *appSession) authorizeServiceCaller(ctx context.Context, id string, appRec, svcRec htmlfileapps.Record, spec svcrun.Spec, callerOrigin string) bool {
+func (s *appSession) authorizeServiceCaller(ctx context.Context, c *appCall, appRec, svcRec htmlfileapps.Record, spec svcrun.Spec, callerOrigin string) bool {
+	id := c.id
 	if row, ok := s.a.serviceGrants().Get(svcRec.ID, callerOrigin); ok {
 		if row.Answer == svcgrants.AnswerNever {
 			s.failWith(id, "never", serviceNeverText)
@@ -838,7 +914,7 @@ func (s *appSession) authorizeServiceCaller(ctx context.Context, id string, appR
 	select {
 	case sem <- struct{}{}:
 	case <-ctx.Done():
-		s.failWith(id, "stopped", "")
+		s.stopped(c)
 		return false
 	}
 	defer func() { <-sem }()
@@ -862,6 +938,10 @@ func (s *appSession) authorizeServiceCaller(ctx context.Context, id string, appR
 	}
 	presenter := s.a.registry()
 	reply, err := presenter.Ask(ctx, q)
+	if ctx.Err() != nil {
+		s.stopped(c)
+		return false
+	}
 	if err != nil {
 		s.failWith(id, "caller_denied", "")
 		return false
@@ -870,6 +950,10 @@ func (s *appSession) authorizeServiceCaller(ctx context.Context, id string, appR
 	at := time.Now().UTC().Format(time.RFC3339)
 	switch reply.Choice {
 	case "allow-file", "allow":
+		if _, ok := s.a.htmlFileApps.store.Get(svcRec.ID); !ok {
+			s.failWith(id, svcrun.CodeNotInstalled, "")
+			return false
+		}
 		if err := s.a.serviceGrants().Put(svcgrants.Row{ServiceID: svcRec.ID, ServiceName: svcRec.ServiceName,
 			CallerOrigin: callerOrigin, CallerLabel: appRec.Name, Answer: svcgrants.AnswerAllow, At: at}); err != nil {
 			s.a.rt.logger.Printf("Service calls: could not keep the answer for %s: %v", appRec.Name, err)
@@ -880,6 +964,10 @@ func (s *appSession) authorizeServiceCaller(ctx context.Context, id string, appR
 		s.a.changed()
 		return true
 	case "never":
+		if _, ok := s.a.htmlFileApps.store.Get(svcRec.ID); !ok {
+			s.failWith(id, svcrun.CodeNotInstalled, "")
+			return false
+		}
 		if err := s.a.serviceGrants().Put(svcgrants.Row{ServiceID: svcRec.ID, ServiceName: svcRec.ServiceName,
 			CallerOrigin: callerOrigin, CallerLabel: appRec.Name, Answer: svcgrants.AnswerNever, At: at}); err != nil {
 			s.a.rt.logger.Printf("Service calls: could not keep the answer for %s: %v", appRec.Name, err)

@@ -884,7 +884,7 @@ func (a *app) runAppEffect(e appcore.Effect) *appcore.Refusal {
 	case "app.revokePower":
 		return appRefusal(a.revokeGrants(r.ID, func(g htmlfileapps.Grant) bool {
 			return g.Answer == htmlfileapps.AnswerAllow && g.Power == e.Key
-		}, false))
+		}, false, e.Key))
 	case "app.unfollow":
 		return appRefusal(a.unfollowApp(r.ID))
 	case "app.claimFile":

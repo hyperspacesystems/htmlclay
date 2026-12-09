@@ -26,7 +26,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
     typealias Reply = @MainActor @Sendable (Any?, String?) -> Void
 
     private static let idShape = try! NSRegularExpression(pattern: "^[A-Za-z0-9_-]{1,24}$")
-    private static let powerShape = try! NSRegularExpression(pattern: "^[a-z][a-z-]{0,31}$")
+    private static let powerShape = try! NSRegularExpression(pattern: "^(?:[a-z][a-z-]{0,31}|service:[a-z][a-z0-9-]{1,30}[a-z0-9])$")
     private static let methodShape = try! NSRegularExpression(pattern: "^[A-Za-z]{1,32}$")
     private static let maxInFlight = 8
     private static let pickMethods: Set<String> = ["chooseFolder", "chooseFile", "saveFile"]
@@ -81,7 +81,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         guard JSONSerialization.isValidJSONObject(args),
               let encoded = try? JSONSerialization.data(withJSONObject: args) else { return deny("invalid") }
         let big = method == "writeBytes" || method == "writeText" || (power == "ai" && method == "ask")
-        let limit = big ? 22 << 20 : 1 << 20
+        let limit = power.hasPrefix("service:") && method == "invoke" ? 4 * 1024 * 1024 + 64 * 1024 : (big ? 22 << 20 : 1 << 20)
         guard encoded.count <= limit else { return deny("too_large") }
         let key = "\(load).\(id)"
         guard pending[key] == nil else { return deny("invalid") }

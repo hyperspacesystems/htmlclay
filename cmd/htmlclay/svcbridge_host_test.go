@@ -629,3 +629,204 @@ func TestAppWindowServiceBridge(t *testing.T) {
 		t.Fatalf("an app that never declared the service = %+v, want not_declared", reply)
 	}
 }
+
+// serviceAppUnpinnedHTML declares a service but also loads an outside script
+// with no integrity hash, so its window must not reach the service until the
+// script is pinned or fixed.
+const serviceAppUnpinnedHTML = `<!DOCTYPE html><html><head><title>Search UI</title>` +
+	`<script type="text/x-clay-app">{"can":["service:local-search"]}</script>` +
+	`<script src="https://cdn.example/x.js"></script></head><body></body></html>`
+
+// TestWindowedAppServiceDeclaresItsScriptPolicy: an app window that declares a
+// service gets the same outside-script policy as a full-access window, and its
+// invoke refuses an unpinned script before asking the person.
+// Bug that fails it: appServed applying ScriptPolicy only for full-access, and
+// the app-window service call skipping the unpinned check.
+func TestWindowedAppServiceDeclaresItsScriptPolicy(t *testing.T) {
+	useRealServiceRunner(t)
+	r := newBridgeRig(t, serviceAppUnpinnedHTML)
+	installBridgeService(t, r.a, "bridge-search", bridgeServiceDeclaration, bridgeServiceCode)
+	r.freshLoad()
+	data, err := os.ReadFile(r.doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, policy := r.a.appServed(r.doc, data, data, "http://127.0.0.1:1212/"+filepath.Base(r.doc))
+	if !strings.Contains(policy, "script-src") {
+		t.Fatalf("the service window's script policy = %q, want a script-src policy", policy)
+	}
+	r.call("1.1", "service:local-search", "invoke", map[string]any{"op": "find", "args": map[string]any{"q": "journal"}})
+	reply := r.reply("1.1")
+	if reply.Code != "unpinned_script" || reply.URL != "https://cdn.example/x.js" {
+		t.Fatalf("invoke = %+v, want unpinned_script naming https://cdn.example/x.js", reply)
+	}
+	for _, p := range r.a.registry().Pending() {
+		if p.Ask.Kind == appcore.RequestServiceCaller {
+			t.Fatal("an unpinned window opened the service caller question")
+		}
+	}
+}
+
+func putAppServiceGrant(t *testing.T, a *app, rec htmlfileapps.Record) {
+	t.Helper()
+	if err := a.serviceGrants().Put(svcgrants.Row{ServiceID: rec.ID, ServiceName: "local-search",
+		CallerOrigin: "app:" + rec.ID, CallerLabel: rec.Name, Answer: svcgrants.AnswerAllow, At: time.Now().UTC().Format(time.RFC3339)}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func hasAppServiceGrant(a *app, rec htmlfileapps.Record) bool {
+	_, ok := a.serviceGrants().Get(rec.ID, "app:"+rec.ID)
+	return ok
+}
+
+// TestWindowedAppServiceGrantsFollowTheApp checks the app's own service answers
+// leave with the app: a different file, uninstall, and Revoke All all drop them.
+// Bug that fails it: service allow rows keyed to app:<id> outliving the app.
+func TestWindowedAppServiceGrantsFollowTheApp(t *testing.T) {
+	t.Run("a different file drops the old file's allow", func(t *testing.T) {
+		r := newBridgeRig(t, serviceAppHTML)
+		other := filepath.Join(r.a.rt.home, "other.htmlclay")
+		if err := os.WriteFile(other, []byte(appBridgeHTML), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		madeHere(t, r.a, other)
+		putAppServiceGrant(t, r.a, r.rec)
+		res, err := r.a.locateFile(r.rec, other)
+		if err != nil {
+			t.Fatalf("locate: %v", err)
+		}
+		if hasAppServiceGrant(r.a, r.rec) {
+			t.Fatal("the app kept its service allow after pointing at a different file")
+		}
+		if !slices.Contains(res.Dropped, "service:local-search") {
+			t.Fatalf("Dropped = %v, want it to name service:local-search", res.Dropped)
+		}
+	})
+
+	t.Run("uninstall forgets the app's grants", func(t *testing.T) {
+		r := newBridgeRig(t, serviceAppHTML)
+		putAppServiceGrant(t, r.a, r.rec)
+		r.a.forgetHTMLFileApp(r.rec)
+		if hasAppServiceGrant(r.a, r.rec) {
+			t.Fatal("the uninstalled app kept its service allow")
+		}
+	})
+
+	t.Run("revoke all drops the app's grants", func(t *testing.T) {
+		r := newBridgeRig(t, serviceAppHTML)
+		putAppServiceGrant(t, r.a, r.rec)
+		if err := r.a.revokeGrants(r.rec.ID, func(g htmlfileapps.Grant) bool { return g.Answer == htmlfileapps.AnswerAllow }, true); err != nil {
+			t.Fatalf("revoke all: %v", err)
+		}
+		if hasAppServiceGrant(r.a, r.rec) {
+			t.Fatal("Revoke All left the app's service allow behind")
+		}
+	})
+}
+
+// TestAnInstalledAppInABrowserTabCannotCallAService: the page routes refuse an
+// installed app's file, so its code cannot reach a service as a tab.
+// Bug that fails it: ServiceCallNeed and ServiceProbeNeed leaving RefuseApps off.
+func TestAnInstalledAppInABrowserTabCannotCallAService(t *testing.T) {
+	useRealServiceRunner(t)
+	r := newBridgeRig(t, serviceAppHTML)
+	installBridgeService(t, r.a, "bridge-search", bridgeServiceDeclaration, bridgeServiceCode)
+	reply := describeService(t, r.a, pageRef(r.doc, ""), "local-search")
+	if reply["ok"] == true {
+		t.Fatalf("describe from a browser tab on the app's own file = %v, want a refusal", reply)
+	}
+	if code, _ := reply["code"].(string); code != "invalid" {
+		t.Fatalf("describe refusal = %v, want invalid", reply)
+	}
+}
+
+// TestAMainFolderLooseFileIsNotOfferedTheFolder: a page in ~/Downloads offers
+// only its file, never a recursive folder answer.
+// Bug that fails it: folderOriginFor naming a main personal folder as a choice.
+func TestAMainFolderLooseFileIsNotOfferedTheFolder(t *testing.T) {
+	useRealServiceRunner(t)
+	a, _, _ := htmlFileAppsTestApp(t)
+	installBridgeService(t, a, "powered-search", poweredServiceDeclaration, bridgeServiceCode)
+	page := filepath.Join(a.rt.home, "Downloads", "page.html")
+	writeCaller(t, page)
+
+	asks, stop := answerServiceCallers(t, a, "allow-file")
+	defer stop()
+	if reply := invokeService(t, a, pageRef(page, ""), "0123456789abcdef", "powered-search", "find", map[string]any{}); reply["ok"] != true {
+		t.Fatalf("the call = %v, want ok", reply)
+	}
+	asked := asks.list()
+	if len(asked) != 1 {
+		t.Fatalf("%d caller questions, want one: %+v", len(asked), asked)
+	}
+	if !slices.Equal(asked[0].Answers, []string{"deny", "never", "allow-file"}) {
+		t.Fatalf("a Downloads page is offered %v, want deny, never and allow-file only", asked[0].Answers)
+	}
+	if asked[0].Folder != "" {
+		t.Fatalf("the question names folder %q, want none", asked[0].Folder)
+	}
+	waitServiceCalls(t, a, page)
+}
+
+// TestUnreadableServiceGrantsFailClosed: a grants file this build cannot read
+// refuses service calls with io_error and asks nothing.
+// Bug that fails it: reading through the error and asking the person anyway.
+func TestUnreadableServiceGrantsFailClosed(t *testing.T) {
+	a, _, _ := htmlFileAppsTestApp(t)
+	dir := filepath.Join(a.rt.configDir, "services")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "grants.json"), []byte(`{"version":9,"minReader":9,"grants":[]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	installBridgeService(t, a, "powered-search", poweredServiceDeclaration, bridgeServiceCode)
+	page := filepath.Join(a.rt.home, "notes", "page.html")
+	writeCaller(t, page)
+	reply := invokeService(t, a, pageRef(page, ""), "0123456789abcdef", "powered-search", "find", map[string]any{})
+	if code, _ := reply["code"].(string); code != "io_error" {
+		t.Fatalf("call with an unreadable grants file = %v, want io_error", reply)
+	}
+	for _, p := range a.registry().Pending() {
+		if p.Ask.Kind == appcore.RequestServiceCaller {
+			t.Fatal("an unreadable grants file still opened the caller question")
+		}
+	}
+}
+
+// TestCancellingTheCallerQuestionAnswersStopped: a cancelled app-window call
+// waiting for the person answers stopped, not caller_denied.
+// Bug that fails it: authorization treating every Ask error as a refusal.
+func TestCancellingTheCallerQuestionAnswersStopped(t *testing.T) {
+	r := newBridgeRig(t, serviceAppHTML)
+	installBridgeService(t, r.a, "bridge-search", bridgeServiceDeclaration, bridgeServiceCode)
+	svcRec, ok := r.a.htmlFileApps.store.ByServiceName("local-search")
+	if !ok {
+		t.Fatal("the service is not installed")
+	}
+	spec, err := r.a.serviceSpecFor(svcRec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan bool, 1)
+	go func() {
+		done <- r.sess.authorizeServiceCaller(ctx, &appCall{id: "ctx-1"}, r.rec, svcRec, spec, "app:"+r.rec.ID)
+	}()
+	waitFor(t, "the service caller question", func() bool {
+		for _, p := range r.a.registry().Pending() {
+			if p.Ask.Kind == appcore.RequestServiceCaller {
+				return true
+			}
+		}
+		return false
+	})
+	cancel()
+	if allowed := <-done; allowed {
+		t.Fatal("a cancelled question allowed the call")
+	}
+	if reply := r.reply("ctx-1"); reply.Code != "stopped" {
+		t.Fatalf("a cancelled caller question answered %+v, want stopped", reply)
+	}
+}

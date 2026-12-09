@@ -75,7 +75,7 @@ func (s *rootServer) serviceCallTarget(w http.ResponseWriter, r *http.Request, p
 		uploadAnswer(w, r, status, orderedObject{{Key: "ok", Value: false}, {Key: "message", Value: message}})
 		return "", false
 	}
-	if s.serviceCall == nil || s.serviceEvents == nil || s.publicHost == "" || pathToken == "" || pagecall.FromAppWindow(r) || s.fromService(r) {
+	if s.serviceCall == nil || s.serviceEvents == nil || s.publicHost == "" || pathToken == "" || pagecall.FromAppWindow(r) || s.fromService(r) || aliasHost(r) != "" {
 		return refuse(http.StatusNotFound, "This action is not available.")
 	}
 	href := documentURLHeader(r)

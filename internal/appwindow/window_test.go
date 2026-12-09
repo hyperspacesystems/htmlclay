@@ -264,6 +264,23 @@ func TestACallReachesHTMLClayAndItsAnswerReachesThePage(t *testing.T) {
 	}
 }
 
+// A service power reaches HTML Clay by its service:<slug> name with up to four
+// megabytes of arguments. Bug that fails it: the power shape and the one
+// megabyte cap, which refuse every service call before HTML Clay sees it.
+func TestAServicePowerReachesHTMLClay(t *testing.T) {
+	r := newRig(t)
+	r.launch()
+	r.post(`{"id":"s1","power":"service:local-search","method":"describe"}`)
+	if c := r.last(); c.Type != "call" || c.Power != "service:local-search" || c.Method != "describe" {
+		t.Fatalf("call frame = %+v", c)
+	}
+	big := `{"id":"s2","power":"service:local-search","method":"invoke","args":{"x":"` + strings.Repeat("a", 2<<20) + `"}}`
+	r.post(big)
+	if c := r.last(); c.Type != "call" || c.Power != "service:local-search" || c.Method != "invoke" {
+		t.Fatalf("big call frame = %+v", c)
+	}
+}
+
 // A page at another address of the same origin gets permission_denied, and
 // shapes, sizes and the in-flight limit hold. Bug that fails it: checking the
 // origin and not the path, so a sibling file runs with this app's powers.

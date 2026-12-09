@@ -505,6 +505,9 @@ func (a *app) projectAppScripts(ctx context.Context, absPath string, served []by
 	if row, ok := a.pageCommands().grants.Get(path); ok && row.Answer == pagegrants.AnswerAllow {
 		return a.pinOutsideScripts(ctx, served, documentURL, httpsScript, nil)
 	}
+	if a.serviceGrants().HasActiveGrantForPath(path) {
+		return a.pinOutsideScripts(ctx, served, documentURL, httpsScript, nil)
+	}
 	return served
 }
 

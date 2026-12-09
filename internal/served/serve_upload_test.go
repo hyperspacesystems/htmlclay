@@ -721,6 +721,7 @@ func TestServedMetaOffersOpenWithTheToken(t *testing.T) {
 // hooks recording each call they receive.
 type pageCommandRig struct {
 	server *httptest.Server
+	root   *rootServer
 	dir    string
 	doc    string
 	tok    string
@@ -764,6 +765,7 @@ func newPageCommandRig(t *testing.T, publicHost string) *pageCommandRig {
 	if err != nil {
 		t.Fatal(err)
 	}
+	rig.root, _ = handler.(*rootServer)
 	rig.server = httptest.NewServer(handler)
 	t.Cleanup(rig.server.Close)
 	rig.doc = filepath.Join(dir, "notes.htmlclay")
@@ -965,6 +967,36 @@ func TestServedServiceCallReachesTheHookWithTheFolderAsRoot(t *testing.T) {
 	}
 	if len(rig.calls) != 2 || rig.calls[1] != "service-events|"+rig.doc+"|"+rig.dir {
 		t.Fatalf("hook calls = %v, want the stream to reach this page's hook", rig.calls)
+	}
+}
+
+// An installed app's word address hides the service routes, just as it hides
+// actions.services in /_/meta. Bug that fails it: serving a service call or
+// event stream under an alias host, where the page never saw the routes.
+func TestAliasHostHasNoServiceRoutes(t *testing.T) {
+	rig := newPageCommandRig(t, guardV2Host)
+	if rig.root == nil {
+		t.Fatal("the served root is not a rootServer")
+	}
+	for _, c := range []struct {
+		name string
+		call func(w http.ResponseWriter, r *http.Request, token string) error
+	}{
+		{"service-call", rig.root.serveServiceCall},
+		{"service-events", rig.root.serveServiceEvents},
+	} {
+		req := httptest.NewRequest(http.MethodPost, "/_/"+c.name+"/"+rig.tok, strings.NewReader(`{"type":"describe"}`))
+		req = WithAliasHost(req, "htmlclay-fig.localhost:1212")
+		rec := httptest.NewRecorder()
+		if err := c.call(rec, req, rig.tok); err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		if rec.Code != http.StatusNotFound {
+			t.Errorf("%s on an alias host = %d, want 404", c.name, rec.Code)
+		}
+	}
+	if len(rig.calls) != 0 {
+		t.Fatalf("an alias host reached a service hook: %v", rig.calls)
 	}
 }
 

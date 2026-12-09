@@ -18,7 +18,7 @@ import (
 
 var (
 	idShape     = regexp.MustCompile(`^[A-Za-z0-9_-]{1,24}$`)
-	powerShape  = regexp.MustCompile(`^[a-z][a-z-]{0,31}$`)
+	powerShape  = regexp.MustCompile(`^(?:[a-z][a-z-]{0,31}|service:[a-z][a-z0-9-]{1,30}[a-z0-9])$`)
 	methodShape = regexp.MustCompile(`^[A-Za-z]{1,32}$`)
 )
 
@@ -122,7 +122,9 @@ func (b *bridge) message(body string, reply func(string)) {
 	}
 	args := objectOrEmpty(m.Args)
 	limit := 1 << 20
-	if m.Method == "writeBytes" || m.Method == "writeText" || (m.Power == "ai" && m.Method == "ask") {
+	if strings.HasPrefix(m.Power, "service:") && m.Method == "invoke" {
+		limit = 4<<20 + 64<<10
+	} else if m.Method == "writeBytes" || m.Method == "writeText" || (m.Power == "ai" && m.Method == "ask") {
 		limit = 22 << 20
 	}
 	if len(args) > limit {

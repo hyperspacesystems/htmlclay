@@ -693,7 +693,7 @@ func (a *app) appServed(absPath string, stored, served []byte, documentURL strin
 	}
 	decl, _ := htmlfileapps.ParseDeclaration(stored)
 	loaded := htmlfileapps.Loaded{Path: path, Hash: set.HashV2, Unpinned: set.UnpinnedV2, Can: decl.Powers()}
-	if slices.Contains(loaded.Can, "full-access") {
+	if slices.Contains(loaded.Can, "full-access") || slices.ContainsFunc(loaded.Can, func(p string) bool { return strings.HasPrefix(p, "service:") }) {
 		window, err := codeset.Of(served)
 		if err != nil {
 			return "", htmlfileapps.ScriptPolicy(documentURL, nil)
@@ -998,6 +998,8 @@ func (a *app) forgetHTMLFileApp(r htmlfileapps.Record) {
 		if err := a.serviceGrants().DeleteForService(r.ID); err != nil {
 			a.rt.logger.Printf("Service calls: could not forget %s\u0027s callers: %v", r.Name, err)
 		}
+	} else if _, err := a.serviceGrants().DeleteForCaller("app:"+r.ID, false); err != nil {
+		a.rt.logger.Printf("Service calls: could not forget %s\u0027s callers: %v", r.Name, err)
 	}
 	a.htmlFileApps.stopAppWatch(r.ID)
 	a.closeAppSite(r.ID)
@@ -1230,6 +1232,13 @@ func (a *app) locateFile(r htmlfileapps.Record, path string) (htmlfileapps.Locat
 	}
 	res, err := d.store.Locate(r.ID, pick, func() ([]string, error) {
 		dropped, err := d.grants.DropForNewFile(r.ID)
+		gone, svcErr := a.serviceGrants().DeleteForCaller("app:"+r.ID, true)
+		if svcErr != nil {
+			a.rt.logger.Printf("Service calls: could not forget %s\u0027s callers: %v", r.Name, svcErr)
+		}
+		for _, row := range gone {
+			dropped = append(dropped, "service:"+row.ServiceName)
+		}
 		for _, power := range dropped {
 			a.logApp(r.ID, htmlfileapps.Activity{Kind: "revoke", Power: power})
 		}

@@ -157,12 +157,13 @@ func AgentTurnNeed() Need {
 func ServiceCallNeed() Need {
 	return Need{
 		Capability:     "service",
+		RefuseApps:     true,
 		RefuseShared:   true,
 		NeedTrusted:    true,
 		FolderRule:     true,
 		AskFolderClaim: true,
 		Pinned:         true,
-		FetchPinned:    true,
+		FetchPinned:    false,
 	}
 }
 
@@ -170,6 +171,7 @@ func ServiceCallNeed() Need {
 func ServiceProbeNeed() Need {
 	return Need{
 		Capability:     "service.probe",
+		RefuseApps:     true,
 		RefuseShared:   true,
 		NeedTrusted:    true,
 		FolderRule:     true,

@@ -32,7 +32,7 @@ func TestStoreRoundTripKeepsWhatItDoesNotKnow(t *testing.T) {
 	if err := s.Put(want); err != nil {
 		t.Fatalf("Put: %v", err)
 	}
-	if err := s.Put(Row{ServiceID: "svc1", ServiceName: "local-search", CallerOrigin: "folder:/Users/sam/notes", CallerLabel: "notes", Answer: AnswerAllow, At: at("x")}); err != nil {
+	if err := s.Put(Row{ServiceID: "svc1", ServiceName: "local-search", CallerOrigin: "folder:/Users/sam/notes", CallerLabel: "notes", Answer: AnswerAllow, Recursive: true, At: at("x")}); err != nil {
 		t.Fatalf("Put folder: %v", err)
 	}
 	got, ok := s.Get("svc1", want.CallerOrigin)
@@ -157,7 +157,7 @@ func TestHasActiveGrantForPathKeepsToTheBoundary(t *testing.T) {
 	if s.HasActiveGrantForPath("/Users/sam/notes/a.html") {
 		t.Fatal("a path answered nothing about reaches a service")
 	}
-	if err := s.Put(Row{ServiceID: "svc1", ServiceName: "local-search", CallerOrigin: "folder:/Users/sam/notes", CallerLabel: "notes", Answer: AnswerAllow, At: at("x")}); err != nil {
+	if err := s.Put(Row{ServiceID: "svc1", ServiceName: "local-search", CallerOrigin: "folder:/Users/sam/notes", CallerLabel: "notes", Answer: AnswerAllow, Recursive: true, At: at("x")}); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.Put(Row{ServiceID: "svc1", ServiceName: "local-search", CallerOrigin: "file:/Users/sam/other.html", CallerLabel: "other.html", Answer: AnswerAllow, At: at("x")}); err != nil {
@@ -175,6 +175,75 @@ func TestHasActiveGrantForPathKeepsToTheBoundary(t *testing.T) {
 		if s.HasActiveGrantForPath(path) {
 			t.Errorf("HasActiveGrantForPath(%q) = true, want false", path)
 		}
+	}
+}
+
+// TestDeleteForCallerTakesItsRows checks the answer set an uninstalled app or a
+// picked-away file takes with it. Bug that fails it: deleting a caller's never
+// when only its allows were meant to go, or leaving the allow behind.
+func TestDeleteForCallerTakesItsRows(t *testing.T) {
+	s := Open(t.TempDir())
+	for _, r := range []Row{
+		{ServiceID: "svc1", ServiceName: "local-search", CallerOrigin: "app:a", CallerLabel: "a", Answer: AnswerAllow, At: at("x")},
+		{ServiceID: "svc2", ServiceName: "other", CallerOrigin: "app:a", CallerLabel: "a", Answer: AnswerNever, At: at("x")},
+		{ServiceID: "svc1", ServiceName: "local-search", CallerOrigin: "app:b", CallerLabel: "b", Answer: AnswerAllow, At: at("x")},
+	} {
+		if err := s.Put(r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	gone, err := s.DeleteForCaller("app:a", true)
+	if err != nil || len(gone) != 1 || gone[0].ServiceID != "svc1" {
+		t.Fatalf("DeleteForCaller allow-only = %+v, %v; want svc1's allow", gone, err)
+	}
+	if _, ok := s.Get("svc1", "app:a"); ok {
+		t.Fatal("the allow row stayed")
+	}
+	if _, ok := s.Get("svc2", "app:a"); !ok {
+		t.Fatal("the never row went with the allows")
+	}
+	gone, err = s.DeleteForCaller("app:a", false)
+	if err != nil || len(gone) != 1 || gone[0].ServiceID != "svc2" {
+		t.Fatalf("DeleteForCaller all = %+v, %v; want svc2's never", gone, err)
+	}
+	if _, ok := s.Get("svc1", "app:b"); !ok {
+		t.Fatal("another caller's row went with it")
+	}
+}
+
+// TestRecursiveFolderGrantReachesItsTree checks that a folder answer covers its
+// tree only when it says so, and that MatchForPath and HasActiveGrantForPath
+// agree. Bug that fails it: a non-recursive loose-file folder answering for
+// deep files, or the two questions disagreeing about one row.
+func TestRecursiveFolderGrantReachesItsTree(t *testing.T) {
+	s := Open(t.TempDir())
+	if err := s.Put(Row{ServiceID: "svc1", ServiceName: "local-search", CallerOrigin: "folder:/Users/sam/notes",
+		CallerLabel: "notes", Answer: AnswerAllow, At: at("x")}); err != nil {
+		t.Fatal(err)
+	}
+	direct := "/Users/sam/notes/a.html"
+	deep := "/Users/sam/notes/deep/b.html"
+	if row, ok := s.MatchForPath("svc1", direct); !ok || row.CallerOrigin != "folder:/Users/sam/notes" {
+		t.Fatalf("MatchForPath(%q) = %+v, %v; want the folder's allow", direct, row, ok)
+	}
+	if !s.HasActiveGrantForPath(direct) {
+		t.Fatalf("HasActiveGrantForPath(%q) = false, want true", direct)
+	}
+	if _, ok := s.MatchForPath("svc1", deep); ok {
+		t.Fatalf("a non-recursive folder answered for %q", deep)
+	}
+	if s.HasActiveGrantForPath(deep) {
+		t.Fatalf("HasActiveGrantForPath(%q) = true, want false", deep)
+	}
+	if err := s.Put(Row{ServiceID: "svc1", ServiceName: "local-search", CallerOrigin: "folder:/Users/sam/notes",
+		CallerLabel: "notes", Answer: AnswerAllow, Recursive: true, At: at("x")}); err != nil {
+		t.Fatal(err)
+	}
+	if row, ok := s.MatchForPath("svc1", deep); !ok || row.CallerOrigin != "folder:/Users/sam/notes" {
+		t.Fatalf("MatchForPath(%q) = %+v, %v; want the recursive folder's allow", deep, row, ok)
+	}
+	if !s.HasActiveGrantForPath(deep) {
+		t.Fatalf("HasActiveGrantForPath(%q) = false, want true", deep)
 	}
 }
 
