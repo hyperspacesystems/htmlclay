@@ -31,6 +31,10 @@ public enum RequestAnswer {
     public static let allowFollow = "allow-follow"
     /// The refusal panel's offer to pin or copy the unpinned scripts.
     public static let fixScripts = "fix-scripts"
+    /// A service caller question: allow this HTML file, or every HTML file in
+    /// its folder.
+    public static let allowFile = "allow-file"
+    public static let allowFolder = "allow-folder"
 }
 
 /// One button the request window shows: the answer it sends and what it says.
@@ -206,6 +210,32 @@ public enum RequestControls {
         request.typed == true
     }
 
+    /// Whether the install question installs a headless service.
+    public static func isServiceInstall(_ request: ProgramRequest) -> Bool {
+        request.kind == .installApp && request.service == true
+    }
+
+    /// Whether a downloaded service install still needs the typed I UNDERSTAND,
+    /// or the person has already typed it.
+    public static func isServiceInstallClaim(_ request: ProgramRequest) -> Bool {
+        isServiceInstall(request) && (request.typed == true
+            || (request.answers.contains(RequestAnswer.installMine) && !request.answers.contains(RequestAnswer.install)))
+    }
+
+    /// The sentence under the service caller question, from the service's
+    /// summary with any trailing period trimmed.
+    public static func serviceCallerBody(_ request: ProgramRequest) -> String {
+        Strings.Request.serviceCallerBody(caller: callerName(request),
+                                          service: cleanText(request.serviceName ?? ""),
+                                          summary: cleanText(request.serviceSummary ?? ""))
+    }
+
+    /// Who asks to use the service: the calling HTML file's name.
+    public static func callerName(_ request: ProgramRequest) -> String {
+        let name = documentName(request)
+        return name.isEmpty ? fileName(request) : name
+    }
+
     /// The full-access question's title: what the app is trying to do, a command
     /// line, or a file call (action) on a path (target).
     public static func fullAccessTitle(_ request: ProgramRequest) -> String {
@@ -235,7 +265,25 @@ public enum RequestControls {
     }
 
     private static func title(_ answer: String, _ request: ProgramRequest) -> String {
+        if isServiceInstallClaim(request) {
+            switch answer {
+            case RequestAnswer.deny: return Strings.Request.installServiceDeny
+            case RequestAnswer.installMine: return Strings.Request.installServiceMine
+            default: break
+            }
+        } else if isServiceInstall(request) {
+            switch answer {
+            case RequestAnswer.deny: return Strings.Request.installServiceCancel
+            case RequestAnswer.install: return Strings.Request.installServiceButton
+            default: break
+            }
+        }
         switch (request.kind, answer) {
+        case (.serviceCaller, RequestAnswer.deny): return Strings.Request.serviceCallerDeny
+        case (.serviceCaller, RequestAnswer.never): return Strings.Request.serviceCallerNever
+        case (.serviceCaller, RequestAnswer.allowFile): return Strings.Request.serviceCallerAllowFile
+        case (.serviceCaller, RequestAnswer.allowFolder):
+            return Strings.Request.serviceCallerAllowFolder(cleanText(request.folder))
         case (.appFullAccess, RequestAnswer.deny):
             return needsPhrase(request) ? Strings.Request.keepLimited : Strings.Request.notNow
         case (.appFullAccess, RequestAnswer.never):
@@ -319,6 +367,8 @@ public enum RequestControls {
             return [RequestAnswer.deny, RequestAnswer.never, RequestAnswer.allow, RequestAnswer.allowFollow]
         case .appUnpinned:
             return [RequestAnswer.deny, RequestAnswer.fixScripts]
+        case .serviceCaller:
+            return [RequestAnswer.deny, RequestAnswer.never, RequestAnswer.allowFile, RequestAnswer.allowFolder]
         }
     }
 
@@ -402,6 +452,7 @@ public enum RequestFlow {
               let request = snapshot.requests.first(where: { $0.id == item.subjectID }),
               request.kind == .installApp || request.kind == .appPower || request.kind == .appCodeChange
                 || request.kind == .appFullAccess || request.kind == .appUnpinned || request.kind == .claimDocument
+                || request.kind == .serviceCaller
         else { return nil }
         return action(RequestAnswer.deny, request: request)
     }

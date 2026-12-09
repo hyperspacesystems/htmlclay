@@ -1,6 +1,8 @@
 package main
 
 import (
+	"strings"
+
 	"github.com/panphora/htmlclay/internal/appcore"
 	"github.com/panphora/htmlclay/internal/platform"
 	"github.com/panphora/htmlclay/internal/tray"
@@ -81,6 +83,14 @@ func menuAction(id string, s appcore.Snapshot) (string, map[string]any) {
 		return "update.check", map[string]any{}
 	case appcore.MenuQuit:
 		return "host.quit", map[string]any{}
+	}
+	if strings.HasPrefix(id, appcore.MenuStopServicePrefix) {
+		want := strings.TrimPrefix(id, appcore.MenuStopServicePrefix)
+		for _, item := range s.RunningNow {
+			if item.ID == want {
+				return "app.stop", map[string]any{"id": item.AppID, "run": item.ID}
+			}
+		}
 	}
 	for _, d := range s.Documents {
 		if d.ID == id {

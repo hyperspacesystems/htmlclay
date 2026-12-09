@@ -166,17 +166,25 @@ func waiting(f Facts) []WaitingItem {
 			}
 			title = fmt.Sprintf(TextWaitingAppUnpinned, name)
 		case RequestServiceCaller:
-			name := r.Detail
-			if name == "" {
-				name = document
+			caller := document
+			if caller == "" {
+				caller = r.Detail
 			}
-			title = fmt.Sprintf(TextWaitingServiceCaller, document, r.ServiceName)
+			svc := r.ServiceName
+			if svc == "" {
+				svc = r.Program
+			}
+			title = fmt.Sprintf(TextWaitingServiceCaller, caller, svc)
 		case RequestInstallApp:
 			name := r.Detail
 			if name == "" {
 				name = document
 			}
-			title = fmt.Sprintf(TextWaitingInstallApp, name)
+			if r.Service {
+				title = fmt.Sprintf(TextWaitingInstallService, name)
+			} else {
+				title = fmt.Sprintf(TextWaitingInstallApp, name)
+			}
 		case RequestAITools:
 			if r.Program == AIToolsProgram {
 				if r.Detail == "change" {

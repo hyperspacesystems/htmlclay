@@ -66,6 +66,8 @@ public struct WireSnapshot: Codable, Equatable, Sendable {
     public var runningNow: [WireRunningItem]?
     /// The pages the person answered about running commands. Nil from a host older than page commands.
     public var pageGrants: [WirePageGrant]? = nil
+    /// The pages and apps the person answered about calling a background service. Nil from an older host.
+    public var serviceGrants: [WireServiceGrant]? = nil
     /// New App writing a file, when one runs. Nil from a host older than this round.
     public var newApp: WireNewAppRun?
     /// A code for one line the panel shows about the apps. Nil when there is none.
@@ -78,7 +80,7 @@ public struct WireSnapshot: Codable, Equatable, Sendable {
     public var linkedFiles: [WireLinkedFile]?
 
     enum CodingKeys: String, CodingKey {
-        case v, rev, epoch, host, documents, folders, programs, requests, waiting, counts, sync, update, preferences, move, recoveredChanges, fileTypes, readAccess, deniedDocuments, installedApps, runningNow, pageGrants, newApp, notice, offline, programsRetiredNotice, linkedFiles
+        case v, rev, epoch, host, documents, folders, programs, requests, waiting, counts, sync, update, preferences, move, recoveredChanges, fileTypes, readAccess, deniedDocuments, installedApps, runningNow, pageGrants, serviceGrants, newApp, notice, offline, programsRetiredNotice, linkedFiles
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -104,6 +106,7 @@ public struct WireSnapshot: Codable, Equatable, Sendable {
         try container.encodeIfPresent(installedApps, forKey: .installedApps)
         try container.encodeIfPresent(runningNow, forKey: .runningNow)
         try container.encodeIfPresent(pageGrants, forKey: .pageGrants)
+        try container.encodeIfPresent(serviceGrants, forKey: .serviceGrants)
         try container.encodeIfPresent(newApp, forKey: .newApp)
         try container.encodeIfPresent(notice, forKey: .notice)
         try container.encodeIfPresent(offline, forKey: .offline)
@@ -137,21 +140,35 @@ public struct WireInstalledApp: Codable, Equatable, Sendable {
     public var clipboardReads: Int?
     public var allowed: [WireAllowedPower]?
     public var shared: WireFolderShared?
+    public var windowless: Bool?
+    public var serviceName: String?
+    public var serviceStatus: String?
+    public var serviceSummary: String?
+    public var serviceOps: [String]?
+    public var serviceKeepRunning: Bool?
+    public var serviceError: String?
 
     public init(id: String, name: String, path: String, missing: Bool = false, origin: String = "", launcher: String = "",
                 kept: [WireKeptRoot]? = nil, never: [String]? = nil, activity: [WireAppActivity]? = nil,
                 fullAccess: String? = nil, fullAccessTyped: Bool? = nil, follows: Bool? = nil, claimable: Bool? = nil,
                 owner: String? = nil, codeState: String? = nil, clipboardReads: Int? = nil,
-                allowed: [WireAllowedPower]? = nil, shared: WireFolderShared? = nil) {
+                allowed: [WireAllowedPower]? = nil, shared: WireFolderShared? = nil,
+                windowless: Bool? = nil, serviceName: String? = nil, serviceStatus: String? = nil,
+                serviceSummary: String? = nil, serviceOps: [String]? = nil, serviceKeepRunning: Bool? = nil,
+                serviceError: String? = nil) {
         self.id = id; self.name = name; self.path = path; self.missing = missing; self.origin = origin
         self.launcher = launcher; self.kept = kept; self.never = never; self.activity = activity
         self.fullAccess = fullAccess; self.fullAccessTyped = fullAccessTyped; self.allowed = allowed
         self.follows = follows; self.claimable = claimable
         self.owner = owner; self.codeState = codeState; self.clipboardReads = clipboardReads; self.shared = shared
+        self.windowless = windowless; self.serviceName = serviceName; self.serviceStatus = serviceStatus
+        self.serviceSummary = serviceSummary; self.serviceOps = serviceOps; self.serviceKeepRunning = serviceKeepRunning
+        self.serviceError = serviceError
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, name, path, missing, origin, launcher, kept, never, activity, fullAccess, fullAccessTyped, follows, claimable, owner, codeState, clipboardReads, allowed, shared
+        case id, name, path, missing, origin, launcher, kept, never, activity, fullAccess, fullAccessTyped, follows, claimable, owner, codeState, clipboardReads, allowed, shared,
+             windowless, serviceName, serviceStatus, serviceSummary, serviceOps, serviceKeepRunning, serviceError
     }
 
     public init(from decoder: Decoder) throws {
@@ -174,6 +191,13 @@ public struct WireInstalledApp: Codable, Equatable, Sendable {
         clipboardReads = try container.decodeIfPresent(Int.self, forKey: .clipboardReads)
         allowed = try container.decodeIfPresent([WireAllowedPower].self, forKey: .allowed)
         shared = try container.decodeIfPresent(WireFolderShared.self, forKey: .shared)
+        windowless = try container.decodeIfPresent(Bool.self, forKey: .windowless)
+        serviceName = try container.decodeIfPresent(String.self, forKey: .serviceName)
+        serviceStatus = try container.decodeIfPresent(String.self, forKey: .serviceStatus)
+        serviceSummary = try container.decodeIfPresent(String.self, forKey: .serviceSummary)
+        serviceOps = try container.decodeIfPresent([String].self, forKey: .serviceOps)
+        serviceKeepRunning = try container.decodeIfPresent(Bool.self, forKey: .serviceKeepRunning)
+        serviceError = try container.decodeIfPresent(String.self, forKey: .serviceError)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -196,6 +220,13 @@ public struct WireInstalledApp: Codable, Equatable, Sendable {
         try container.encodeIfPresent(clipboardReads, forKey: .clipboardReads)
         try container.encodeIfPresent(allowed, forKey: .allowed)
         try container.encode(shared, forKey: .shared)
+        try container.encodeIfPresent(windowless, forKey: .windowless)
+        try container.encodeIfPresent(serviceName, forKey: .serviceName)
+        try container.encodeIfPresent(serviceStatus, forKey: .serviceStatus)
+        try container.encodeIfPresent(serviceSummary, forKey: .serviceSummary)
+        try container.encodeIfPresent(serviceOps, forKey: .serviceOps)
+        try container.encodeIfPresent(serviceKeepRunning, forKey: .serviceKeepRunning)
+        try container.encodeIfPresent(serviceError, forKey: .serviceError)
     }
 }
 
@@ -244,6 +275,20 @@ public struct WirePageGrant: Codable, Equatable, Sendable {
     public var owner: String
     public var typed: Bool
     public var at: String
+}
+
+public struct WireServiceGrant: Codable, Equatable, Sendable {
+    public var id: String
+    public var serviceID: String
+    public var serviceName: String
+    public var callerOrigin: String
+    public var callerLabel: String
+    public var answer: String
+    public var at: String
+
+    enum CodingKeys: String, CodingKey {
+        case id, serviceID = "serviceId", serviceName, callerOrigin, callerLabel, answer, at
+    }
 }
 
 public struct WireRunningItem: Codable, Equatable, Sendable {
@@ -452,10 +497,18 @@ public struct WireRequest: Codable, Equatable, Sendable {
     public var typed: Bool?
     public var action: String?
     public var fixes: [ScriptFix]?
+    public var service: Bool?
+    public var serviceName: String?
+    public var serviceSummary: String?
+    public var serviceOps: [String]?
+    public var replaceService: String?
+    public var preferFile: Bool?
+    public var serviceWarning: String?
 
     enum CodingKeys: String, CodingKey {
         case id, kind, revision, documentID, document, program, folder, path, detail, answers, attention, origin, owner,
-             mayAskFor, addresses, clipboardBackground, power, target, loads, codeChange, typed, action, fixes
+             mayAskFor, addresses, clipboardBackground, power, target, loads, codeChange, typed, action, fixes,
+             service, serviceName, serviceSummary, serviceOps, replaceService, preferFile, serviceWarning
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -483,6 +536,13 @@ public struct WireRequest: Codable, Equatable, Sendable {
         try container.encodeIfPresent(typed, forKey: .typed)
         try container.encodeIfPresent(action, forKey: .action)
         try container.encodeIfPresent(fixes, forKey: .fixes)
+        try container.encodeIfPresent(service, forKey: .service)
+        try container.encodeIfPresent(serviceName, forKey: .serviceName)
+        try container.encodeIfPresent(serviceSummary, forKey: .serviceSummary)
+        try container.encodeIfPresent(serviceOps, forKey: .serviceOps)
+        try container.encodeIfPresent(replaceService, forKey: .replaceService)
+        try container.encodeIfPresent(preferFile, forKey: .preferFile)
+        try container.encodeIfPresent(serviceWarning, forKey: .serviceWarning)
     }
 }
 

@@ -204,6 +204,12 @@ public enum SampleData {
                                      answers: [RequestAnswer.deny, RequestAnswer.never, RequestAnswer.allow, RequestAnswer.allowFollow],
                                      origin: "mine", action: "/usr/bin/say \"Time is up\"")
             title = Strings.Request.fullAccessQuestion("Focus Timer", command: "/usr/bin/say \"Time is up\"")
+        case .serviceCaller:
+            request = ProgramRequest(id: "req-sample-serviceCaller", kind: kind, document: "~/htmlclay/workspace/focus-timer.htmlclay", program: "", folder: "~/htmlclay/workspace", detail: "Focus Timer",
+                                     answers: [RequestAnswer.deny, RequestAnswer.never, RequestAnswer.allowFile, RequestAnswer.allowFolder],
+                                     serviceName: "local-search", serviceSummary: "Find your notes.",
+                                     preferFile: true, serviceWarning: Strings.Request.serviceCallerFullAccessWarning)
+            title = Strings.Request.serviceCallerTitle(caller: "focus-timer.htmlclay", service: "local-search")
         case .appUnpinned:
             request = ProgramRequest(id: "req-sample-appUnpinned", kind: kind, document: "~/htmlclay/workspace/focus-timer.htmlclay", program: "", detail: "Focus Timer",
                                      answers: [RequestAnswer.deny, RequestAnswer.fixScripts], origin: "mine",

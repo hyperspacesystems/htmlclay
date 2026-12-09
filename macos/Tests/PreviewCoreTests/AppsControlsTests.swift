@@ -311,3 +311,33 @@ final class AppsControlsTests: XCTestCase {
         XCTAssertEqual(AppsControls.allowedRows(yours).map(\.power), ["notifications"])
     }
 }
+
+extension AppsControlsTests {
+    /// A running background service reads as its own row, with the gear icon
+    /// and its own activity lines.
+    func testRunningServiceRowsAndActivity() {
+        let at = "2026-01-01T10:00:00Z"
+        let run = RunningItem(id: "run1", appID: "app1", appName: "local-search", kind: "service", started: at)
+        XCTAssertEqual(AppsControls.runningSubtitle(run, now: ISO8601DateFormatter().date(from: at)!), "Background service \u{00b7} 0s")
+        XCTAssertEqual(AppsControls.runningIcon(run), "gearshape.2")
+
+        let service = InstalledApp(id: "app1", name: "Search", path: "/tmp/search.htmlclay", windowless: true)
+        XCTAssertTrue(AppsControls.activity(AppActivity(at: at, kind: "install"), app: service).hasPrefix(Strings.Apps.activityServiceInstall))
+        let call = AppActivity(at: at, kind: "service-call", power: "find", root: "caller.html")
+        XCTAssertTrue(AppsControls.activity(call, app: service).hasPrefix("caller.html called \u{201c}find\u{201d}"),
+                      AppsControls.activity(call, app: service))
+    }
+
+    func testServiceStatusLabelsAndCallers() {
+        XCTAssertEqual(AppsControls.serviceStatusLabel(nil), "Idle")
+        XCTAssertEqual(AppsControls.serviceStatusLabel("running"), "Running")
+        XCTAssertEqual(AppsControls.serviceStatusLabel("restarting"), "Restarting\u{2026}")
+        XCTAssertEqual(AppsControls.serviceStatusLabel("failed"), "Stopped (error)")
+        let folder = ServiceGrant(id: "g1", serviceID: "app1", serviceName: "local-search",
+                                  callerOrigin: "folder:/Users/sam/Notes", callerLabel: "Notes", answer: "allow", at: "2026-01-01T10:00:00Z")
+        XCTAssertTrue(AppsControls.serviceCallerSubtitle(folder).hasPrefix("Every HTML file in "), AppsControls.serviceCallerSubtitle(folder))
+        let never = ServiceGrant(id: "g2", serviceID: "app1", serviceName: "local-search",
+                                 callerOrigin: "file:/Users/sam/a.html", callerLabel: "a.html", answer: "never", at: "2026-01-01T10:00:00Z")
+        XCTAssertEqual(AppsControls.serviceCallerSubtitle(never), "Never asks to use this service")
+    }
+}

@@ -182,6 +182,46 @@ func (a *app) stopServiceWorker(serviceID, reason string) {
 	d.takeServiceBridge(serviceID)
 }
 
+// stopHeadlessService stops a background service's worker; its next call starts
+// it again.
+func (a *app) stopHeadlessService(serviceID string) error {
+	d := a.htmlFileApps
+	if d == nil {
+		return errNoSuchApp
+	}
+	rec, ok := d.store.Get(serviceID)
+	if !ok || !rec.IsService() {
+		return errNoSuchApp
+	}
+	a.stopServiceWorker(serviceID, "stopped")
+	return nil
+}
+
+// serviceRunnerState is a service's runner status and last error, for Settings
+// and the panel.
+func (a *app) serviceRunnerState(serviceID string) (string, string) {
+	d := a.htmlFileApps
+	if d == nil {
+		return string(svcrun.StatusStopped), ""
+	}
+	d.svcMu.Lock()
+	mgr := d.svcMgr
+	d.svcMu.Unlock()
+	if mgr == nil {
+		return string(svcrun.StatusStopped), ""
+	}
+	st := mgr.State(serviceID)
+	status := string(st.Status)
+	if status == "" {
+		status = string(svcrun.StatusStopped)
+	}
+	lastError := ""
+	if st.Status == svcrun.StatusFailed || st.Status == svcrun.StatusRestarting {
+		lastError = st.LastError
+	}
+	return status, lastError
+}
+
 // serviceSpecFor reads what the manager needs to run an installed service now.
 func (a *app) serviceSpecFor(rec htmlfileapps.Record) (svcrun.Spec, error) {
 	if !rec.IsService() || rec.Provides == nil {

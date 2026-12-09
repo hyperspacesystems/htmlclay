@@ -156,6 +156,11 @@ func (a *app) htmlFileAppOffer(absPath string, inApp bool) server.AppOffer {
 		}
 		return server.AppOfferOpen
 	}
+	if data, err := os.ReadFile(absPath); err == nil {
+		if decl, _ := htmlfileapps.ParseDeclaration(data); decl.IsService() {
+			return server.AppOfferInstallService
+		}
+	}
 	return server.AppOfferInstall
 }
 
@@ -1651,6 +1656,23 @@ func (a *app) installedAppFacts() []appcore.InstalledApp {
 			ClipboardReads: htmlfileapps.ClipboardReads(a.rt.configDir, r.ID) + d.pendingClipboardReads(r.ID),
 			Windowless:     r.Windowless,
 			ServiceName:    r.ServiceName,
+		}
+		if r.Windowless {
+			if r.Provides != nil {
+				app.ServiceSummary = r.Provides.Summary
+				app.ServiceKeepRunning = r.Provides.KeepRunning
+				if len(r.Provides.Ops) > 0 {
+					names := make([]string, 0, len(r.Provides.Ops))
+					for name := range r.Provides.Ops {
+						names = append(names, name)
+					}
+					slices.Sort(names)
+					for _, name := range names {
+						app.ServiceOps = append(app.ServiceOps, r.Provides.Ops[name].Label)
+					}
+				}
+			}
+			app.ServiceStatus, app.ServiceError = a.serviceRunnerState(r.ID)
 		}
 		if owner, err := a.ResolveDocument(r.DocumentPath); err == nil && owner.Kind == OwnerServed {
 			app.Folder, app.Rel = owner.FolderID, owner.RelativePath

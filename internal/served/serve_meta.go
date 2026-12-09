@@ -390,6 +390,8 @@ func (s *rootServer) appActions(r *http.Request, name, pathToken string) ordered
 	switch hook(filePath, strings.Contains(r.UserAgent(), appWindowUserAgent)) {
 	case "install":
 		return append(actions, kv{Key: "installApp", Value: orderedObject{{Key: "post", Value: "/_/install-app" + suffix}}})
+	case "install-service":
+		return append(actions, kv{Key: "installService", Value: orderedObject{{Key: "post", Value: "/_/install-app" + suffix}}})
 	case "open":
 		return append(actions, kv{Key: "openApp", Value: orderedObject{{Key: "post", Value: "/_/open-app" + suffix}}})
 	}

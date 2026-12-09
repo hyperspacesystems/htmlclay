@@ -29,6 +29,7 @@ public enum Strings {
         public static let panelRunningNowTitle = "Running now"
         public static func panelRunningAIRow(engine: String, duration: String) -> String { Apps.runningAIRow(engine: engine, duration: duration) }
         public static let panelStop = "Stop"
+        public static func panelRunningServiceRow(duration: String) -> String { Apps.runningServiceRow(duration: duration) }
         public static let askAINoEngineNotice = "Ask AI uses your AI Editing engine, and none is set up yet."
         public static func runningNewAppRow(duration: String) -> String {
             duration.isEmpty ? "Writing a new HTML file…" : "Writing a new HTML file… · \(duration)"
@@ -164,6 +165,31 @@ public enum Strings {
         public static func runningMenuBarRow(duration: String) -> String {
             duration.isEmpty ? "Running in the menu bar" : "Running in the menu bar · \(duration)"
         }
+        public static func runningServiceRow(duration: String) -> String {
+            duration.isEmpty ? "Background service" : "Background service · \(duration)"
+        }
+        public static let servicesTitle = "Background services"
+        public static let servicesEmpty = "Open an HTML file that provides a service and choose Install as service… in its menu."
+        public static let serviceStatusRunning = "Running"
+        public static let serviceStatusStopped = "Idle"
+        public static let serviceStatusRestarting = "Restarting…"
+        public static let serviceStatusFailed = "Stopped (error)"
+        public static let serviceStopButton = "Stop"
+        public static let serviceRestartButton = "Restart"
+        public static let serviceOpenFile = "Open HTML File"
+        public static func serviceUninstallTitle(_ name: String) -> String { "Uninstall \(name)?" }
+        public static let serviceUninstallBody = "This stops the service and removes its permissions and every allowed HTML file or folder. Your HTML file and its versions stay untouched on disk."
+        public static let serviceCallersTitle = "Allowed HTML files and folders"
+        public static let serviceCallersEmpty = "No HTML files or folders allowed yet."
+        public static func serviceCallerFolder(_ folder: String) -> String { "Every HTML file in \(folder)" }
+        public static func serviceCallerFile(_ file: String) -> String { "HTML file · \(file)" }
+        public static func serviceCallerApp(_ app: String) -> String { "Installed app · \(app)" }
+        public static let serviceCallerNever = "Never asks to use this service"
+        public static let serviceGrantsTitle = "Pages allowed to use services"
+        public static func serviceGrantRemoveTitle(caller: String, service: String) -> String { "Remove \(caller) from \u{201c}\(service)\u{201d}?" }
+        public static let serviceGrantRemoveBody = "It will ask again the next time it calls this service."
+        public static let activityServiceInstall = "Installed as a background service"
+        public static func activityServiceCall(caller: String, op: String) -> String { "\(caller) called \u{201c}\(op)\u{201d}" }
         public static func runningAskFolderRow(engine: String, folder: String, duration: String) -> String {
             let who = engine.isEmpty ? "AI" : engine
             return duration.isEmpty ? "Asking \(who) about \(folder)…" : "Asking \(who) about \(folder)… · \(duration)"
@@ -820,6 +846,33 @@ public enum Strings {
         public static let installApp = "Install"
         public static let installMine = "I made this"
         public static let installCancel = "Cancel"
+        public static func installServiceTitle(_ name: String) -> String { "Install \(name) as a background service?" }
+        public static func installServiceBodyYours(_ name: String, serviceName: String) -> String {
+            "\(name) provides \u{201c}\(serviceName)\u{201d} in the background when HTML files you allow call it. It adds no app icon or window, and double-clicking the HTML file still opens it in your browser."
+        }
+        public static func installServiceReplaceNote(_ existing: String, serviceName: String) -> String {
+            "Installing replaces \(existing), which currently provides \u{201c}\(serviceName)\u{201d}."
+        }
+        public static let installServiceOpsHeading = "Operations it provides"
+        public static let installServiceButton = "Install Service"
+        public static let installServiceCancel = "Cancel"
+        public static func installServiceClaimTitle(_ name: String) -> String { "Trust \(name) as a background service?" }
+        public static let installServiceClaimBody = "Downloaded HTML files can't run as background services unless you made this file or checked its code yourself. Review its code and type I UNDERSTAND to mark this HTML file as yours and install it."
+        public static let installServiceDeny = "Don't Trust"
+        public static let installServiceMine = "This File Is Mine"
+        public static func serviceCallerTitle(caller: String, service: String) -> String { "Let \(caller) use \u{201c}\(service)\u{201d}?" }
+        public static func serviceCallerBody(caller: String, service: String, summary: String) -> String {
+            let trimmed = summary.hasSuffix(".") ? String(summary.dropLast()) : summary
+            let lead = trimmed.isEmpty
+                ? "\(caller) wants to use your \u{201c}\(service)\u{201d} background service."
+                : "\(caller) wants to use your \u{201c}\(service)\u{201d} background service (\(trimmed))."
+            return lead + " HTML Clay remembers your choice, and you can change it anytime in Settings \u{203a} Apps."
+        }
+        public static let serviceCallerFullAccessWarning = "This service has full access to run commands and change files on this Mac."
+        public static let serviceCallerAllowFile = "Allow This HTML File"
+        public static func serviceCallerAllowFolder(_ folder: String) -> String { "Allow for Folder \(folder)" }
+        public static let serviceCallerDeny = "Don't Allow"
+        public static let serviceCallerNever = "Never"
         public static let installOwnerYours = "Yours"
         public static let installOwnerElsewhere = "From elsewhere"
         public static func installAddresses(_ addresses: [String]) -> String {
@@ -1122,6 +1175,7 @@ public enum Strings {
             case .appCodeChange: return "An app\u{2019}s code changed"
             case .appFullAccess: return "An app asks for full access"
             case .appUnpinned: return "An app\u{2019}s file loads unpinned scripts"
+            case .serviceCaller: return "A page asks to use a background service"
             }
         }
         public static func wouldOpen(_ name: String) -> String { "Build 1: this would open \(name) in your browser." }

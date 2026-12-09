@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"testing"
 )
 
@@ -336,4 +337,56 @@ func mustJSON(v any) string {
 		return err.Error()
 	}
 	return string(raw)
+}
+
+// A running headless service gets its own Running now submenu in the one menu,
+// with a Stop row that names the service and the app it belongs to.
+func TestMenuRowsRunningService(t *testing.T) {
+	s := Snapshot{
+		Counts:  Counts{Total: 1},
+		Waiting: []WaitingItem{{ID: "w-one", Title: "one"}},
+		RunningNow: []RunningItem{
+			{ID: "run-command", AppID: "app-command", AppName: "page.html", Kind: "command"},
+			{ID: "run-service", AppID: "app-service", AppName: "local-search", Kind: "service"},
+		},
+	}
+	rows := MenuRows(s, UpdatePhase{})
+	idx := slices.IndexFunc(rows, func(r MenuRow) bool { return r.ID == MenuRunningNow })
+	if idx < 0 {
+		t.Fatalf("no %q row in %+v", MenuRunningNow, rows)
+	}
+	if needs := slices.IndexFunc(rows, func(r MenuRow) bool { return r.ID == MenuNeedsYou }); needs < 0 || idx != needs+1 {
+		t.Fatalf("running now at %d, want right after needs you at %d in %+v", idx, needs, rows)
+	}
+	row := rows[idx]
+	if !row.Enabled || len(row.Children) != 1 {
+		t.Fatalf("running now row = %+v, want one enabled child", row)
+	}
+	svc := row.Children[0]
+	if svc.ID != MenuRunningServiceRow+"run-service" || !svc.Enabled {
+		t.Fatalf("service row = %+v", svc)
+	}
+	if len(svc.Children) != 1 || svc.Children[0].ID != MenuStopServicePrefix+"run-service" || !svc.Children[0].Enabled {
+		t.Fatalf("service row children = %+v", svc.Children)
+	}
+	if got, want := MenuTitle(svc, s, UpdatePhase{}), "local-search \u00b7 Background service"; got != want {
+		t.Fatalf("service title = %q, want %q", got, want)
+	}
+	if got := MenuTitle(svc.Children[0], s, UpdatePhase{}); got != TextTrayStopService {
+		t.Fatalf("stop title = %q, want %q", got, TextTrayStopService)
+	}
+	if got := MenuTitle(row, s, UpdatePhase{}); got != TextMenuRunningNow {
+		t.Fatalf("running now title = %q, want %q", got, TextMenuRunningNow)
+	}
+}
+
+// A snapshot without running services keeps the menu it always had, so old
+// menu.json fixtures stay byte-for-byte the same.
+func TestMenuRowsNoRunningServiceRow(t *testing.T) {
+	s := Snapshot{RunningNow: []RunningItem{{ID: "run-command", AppID: "app-command", AppName: "page.html", Kind: "command"}}}
+	for _, r := range MenuRows(s, UpdatePhase{}) {
+		if r.ID == MenuRunningNow {
+			t.Fatalf("menu has a %q row with no running service", MenuRunningNow)
+		}
+	}
 }

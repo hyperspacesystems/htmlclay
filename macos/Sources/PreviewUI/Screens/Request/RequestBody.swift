@@ -72,6 +72,7 @@ struct RequestBody: View {
         case .claimDocument: claimDocumentContent
         case .aiTools: aiToolsContent
         case .installApp: installAppContent
+        case .serviceCaller: serviceCallerContent
         case .appPower: appPowerContent
         case .appCodeChange: appCodeChangeContent
         case .appFullAccess: appFullAccessContent
@@ -276,19 +277,106 @@ struct RequestBody: View {
     /// page, so a page cannot install itself.
     private var installAppContent: some View {
         VStack(alignment: .leading, spacing: 0) {
-            titleLine(Self.installTitle(request))
-            leadLine(Strings.Request.installLead(RequestControls.documentName(request)))
-            ForEach(AppsControls.installLines(request), id: \.self) { noteLine($0) }
-            buttonsRow {
-                ForEach(AppsControls.installChoices(request, isSample: isSample), id: \.answer) { item in
-                    if Self.isInstallDefaultAction(item) {
-                        button(item).keyboardShortcut(.defaultAction)
-                    } else {
-                        button(item)
+            if RequestControls.isServiceInstallClaim(request) {
+                titleLine(Strings.Request.installServiceClaimTitle(RequestControls.appName(request)))
+                leadLine(Strings.Request.installServiceClaimBody)
+                serviceInstallDetails
+                if let change = request.codeChange, !change.diff.isEmpty {
+                    diffDisclosure(change, label: Strings.Request.showCode)
+                }
+                phraseField
+                buttonsRow {
+                    if let deny = choice(RequestAnswer.deny) { button(deny).keyboardShortcut(.defaultAction) }
+                    if let mine = choice(RequestAnswer.installMine) {
+                        Button(mine.title) { send(RequestAnswer.installMine, text: phrase) }
+                            .buttonStyle(KilnButtonStyle(.plain))
+                            .disabled(isAnswerDelayed(RequestAnswer.installMine) || !RequestControls.phraseOK(phrase))
+                    }
+                }
+            } else if RequestControls.isServiceInstall(request) {
+                titleLine(Strings.Request.installServiceTitle(RequestControls.appName(request)))
+                leadLine(Strings.Request.installServiceBodyYours(RequestControls.appName(request),
+                                                                serviceName: RequestControls.cleanText(request.serviceName ?? String())))
+                serviceInstallDetails
+                buttonsRow {
+                    if let deny = choice(RequestAnswer.deny) { button(deny) }
+                    if let install = choice(RequestAnswer.install) { button(install) }
+                }
+            } else {
+                titleLine(Self.installTitle(request))
+                leadLine(Strings.Request.installLead(RequestControls.documentName(request)))
+                ForEach(AppsControls.installLines(request), id: \.self) { noteLine($0) }
+                buttonsRow {
+                    ForEach(AppsControls.installChoices(request, isSample: isSample), id: \.answer) { item in
+                        if Self.isInstallDefaultAction(item) {
+                            button(item).keyboardShortcut(.defaultAction)
+                        } else {
+                            button(item)
+                        }
                     }
                 }
             }
         }
+    }
+
+    /// What installing a background service adds: the service it replaces, the
+    /// ops it provides, and the powers it may ask for.
+    @ViewBuilder private var serviceInstallDetails: some View {
+        let replace = RequestControls.cleanText(request.replaceService ?? String())
+        if !replace.isEmpty {
+            noteLine(Strings.Request.installServiceReplaceNote(replace, serviceName: RequestControls.cleanText(request.serviceName ?? String())))
+        }
+        let ops = RequestControls.cleanList(request.serviceOps)
+        if !ops.isEmpty {
+            noteLine(Strings.Request.installServiceOpsHeading)
+            ForEach(ops, id: \.self) { noteLine($0) }
+        }
+        ForEach((request.mayAskFor ?? []).compactMap(Strings.Apps.mayAskLine), id: \.self) { noteLine($0) }
+    }
+
+    /// A page or app asks to use a background service. The full-access warning
+    /// points at this HTML file rather than the folder.
+    private var serviceCallerContent: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            titleLine(Strings.Request.serviceCallerTitle(caller: RequestControls.callerName(request),
+                                                         service: RequestControls.cleanText(request.serviceName ?? String())))
+            leadLine(RequestControls.serviceCallerBody(request))
+            if request.preferFile == true || !RequestControls.cleanText(request.serviceWarning ?? String()).isEmpty {
+                let warning = RequestControls.cleanText(request.serviceWarning ?? String())
+                card(warn: true) {
+                    Text(warning.isEmpty ? Strings.Request.serviceCallerFullAccessWarning : warning)
+                        .font(.system(size: 13))
+                        .foregroundStyle(kiln.warnFg)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+                }
+            }
+            let ops = RequestControls.cleanList(request.serviceOps)
+            if !ops.isEmpty {
+                noteLine(Strings.Request.installServiceOpsHeading)
+                ForEach(ops, id: \.self) { noteLine($0) }
+            }
+            buttonsRow {
+                if let deny = choice(RequestAnswer.deny) { button(deny) }
+                if let never = choice(RequestAnswer.never) { button(never) }
+                if let allow = choice(RequestAnswer.allowFile) {
+                    Button(allow.title) { send(RequestAnswer.allowFile) }
+                        .buttonStyle(request.preferFile == true || !offersFolder ? KilnButtonStyle(.primary) : KilnButtonStyle(.plain))
+                        .disabled(isAnswerDelayed(RequestAnswer.allowFile))
+                }
+                if let folder = choice(RequestAnswer.allowFolder) {
+                    Button(folder.title) { send(RequestAnswer.allowFolder) }
+                        .buttonStyle(request.preferFile == true ? KilnButtonStyle(.plain) : KilnButtonStyle(.primary))
+                        .disabled(isAnswerDelayed(RequestAnswer.allowFolder))
+                }
+            }
+        }
+    }
+
+    private var offersFolder: Bool {
+        RequestControls.offers(RequestAnswer.allowFolder, in: request, isSample: isSample)
     }
 
     /// One warning per document nobody vouches for: what it could reach and

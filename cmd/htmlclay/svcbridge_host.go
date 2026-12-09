@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -36,11 +37,11 @@ const (
 )
 
 const (
-	serviceNeverText    = "This page may never call this service. Remove the answer in Settings › Apps to ask again."
-	serviceFullAccess   = "This service can run commands on your computer."
-	serviceFolderPrefix = "folder:"
-	serviceFilePrefix   = "file:"
-	serviceAppPrefix    = "app:"
+	serviceNeverText            = "This page may never call this service. Remove the answer in Settings › Apps to ask again."
+	serviceFullAccessSystemCopy = "This service has full access to run commands and change files on this Mac."
+	serviceFolderPrefix         = "folder:"
+	serviceFilePrefix           = "file:"
+	serviceAppPrefix            = "app:"
 )
 
 // pageServices brokers the calls pages in browser tabs make to installed
@@ -269,6 +270,7 @@ func (p *pageServices) invoke(ctx context.Context, page pagecall.Ref, path strin
 	p.calls[pageServiceKey(path, f.ID)] = call
 	p.live.Add(1)
 	p.mu.Unlock()
+	p.a.logApp(rec.ID, htmlfileapps.Activity{Kind: "service-call", Power: f.Op, Root: filepath.Base(path)})
 	go p.run(callCtx, call, f, rec, timeout)
 	return pageOK(map[string]any{"id": f.ID})
 }
@@ -509,6 +511,50 @@ func (p *pageServices) dismissFinished(now time.Time) {
 	}
 }
 
+// cancelCallsForGrant stops running page calls whose caller the grant covered:
+// the page file itself, or, for a folder grant, any page inside it.
+func (p *pageServices) cancelCallsForGrant(serviceID, callerOrigin string) {
+	p.mu.Lock()
+	var cancels []context.CancelFunc
+	for _, c := range p.calls {
+		if c.ended || c.serviceID != serviceID {
+			continue
+		}
+		matched := serviceFilePrefix+c.page == callerOrigin
+		if !matched && strings.HasPrefix(callerOrigin, serviceFolderPrefix) {
+			dir := strings.TrimSuffix(callerOrigin[len(serviceFolderPrefix):], string(filepath.Separator))
+			matched = c.page == dir || strings.HasPrefix(c.page, dir+string(filepath.Separator))
+		}
+		if matched {
+			cancels = append(cancels, c.cancel)
+		}
+	}
+	p.mu.Unlock()
+	for _, cancel := range cancels {
+		cancel()
+	}
+}
+
+// removeServiceGrant forgets one caller answer and stops the calls it allowed.
+func (a *app) removeServiceGrant(grantID string) *appcore.Refusal {
+	row, ok, err := a.serviceGrants().Delete(grantID)
+	if err != nil {
+		a.rt.logger.Printf("Service calls: could not remove an answer: %v", err)
+		return &appcore.Refusal{Code: appcore.RefuseAppFailed, SubjectID: grantID}
+	}
+	if !ok {
+		return &appcore.Refusal{Code: appcore.RefuseAppFailed, SubjectID: grantID}
+	}
+	a.pageServices().cancelCallsForGrant(row.ServiceID, row.CallerOrigin)
+	if d := a.htmlFileApps; d != nil && strings.HasPrefix(row.CallerOrigin, serviceAppPrefix) {
+		if v, ok := d.sessions.Load(strings.TrimPrefix(row.CallerOrigin, serviceAppPrefix)); ok {
+			v.(*appSession).revoke([]string{"service:" + row.ServiceName}, false, nil)
+		}
+	}
+	a.changed()
+	return nil
+}
+
 // serviceForCall finds the installed service a call names and the spec its
 // worker runs with, or the refusal to answer with.
 func (a *app) serviceForCall(service string) (htmlfileapps.Record, svcrun.Spec, []byte) {
@@ -616,7 +662,7 @@ func (p *pageServices) authorizeCaller(ctx context.Context, rec htmlfileapps.Rec
 		q.Folder, q.Path = labels[1], origins[1][len(serviceFolderPrefix):]
 	}
 	if slices.Contains(spec.Powers, "full-access") {
-		q.PreferFile, q.ServiceWarning = true, serviceFullAccess
+		q.PreferFile, q.ServiceWarning = true, appcore.ForSystem(serviceFullAccessSystemCopy, runtime.GOOS)
 	}
 	reg := p.a.registry()
 	reply, err := reg.Ask(ctx, q)
@@ -855,6 +901,7 @@ func (s *appSession) serviceCall(ctx context.Context, c *appCall, f htmlfileapps
 				timeout = max
 			}
 		}
+		s.a.logApp(svcRec.ID, htmlfileapps.Activity{Kind: "service-call", Power: req.Op, Root: appRec.Name})
 		out, err := s.a.callHeadlessService(ctx, slug, svcrun.CallRequest{Op: req.Op, Args: req.Args, Timeout: timeout,
 			Caller: svcrun.CallerInfo{Kind: "app", Label: appRec.Name, Origin: callerOrigin},
 			OnProgress: func(data json.RawMessage) {
@@ -934,7 +981,7 @@ func (s *appSession) authorizeServiceCaller(ctx context.Context, c *appCall, app
 		MayAskFor: spec.Powers, Answers: []string{"deny", "never", "allow-file"},
 		Power: key, Scope: key, Raise: true}
 	if slices.Contains(spec.Powers, "full-access") {
-		q.PreferFile, q.ServiceWarning = true, serviceFullAccess
+		q.PreferFile, q.ServiceWarning = true, appcore.ForSystem(serviceFullAccessSystemCopy, runtime.GOOS)
 	}
 	presenter := s.a.registry()
 	reply, err := presenter.Ask(ctx, q)

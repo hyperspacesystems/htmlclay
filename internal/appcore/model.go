@@ -101,8 +101,13 @@ type InstalledApp struct {
 	Shared *FolderShared `json:"shared"`
 	// Windowless marks a headless service: no window, no launcher, and
 	// ServiceName is the name it provides.
-	Windowless  bool   `json:"windowless,omitempty"`
-	ServiceName string `json:"serviceName,omitempty"`
+	Windowless         bool     `json:"windowless,omitempty"`
+	ServiceName        string   `json:"serviceName,omitempty"`
+	ServiceStatus      string   `json:"serviceStatus,omitempty"`
+	ServiceSummary     string   `json:"serviceSummary,omitempty"`
+	ServiceOps         []string `json:"serviceOps,omitempty"`
+	ServiceKeepRunning bool     `json:"serviceKeepRunning,omitempty"`
+	ServiceError       string   `json:"serviceError,omitempty"`
 }
 
 // PageGrant is one page HTML Clay serves in a browser tab that the person

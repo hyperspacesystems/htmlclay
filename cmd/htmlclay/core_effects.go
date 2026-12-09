@@ -50,6 +50,9 @@ var implementedActions = []string{
 	"app.setAskAI",
 	"app.setShared",
 	"app.stop",
+	"app.stopService",
+	"app.restartService",
+	"serviceGrant.remove",
 	"app.uninstall",
 	"app.revealLog",
 	"dashboard.open",
@@ -120,7 +123,8 @@ func (a *app) implemented() []string {
 		if (typ == "app.open" || typ == "app.reveal" || typ == "app.revealFile" || typ == "app.rename" || typ == "app.uninstall" || typ == "app.locate" ||
 			typ == "app.removeFolder" || typ == "app.revokeAll" || typ == "app.allowAsking" || typ == "app.setAskAI" || typ == "app.setShared" || typ == "app.clearActivity" ||
 			typ == "app.new" || typ == "app.newStop" ||
-			typ == "app.revokePower" || typ == "app.unfollow" || typ == "app.claimFile" || typ == "app.install") && a.htmlFileApps == nil {
+			typ == "app.revokePower" || typ == "app.unfollow" || typ == "app.claimFile" || typ == "app.install" ||
+			typ == "app.stopService" || typ == "app.restartService" || typ == "serviceGrant.remove") && a.htmlFileApps == nil {
 			continue
 		}
 		// The Mac app checks for updates through Sparkle; only it reports what
@@ -194,6 +198,22 @@ func (a *app) runEffect(ctx context.Context, e appcore.Effect) *appcore.Refusal 
 	case "service.restart":
 		a.service.restart()
 		return nil
+	case "app.stopService":
+		if err := a.stopHeadlessService(e.DocumentID); err != nil {
+			a.rt.logger.Printf("Could not stop service %s: %v", e.DocumentID, err)
+			return &appcore.Refusal{Code: appcore.RefuseAppFailed, SubjectID: e.DocumentID}
+		}
+		a.changed()
+		return nil
+	case "app.restartService":
+		if err := a.restartHeadlessService(e.DocumentID); err != nil {
+			a.rt.logger.Printf("Could not restart service %s: %v", e.DocumentID, err)
+			return &appcore.Refusal{Code: appcore.RefuseAppFailed, SubjectID: e.DocumentID}
+		}
+		a.changed()
+		return nil
+	case "serviceGrant.remove":
+		return a.removeServiceGrant(e.DocumentID)
 	case "sync.connect":
 		return a.connectSync(ctx, e)
 	case "move.start":

@@ -147,3 +147,15 @@ func TestTrayNeedsYouOpensWhereEachRowIsFixed(t *testing.T) {
 		}
 	}
 }
+
+// The Stop row under a running headless service stops that run through the same
+// app.stop the panel uses.
+func TestTrayStopServiceRowStopsTheRun(t *testing.T) {
+	s := appcore.Snapshot{RunningNow: []appcore.RunningItem{
+		{ID: "run-service", AppID: "app-service", AppName: "local-search", Kind: "service"},
+	}}
+	typ, args := menuAction(appcore.MenuStopServicePrefix+"run-service", s)
+	if typ != "app.stop" || args["id"] != "app-service" || args["run"] != "run-service" {
+		t.Fatalf("stop row ran %s %v, want app.stop for app-service/run-service", typ, args)
+	}
+}

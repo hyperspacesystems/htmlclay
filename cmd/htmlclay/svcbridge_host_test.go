@@ -830,3 +830,120 @@ func TestCancellingTheCallerQuestionAnswersStopped(t *testing.T) {
 		t.Fatalf("a cancelled caller question answered %+v, want stopped", reply)
 	}
 }
+
+// A removed caller answer forgets the grant and stops the calls it allowed.
+// Bug that fails it: a remove that keeps the row, or one that leaves the
+// already-running call going.
+func TestRemoveServiceGrantCancelsTheCallItAllowed(t *testing.T) {
+	useRealServiceRunner(t)
+	a, _, _ := htmlFileAppsTestApp(t)
+	rec := installBridgeService(t, a, "bridge-search", bridgeServiceDeclaration, bridgeServiceCode)
+	page := filepath.Join(a.rt.home, "caller.html")
+	writeCaller(t, page)
+	ref := pageRef(page, "")
+
+	asks, stop := answerServiceCallers(t, a, "allow-file")
+	defer stop()
+	lines, stopEvents := serviceEventsFor(t, a, ref)
+	defer stopEvents()
+	if reply := invokeService(t, a, ref, "0123456789abcdef", "local-search", "slow", map[string]any{}); reply["ok"] != true {
+		t.Fatalf("the slow call = %v, want ok", reply)
+	}
+	nextServiceEvent(t, lines, "progress")
+	var grant svcgrants.Row
+	waitFor(t, "the caller grant", func() bool {
+		for _, row := range a.serviceGrants().List() {
+			if row.ServiceID == rec.ID {
+				grant = row
+				return true
+			}
+		}
+		return false
+	})
+	if grant.ID == "" {
+		t.Fatal("the allow answer left no grant")
+	}
+	if n := len(asks.list()); n != 1 {
+		t.Fatalf("%d questions, want one", n)
+	}
+
+	if refusal := a.runEffect(context.Background(), appcore.Effect{Type: "serviceGrant.remove", DocumentID: grant.ID}); refusal != nil {
+		t.Fatalf("serviceGrant.remove refused: %+v", refusal)
+	}
+	if _, ok := a.serviceGrants().Get(rec.ID, grant.CallerOrigin); ok {
+		t.Fatal("the removed grant is still there")
+	}
+	nextServiceEvent(t, lines, "result")
+	waitServiceCalls(t, a, page)
+}
+
+// Stop and Restart run the service worker through the same manager the panel
+// reads its status from. Bugs that fail it: effects that report success without
+// touching the manager, or an installed app fact with no status.
+func TestServiceEffectsStopAndRestartTheWorker(t *testing.T) {
+	useRealServiceRunner(t)
+	a, _, _ := htmlFileAppsTestApp(t)
+	const keepRunning = `{"window":"none","can":["files"],"provides":{"name":"local-search","keepRunning":true,"ops":{"find":{"label":"Find","args":{"q":{"type":"string"}}},"slow":{"label":"Slow"}}}}`
+	rec := installBridgeService(t, a, "bridge-search", keepRunning, bridgeServiceCode)
+	page := filepath.Join(a.rt.home, "caller.html")
+	writeCaller(t, page)
+	ref := pageRef(page, "")
+
+	_, stop := answerServiceCallers(t, a, "allow-file")
+	defer stop()
+	lines, stopEvents := serviceEventsFor(t, a, ref)
+	defer stopEvents()
+	if reply := invokeService(t, a, ref, "0123456789abcdef", "local-search", "slow", map[string]any{}); reply["ok"] != true {
+		t.Fatalf("the slow call = %v, want ok", reply)
+	}
+	nextServiceEvent(t, lines, "progress")
+	waitFor(t, "the service to run", func() bool {
+		status, _ := a.serviceRunnerState(rec.ID)
+		return status == string(svcrun.StatusRunning)
+	})
+	facts := a.installedAppFacts()
+	if len(facts) != 1 || facts[0].ServiceStatus != string(svcrun.StatusRunning) {
+		t.Fatalf("facts = %+v, want the running service's status", facts)
+	}
+
+	if refusal := a.runEffect(context.Background(), appcore.Effect{Type: "app.stopService", DocumentID: rec.ID}); refusal != nil {
+		t.Fatalf("app.stopService refused: %+v", refusal)
+	}
+	waitFor(t, "the service to stop", func() bool {
+		status, _ := a.serviceRunnerState(rec.ID)
+		return status == string(svcrun.StatusStopped)
+	})
+	nextServiceEvent(t, lines, "result")
+	waitServiceCalls(t, a, page)
+
+	if refusal := a.runEffect(context.Background(), appcore.Effect{Type: "app.restartService", DocumentID: rec.ID}); refusal != nil {
+		t.Fatalf("app.restartService refused: %+v", refusal)
+	}
+	waitFor(t, "the service to run again", func() bool {
+		status, _ := a.serviceRunnerState(rec.ID)
+		return status == string(svcrun.StatusRunning)
+	})
+}
+
+// Settings words a service's summary and ops from its declaration, whether or
+// not its runner has started.
+func TestInstalledServiceFactsCarrySummaryAndOps(t *testing.T) {
+	a, _, _ := htmlFileAppsTestApp(t)
+	const declaration = `{"window":"none","can":["files"],"provides":{"name":"local-search","summary":"Find your notes.","ops":{"slow":{"label":"Slow"},"find":{"label":"Find","args":{"q":{"type":"string"}}}}}}`
+	rec := installBridgeService(t, a, "local-search", declaration, bridgeServiceCode)
+
+	facts := a.installedAppFacts()
+	if len(facts) != 1 {
+		t.Fatalf("facts = %+v, want one app", facts)
+	}
+	got := facts[0]
+	if got.ID != rec.ID || !got.Windowless {
+		t.Fatalf("fact = %+v, want the windowless service", got)
+	}
+	if got.ServiceSummary != "Find your notes." || !slices.Equal(got.ServiceOps, []string{"Find", "Slow"}) {
+		t.Fatalf("service summary/ops = %q/%v, want the declaration's", got.ServiceSummary, got.ServiceOps)
+	}
+	if got.ServiceStatus != string(svcrun.StatusStopped) {
+		t.Fatalf("service status = %q, want stopped with no runner", got.ServiceStatus)
+	}
+}

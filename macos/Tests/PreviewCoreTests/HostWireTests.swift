@@ -112,7 +112,7 @@ final class HostWireTests: XCTestCase {
     func testActionListDecodes() throws {
         let list = try HostWireCoding.decoder().decode(WireActionList.self, from: try data("actions.json"))
         XCTAssertEqual(list.v, 1)
-        XCTAssertEqual(list.actions.count, 73)
+        XCTAssertEqual(list.actions.count, 76)
         let classes: Set<String> = ["safe", "revoke", "grant"]
         for action in list.actions {
             XCTAssertTrue(classes.contains(action.class), action.type)
@@ -156,5 +156,45 @@ final class HostWireTests: XCTestCase {
                 collectKeyPaths(in: value, prefix: "\(prefix)[]", into: &paths)
             }
         }
+    }
+}
+
+extension HostWireTests {
+    /// A snapshot from a host with background services: the caller answers, and
+    /// a windowless app's status, summary and ops decode into Settings' model.
+    func testServiceGrantsAndServiceAppsDecode() throws {
+        var raw = try XCTUnwrap(JSONSerialization.jsonObject(with: try data("servedFolder.snapshot.json")) as? [String: Any])
+        raw["serviceGrants"] = [[
+            "id": "g1", "serviceId": "app1", "serviceName": "local-search",
+            "callerOrigin": "file:/tmp/caller.html", "callerLabel": "caller.html",
+            "answer": "allow", "at": "2026-01-01T10:00:00Z",
+        ]]
+        raw["installedApps"] = [[
+            "id": "app1", "name": "Search", "path": "/tmp/search.htmlclay",
+            "missing": false, "origin": "mine", "launcher": "",
+            "windowless": true, "serviceName": "local-search", "serviceStatus": "running",
+            "serviceSummary": "Find your notes.", "serviceOps": ["Find", "Slow"],
+            "serviceKeepRunning": true, "serviceError": "Restarted once.",
+        ]]
+        let decoded = try HostWireCoding.decoder().decode(WireSnapshot.self, from: JSONSerialization.data(withJSONObject: raw))
+
+        let grant = try XCTUnwrap(decoded.serviceGrants?.first)
+        XCTAssertEqual(grant.serviceID, "app1")
+        XCTAssertEqual(grant.callerOrigin, "file:/tmp/caller.html")
+        let wireApp = try XCTUnwrap(decoded.installedApps?.first)
+        XCTAssertEqual(wireApp.windowless, true)
+        XCTAssertEqual(wireApp.serviceStatus, "running")
+        XCTAssertEqual(wireApp.serviceOps, ["Find", "Slow"])
+        XCTAssertEqual(wireApp.serviceKeepRunning, true)
+
+        let snapshot = HostSnapshotAdapter.snapshot(from: decoded)
+        let grantModel = try XCTUnwrap(snapshot.serviceGrants.first)
+        XCTAssertEqual(grantModel.serviceName, "local-search")
+        let app = try XCTUnwrap(snapshot.installedApps.first)
+        XCTAssertEqual(app.windowless, true)
+        XCTAssertEqual(app.serviceStatus, "running")
+        XCTAssertEqual(app.serviceSummary, "Find your notes.")
+        XCTAssertEqual(app.serviceOps, ["Find", "Slow"])
+        XCTAssertEqual(app.serviceError, "Restarted once.")
     }
 }

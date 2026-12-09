@@ -47,7 +47,7 @@ public struct PanelView: View {
             if model.snapshot.preferences.htmlFileApps {
                 newAppCard
             }
-            if !model.snapshot.installedApps.isEmpty || PanelControls.showsInstallApp(in: model.snapshot) {
+            if !model.snapshot.installedApps.filter({ $0.windowless != true }).isEmpty || PanelControls.showsInstallApp(in: model.snapshot) {
                 KilnGroupTitle(Strings.Panel.appsTitle)
                 appsCard
             }
@@ -324,7 +324,7 @@ public struct PanelView: View {
     }
 
     private var appsCard: some View {
-        let apps = model.snapshot.installedApps
+        let apps = model.snapshot.installedApps.filter { $0.windowless != true }
         let shown = Array(apps.prefix(5))
         return KilnCard {
             ForEach(Array(shown.enumerated()), id: \.element.id) { index, app in

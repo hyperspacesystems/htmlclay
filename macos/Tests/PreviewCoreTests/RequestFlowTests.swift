@@ -484,3 +484,49 @@ final class RequestFlowTests: XCTestCase {
         XCTAssertEqual(RequestControls.fixes(full).first?.src, "https://cdn.example.com/a.js")
     }
 }
+
+extension RequestFlowTests {
+    /// A downloaded HTML file that provides a service asks with Don't Trust as
+    /// the safe default and This File Is Mine enabled only after the phrase.
+    /// Bugs that fail it: the claim question offering the plain install copy, or
+    /// accepting anything but the exact typed phrase.
+    func testDownloadedServiceInstallAsksForTheTypedPhrase() {
+        let claim = ProgramRequest(id: "r1", kind: .installApp, document: "/tmp/search.htmlclay", program: "",
+                                   detail: "Search",
+                                   answers: [RequestAnswer.deny, RequestAnswer.installMine],
+                                   typed: true, service: true, serviceName: "local-search")
+        XCTAssertTrue(RequestControls.isServiceInstall(claim))
+        XCTAssertTrue(RequestControls.isServiceInstallClaim(claim))
+        XCTAssertEqual(RequestControls.choice(RequestAnswer.deny, in: claim, isSample: false)?.title, "Don't Trust")
+        XCTAssertEqual(RequestControls.choice(RequestAnswer.installMine, in: claim, isSample: false)?.title, "This File Is Mine")
+        XCTAssertTrue(RequestControls.phraseOK("I UNDERSTAND"))
+        XCTAssertFalse(RequestControls.phraseOK("i understand"))
+
+        let yours = ProgramRequest(id: "r2", kind: .installApp, document: "/tmp/search.htmlclay", program: "",
+                                   detail: "Search", answers: [RequestAnswer.deny, RequestAnswer.install], service: true)
+        XCTAssertFalse(RequestControls.isServiceInstallClaim(yours))
+        XCTAssertEqual(RequestControls.choice(RequestAnswer.deny, in: yours, isSample: false)?.title, "Cancel")
+        XCTAssertEqual(RequestControls.choice(RequestAnswer.install, in: yours, isSample: false)?.title, "Install Service")
+    }
+
+    /// The caller question names the caller and service, warns about full
+    /// access, and trims the summary's trailing period.
+    func testServiceCallerQuestionWordsTheWarningAndSummary() {
+        let request = ProgramRequest(id: "r3", kind: .serviceCaller, document: "/tmp/caller.html", program: "",
+                                     folder: "/tmp", detail: "Search", answers: [RequestAnswer.deny, RequestAnswer.never,
+                                                                RequestAnswer.allowFile, RequestAnswer.allowFolder],
+                                     serviceName: "local-search", serviceSummary: "Find your notes.",
+                                     preferFile: true)
+        XCTAssertEqual(RequestControls.choice(RequestAnswer.deny, in: request, isSample: false)?.title, "Don't Allow")
+        XCTAssertEqual(RequestControls.choice(RequestAnswer.never, in: request, isSample: false)?.title, "Never")
+        XCTAssertEqual(RequestControls.choice(RequestAnswer.allowFile, in: request, isSample: false)?.title, "Allow This HTML File")
+        XCTAssertEqual(RequestControls.choice(RequestAnswer.allowFolder, in: request, isSample: false)?.title,
+                       "Allow for Folder /tmp")
+        let body = RequestControls.serviceCallerBody(request)
+        XCTAssertTrue(body.hasPrefix("caller.html wants to use your \u{201c}local-search\u{201d} background service (Find your notes)."), body)
+        let bare = ProgramRequest(id: "r4", kind: .serviceCaller, document: "/tmp/caller.html", program: "",
+                                  detail: "Search", serviceName: "local-search")
+        XCTAssertTrue(RequestControls.serviceCallerBody(bare).contains("background service. HTML Clay"),
+                      RequestControls.serviceCallerBody(bare))
+    }
+}

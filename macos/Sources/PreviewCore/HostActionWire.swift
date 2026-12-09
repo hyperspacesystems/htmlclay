@@ -198,6 +198,12 @@ public enum HostActionWire {
             return nil
         case .restartService:
             return WireActionRequest(type: "service.restart", args: [:])
+        case let .stopService(id):
+            return WireActionRequest(type: HostActionType.appStopService, args: ["id": .string(id)])
+        case let .restartHeadlessService(id):
+            return WireActionRequest(type: HostActionType.appRestartService, args: ["id": .string(id)])
+        case let .removeServiceGrant(id):
+            return WireActionRequest(type: HostActionType.serviceGrantRemove, args: ["id": .string(id)])
         case let .moveFromLocal(folderIDs):
             return WireActionRequest(type: "move.start", args: ["folderIDs": .strings(folderIDs)])
         case .quitLocal:

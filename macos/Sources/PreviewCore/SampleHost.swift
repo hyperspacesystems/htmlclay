@@ -137,6 +137,16 @@ public enum SampleReducer {
             next.hostStopped = false
         case .restartService:
             return snapshot
+        case let .stopService(id):
+            guard let i = next.installedApps.firstIndex(where: { $0.id == id }) else { return snapshot }
+            next.installedApps[i].serviceStatus = "stopped"
+            next.runningNow.removeAll { $0.appID == id }
+        case let .restartHeadlessService(id):
+            guard let i = next.installedApps.firstIndex(where: { $0.id == id }) else { return snapshot }
+            next.installedApps[i].serviceStatus = "running"
+            next.installedApps[i].serviceError = nil
+        case let .removeServiceGrant(id):
+            next.serviceGrants.removeAll { $0.id == id }
         case .quitLocal:
             next.moveBlockers.localRunning = false
         case let .moveFromLocal(folderIDs):

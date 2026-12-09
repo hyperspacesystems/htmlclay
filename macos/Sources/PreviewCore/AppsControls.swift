@@ -37,6 +37,8 @@ public enum AppsControls {
             return Strings.Apps.runningMenuBarRow(duration: time)
         case "agent-turn":
             return label.isEmpty ? Strings.Apps.runningAIRow(engine: SettingsControls.aiToolTitle(run.engine), duration: time) : label
+        case "service":
+            return Strings.Apps.runningServiceRow(duration: time)
         default:
             let engine = SettingsControls.aiToolTitle(run.engine)
             if !label.isEmpty {
@@ -90,6 +92,7 @@ public enum AppsControls {
         case "command": return "terminal"
         case "menu-bar": return "menubar.rectangle"
         case "agent-turn": return "sparkles"
+        case "service": return "gearshape.2"
         default: return "sparkles"
         }
     }
@@ -176,7 +179,10 @@ public enum AppsControls {
     public static func activity(_ record: AppActivity, app: InstalledApp) -> String {
         let line: String
         switch record.kind {
-        case "install": line = Strings.Apps.activityInstall
+        case "install": line = app.windowless == true ? Strings.Apps.activityServiceInstall : Strings.Apps.activityInstall
+        case "service-call":
+            line = Strings.Apps.activityServiceCall(caller: RequestControls.cleanText(record.root ?? String()),
+                                                    op: RequestControls.cleanText(record.power ?? String()))
         case "grant":
             let item = keptName(record.root)
             if record.power == "ai-hourly" {
@@ -310,5 +316,34 @@ public enum AppsControls {
     /// Whether the host takes Remove for a page now.
     public static func canRevokePage(_ snapshot: HostSnapshot) -> Bool {
         snapshot.host.can[HostActionType.pageRevoke] == true
+    }
+
+    /// A background service's status pill: the runner's state as a person reads it.
+    public static func serviceStatusLabel(_ status: String?) -> String {
+        switch status {
+        case "running", "starting": return Strings.Apps.serviceStatusRunning
+        case "restarting": return Strings.Apps.serviceStatusRestarting
+        case "failed": return Strings.Apps.serviceStatusFailed
+        default: return Strings.Apps.serviceStatusStopped
+        }
+    }
+
+    /// The line under one caller of a service: the folder, app or HTML file it
+    /// is, or that it never asks again.
+    public static func serviceCallerSubtitle(_ grant: ServiceGrant) -> String {
+        if grant.answer == "never" { return Strings.Apps.serviceCallerNever }
+        if grant.callerOrigin.hasPrefix("folder:") {
+            let path = String(grant.callerOrigin.dropFirst("folder:".count))
+            return Strings.Apps.serviceCallerFolder(RequestControls.cleanText((path as NSString).abbreviatingWithTildeInPath))
+        }
+        let label = RequestControls.cleanText(grant.callerLabel)
+        return grant.callerOrigin.hasPrefix("app:")
+            ? Strings.Apps.serviceCallerApp(label)
+            : Strings.Apps.serviceCallerFile(label)
+    }
+
+    /// Whether the host takes Remove for a service caller answer now.
+    public static func canRemoveServiceGrant(_ snapshot: HostSnapshot) -> Bool {
+        snapshot.hostCan(HostActionType.serviceGrantRemove)
     }
 }

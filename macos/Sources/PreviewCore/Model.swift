@@ -285,7 +285,7 @@ public struct Program: Codable, Equatable, Identifiable, Sendable {
 public struct ProgramRequest: Codable, Equatable, Identifiable, Sendable {
     public enum Kind: String, Codable, CaseIterable, Sendable {
         case found, noFile, teamDocument, riskyFile, folderRead, folderReadAgain, builtinProgram, unknownDocument, claimDocument, aiTools, installApp
-        case appPower, appCodeChange, appFullAccess, appUnpinned
+        case appPower, appCodeChange, appFullAccess, appUnpinned, serviceCaller
     }
     public var id: String
     public var kind: Kind
@@ -319,7 +319,18 @@ public struct ProgramRequest: Codable, Equatable, Identifiable, Sendable {
     /// raises its window when the count goes up; nothing else about the
     /// question changes. Older hosts send none, which reads as never raised.
     public var attention: Int?
-    public init(id: String, kind: Kind, document: String, program: String, folder: String = "", path: String = "", detail: String = "", revision: Int = 0, answers: [String] = [], documentID: String? = nil, attention: Int? = nil, origin: String? = nil, owner: String? = nil, mayAskFor: [String]? = nil, addresses: [String]? = nil, clipboardBackground: Bool? = nil, power: String? = nil, target: String? = nil, loads: [String]? = nil, codeChange: CodeChange? = nil, typed: Bool? = nil, action: String? = nil, fixes: [ScriptFix]? = nil) {
+    /// The service install question and the service caller question: whether
+    /// the file provides a service, the service's name, summary and ops, the
+    /// service installing replaces, whether this file is the preferred caller,
+    /// and the full-access warning to show.
+    public var service: Bool?
+    public var serviceName: String?
+    public var serviceSummary: String?
+    public var serviceOps: [String]?
+    public var replaceService: String?
+    public var preferFile: Bool?
+    public var serviceWarning: String?
+    public init(id: String, kind: Kind, document: String, program: String, folder: String = "", path: String = "", detail: String = "", revision: Int = 0, answers: [String] = [], documentID: String? = nil, attention: Int? = nil, origin: String? = nil, owner: String? = nil, mayAskFor: [String]? = nil, addresses: [String]? = nil, clipboardBackground: Bool? = nil, power: String? = nil, target: String? = nil, loads: [String]? = nil, codeChange: CodeChange? = nil, typed: Bool? = nil, action: String? = nil, fixes: [ScriptFix]? = nil, service: Bool? = nil, serviceName: String? = nil, serviceSummary: String? = nil, serviceOps: [String]? = nil, replaceService: String? = nil, preferFile: Bool? = nil, serviceWarning: String? = nil) {
         self.power = power; self.target = target; self.loads = loads; self.codeChange = codeChange
         self.typed = typed; self.action = action; self.fixes = fixes
         self.id = id; self.kind = kind; self.document = document; self.program = program; self.folder = folder
@@ -327,6 +338,9 @@ public struct ProgramRequest: Codable, Equatable, Identifiable, Sendable {
         self.documentID = documentID; self.attention = attention
         self.origin = origin; self.owner = owner; self.mayAskFor = mayAskFor
         self.addresses = addresses; self.clipboardBackground = clipboardBackground
+        self.service = service; self.serviceName = serviceName; self.serviceSummary = serviceSummary
+        self.serviceOps = serviceOps; self.replaceService = replaceService
+        self.preferFile = preferFile; self.serviceWarning = serviceWarning
     }
 }
 
@@ -739,6 +753,29 @@ public struct PageGrant: Codable, Equatable, Identifiable, Sendable {
     }
 }
 
+/// One answer about a page or app calling a background service, for Settings.
+public struct ServiceGrant: Codable, Equatable, Identifiable, Sendable {
+    public var id: String
+    public var serviceID: String
+    public var serviceName: String
+    /// "folder:<path>", "file:<path>" or "app:<id>".
+    public var callerOrigin: String
+    public var callerLabel: String
+    /// "allow" or "never".
+    public var answer: String
+    public var at: String
+
+    enum CodingKeys: String, CodingKey {
+        case id, serviceID = "serviceId", serviceName, callerOrigin, callerLabel, answer, at
+    }
+
+    public init(id: String, serviceID: String, serviceName: String, callerOrigin: String, callerLabel: String, answer: String, at: String) {
+        self.id = id; self.serviceID = serviceID; self.serviceName = serviceName
+        self.callerOrigin = callerOrigin; self.callerLabel = callerLabel
+        self.answer = answer; self.at = at
+    }
+}
+
 /// New App writing a file: the person's sentence and when it began.
 public struct NewAppRun: Codable, Equatable, Sendable {
     public var sentence: String
@@ -772,12 +809,24 @@ public struct InstalledApp: Codable, Equatable, Identifiable, Sendable {
     public var allowed: [AllowedPower]?
     /// The switch for the folder that holds the app's file, when something shares it.
     public var shared: FolderShared? = nil
-    public init(id: String, name: String, path: String, missing: Bool = false, origin: String = "", launcher: String = "", kept: [KeptRoot] = [], never: [String] = [], activity: [AppActivity] = [], fullAccess: String? = nil, fullAccessTyped: Bool? = nil, follows: Bool? = nil, claimable: Bool? = nil, owner: String? = nil, codeState: String? = nil, clipboardReads: Int? = nil, allowed: [AllowedPower]? = nil) {
+    /// True for a headless service: no window, no launcher, and serviceName is
+    /// the service it provides.
+    public var windowless: Bool?
+    public var serviceName: String?
+    public var serviceStatus: String?
+    public var serviceSummary: String?
+    public var serviceOps: [String]?
+    public var serviceKeepRunning: Bool?
+    public var serviceError: String?
+    public init(id: String, name: String, path: String, missing: Bool = false, origin: String = "", launcher: String = "", kept: [KeptRoot] = [], never: [String] = [], activity: [AppActivity] = [], fullAccess: String? = nil, fullAccessTyped: Bool? = nil, follows: Bool? = nil, claimable: Bool? = nil, owner: String? = nil, codeState: String? = nil, clipboardReads: Int? = nil, allowed: [AllowedPower]? = nil, windowless: Bool? = nil, serviceName: String? = nil, serviceStatus: String? = nil, serviceSummary: String? = nil, serviceOps: [String]? = nil, serviceKeepRunning: Bool? = nil, serviceError: String? = nil) {
         self.id = id; self.name = name; self.path = path; self.missing = missing; self.origin = origin
         self.launcher = launcher; self.kept = kept; self.never = never; self.activity = activity
         self.fullAccess = fullAccess; self.fullAccessTyped = fullAccessTyped; self.allowed = allowed
         self.follows = follows; self.claimable = claimable
         self.owner = owner; self.codeState = codeState; self.clipboardReads = clipboardReads
+        self.windowless = windowless; self.serviceName = serviceName; self.serviceStatus = serviceStatus
+        self.serviceSummary = serviceSummary; self.serviceOps = serviceOps
+        self.serviceKeepRunning = serviceKeepRunning; self.serviceError = serviceError
     }
 }
 
@@ -812,6 +861,8 @@ public struct HostSnapshot: Codable, Equatable, Sendable {
     public var runningNow: [RunningItem]
     /// Pages that may run commands, or never may, for Settings, Apps.
     public var pageGrants: [PageGrant]
+    /// Pages and apps that may use a background service, or never may.
+    public var serviceGrants: [ServiceGrant]
     /// New App writing a file, when one is running. Nil otherwise.
     public var newApp: NewAppRun?
     /// A code for one line the menu bar panel shows about the apps, like an
@@ -827,11 +878,11 @@ public struct HostSnapshot: Codable, Equatable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case documents, folders, programs, requests, waiting, sync, update, preferences,
              localMoveOffer, hostStopped, rev, epoch, host, hostCounts, moveFolders, moveBlockers,
-             recoveredChanges, readAccess, deniedDocuments, installedApps, runningNow, pageGrants, newApp, notice, offline,
+             recoveredChanges, readAccess, deniedDocuments, installedApps, runningNow, pageGrants, serviceGrants, newApp, notice, offline,
              programsRetiredNotice, linkedFiles
     }
 
-    public init(documents: [RecentDocument] = [], folders: [Folder] = [], programs: [Program] = [], requests: [ProgramRequest] = [], waiting: [WaitingItem] = [], sync: SyncState = SyncState(), update: UpdateState = UpdateState(), preferences: PreferenceState = PreferenceState(), localMoveOffer: Bool = false, hostStopped: Bool = false, rev: Int = 0, epoch: String = "", host: HostInfo = HostInfo(), hostCounts: WaitCounts? = nil, moveFolders: [MoveFolderInfo] = [], moveBlockers: MoveBlockers = MoveBlockers(), isSample: Bool = false, recoveredChanges: Int = 0, readAccess: [ReadAccess] = [], deniedDocuments: [String] = [], installedApps: [InstalledApp] = [], runningNow: [RunningItem] = [], pageGrants: [PageGrant] = [], newApp: NewAppRun? = nil, notice: String? = nil, offline: OfflineState = OfflineState(), programsRetiredNotice: Bool = false, linkedFiles: [LinkedFile] = []) {
+    public init(documents: [RecentDocument] = [], folders: [Folder] = [], programs: [Program] = [], requests: [ProgramRequest] = [], waiting: [WaitingItem] = [], sync: SyncState = SyncState(), update: UpdateState = UpdateState(), preferences: PreferenceState = PreferenceState(), localMoveOffer: Bool = false, hostStopped: Bool = false, rev: Int = 0, epoch: String = "", host: HostInfo = HostInfo(), hostCounts: WaitCounts? = nil, moveFolders: [MoveFolderInfo] = [], moveBlockers: MoveBlockers = MoveBlockers(), isSample: Bool = false, recoveredChanges: Int = 0, readAccess: [ReadAccess] = [], deniedDocuments: [String] = [], installedApps: [InstalledApp] = [], runningNow: [RunningItem] = [], pageGrants: [PageGrant] = [], serviceGrants: [ServiceGrant] = [], newApp: NewAppRun? = nil, notice: String? = nil, offline: OfflineState = OfflineState(), programsRetiredNotice: Bool = false, linkedFiles: [LinkedFile] = []) {
         self.documents = documents; self.folders = folders; self.programs = programs; self.requests = requests
         self.waiting = waiting; self.sync = sync; self.update = update; self.preferences = preferences
         self.localMoveOffer = localMoveOffer
@@ -846,6 +897,7 @@ public struct HostSnapshot: Codable, Equatable, Sendable {
         self.installedApps = installedApps
         self.runningNow = runningNow
         self.pageGrants = pageGrants
+        self.serviceGrants = serviceGrants
         self.newApp = newApp
         self.notice = notice
         self.offline = offline
@@ -878,6 +930,7 @@ public struct HostSnapshot: Codable, Equatable, Sendable {
         installedApps = try container.decodeIfPresent([InstalledApp].self, forKey: .installedApps) ?? []
         runningNow = try container.decodeIfPresent([RunningItem].self, forKey: .runningNow) ?? []
         pageGrants = try container.decodeIfPresent([PageGrant].self, forKey: .pageGrants) ?? []
+        serviceGrants = try container.decodeIfPresent([ServiceGrant].self, forKey: .serviceGrants) ?? []
         newApp = try container.decodeIfPresent(NewAppRun.self, forKey: .newApp)
         notice = try container.decodeIfPresent(String.self, forKey: .notice)
         offline = try container.decodeIfPresent(OfflineState.self, forKey: .offline) ?? OfflineState()
@@ -948,6 +1001,9 @@ public enum HostAction: Equatable, Sendable {
     case finishUpdate
     case restartHost
     case restartService
+    case stopService(id: String)
+    case restartHeadlessService(id: String)
+    case removeServiceGrant(id: String)
     case moveFromLocal(folderIDs: [String])
     case quitLocal
     case markSeen(waitingIDs: [String])

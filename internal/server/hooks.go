@@ -244,6 +244,7 @@ type AppOffer int
 const (
 	AppOfferNone AppOffer = iota
 	AppOfferInstall
+	AppOfferInstallService
 	AppOfferOpen
 )
 

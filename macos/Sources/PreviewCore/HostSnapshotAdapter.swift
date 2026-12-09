@@ -44,6 +44,10 @@ public enum HostSnapshotAdapter {
             installedApps: apps,
             runningNow: running,
             pageGrants: (wire.pageGrants ?? []).map { PageGrant(id: $0.id, name: $0.name, path: $0.path, answer: $0.answer) },
+            serviceGrants: (wire.serviceGrants ?? []).map {
+                ServiceGrant(id: $0.id, serviceID: $0.serviceID, serviceName: $0.serviceName,
+                             callerOrigin: $0.callerOrigin, callerLabel: $0.callerLabel, answer: $0.answer, at: $0.at)
+            },
             newApp: wire.newApp.map { NewAppRun(sentence: $0.sentence, started: $0.started) },
             notice: wire.notice,
             offline: wire.offline.map { OfflineState(available: $0.available, bytes: $0.bytes, files: $0.files) } ?? OfflineState(),
@@ -78,7 +82,14 @@ public enum HostSnapshotAdapter {
             owner: wire.owner,
             codeState: wire.codeState,
             clipboardReads: wire.clipboardReads,
-            allowed: wire.allowed?.map { AllowedPower(power: $0.power, scope: $0.scope) }
+            allowed: wire.allowed?.map { AllowedPower(power: $0.power, scope: $0.scope) },
+            windowless: wire.windowless,
+            serviceName: wire.serviceName,
+            serviceStatus: wire.serviceStatus,
+            serviceSummary: wire.serviceSummary,
+            serviceOps: wire.serviceOps,
+            serviceKeepRunning: wire.serviceKeepRunning,
+            serviceError: wire.serviceError
         )
         app.shared = wire.shared.map { FolderShared(service: $0.service, on: $0.on) }
         return app

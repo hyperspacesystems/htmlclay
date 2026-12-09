@@ -107,6 +107,9 @@ func TestPlan(t *testing.T) {
 	granted.PageGrants = []PageGrant{{ID: pageID, Name: "page.html", Path: "/Users/sam/page.html", Answer: "allow", Owner: "yours", At: "2026-11-12T14:58:00Z"}}
 	linked := newPerson
 	linked.LinkedFiles = []LinkedFile{{ID: "link-1", Path: "/Users/sam/page.html", Name: "page.html", Kind: "claude"}}
+	serviceGranted := newPerson
+	serviceGranted.ServiceGrants = []ServiceGrant{{ID: "grant-0123456789abcdef", ServiceID: appID, ServiceName: "local-search",
+		CallerOrigin: "file:/Users/sam/page.html", CallerLabel: "page.html", Answer: "allow", At: "2026-11-12T14:58:00Z"}}
 	reading := synced
 	reading.ReadAccess = []ReadAccess{{ID: "a1b2", Folder: "/Users/x/Receipts", Pages: []string{"/Users/x/notes/receipts.htmlclay"}}}
 	builtins.Programs = append(builtins.Programs,
@@ -224,6 +227,15 @@ func TestPlan(t *testing.T) {
 		{"stop a turn with no run", turnRun, "app.stop", `{"id":"agent-turn"}`, "", RefuseBadArguments},
 		{"remove a page's command answer", granted, "page.revoke", `{"id":"` + pageID + `"}`, "page.revoke", ""},
 		{"remove a page's command answer the list does not have", granted, "page.revoke", `{"id":"page-ffffffffffffffff"}`, "", RefuseAppFailed},
+		{"stop a background service", served, "app.stopService", `{"id":"` + appID + `"}`, "app.stopService", ""},
+		{"stop a background service with no id", served, "app.stopService", `{}`, "", RefuseBadArguments},
+		{"stop a background service the list does not have", served, "app.stopService", `{"id":"app-ffffffffffffffff"}`, "", RefuseAppFailed},
+		{"restart a background service", served, "app.restartService", `{"id":"` + appID + `"}`, "app.restartService", ""},
+		{"restart a background service with no id", served, "app.restartService", `{}`, "", RefuseBadArguments},
+		{"restart a background service the list does not have", served, "app.restartService", `{"id":"app-ffffffffffffffff"}`, "", RefuseAppFailed},
+		{"remove a service caller answer", serviceGranted, "serviceGrant.remove", `{"id":"grant-0123456789abcdef"}`, "serviceGrant.remove", ""},
+		{"remove a service caller answer with no id", serviceGranted, "serviceGrant.remove", `{}`, "", RefuseBadArguments},
+		{"remove a service caller answer the list does not have", serviceGranted, "serviceGrant.remove", `{"id":"grant-ffffffffffffffff"}`, "", RefuseAppFailed},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

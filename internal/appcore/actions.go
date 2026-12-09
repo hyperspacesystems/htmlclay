@@ -80,6 +80,9 @@ var ActionClasses = map[string]Class{
 	"update.start":              ClassSafe,
 	"update.prepared":           ClassSafe,
 	"service.restart":           ClassSafe,
+	"app.stopService":           ClassRevoke,
+	"app.restartService":        ClassSafe,
+	"serviceGrant.remove":       ClassRevoke,
 	"host.quit":                 ClassSafe,
 	"move.quitLocal":            ClassSafe,
 	"app.revealLog":             ClassSafe,
@@ -368,6 +371,14 @@ func Plan(f Facts, a Action) ([]Effect, *Refusal) {
 			return nil, &Refusal{Code: RefuseNoSuchDocument, SubjectID: args.ID}
 		}
 		return one(Effect{Type: a.Type, DocumentID: args.ID})
+	case "serviceGrant.remove":
+		if args.ID == "" {
+			return bad("id")
+		}
+		if !slices.ContainsFunc(f.ServiceGrants, func(g ServiceGrant) bool { return g.ID == args.ID }) {
+			return nil, &Refusal{Code: RefuseAppFailed, SubjectID: args.ID}
+		}
+		return one(Effect{Type: a.Type, DocumentID: args.ID})
 	case "page.revoke":
 		if args.ID == "" {
 			return bad("id")
@@ -393,7 +404,7 @@ func Plan(f Facts, a Action) ([]Effect, *Refusal) {
 		return one(Effect{Type: a.Type, DocumentID: args.ID, Name: f.InstalledApps[i].Shared.Service, On: *args.On})
 	case "app.open", "app.reveal", "app.revealFile", "app.rename", "app.uninstall", "app.locate",
 		"app.removeFolder", "app.revokeAll", "app.stop", "app.allowAsking", "app.setAskAI", "app.clearActivity",
-		"app.revokePower", "app.unfollow", "app.claimFile":
+		"app.revokePower", "app.unfollow", "app.claimFile", "app.stopService", "app.restartService":
 		if args.ID == "" {
 			return bad("id")
 		}

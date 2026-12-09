@@ -83,6 +83,8 @@ func (a *app) newServedHost() *served.Host {
 			switch a.htmlFileAppOffer(absPath, inApp) {
 			case server.AppOfferInstall:
 				return "install"
+			case server.AppOfferInstallService:
+				return "install-service"
 			case server.AppOfferOpen:
 				return "open"
 			}

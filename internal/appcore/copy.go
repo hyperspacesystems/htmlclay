@@ -88,16 +88,17 @@ const (
 
 // Waiting items: the title, and where a %s appears the subject's name.
 const (
-	TextWaitingProgramRequest      = "%s wants “%s”"                                                        // copy: waiting item title, document then program, max 70 chars
-	TextWaitingAIEditRequest       = "Allow AI editing for %s?"                                             // copy: waiting item title for AI editing, the document's name, max 70 chars
-	TextWaitingFolderRead          = "%s wants to read %s"                                                  // copy: waiting item title, document then folder, max 70 chars
-	TextWaitingFolderReadAgain     = "%s wants you to trust %s"                                             // copy: waiting item title, document then folder, max 70 chars
-	TextWaitingAITools             = "%s wants your AI agent to read a folder"                              // copy: waiting item title for the ai-tools folder question, document, max 70 chars
-	TextWaitingProgramFolder       = "%s wants its program %s to read a folder"                             // copy: waiting item title for a carried program's folder question, document then program, max 70 chars
-	TextWaitingAIToolsChange       = "%s wants your AI agent to read and change a folder"                   // copy: waiting item title for the ai-tools change folder question, document, max 70 chars
-	TextWaitingProgramFolderChange = "%s wants its program %s to read and change a folder"                  // copy: waiting item title for a carried program's change folder question, document then program, max 70 chars
-	TextWaitingUnknownDocument     = "%s wants to use files in %s"                                          // copy: waiting item title for the unknown document warning, document then folder, max 70 chars
-	TextWaitingInstallApp          = "Install %s as an app?"                                                // copy: COPY placeholder, waiting item title for the install question, the app's name (the document's when unnamed), max 70 chars
+	TextWaitingProgramRequest      = "%s wants “%s”"                                       // copy: waiting item title, document then program, max 70 chars
+	TextWaitingAIEditRequest       = "Allow AI editing for %s?"                            // copy: waiting item title for AI editing, the document's name, max 70 chars
+	TextWaitingFolderRead          = "%s wants to read %s"                                 // copy: waiting item title, document then folder, max 70 chars
+	TextWaitingFolderReadAgain     = "%s wants you to trust %s"                            // copy: waiting item title, document then folder, max 70 chars
+	TextWaitingAITools             = "%s wants your AI agent to read a folder"             // copy: waiting item title for the ai-tools folder question, document, max 70 chars
+	TextWaitingProgramFolder       = "%s wants its program %s to read a folder"            // copy: waiting item title for a carried program's folder question, document then program, max 70 chars
+	TextWaitingAIToolsChange       = "%s wants your AI agent to read and change a folder"  // copy: waiting item title for the ai-tools change folder question, document, max 70 chars
+	TextWaitingProgramFolderChange = "%s wants its program %s to read and change a folder" // copy: waiting item title for a carried program's change folder question, document then program, max 70 chars
+	TextWaitingUnknownDocument     = "%s wants to use files in %s"                         // copy: waiting item title for the unknown document warning, document then folder, max 70 chars
+	TextWaitingInstallApp          = "Install %s as an app?"
+	TextWaitingInstallService      = "Install %s as a background service?"                                  // copy: COPY placeholder, waiting item title for the install question, the app's name (the document's when unnamed), max 70 chars
 	TextWaitingAppKeep             = "Let %s keep using %s?"                                                // copy: Carbon, milestone 3 keep question title: the app's name and the folder or file name
 	TextWaitingAppNotifications    = "Let %s show notifications?"                                           // copy: Carbon, milestone 5 question title: the app's name
 	TextWaitingAppClipboardWrite   = "Let %s copy to the clipboard?"                                        // copy: Carbon, milestone 5 question title: the app's name
@@ -109,7 +110,7 @@ const (
 	TextWaitingAppAIHourly         = "%s has asked AI 60 times in the last hour. Let it keep asking today?" // copy: Carbon, milestone 7b hourly Ask AI question title: the app's name
 	TextWaitingClaimDocument       = "Treat %s as an HTML file you made?"                                   // copy: Carbon, milestone 7b This File Is Mine question title: the HTML file's name
 	TextWaitingAppCodeChange       = "The code in %s changed since you last allowed it. Keep its access?"   // copy: Carbon, milestone 3 code-change question title: the app's name
-	TextWaitingServiceCaller       = "%s wants to use %s"                                                   // copy: waiting item title for the service caller question, the caller's name then the service's, max 70 chars
+	TextWaitingServiceCaller       = "Let %s use “%s”?"                                                     // copy: waiting item title for the service caller question, the caller's name then the service's, max 70 chars
 	TextWaitingAppFullAccess       = "%s is asking for full access"                                         // copy: Carbon, milestone 4, extra line: the app's name
 	TextWaitingAppUnpinned         = "%s needs pinned scripts for full access"                              // copy: Carbon, milestone 4, extra line: the app's name
 	TextWaitingProgramMissing      = "%s can't be found"                                                    // copy: waiting item title, the program's name, max 70 chars
@@ -146,6 +147,9 @@ const (
 	TextMenuSyncingMany          = "Syncing %d files… · @%s"                                                                                              // copy: one menu, sync line
 	TextMenuSyncPaused           = "Syncing paused"                                                                                                       // copy: one menu, sync line
 	TextMenuNeedsYou             = "Needs you (%d)"                                                                                                       // copy: one menu, submenu title
+	TextMenuRunningNow           = "Running now"                                                                                                          // copy: one menu, submenu title
+	TextTrayRunningService       = "%s · Background service"                                                                                              // copy: tray item, the service app's name, max 40 chars
+	TextTrayStopService          = "Stop"                                                                                                                 // copy: tray item
 	TextMenuOpenDashboard        = "Open dashboard"                                                                                                       // copy: one menu
 	TextMenuOpenFile             = "Open a file…"                                                                                                         // copy: one menu
 	TextMenuInstallApp           = "Install an app…"                                                                                                      // copy: one menu

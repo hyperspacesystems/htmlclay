@@ -35,6 +35,8 @@ func (s *Server) documentActions(r *http.Request, absPath string) *documentActio
 	switch {
 	case offer == AppOfferInstall && s.hooks.InstallApp != nil:
 		actions.InstallApp = &postAction{Post: "/_/install-app/" + token}
+	case offer == AppOfferInstallService && s.hooks.InstallApp != nil:
+		actions.InstallService = &postAction{Post: "/_/install-app/" + token}
 	case offer == AppOfferOpen && s.hooks.OpenApp != nil:
 		actions.OpenApp = &postAction{Post: "/_/open-app/" + token}
 	}

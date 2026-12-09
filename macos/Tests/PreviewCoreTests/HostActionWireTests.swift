@@ -106,6 +106,9 @@ final class HostActionWireTests: XCTestCase {
         .unlinkAgentFile(id: "link-1"),
         .unlinkAllAgentFiles,
         .quit(force: true),
+        .stopService(id: "app1"),
+        .restartHeadlessService(id: "app1"),
+        .removeServiceGrant(id: "grant1"),
     ]
 
     private func goActionTypes() throws -> Set<String> {

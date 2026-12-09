@@ -1,24 +1,30 @@
 package appcore
 
-import "fmt"
+import (
+	"fmt"
+	"strings"
+)
 
 // Menu row ids. Go (MenuRows), Swift (MenuModel.rows) and the shared fixture
 // testdata/v1/menu.json use the same ids.
 const (
-	MenuSeparator     = "-"
-	MenuStatus        = "status"
-	MenuSyncLine      = "syncLine"
-	MenuPauseSync     = "pauseSync"
-	MenuNeedsYou      = "needsYou"
-	MenuOpenDashboard = "openDashboard"
-	MenuOpenFile      = "openFile"
-	MenuInstallApp    = "installApp"
-	MenuRecent        = "recent"
-	MenuNoRecent      = "noRecent"
-	MenuRecovered     = "recoveredChanges"
-	MenuSettings      = "settings"
-	MenuCheckUpdates  = "checkForUpdates"
-	MenuQuit          = "quit"
+	MenuSeparator         = "-"
+	MenuStatus            = "status"
+	MenuSyncLine          = "syncLine"
+	MenuPauseSync         = "pauseSync"
+	MenuNeedsYou          = "needsYou"
+	MenuRunningNow        = "runningNow"
+	MenuRunningServiceRow = "runningService:"
+	MenuStopServicePrefix = "stopService:"
+	MenuOpenDashboard     = "openDashboard"
+	MenuOpenFile          = "openFile"
+	MenuInstallApp        = "installApp"
+	MenuRecent            = "recent"
+	MenuNoRecent          = "noRecent"
+	MenuRecovered         = "recoveredChanges"
+	MenuSettings          = "settings"
+	MenuCheckUpdates      = "checkForUpdates"
+	MenuQuit              = "quit"
 )
 
 // Status row kinds.
@@ -86,6 +92,23 @@ func MenuRows(s Snapshot, phase UpdatePhase) []MenuRow {
 			needs.Children = append(needs.Children, MenuRow{ID: w.ID, Enabled: true})
 		}
 		rows = append(rows, needs)
+	}
+	var runningServices []MenuRow
+	for _, item := range s.RunningNow {
+		if item.Kind != "service" {
+			continue
+		}
+		runningServices = append(runningServices, MenuRow{
+			ID:      MenuRunningServiceRow + item.ID,
+			Enabled: true,
+			Children: []MenuRow{{
+				ID:      MenuStopServicePrefix + item.ID,
+				Enabled: true,
+			}},
+		})
+	}
+	if len(runningServices) > 0 {
+		rows = append(rows, MenuRow{ID: MenuRunningNow, Enabled: true, Children: runningServices})
 	}
 	rows = append(rows, MenuRow{ID: MenuSeparator},
 		MenuRow{ID: MenuOpenDashboard, Enabled: true},
@@ -156,6 +179,8 @@ func MenuTitle(row MenuRow, s Snapshot, phase UpdatePhase) string {
 		return TextTrayPauseSyncing
 	case MenuNeedsYou:
 		return fmt.Sprintf(TextMenuNeedsYou, s.Counts.Total)
+	case MenuRunningNow:
+		return TextMenuRunningNow
 	case MenuOpenDashboard:
 		return TextMenuOpenDashboard
 	case MenuOpenFile:
@@ -180,6 +205,17 @@ func MenuTitle(row MenuRow, s Snapshot, phase UpdatePhase) string {
 			return TextMenuQuitLinux
 		}
 		return TextMenuQuitMac
+	}
+	if strings.HasPrefix(row.ID, MenuRunningServiceRow) {
+		id := strings.TrimPrefix(row.ID, MenuRunningServiceRow)
+		for _, item := range s.RunningNow {
+			if item.ID == id {
+				return fmt.Sprintf(TextTrayRunningService, item.AppName)
+			}
+		}
+	}
+	if strings.HasPrefix(row.ID, MenuStopServicePrefix) {
+		return TextTrayStopService
 	}
 	for _, d := range s.Documents {
 		if d.ID == row.ID {

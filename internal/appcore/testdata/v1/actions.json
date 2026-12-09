@@ -70,6 +70,10 @@
       "class": "revoke"
     },
     {
+      "type": "app.restartService",
+      "class": "safe"
+    },
+    {
       "type": "app.reveal",
       "class": "safe"
     },
@@ -99,6 +103,10 @@
     },
     {
       "type": "app.stop",
+      "class": "revoke"
+    },
+    {
+      "type": "app.stopService",
       "class": "revoke"
     },
     {
@@ -260,6 +268,10 @@
     {
       "type": "service.restart",
       "class": "safe"
+    },
+    {
+      "type": "serviceGrant.remove",
+      "class": "revoke"
     },
     {
       "type": "sync.connect",

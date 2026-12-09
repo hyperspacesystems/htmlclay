@@ -106,8 +106,8 @@ func TestHeadlessServiceInstallMakesNoLauncher(t *testing.T) {
 	if err := os.WriteFile(doc, []byte(serviceDoc(searchDeclaration, searchCode)), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if offered := a.htmlFileAppOffer(doc, false); offered != server.AppOfferInstall {
-		t.Fatalf("offer = %v, want install", offered)
+	if offered := a.htmlFileAppOffer(doc, false); offered != server.AppOfferInstallService {
+		t.Fatalf("offer = %v, want install service", offered)
 	}
 	go answerInstallWithText(t, a, installAnswerInstall, "")
 	if err := a.installHTMLFileApp(doc); err != nil {
@@ -134,8 +134,8 @@ func TestHeadlessServiceInstallMakesNoLauncher(t *testing.T) {
 	if a.openInstalledApp(doc) {
 		t.Fatal("a double-click opened a window for a windowless service")
 	}
-	if offered := a.htmlFileAppOffer(doc, false); offered == server.AppOfferInstall {
-		t.Fatal("the page menu still offers to install an installed service")
+	if offered := a.htmlFileAppOffer(doc, false); offered != server.AppOfferNone {
+		t.Fatalf("offer = %v, want none for an installed service", offered)
 	}
 }
 

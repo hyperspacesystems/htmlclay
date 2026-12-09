@@ -12,6 +12,7 @@ struct AppsPane: View {
     @State private var locating: InstalledApp?
     @State private var revoking: InstalledApp?
     @State private var removingPage: PageGrant?
+    @State private var removingGrant: ServiceGrant?
     @State private var sharedOffApp: InstalledApp?
     @State private var activityFilter: Set<String> = []
 
@@ -83,14 +84,40 @@ struct AppsPane: View {
                     }
                 }
             }
+            let windowedApps = model.snapshot.installedApps.filter { $0.windowless != true }
+            let services = model.snapshot.installedApps.filter { $0.windowless == true }
             KilnGroupTitle(Strings.Apps.installedTitle)
             KilnCard {
-                if model.snapshot.installedApps.isEmpty {
+                if windowedApps.isEmpty {
                     KilnNoteRow(Strings.Apps.empty)
                 }
-                ForEach(Array(model.snapshot.installedApps.enumerated()), id: \.element.id) { index, app in
+                ForEach(Array(windowedApps.enumerated()), id: \.element.id) { index, app in
                     if index > 0 { KilnRowDivider() }
                     row(app)
+                }
+            }
+            KilnGroupTitle(Strings.Apps.servicesTitle)
+            KilnCard {
+                if services.isEmpty {
+                    KilnNoteRow(Strings.Apps.servicesEmpty)
+                }
+                ForEach(Array(services.enumerated()), id: \.element.id) { index, app in
+                    if index > 0 { KilnRowDivider() }
+                    serviceRow(app)
+                }
+            }
+            if !model.snapshot.serviceGrants.isEmpty {
+                KilnGroupTitle(Strings.Apps.serviceGrantsTitle)
+                KilnCard {
+                    ForEach(Array(model.snapshot.serviceGrants.enumerated()), id: \.element.id) { index, grant in
+                        if index > 0 { KilnRowDivider() }
+                        KilnRow(title: RequestControls.cleanText(grant.callerLabel), subtitle: AppsControls.serviceCallerSubtitle(grant)) {
+                            if AppsControls.canRemoveServiceGrant(model.snapshot) {
+                                Button(Strings.Apps.removeKept) { removingGrant = grant }
+                                    .buttonStyle(KilnButtonStyle(.plain))
+                            }
+                        }
+                    }
                 }
             }
             if !model.snapshot.pageGrants.isEmpty {
@@ -118,14 +145,25 @@ struct AppsPane: View {
         } message: {
             Text(Strings.Apps.renameNote)
         }
-        .alert(Strings.Apps.uninstallTitle(uninstalling.map(AppsControls.appName) ?? String()), isPresented: Binding(get: { uninstalling != nil }, set: { if !$0 { uninstalling = nil } })) {
+        .alert(uninstallTitle, isPresented: Binding(get: { uninstalling != nil }, set: { if !$0 { uninstalling = nil } })) {
             Button(Strings.Apps.uninstallConfirm, role: .destructive) {
                 if let app = uninstalling { model.send(.uninstallApp(id: app.id)) }
                 uninstalling = nil
             }
             Button(Strings.Apps.uninstallCancel, role: .cancel) { uninstalling = nil }
         } message: {
-            Text(Strings.Apps.uninstallLead)
+            Text(uninstalling?.windowless == true ? Strings.Apps.serviceUninstallBody : Strings.Apps.uninstallLead)
+        }
+        .alert(Strings.Apps.serviceGrantRemoveTitle(caller: RequestControls.cleanText(removingGrant?.callerLabel ?? String()),
+                                                    service: RequestControls.cleanText(removingGrant?.serviceName ?? String())),
+               isPresented: Binding(get: { removingGrant != nil }, set: { if !$0 { removingGrant = nil } })) {
+            Button(Strings.Apps.pageRemoveConfirm, role: .destructive) {
+                if let grant = removingGrant { model.send(.removeServiceGrant(id: grant.id)) }
+                removingGrant = nil
+            }
+            Button(Strings.Apps.pageRemoveCancel, role: .cancel) { removingGrant = nil }
+        } message: {
+            Text(Strings.Apps.serviceGrantRemoveBody)
         }
         .alert(Strings.Apps.revokeAllTitle(revoking.map(AppsControls.appName) ?? String()), isPresented: Binding(get: { revoking != nil }, set: { if !$0 { revoking = nil } })) {
             Button(Strings.Apps.revokeAllConfirm, role: .destructive) {
@@ -376,6 +414,81 @@ struct AppsPane: View {
         .padding(.horizontal, 14)
         .padding(.top, 10)
         .padding(.bottom, 4)
+    }
+
+    private var uninstallTitle: String {
+        guard let app = uninstalling else { return String() }
+        let name = AppsControls.appName(app)
+        return app.windowless == true ? Strings.Apps.serviceUninstallTitle(name) : Strings.Apps.uninstallTitle(name)
+    }
+
+    private func serviceSubtitle(_ app: InstalledApp) -> String {
+        var parts: [String] = []
+        let name = RequestControls.cleanText(app.serviceName ?? String())
+        if !name.isEmpty { parts.append(name) }
+        let path = RequestControls.cleanText((app.path as NSString).abbreviatingWithTildeInPath)
+        if !path.isEmpty { parts.append(path) }
+        let error = RequestControls.cleanText(app.serviceError ?? String())
+        if !error.isEmpty { parts.append(error) }
+        return parts.joined(separator: " · ")
+    }
+
+    private func serviceRow(_ app: InstalledApp) -> some View {
+        let displayName = AppsControls.appName(app)
+        let status = app.serviceStatus ?? String()
+        let running = status == "running" || status == "starting" || status == "restarting"
+        return VStack(alignment: .leading, spacing: 0) {
+            KilnRow(title: displayName, subtitle: serviceSubtitle(app)) {
+                Image(systemName: "gearshape.2")
+                    .font(.system(size: 14))
+                    .foregroundStyle(app.missing ? kiln.warnFg : kiln.muted)
+            } trailing: {
+                HStack(spacing: 8) {
+                    KilnPill(status == "failed" ? .err : (running ? .trusted : .served), text: AppsControls.serviceStatusLabel(status))
+                    Menu {
+                        if running {
+                            Button(Strings.Apps.serviceStopButton) { send(.stopService(id: app.id), name: displayName) }
+                        }
+                        Button(Strings.Apps.serviceRestartButton) { send(.restartHeadlessService(id: app.id), name: displayName) }
+                        Divider()
+                        Button(Strings.Apps.serviceOpenFile) { send(.openApp(id: app.id), name: displayName) }
+                        if app.missing {
+                            Button(Strings.Apps.locate) { locating = app }
+                        } else {
+                            Button(Strings.Apps.showHTMLFile) { send(.revealAppFile(id: app.id), sample: Strings.Preview.wouldShowInFinder(displayName)) }
+                        }
+                        Button(Strings.Apps.showInFinder) { send(.revealApp(id: app.id), sample: Strings.Preview.wouldShowInFinder(displayName)) }
+                        Divider()
+                        Button(Strings.Apps.rename) { newName = app.name; renaming = app }
+                        Button(Strings.Apps.uninstall) { uninstalling = app }
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                    }
+                    .menuStyle(.borderlessButton)
+                    .fixedSize()
+                    .accessibilityLabel(Text(displayName))
+                }
+            }
+            allowedSection(app)
+            neverSection(app)
+            serviceCallersSection(app)
+            activitySection(app)
+        }
+    }
+
+    @ViewBuilder private func serviceCallersSection(_ app: InstalledApp) -> some View {
+        let grants = model.snapshot.serviceGrants.filter { $0.serviceID == app.id }
+        if !grants.isEmpty {
+            subHeader(Strings.Apps.serviceCallersTitle)
+            ForEach(grants) { grant in
+                KilnRow(title: RequestControls.cleanText(grant.callerLabel), subtitle: AppsControls.serviceCallerSubtitle(grant)) {
+                    if AppsControls.canRemoveServiceGrant(model.snapshot) {
+                        Button(Strings.Apps.removeKept) { removingGrant = grant }
+                            .buttonStyle(KilnButtonStyle(.plain))
+                    }
+                }
+            }
+        }
     }
 
     private func mainRow(_ app: InstalledApp) -> some View {

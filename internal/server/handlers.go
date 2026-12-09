@@ -304,8 +304,9 @@ type documentActions struct {
 	NewDocument *postAction `json:"newDocument,omitempty"`
 	// InstallApp installs the document as its own app; OpenApp opens the app
 	// already installed. At most one is present, and neither in the app's window.
-	InstallApp *postAction `json:"installApp,omitempty"`
-	OpenApp    *postAction `json:"openApp,omitempty"`
+	InstallApp     *postAction `json:"installApp,omitempty"`
+	InstallService *postAction `json:"installService,omitempty"`
+	OpenApp        *postAction `json:"openApp,omitempty"`
 	// Agent is Send to Agent: the agent program this file is linked to, and
 	// where its tab posts. It carries no session, address or folder.
 	Agent *agentAction `json:"agent,omitempty"`
