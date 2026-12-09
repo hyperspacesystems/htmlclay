@@ -122,6 +122,11 @@ type Options struct {
 	AgentOffered func(absPath string) (label string, ok bool)
 	// AgentSend is one Send to Agent from a page's tab. Nil hides the route.
 	AgentSend func(ctx context.Context, page pagecall.Ref, body []byte) (status int, reply []byte)
+	// ServiceCall and ServiceEvents are a page's calls to installed background
+	// services (headless services M5), with the served folder as the Ref's Root.
+	// Nil hides both.
+	ServiceCall   func(ctx context.Context, page pagecall.Ref, body []byte) (status int, reply []byte)
+	ServiceEvents func(ctx context.Context, page pagecall.Ref, send func(line []byte) bool)
 	// HeldCopy answers where sync kept the server's version of rel while a
 	// conflict over it is held: the record's remoteCopy, relative to the root.
 	// GET /_/sync/theirs/<rel> serves it. Nil serves nothing there.
@@ -202,6 +207,8 @@ func NewHost(o Options) *Host {
 		pageEvents:      o.PageEvents,
 		agentOffered:    o.AgentOffered,
 		agentSend:       o.AgentSend,
+		serviceCall:     o.ServiceCall,
+		serviceEvents:   o.ServiceEvents,
 		events:          newEventRing(),
 	}
 	if o.Service {

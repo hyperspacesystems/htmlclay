@@ -298,6 +298,7 @@ type documentActions struct {
 	// Commands is a page's commands (page scripts P2): calls go to post, and the
 	// events stream is the same path under /_/page-events/.
 	Commands *postAction `json:"commands,omitempty"`
+	Services *postAction `json:"services,omitempty"`
 	Export   *postAction `json:"export,omitempty"`
 	// NewDocument takes a blank copy the page built and answers {ok, href}.
 	NewDocument *postAction `json:"newDocument,omitempty"`

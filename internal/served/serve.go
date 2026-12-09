@@ -57,6 +57,10 @@ type rootServer struct {
 	// Options.AgentSend).
 	agentOffered func(absPath string) (label string, ok bool)
 	agentSend    func(ctx context.Context, page pagecall.Ref, body []byte) (status int, reply []byte)
+	// serviceCall and serviceEvents are a page's calls to installed background
+	// services (Options.ServiceCall and Options.ServiceEvents).
+	serviceCall   func(ctx context.Context, page pagecall.Ref, body []byte) (status int, reply []byte)
+	serviceEvents func(ctx context.Context, page pagecall.Ref, send func(line []byte) bool)
 	// heldCopy finds a held conflict's kept server copy (Options.HeldCopy).
 	heldCopy        func(rootID, rel string) (string, bool)
 	onExternalWrite func(absPath string, data []byte)
@@ -210,6 +214,8 @@ func newRootServer(root rootSpec, cfg config) (*rootServer, error) {
 		openPath:        cfg.openPath,
 		pageCall:        cfg.pageCall,
 		pageEvents:      cfg.pageEvents,
+		serviceCall:     cfg.serviceCall,
+		serviceEvents:   cfg.serviceEvents,
 		beforePage:      cfg.beforePage,
 		baseDir:         baseDir,
 		publicHost:      root.publicHost,
@@ -345,6 +351,8 @@ func (s *rootServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	pageCallToken, hasPageCallToken := singleSegmentTail(urlPath, "/page-call/")
 	agentSendToken, hasAgentSendToken := singleSegmentTail(urlPath, "/agent-send/")
 	pageEventsToken, hasPageEventsToken := singleSegmentTail(urlPath, "/page-events/")
+	serviceCallToken, hasServiceCallToken := singleSegmentTail(urlPath, "/service-call/")
+	serviceEventsToken, hasServiceEventsToken := singleSegmentTail(urlPath, "/service-events/")
 	docActionBase, docActionToken, hasDocAction := matchDocumentActionPath(urlPath)
 	// Express matches its routes non-strictly, so `/upload` answers `/upload/` too.
 	systemPath := strings.TrimSuffix(urlPath, "/")
@@ -387,6 +395,10 @@ func (s *rootServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		err = s.serveAppAction(w, r, false, openAppToken)
 	case marked && r.Method == http.MethodPost && hasOpenToken:
 		err = s.serveOpenPath(w, r, openToken)
+	case marked && r.Method == http.MethodPost && hasServiceCallToken:
+		err = s.serveServiceCall(w, r, serviceCallToken)
+	case marked && r.Method == http.MethodGet && hasServiceEventsToken:
+		err = s.serveServiceEvents(w, r, serviceEventsToken)
 	case marked && r.Method == http.MethodPost && hasPageCallToken:
 		err = s.servePageCall(w, r, pageCallToken)
 	case marked && r.Method == http.MethodPost && hasAgentSendToken:

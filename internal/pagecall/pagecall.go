@@ -24,6 +24,10 @@ type Ref struct {
 // and standard input (16 MiB) with room.
 const CallLimit = 17 << 20
 
+// ServiceCallLimit bounds one service call's body: its op and arguments, which
+// a service may allow up to 4 MiB of, with room.
+const ServiceCallLimit = 4<<20 + 64<<10
+
 // CallDeadline is how long one call may take to answer: a run waits for the
 // person's answer to its question.
 const CallDeadline = 15 * time.Minute

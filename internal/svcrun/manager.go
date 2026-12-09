@@ -213,9 +213,13 @@ func (m *Manager) Restart(spec Spec) error {
 func (m *Manager) State(serviceID string) State {
 	m.mu.Lock()
 	w := m.workers[serviceID]
-	st := m.states[serviceID]
+	var stCopy *serviceState
+	if st := m.states[serviceID]; st != nil {
+		cp := *st
+		stCopy = &cp
+	}
 	m.mu.Unlock()
-	return stateOf(serviceID, w, st)
+	return stateOf(serviceID, w, stCopy)
 }
 
 // States answers every service the manager knows.
@@ -230,7 +234,10 @@ func (m *Manager) States() []State {
 	states := make(map[string]*serviceState, len(m.states))
 	for _, id := range ids {
 		workers[id] = m.workers[id]
-		states[id] = m.states[id]
+		if st := m.states[id]; st != nil {
+			cp := *st
+			states[id] = &cp
+		}
 	}
 	m.mu.Unlock()
 	out := make([]State, 0, len(ids))

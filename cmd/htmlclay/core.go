@@ -232,6 +232,7 @@ func (a *app) facts() appcore.Facts {
 	f.InstalledApps = a.installedAppFacts()
 	f.RunningNow = a.runningNowFacts()
 	f.PageGrants = a.pageGrantFacts()
+	f.ServiceGrants = a.serviceGrantFacts()
 	f.NewApp = a.newAppFacts()
 	if a.htmlFileApps != nil {
 		f.Notice = a.htmlFileApps.notice()

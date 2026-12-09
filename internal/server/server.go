@@ -277,6 +277,8 @@ func newServer(sessions *session.Manager, logger *logging.Logger, store *version
 	mux.HandleFunc("POST /_/page-call/{token}", sameOrigin(s.handlePageCall))
 	mux.HandleFunc("POST /_/agent-send/{token}", sameOrigin(s.handleAgentSend))
 	mux.HandleFunc("GET /_/page-events/{token}", sameOrigin(s.handlePageEvents))
+	mux.HandleFunc("POST /_/service-call/{token}", sameOrigin(s.handleServiceCall))
+	mux.HandleFunc("GET /_/service-events/{token}", sameOrigin(s.handleServiceEvents))
 	mux.HandleFunc("POST /_/versions-folder/{token}", sameOrigin(s.handleVersionsFolder))
 	mux.HandleFunc("POST /_/export/{token}", sameOrigin(s.handleExport))
 	mux.HandleFunc("POST /_/new-document/{token}", sameOrigin(s.handleNewDocument))
@@ -482,6 +484,7 @@ func redactPath(p string) string {
 		"/_/versions/", "/_/version/", "/_/restore/",
 		"/_/reveal/", "/_/open/", "/_/versions-folder/", "/_/export/", "/_/new-document/",
 		"/_/page-call/", "/_/page-events/", "/_/agent-send/",
+		"/_/service-call/", "/_/service-events/",
 		"/_/install-app/", "/_/open-app/",
 		"/_/workspace-request/", "/_/helper-setup/",
 		"/_/copies/",

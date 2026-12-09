@@ -50,6 +50,7 @@ func Build(f Facts) Snapshot {
 		RunningNow:       append([]RunningItem{}, f.RunningNow...),
 		LinkedFiles:      append([]LinkedFile{}, f.LinkedFiles...),
 		PageGrants:       append([]PageGrant{}, f.PageGrants...),
+		ServiceGrants:    append([]ServiceGrant{}, f.ServiceGrants...),
 		NewApp:           f.NewApp,
 		Offline:          f.Offline,
 	}
@@ -174,6 +175,8 @@ func Build(f Facts) Snapshot {
 			ServiceSummary:      r.ServiceSummary,
 			ServiceOps:          slices.Clone(r.ServiceOps),
 			ReplaceService:      r.ReplaceService,
+			PreferFile:          r.PreferFile,
+			ServiceWarning:      r.ServiceWarning,
 		})
 	}
 	panes := countedPanes

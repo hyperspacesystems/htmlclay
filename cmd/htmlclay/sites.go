@@ -301,6 +301,7 @@ func (a *app) buildSite(anchor, key string, trusted bool) *site {
 	// share a trusted folder's address get none (page scripts P2).
 	if key != anchor {
 		hooks.PageCall, hooks.PageEvents = a.pageCall, a.pageEvents
+		hooks.ServiceCall, hooks.ServiceEvents = a.serviceCall, a.serviceEvents
 	}
 	srv.SetHooks(hooks)
 	s.srv = srv

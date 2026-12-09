@@ -93,6 +93,8 @@ func (a *app) newServedHost() *served.Host {
 		PageEvents:     a.pageEvents,
 		AgentOffered:   a.agentOffered,
 		AgentSend:      a.agentSend,
+		ServiceCall:    a.serviceCall,
+		ServiceEvents:  a.serviceEvents,
 		InstallApp:     a.servedAppAction(a.installHTMLFileApp),
 		OpenApp:        a.servedAppAction(a.openHTMLFileApp),
 		AppServed:      a.appServed,

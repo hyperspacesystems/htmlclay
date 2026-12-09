@@ -310,8 +310,12 @@ type app struct {
 	// made on first use.
 	pages     *pageScripts
 	pagesOnce sync.Once
-	gate      *pagegate.Gate
-	gateOnce  sync.Once
+	// services brokers the calls pages make to installed background services
+	// (svcbridge_host.go), made on first use.
+	services     *pageServices
+	servicesOnce sync.Once
+	gate         *pagegate.Gate
+	gateOnce     sync.Once
 	// openDenials holds the names refused at a document's last direct open. A
 	// refusal is never stored in config, so every re-resolve during that open
 	// applies it from here; the next direct open clears it and asks again.

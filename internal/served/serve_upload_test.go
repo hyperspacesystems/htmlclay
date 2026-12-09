@@ -741,6 +741,14 @@ func newPageCommandRig(t *testing.T, publicHost string) *pageCommandRig {
 		PageEvents: func(ctx context.Context, page pagecall.Ref, send func([]byte) bool) {
 			rig.calls = append(rig.calls, "events|"+filepath.Clean(page.Path)+"|"+filepath.Clean(page.Root))
 		},
+		ServiceCall: func(ctx context.Context, page pagecall.Ref, body []byte) (int, []byte) {
+			rig.calls = append(rig.calls, "service-call|"+filepath.Clean(page.Path)+"|"+filepath.Clean(page.Root)+"|"+string(body))
+			return http.StatusOK, []byte(`{"ok":true,"value":{"id":"0123456789abcdef"}}`)
+		},
+		ServiceEvents: func(ctx context.Context, page pagecall.Ref, send func([]byte) bool) {
+			rig.calls = append(rig.calls, "service-events|"+filepath.Clean(page.Path)+"|"+filepath.Clean(page.Root))
+			send([]byte(`{"type":"hello"}`))
+		},
 	})
 	t.Cleanup(host.Close)
 	dir, err := filepath.EvalSymlinks(t.TempDir())
@@ -794,7 +802,7 @@ func (r *pageCommandRig) token(t *testing.T, host, name string) string {
 func (r *pageCommandRig) send(t *testing.T, host, path, documentURL, body string, headers map[string]string) (int, map[string]any) {
 	t.Helper()
 	method := http.MethodPost
-	if strings.HasPrefix(path, "/_/meta") || strings.HasPrefix(path, "/_/page-events") {
+	if strings.HasPrefix(path, "/_/meta") || strings.HasPrefix(path, "/_/page-events") || strings.HasPrefix(path, "/_/service-events") {
 		method = http.MethodGet
 	}
 	req, err := http.NewRequest(method, r.server.URL+path, strings.NewReader(body))
@@ -906,5 +914,83 @@ func TestTrialHostHasNoPageCommands(t *testing.T) {
 	resp.Body.Close()
 	if strings.Contains(string(raw), `"commands"`) {
 		t.Errorf("the trial host offers page commands: %q", raw)
+	}
+}
+
+// A served folder\u0027s page reaches its service calls with the folder as the
+// Ref\u0027s Root, and only with its own token. Bug that fails it: advertising
+// services to a folder with no hook behind it, or serving a call from a
+// neighbour\u0027s token or another site.
+func TestServedServiceCallReachesTheHookWithTheFolderAsRoot(t *testing.T) {
+	rig := newPageCommandRig(t, guardV2Host)
+	docURL := "http://" + guardV2Host + "/notes.htmlclay"
+	body := `{"type":"invoke","id":"0123456789abcdef","service":"local-search","op":"find"}`
+
+	status, out := rig.send(t, guardV2Host, "/_/service-call/"+rig.tok, docURL, body, nil)
+	if status != http.StatusOK || out["ok"] != true {
+		t.Fatalf("POST /_/service-call/<tok> = %d %v", status, out)
+	}
+	want := "service-call|" + rig.doc + "|" + rig.dir + "|" + body
+	if len(rig.calls) != 1 || rig.calls[0] != want {
+		t.Fatalf("hook calls = %v, want [%s]", rig.calls, want)
+	}
+
+	status, meta := rig.send(t, guardV2Host, "/_/meta/"+rig.tok, docURL, "", nil)
+	if status != http.StatusOK {
+		t.Fatalf("GET /_/meta/<tok> = %d", status)
+	}
+	document, _ := meta["document"].(map[string]any)
+	actions, _ := document["actions"].(map[string]any)
+	services, _ := actions["services"].(map[string]any)
+	if services["post"] != "/_/service-call/"+rig.tok {
+		t.Fatalf("actions = %v, want services to the page's own token", actions)
+	}
+
+	if status, _ := rig.send(t, guardV2Host, "/_/service-call/"+rig.tok, docURL, body, map[string]string{"Sec-Fetch-Site": "cross-site"}); status != http.StatusForbidden {
+		t.Errorf("a cross-site call = %d, want 403", status)
+	}
+	if status, _ := rig.send(t, guardV2Host, "/_/service-call/"+rig.tok2, docURL, body, nil); status != http.StatusForbidden {
+		t.Errorf("a neighbour's token = %d, want 403", status)
+	}
+	if status, _ := rig.send(t, guardV2Host, "/_/service-call/"+rig.tok, docURL, body, map[string]string{"User-Agent": "Mozilla/5.0 " + appWindowUserAgent + "2"}); status != http.StatusNotFound {
+		t.Errorf("an app window = %d, want 404", status)
+	}
+	if len(rig.calls) != 1 {
+		t.Fatalf("a refused request reached the hook: %v", rig.calls)
+	}
+
+	status, out = rig.send(t, guardV2Host, "/_/service-events/"+rig.tok, docURL, "", nil)
+	if status != http.StatusOK {
+		t.Fatalf("GET /_/service-events/<tok> = %d %v", status, out)
+	}
+	if len(rig.calls) != 2 || rig.calls[1] != "service-events|"+rig.doc+"|"+rig.dir {
+		t.Fatalf("hook calls = %v, want the stream to reach this page's hook", rig.calls)
+	}
+}
+
+// The trial host mints no page tokens, so it has no service routes at all.
+func TestTrialHostHasNoServiceRoutes(t *testing.T) {
+	rig := newPageCommandRig(t, "")
+	for _, c := range []struct{ method, path string }{
+		{http.MethodPost, "/_/service-call/x"},
+		{http.MethodGet, "/_/service-events/x"},
+	} {
+		req, err := http.NewRequest(c.method, rig.server.URL+c.path, strings.NewReader(`{"type":"describe"}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Sec-Fetch-Site", "same-origin")
+		req.Header.Set("Document-URL", rig.server.URL+"/notes.htmlclay")
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusNotFound {
+			t.Errorf("%s %s on the trial host = %d, want 404", c.method, c.path, resp.StatusCode)
+		}
+	}
+	if len(rig.calls) != 0 {
+		t.Fatalf("the trial host reached the service hooks: %v", rig.calls)
 	}
 }

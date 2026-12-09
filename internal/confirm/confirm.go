@@ -104,6 +104,10 @@ type Ask struct {
 	ServiceSummary string
 	ServiceOps     []string
 	ReplaceService string
+	// PreferFile puts the question's focus on allowing this file only, and
+	// ServiceWarning is the sentence a question about a powered service shows.
+	PreferFile     bool
+	ServiceWarning string
 	// Fixes are the unpinned scripts the refusal panel lists, and what fixing
 	// would do to each.
 	Fixes []htmlfileapps.ScriptFix

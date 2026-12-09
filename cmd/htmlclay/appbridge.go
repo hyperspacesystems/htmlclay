@@ -234,6 +234,10 @@ func (s *appSession) dispatch(ctx context.Context, c *appCall, f htmlfileapps.Fr
 	case "notifications", "clipboard", "shortcuts", "menu-bar", "always-on-top":
 		s.smallPowerCall(ctx, c, f)
 	default:
+		if strings.HasPrefix(f.Power, "service:") {
+			s.serviceCall(ctx, c, f)
+			return
+		}
 		s.fail(c.id, "unavailable")
 	}
 }
@@ -324,6 +328,12 @@ func appErrorMessage(code string) string {
 		return "Reading or writing the file or folder failed, so check that it still exists and is writable before trying again."
 	case "host_gone":
 		return "The app window lost its connection to HTML Clay, so make sure HTML Clay is running and reopen the app if needed."
+	case "service_not_installed":
+		return "No installed background service provides that name, so install one from its HTML file or check the name in the declaration."
+	case "unknown_op":
+		return "The service does not provide that op, so call the name its declaration lists."
+	case "invalid_args":
+		return "The op\u0027s arguments do not match the shape the service declares for it."
 	}
 	return ""
 }

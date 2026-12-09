@@ -51,6 +51,10 @@ type Snapshot struct {
 	// PageGrants are the pages the person answered about running commands,
 	// always an array on the wire.
 	PageGrants []PageGrant `json:"pageGrants"`
+	// ServiceGrants are the pages and apps the person answered about calling a
+	// background service. Omitted when empty so existing snapshots do not
+	// change.
+	ServiceGrants []ServiceGrant `json:"serviceGrants,omitempty"`
 	// NewApp is New App writing a file, or nil.
 	NewApp *NewAppRun `json:"newApp,omitempty"`
 	// Notice is a code for one line the menu bar panel shows about the apps,
@@ -111,6 +115,18 @@ type PageGrant struct {
 	Owner  string `json:"owner"`  // "yours" | "elsewhere"
 	Typed  bool   `json:"typed"`
 	At     string `json:"at"`
+}
+
+// ServiceGrant is one answer about a page or app calling a headless service,
+// for Settings.
+type ServiceGrant struct {
+	ID           string `json:"id"`
+	ServiceID    string `json:"serviceId"`
+	ServiceName  string `json:"serviceName"`
+	CallerOrigin string `json:"callerOrigin"` // "folder:<path>" | "file:<path>" | "app:<id>"
+	CallerLabel  string `json:"callerLabel"`
+	Answer       string `json:"answer"` // "allow" | "never"
+	At           string `json:"at"`
 }
 
 // KeptRoot is one folder or file an app keeps.
@@ -377,6 +393,9 @@ const (
 	// RequestAppUnpinned says the file's outside scripts are unpinned, and offers
 	// to pin or copy them on a file that is the person's.
 	RequestAppUnpinned = "appUnpinned"
+	// RequestServiceCaller asks whether a page may call an installed headless
+	// service: for this file alone, or for every page in its folder.
+	RequestServiceCaller = "serviceCaller"
 )
 
 const (
@@ -424,6 +443,10 @@ type Request struct {
 	ServiceSummary string   `json:"serviceSummary,omitempty"`
 	ServiceOps     []string `json:"serviceOps,omitempty"`
 	ReplaceService string   `json:"replaceService,omitempty"`
+	// PreferFile puts the service caller question's focus on this file alone,
+	// and ServiceWarning is the sentence about a service that holds powers.
+	PreferFile     bool   `json:"preferFile,omitempty"`
+	ServiceWarning string `json:"serviceWarning,omitempty"`
 }
 
 // Waiting kinds: the preview's eight, and a removal sync holds (08-sync.md 8.34).

@@ -372,6 +372,9 @@ func (s *rootServer) appActions(r *http.Request, name, pathToken string) ordered
 			}
 		}
 	}
+	if s.serviceCall != nil && s.serviceEvents != nil && s.publicHost != "" && pathToken != "" && !pagecall.FromAppWindow(r) && aliasHost(r) == "" {
+		actions = append(actions, kv{Key: "services", Value: orderedObject{{Key: "post", Value: "/_/service-call/" + pathToken}}})
+	}
 	hook := s.htmlFileApp
 	if hook == nil {
 		return actions

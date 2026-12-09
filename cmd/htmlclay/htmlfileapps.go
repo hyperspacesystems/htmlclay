@@ -993,6 +993,12 @@ func (a *app) sweepHTMLFileApps() {
 // The HTML file and its versions are never touched.
 func (a *app) forgetHTMLFileApp(r htmlfileapps.Record) {
 	a.keepApartAfter(r, r.DocumentPath)
+	// Uninstalling a service forgets the pages and apps it let call it.
+	if r.Windowless {
+		if err := a.serviceGrants().DeleteForService(r.ID); err != nil {
+			a.rt.logger.Printf("Service calls: could not forget %s\u0027s callers: %v", r.Name, err)
+		}
+	}
 	a.htmlFileApps.stopAppWatch(r.ID)
 	a.closeAppSite(r.ID)
 	if err := a.htmlFileApps.store.Remove(r.ID); err != nil {
@@ -1564,6 +1570,7 @@ func (a *app) closeHTMLFileApps() {
 	if d.stopDownloads != nil {
 		d.stopDownloads()
 	}
+	a.closePageServices()
 	a.closeServiceManager()
 	a.endAppWindows()
 }

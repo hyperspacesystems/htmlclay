@@ -81,5 +81,5 @@ func (a *app) pageGate() *pagegate.Gate {
 // active headless service callers in M5). Installed apps are checked by
 // wire.Core via AppInstalled so the app list is never walked twice.
 func (a *app) relayBlockedDocument(path string) bool {
-	return a.isSessionBound(path)
+	return a.isSessionBound(path) || a.isServiceCallerActive(path)
 }

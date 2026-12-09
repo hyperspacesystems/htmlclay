@@ -39,6 +39,11 @@ func TestParseDeclaration(t *testing.T) {
 		{name: "after 512k", doc: strings.Repeat("<p>x</p>", 512<<10/8) + `<script type="text/x-clay-app">{"can":["files"]}</script>`, wantOK: true, wantPowers: []string{"files"}},
 		{name: "window clamped", doc: `<script type="text/x-clay-app">{"window":{"width":100,"height":5000}}</script>`, wantOK: true},
 		{name: "other type", doc: `<script type="application/json">{"can":["files"]}</script>`},
+		{name: "a service power", doc: `<script type="text/x-clay-app">{"can":["service:local-search","service:local-search","service:Bad Name","service:open","service:Local-Search","files"]}</script>`, wantOK: true,
+			wantPowers:  []string{"files", "service:local-search"},
+			wantIgnored: []string{"service:Bad Name", "service:open", "service:Local-Search"}},
+		{name: "a service power with no name", doc: `<script type="text/x-clay-app">{"can":["service:"]}</script>`, wantOK: true,
+			wantIgnored: []string{"service:"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

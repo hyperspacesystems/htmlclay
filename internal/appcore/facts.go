@@ -38,6 +38,7 @@ type Facts struct {
 	RunningNow            []RunningItem  `json:"runningNow"`
 	LinkedFiles           []LinkedFile   `json:"linkedFiles,omitempty"`
 	PageGrants            []PageGrant    `json:"pageGrants"`
+	ServiceGrants         []ServiceGrant `json:"serviceGrants,omitempty"`
 	// NewApp is New App writing a file, or nil.
 	NewApp *NewAppRun `json:"newApp,omitempty"`
 	Notice string     `json:"notice,omitempty"`
@@ -135,6 +136,8 @@ type RequestFact struct {
 	ServiceSummary      string                   `json:"serviceSummary,omitempty"`
 	ServiceOps          []string                 `json:"serviceOps,omitempty"`
 	ReplaceService      string                   `json:"replaceService,omitempty"`
+	PreferFile          bool                     `json:"preferFile,omitempty"`
+	ServiceWarning      string                   `json:"serviceWarning,omitempty"`
 }
 
 // EventFact is something that happened and waits for the person, other than what

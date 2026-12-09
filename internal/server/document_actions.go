@@ -28,7 +28,7 @@ func (s *Server) documentActions(r *http.Request, absPath string) *documentActio
 	if s.hooks.HTMLFileApp != nil {
 		offer = s.hooks.HTMLFileApp(absPath, strings.Contains(r.UserAgent(), AppWindowUserAgent))
 	}
-	if s.hooks.Reveal == nil && s.hooks.OpenFolder == nil && s.hooks.ExportDocument == nil && s.hooks.NewDocument == nil && s.hooks.OpenPath == nil && s.hooks.PageCall == nil && s.hooks.AgentOffered == nil && offer == AppOfferNone {
+	if s.hooks.Reveal == nil && s.hooks.OpenFolder == nil && s.hooks.ExportDocument == nil && s.hooks.NewDocument == nil && s.hooks.OpenPath == nil && s.hooks.PageCall == nil && s.hooks.AgentOffered == nil && s.hooks.ServiceCall == nil && offer == AppOfferNone {
 		return nil
 	}
 	var actions documentActions
@@ -51,6 +51,9 @@ func (s *Server) documentActions(r *http.Request, absPath string) *documentActio
 		if label, ok := s.hooks.AgentOffered(absPath); ok {
 			actions.Agent = &agentAction{Post: "/_/agent-send/" + token, Label: label}
 		}
+	}
+	if s.hooks.ServiceCall != nil && s.hooks.ServiceEvents != nil && !pagecall.FromAppWindow(r) {
+		actions.Services = &postAction{Post: "/_/service-call/" + token}
 	}
 	if s.hooks.OpenFolder != nil {
 		actions.Versions = &postAction{Post: "/_/versions-folder/" + token}

@@ -67,3 +67,59 @@ func (s *rootServer) servePageEvents(w http.ResponseWriter, r *http.Request, pat
 	})
 	return nil
 }
+
+// serviceCallTarget names the page a service route is for, or answers the
+// refusal itself. It is pageCommandTarget's rule for the service routes.
+func (s *rootServer) serviceCallTarget(w http.ResponseWriter, r *http.Request, pathToken string) (string, bool) {
+	refuse := func(status int, message string) (string, bool) {
+		uploadAnswer(w, r, status, orderedObject{{Key: "ok", Value: false}, {Key: "message", Value: message}})
+		return "", false
+	}
+	if s.serviceCall == nil || s.serviceEvents == nil || s.publicHost == "" || pathToken == "" || pagecall.FromAppWindow(r) || s.fromService(r) {
+		return refuse(http.StatusNotFound, "This action is not available.")
+	}
+	href := documentURLHeader(r)
+	if r.Header.Get("Sec-Fetch-Site") != "same-origin" || href == "" {
+		return refuse(http.StatusForbidden, "Save token does not match this document.")
+	}
+	name, authorized := s.authorizePageTarget(r, pathToken, "", href)
+	if !authorized || name == "" {
+		return refuse(http.StatusForbidden, "Save token does not match this document.")
+	}
+	filePath, err := resolveWriteTarget(s.registry, name)
+	if err != nil {
+		return refuse(http.StatusNotFound, "No document named.")
+	}
+	return filePath, true
+}
+
+// serveServiceCall is one call from a page's tab to an installed background
+// service.
+func (s *rootServer) serveServiceCall(w http.ResponseWriter, r *http.Request, pathToken string) error {
+	filePath, ok := s.serviceCallTarget(w, r, pathToken)
+	if !ok {
+		return nil
+	}
+	body, err := io.ReadAll(io.LimitReader(r.Body, pagecall.ServiceCallLimit+1))
+	if err != nil || len(body) > pagecall.ServiceCallLimit {
+		return uploadAnswer(w, r, http.StatusBadRequest, orderedObject{{Key: "ok", Value: false}, {Key: "message", Value: "The request is not valid."}})
+	}
+	ctx, cancel := pagecall.Bound(w, r)
+	defer cancel()
+	status, reply := s.serviceCall(ctx, pagecall.Ref{Path: filePath, Root: s.baseDir, DocumentURL: documentURLHeader(r)}, body)
+	pagecall.Reply(w, status, reply)
+	return nil
+}
+
+// serveServiceEvents streams a page's service calls' progress to its tab until
+// the tab goes away.
+func (s *rootServer) serveServiceEvents(w http.ResponseWriter, r *http.Request, pathToken string) error {
+	filePath, ok := s.serviceCallTarget(w, r, pathToken)
+	if !ok {
+		return nil
+	}
+	pagecall.Stream(w, func(send func([]byte) bool) {
+		s.serviceEvents(r.Context(), pagecall.Ref{Path: filePath, Root: s.baseDir, DocumentURL: documentURLHeader(r)}, send)
+	})
+	return nil
+}

@@ -181,6 +181,12 @@ type Hooks struct {
 	// action.
 	AgentSend func(ctx context.Context, page pagecall.Ref, body []byte) (status int, reply []byte)
 
+	// ServiceCall and ServiceEvents are a page's calls to installed background
+	// services (headless services M5): one call from the page's tab, and the one
+	// shared stream of its calls' progress. Nil hides both.
+	ServiceCall   func(ctx context.Context, page pagecall.Ref, body []byte) (status int, reply []byte)
+	ServiceEvents func(ctx context.Context, page pagecall.Ref, send func(line []byte) bool)
+
 	// ExportDocument zips a document with its uploads into Downloads and shows it.
 	// Nil hides the action.
 	ExportDocument func(absPath string) error

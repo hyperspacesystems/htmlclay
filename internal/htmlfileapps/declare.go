@@ -173,6 +173,10 @@ func decodeDeclaration(raw []byte) (Declaration, bool) {
 				d.Can = append(d.Can, name)
 			}
 		case name == "ai" || name == "app":
+		case !d.Window.None && validServicePower(name):
+			if !slices.Contains(d.Can, name) {
+				d.Can = append(d.Can, name)
+			}
 		case d.Window.None && name == "data":
 		default:
 			d.Ignored = append(d.Ignored, name)
@@ -186,6 +190,14 @@ func decodeDeclaration(raw []byte) (Declaration, bool) {
 		return Declaration{}, false
 	}
 	return d, true
+}
+
+// validServicePower reports whether a windowed app's can entry asks for one
+// installed background service: "service:<slug>", with a name a service may
+// take.
+func validServicePower(power string) bool {
+	slug, ok := strings.CutPrefix(power, "service:")
+	return ok && serviceNameRe.MatchString(slug) && !slices.Contains(reservedServiceNames, slug)
 }
 
 // Service declaration limits, checked when an HTML file declares a headless
@@ -386,6 +398,11 @@ func (d Declaration) Powers() []string {
 	var out []string
 	for _, p := range gatedPowers {
 		if d.Lists(p) {
+			out = append(out, p)
+		}
+	}
+	for _, p := range d.Can {
+		if strings.HasPrefix(p, "service:") {
 			out = append(out, p)
 		}
 	}

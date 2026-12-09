@@ -109,6 +109,7 @@ const (
 	TextWaitingAppAIHourly         = "%s has asked AI 60 times in the last hour. Let it keep asking today?" // copy: Carbon, milestone 7b hourly Ask AI question title: the app's name
 	TextWaitingClaimDocument       = "Treat %s as an HTML file you made?"                                   // copy: Carbon, milestone 7b This File Is Mine question title: the HTML file's name
 	TextWaitingAppCodeChange       = "The code in %s changed since you last allowed it. Keep its access?"   // copy: Carbon, milestone 3 code-change question title: the app's name
+	TextWaitingServiceCaller       = "%s wants to use %s"                                                   // copy: waiting item title for the service caller question, the caller's name then the service's, max 70 chars
 	TextWaitingAppFullAccess       = "%s is asking for full access"                                         // copy: Carbon, milestone 4, extra line: the app's name
 	TextWaitingAppUnpinned         = "%s needs pinned scripts for full access"                              // copy: Carbon, milestone 4, extra line: the app's name
 	TextWaitingProgramMissing      = "%s can't be found"                                                    // copy: waiting item title, the program's name, max 70 chars
