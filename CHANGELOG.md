@@ -3,6 +3,11 @@
 Releases before 1.9.0 are recorded in the ecosystem changelog at
 [changelog.hyperclay.com](https://changelog.hyperclay.com).
 
+## [2.2.1] - 2026-12-10
+
+### Changed
+- Bundles ClayJS 1.32.0, so pages can call background services with `clay.use("service:<name>")`, link to agent sessions with `clay.use("agent")`, and offer **Install as service…** in the ClayJS menu.
+
 ## [2.2.0] - 2026-12-09
 
 ### Added
@@ -11,7 +16,7 @@ Releases before 1.9.0 are recorded in the ecosystem changelog at
 
 ### Changed
 - Service permission questions use clearer wording on Mac and Windows, and the question dialog fits inside the window.
-- Bundles ClayJS 1.32.0 and the updated dashboard.
+- Bundles the updated dashboard.
 
 ### Fixed
 - Removing a page's permission to call a service now records a "Removed permission for …" activity line.
