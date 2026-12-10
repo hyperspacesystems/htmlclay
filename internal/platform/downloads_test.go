@@ -261,6 +261,13 @@ func TestCarryAppDownloadMarkAcrossRenameSave(t *testing.T) {
 		t.Fatalf("copied mark before save = %q, want %q", got, origMark)
 	}
 
+	// Made before the rename below frees appFile's first inode, so Linux cannot hand that
+	// inode to this file and make it look like the original download.
+	unrelated := filepath.Join(elsewhere, "unrelated.html")
+	if err := os.WriteFile(unrelated, []byte("<html>other</html>"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
 	// Simulate an AI tool writing a temp file and renaming over appFile, and the
 	// Downloads watch noting the new inode before C4.2 runs.
 	tmp := filepath.Join(dl, ".pomodoro.html.ai-tmp")
@@ -279,10 +286,6 @@ func TestCarryAppDownloadMarkAcrossRenameSave(t *testing.T) {
 		t.Fatal("CarryAppDownloadMark matched an unknown mark")
 	}
 	// An unrelated file in another folder must not receive the mark while appFile is alive.
-	unrelated := filepath.Join(elsewhere, "unrelated.html")
-	if err := os.WriteFile(unrelated, []byte("<html>other</html>"), 0o644); err != nil {
-		t.Fatal(err)
-	}
 	if CarryAppDownloadMark(unrelated, origMark) {
 		t.Fatal("CarryAppDownloadMark carried mark onto an unrelated file")
 	}
