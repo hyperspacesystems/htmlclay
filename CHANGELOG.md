@@ -3,6 +3,21 @@
 Releases before 1.9.0 are recorded in the ecosystem changelog at
 [changelog.hyperclay.com](https://changelog.hyperclay.com).
 
+## [2.2.0] - 2026-12-09
+
+### Added
+- **Background services**: install an HTML file as a background service with no window or app icon, and let the HTML files you allow call its operations through ClayJS's `clay.use("service:<name>")`. Settings > Apps lists each service, the pages allowed to call it, and its activity.
+- **Agent sessions**: link an HTML file to a Claude Code or Antigravity session so the page can notify that session, and send ⌘J edit requests straight to a live session.
+
+### Changed
+- Service permission questions use clearer wording on Mac and Windows, and the question dialog fits inside the window.
+- Bundles ClayJS 1.32.0 and the updated dashboard.
+
+### Fixed
+- Removing a page's permission to call a service now records a "Removed permission for …" activity line.
+- On Windows, the trust dialog buttons stay on screen.
+
+
 ## [2.1.0] - 2026-12-07
 
 ### Added

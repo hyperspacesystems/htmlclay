@@ -59,6 +59,28 @@
       <div class="timeline-wrap">
         <div class="timeline">
 
+      <article class="release" id="v2.2.0">
+        <time class="release-date" datetime="2026-12-09">December 9, 2026</time>
+        <div class="release-notes">
+          <h2><a href="#v2.2.0">2.2.0</a></h2>
+          <h3>Added</h3>
+          <ul>
+            <li><strong>Background services</strong>: install an HTML file as a background service with no window or app icon, and let the HTML files you allow call its operations through ClayJS's <code>clay.use(&quot;service:&lt;name&gt;&quot;)</code>. Settings &gt; Apps lists each service, the pages allowed to call it, and its activity.</li>
+            <li><strong>Agent sessions</strong>: link an HTML file to a Claude Code or Antigravity session so the page can notify that session, and send ⌘J edit requests straight to a live session.</li>
+          </ul>
+          <h3>Changed</h3>
+          <ul>
+            <li>Service permission questions use clearer wording on Mac and Windows, and the question dialog fits inside the window.</li>
+            <li>Bundles ClayJS 1.32.0 and the updated dashboard.</li>
+          </ul>
+          <h3>Fixed</h3>
+          <ul>
+            <li>Removing a page's permission to call a service now records a &quot;Removed permission for …&quot; activity line.</li>
+            <li>On Windows, the trust dialog buttons stay on screen.</li>
+          </ul>
+        </div>
+      </article>
+
       <article class="release" id="v2.1.0">
         <time class="release-date" datetime="2026-12-07">December 7, 2026</time>
         <div class="release-notes">
