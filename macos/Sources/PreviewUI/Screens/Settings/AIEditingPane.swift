@@ -178,8 +178,9 @@ struct AIEditingPane: View {
                     Text(custom.subtitle)
                         .font(custom.found ? .system(size: 12.5, design: .monospaced) : .system(size: 12.5))
                         .foregroundStyle(custom.found ? kiln.ink2 : kiln.muted)
-                        .lineLimit(1)
+                        .lineLimit(custom.found ? 1 : nil)
                         .truncationMode(.middle)
+                        .fixedSize(horizontal: false, vertical: !custom.found)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     Button(Strings.General.aiCustomButton) {
                         model.sheet = .customCommand

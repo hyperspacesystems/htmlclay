@@ -31,7 +31,7 @@ const (
 	aiEditProgressEvery = 250 * time.Millisecond
 	maxAIEditEnvelope   = 1 << 20
 	aiEditOffText       = "AI Editing is off. Turn it on in HTML Clay's menu."
-	aiEditAskText       = "AI editing cannot run until you allow this version of the page in HTML Clay."
+	aiEditAskText       = "Allow this version of the page in HTML Clay to run AI editing."
 )
 
 // HelperMeta is one helper's entry in a document's discovery.

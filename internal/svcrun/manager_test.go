@@ -10,12 +10,10 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
-	"syscall"
 	"testing"
 	"time"
 
@@ -173,7 +171,15 @@ func TestServiceConcurrencyCap(t *testing.T) {
 			}
 		}()
 	}
-	time.Sleep(150 * time.Millisecond)
+	// Wait for both calls to hold their slots: a fixed sleep lets a slow cold
+	// start hand the third call a slot first, and then a slow call is refused.
+	deadline := time.Now().Add(10 * time.Second)
+	for m.State(spec.ID).ActiveCalls < 2 {
+		if time.Now().After(deadline) {
+			t.Fatalf("state = %+v, want two calls running", m.State(spec.ID))
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
 	_, err := m.Call(context.Background(), spec, CallRequest{Op: "slow", Args: json.RawMessage(`{}`)})
 	if !isCode(err, CodeBusy) {
 		t.Fatalf("a third call = %v, want %s", err, CodeBusy)
@@ -223,16 +229,6 @@ func TestServiceIdleStopAndColdStart(t *testing.T) {
 	if second := m.State(spec.ID); second.PID == first.PID || second.Status != StatusRunning {
 		t.Fatalf("state after the next call = %+v, want a fresh worker", second)
 	}
-}
-
-func pidAlive(pid int) bool {
-	if pid <= 0 {
-		return false
-	}
-	if runtime.GOOS == "windows" {
-		return false
-	}
-	return syscall.Kill(pid, 0) == nil
 }
 
 // A service may reach nothing a headless app may not: no module of its own, no

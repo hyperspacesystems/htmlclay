@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -120,11 +121,11 @@ func TestWriteEnvelopeIsPrivateAndRemovable(t *testing.T) {
 		if statErr != nil {
 			t.Fatalf("stat %s: %v", path, statErr)
 		}
-		if perm := info.Mode().Perm(); perm != 0o600 {
+		if perm := info.Mode().Perm(); runtime.GOOS != "windows" && perm != 0o600 {
 			t.Fatalf("%s is %o, want 0600", filepath.Base(path), perm)
 		}
 	}
-	if info, statErr := os.Stat(filepath.Dir(jsonPath)); statErr != nil || info.Mode().Perm() != 0o700 {
+	if info, statErr := os.Stat(filepath.Dir(jsonPath)); statErr != nil || (runtime.GOOS != "windows" && info.Mode().Perm() != 0o700) {
 		t.Fatalf("the turns folder is not 0700: %v", statErr)
 	}
 	data, err := os.ReadFile(jsonPath)

@@ -25,7 +25,7 @@ const (
 )
 
 // copy: Carbon, milestone 6, copy-carbon.md line 3
-const programsRetiredCLIText = "HTML Clay no longer runs programs. Open an HTML file and choose Install as app\u2026 in its menu to install an HTML file app instead."
+const programsRetiredCLIText = "HTML Clay no longer runs programs. Choose Install an app\u2026 in HTML Clay's menu bar panel to install an HTML file app instead."
 
 // copy: Carbon, milestone 6, copy-carbon.md line 4
 const developerModeOnAppsText = "Developer mode is on. Local HTML files you open that were not downloaded count as yours."

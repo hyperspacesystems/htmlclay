@@ -536,6 +536,7 @@ func (w *worker) start(ctx context.Context) error {
 		return w.failed(&ServiceError{Code: CodeNotInstalled, Message: "Could not start the service runner: " + err.Error()})
 	}
 	detach, _ := attach(cmd)
+	w.mgr.logf("svcrun: %s started (pid %d)", w.spec.Name, cmd.Process.Pid)
 	w.mu.Lock()
 	w.cmd = cmd
 	w.stdin = stdin
@@ -982,6 +983,7 @@ func (w *worker) stop(reason string) {
 	w.mu.Lock()
 	w.status = StatusStopped
 	w.mu.Unlock()
+	w.mgr.logf("svcrun: %s stopped (%s)", w.spec.Name, reason)
 	m := w.mgr
 	m.mu.Lock()
 	if m.workers[w.spec.ID] == w {
@@ -1040,6 +1042,9 @@ func (w *worker) reap() {
 	}
 	keep := w.spec.KeepRunning
 	w.mu.Unlock()
+	if unexpected {
+		w.mgr.logf("svcrun: %s stopped unexpectedly", w.spec.Name)
+	}
 	failCode := CodeCrashed
 	failMsg := "The service stopped unexpectedly."
 	if tooLarge {

@@ -76,7 +76,8 @@ public enum AppsControls {
 
     /// The Ask AI switch's line: an app from elsewhere still asks once first.
     public static func askAISub(_ app: InstalledApp) -> String {
-        isFromElsewhere(app) ? Strings.Apps.askAISubElsewhere : Strings.Apps.askAISub
+        if app.windowless == true { return Strings.Apps.askAIServiceSub }
+        return isFromElsewhere(app) ? Strings.Apps.askAISubElsewhere : Strings.Apps.askAISub
     }
 
     /// The Allowed rows with Revoke. Ask AI is listed only for an app from
@@ -175,6 +176,24 @@ public enum AppsControls {
         return RequestControls.cleanText((root as NSString).lastPathComponent)
     }
 
+    /// Whether an activity record is about an HTML file calling this service: its
+    /// power is "service:<name>" and its end is the caller's origin.
+    static func isServiceCaller(_ record: AppActivity) -> Bool {
+        (record.power ?? "").hasPrefix("service:") && !(record.end ?? "").isEmpty
+    }
+
+    /// The caller a service activity line names: a file's name, or every HTML
+    /// file in a folder.
+    static func serviceCallerName(_ origin: String) -> String {
+        if origin.hasPrefix("folder:") {
+            return "every HTML file in \(RequestControls.cleanText((String(origin.dropFirst("folder:".count)) as NSString).lastPathComponent))"
+        }
+        if origin.hasPrefix("file:") {
+            return RequestControls.cleanText((String(origin.dropFirst("file:".count)) as NSString).lastPathComponent)
+        }
+        return RequestControls.cleanText(String(origin.drop(while: { $0 != ":" }).dropFirst()))
+    }
+
     /// One activity record, worded by its kind and timed.
     public static func activity(_ record: AppActivity, app: InstalledApp) -> String {
         let line: String
@@ -183,6 +202,13 @@ public enum AppsControls {
         case "service-call":
             line = Strings.Apps.activityServiceCall(caller: RequestControls.cleanText(record.root ?? String()),
                                                     op: RequestControls.cleanText(record.power ?? String()))
+        case "grant" where app.windowless == true && isServiceCaller(record),
+             "never" where app.windowless == true && isServiceCaller(record),
+             "revoke" where app.windowless == true && isServiceCaller(record):
+            let caller = serviceCallerName(record.end ?? "")
+            line = record.kind == "grant" ? Strings.Apps.activityCallerAllowed(caller)
+                : record.kind == "never" ? Strings.Apps.activityCallerNever(caller)
+                : Strings.Apps.activityCallerRemoved(caller)
         case "grant":
             let item = keptName(record.root)
             if record.power == "ai-hourly" {

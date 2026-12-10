@@ -769,6 +769,43 @@ func TestAMainFolderLooseFileIsNotOfferedTheFolder(t *testing.T) {
 	waitServiceCalls(t, a, page)
 }
 
+// TestAFolderInsideAMainFolderIsOfferedToItsPages: a page in ~/Documents/notes
+// may answer for its own folder, since that folder is pinned to the page and
+// cannot be widened to Documents itself.
+// Bug that fails it: folderOriginFor using the steered-prompt rule, which refuses
+// every folder under a personal folder.
+func TestAFolderInsideAMainFolderIsOfferedToItsPages(t *testing.T) {
+	useRealServiceRunner(t)
+	a, _, _ := htmlFileAppsTestApp(t)
+	installBridgeService(t, a, "powered-search", poweredServiceDeclaration, bridgeServiceCode)
+	page := filepath.Join(a.rt.home, "Documents", "notes", "page.html")
+	writeCaller(t, page)
+
+	asks, stop := answerServiceCallers(t, a, "allow-file")
+	defer stop()
+	if reply := invokeService(t, a, pageRef(page, ""), "0123456789abcdef", "powered-search", "find", map[string]any{}); reply["ok"] != true {
+		t.Fatalf("the call = %v, want ok", reply)
+	}
+	asked := asks.list()
+	if len(asked) != 1 {
+		t.Fatalf("%d caller questions, want one: %+v", len(asked), asked)
+	}
+	if !slices.Equal(asked[0].Answers, []string{"deny", "never", "allow-file", "allow-folder"}) || asked[0].Folder != "notes" {
+		t.Fatalf("a page in ~/Documents/notes is offered %v for folder %q, want allow-folder for notes", asked[0].Answers, asked[0].Folder)
+	}
+	waitServiceCalls(t, a, page)
+}
+
+// TestTheCallerQuestionOpensTheDashboard: on Windows and Linux a page's first
+// call to a service opens Needs you, as the install question does.
+// Bug that fails it: serviceCaller left out of raiseKinds, so the page waits
+// with no question on screen.
+func TestTheCallerQuestionOpensTheDashboard(t *testing.T) {
+	if !raiseKinds[appcore.RequestServiceCaller] {
+		t.Fatal("the service caller question does not open the dashboard")
+	}
+}
+
 // TestUnreadableServiceGrantsFailClosed: a grants file this build cannot read
 // refuses service calls with io_error and asks nothing.
 // Bug that fails it: reading through the error and asking the person anyway.
@@ -872,6 +909,15 @@ func TestRemoveServiceGrantCancelsTheCallItAllowed(t *testing.T) {
 	}
 	if _, ok := a.serviceGrants().Get(rec.ID, grant.CallerOrigin); ok {
 		t.Fatal("the removed grant is still there")
+	}
+	revoked := false
+	for _, act := range htmlfileapps.RecentActivity(a.rt.configDir, rec.ID, 20) {
+		if act.Kind == "revoke" && act.Power == "service:local-search" && act.End == grant.CallerOrigin {
+			revoked = true
+		}
+	}
+	if !revoked {
+		t.Fatal("removing the grant left no revoke record in the service's activity")
 	}
 	nextServiceEvent(t, lines, "result")
 	waitServiceCalls(t, a, page)

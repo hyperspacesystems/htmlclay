@@ -193,10 +193,10 @@ func brokerFetch(ctx context.Context, rawArgs json.RawMessage) PowerReply {
 	}
 	parsed, err := url.Parse(args.URL)
 	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Hostname() == "" {
-		return PowerReply{Code: "ERR_ACCESS_DENIED", Message: "Headless service apps may only fetch http and https URLs."}
+		return PowerReply{Code: "ERR_ACCESS_DENIED", Message: "Background services can only fetch http and https URLs."}
 	}
 	if isBlockedHostName(parsed.Hostname()) {
-		return PowerReply{Code: "ERR_ACCESS_DENIED", Message: "Headless service apps may not reach this computer or a private network."}
+		return PowerReply{Code: "ERR_ACCESS_DENIED", Message: "Background services cannot reach this computer or a private network."}
 	}
 	body, err := base64.StdEncoding.DecodeString(args.BodyBase64)
 	if err != nil {
@@ -232,7 +232,7 @@ func brokerFetch(ctx context.Context, rawArgs json.RawMessage) PowerReply {
 			return PowerReply{Code: "ERR_ACCESS_DENIED", Message: "Redirects are blocked in headless service fetch."}
 		}
 		if errors.Is(err, errPrivateAddress) {
-			return PowerReply{Code: "ERR_ACCESS_DENIED", Message: "Headless service apps may not reach this computer or a private network."}
+			return PowerReply{Code: "ERR_ACCESS_DENIED", Message: "Background services cannot reach this computer or a private network."}
 		}
 		return PowerReply{Code: CodeFailed, Message: "The fetch failed: " + err.Error()}
 	}

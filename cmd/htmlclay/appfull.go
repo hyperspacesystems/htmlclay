@@ -251,7 +251,8 @@ func (s *appSession) askFullAccess(ctx context.Context, out gateOut, action, tar
 	typed := out.verdict.Kind == htmlfileapps.AskTyped
 	answers := []string{"deny", "never", "allow"}
 	q := confirm.Ask{Kind: appcore.RequestAppFullAccess, Scope: "full-access", Power: "full-access",
-		Origin: ownerOrigin(rec.Owner), Owner: string(rec.Owner), Action: action, Target: target, Typed: typed, Answers: answers}
+		Origin: ownerOrigin(rec.Owner), Owner: string(rec.Owner), Action: action, Target: target, Typed: typed, Answers: answers,
+		Service: rec.IsService()}
 	s.mu.Lock()
 	loadedHash := s.loaded.Hash
 	s.mu.Unlock()

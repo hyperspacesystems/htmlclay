@@ -159,15 +159,22 @@ func confirmFormScript(later bool) string {
 
 // confirmFormHeight sizes the form to its message, which can name a program
 // path per helper and run to a dozen lines. A line wraps at 590px, about 80
-// characters. The button row, padding and heading take 110px, each line about
-// 22px, and a form taller than 640px would not fit a small laptop screen; the
-// panel scrolls past that.
+// characters. The button row, padding and heading take 110px and each line
+// about 22px. An item line is taller, about 30px, because its icon is drawn in
+// an 11pt symbol font; counting it as a plain line cut the last line of the
+// message in half. A form taller than 640px would not fit a small laptop
+// screen; the panel scrolls past that.
 func confirmFormHeight(message string) int {
-	lines := 0
+	height := 110
 	for _, line := range strings.Split(message, "\n") {
-		lines += 1 + len(line)/80
+		rows := 1 + len(line)/80
+		if strings.HasPrefix(line, itemMark) {
+			height += 30 * rows
+		} else {
+			height += 22 * rows
+		}
 	}
-	return min(max(110+22*lines, 220), 640)
+	return min(max(height, 220), 640)
 }
 
 // confirmDialogMessageBox is the pre-1.4.0 prompt, kept as the fallback for a

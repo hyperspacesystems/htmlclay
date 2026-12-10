@@ -42,6 +42,7 @@ const (
 // Sentences a page shows as written when an app action did not happen.
 const (
 	textInstallDeclined = "Not installed."
+	textInstallQuiet    = "Not installed. Wait 30 seconds before trying to install again."
 	textAppGone         = "The app was removed. Install it again from this menu."
 	textInstallHidden   = "Install as app is turned off in HTML Clay Settings."
 	textInstallChanged  = "This HTML file changed while HTML Clay was asking, so it wasn't installed. Try again."
@@ -189,7 +190,7 @@ func (a *app) installHTMLFileApp(absPath string) error {
 		return a.openApp(record)
 	}
 	if d.recentlyDeclined(absPath) {
-		return server.ActionRefusal{Message: textInstallDeclined}
+		return server.ActionRefusal{Message: textInstallQuiet}
 	}
 	facts, err := a.readInstallFacts(absPath)
 	if err != nil {

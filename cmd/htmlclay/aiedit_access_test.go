@@ -20,7 +20,17 @@ import (
 	"github.com/panphora/htmlclay/internal/wire"
 )
 
-const aiEditAskRefusal = "AI editing cannot run until you allow this version of the page in HTML Clay."
+// TestAIEditQuestionComesForward: pressing Send waits on this question, so it
+// raises its window instead of waiting unseen in the menu bar panel.
+// Bug that fails it: an aiEditAsk without Raise.
+func TestAIEditQuestionComesForward(t *testing.T) {
+	a := &app{}
+	if !a.aiEditAsk("/tmp/page.html", config.Scope{Kind: config.ScopeUnknown}).Raise {
+		t.Fatal("the AI editing question does not come forward")
+	}
+}
+
+const aiEditAskRefusal = "Allow this version of the page in HTML Clay to run AI editing."
 
 // aiEditStand is one host with a document and its neighbor in one folder, and
 // the two things a row needs from it: send the page's ai-edit request and read

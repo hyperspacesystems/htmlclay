@@ -130,6 +130,7 @@ func (a *app) aiEditAsk(document string, scope config.Scope) confirm.Ask {
 		Folder:   filepath.Base(filepath.Dir(document)),
 		Identity: platform.DirIdentity(document),
 		Answers:  []string{helperAnswerDeny, helperAnswerAllowDocument},
+		Raise:    true,
 	}
 	if scope.Kind == config.ScopeUnknown {
 		ask.Detail = helperDetailScopeUnknown

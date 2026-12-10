@@ -548,6 +548,7 @@ func (a *app) removeServiceGrant(grantID string) *appcore.Refusal {
 		return &appcore.Refusal{Code: appcore.RefuseAppFailed, SubjectID: grantID}
 	}
 	a.pageServices().cancelCallsForGrant(row.ServiceID, row.CallerOrigin, row.Recursive)
+	a.logApp(row.ServiceID, htmlfileapps.Activity{Kind: "revoke", Power: "service:" + row.ServiceName, End: row.CallerOrigin})
 	if d := a.htmlFileApps; d != nil && strings.HasPrefix(row.CallerOrigin, serviceAppPrefix) {
 		if v, ok := d.sessions.Load(strings.TrimPrefix(row.CallerOrigin, serviceAppPrefix)); ok {
 			v.(*appSession).revoke([]string{"service:" + row.ServiceName}, false, nil)
@@ -618,7 +619,9 @@ func (p *pageServices) folderOriginFor(page pagecall.Ref, path string) (origin, 
 	if _, ok := session.ContainWithinHome(p.a.rt.home, dir); !ok {
 		return "", "", false
 	}
-	if p.a.isMainFolder(dir) || !p.a.mayTrustFromPrompt(dir) {
+	// The folder is the page's own, so the pinned-folder rule applies: a folder
+	// inside Documents is fine, Documents itself or an ancestor of it is not.
+	if p.a.isMainFolder(dir) || p.a.rt.policy.RefuseOwnFolder(dir) {
 		return "", "", false
 	}
 	return serviceFolderPrefix + dir, filepath.Base(dir), false

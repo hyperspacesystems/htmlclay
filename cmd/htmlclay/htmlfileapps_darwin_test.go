@@ -127,8 +127,8 @@ func TestADeclinedInstallStaysQuiet(t *testing.T) {
 	go func() { done <- a.installHTMLFileApp(doc) }()
 	select {
 	case err := <-done:
-		if !errors.As(err, &refusal) || refusal.Message != textInstallDeclined {
-			t.Fatalf("install right after Don't install = %v, want %q", err, textInstallDeclined)
+		if !errors.As(err, &refusal) || refusal.Message != textInstallQuiet {
+			t.Fatalf("install right after Don't install = %v, want %q", err, textInstallQuiet)
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("an install right after Don't install asked the question again")

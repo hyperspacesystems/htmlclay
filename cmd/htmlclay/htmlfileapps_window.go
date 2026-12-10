@@ -685,10 +685,13 @@ func (a *app) fallbackWindowQuestions(appID string) {
 }
 
 // raiseKinds are the questions that open the browser dashboard where there is
-// no Mac app window: an app's questions and claiming an HTML file.
+// no Mac app window: an app's questions, a page asking to call a background
+// service, and claiming an HTML file. A page waits on each of them, so one left
+// out here sits unseen on Needs you while the page hangs.
 var raiseKinds = map[string]bool{
 	appcore.RequestInstallApp: true, appcore.RequestAppPower: true, appcore.RequestAppCodeChange: true,
 	appcore.RequestAppFullAccess: true, appcore.RequestAppUnpinned: true, appcore.RequestClaimDocument: true,
+	appcore.RequestServiceCaller: true,
 }
 
 // raiseDashboard brings a question forward on a host the Mac app does not

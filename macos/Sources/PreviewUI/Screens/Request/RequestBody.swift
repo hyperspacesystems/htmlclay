@@ -259,7 +259,9 @@ struct RequestBody: View {
                     }
                     .padding(10)
                 }
-                .frame(maxHeight: 240)
+                // A ScrollView has no height of its own, so the dialog squeezed it to
+                // about two lines; size it to the code, up to 240 points.
+                .frame(height: min(CGFloat(change.diff.count) * 15.5 + 20, 240))
                 .background(kiln.cardSunk)
                 .clipShape(RoundedRectangle(cornerRadius: 8))
                 .padding(.top, 8)
@@ -663,10 +665,19 @@ struct RequestBody: View {
         .padding(.top, 18)
     }
 
+    // Buttons sit in one row while their labels fit on one line each; four long
+    // labels (Allow This HTML File, Allow for Folder notes) stack instead of
+    // wrapping inside their buttons.
     private func buttonsRow<C: View>(@ViewBuilder content: () -> C) -> some View {
-        HStack(spacing: 8) {
-            Spacer()
-            content()
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
+                Spacer()
+                content().fixedSize()
+            }
+            VStack(alignment: .trailing, spacing: 8) {
+                content()
+            }
+            .frame(maxWidth: .infinity, alignment: .trailing)
         }
         .padding(.top, 18)
     }

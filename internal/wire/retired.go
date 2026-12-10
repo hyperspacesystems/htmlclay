@@ -11,7 +11,7 @@ import (
 
 const carriedHelperName = "programs"
 
-const programsUnavailableText = "HTML Clay no longer runs programs, so choose Install as app\u2026 in this HTML file's menu to use an HTML file app instead." // copy: Carbon, milestone 6, copy-carbon.md line 6 (a)
+const programsUnavailableText = "HTML Clay no longer runs programs. Choose Install an app\u2026 in HTML Clay's menu bar panel to install this HTML file as an HTML file app instead." // copy: Carbon, 2026-12-09 (a page may have no menu of its own)
 
 const aiToolsUnavailableText = "This HTML file cannot ask an AI agent directly, so choose Install as app\u2026 in this HTML file's menu to use an HTML file app instead."
 

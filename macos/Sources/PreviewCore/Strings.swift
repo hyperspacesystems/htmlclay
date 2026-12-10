@@ -189,6 +189,9 @@ public enum Strings {
         public static func serviceGrantRemoveTitle(caller: String, service: String) -> String { "Remove \(caller) from \u{201c}\(service)\u{201d}?" }
         public static let serviceGrantRemoveBody = "It will ask again the next time it calls this service."
         public static let activityServiceInstall = "Installed as a background service"
+        public static func activityCallerAllowed(_ caller: String) -> String { "Allowed \(caller) to call this service" }
+        public static func activityCallerNever(_ caller: String) -> String { "Chose Never for \(caller)" }
+        public static func activityCallerRemoved(_ caller: String) -> String { "Removed permission for \(caller)" }
         public static func activityServiceCall(caller: String, op: String) -> String { "\(caller) called \u{201c}\(op)\u{201d}" }
         public static func runningAskFolderRow(engine: String, folder: String, duration: String) -> String {
             let who = engine.isEmpty ? "AI" : engine
@@ -205,6 +208,7 @@ public enum Strings {
         public static let keptEmpty = "No folders or files kept for next time."
         public static let askAITitle = "Ask AI"
         public static let askAISub = "When on, this HTML file app can send questions to your AI Editing engine without asking."
+        public static let askAIServiceSub = "When on, this service can send questions to your AI Editing engine without asking."
         public static let askAISubElsewhere = "When on, this app asks once before sending questions to your AI Editing engine. When off, it never can."
         public static func neverLine(_ power: String) -> String { "You chose Never for \(powerName(power))" }
         public static let allowAsking = "Allow Asking"
@@ -848,7 +852,7 @@ public enum Strings {
         public static let installCancel = "Cancel"
         public static func installServiceTitle(_ name: String) -> String { "Install \(name) as a background service?" }
         public static func installServiceBodyYours(_ name: String, serviceName: String) -> String {
-            "\(name) provides \u{201c}\(serviceName)\u{201d} in the background when HTML files you allow call it. It adds no app icon or window, and double-clicking the HTML file still opens it in your browser."
+            "\(name) provides \u{201c}\(serviceName)\u{201d} in the background when HTML files you allow call it. It adds no app icon or window, and double-clicking the HTML file still opens it as usual."
         }
         public static func installServiceReplaceNote(_ existing: String, serviceName: String) -> String {
             "Installing replaces \(existing), which currently provides \u{201c}\(serviceName)\u{201d}."
@@ -921,6 +925,7 @@ public enum Strings {
         }
         public static let notNow = "Not Now"
         public static let neverForThisApp = "Never for This App"
+        public static let neverForThisService = "Never for This Service"
         public static let neverForThisPage = "Never for This Page"
         public static func codeChangeTitle(_ app: String) -> String { "The code in \(app) changed since you last allowed it. Keep its access?" }
         public static func codeChangeCovers(_ held: [String]) -> String { held.isEmpty ? "" : "This answer covers: \(held.map(powerName).joined(separator: ", "))." }
@@ -1477,6 +1482,7 @@ extension Strings {
         public static let fullAccess = "full access to commands and files"
         public static let aiHourly = "asking AI more than 60 times an hour"
         public static func name(_ power: String) -> String {
+            if power.hasPrefix("service:") { return "\u{201c}\(power.dropFirst("service:".count))\u{201d}" }
             switch power {
             case "files": return files
             case "files-keep": return filesKeep

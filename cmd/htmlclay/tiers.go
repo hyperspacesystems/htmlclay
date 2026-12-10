@@ -313,6 +313,10 @@ func (a *app) runDocumentAsk(path, program string, v tier.Verdict, setup bool) (
 	ask := a.documentAsk(path, program, v)
 	if setup {
 		ask.Program = program
+	}
+	// Setting a program up, or pressing Send for an AI edit, waits on this
+	// answer, so the question comes forward; a page opening asks quietly.
+	if setup || program == aiEditProgramID {
 		ask.Raise = true
 	}
 	reply, err := presenter.Ask(context.Background(), ask)

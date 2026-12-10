@@ -287,6 +287,7 @@ public enum RequestControls {
         case (.appFullAccess, RequestAnswer.deny):
             return needsPhrase(request) ? Strings.Request.keepLimited : Strings.Request.notNow
         case (.appFullAccess, RequestAnswer.never):
+            if request.service == true { return Strings.Request.neverForThisService }
             return request.program.hasPrefix(pagePrefix) ? Strings.Request.neverForThisPage : Strings.Request.neverForThisApp
         case (.appFullAccess, RequestAnswer.allow): return Strings.Request.allowFullAccess
         case (.appUnpinned, RequestAnswer.deny):

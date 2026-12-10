@@ -111,7 +111,7 @@ struct AppsPane: View {
                 KilnCard {
                     ForEach(Array(model.snapshot.serviceGrants.enumerated()), id: \.element.id) { index, grant in
                         if index > 0 { KilnRowDivider() }
-                        KilnRow(title: RequestControls.cleanText(grant.callerLabel), subtitle: AppsControls.serviceCallerSubtitle(grant)) {
+                        KilnRow(title: "\(RequestControls.cleanText(grant.callerLabel)) → \(RequestControls.cleanText(grant.serviceName))", subtitle: AppsControls.serviceCallerSubtitle(grant)) {
                             if AppsControls.canRemoveServiceGrant(model.snapshot) {
                                 Button(Strings.Apps.removeKept) { removingGrant = grant }
                                     .buttonStyle(KilnButtonStyle(.plain))

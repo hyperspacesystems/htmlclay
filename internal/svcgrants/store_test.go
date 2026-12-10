@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"testing"
 )
@@ -76,7 +77,7 @@ func TestStoreRoundTripKeepsWhatItDoesNotKnow(t *testing.T) {
 	if !kept {
 		t.Fatalf("the later version's row is gone: %s", raw)
 	}
-	if info, err := os.Stat(path); err != nil || info.Mode().Perm() != 0o600 {
+	if info, err := os.Stat(path); err != nil || (runtime.GOOS != "windows" && info.Mode().Perm() != 0o600) {
 		t.Fatalf("mode = %v, want 0600", info.Mode().Perm())
 	}
 
@@ -217,13 +218,14 @@ func TestDeleteForCallerTakesItsRows(t *testing.T) {
 // deep files, or the two questions disagreeing about one row.
 func TestRecursiveFolderGrantReachesItsTree(t *testing.T) {
 	s := Open(t.TempDir())
-	if err := s.Put(Row{ServiceID: "svc1", ServiceName: "local-search", CallerOrigin: "folder:/Users/sam/notes",
+	notes := filepath.FromSlash("/Users/sam/notes")
+	if err := s.Put(Row{ServiceID: "svc1", ServiceName: "local-search", CallerOrigin: "folder:" + notes,
 		CallerLabel: "notes", Answer: AnswerAllow, At: at("x")}); err != nil {
 		t.Fatal(err)
 	}
-	direct := "/Users/sam/notes/a.html"
-	deep := "/Users/sam/notes/deep/b.html"
-	if row, ok := s.MatchForPath("svc1", direct); !ok || row.CallerOrigin != "folder:/Users/sam/notes" {
+	direct := filepath.Join(notes, "a.html")
+	deep := filepath.Join(notes, "deep", "b.html")
+	if row, ok := s.MatchForPath("svc1", direct); !ok || row.CallerOrigin != "folder:"+notes {
 		t.Fatalf("MatchForPath(%q) = %+v, %v; want the folder's allow", direct, row, ok)
 	}
 	if !s.HasActiveGrantForPath(direct) {
@@ -235,11 +237,11 @@ func TestRecursiveFolderGrantReachesItsTree(t *testing.T) {
 	if s.HasActiveGrantForPath(deep) {
 		t.Fatalf("HasActiveGrantForPath(%q) = true, want false", deep)
 	}
-	if err := s.Put(Row{ServiceID: "svc1", ServiceName: "local-search", CallerOrigin: "folder:/Users/sam/notes",
+	if err := s.Put(Row{ServiceID: "svc1", ServiceName: "local-search", CallerOrigin: "folder:" + notes,
 		CallerLabel: "notes", Answer: AnswerAllow, Recursive: true, At: at("x")}); err != nil {
 		t.Fatal(err)
 	}
-	if row, ok := s.MatchForPath("svc1", deep); !ok || row.CallerOrigin != "folder:/Users/sam/notes" {
+	if row, ok := s.MatchForPath("svc1", deep); !ok || row.CallerOrigin != "folder:"+notes {
 		t.Fatalf("MatchForPath(%q) = %+v, %v; want the recursive folder's allow", deep, row, ok)
 	}
 	if !s.HasActiveGrantForPath(deep) {
