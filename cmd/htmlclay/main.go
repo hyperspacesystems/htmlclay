@@ -1128,12 +1128,8 @@ func (a *app) finishUpgrade() {
 		a.rt.logger.Printf("Helper config normalization dropped records: programs=%d decisions=%d", a.loaded.DroppedHelperPrograms, a.loaded.DroppedHelperDecisions)
 	}
 	repinned := a.repinTrustedFolders()
-	if runtime.GOOS == "darwin" && a.rt.cfg.ResetAppsSwitchOnce() {
-		if err := a.rt.cfg.Save(); err != nil {
-			a.rt.logger.Printf("Could not save the apps switch reset: %v", err)
-		}
-	}
-	if a.loaded.PromotedLegacy || a.loaded.PinnedIdentities || a.loaded.AssignedFolderIDs || a.loaded.MovedFirstSite || a.loaded.MarkedFirstSiteOrigin || repinned {
+	appsBack := runtime.GOOS == "darwin" && a.rt.cfg.ResetAppsSwitchOnce()
+	if a.loaded.PromotedLegacy || a.loaded.PinnedIdentities || a.loaded.AssignedFolderIDs || a.loaded.MovedFirstSite || a.loaded.MarkedFirstSiteOrigin || repinned || appsBack {
 		if err := a.rt.cfg.Save(); err != nil {
 			a.rt.logger.Printf("Could not persist the upgraded config: %v", err)
 		}

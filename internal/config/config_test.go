@@ -1798,6 +1798,9 @@ func TestProgramsRetiredNoticeKeeps20Settings(t *testing.T) {
 // after that stays off. Bug that fails it: clearing a switch the person turned
 // off after the reset.
 func TestResetAppsSwitchOnceGivesAppsBackOnlyOnce(t *testing.T) {
+	if (&Config{}).ResetAppsSwitchOnce() {
+		t.Fatal("a config with the switch never turned off reported a change, which costs every launch a write")
+	}
 	cfg := &Config{}
 	cfg.SetHTMLFileAppsEnabled(false)
 	if !cfg.ResetAppsSwitchOnce() {

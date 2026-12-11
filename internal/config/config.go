@@ -1281,18 +1281,21 @@ func (c *Config) SetHTMLFileAppsEnabled(v bool) {
 
 // ResetAppsSwitchOnce clears an apps switch turned off before it also stopped
 // installed apps, once: a Mac user who had turned "Install as app" off gets
-// every app back, and turning it off again after that stays off.
+// every app back, and turning it off again after that stays off. It reports a
+// change only when it turned the switch back on, so a launch with nothing to
+// reset writes nothing; the mark rides along with the next save.
 func (c *Config) ResetAppsSwitchOnce() (changed bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.AppsSwitchReset {
 		return false
 	}
+	c.AppsSwitchReset = true
 	if c.HTMLFileApps != nil && !*c.HTMLFileApps {
 		c.HTMLFileApps = nil
+		return true
 	}
-	c.AppsSwitchReset = true
-	return true
+	return false
 }
 
 // DangerAppsOn reports under the lock whether the danger switch is on.

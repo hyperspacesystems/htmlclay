@@ -25,7 +25,7 @@ func TestLaunchersInFindsRenamedLaunchers(t *testing.T) {
 	}
 	entry := func(id string) []byte {
 		t.Helper()
-		data, err := DesktopEntry(LauncherInfo{ID: id, Name: "Notes"}, "/usr/bin/htmlclay")
+		data, err := DesktopEntry(LauncherInfo{ID: id, Name: "Notes"}, filepath.Join(folder, "bin", "htmlclay"))
 		if err != nil {
 			t.Fatal(err)
 		}
