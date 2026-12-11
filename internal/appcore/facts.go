@@ -68,6 +68,9 @@ type DocumentFact struct {
 	OpenedAt     *time.Time `json:"openedAt"`
 	FileMissing  bool       `json:"fileMissing"`
 	VersionsKept int        `json:"versionsKept"`
+	// AppID is the installed app that opens this document in a window of its
+	// own, so opening the row opens the app. Empty for every other document.
+	AppID string `json:"appID,omitempty"`
 }
 
 // FolderFact is one folder the app knows: trusted, served, synced from the

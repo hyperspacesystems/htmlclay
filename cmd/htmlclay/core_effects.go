@@ -381,6 +381,11 @@ func (a *app) runEffect(ctx context.Context, e appcore.Effect) *appcore.Refusal 
 			if doc.ID != e.DocumentID {
 				continue
 			}
+			// An installed app's file opens as the app, the way a double-click
+			// in the file manager opens it.
+			if a.openInstalledApp(doc.Path) {
+				return nil
+			}
 			if !doc.OpenNow {
 				// A row that is not open resolves its path from the record and
 				// nowhere else, then runs what file.open runs, with its refusals.

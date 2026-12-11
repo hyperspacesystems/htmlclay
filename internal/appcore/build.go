@@ -88,6 +88,7 @@ func Build(f Facts) Snapshot {
 			OpenedAt:     d.OpenedAt,
 			FileMissing:  d.FileMissing,
 			VersionsKept: d.VersionsKept,
+			AppID:        d.AppID,
 		}
 		if folder, ok := folderFact(f.Folders, d.FolderID); ok && folder.Origin.Kind != OriginLocal {
 			doc.Place = folder.Name

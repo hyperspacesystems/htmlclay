@@ -223,6 +223,7 @@ type Document struct {
 	OpenedAt     *time.Time `json:"openedAt"`
 	FileMissing  bool       `json:"fileMissing"`
 	VersionsKept int        `json:"versionsKept"`
+	AppID        string     `json:"appID,omitempty"`
 }
 
 // Folder origins.

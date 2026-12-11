@@ -520,6 +520,7 @@ func (a *app) documentFacts() []appcore.DocumentFact {
 	entries := a.recentEntries()
 	folders := a.folderFacts()
 	forgotten := a.forgottenPaths()
+	apps := a.windowedAppsByPath()
 	docs := make([]appcore.DocumentFact, 0, len(entries)+len(openURLs))
 	seen := make(map[string]bool, len(entries)+len(openURLs))
 	add := func(id, path string, openedAt *time.Time) {
@@ -542,6 +543,7 @@ func (a *app) documentFacts() []appcore.DocumentFact {
 			doc.FileMissing = true
 		}
 		doc.VersionsKept = a.versionsKept(path, folders)
+		doc.AppID = apps[canonicalPath(path)]
 		docs = append(docs, doc)
 	}
 
@@ -553,6 +555,22 @@ func (a *app) documentFacts() []appcore.DocumentFact {
 		add(recentID(reg.path), reg.path, nil)
 	}
 	return docs
+}
+
+// windowedAppsByPath maps each installed app's HTML file to the app's id, for
+// the apps that open in a window of their own while HTML file apps are on: a
+// Recent row for one of those files opens the app, as a double-click does.
+func (a *app) windowedAppsByPath() map[string]string {
+	apps := map[string]string{}
+	if a.htmlFileApps == nil || a.htmlFileApps.store == nil || !a.rt.cfg.HTMLFileAppsEnabled() {
+		return apps
+	}
+	for _, r := range a.htmlFileApps.store.List() {
+		if !r.Windowless {
+			apps[canonicalPath(r.DocumentPath)] = r.ID
+		}
+	}
+	return apps
 }
 
 // versionsKept answers how many versions a document has kept, remembering the
