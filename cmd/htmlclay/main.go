@@ -529,6 +529,9 @@ func main() {
 	if code, handled := serveDispatch(os.Args); handled {
 		os.Exit(code)
 	}
+	if code, handled := serviceDispatch(os.Args); handled {
+		os.Exit(code)
+	}
 	if code, handled := trustDispatch(os.Args); handled {
 		os.Exit(code)
 	}

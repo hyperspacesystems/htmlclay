@@ -287,6 +287,10 @@ func (a *app) handleInstanceCommand(cmd string) string {
 		return a.handleServeCommand(fields[1:])
 	case "stop-serving":
 		return a.handleStopServingCommand(fields[1:])
+	case "service-install":
+		return a.handleServiceInstallCommand(fields[1:])
+	case "service-install-status":
+		return a.handleServiceInstallStatus(fields[1:])
 	case "sync-connect", "sync-disconnect", "sync-pause", "sync-resume", "sync-preview", "sync-setup":
 		return a.handleSyncCommand(fields[0], fields[1:])
 	}

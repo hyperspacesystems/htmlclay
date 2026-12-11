@@ -148,6 +148,16 @@ func sendServeFrame(si platform.SingleInstance, frame string, stdout, stderr io.
 // sendInstanceFrame sends one frame for the htmlclay <command> command line. The
 // error it prints names only the frame's first word, which never carries a key.
 func sendInstanceFrame(si platform.SingleInstance, frame, command string, stdout, stderr io.Writer) int {
+	answer, code, ok := instanceAnswer(si, frame, command, stdout, stderr)
+	if !ok {
+		return code
+	}
+	return servePrintAnswer(answer, stdout, stderr)
+}
+
+// instanceAnswer sends one frame and returns the app's answer line. When no
+// answer came, it has printed why, ok is false and code is the exit code.
+func instanceAnswer(si platform.SingleInstance, frame, command string, stdout, stderr io.Writer) (answer string, code int, ok bool) {
 	answer, err := si.SendCommand(frame)
 	// "starting": the app holds the lock but runs no command yet, so this one ran
 	// nothing and is safe to send again. Someone who opens HTML Clay and types a
@@ -158,17 +168,17 @@ func sendInstanceFrame(si platform.SingleInstance, frame, command string, stdout
 	}
 	if err == nil && answer == platform.CommandStarting {
 		fmt.Fprintf(stderr, "htmlclay %s: HTML Clay is still starting; try again in a moment\n", command)
-		return serveExitNotRunning
+		return "", serveExitNotRunning, false
 	}
 	if errors.Is(err, platform.ErrNoAnswer) {
 		fmt.Fprintf(stdout, "the running HTML Clay predates htmlclay %s\n", command)
-		return serveExitTooOld
+		return "", serveExitTooOld, false
 	}
 	if err != nil {
 		fmt.Fprintf(stderr, "htmlclay %s: HTML Clay is not running: %v\n", strings.Fields(frame)[0], err)
-		return serveExitNotRunning
+		return "", serveExitNotRunning, false
 	}
-	return servePrintAnswer(answer, stdout, stderr)
+	return answer, serveExitOK, true
 }
 
 // instanceStartingWait is how long a command keeps resending while the app

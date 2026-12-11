@@ -54,17 +54,21 @@ const (
 // share one question make one app. declinedAt holds when the person last said
 // Don't install, per document.
 type htmlFileAppsHost struct {
-	store        *htmlfileapps.Store
-	appsFolder   string
-	template     string
-	hostApp      string
-	hostID       string
-	teamID       string
-	socketPath   string
-	listener     net.Listener
-	building     sync.Mutex
-	declinedMu   sync.Mutex
-	declinedAt   map[string]time.Time
+	store      *htmlfileapps.Store
+	appsFolder string
+	template   string
+	hostApp    string
+	hostID     string
+	teamID     string
+	socketPath string
+	listener   net.Listener
+	building   sync.Mutex
+	declinedMu sync.Mutex
+	declinedAt map[string]time.Time
+	// installs holds how each install app.install started ended, per
+	// document, so `htmlclay service install` can report the answer.
+	installsMu   sync.Mutex
+	installs     map[string]installOutcome
 	server       *htmlfileapps.Server
 	sweepMu      sync.Mutex
 	sweepPending bool
@@ -514,10 +518,13 @@ func (a *app) installAppEffect(path string) *appcore.Refusal {
 	d.declinedMu.Lock()
 	delete(d.declinedAt, abs)
 	d.declinedMu.Unlock()
+	d.startInstall(abs)
 	go func() {
-		if err := a.installHTMLFileApp(abs); err != nil {
+		err := a.installHTMLFileApp(abs)
+		if err != nil {
 			a.rt.logger.Printf("HTML file apps: %s was not installed: %v", filepath.Base(abs), err)
 		}
+		d.finishInstall(abs, err)
 	}()
 	return nil
 }
