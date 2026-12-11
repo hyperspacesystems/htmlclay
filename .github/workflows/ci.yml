@@ -64,7 +64,9 @@ jobs:
           node-version: "24"
 
       - name: Install the browser driver
-        run: npx --no-install playwright install --with-deps chromium
+        run: |
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod*
+          npx --no-install playwright install --with-deps chromium
 
       - name: Conformance gate
         run: npm run conformance
@@ -111,6 +113,7 @@ jobs:
       # virtual display to show it on.
       - name: Install desktop tooling
         run: |
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod*
           sudo apt-get update
           sudo apt-get install -y xvfb zenity xdotool dbus-x11 shared-mime-info desktop-file-utils xdg-utils libglib2.0-bin imagemagick jq
 

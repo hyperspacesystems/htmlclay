@@ -282,6 +282,7 @@ jobs:
         node-version: '24'
     - name: Install the browser driver
       run: |
+        sudo rm -f /etc/apt/sources.list.d/microsoft-prod*
         npm ci
         npx --no-install playwright install --with-deps chromium
     - name: Conformance gate
@@ -1082,6 +1083,7 @@ jobs:
         tar xzf "$GITHUB_WORKSPACE/retained/htmlclay-linux-amd64.tar.gz" -C "$GITHUB_WORKSPACE/retained/package"
     - name: Install desktop tooling
       run: |
+        sudo rm -f /etc/apt/sources.list.d/microsoft-prod*
         sudo apt-get update
         sudo apt-get install -y xvfb zenity xdotool dbus-x11 shared-mime-info desktop-file-utils xdg-utils libglib2.0-bin imagemagick jq
     - name: Install the browser driver
@@ -1150,6 +1152,7 @@ jobs:
         tar xzf "$GITHUB_WORKSPACE/retained/htmlclay-linux-amd64.tar.gz" -C "$GITHUB_WORKSPACE/retained/package"
     - name: Install desktop tooling
       run: |
+        sudo rm -f /etc/apt/sources.list.d/microsoft-prod*
         sudo apt-get update
         sudo apt-get install -y xvfb zenity xdotool dbus-x11 shared-mime-info desktop-file-utils xdg-utils libglib2.0-bin imagemagick jq
     - name: Install the browser driver
@@ -1225,6 +1228,7 @@ jobs:
         tar xzf "$GITHUB_WORKSPACE/retained/htmlclay-linux-amd64.tar.gz" -C "$GITHUB_WORKSPACE/retained/package"
     - name: Install desktop tooling
       run: |
+        sudo rm -f /etc/apt/sources.list.d/microsoft-prod*
         sudo apt-get update
         sudo apt-get install -y xvfb zenity xdotool dbus-x11 shared-mime-info desktop-file-utils xdg-utils libglib2.0-bin imagemagick jq
     - name: Install the browser driver
@@ -1293,6 +1297,7 @@ jobs:
         tar xzf "$GITHUB_WORKSPACE/retained/htmlclay-linux-amd64.tar.gz" -C "$GITHUB_WORKSPACE/retained/package"
     - name: Install desktop tooling
       run: |
+        sudo rm -f /etc/apt/sources.list.d/microsoft-prod*
         sudo apt-get update
         sudo apt-get install -y xvfb zenity xdotool dbus-x11 shared-mime-info desktop-file-utils xdg-utils libglib2.0-bin imagemagick jq
     - name: Install the browser driver
@@ -1361,6 +1366,7 @@ jobs:
         tar xzf "$GITHUB_WORKSPACE/retained/htmlclay-linux-amd64.tar.gz" -C "$GITHUB_WORKSPACE/retained/package"
     - name: Install desktop tooling
       run: |
+        sudo rm -f /etc/apt/sources.list.d/microsoft-prod*
         sudo apt-get update
         sudo apt-get install -y xvfb zenity xdotool dbus-x11 shared-mime-info desktop-file-utils xdg-utils libglib2.0-bin imagemagick jq
     - name: Install the browser driver
@@ -1429,6 +1435,7 @@ jobs:
         tar xzf "$GITHUB_WORKSPACE/retained/htmlclay-linux-arm64.tar.gz" -C "$GITHUB_WORKSPACE/retained/package"
     - name: Install desktop tooling
       run: |
+        sudo rm -f /etc/apt/sources.list.d/microsoft-prod*
         sudo apt-get update
         sudo apt-get install -y xvfb zenity xdotool dbus-x11 shared-mime-info desktop-file-utils xdg-utils libglib2.0-bin imagemagick jq
     - name: Install the browser driver
@@ -1497,6 +1504,7 @@ jobs:
         tar xzf "$GITHUB_WORKSPACE/retained/htmlclay-linux-arm64.tar.gz" -C "$GITHUB_WORKSPACE/retained/package"
     - name: Install desktop tooling
       run: |
+        sudo rm -f /etc/apt/sources.list.d/microsoft-prod*
         sudo apt-get update
         sudo apt-get install -y xvfb zenity xdotool dbus-x11 shared-mime-info desktop-file-utils xdg-utils libglib2.0-bin imagemagick jq
     - name: Install the browser driver
@@ -1572,6 +1580,7 @@ jobs:
         tar xzf "$GITHUB_WORKSPACE/retained/htmlclay-linux-arm64.tar.gz" -C "$GITHUB_WORKSPACE/retained/package"
     - name: Install desktop tooling
       run: |
+        sudo rm -f /etc/apt/sources.list.d/microsoft-prod*
         sudo apt-get update
         sudo apt-get install -y xvfb zenity xdotool dbus-x11 shared-mime-info desktop-file-utils xdg-utils libglib2.0-bin imagemagick jq
     - name: Install the browser driver
@@ -1640,6 +1649,7 @@ jobs:
         tar xzf "$GITHUB_WORKSPACE/retained/htmlclay-linux-arm64.tar.gz" -C "$GITHUB_WORKSPACE/retained/package"
     - name: Install desktop tooling
       run: |
+        sudo rm -f /etc/apt/sources.list.d/microsoft-prod*
         sudo apt-get update
         sudo apt-get install -y xvfb zenity xdotool dbus-x11 shared-mime-info desktop-file-utils xdg-utils libglib2.0-bin imagemagick jq
     - name: Install the browser driver
@@ -1708,6 +1718,7 @@ jobs:
         tar xzf "$GITHUB_WORKSPACE/retained/htmlclay-linux-arm64.tar.gz" -C "$GITHUB_WORKSPACE/retained/package"
     - name: Install desktop tooling
       run: |
+        sudo rm -f /etc/apt/sources.list.d/microsoft-prod*
         sudo apt-get update
         sudo apt-get install -y xvfb zenity xdotool dbus-x11 shared-mime-info desktop-file-utils xdg-utils libglib2.0-bin imagemagick jq
     - name: Install the browser driver
