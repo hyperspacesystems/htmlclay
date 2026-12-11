@@ -3,9 +3,9 @@
   "protocol": 1,
   "package": "0.19.0",
   "entry": {
-    "javascript": "main-WTHEX5CI.js",
+    "javascript": "main-UVZ235RF.js",
     "css": [
-      "main-BUVT4REF.css"
+      "main-WP7JW5ER.css"
     ]
   },
   "assets": [
@@ -55,14 +55,14 @@
       "sha256": "6e4f2958c3a7c4a80acde4e5a679abe7e01bc1e30b92be3c7a8b696ef401d101"
     },
     {
-      "path": "main-BUVT4REF.css",
-      "bytes": 425477,
-      "sha256": "1673ee46c2007c055a6fe75349b016e0c6b3f5fa627d75353ddbadc547e889bc"
+      "path": "main-UVZ235RF.js",
+      "bytes": 1967525,
+      "sha256": "15c30c9a4672ebea9906924cbb554016f90411757d4208e35eed3eb1ef5f2975"
     },
     {
-      "path": "main-WTHEX5CI.js",
-      "bytes": 1967521,
-      "sha256": "9a4f15a9d5f28325c36115446661acd4664f90ef5b4084fc3bcaf255c0268ee5"
+      "path": "main-WP7JW5ER.css",
+      "bytes": 425526,
+      "sha256": "0b0174ede467f623b80b3e39ca0bdfbec3a196f8ce20b5e4678a91eb99d6c21b"
     }
   ]
 }

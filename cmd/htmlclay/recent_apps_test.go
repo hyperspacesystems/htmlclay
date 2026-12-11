@@ -4,6 +4,8 @@ package main
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/panphora/htmlclay/internal/htmlfileapps"
@@ -11,9 +13,11 @@ import (
 )
 
 // A Recent row for an installed app's file says which app it is, and opening
-// the row opens the app the way a double-click does. Bug that fails it:
-// document.open serving the file in the browser, which every Recent list (the
-// Mac menu and panel, the tray, the dashboard) used to do.
+// the row opens the app the way a double-click does, from the dashboard too
+// after the app has saved. Bugs that fail it: document.open serving the file in
+// the browser, which every Recent list (the Mac menu and panel, the tray, the
+// dashboard) used to do; or the dashboard refusing the row because a save
+// renamed a new file over the one the record was made with.
 func TestRecentRowOfAnInstalledAppOpensTheApp(t *testing.T) {
 	r := newBridgeRig(t, appBridgeHTML)
 	a := r.a
@@ -50,5 +54,28 @@ func TestRecentRowOfAnInstalledAppOpensTheApp(t *testing.T) {
 	}
 	if len(browsed) != 0 {
 		t.Fatalf("document.open also sent the file to the browser: %v", browsed)
+	}
+
+	data, err := os.ReadFile(r.doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved := filepath.Join(filepath.Dir(r.doc), ".saving.htmlclay")
+	if err := os.WriteFile(saved, data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(saved, r.doc); err != nil {
+		t.Fatal(err)
+	}
+	if _, refusal := a.do(context.Background(), coreAction(t, "open-app-row-dashboard", "document.open", map[string]string{"id": row.ID}), ChannelDashboard); refusal != nil {
+		t.Fatalf("the dashboard could not open the app after a save: %+v", refusal)
+	}
+	select {
+	case id := <-opened:
+		if id != r.rec.ID {
+			t.Fatalf("the dashboard opened app %q, want %q", id, r.rec.ID)
+		}
+	default:
+		t.Fatal("the dashboard did not open the installed app after a save")
 	}
 }

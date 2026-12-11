@@ -543,7 +543,9 @@ func (a *app) documentFacts() []appcore.DocumentFact {
 			doc.FileMissing = true
 		}
 		doc.VersionsKept = a.versionsKept(path, folders)
-		doc.AppID = apps[canonicalPath(path)]
+		if len(apps) > 0 {
+			doc.AppID = apps[canonicalPath(path)]
+		}
 		docs = append(docs, doc)
 	}
 
@@ -794,6 +796,13 @@ func (a *app) reopenRefusal(id string) *appcore.Refusal {
 		return nil
 	}
 	if info, err := os.Stat(entry.Path); err != nil || !info.Mode().IsRegular() {
+		return nil
+	}
+	// An installed app's file opens as the app, whose own launch checks its
+	// code, as app.open does from the dashboard. HTML Clay's own saves rename a
+	// new file over the old one, so the identity alone would refuse every app
+	// that has ever saved.
+	if r, ok := a.installedAppAtPath(entry.Path); ok && !r.Windowless && a.rt.cfg.HTMLFileAppsEnabled() {
 		return nil
 	}
 	if platform.DirIdentity(entry.Path) != entry.Identity {

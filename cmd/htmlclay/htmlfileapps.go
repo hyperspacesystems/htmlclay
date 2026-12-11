@@ -1124,8 +1124,8 @@ func removeAppDataWithRetry(paths []string, done <-chan struct{}) {
 // double-click in Finder should. It reports false when there is none or it
 // would not open, so the file opens in the browser as before.
 func (a *app) openInstalledApp(path string) bool {
-	r, ok := a.findHTMLFileApp(path, true)
-	if !ok || r.Windowless {
+	r, ok := a.windowedAppFor(path)
+	if !ok {
 		return false
 	}
 	if err := a.openApp(r); err != nil {
@@ -1133,6 +1133,19 @@ func (a *app) openInstalledApp(path string) bool {
 		return false
 	}
 	return true
+}
+
+// windowedAppFor is the installed app that opens the HTML file at path in a
+// window of its own, while HTML file apps are on.
+func (a *app) windowedAppFor(path string) (htmlfileapps.Record, bool) {
+	if a.htmlFileApps == nil || !a.rt.cfg.HTMLFileAppsEnabled() {
+		return htmlfileapps.Record{}, false
+	}
+	r, ok := a.findHTMLFileApp(path, true)
+	if !ok || r.Windowless {
+		return htmlfileapps.Record{}, false
+	}
+	return r, true
 }
 
 // How long HTML Clay waits on an open app window: to save before HTML Clay

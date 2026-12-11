@@ -382,8 +382,15 @@ func (a *app) runEffect(ctx context.Context, e appcore.Effect) *appcore.Refusal 
 				continue
 			}
 			// An installed app's file opens as the app, the way a double-click
-			// in the file manager opens it.
-			if a.openInstalledApp(doc.Path) {
+			// in the file manager opens it. A missing file keeps its own answer.
+			if r, ok := a.windowedAppFor(doc.Path); ok && !doc.FileMissing {
+				if err := a.openApp(r); err != nil {
+					a.rt.logger.Printf("Could not open %s: %v", r.LauncherPath, err)
+					refusal := appRefusal(err)
+					refusal.SubjectID = doc.ID
+					return refusal
+				}
+				a.noteOpen(doc.Path, recents.HowFile, true)
 				return nil
 			}
 			if !doc.OpenNow {
