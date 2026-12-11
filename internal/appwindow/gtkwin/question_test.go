@@ -30,21 +30,24 @@ func TestGTKQuestionKeyAndFocusRules(t *testing.T) {
 	}
 
 	for _, enter := range []uint32{keyReturn, keyKPEnter, keyISOEnter} {
-		if act := decideGTKQuestionKey(enter, "button", "deny"); !act.Consume || !act.Cancel {
+		if act := decideGTKQuestionKey(enter, "button", "deny", true); !act.Consume || !act.Cancel {
 			t.Fatalf("enter %#x on button = %+v, want Consume && Cancel", enter, act)
 		}
-		if act := decideGTKQuestionKey(enter, "entry", "deny"); !act.Consume || act.Cancel {
+		if act := decideGTKQuestionKey(enter, "entry", "deny", true); !act.Consume || act.Cancel {
 			t.Fatalf("enter %#x on entry = %+v, want consumed without cancel", enter, act)
 		}
-		if act := decideGTKQuestionKey(enter, "expander", "deny"); act.Consume || act.Cancel {
+		if act := decideGTKQuestionKey(enter, "expander", "deny", true); act.Consume || act.Cancel {
 			t.Fatalf("enter %#x on expander = %+v, want propagated to GtkExpander", enter, act)
 		}
 	}
-	if act := decideGTKQuestionKey(keyEscapeVal, "entry", "deny"); !act.Consume || !act.Cancel {
+	if act := decideGTKQuestionKey(keyEscapeVal, "entry", "deny", true); !act.Consume || !act.Cancel {
 		t.Fatalf("Escape = %+v, want Consume && Cancel", act)
 	}
-	if act := decideGTKQuestionKey(' ', "button", "deny"); act.Consume || act.Cancel {
+	if act := decideGTKQuestionKey(' ', "button", "deny", true); act.Consume || act.Cancel {
 		t.Fatalf("Space = %+v, want propagated so Space activates focused enabled button", act)
+	}
+	if got := decideGTKQuestionKey(keyReturn, "button", "deny", false); got.Cancel || !got.Consume {
+		t.Fatalf("Return on a question that is not dangerous = %+v, want consumed and nothing pressed", got)
 	}
 	if got := joinGTKChangesText([]string{"-a", "+b"}); got != "-a\n+b" {
 		t.Fatalf("joinGTKChangesText = %q, want -a\\n+b", got)

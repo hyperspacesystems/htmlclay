@@ -504,11 +504,12 @@ public struct WireRequest: Codable, Equatable, Sendable {
     public var replaceService: String?
     public var preferFile: Bool?
     public var serviceWarning: String?
+    public var aiRead: AIRead? = nil
 
     enum CodingKeys: String, CodingKey {
         case id, kind, revision, documentID, document, program, folder, path, detail, answers, attention, origin, owner,
              mayAskFor, addresses, clipboardBackground, power, target, loads, codeChange, typed, action, fixes,
-             service, serviceName, serviceSummary, serviceOps, replaceService, preferFile, serviceWarning
+             service, serviceName, serviceSummary, serviceOps, replaceService, preferFile, serviceWarning, aiRead
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -543,6 +544,7 @@ public struct WireRequest: Codable, Equatable, Sendable {
         try container.encodeIfPresent(replaceService, forKey: .replaceService)
         try container.encodeIfPresent(preferFile, forKey: .preferFile)
         try container.encodeIfPresent(serviceWarning, forKey: .serviceWarning)
+        try container.encodeIfPresent(aiRead, forKey: .aiRead)
     }
 }
 
@@ -700,6 +702,10 @@ public struct WirePreferences: Codable, Equatable, Sendable {
     public var offlinePolicy: WireOfflinePolicy?
     /// Whether HTML files may send to agent sessions. Nil from a host older than this round.
     public var agentSessions: Bool?
+    /// Whether installing an app from elsewhere starts an AI read of it. Nil from an older host, or off.
+    public var aiReadApps: Bool?
+    /// Whether the danger switch is on. Nil from a host older than this round.
+    public var dangerApps: Bool?
 }
 
 public struct WireLinkedFile: Codable, Equatable, Sendable {

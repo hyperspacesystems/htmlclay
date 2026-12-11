@@ -168,6 +168,7 @@ func (p *fakePolicy) AIEditEngines() (string, map[string][]string)  { return "",
 func (p *fakePolicy) AIEditModels() map[string]string               { return nil }
 func (p *fakePolicy) AIEditEfforts() map[string]string              { return nil }
 func (*fakePolicy) NoteAIEditResult(string, string, string, string) {}
+func (*fakePolicy) NoteRetiredHelper()                              {}
 func (*fakePolicy) NoteDocumentSaved(string, []byte)                {}
 
 func newFakeCore(t *testing.T) (*Core, *fakeDocs, *fakePolicy, string) {

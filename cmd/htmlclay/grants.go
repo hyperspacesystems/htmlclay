@@ -3,7 +3,6 @@ package main
 import (
 	"encoding/json"
 	"fmt"
-	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
@@ -16,10 +15,12 @@ import (
 
 // On Windows and Linux the dashboard is the settings window, so a page there
 // may ask for something that gives access: trust a folder, serve one, connect
-// sync. The page never decides it. The host shows a dialog the system draws,
-// with words from copy.go and facts the host holds, and what gives the access
-// (a folder, a file, the sync key) is chosen or typed in that dialog and never
-// sent by the page. The page's request is answered "pending" at once; when the
+// sync. The page never decides it. The host shows a dialog the system draws
+// only where the person must choose or type what gives the access (a folder, a
+// file, the sync key) or confirm a command that will run; a plain click in the
+// dashboard runs the rest at once (directGrantFields). Words come from copy.go
+// and facts the host holds, and what gives the access is chosen or typed in
+// that dialog and never sent by the page. The page's request is answered "pending" at once; when the
 // person says yes the action runs as a tray action and the change reaches the
 // page on the snapshot stream. One such dialog is open at a time.
 //
@@ -28,15 +29,10 @@ import (
 
 // grantArgs is the part of a grant action's arguments the host reads.
 type grantArgs struct {
-	ID         string `json:"id"`
-	ProgramID  string `json:"programID"`
-	DocumentID string `json:"documentID"`
-	On         *bool  `json:"on"`
-	Existing   bool   `json:"existing"`
-	Name       string `json:"name"`
-	Command    string `json:"command"`
-	Power      string `json:"power"`
-	Prompt     string `json:"prompt"`
+	ID       string `json:"id"`
+	Existing bool   `json:"existing"`
+	Command  string `json:"command"`
+	On       *bool  `json:"on"`
 }
 
 // grantFields is every grant a dashboard page may ask for where the host
@@ -51,21 +47,41 @@ var grantFields = map[string][]string{
 	"aiEdit.setCustom": {"command"},
 	"file.open":        {},
 	"app.install":      {},
-	"folder.merge":     {"id"},
 	"folder.relink":    {"id"},
 	"folder.serve":     {"id"},
-	"folder.setShared": {"id", "on"},
-	"folder.setSynced": {"id", "on"},
 	"folder.setUpTeam": {"id", "existing"},
 	"folder.trust":     {},
-	"move.start":       {"folderIDs"},
-	"program.askAgain": {"programID", "documentID"},
 	"app.locate":       {"id"},
+	"sync.connect":     {},
+	"apps.setDanger":   {"on"},
+}
+
+// directGrantFields is every grant a dashboard page on Windows and Linux runs
+// at once, with the exact argument names each takes. The dashboard API admits
+// only the dashboard's own page (the entry page's token, its session and a
+// same-origin request), so the person's click there is the answer and no
+// second dialog asks again (David, 2026-12-02). Each one's arguments say all
+// it does; a grant that needs something a page must never send (a path, the
+// sync key, a command to run) stays in grantFields with the host's dialog.
+// folder.serve runs here only with an id; without one it opens the picker.
+var directGrantFields = map[string][]string{
+	"app.claimFile":    {"id"},
+	"request.answer":   {"id", "revision", "answer", "text"},
+	"app.new":          {"prompt", "folder"},
 	"app.allowAsking":  {"id", "power"},
 	"app.setAskAI":     {"id", "on"},
 	"app.setShared":    {"id", "on"},
-	"app.new":          {"prompt"},
-	"sync.connect":     {},
+	"folder.serve":     {"id"},
+	"folder.setShared": {"id", "on"},
+	"folder.setSynced": {"id", "on"},
+	"folder.merge":     {"id"},
+	"program.askAgain": {"programID", "documentID"},
+	"move.start":       {"folderIDs"},
+}
+
+// appGrant is a grant only a host that installs HTML file apps offers.
+func appGrant(typ string) bool {
+	return strings.HasPrefix(typ, "app.") || typ == "request.answer"
 }
 
 // dashboardGrant answers a grant action that came from a dashboard page. It
@@ -119,21 +135,13 @@ func (a *app) dashboardGrant(action appcore.Action) *appcore.Refusal {
 	return &appcore.Refusal{Code: appcore.RefusePending}
 }
 
-// dashboardDirectGrant runs the grants a page may answer itself on a host that
-// installs HTML file apps: answering a document's own request, and claiming the
-// file an app was installed from. Everything the person grants is still chosen
-// here or in the question the action raises, never by the page.
+// dashboardDirectGrant runs, on Windows and Linux, the grants a click in the
+// dashboard answers by itself (directGrantFields). Everything the person
+// grants is named in the arguments or chosen in the question the action
+// raises, never a path the page sends.
 func (a *app) dashboardDirectGrant(action appcore.Action) (bool, *appcore.Refusal) {
-	if a.shell || !a.nativeGrants || !htmlfileapps.Available() {
-		return false, nil
-	}
-	var allowed []string
-	switch action.Type {
-	case "app.claimFile":
-		allowed = []string{"id"}
-	case "request.answer":
-		allowed = []string{"id", "revision", "answer", "text"}
-	default:
+	allowed, ok := directGrantFields[action.Type]
+	if a.shell || !a.nativeGrants || !ok || (appGrant(action.Type) && !htmlfileapps.Available()) {
 		return false, nil
 	}
 	raw := map[string]any{}
@@ -141,6 +149,9 @@ func (a *app) dashboardDirectGrant(action appcore.Action) (bool, *appcore.Refusa
 		if json.Unmarshal(action.Args, &raw) != nil {
 			return true, &appcore.Refusal{Code: appcore.RefuseBadArguments}
 		}
+	}
+	if id, _ := raw["id"].(string); action.Type == "folder.serve" && id == "" {
+		return false, nil
 	}
 	for name := range raw {
 		if !slices.Contains(allowed, name) {
@@ -170,8 +181,6 @@ func (a *app) grantFlow(typ string, args grantArgs, raw map[string]any) func() {
 		}
 		return appcore.Folder{}, false
 	}
-	on := func(flag *bool) bool { return flag != nil && *flag }
-
 	switch typ {
 	case "folder.trust":
 		return func() { a.pickAndTrustFolder() }
@@ -190,11 +199,7 @@ func (a *app) grantFlow(typ string, args grantArgs, raw map[string]any) func() {
 		if args.ID == "" {
 			return func() { a.pickAndServeFolder() }
 		}
-		f, ok := folder()
-		if !ok {
-			return nil
-		}
-		return a.confirmedGrant(typ, raw, fmt.Sprintf(appcore.TextGrantServe, f.Path), appcore.TextGrantServeYes)
+		return nil
 	case "folder.relink":
 		f, ok := folder()
 		if !ok {
@@ -207,30 +212,6 @@ func (a *app) grantFlow(typ string, args grantArgs, raw map[string]any) func() {
 			return nil
 		}
 		return func() { a.grantTeamFolder(f.ID, args.Existing) }
-	case "folder.setShared":
-		f, ok := folder()
-		if !ok || f.Shared == nil || on(args.On) {
-			return nil
-		}
-		return a.confirmedGrant(typ, raw, fmt.Sprintf(appcore.TextGrantSharedOff, f.Path, f.Shared.Service), appcore.TextGrantSharedOffYes)
-	case "folder.setSynced", "folder.merge":
-		f, ok := folder()
-		if !ok {
-			return nil
-		}
-		switch {
-		case typ == "folder.merge":
-			return a.confirmedGrant(typ, raw, fmt.Sprintf(appcore.TextGrantMerge, f.Path), appcore.TextGrantMergeYes)
-		case typ == "folder.setSynced" && on(args.On):
-			return a.confirmedGrant(typ, raw, fmt.Sprintf(appcore.TextGrantSync, f.Path), appcore.TextGrantSyncYes)
-		}
-		// Turning access off needs no question.
-		return func() { a.runGrant(typ, raw) }
-	case "program.askAgain":
-		if args.ProgramID != appcore.DocumentTrustProgram || args.DocumentID == "" || !slices.Contains(snap.DeniedDocuments, args.DocumentID) {
-			return nil
-		}
-		return a.confirmedGrant(typ, raw, fmt.Sprintf(appcore.TextGrantAskDocumentAgain, args.DocumentID), appcore.TextGrantAskAgainYes)
 	case "app.install":
 		if !snap.Host.AppsAvailable {
 			return nil
@@ -260,41 +241,13 @@ func (a *app) grantFlow(typ string, args grantArgs, raw map[string]any) func() {
 				a.runGrant("app.locate", map[string]any{"id": app.ID, "path": path})
 			}
 		}
-	case "app.allowAsking":
-		app, ok := installedApp()
-		if !snap.Host.AppsAvailable || !ok || args.Power == "" {
-			return nil
-		}
-		return a.confirmedGrant(typ, raw, fmt.Sprintf(appcore.TextGrantAppAllowAsking, app.Name, args.Power), appcore.TextGrantAppAllowAskingYes)
-	case "app.setShared":
-		app, ok := installedApp()
-		if !ok || app.Shared == nil || on(args.On) {
-			return nil
-		}
-		return a.confirmedGrant(typ, raw, fmt.Sprintf(appcore.TextGrantSharedOff, filepath.Dir(app.Path), app.Shared.Service), appcore.TextGrantSharedOffYes)
-	case "app.setAskAI":
-		app, ok := installedApp()
-		if !snap.Host.AppsAvailable || !ok || !on(args.On) {
-			return nil
-		}
-		return a.confirmedGrant(typ, raw, fmt.Sprintf(appcore.TextGrantAppSetAskAI, app.Name), appcore.TextGrantAppSetAskAIYes)
-	case "app.new":
-		if !snap.Host.AppsAvailable {
-			return nil
-		}
-		prompt := strings.TrimSpace(args.Prompt)
-		if prompt == "" {
-			return nil
-		}
-		preview := prompt
-		if runes := []rune(preview); len(runes) > 200 {
-			preview = string(runes[:200]) + "…"
-		}
-		return a.confirmedGrant(typ, map[string]any{"prompt": prompt}, fmt.Sprintf(appcore.TextGrantAppNew, preview), appcore.TextGrantAppNewYes)
 	case "aiEdit.setCustom":
 		return a.confirmedGrant(typ, raw, fmt.Sprintf(appcore.TextGrantCustomCommand, strings.TrimSpace(args.Command)), appcore.TextGrantCustomCommandYes)
-	case "move.start":
-		return a.confirmedGrant(typ, raw, appcore.TextGrantMove, appcore.TextGrantMoveYes)
+	case "apps.setDanger":
+		if args.On == nil || !*args.On {
+			return nil
+		}
+		return a.confirmedGrant(typ, raw, appcore.TextGrantDangerOn, appcore.TextGrantDangerOnYes)
 	case "sync.connect":
 		return func() {
 			key, ok, err := a.promptSecret(appcore.TextGrantConnectTitle, appcore.TextGrantConnectMessage)
@@ -461,7 +414,10 @@ func nativeDashboardSnapshot(s appcore.Snapshot) appcore.Snapshot {
 }
 
 func dashboardDirectOffered(typ string, s appcore.Snapshot) bool {
-	return s.Host.AppsAvailable && (typ == "request.answer" || typ == "app.claimFile")
+	if _, ok := directGrantFields[typ]; !ok {
+		return false
+	}
+	return !appGrant(typ) || s.Host.AppsAvailable
 }
 
 func grantOffered(typ string) bool {

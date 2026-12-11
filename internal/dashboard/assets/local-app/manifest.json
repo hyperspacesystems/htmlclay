@@ -1,11 +1,11 @@
 {
   "version": 1,
   "protocol": 1,
-  "package": "0.18.0",
+  "package": "0.19.0",
   "entry": {
-    "javascript": "main-US54TI35.js",
+    "javascript": "main-FMV4XGFI.js",
     "css": [
-      "main-QS2Z7CXS.css"
+      "main-NDIN6YOD.css"
     ]
   },
   "assets": [
@@ -55,14 +55,14 @@
       "sha256": "6e4f2958c3a7c4a80acde4e5a679abe7e01bc1e30b92be3c7a8b696ef401d101"
     },
     {
-      "path": "main-QS2Z7CXS.css",
-      "bytes": 425137,
-      "sha256": "271c4f9ee34ec93b727c21942e4c6f2d9e59a61da4aaf084a4a68d7834983786"
+      "path": "main-FMV4XGFI.js",
+      "bytes": 1967082,
+      "sha256": "55e2dd70ddeb9146b07e773829381d12ada43f6342b905f99bd10b1bb9703a29"
     },
     {
-      "path": "main-US54TI35.js",
-      "bytes": 1962817,
-      "sha256": "be9a581b73b8fa81417740101bbf8423a63be54b0e1c9731512610fca3244132"
+      "path": "main-NDIN6YOD.css",
+      "bytes": 425187,
+      "sha256": "3a0878b85aa592991a1ba6cc61e3f20418d566a6c8fd9ab1544ae054684f585f"
     }
   ]
 }

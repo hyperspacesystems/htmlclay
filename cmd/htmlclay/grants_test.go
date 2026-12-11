@@ -122,7 +122,7 @@ func TestDashboardGrantDoesNothingWhenThePersonSaysNo(t *testing.T) {
 	_ = dir
 }
 
-func TestDashboardGrantWithAnIDIsConfirmedWithTheHostsOwnWords(t *testing.T) {
+func TestDashboardServesAFolderWithAnIDAtOnce(t *testing.T) {
 	c, dir := grantDashboard(t)
 	// A folder trusted but not served, as one the serve rules refused once is.
 	if err := c.app.trustFolderOnlyForTest(dir); err != nil {
@@ -138,35 +138,20 @@ func TestDashboardGrantWithAnIDIsConfirmedWithTheHostsOwnWords(t *testing.T) {
 		t.Fatal("the trusted folder is not in the snapshot")
 	}
 
-	type question struct{ title, message, affirmative string }
-	asked := make(chan question, 2)
-	yes := false
 	c.app.rt.confirmTrust = func(title, message, affirmative string) (bool, error) {
-		asked <- question{title, message, affirmative}
-		return yes, nil
+		t.Errorf("serving %s asked %q", dir, message)
+		return false, nil
 	}
-	if status, body := c.act("s1", "folder.serve", map[string]any{"id": id}); status != http.StatusAccepted {
-		t.Fatalf("folder.serve = %d %s", status, body)
+	if status, body := c.act("s1", "folder.serve", map[string]any{"id": id}); status != http.StatusOK {
+		t.Fatalf("folder.serve = %d %s, want it run now", status, body)
 	}
-	q := <-asked
-	if q.title != appcore.TextGrantTitle || !strings.Contains(q.message, dir) || q.affirmative != appcore.TextGrantServeYes {
-		t.Fatalf("the question was %+v; want the folder's own path in it", q)
-	}
-	grantWait(t, "the dialog to be done", func() bool { return !c.app.grantOpen.Load() })
-	if served := c.app.rt.cfg.ServedFolderList(); len(served) != 0 {
-		t.Fatalf("the person said no and the folder is served: %v", served)
+	if served := c.app.rt.cfg.ServedFolderList(); len(served) != 1 {
+		t.Fatalf("the served folders = %v, want the chosen folder", served)
 	}
 
-	yes = true
-	if status, body := c.act("s2", "folder.serve", map[string]any{"id": id}); status != http.StatusAccepted {
-		t.Fatalf("folder.serve = %d %s", status, body)
-	}
-	<-asked
-	grantWait(t, "the folder to be served", func() bool { return len(c.app.rt.cfg.ServedFolderList()) == 1 })
-
-	// An id that names nothing opens no dialog.
-	status, body := c.act("s3", "folder.serve", map[string]any{"id": "no-such-folder"})
-	if code := refusalOf(t, status, body); code != appcore.RefuseBadArguments {
+	// An id that names nothing opens no dialog and serves nothing.
+	status, body := c.act("s2", "folder.serve", map[string]any{"id": "no-such-folder"})
+	if code := refusalOf(t, status, body); code != appcore.RefuseNoSuchFolder {
 		t.Fatalf("folder.serve for an unknown id = %s", code)
 	}
 }

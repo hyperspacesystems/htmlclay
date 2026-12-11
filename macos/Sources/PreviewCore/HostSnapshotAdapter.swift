@@ -224,7 +224,8 @@ public enum HostSnapshotAdapter {
             serviceOps: wire.serviceOps,
             replaceService: wire.replaceService,
             preferFile: wire.preferFile,
-            serviceWarning: wire.serviceWarning
+            serviceWarning: wire.serviceWarning,
+            aiRead: wire.aiRead
         )
     }
 
@@ -289,7 +290,9 @@ public enum HostSnapshotAdapter {
             htmlFileApps: wire.htmlFileApps ?? true,
             offlineCopies: wire.offlineCopies ?? true,
             offlinePolicy: offlinePolicy(wire.offlinePolicy),
-            agentSessions: wire.agentSessions ?? true
+            agentSessions: wire.agentSessions ?? true,
+            aiReadApps: wire.aiReadApps ?? false,
+            dangerApps: wire.dangerApps ?? false
         )
     }
 

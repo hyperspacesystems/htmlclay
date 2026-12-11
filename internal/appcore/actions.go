@@ -139,13 +139,16 @@ var ActionClasses = map[string]Class{
 	// is a revoke; off lets new code run without asking, a grant.
 	"folder.setShared": ClassGrant,
 	"app.setShared":    ClassGrant,
+	// The danger switch: on lets every app from somewhere else act as yours,
+	// a grant; off is a revoke. ClassOf reads the argument.
+	"apps.setDanger": ClassGrant,
 }
 
 // ClassOf is the class of one action, reading the switch for the types whose class
-// depends on it: "on" for two of them. An unknown type is 0.
+// depends on it: "on" for three of them. An unknown type is 0.
 func ClassOf(a Action) Class {
 	class := ActionClasses[a.Type]
-	if a.Type == "folder.setSynced" || a.Type == "app.setAskAI" {
+	if a.Type == "folder.setSynced" || a.Type == "app.setAskAI" || a.Type == "apps.setDanger" {
 		var args struct {
 			On bool `json:"on"`
 		}
@@ -178,6 +181,7 @@ var preferenceKeys = map[string]string{
 	"offlinePolicy": "offlinePolicy",
 	"htmlFileApps":  "bool",
 	"agentSessions": "bool",
+	"aiReadApps":    "bool",
 
 	"programsRetiredNotice": "bool",
 }
@@ -301,6 +305,7 @@ type actionArgs struct {
 	Power        string   `json:"power"`
 	Version      string   `json:"version"`
 	Prompt       string   `json:"prompt"`
+	Folder       string   `json:"folder"`
 }
 
 // conflictChoices is which copies Local's resolveConflict can keep for each
@@ -533,7 +538,18 @@ func Plan(f Facts, a Action) ([]Effect, *Refusal) {
 		if strings.TrimSpace(args.Prompt) == "" {
 			return bad("prompt")
 		}
-		return one(Effect{Type: a.Type, Prompt: args.Prompt})
+		path := ""
+		if args.Folder != "" {
+			ff, refusal := folderArg(f, args.Folder)
+			if refusal != nil {
+				return nil, refusal
+			}
+			if ff.Path == "" {
+				return bad("folder")
+			}
+			path = ff.Path
+		}
+		return one(Effect{Type: a.Type, Prompt: args.Prompt, Path: path})
 	case "app.newStop":
 		return one(Effect{Type: a.Type})
 	case "aiEdit.setCustom":
@@ -555,6 +571,11 @@ func Plan(f Facts, a Action) ([]Effect, *Refusal) {
 			return bad("ids")
 		}
 		return one(Effect{Type: a.Type, IDs: args.IDs})
+	case "apps.setDanger":
+		if args.On == nil {
+			return bad("on")
+		}
+		return one(Effect{Type: a.Type, On: *args.On})
 	case "prefs.set":
 		kind, ok := preferenceKeys[args.Key]
 		if !ok {

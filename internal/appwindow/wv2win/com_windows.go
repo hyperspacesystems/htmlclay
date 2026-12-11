@@ -156,6 +156,8 @@ const (
 	wsExAppWindow     = 0x00040000
 
 	ssNoPrefix              = 0x0080
+	ssLeftNoWordWrap        = 0x000C
+	ssEndEllipsis           = 0x4000
 	esMultiline             = 0x0004
 	esAutoVScroll           = 0x0040
 	esReadOnly              = 0x0800

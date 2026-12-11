@@ -256,6 +256,8 @@ func (a *app) facts() appcore.Facts {
 		OfflineCopies:     a.rt.cfg.OfflineCopies(),
 		OfflinePolicy:     offlinePolicyOf(a.rt.cfg.OfflineSettings()),
 		AgentSessions:     a.rt.cfg.AgentSessionsEnabled(),
+		AIReadApps:        a.rt.cfg.AIReadAppsEnabled(),
+		DangerApps:        a.rt.cfg.DangerAppsOn(),
 	}
 	f.LinkedFiles = a.linkedFilesFacts()
 	f.Offline = a.offlineFacts()
@@ -308,14 +310,26 @@ func (a *app) hasAIToolsFolders() bool {
 	return false
 }
 
+// noteRetiredProgramUsed records that a page asked for a retired program, so
+// the home notice shows for everyone who used one, built-in programs included
+// (David, 2026-12-02).
+func (a *app) noteRetiredProgramUsed() {
+	if a.rt.cfg.RetiredProgramUsed() {
+		return
+	}
+	a.rt.cfg.SetRetiredProgramUsed()
+	a.saveConfig("a page asked for a retired program")
+	a.changed()
+}
+
 // shouldShowProgramsRetiredNotice is the one-time banner's condition: the
-// person has not dismissed it, and they had registered programs or let a page
-// use AI tools in a folder.
+// person has not dismissed it, and they had registered programs, or let a page
+// use AI tools in a folder, or a page asked for a retired program since.
 func (a *app) shouldShowProgramsRetiredNotice() bool {
 	if a.rt.cfg.ProgramsRetiredNoticeDismissed() {
 		return false
 	}
-	return len(a.rt.cfg.HelperProgramList()) > 0 || a.hasAIToolsFolders()
+	return len(a.rt.cfg.HelperProgramList()) > 0 || a.hasAIToolsFolders() || a.rt.cfg.RetiredProgramUsed()
 }
 
 // folderFacts lists the trusted folders in config order, then any served folder

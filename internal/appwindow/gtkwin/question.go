@@ -372,7 +372,7 @@ func handleQuestionKeyval(id int, keyval uint32) uintptr {
 		}
 	}
 	kind := classifyGTKQuestionFocus(focus, dlg.win, dlg.entry, dlg.textView, dlg.buttons, dlg.expander != 0)
-	act := decideGTKQuestionKey(keyval, kind, dlg.q.CancelAnswer)
+	act := decideGTKQuestionKey(keyval, kind, dlg.q.CancelAnswer, dlg.q.ReturnCancels)
 	if act.Cancel {
 		dlg.submitCancel()
 		return 1

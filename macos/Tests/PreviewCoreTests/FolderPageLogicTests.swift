@@ -132,6 +132,29 @@ final class FolderPageLogicTests: XCTestCase {
         XCTAssertEqual(unmarked(question.confirm), unmarked(try host("TextGrantSharedOffYes")))
     }
 
+    // Guards that the Mac asks before the danger switch turns on, in the
+    // host's words (TextGrantDangerOn and TextGrantDangerOnYes in
+    // internal/appcore/copy.go, the "COPY: " markers aside), and turns it off
+    // without asking. Bugs that fail it: one side's warning changed alone, or
+    // the switch turning on with one click on the Mac.
+    func testTheDangerQuestionUsesTheHostsWords() throws {
+        XCTAssertNil(AppsControls.dangerQuestion(on: false))
+        let question = try XCTUnwrap(AppsControls.dangerQuestion(on: true))
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let copy = try String(contentsOf: root.appendingPathComponent("internal/appcore/copy.go"), encoding: .utf8)
+        func host(_ name: String) throws -> String {
+            let line = try XCTUnwrap(copy.split(separator: "\n").first { $0.contains("\t" + name + " ") && $0.contains("= \"") },
+                                     "\(name) not in copy.go")
+            let start = line.index(after: try XCTUnwrap(line.firstIndex(of: "\"")))
+            let end = try XCTUnwrap(line.lastIndex(of: "\""))
+            return String(line[start..<end]).replacingOccurrences(of: "\\n", with: "\n")
+        }
+        let unmarked = { (s: String) in s.replacingOccurrences(of: "COPY: ", with: "") }
+        XCTAssertEqual(unmarked(question.title + "\n\n" + question.message), unmarked(try host("TextGrantDangerOn")))
+        XCTAssertEqual(unmarked(question.confirm), unmarked(try host("TextGrantDangerOnYes")))
+    }
+
     func testCascadingStopTrustingRequiresConfirmOnlyWhenSynced() {
         XCTAssertEqual(FolderControls.stopTrustingDecision(for: folder(served: false, synced: false)), .immediate)
         XCTAssertEqual(FolderControls.stopTrustingDecision(for: folder(served: true, synced: false)), .immediate)

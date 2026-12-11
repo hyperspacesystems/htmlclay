@@ -568,6 +568,9 @@ func (a *app) serviceForCall(service string) (htmlfileapps.Record, svcrun.Spec, 
 	if d == nil {
 		return htmlfileapps.Record{}, svcrun.Spec{}, pageFail(svcrun.CodeNotInstalled, "")
 	}
+	if !a.rt.cfg.HTMLFileAppsEnabled() {
+		return htmlfileapps.Record{}, svcrun.Spec{}, pageFail("unavailable", appsOffMessage)
+	}
 	rec, ok := d.store.ByServiceName(service)
 	if !ok || rec.Owner != htmlfileapps.OwnerYours {
 		return htmlfileapps.Record{}, svcrun.Spec{}, pageFail(svcrun.CodeNotInstalled, "")
@@ -975,7 +978,7 @@ func (s *appSession) authorizeServiceCaller(ctx context.Context, c *appCall, app
 		}
 		return true
 	}
-	if d.isQuiet(appRec.ID, key) {
+	if !userStarted(ctx) && d.isQuiet(appRec.ID, key) {
 		s.failWith(id, "caller_denied", "")
 		return false
 	}

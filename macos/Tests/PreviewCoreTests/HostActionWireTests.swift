@@ -25,6 +25,8 @@ final class HostActionWireTests: XCTestCase {
         .setOpenAtLogin(true),
         .setAIEditing(false),
         .setHTMLFileApps(true),
+        .setAIReadApps(true),
+        .setDangerApps(true),
         .dismissProgramsRetiredNotice,
         .setOfflineCopies(false),
         .setOfflinePolicy(OfflinePolicy()),
@@ -69,7 +71,7 @@ final class HostActionWireTests: XCTestCase {
         .clearActivity(id: "a1"),
         .stopRun(id: "a1", run: "run1"),
         .revokePage(id: "page-1"),
-        .newApp(prompt: "a focus timer"),
+        .newApp(prompt: "a focus timer", folder: nil),
         .stopNewApp,
         .installApp(path: "/tmp/timer.htmlclay"),
         .openDocument(id: "d1"),
@@ -146,6 +148,12 @@ final class HostActionWireTests: XCTestCase {
         let htmlFileApps = try XCTUnwrap(HostActionWire.wire(.setHTMLFileApps(true)))
         XCTAssertEqual(String(decoding: try HostActionWire.body(id: "a1", htmlFileApps), as: UTF8.self),
                        #"{"args":{"key":"htmlFileApps","value":true},"id":"a1","type":"prefs.set"}"#)
+        let aiRead = try XCTUnwrap(HostActionWire.wire(.setAIReadApps(true)))
+        XCTAssertEqual(String(decoding: try HostActionWire.body(id: "a1", aiRead), as: UTF8.self),
+                       #"{"args":{"key":"aiReadApps","value":true},"id":"a1","type":"prefs.set"}"#)
+        let danger = try XCTUnwrap(HostActionWire.wire(.setDangerApps(true)))
+        XCTAssertEqual(String(decoding: try HostActionWire.body(id: "a1", danger), as: UTF8.self),
+                       #"{"args":{"on":true},"id":"a1","type":"apps.setDanger"}"#)
         let offlineCopies = try XCTUnwrap(HostActionWire.wire(.setOfflineCopies(false)))
         XCTAssertEqual(String(decoding: try HostActionWire.body(id: "a1", offlineCopies), as: UTF8.self),
                        #"{"args":{"key":"offlineCopies","value":false},"id":"a1","type":"prefs.set"}"#)
@@ -174,7 +182,7 @@ final class HostActionWireTests: XCTestCase {
     }
 
     func testNewAppActions() throws {
-        let newApp = try XCTUnwrap(HostActionWire.wire(.newApp(prompt: "a focus timer")))
+        let newApp = try XCTUnwrap(HostActionWire.wire(.newApp(prompt: "a focus timer", folder: nil)))
         XCTAssertEqual(String(decoding: try HostActionWire.body(id: "a1", newApp), as: UTF8.self),
                        #"{"args":{"prompt":"a focus timer"},"id":"a1","type":"app.new"}"#)
         let stopNewApp = try XCTUnwrap(HostActionWire.wire(.stopNewApp))

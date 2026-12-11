@@ -312,6 +312,19 @@ func mapPowerPhrases(powers []string) string {
 	return strings.Join(out, ", ")
 }
 
+// returnRefuses is whether Return presses the cautious answer: only on the
+// questions where a wrong yes is hard to undo (full access, changed code,
+// unpinned outside code, claiming a file). Elsewhere Return presses nothing, so
+// a person who presses it right after their own click does not refuse what
+// they just asked for (David, 2026-12-02).
+func returnRefuses(kind string) bool {
+	switch kind {
+	case "appFullAccess", "appCodeChange", "appUnpinned", "claimDocument":
+		return true
+	}
+	return false
+}
+
 // BuildQuestion builds one finished native Question from the host's wire
 // Question, so Windows and Ubuntu dialogs only draw fields and never build
 // wording of their own.
@@ -510,6 +523,7 @@ func BuildQuestion(q htmlfileapps.Question, goos string, position, total int) wi
 	}
 
 	out.Buttons = buildQuestionButtons(q)
+	out.ReturnCancels = returnRefuses(q.Kind)
 	out.DefaultFocus = -1
 	for i, b := range out.Buttons {
 		if b.Role == winapi.QuestionRefuse && out.CancelAnswer == "" {
@@ -602,7 +616,10 @@ func questionButtonLabel(answer string, q htmlfileapps.Question) string {
 		case "deny":
 			return "Not Now"
 		case "never":
-			return "Never for This App"
+			if q.Kind == "appPower" {
+				return "Never for This App"
+			}
+			return cleanQuestionText(answer, 40)
 		case "allow":
 			if q.Kind == "appPower" && q.Power == "ai-hourly" {
 				return "Keep Asking Today"
@@ -738,7 +755,8 @@ func (s *QuestionState) CanSubmit(answer string) (text string, ok bool) {
 // kind ("expander", "entry", "changes", or anything else). Return never grants:
 // on the changes toggle it flips the disclosure, inside text controls it is
 // consumed without submitting, and everywhere else (including when focus was
-// moved onto Allow) it triggers CancelAnswer if one exists.
+// moved onto Allow) it triggers CancelAnswer on a dangerous question and does
+// nothing on the others.
 func (s *QuestionState) PressReturn(focus string) (answer string, toggleChanges, consume bool) {
 	switch focus {
 	case "expander":
@@ -749,7 +767,7 @@ func (s *QuestionState) PressReturn(focus string) (answer string, toggleChanges,
 	case "entry", "changes":
 		return "", false, true
 	default:
-		if s.q.CancelAnswer != "" {
+		if s.q.ReturnCancels && s.q.CancelAnswer != "" {
 			if _, ok := s.CanSubmit(s.q.CancelAnswer); ok {
 				return s.q.CancelAnswer, false, true
 			}

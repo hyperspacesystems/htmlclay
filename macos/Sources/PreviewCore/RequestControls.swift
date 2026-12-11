@@ -301,7 +301,7 @@ public enum RequestControls {
         if request.kind == .appPower || request.kind == .appCodeChange {
             switch answer {
             case RequestAnswer.deny: return Strings.Request.notNow
-            case RequestAnswer.never: return Strings.Request.neverForThisApp
+            case RequestAnswer.never where request.kind == .appPower: return Strings.Request.neverForThisApp
             case RequestAnswer.allow:
                 return request.kind == .appPower && request.power == "ai-hourly" ? Strings.Request.keepAskingToday : Strings.Request.allow
             default: return answer
@@ -362,8 +362,10 @@ public enum RequestControls {
             return request.owner == "elsewhere" || request.origin == "unknown"
                 ? [RequestAnswer.deny, RequestAnswer.install, RequestAnswer.installMine]
                 : [RequestAnswer.deny, RequestAnswer.install]
-        case .appPower, .appCodeChange:
+        case .appPower:
             return [RequestAnswer.deny, RequestAnswer.never, RequestAnswer.allow, RequestAnswer.allowFollow]
+        case .appCodeChange:
+            return [RequestAnswer.deny, RequestAnswer.allow, RequestAnswer.allowFollow]
         case .appFullAccess:
             return [RequestAnswer.deny, RequestAnswer.never, RequestAnswer.allow, RequestAnswer.allowFollow]
         case .appUnpinned:

@@ -35,6 +35,9 @@ const (
 // clipboard-read or shortcuts on your app (row 7), granting full-access with
 // AskOnce on a claimed app before its first typed allow (row 8), or leaving
 // Ask AI free or full-access untyped on an app from elsewhere (row 9).
+// With the danger switch on, an app from elsewhere follows row 7 like yours
+// while rows 1, 2 and 4 and row 5's shared folder still apply; bug that fails
+// it: Danger skipping a row it must keep, or full access granted with no click.
 func TestDecideV2(t *testing.T) {
 	all := []string{"full-access", "files", "clipboard", "notifications", "shortcuts", "menu-bar", "always-on-top"}
 	yours := Record{ID: testApp, Owner: OwnerYours, Code: CodeState{Accepted: []string{codeA}}}
@@ -62,6 +65,8 @@ func TestDecideV2(t *testing.T) {
 			Verdict{Kind: Refused, Code: "not_declared"}},
 		{"row 1 ai needs no declaration", Input{Rec: yours, Power: "ai"},
 			Verdict{Kind: Granted}},
+		{"row 1 danger switch still needs the declaration", Input{Rec: elsewhere, Declared: []string{"files"}, Power: "clipboard", Danger: true},
+			Verdict{Kind: Refused, Code: "not_declared"}},
 
 		// Row 2: never row beats allow.
 		{"row 2 never beats allow", Input{Rec: yours, Declared: all, Power: "shortcuts", Scope: "⇧⌘J",
@@ -82,6 +87,9 @@ func TestDecideV2(t *testing.T) {
 		{"row 2 another app never row ignored", Input{Rec: elsewhere, Declared: all, Power: "shortcuts", Scope: "⇧⌘K",
 			Rows: []Grant{{AppID: otherApp, Power: "shortcuts", Answer: AnswerNever}}},
 			Verdict{Kind: AskOnce}},
+		{"row 2 danger switch keeps never", Input{Rec: elsewhere, Declared: all, Power: "shortcuts", Scope: "⇧⌘J", Danger: true,
+			Rows: []Grant{never("shortcuts", "")}},
+			Verdict{Kind: Refused, Code: "never"}},
 
 		// Row 3: app is always granted (unless row 2 never).
 		{"row 3 app granted without declaration", Input{Rec: elsewhere, Power: "app"},
@@ -89,6 +97,9 @@ func TestDecideV2(t *testing.T) {
 
 		// Row 4: full-access with unpinned outside script refused with URL.
 		{"row 4 full-access unpinned script", Input{Rec: yours, Declared: all, Power: "full-access",
+			Unpinned: []string{"https://cdn.example.com/x.js"}, Rows: []Grant{allow("full-access", "", false)}},
+			Verdict{Kind: Refused, Code: "unpinned_script", URL: "https://cdn.example.com/x.js"}},
+		{"row 4 danger switch keeps the unpinned script refusal", Input{Rec: elsewhere, Declared: all, Power: "full-access", Danger: true,
 			Unpinned: []string{"https://cdn.example.com/x.js"}, Rows: []Grant{allow("full-access", "", false)}},
 			Verdict{Kind: Refused, Code: "unpinned_script", URL: "https://cdn.example.com/x.js"}},
 
@@ -108,6 +119,9 @@ func TestDecideV2(t *testing.T) {
 		{"row 5 pending on an app from elsewhere with the danger switch asks nothing", Input{Rec: pending, Declared: all, Power: "full-access", Danger: true,
 			Code: codeA, Rows: []Grant{allow("full-access", "", false)}},
 			Verdict{Kind: Granted}},
+		{"row 5 danger switch still asks in a shared folder", Input{Rec: pending, Declared: all, Power: "full-access", Danger: true, Shared: true,
+			Code: codeA, Rows: []Grant{allow("full-access", "", false)}},
+			Verdict{Kind: AskCodeChange}},
 		{"row 5 pending leaves notifications and picks working", Input{Rec: pending, Declared: all, Power: "notifications"},
 			Verdict{Kind: Granted}},
 		{"row 5 pending leaves file pick working", Input{Rec: pending, Declared: all, Power: "files"},
@@ -157,6 +171,13 @@ func TestDecideV2(t *testing.T) {
 			Rows: []Grant{allow("full-access", "", true)}},
 			Verdict{Kind: Granted}},
 		{"row 7 danger switch treats elsewhere as yours", Input{Rec: elsewhere, Declared: all, Power: KeyClipboardRead, Danger: true},
+			Verdict{Kind: Granted}},
+		{"row 7 danger switch still asks once for full access", Input{Rec: elsewhere, Declared: all, Power: "full-access", Danger: true},
+			Verdict{Kind: AskOnce}},
+		{"row 7 danger switch takes an untyped full access allow", Input{Rec: elsewhere, Declared: all, Power: "full-access", Danger: true,
+			Rows: []Grant{allow("full-access", "", false)}},
+			Verdict{Kind: Granted}},
+		{"row 7 danger switch lets Ask AI go with no question", Input{Rec: elsewhere, Power: "ai", Danger: true},
 			Verdict{Kind: Granted}},
 
 		// Row 8: yours and claimed without a typed full-access allow row.

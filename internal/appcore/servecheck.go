@@ -145,6 +145,9 @@ const (
 	RefuseAppStillOpen = "app-still-open"
 	RefuseAppNotHTML   = "app-not-html"
 	RefuseAppFailed    = "app-failed"
+	// RefuseAppsOff is an app action refused because HTML file apps are turned
+	// off in Settings.
+	RefuseAppsOff = "apps-off"
 	// RefuseStillRunning is an action that is already running; the answer comes
 	// when its effects finish.
 	RefuseStillRunning = "still-running"

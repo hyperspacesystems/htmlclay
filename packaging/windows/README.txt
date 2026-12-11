@@ -20,8 +20,10 @@ Quit HTML Clay from the tray icon, then run:
 
     htmlclay.exe --unregister
 
-That removes the file associations and the Start on Login entry. Delete
-htmlclay.exe afterwards; starting it again puts both back.
+htmlclay.exe --unregister removes the file associations, the Start on Login
+entry and the Start menu shortcuts of installed HTML file apps. Delete
+htmlclay.exe afterwards. Starting it again puts the file associations and
+the Start on Login entry back, but not the app shortcuts.
 
 Your files are never touched. Your settings and the saved version history of
 every file you have edited stay in %APPDATA%\htmlclay, so delete that folder too

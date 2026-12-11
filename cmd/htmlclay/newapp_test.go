@@ -49,10 +49,20 @@ func waitNoNewApp(t *testing.T, a *app, d time.Duration) {
 	t.Fatal("New App's card never emptied")
 }
 
-// newAppFiles lists the HTML files in ~/htmlclay.
+// newAppWorkspace makes the workspace folder New App saves in by default.
+func newAppWorkspace(t *testing.T, a *app) string {
+	t.Helper()
+	dir := filepath.Join(a.appDataDir(), "workspace")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+// newAppFiles lists the HTML files in the workspace folder.
 func newAppFiles(t *testing.T, a *app) []string {
 	t.Helper()
-	entries, err := os.ReadDir(a.appDataDir())
+	entries, err := os.ReadDir(filepath.Join(a.appDataDir(), "workspace"))
 	if err != nil {
 		if os.IsNotExist(err) {
 			return nil
@@ -70,10 +80,9 @@ func newAppFiles(t *testing.T, a *app) []string {
 
 // TestNewAppSavesMyFileAndOffersInstall: New App writes the engine's HTML to a
 // free name in ~/htmlclay, saves no fence or sentence, records the file as the
-// person's own, and offers Install; declining keeps the file and opens
-// nothing. Bug that fails it: the fence or the sentence saved into the file,
-// the file not recorded as the person's own, or a tab opened after Don't
-// Install.
+// person's own, and offers Install; declining keeps the file and opens it in a
+// tab. Bug that fails it: the fence or the sentence saved into the file, the
+// file not recorded as the person's own, or a declined file left unseen.
 func TestNewAppSavesMyFileAndOffersInstall(t *testing.T) {
 	a, _, _ := htmlFileAppsTestApp(t)
 	opened := make(chan string, 1)
@@ -84,7 +93,8 @@ func TestNewAppSavesMyFileAndOffersInstall(t *testing.T) {
 		<-release
 		return aiedit.AskResult{Text: answer, Engine: "claude"}, nil
 	})
-	if refusal := a.startNewApp("a focus timer"); refusal != nil {
+	workspace := newAppWorkspace(t, a)
+	if refusal := a.startNewApp("a focus timer", ""); refusal != nil {
 		t.Fatalf("startNewApp = %+v, want nil", refusal)
 	}
 	if a.newAppFacts() == nil {
@@ -95,7 +105,7 @@ func TestNewAppSavesMyFileAndOffersInstall(t *testing.T) {
 		t.Fatalf("install question = %+v, want the app's name", q)
 	}
 	want := "<!DOCTYPE html><html lang=\"en\" autosave><head><title>Focus Timer</title></head><body><p>25:00</p></body></html>\n"
-	path := filepath.Join(a.appDataDir(), "focus-timer.htmlclay")
+	path := filepath.Join(workspace, "focus-timer.htmlclay")
 	data, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatalf("read %s: %v", path, err)
@@ -111,9 +121,9 @@ func TestNewAppSavesMyFileAndOffersInstall(t *testing.T) {
 	}
 	waitNoNewApp(t, a, 5*time.Second)
 	select {
-	case target := <-opened:
-		t.Fatalf("declining Install opened %s, want the file kept and nothing opened", target)
-	case <-time.After(300 * time.Millisecond):
+	case <-opened:
+	case <-time.After(5 * time.Second):
+		t.Fatal("declining Install opened nothing, want the new file in a tab")
 	}
 	if !slices.ContainsFunc(a.recentEntries(), func(e recents.Entry) bool { return e.Path == real(t, path) }) {
 		t.Fatalf("recent = %+v, want the declined new file in Recent HTML files", a.recentEntries())
@@ -130,7 +140,8 @@ func TestNewAppThatGetsNoHTMLSavesNothingAndSaysSo(t *testing.T) {
 	})
 	frames, stop := a.rt.notices.subscribe()
 	defer stop()
-	if refusal := a.startNewApp("a focus timer"); refusal != nil {
+	newAppWorkspace(t, a)
+	if refusal := a.startNewApp("a focus timer", ""); refusal != nil {
 		t.Fatalf("startNewApp = %+v, want nil", refusal)
 	}
 	deadline := time.Now().Add(5 * time.Second)
@@ -162,7 +173,8 @@ func TestNewAppStopSavesNothingAndStaysQuiet(t *testing.T) {
 	})
 	frames, stop := a.rt.notices.subscribe()
 	defer stop()
-	if refusal := a.startNewApp("a focus timer"); refusal != nil {
+	newAppWorkspace(t, a)
+	if refusal := a.startNewApp("a focus timer", ""); refusal != nil {
 		t.Fatalf("startNewApp = %+v, want nil", refusal)
 	}
 	a.stopNewApp()
@@ -174,6 +186,53 @@ func TestNewAppStopSavesNothingAndStaysQuiet(t *testing.T) {
 	}
 	if files := newAppFiles(t, a); len(files) != 0 {
 		t.Fatalf("~/htmlclay holds %v, want no file", files)
+	}
+}
+
+// TestNewAppSavesInTheChosenFolder: the file goes to the folder the person
+// picked. Bug that fails it: New App ignoring the folder and writing to a
+// folder the person did not choose.
+func TestNewAppSavesInTheChosenFolder(t *testing.T) {
+	a, _, _ := htmlFileAppsTestApp(t)
+	a.rt.launchBrowser = func(string) error { return nil }
+	chosen := filepath.Join(a.rt.home, "Notes")
+	if err := os.MkdirAll(chosen, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	fakeAsk(t, func(context.Context, aiedit.AskRequest, aiedit.AskOptions, func(string)) (aiedit.AskResult, error) {
+		return aiedit.AskResult{Text: "<!DOCTYPE html><html><head><title>Focus Timer</title></head><body></body></html>", Engine: "claude"}, nil
+	})
+	if refusal := a.startNewApp("a focus timer", chosen); refusal != nil {
+		t.Fatalf("startNewApp = %+v, want nil", refusal)
+	}
+	waitInstallQuestion(t, a, installAnswerDeny)
+	waitNoNewApp(t, a, 5*time.Second)
+	if _, err := os.Stat(filepath.Join(chosen, "focus-timer.htmlclay")); err != nil {
+		t.Fatalf("the new file is not in the chosen folder: %v", err)
+	}
+}
+
+// TestNewAppRefusesAFolderOutsideHome: HTML Clay writes only where it can open
+// the file. Bug that fails it: a folder outside home accepted, leaving a file
+// HTML Clay then refuses to open.
+func TestNewAppRefusesAFolderOutsideHome(t *testing.T) {
+	a, _, _ := htmlFileAppsTestApp(t)
+	if refusal := a.startNewApp("a focus timer", t.TempDir()); refusal == nil || refusal.Code != appcore.RefuseFileOutsideHome {
+		t.Fatalf("startNewApp outside home = %+v, want %s", refusal, appcore.RefuseFileOutsideHome)
+	}
+}
+
+// TestNewAppTellsTheAITheRealSystem: the engine hears the person's real
+// system. Bug that fails it: a Windows or Linux person described as on a Mac.
+func TestNewAppTellsTheAITheRealSystem(t *testing.T) {
+	for goos, want := range map[string]string{"darwin": "their Mac", "windows": "their Windows PC", "linux": "their Linux computer"} {
+		got := newAppSystemFor(goos)
+		if !strings.Contains(got, want) {
+			t.Fatalf("%s prompt lacks %q", goos, want)
+		}
+		if goos != "darwin" && strings.Contains(got, "Mac") {
+			t.Fatalf("%s prompt still names the Mac", goos)
+		}
 	}
 }
 

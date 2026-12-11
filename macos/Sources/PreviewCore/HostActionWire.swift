@@ -90,7 +90,10 @@ public enum HostActionWire {
             return WireActionRequest(type: HostActionType.appStop, args: ["id": .string(id), "run": .string(run)])
         case let .revokePage(id):
             return WireActionRequest(type: HostActionType.pageRevoke, args: ["id": .string(id)])
-        case let .newApp(prompt):
+        case let .newApp(prompt, folder):
+            if let folder {
+                return WireActionRequest(type: HostActionType.appNew, args: ["prompt": .string(prompt), "folder": .string(folder)])
+            }
             return WireActionRequest(type: HostActionType.appNew, args: ["prompt": .string(prompt)])
         case .stopNewApp:
             return WireActionRequest(type: HostActionType.appNewStop, args: [:])
@@ -157,6 +160,10 @@ public enum HostActionWire {
             return WireActionRequest(type: "prefs.set", args: ["key": .string("aiEditing"), "value": .bool(on)])
         case let .setHTMLFileApps(on):
             return WireActionRequest(type: "prefs.set", args: ["key": .string("htmlFileApps"), "value": .bool(on)])
+        case let .setAIReadApps(on):
+            return WireActionRequest(type: "prefs.set", args: ["key": .string("aiReadApps"), "value": .bool(on)])
+        case let .setDangerApps(on):
+            return WireActionRequest(type: HostActionType.appsSetDanger, args: ["on": .bool(on)])
         case .dismissProgramsRetiredNotice:
             return WireActionRequest(type: "prefs.set", args: ["key": .string("programsRetiredNotice"), "value": .bool(true)])
         case let .setOfflineCopies(on):

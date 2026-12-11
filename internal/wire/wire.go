@@ -1030,6 +1030,7 @@ func (s *Core) handleWireSend(w http.ResponseWriter, r *http.Request) {
 	// reaches nobody, and a bare "delivered":0 reads as a program that is not
 	// connected yet. Say why instead, as startPrograms does for carried programs.
 	if handlers == 0 && isBrowser && env.Helper != "" && env.Type == "wire/request" && s.policy != nil {
+		s.policy.NoteRetiredHelper()
 		reply["refused"] = map[string]any{"source": "host", "code": "programs_unavailable", "message": programsUnavailableText}
 	}
 	w.Header().Set("Content-Type", "application/json")

@@ -15,7 +15,7 @@ set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
 
 pattern="([\"'\`>]|@\"|\\\\n)COPY: "
-found="$(git grep --untracked -nE "$pattern" -- cmd internal macos/Sources ':!*_test.go' ':!*/testdata/*' ':!macos/Tests')"
+found="$(git grep --untracked -nE "$pattern" -- cmd internal macos/Sources packaging/windows/README.txt README.md ':!*_test.go' ':!*/testdata/*' ':!macos/Tests')"
 
 if [ -n "$found" ]; then
   count="$(printf '%s\n' "$found" | wc -l | tr -d ' ')"

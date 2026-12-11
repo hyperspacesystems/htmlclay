@@ -1258,6 +1258,71 @@ func TestProjectAppScriptsRespectsPendingReachAndHTTPS(t *testing.T) {
 	}
 }
 
+// TestDangerSwitchKeepsAnElsewhereAppsOutsideScriptPinned guards C2: with the
+// danger switch on, an app from elsewhere counts as yours, so its own save is
+// taken as the person's edit when HTML Clay decides whether code waits for an
+// answer. Its outside script stays pinned, full access is not a code-change
+// question, and Settings does not show pending code. Bugs that fail it: a
+// NeedsAnswer check that ignores the owner now, or Settings reading the
+// record's owner instead of the owner now.
+func TestDangerSwitchKeepsAnElsewhereAppsOutsideScriptPinned(t *testing.T) {
+	cdnOrigin := pipeCDN(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/javascript")
+		_, _ = w.Write([]byte("window.LIB = 1;\n"))
+	})
+	scriptURL := cdnOrigin + "/lib.js"
+	page := func(onclick string) string {
+		return `<!DOCTYPE html><html><head><title>Elsewhere</title>` +
+			`<script type="text/x-clay-app">{"can":["full-access"]}</script>` +
+			`<script src="` + scriptURL + `"></script>` +
+			`</head><body><button onclick="` + onclick + `">go</button></body></html>`
+	}
+	r := newElsewhereRig(t, page("return 1;"))
+	r.sess.Close()
+	if refusal := r.a.setDangerApps(true); refusal != nil {
+		t.Fatalf("turning the switch on: %+v", refusal)
+	}
+	t.Cleanup(func() { r.a.rt.cfg.SetDangerApps(false) })
+	r.ownSave(page("return 2;"))
+
+	docURL, refusal := r.a.documentURL(r.doc)
+	if refusal != nil {
+		t.Fatalf("documentURL: %+v", refusal)
+	}
+	u, _ := url.Parse(docURL)
+	req := httptest.NewRequest(http.MethodGet, docURL, nil)
+	req.Host = u.Host
+	req.Header.Set("User-Agent", "HTMLClayApp/2")
+	req.Header.Set("Sec-Fetch-Dest", "document")
+	asAppWindow(r.a, req, r.rec.ID)
+	w := httptest.NewRecorder()
+	r.a.serveHost(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("GET %s = %d, want 200", docURL, w.Code)
+	}
+	if !strings.Contains(w.Body.String(), htmlfileapps.AppScriptPrefix) {
+		t.Fatalf("outside script was not pinned after the own save:\n%s", w.Body.String())
+	}
+	r.newSession(4243)
+	r.load(w.Header().Get("X-Clay-Served"))
+	r.sess.mu.Lock()
+	loaded := r.sess.loaded
+	r.sess.mu.Unlock()
+	if len(loaded.Unpinned) != 0 {
+		t.Fatalf("loaded Unpinned=%v, want no unpinned script", loaded.Unpinned)
+	}
+	rec, _ := r.a.htmlFileApps.store.Get(r.rec.ID)
+	in, _ := r.sess.input(rec, "full-access", "")
+	if v := htmlfileapps.Decide(in); v.Kind == htmlfileapps.Refused || v.Kind == htmlfileapps.AskCodeChange {
+		t.Fatalf("full-access after the own save = %+v, want not refused and not a code-change question", v)
+	}
+	for _, fact := range r.a.installedAppFacts() {
+		if fact.ID == r.rec.ID && fact.CodeState == "pending" {
+			t.Fatal("Settings shows codeState pending after the own save")
+		}
+	}
+}
+
 // TestTrashedOrDeletedAppNeverHijacksSibling guards C4 fix 8:
 // trashing or deleting an app's file while a duplicate or same-template sibling
 // sits in the same folder never switches DocumentPath onto the sibling, and the

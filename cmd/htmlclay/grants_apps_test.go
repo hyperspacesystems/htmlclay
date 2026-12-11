@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 
@@ -101,7 +100,7 @@ func TestDashboardAppDirectAndConfirmedGrants(t *testing.T) {
 	writeTestFile(t, old, servedTestDocument)
 	rec := appGrantHost(t, c.app, old)
 
-	for _, typ := range []string{"request.answer", "app.claimFile", "app.locate", "app.allowAsking", "app.setAskAI", "app.new"} {
+	for _, typ := range []string{"request.answer", "app.claimFile", "app.locate", "app.allowAsking", "app.setAskAI", "app.new", "apps.setDanger"} {
 		if !c.snapshot().Host.Can[typ] {
 			t.Fatalf("the dashboard's snapshot does not offer %s on a host that installs apps", typ)
 		}
@@ -168,9 +167,9 @@ func TestDashboardAppDirectAndConfirmedGrants(t *testing.T) {
 		}
 	})
 
-	t.Run("Ask AI off runs and on asks first", func(t *testing.T) {
+	t.Run("Ask AI off and on both run at once", func(t *testing.T) {
 		c.app.rt.confirmTrust = func(title, message, affirmative string) (bool, error) {
-			t.Error("turning Ask AI off asked a question")
+			t.Error("turning Ask AI asked a question")
 			return false, nil
 		}
 		if status, body := c.act("askai-off", "app.setAskAI", map[string]any{"id": rec.ID, "on": false}); status != http.StatusOK {
@@ -180,23 +179,45 @@ func TestDashboardAppDirectAndConfirmedGrants(t *testing.T) {
 			t.Fatalf("the app's turned-off powers = %v, want ai", never)
 		}
 
-		asked := make(chan string, 1)
-		c.app.rt.confirmTrust = func(title, message, affirmative string) (bool, error) {
-			asked <- message
-			return true, nil
-		}
-		if status, body := c.act("askai-on", "app.setAskAI", map[string]any{"id": rec.ID, "on": true}); status != http.StatusAccepted {
-			t.Fatalf("turning Ask AI on = %d %s, want it asked first", status, body)
-		}
-		select {
-		case message := <-asked:
-			if !strings.Contains(message, rec.Name) {
-				t.Fatalf("the question %q does not name the app", message)
-			}
-		case <-time.After(5 * time.Second):
-			t.Fatal("turning Ask AI on never asked")
+		if status, body := c.act("askai-on", "app.setAskAI", map[string]any{"id": rec.ID, "on": true}); status != http.StatusOK {
+			t.Fatalf("turning Ask AI on = %d %s, want it run now", status, body)
 		}
 		grantWait(t, "Ask AI to be on again", func() bool { return !slices.Contains(appNever(t, c.snapshot(), rec.ID), "ai") })
+	})
+
+	// The danger switch turns on only after the host's own question shows the
+	// worst case, and turns off at once. Bugs that fail it: the switch running
+	// as a safe preference, so any dashboard page turns it on with no question;
+	// a question with other words than the warning; or turning off that asks.
+	t.Run("the danger switch asks before it turns on and not before it turns off", func(t *testing.T) {
+		asked := make(chan string, 1)
+		c.app.rt.confirmTrust = func(title, message, affirmative string) (bool, error) {
+			asked <- message + "|" + affirmative
+			return true, nil
+		}
+		if status, body := c.act("danger-on", "apps.setDanger", map[string]any{"on": true}); status != http.StatusAccepted {
+			t.Fatalf("turning the danger switch on = %d %s, want it asked first", status, body)
+		}
+		select {
+		case got := <-asked:
+			if want := appcore.TextGrantDangerOn + "|" + appcore.TextGrantDangerOnYes; got != want {
+				t.Fatalf("the question was %q, want the worst-case warning %q", got, want)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("turning the danger switch on never asked")
+		}
+		grantWait(t, "the danger switch to be on", func() bool { return c.snapshot().Preferences.DangerApps })
+
+		c.app.rt.confirmTrust = func(title, message, affirmative string) (bool, error) {
+			t.Error("turning the danger switch off asked a question")
+			return false, nil
+		}
+		if status, body := c.act("danger-off", "apps.setDanger", map[string]any{"on": false}); status != http.StatusOK {
+			t.Fatalf("turning the danger switch off = %d %s, want it run now", status, body)
+		}
+		if c.snapshot().Preferences.DangerApps {
+			t.Fatal("the danger switch is still on after the dashboard turned it off")
+		}
 	})
 
 	t.Run("locate takes the file the picker chose", func(t *testing.T) {

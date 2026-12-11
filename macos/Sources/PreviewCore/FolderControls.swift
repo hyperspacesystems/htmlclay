@@ -34,6 +34,7 @@ public enum HostActionType {
     public static let appRemoveFolder = "app.removeFolder"
     public static let appSetAskAI = "app.setAskAI"
     public static let appSetShared = "app.setShared"
+    public static let appsSetDanger = "apps.setDanger"
     public static let appAllowAsking = "app.allowAsking"
     public static let appRevokeAll = "app.revokeAll"
     public static let appRevokePower = "app.revokePower"

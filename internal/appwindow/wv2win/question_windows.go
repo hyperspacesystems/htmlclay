@@ -437,7 +437,7 @@ func (dlg *questionDialog) buildControls(initialTyped string) {
 	dlg.buttons = make([]windows.HWND, len(dlg.q.Buttons))
 	for i, b := range dlg.q.Buttons {
 		style := uintptr(wsVisible | wsTabStop)
-		if i == dlg.q.DefaultFocus {
+		if i == dlg.q.DefaultFocus && dlg.q.ReturnCancels {
 			style |= bsDefPushButton
 		}
 		h := dlg.makeChild("BUTTON", EscapeWin32MenuLabel(b.Label), style, uintptr(qIDFirstButton+i))
@@ -650,7 +650,7 @@ func (d *driver) questionKey(m *msg) bool {
 		return false
 	}
 	if m.Message == wmKeyDown {
-		out := DecideQuestionKey(m.WParam, dlg.focusKind(), len(dlg.q.Changes) > 0, dlg.q.CancelAnswer)
+		out := DecideQuestionKey(m.WParam, dlg.focusKind(), len(dlg.q.Changes) > 0, dlg.q.CancelAnswer, dlg.q.ReturnCancels)
 		if out.ToggleChanges {
 			dlg.toggleChanges()
 			return true

@@ -13,6 +13,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
     var isDocument: (URL?) -> Bool = { _ in false }
     var send: ([String: Any]) -> Bool = { _ in false }
     var connected: () -> Bool = { false }
+    var recentInput: () -> Bool = { false }
     /// The host's reload: the launcher saves the page, or asks the person
     /// whether to lose what could not be saved, then reloads by its route rule.
     var reload: () async -> Void = {}
@@ -89,7 +90,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         guard pending.count < Self.maxInFlight else { return deny("busy") }
         pending[key] = replyHandler
         calls[key] = (power, method, args)
-        guard send(["type": "call", "id": key, "power": power, "method": method, "args": args]) else {
+        guard send(["type": "call", "id": key, "power": power, "method": method, "args": args, "user": recentInput()]) else {
             finish(key, ["ok": false, "code": "host_gone"])
             return
         }

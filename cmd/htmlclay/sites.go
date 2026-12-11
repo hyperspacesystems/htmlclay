@@ -265,6 +265,7 @@ func (a *app) buildSite(anchor, key string, trusted bool) *site {
 		AskAIEdit:            a.askAIEdit,
 		AIEditFiles:          a.aiEditFiles,
 		NoteAIEditResult:     a.noteAIEditResult,
+		RetiredHelperAsked:   a.noteRetiredProgramUsed,
 		BeforeWrite:          a.noteBeforeOwnWrite,
 		Saved:                a.documentSaved,
 		ExternalWrite:        a.documentOutsideEdited,

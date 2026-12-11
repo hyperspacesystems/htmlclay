@@ -141,6 +141,9 @@ func (d *driver) command(command, notify uint16) {
 	if d.findCommand(command, notify) {
 		return
 	}
+	if d.hostBarCommand(command) {
+		return
+	}
 	d.mu.Lock()
 	var found winapi.MenuItem
 	for _, item := range d.menuItems {

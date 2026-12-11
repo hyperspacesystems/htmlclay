@@ -698,14 +698,14 @@ func readLNK(path string) []byte {
 }
 
 // RepairLNK points the shortcut at path, app id's own, at spec.Target when it
-// runs another program, by writing spec over it. It rewrites that file and
+// runs another program or passes other arguments, by writing spec over it. It rewrites that file and
 // nothing more: the icon and the app's data stay as they are.
 func RepairLNK(path string, spec LNKSpec, id string) (bool, error) {
 	data := readLNK(path)
 	if LNKInstallID(data) != id {
 		return false, fmt.Errorf("htmlfileapps: %s is not the shortcut of %s", path, id)
 	}
-	if old, err := ParseLNK(data); err == nil && strings.EqualFold(old.Target, spec.Target) {
+	if old, err := ParseLNK(data); err == nil && sameShortcut(old, spec) {
 		return false, nil
 	}
 	fresh, err := BuildLNK(spec)
@@ -713,4 +713,11 @@ func RepairLNK(path string, spec LNKSpec, id string) (bool, error) {
 		return false, err
 	}
 	return true, writeFileAtomic(path, fresh, 0o644)
+}
+
+// sameShortcut reports whether a shortcut already starts what spec starts: the
+// same program in any letter case, with the same arguments and app id. Its icon
+// and working folder stay as they are.
+func sameShortcut(old, spec LNKSpec) bool {
+	return strings.EqualFold(old.Target, spec.Target) && old.Arguments == spec.Arguments && old.AppUserModel == spec.AppUserModel
 }

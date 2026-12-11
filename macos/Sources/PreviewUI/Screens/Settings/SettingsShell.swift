@@ -77,7 +77,12 @@ public struct SettingsView: View {
                         }
                     default: FoldersPane(actions: actions)
                     }
-                case .apps: AppsPane(actions: actions)
+                case .apps:
+                    if case let .app(id) = activeRoute, model.snapshot.installedApps.contains(where: { $0.id == id }) {
+                        AppPage(appID: id, actions: actions)
+                    } else {
+                        AppsPane(actions: actions)
+                    }
                 case .sync: SyncPane(actions: actions)
                 case .updates: UpdatesPane()
                 case .advanced: AdvancedPane()

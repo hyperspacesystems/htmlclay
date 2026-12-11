@@ -118,6 +118,10 @@
       "class": "revoke"
     },
     {
+      "type": "apps.setDanger",
+      "class": "grant"
+    },
+    {
       "type": "conflict.resolve",
       "class": "safe"
     },

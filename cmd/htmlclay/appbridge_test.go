@@ -188,6 +188,15 @@ func (r *bridgeRig) call(id, power, method string, args any) {
 	r.sess.Frame(htmlfileapps.Frame{Type: "call", ID: id, Power: power, Method: method, Args: raw})
 }
 
+// callByClick sends one call frame the window marked as started by a click.
+func (r *bridgeRig) callByClick(id, power, method string, args any) {
+	data, err := json.Marshal(args)
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	r.sess.Frame(htmlfileapps.Frame{Type: "call", ID: id, Power: power, Method: method, Args: data, User: true})
+}
+
 // reply waits for the reply to one call id.
 func (r *bridgeRig) reply(id string) htmlfileapps.Frame {
 	r.t.Helper()
@@ -523,6 +532,38 @@ func TestNotNowIsQuietForAMinute(t *testing.T) {
 	}
 	if n := len(r.a.registry().Pending()); n != 0 {
 		t.Fatalf("%d questions within the quiet minute, want none", n)
+	}
+}
+
+// TestAClickAsksAgainInsideTheQuietMinute: after Not Now, a call the person
+// started asks again at once, while a call the page makes by itself stays
+// quiet. Bug that fails it: the quiet minute ignoring Frame.User, which
+// refused a second click for about 90 seconds.
+func TestAClickAsksAgainInsideTheQuietMinute(t *testing.T) {
+	r := newElsewhereRig(t, appBridgeHTML)
+	r.startWorker()
+	root := htmlfileapps.Root{ID: newHandleID(), Kind: "directory", Path: t.TempDir()}
+	r.keepRoot(root, r.loadedCode())
+	r.freshLoad()
+	r.ownSave(appBridgeHTML2)
+	r.call("1.1", "files", "readText", map[string]any{"handle": root.ID, "path": "x.txt"})
+	r.answer(appcore.RequestAppCodeChange, "deny")
+	if reply := r.reply("1.1"); reply.Code != "dismissed" {
+		t.Fatalf("Not Now answered = %+v, want dismissed", reply)
+	}
+	r.drop()
+	r.callByClick("1.2", "files", "readText", map[string]any{"handle": root.ID, "path": "x.txt"})
+	r.answer(appcore.RequestAppCodeChange, "deny")
+	if reply := r.reply("1.2"); reply.Code != "dismissed" {
+		t.Fatalf("the clicked call = %+v, want asked and then dismissed", reply)
+	}
+	r.drop()
+	r.call("1.3", "files", "readText", map[string]any{"handle": root.ID, "path": "x.txt"})
+	if reply := r.reply("1.3"); reply.Code != "dismissed" {
+		t.Fatalf("the page's own call = %+v, want dismissed without a question", reply)
+	}
+	if n := len(r.a.registry().Pending()); n != 0 {
+		t.Fatalf("%d questions for the page's own call, want none", n)
 	}
 }
 

@@ -91,7 +91,7 @@ struct RequestBody: View {
             }
             if showsFollowCheckbox { followRow }
             buttonsRow {
-                if let deny = choice(RequestAnswer.deny) { button(deny).keyboardShortcut(.defaultAction) }
+                if let deny = choice(RequestAnswer.deny) { button(deny) }
                 if let never = choice(RequestAnswer.never) { button(never) }
                 if let allow = choice(RequestAnswer.allow) {
                     Button(allow.title) { send(allowedAnswer, text: phrase) }
@@ -132,7 +132,6 @@ struct RequestBody: View {
             }
             buttonsRow {
                 if let deny = choice(RequestAnswer.deny) { button(deny).keyboardShortcut(.defaultAction) }
-                if let never = choice(RequestAnswer.never) { button(never) }
                 if let allow = choice(RequestAnswer.allow) {
                     Button(allow.title) { send(allowedAnswer, text: phrase) }
                         .buttonStyle(KilnButtonStyle(.plain))
@@ -308,9 +307,11 @@ struct RequestBody: View {
                 titleLine(Self.installTitle(request))
                 leadLine(Strings.Request.installLead(RequestControls.documentName(request)))
                 ForEach(AppsControls.installLines(request), id: \.self) { noteLine($0) }
+                let choices = AppsControls.installChoices(request, isSample: isSample)
+                let hasMine = choices.contains { $0.answer == RequestAnswer.installMine }
                 buttonsRow {
-                    ForEach(AppsControls.installChoices(request, isSample: isSample), id: \.answer) { item in
-                        if Self.isInstallDefaultAction(item) {
+                    ForEach(choices, id: \.answer) { item in
+                        if hasMine && item.answer == RequestAnswer.deny {
                             button(item).keyboardShortcut(.defaultAction)
                         } else {
                             button(item)
@@ -800,10 +801,6 @@ struct RequestBody: View {
 
     static func installTitle(_ request: ProgramRequest) -> String {
         Strings.Request.installTitle(RequestControls.appName(request))
-    }
-
-    static func isInstallDefaultAction(_ choice: RequestChoice) -> Bool {
-        choice.answer == RequestAnswer.deny
     }
 
     static func powerTitle(_ request: ProgramRequest) -> String {

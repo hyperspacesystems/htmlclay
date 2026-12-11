@@ -24,6 +24,14 @@ public enum AppsControls {
         return FolderControls.questionBeforeShared(on: on, folderPath: folder, service: shared.service)
     }
 
+    /// The question before the danger switch turns on, in the host's words
+    /// (TextGrantDangerOn); nil when it turns off, which asks nothing.
+    public static func dangerQuestion(on: Bool) -> SharedOffQuestion? {
+        guard on else { return nil }
+        return SharedOffQuestion(title: Strings.Apps.dangerOnTitle, message: Strings.Apps.dangerOnMessage,
+                                 confirm: Strings.Apps.dangerOnConfirm)
+    }
+
     public static let htmlTypes: [UTType] = [.html] + [UTType(filenameExtension: "htmlclay")].compactMap { $0 }
 
     /// A Running now row's subtitle: what the item does and for how long.
@@ -305,6 +313,7 @@ public enum AppsControls {
         var lines: [String] = []
         if let who = installOwnerLine(request) { lines.append(who) }
         if let reach = installReachLine(request) { lines.append(reach) }
+        lines.append(contentsOf: aiReadLines(request))
         if request.clipboardBackground == true { lines.append(Strings.Request.installClipboardBackground) }
         let asks = (request.mayAskFor ?? []).compactMap(Strings.Apps.mayAskLine)
         lines.append(contentsOf: asks)
@@ -318,6 +327,31 @@ public enum AppsControls {
         guard request.owner == "elsewhere" else { return nil }
         let addresses = RequestControls.cleanList(request.addresses)
         return addresses.isEmpty ? Strings.Request.installNoAddresses : Strings.Request.installAddresses(addresses)
+    }
+
+    /// The install question's AI read lines, only for an app from elsewhere,
+    /// the web sheet's rule (request-model.ts aiReadLines): one line while it
+    /// runs, naming the AI tool reading, or when it failed, a quiet line when
+    /// the read found nothing, and HTML Clay's own sentence for each confirmed
+    /// problem.
+    public static func aiReadLines(_ request: ProgramRequest) -> [String] {
+        guard request.owner == "elsewhere", let read = request.aiRead else { return [] }
+        let engine = read.engine ?? "your AI tool"
+        switch read.state {
+        case "running":
+            return [Strings.Request.aiReadRunning(engine)]
+        case "failed":
+            switch read.reason {
+            case "noTool": return [Strings.Request.aiReadNoTool]
+            case "tooLarge": return [Strings.Request.aiReadTooLarge]
+            default: return [Strings.Request.aiReadFailed(engine)]
+            }
+        case "done":
+            let found = (read.findings ?? []).compactMap { Strings.Request.aiReadFinding($0.kind, host: $0.host, line: $0.line) }
+            return found.isEmpty ? [Strings.Request.aiReadClean(engine)] : [Strings.Request.aiReadFound(engine)] + found
+        default:
+            return []
+        }
     }
 
     /// The code-change sheet's reach line: the sites the new code adds, or nil

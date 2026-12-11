@@ -307,8 +307,6 @@ final class RequestTests: XCTestCase {
 
         let elsewhereChoices = AppsControls.installChoices(elsewhere, isSample: false)
         XCTAssertEqual(elsewhereChoices.map(\.answer), [RequestAnswer.deny, RequestAnswer.install, RequestAnswer.installMine])
-        XCTAssertEqual(elsewhereChoices.filter(RequestBody.isInstallDefaultAction).map(\.answer), [RequestAnswer.deny],
-                       "Return on the install sheet must trigger deny and never install or installMine")
 
         let minimalChoices = AppsControls.installChoices(minimal, isSample: false)
         XCTAssertEqual(minimalChoices.map(\.answer), [RequestAnswer.deny, RequestAnswer.install])
@@ -386,6 +384,37 @@ final class RequestTests: XCTestCase {
                                                        charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36))
         XCTAssertTrue(hosting.performKeyEquivalent(with: returnKey), "the install sheet must bind Return")
         XCTAssertEqual(answered, [RequestAnswer.deny])
+    }
+
+    /// Return on a plain install sheet, whose choices are only Cancel and
+    /// Install, is not bound: the dangerous "This file is mine" choice is what
+    /// makes Cancel the default. Bug that fails it: binding Return on every
+    /// install sheet, or on none of them.
+    func testReturnOnAPlainInstallSheetHasNoDefaultAction() async throws {
+        _ = NSApplication.shared
+        var snapshot = SampleData.snapshot(for: .newPerson)
+        snapshot.isSample = false
+        let model = AppModel(host: SampleHost(persona: .newPerson), initial: snapshot)
+        let request = ProgramRequest(
+            id: "req-install-plain", kind: .installApp, document: "/Users/sam/Notes/plain.htmlclay", program: "",
+            detail: "Plain App", revision: 1,
+            answers: [RequestAnswer.deny, RequestAnswer.install], owner: "yours"
+        )
+        let item = WaitingItem(id: "w-install-plain", kind: .programRequest, title: "Install", subjectID: request.id)
+        var answered: [String] = []
+        let hosting = NSHostingView(rootView: KilnRoot {
+            RequestBody(request: request, item: item, position: 1, total: 1,
+                        actions: RequestActions(answer: { _, _, answer, _, _ in answered.append(answer) }))
+        }.environment(model))
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 460, height: 400), styleMask: [.titled], backing: .buffered, defer: false)
+        window.contentView = hosting
+        hosting.layoutSubtreeIfNeeded()
+        try await Task.sleep(nanoseconds: 900_000_000)
+        let returnKey = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+                                                       windowNumber: window.windowNumber, context: nil, characters: "\r",
+                                                       charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36))
+        XCTAssertFalse(hosting.performKeyEquivalent(with: returnKey), "a plain install sheet must not bind Return")
+        XCTAssertEqual(answered, [])
     }
 
     /// Behaviour guarded: `RequestBody` renders dedicated Ask AI wording for

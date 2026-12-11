@@ -66,8 +66,9 @@ func TestPlanEveryTypeHasAClass(t *testing.T) {
 	}
 }
 
+// apps.setDanger must read its switch: a page that turns the danger switch off must not meet the native dialog, and one that turns it on must.
 func TestPlanClassOfReadsOn(t *testing.T) {
-	for _, typ := range []string{"folder.setSynced"} {
+	for _, typ := range []string{"folder.setSynced", "apps.setDanger"} {
 		if c := ClassOf(Action{Type: typ, Args: json.RawMessage(`{"on":true}`)}); c != ClassGrant {
 			t.Errorf("%s on = %v, want grant", typ, c)
 		}
@@ -158,6 +159,8 @@ func TestPlan(t *testing.T) {
 		{"set an unknown preference", synced, "prefs.set", `{"key":"theme","value":true}`, "", RefuseUnknownPreference},
 		{"turn agent sessions off", synced, "prefs.set", `{"key":"agentSessions","value":false}`, "prefs.set", ""},
 		{"set agent sessions to something that is not a switch", synced, "prefs.set", `{"key":"agentSessions","value":"no"}`, "", RefuseBadArguments},
+		{"turn the AI read of downloads on", synced, "prefs.set", `{"key":"aiReadApps","value":true}`, "prefs.set", ""},
+		{"set the AI read of downloads to something that is not a switch", synced, "prefs.set", `{"key":"aiReadApps","value":"yes"}`, "", RefuseBadArguments},
 		{"set the offline policy", synced, "prefs.set", `{"key":"offlinePolicy","value":{"mode":"default","space":"500mb","limited":false,"images":true,"video":true,"audio":true,"limitMB":0}}`, "prefs.set", ""},
 		{"set an offline space limit under 50 MB", synced, "prefs.set", `{"key":"offlinePolicy","value":{"mode":"full","space":"500mb","limited":true,"images":true,"video":true,"audio":true,"limitMB":10}}`, "", RefuseBadArguments},
 		{"set an unlimited offline mode", synced, "prefs.set", `{"key":"offlinePolicy","value":{"mode":"unlimited","space":"500mb","limited":false,"images":true,"video":true,"audio":true,"limitMB":0}}`, "", RefuseBadArguments},
@@ -360,5 +363,23 @@ func TestPlanProgramsRetiredNotice(t *testing.T) {
 	}
 	if _, refusal := Plan(f, Action{Type: "prefs.set", Args: json.RawMessage(`{"key":"programsRetiredNotice","value":"dismissed"}`)}); refusal == nil || refusal.Code != RefuseBadArguments {
 		t.Errorf("programsRetiredNotice with a string = %+v, want bad arguments", refusal)
+	}
+}
+
+// TestNewAppTakesAFolderFromTheSnapshot: the folder id becomes the folder's
+// path, and an unknown id is refused. Bug that fails it: the page's folder id
+// ignored, or a made-up id accepted.
+func TestNewAppTakesAFolderFromTheSnapshot(t *testing.T) {
+	f := Facts{Folders: []FolderFact{{ID: "f1", Path: "/Users/sam/Notes"}}}
+	effects, refusal := Plan(f, Action{Type: "app.new", Args: json.RawMessage(`{"prompt":"a timer","folder":"f1"}`)})
+	if refusal != nil || len(effects) != 1 || effects[0].Path != "/Users/sam/Notes" {
+		t.Fatalf("Plan = %+v %+v, want the folder's path", effects, refusal)
+	}
+	if _, refusal := Plan(f, Action{Type: "app.new", Args: json.RawMessage(`{"prompt":"a timer","folder":"nope"}`)}); refusal == nil {
+		t.Fatal("an unknown folder was accepted")
+	}
+	off := Facts{Folders: []FolderFact{{ID: "remote", Path: ""}}}
+	if _, refusal := Plan(off, Action{Type: "app.new", Args: json.RawMessage(`{"prompt":"a timer","folder":"remote"}`)}); refusal == nil || refusal.Code != RefuseBadArguments {
+		t.Fatalf("a folder off this computer = %+v, want bad arguments", refusal)
 	}
 }

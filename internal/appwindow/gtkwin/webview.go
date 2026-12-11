@@ -140,6 +140,11 @@ func bridgeScript(handler, token, settle string) string {
   try { delete h[%q]; } catch (_) {}
   const token = %q;
   const keep = [w, h, raw];
+  const ua = navigator.userActivation;
+  let uaGet = null;
+  try { uaGet = ua ? Object.getOwnPropertyDescriptor(Object.getPrototypeOf(ua), "isActive").get : null; } catch (_) {}
+  const apply = Reflect.apply;
+  const started = () => { try { return uaGet ? apply(uaGet, ua, []) === true : false; } catch (_) { return false; } };
   const waiting = new Map();
   const early = new Map();
   try {
@@ -159,7 +164,7 @@ func bridgeScript(handler, token, settle string) string {
   const clay = Object.freeze({
     postMessage(message) {
       void keep;
-      return post({ token, message }).then((r) => {
+      return post({ __proto__: null, token, message, user: started() }).then((r) => {
         if (!r || typeof r.later !== "number") return r;
         if (early.has(r.later)) {
           const answer = early.get(r.later);
@@ -212,11 +217,12 @@ func onReply(manager, value, reply, data uintptr) uintptr {
 	var m struct {
 		Token   string          `json:"token"`
 		Message json.RawMessage `json:"message"`
+		User    bool            `json:"user"`
 	}
 	if json.Unmarshal([]byte(raw), &m) != nil || subtle.ConstantTimeCompare([]byte(m.Token), []byte(d.token)) != 1 || d.ev == nil {
 		answer(`{"ok":false,"code":"permission_denied"}`)
 	} else {
-		d.ev.Message(string(m.Message), answer)
+		d.ev.Message(string(m.Message), m.User, answer)
 	}
 	waiting = false
 	if !answered {

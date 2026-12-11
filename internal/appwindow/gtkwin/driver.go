@@ -25,6 +25,8 @@ type Driver struct {
 	scheduled bool
 
 	win, box, menubar, find, view, ucm, root, cookies uintptr
+	bar, barLabel, barButton                          uintptr
+	barPressed                                        func()
 	pendingLoad                                       string
 	handler, token, settle                            string
 	gestureAt                                         time.Time
@@ -118,6 +120,7 @@ var cb struct {
 	alertClick, alertClose4, alertDelete3, alertKey4, alertKey3 uintptr
 	pick, eval, clip4, clip3                                    uintptr
 	findChanged, findActivate, findStop, printDone, mapped      uintptr
+	hostBar                                                     uintptr
 	timer, questionClick, questionClose4, questionDelete3       uintptr
 	questionKey4, questionKey3, questionChanged                 uintptr
 	questionExpanded, questionActive                            uintptr
@@ -150,6 +153,7 @@ func makeCallbacks() {
 		cb.findChanged = purego.NewCallback(onFindChanged)
 		cb.findActivate = purego.NewCallback(onFindActivate)
 		cb.findStop = purego.NewCallback(onFindStop)
+		cb.hostBar = purego.NewCallback(onHostBar)
 		cb.printDone = purego.NewCallback(onPrintDone)
 		cb.mapped = purego.NewCallback(onMapped)
 		cb.timer = purego.NewCallback(onTimer)
@@ -256,7 +260,7 @@ func margins(w uintptr, m int32) {
 }
 
 // Open builds the window around a new web view, still hidden, and loads the
-// HTML file. Layout: the menu bar, the find bar (hidden), the page.
+// HTML file. Layout: the menu bar, the host bar (hidden), the find bar (hidden), the page.
 func (d *Driver) Open(s winapi.Spec, ev winapi.Events) error {
 	d.ev, d.name = ev, s.Name
 	if err := d.newView(s); err != nil {
@@ -289,6 +293,9 @@ func (d *Driver) Open(s winapi.Spec, ev winapi.Events) error {
 		gtkWidgetSetSizeRequest(d.view, int32(s.MinWidth), int32(s.MinHeight))
 	}
 	boxAppend(d.box, d.menubar, false)
+	d.bar = gtkBoxNew(0, 8)
+	margins(d.bar, 6)
+	boxAppend(d.box, d.bar, false)
 	boxAppend(d.box, d.find, false)
 	boxAppend(d.box, d.view, true)
 	setChild(d.win, d.box)
@@ -296,6 +303,7 @@ func (d *Driver) Open(s winapi.Spec, ev winapi.Events) error {
 		gtkWidgetShowAll(d.box)
 	}
 	gtkWidgetSetVisible(d.find, false)
+	gtkWidgetSetVisible(d.bar, false)
 	connect(d.find, "search-changed", cb.findChanged, 0)
 	connect(d.find, "activate", cb.findActivate, 0)
 	connect(d.find, "stop-search", cb.findStop, 0)

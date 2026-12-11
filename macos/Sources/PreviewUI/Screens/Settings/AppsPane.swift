@@ -14,6 +14,7 @@ struct AppsPane: View {
     @State private var removingPage: PageGrant?
     @State private var removingGrant: ServiceGrant?
     @State private var sharedOffApp: InstalledApp?
+    @State private var dangerAsk = false
     @State private var activityFilter: Set<String> = []
 
     var body: some View {
@@ -50,6 +51,40 @@ struct AppsPane: View {
                     }
                     .toggleStyle(KilnSwitchStyle())
                 }
+                if model.snapshot.preferences.htmlFileApps {
+                    KilnRowDivider()
+                    KilnRow(title: Strings.Apps.aiRead, subtitle: Strings.Apps.aiReadSub) {
+                        Toggle(isOn: Binding(
+                            get: { model.snapshot.preferences.aiReadApps },
+                            set: { model.send(.setAIReadApps($0)) }
+                        )) {
+                            Text(Strings.Apps.aiRead)
+                        }
+                        .toggleStyle(KilnSwitchStyle())
+                    }
+                }
+                KilnRowDivider()
+                KilnRow(title: Strings.Apps.dangerTitle, subtitle: Strings.Apps.dangerSub) {
+                    Toggle(isOn: Binding(
+                        get: { model.snapshot.preferences.dangerApps },
+                        set: { on in
+                            if AppsControls.dangerQuestion(on: on) != nil {
+                                dangerAsk = true
+                            } else {
+                                model.send(.setDangerApps(false))
+                            }
+                        }
+                    )) {
+                        Text(Strings.Apps.dangerTitle)
+                    }
+                    .toggleStyle(KilnSwitchStyle())
+                }
+            }
+            if model.snapshot.preferences.dangerApps {
+                KilnCard(kind: .warn) {
+                    KilnNoteRow(Strings.Apps.dangerOnNotice)
+                }
+                .padding(.top, 10)
             }
             ForEach(AppsControls.stopNoticeRuns(model.snapshot)) { run in
                 KilnCard(kind: .warn) {
@@ -183,6 +218,15 @@ struct AppsPane: View {
         } message: {
             Text(sharedOffAppQuestion?.message ?? String())
         }
+        .alert(dangerQuestion?.title ?? String(), isPresented: $dangerAsk) {
+            Button(Strings.FolderPage.cancel, role: .cancel) { dangerAsk = false }
+            Button(dangerQuestion?.confirm ?? String(), role: .destructive) {
+                model.send(.setDangerApps(true))
+                dangerAsk = false
+            }
+        } message: {
+            Text(dangerQuestion?.message ?? String())
+        }
         .alert(Strings.Apps.pageRemoveTitle(removingPage?.name ?? String()), isPresented: Binding(get: { removingPage != nil }, set: { if !$0 { removingPage = nil } })) {
             Button(Strings.Apps.pageRemoveConfirm, role: .destructive) {
                 if let page = removingPage { model.send(.revokePage(id: page.id)) }
@@ -202,19 +246,16 @@ struct AppsPane: View {
     }
 
     private func row(_ app: InstalledApp) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
+        HStack(spacing: 0) {
             mainRow(app)
-            codeStateSection(app)
-            clipboardReadsSection(app)
-            followSection(app)
-            claimSection(app)
-            keptSection(app)
-            askAISection(app)
-            sharedSection(app)
-            fullAccessSection(app)
-            allowedSection(app)
-            neverSection(app)
-            activitySection(app)
+            Button { model.route = .app(app.id) } label: {
+                Image(systemName: Symbols.chevronRight)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(kiln.muted)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text(AppsControls.appName(app)))
+            .padding(.trailing, 12)
         }
     }
 
@@ -281,6 +322,8 @@ struct AppsPane: View {
             .toggleStyle(KilnSwitchStyle())
         }
     }
+
+    private var dangerQuestion: SharedOffQuestion? { AppsControls.dangerQuestion(on: true) }
 
     private var sharedOffAppQuestion: SharedOffQuestion? {
         sharedOffApp.flatMap { AppsControls.sharedOffQuestion($0, on: false) }

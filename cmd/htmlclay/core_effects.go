@@ -49,6 +49,7 @@ var implementedActions = []string{
 	"app.install",
 	"app.setAskAI",
 	"app.setShared",
+	"apps.setDanger",
 	"app.stop",
 	"app.stopService",
 	"app.restartService",
@@ -208,7 +209,9 @@ func (a *app) runEffect(ctx context.Context, e appcore.Effect) *appcore.Refusal 
 	case "app.restartService":
 		if err := a.restartHeadlessService(e.DocumentID); err != nil {
 			a.rt.logger.Printf("Could not restart service %s: %v", e.DocumentID, err)
-			return &appcore.Refusal{Code: appcore.RefuseAppFailed, SubjectID: e.DocumentID}
+			refusal := appRefusal(err)
+			refusal.SubjectID = e.DocumentID
+			return refusal
 		}
 		a.changed()
 		return nil
@@ -254,7 +257,7 @@ func (a *app) runEffect(ctx context.Context, e appcore.Effect) *appcore.Refusal 
 	case "host.setPort":
 		return a.setPort(ctx, e.Port, e.Confirmed)
 	case "app.new":
-		return a.startNewApp(e.Prompt)
+		return a.startNewApp(e.Prompt, e.Path)
 	case "app.install":
 		return a.installAppEffect(e.Path)
 	case "app.newStop":
@@ -308,6 +311,8 @@ func (a *app) runEffect(ctx context.Context, e appcore.Effect) *appcore.Refusal 
 		return nil
 	case "prefs.set":
 		return a.setPreference(e)
+	case "apps.setDanger":
+		return a.setDangerApps(e.On)
 	case "waiting.markSeen":
 		a.core.mu.Lock()
 		if a.core.seen == nil {
@@ -689,6 +694,23 @@ func (a *app) setPreference(e appcore.Effect) *appcore.Refusal {
 		}
 		a.rt.cfg.SetHTMLFileAppsEnabled(on)
 		a.saveConfig("preference htmlFileApps")
+		if on {
+			a.resumeHTMLFileApps()
+		} else {
+			go a.pauseHTMLFileApps()
+		}
+		return nil
+	case "aiReadApps":
+		var on bool
+		if json.Unmarshal(e.Value, &on) != nil {
+			return &appcore.Refusal{Code: appcore.RefuseBadArguments, Field: "value"}
+		}
+		a.rt.cfg.SetAIReadAppsEnabled(on)
+		a.saveConfig("preference aiReadApps")
+		if !on {
+			a.registry().StopAdvice()
+			a.changed()
+		}
 		return nil
 	case "agentSessions":
 		var on bool
@@ -871,10 +893,15 @@ func (a *app) runAppEffect(e appcore.Effect) *appcore.Refusal {
 		}
 		if err := a.openApp(r); err != nil {
 			a.rt.logger.Printf("Could not open %s: %v", r.LauncherPath, err)
-			return &appcore.Refusal{Code: appcore.RefuseAppFailed}
+			refusal := appRefusal(err)
+			refusal.SubjectID = e.DocumentID
+			return refusal
 		}
 		return nil
 	case "app.reveal":
+		if healed, ok := a.healLauncher(r); ok {
+			r = healed
+		}
 		reveal := r.LauncherPath
 		if r.Windowless {
 			reveal = r.DocumentPath

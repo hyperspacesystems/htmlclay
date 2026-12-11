@@ -71,6 +71,8 @@ type htmlFileAppsHost struct {
 	installs     map[string]installOutcome
 	server       *htmlfileapps.Server
 	sweepMu      sync.Mutex
+	trashMu      sync.Mutex
+	appsSwitchMu sync.Mutex
 	sweepPending bool
 	sweepTimer   *time.Timer
 	sweepWG      sync.WaitGroup
@@ -451,6 +453,10 @@ func (a *app) askInstall(absPath string, facts *installFacts) (string, error) {
 			Answers:             answers,
 			Raise:               true,
 		}
+		if a.aiReadApplies(facts) {
+			ask.AIRead = a.aiReadRunningRead()
+			ask.Advise = a.aiReadAdvice(absPath, facts.data)
+		}
 		if facts.service {
 			ask.Service, ask.ServiceName, ask.ServiceSummary = true, facts.serviceName, facts.serviceSummary
 			ask.ServiceOps, ask.ReplaceService = facts.serviceOps, facts.replaceService
@@ -499,8 +505,11 @@ func (a *app) askInstall(absPath string, facts *installFacts) (string, error) {
 // itself, as every launch would.
 func (a *app) installAppEffect(path string) *appcore.Refusal {
 	d := a.htmlFileApps
-	if d == nil || !a.rt.cfg.HTMLFileAppsEnabled() {
+	if d == nil {
 		return &appcore.Refusal{Code: appcore.RefuseAppFailed}
+	}
+	if !a.rt.cfg.HTMLFileAppsEnabled() {
+		return &appcore.Refusal{Code: appcore.RefuseAppsOff}
 	}
 	abs := canonicalPath(path)
 	if filepath.IsAbs(path) && !fileExists(abs) {
@@ -543,7 +552,7 @@ func (a *app) claimInstalledApps(path string) {
 			a.rt.logger.Printf("HTML file apps: could not record that %s is yours: %v", r.Name, err)
 		} else if updated, ok := d.store.Get(r.ID); ok {
 			a.syncClaimedAppSite(updated)
-			a.refreshClaimedWindow(updated)
+			a.reopenAppWindow(updated, "it became yours")
 		}
 	}
 }
@@ -558,7 +567,12 @@ func (a *app) openHTMLFileApp(absPath string) error {
 	if !ok {
 		return server.ActionRefusal{Message: textAppGone}
 	}
-	return a.openApp(record)
+	if err := a.openApp(record); errors.Is(err, errAppsOff) {
+		return server.ActionRefusal{Message: appcore.RefusalMessage(appRefusal(err))}
+	} else if err != nil {
+		return err
+	}
+	return nil
 }
 
 // noteBeforeOwnWrite records bytes HTML Clay is about to place on disk before
@@ -856,13 +870,14 @@ func (a *app) findHTMLFileApp(path string, follow bool) (htmlfileapps.Record, bo
 }
 
 // healLauncher finds r's launcher when it is no longer at its recorded path,
-// because the person renamed or moved it in Finder. A launcher in the Trash is
-// never found.
+// because the person renamed or moved it: in Finder on the Mac, in the Start
+// menu's folder on Windows, in the applications folder on Linux. A launcher in
+// the Trash is never found.
 func (a *app) healLauncher(r htmlfileapps.Record) (htmlfileapps.Record, bool) {
 	if htmlfileapps.LauncherOf(r.LauncherPath, r.ID) {
 		return r, true
 	}
-	for _, p := range appsForBundleID(r.BundleID) {
+	for _, p := range a.htmlFileApps.launchersOf(r) {
 		if !htmlfileapps.LauncherOf(p, r.ID) {
 			continue
 		}
@@ -974,7 +989,8 @@ func (a *app) healHTMLFileAppLaunchers() {
 
 // sweepHTMLFileApps forgets apps whose launcher the person threw away: it is in the
 // Trash or gone, and Launch Services knows no other copy. Dragging an app to
-// the Trash counts as uninstalling it. An apps folder that is itself gone
+// the Trash counts as uninstalling it, but what the app stored waits until the
+// Trash is emptied (trashed.json). An apps folder that is itself gone
 // (moved, or on a disk not mounted) forgets nothing.
 func (a *app) sweepHTMLFileApps() {
 	d := a.htmlFileApps
@@ -997,14 +1013,26 @@ func (a *app) sweepHTMLFileApps() {
 		if _, err := os.Stat(filepath.Dir(r.LauncherPath)); err != nil {
 			continue
 		}
+		if trashed := d.trashedLauncher(a.rt.home, r); trashed != "" {
+			a.forgetApp(r, trashed)
+			continue
+		}
 		a.forgetHTMLFileApp(r)
 	}
+	a.emptyTrashedApps(time.Now())
 }
 
 // forgetHTMLFileApp drops an app's record, its Launch Services entry and the data
 // macOS keeps under its bundle ID. The launcher is already in the Trash or gone.
 // The HTML file and its versions are never touched.
-func (a *app) forgetHTMLFileApp(r htmlfileapps.Record) {
+func (a *app) forgetHTMLFileApp(r htmlfileapps.Record) { a.forgetApp(r, "") }
+
+// forgetApp drops an app's record, its Launch Services entry and the data macOS
+// keeps under its bundle ID. The launcher is already in the Trash or gone. The
+// HTML file and its versions are never touched. trashed, when set, is the
+// launcher's place in the Trash: the window's data and the app's folder then
+// wait in trashed.json until the Trash no longer holds it.
+func (a *app) forgetApp(r htmlfileapps.Record, trashed string) {
 	a.keepApartAfter(r, r.DocumentPath)
 	// Uninstalling a service forgets the pages and apps it let call it.
 	if r.Windowless {
@@ -1024,15 +1052,20 @@ func (a *app) forgetHTMLFileApp(r htmlfileapps.Record) {
 	if a.htmlFileApps.grants != nil {
 		a.htmlFileApps.grants.Delete(func(g htmlfileapps.Grant) bool { return g.AppID == r.ID })
 	}
-	os.RemoveAll(htmlfileapps.AppDir(a.rt.configDir, r.ID))
+	appDir := htmlfileapps.AppDir(a.rt.configDir, r.ID)
+	paths := htmlfileapps.AppDataPaths(a.rt.home, r.BundleID)
+	held := trashed != "" && a.holdTrashedData(trashedApp{ID: r.ID, Launcher: trashed, Since: time.Now(), Paths: append(append([]string{}, paths...), appDir)}) == nil
 	if p := r.LauncherPath; p != "" && (!htmlfileapps.LauncherPresent(p) || htmlfileapps.InstallIDOf(p) == r.ID) {
 		_ = unregisterLauncher(p)
 	}
-	if paths := htmlfileapps.AppDataPaths(a.rt.home, r.BundleID); runtime.GOOS == "windows" {
-		go removeAppDataWithRetry(paths, a.htmlFileAppChildDone(r.ID))
-	} else {
-		for _, p := range paths {
-			_ = os.RemoveAll(p)
+	if !held {
+		os.RemoveAll(appDir)
+		if runtime.GOOS == "windows" {
+			go removeAppDataWithRetry(paths, a.htmlFileAppChildDone(r.ID))
+		} else {
+			for _, p := range paths {
+				_ = os.RemoveAll(p)
+			}
 		}
 	}
 	a.rt.logger.Printf("Uninstalled %s", r.Name)
@@ -1125,6 +1158,7 @@ var (
 	errAppStillOpen = errors.New("app still open")
 	errNotHTMLFile  = errors.New("not an HTML file")
 	errNotClaimable = errors.New("not a file the person can claim")
+	errAppsOff      = errors.New("HTML file apps are turned off")
 )
 
 // ownerOrigin is how Settings names whose app it is while the file cannot be
@@ -1493,7 +1527,7 @@ func (a *app) renameHTMLFileApp(id, newName string) error {
 	}
 	updated = a.placeLauncher(updated)
 	a.changed()
-	if running {
+	if running && a.rt.cfg.HTMLFileAppsEnabled() {
 		return a.openApp(updated)
 	}
 	return nil
@@ -1627,9 +1661,10 @@ func (a *app) cancelRestart() {
 
 // installedAppFacts lists the installed apps for Settings and the panel. On the
 // Mac, an app whose launcher is gone starts a sweep, at most every ten seconds,
-// which finds it again by its bundle ID or forgets it. Windows and Linux cannot
-// find a renamed shortcut yet, so there a missing shortcut never forgets the
-// app or its data: the app stays in Settings, where the person removes it.
+// which finds it again by its bundle ID or forgets it. On Windows and Linux a
+// renamed shortcut is found again by its install id, and a deleted one never
+// forgets the app or its data: the app stays in Settings, where the person
+// removes it.
 func (a *app) installedAppFacts() []appcore.InstalledApp {
 	d := a.htmlFileApps
 	if d == nil {
@@ -1644,7 +1679,7 @@ func (a *app) installedAppFacts() []appcore.InstalledApp {
 		}
 		missing := !fileExists(r.DocumentPath)
 		codeState := "accepted"
-		if htmlfileapps.NeedsAnswer(r) && htmlfileapps.Checked(r.Owner, a.sharedOn(r.DocumentPath)) {
+		if htmlfileapps.NeedsAnswer(r) && htmlfileapps.Checked(a.ownerNow(r), a.sharedOn(r.DocumentPath)) {
 			codeState = "pending"
 		}
 		app := appcore.InstalledApp{
@@ -1708,6 +1743,9 @@ func (a *app) installedAppFacts() []appcore.InstalledApp {
 				Typed: act.Typed, Follow: act.Follow, Run: act.Run, Phase: act.Phase, Argv: act.Argv, Exit: act.Exit, Ms: act.Ms})
 		}
 		out = append(out, app)
+	}
+	if _, err := os.Stat(a.trashedAppsPath()); err == nil {
+		d.sweepSoon(a)
 	}
 	if stale {
 		d.sweepSoon(a)
@@ -1789,6 +1827,8 @@ func appRefusal(err error) *appcore.Refusal {
 		return &appcore.Refusal{Code: appcore.RefuseAppStillOpen}
 	case errors.Is(err, errNotHTMLFile):
 		return &appcore.Refusal{Code: appcore.RefuseAppNotHTML}
+	case errors.Is(err, errAppsOff):
+		return &appcore.Refusal{Code: appcore.RefuseAppsOff}
 	}
 	return &appcore.Refusal{Code: appcore.RefuseAppFailed}
 }
@@ -1810,6 +1850,9 @@ func (a *app) servedAppAction(do func(string) error) func(string) (string, error
 // The launcher keeps no address, so a port change or a newly trusted folder
 // never breaks an installed app.
 func (a *app) resolveLaunch(record htmlfileapps.Record) htmlfileapps.Launch {
+	if !a.rt.cfg.HTMLFileAppsEnabled() {
+		return htmlfileapps.Launch{Type: "refuse", Code: htmlfileapps.RefuseAppsOff, Title: record.Name}
+	}
 	if a.htmlFileApps != nil {
 		if healed, ok := a.healLauncher(record); ok {
 			record = healed
@@ -1853,7 +1896,7 @@ func (a *app) resolveLaunch(record htmlfileapps.Record) htmlfileapps.Launch {
 		Title:     record.Name,
 		Window:    window,
 		Worker:    workerBinary(),
-		Owner:     string(record.Owner),
+		Owner:     string(a.ownerNow(record)),
 		Address:   record.Address,
 		Reach:     record.Code.Reach,
 		WindowKey: a.windowKey(record.ID),

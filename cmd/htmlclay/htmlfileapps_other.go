@@ -6,6 +6,7 @@ import (
 	"errors"
 	"path/filepath"
 	"runtime"
+	"time"
 
 	"github.com/panphora/htmlclay/internal/htmlfileapps"
 	"github.com/panphora/htmlclay/internal/platform"
@@ -51,6 +52,7 @@ func (a *app) serveHTMLFileApps() {
 	go func() {
 		defer close(d.startupDone)
 		a.repairHTMLFileAppLaunchers()
+		a.emptyTrashedApps(time.Now())
 		a.reopenAppWindows()
 	}()
 }
@@ -61,8 +63,9 @@ var repairLauncher = htmlfileapps.RepairLauncher
 
 // repairHTMLFileAppLaunchers points each installed app's launcher at the
 // program running now, so an app still opens after HTML Clay moved or a new
-// AppImage replaced the old one. It rewrites only a launcher that still names
-// its own install, and never touches the app's data.
+// AppImage replaced the old one. A launcher the person renamed is found by its
+// install id first. It rewrites only a launcher that names its own install,
+// and never touches the app's data.
 func (a *app) repairHTMLFileAppLaunchers() {
 	d := a.htmlFileApps
 	if d == nil {
@@ -70,8 +73,9 @@ func (a *app) repairHTMLFileAppLaunchers() {
 	}
 	d.building.Lock()
 	defer d.building.Unlock()
-	for _, r := range d.store.List() {
-		if !htmlfileapps.LauncherOf(r.LauncherPath, r.ID) {
+	for _, listed := range d.store.List() {
+		r, ok := a.healLauncher(listed)
+		if !ok {
 			continue
 		}
 		changed, err := repairLauncher(r.LauncherPath, d.launcherInfo(r.ID, r.Name))
@@ -79,8 +83,25 @@ func (a *app) repairHTMLFileAppLaunchers() {
 			a.rt.logger.Printf("HTML file apps: could not point %s at this HTML Clay: %v", r.Name, err)
 		} else if changed {
 			a.rt.logger.Printf("HTML file apps: %s now opens with this HTML Clay", r.Name)
+			if err := registerLauncher(r.LauncherPath); err != nil {
+				a.rt.logger.Printf("HTML file apps: the desktop may show the old %s for a while: %v", r.Name, err)
+			}
 		}
 	}
+}
+
+// launchersOf lists the launchers in the apps folder that name r's install,
+// whatever the person renamed them to.
+func (d *htmlFileAppsHost) launchersOf(r htmlfileapps.Record) []string {
+	return htmlfileapps.LaunchersIn(d.appsFolder, r.ID)
+}
+
+// trashedLauncher is empty here: Windows and Linux never forget an app when
+// its shortcut goes away. A renamed shortcut is found again by its install id
+// (launchersOf), and a deleted one leaves the app in Settings, where the person
+// removes it.
+func (d *htmlFileAppsHost) trashedLauncher(home string, r htmlfileapps.Record) string {
+	return ""
 }
 
 var errHTMLFileAppsMacOnly = errors.New("this computer cannot show app windows")
@@ -88,6 +109,9 @@ var errHTMLFileAppsMacOnly = errors.New("this computer cannot show app windows")
 func openLauncher(string) error { return errHTMLFileAppsMacOnly }
 
 var (
+	// appsForBundleID is Launch Services, which only the Mac has: Windows and
+	// Linux find a renamed launcher by its install id (launchersOf). Tests
+	// shared with the Mac replace it.
 	appsForBundleID = func(string) []string { return nil }
 	// trashPath is the FreeDesktop Trash on Linux (htmlfileapps_linux.go sets
 	// it) and the Recycle Bin on Windows (Lane 8a).

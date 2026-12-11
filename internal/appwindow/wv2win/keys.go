@@ -211,36 +211,38 @@ func WindowCookieSpec(rawURL, windowKey string) (CookieSpec, bool) {
 }
 
 // UnwrapBridgeMessage checks one webViewMessage JSON envelope against
-// expectedSecret and returns the call id and the JSON call body. ClayJS sends
-// the call as a JSON object ({id, power, method, args}), while shims may send a
-// JSON string; both unwrap to the raw JSON object text bridge.go reads.
-func UnwrapBridgeMessage(message, expectedSecret string) (call json.RawMessage, body string, ok bool) {
+// expectedSecret and returns the call id, the JSON call body and the shim's
+// mark that a click or key press started the call. ClayJS sends the call as a
+// JSON object ({id, power, method, args}), while shims may send a JSON string;
+// both unwrap to the raw JSON object text bridge.go reads.
+func UnwrapBridgeMessage(message, expectedSecret string) (call json.RawMessage, body string, user bool, ok bool) {
 	if expectedSecret == "" {
-		return nil, "", false
+		return nil, "", false, false
 	}
 	var envelope struct {
 		Secret string          `json:"s"`
 		Call   json.RawMessage `json:"c"`
 		Body   json.RawMessage `json:"b"`
+		User   bool            `json:"u"`
 	}
 	if json.Unmarshal([]byte(message), &envelope) != nil || len(envelope.Call) == 0 || len(envelope.Body) == 0 {
-		return nil, "", false
+		return nil, "", false, false
 	}
 	if subtle.ConstantTimeCompare([]byte(envelope.Secret), []byte(expectedSecret)) != 1 {
-		return nil, "", false
+		return nil, "", false, false
 	}
 	var str string
 	if json.Unmarshal(envelope.Body, &str) == nil {
 		if str == "" {
-			return nil, "", false
+			return nil, "", false, false
 		}
-		return envelope.Call, str, true
+		return envelope.Call, str, envelope.User, true
 	}
 	trimmed := strings.TrimSpace(string(envelope.Body))
 	if !strings.HasPrefix(trimmed, "{") {
-		return nil, "", false
+		return nil, "", false, false
 	}
-	return envelope.Call, trimmed, true
+	return envelope.Call, trimmed, envelope.User, true
 }
 
 // ParseRuntimeEvaluateResult reads what WebView2's CallDevToolsProtocolMethod

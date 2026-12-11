@@ -320,6 +320,9 @@ func (a *app) reconcileHeadlessService(rec htmlfileapps.Record, abs string, data
 // ensureServiceRunning starts a service whose declaration asked to keep
 // running.
 func (a *app) ensureServiceRunning(rec htmlfileapps.Record) {
+	if !a.rt.cfg.HTMLFileAppsEnabled() {
+		return
+	}
 	mgr := a.ensureServiceManager()
 	if mgr == nil {
 		return
@@ -345,6 +348,9 @@ func (a *app) restartHeadlessService(serviceID string) error {
 	if !ok || !rec.IsService() {
 		return errNoSuchApp
 	}
+	if !a.rt.cfg.HTMLFileAppsEnabled() {
+		return errAppsOff
+	}
 	mgr := a.ensureServiceManager()
 	if mgr == nil {
 		return errors.New("no service runner")
@@ -363,6 +369,9 @@ func (a *app) callHeadlessService(ctx context.Context, serviceName string, req s
 	d := a.htmlFileApps
 	if d == nil {
 		return nil, &svcrun.ServiceError{Code: svcrun.CodeNotInstalled, Message: "HTML file apps are not available."}
+	}
+	if !a.rt.cfg.HTMLFileAppsEnabled() {
+		return nil, &svcrun.ServiceError{Code: "unavailable", Message: appsOffMessage}
 	}
 	rec, ok := d.store.ByServiceName(serviceName)
 	if !ok {

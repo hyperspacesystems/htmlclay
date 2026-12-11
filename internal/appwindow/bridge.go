@@ -86,7 +86,7 @@ func newBridge(w *window) *bridge {
 
 // message is one clay.postMessage call from the top frame. The driver already
 // checked the closure token, which only the top frame's script holds.
-func (b *bridge) message(body string, reply func(string)) {
+func (b *bridge) message(body string, user bool, reply func(string)) {
 	// The window still shows this HTML file: same origin, same path.
 	if !b.w.isDocument(b.w.d.URL()) {
 		reply(denied("permission_denied"))
@@ -148,7 +148,7 @@ func (b *bridge) message(body string, reply func(string)) {
 		return
 	}
 	b.pending[key] = &call{reply: reply, power: m.Power, method: m.Method, args: args}
-	if !b.w.send(htmlfileapps.Frame{Type: "call", ID: key, Power: m.Power, Method: m.Method, Args: args}) {
+	if !b.w.send(htmlfileapps.Frame{Type: "call", ID: key, Power: m.Power, Method: m.Method, Args: args, User: user}) {
 		b.finish(key, denied("host_gone"))
 	}
 }

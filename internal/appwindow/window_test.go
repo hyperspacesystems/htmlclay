@@ -45,6 +45,9 @@ type fakeDriver struct {
 	attention      int
 	deletedProfile int
 	deleteBeforeQ  bool
+	barText        string
+	barButton      string
+	barPressed     func()
 
 	timers           []*fakeTimer
 	question         *Question
@@ -74,7 +77,19 @@ func (f *fakeDriver) After(delay time.Duration, fn func()) func() {
 	f.timers = append(f.timers, ft)
 	return func() { ft.cancelled = true }
 }
-func (f *fakeDriver) Run() int                     { return 0 }
+func (f *fakeDriver) Run() int { return 0 }
+
+// fireWatch runs the pending HTML Clay watch timers once, as two seconds passing would.
+func (f *fakeDriver) fireWatch() {
+	pending := append([]*fakeTimer(nil), f.timers...)
+	for _, ft := range pending {
+		if ft.delay == hostWatchEvery && !ft.cancelled && !ft.fired {
+			ft.fired = true
+			ft.fn()
+		}
+	}
+}
+
 func (f *fakeDriver) Quit(code int)                { f.quit = &code }
 func (f *fakeDriver) Open(s Spec, ev Events) error { f.opened = &s; f.url = s.URL; return nil }
 func (f *fakeDriver) Show(token string)            { f.shown = append(f.shown, token) }
@@ -100,12 +115,16 @@ func (f *fakeDriver) Eval(s string, done func(string, error)) {
 		done(f.evalOut, f.evalErr)
 	}
 }
-func (f *fakeDriver) Deliver(d string)   { f.delivered = append(f.delivered, d) }
-func (f *fakeDriver) SetTitle(t string)  { f.title = t }
-func (f *fakeDriver) Bounds() Rect       { return f.bounds }
-func (f *fakeDriver) SetBounds(r Rect)   { f.bounds = r }
-func (f *fakeDriver) SetZoom(z float64)  {}
-func (f *fakeDriver) Print()             {}
+func (f *fakeDriver) Deliver(d string)  { f.delivered = append(f.delivered, d) }
+func (f *fakeDriver) SetTitle(t string) { f.title = t }
+func (f *fakeDriver) Bounds() Rect      { return f.bounds }
+func (f *fakeDriver) SetBounds(r Rect)  { f.bounds = r }
+func (f *fakeDriver) SetZoom(z float64) {}
+func (f *fakeDriver) Print()            {}
+func (f *fakeDriver) ShowHostBar(text, button string, pressed func()) {
+	f.barText, f.barButton, f.barPressed = text, button, pressed
+}
+func (f *fakeDriver) HideHostBar()       { f.barText, f.barButton, f.barPressed = "", "", nil }
 func (f *fakeDriver) ShowFind(bool)      {}
 func (f *fakeDriver) SetFindText(string) {}
 func (f *fakeDriver) FindNext(bool)      {}
@@ -241,7 +260,7 @@ func (r *rig) last() htmlfileapps.Frame {
 // post sends one page call and returns what the page got, or "" while pending.
 func (r *rig) post(body string) *string {
 	got := new(string)
-	r.w.Message(body, func(a string) { *got = a })
+	r.w.Message(body, false, func(a string) { *got = a })
 	return got
 }
 
@@ -469,22 +488,39 @@ func TestAMissingFileIsLocatedAndOpens(t *testing.T) {
 	}
 }
 
-// HTML Clay's pipe closing with nothing to save closes the window; with
-// commands running it stays and says so. Bug that fails it: closing whenever
-// the save worked, so the person never learns their commands stopped.
-func TestLosingHTMLClay(t *testing.T) {
-	quiet := newRig(t)
-	quiet.launch()
-	quiet.w.heard(nil)
-	if quiet.d.quit == nil {
-		t.Fatal("a window with nothing at risk stayed open")
-	}
-	busy := newRig(t)
-	busy.launch()
-	busy.w.b.execs["x"] = true
-	busy.w.heard(nil)
-	if busy.d.quit != nil || len(busy.d.alerts) != 1 || busy.d.alerts[0].Title != words.commandsStopped {
-		t.Fatalf("quit %v, alerts %+v", busy.d.quit, busy.d.alerts)
+// TestLosingHTMLClayKeepsTheWindow: when HTML Clay's pipe closes the window
+// stays open with a bar, commands or not, and once HTML Clay answers it saves,
+// asks the new HTML Clay to open the app and closes. Bug that fails it: the
+// window closing on a crash, or handing over before HTML Clay answers.
+func TestLosingHTMLClayKeepsTheWindow(t *testing.T) {
+	for _, busy := range []bool{false, true} {
+		r := newRig(t)
+		r.launch()
+		up := false
+		var opened []string
+		r.w.hostAnswers = func(string) bool { return up }
+		r.w.openApp = func(id string) error { opened = append(opened, id); return nil }
+		r.w.startHTMLClay = func() error { return nil }
+		r.w.async = func(fn func()) { fn() }
+		if busy {
+			r.w.b.execs["x"] = true
+		}
+		r.w.heard(nil)
+		if r.d.quit != nil || len(r.d.alerts) != 0 {
+			t.Fatalf("busy %v: after the crash quit %v, alerts %+v; want the window open with a bar", busy, r.d.quit, r.d.alerts)
+		}
+		if r.d.barText != words.hostGoneBar || r.d.barPressed == nil {
+			t.Fatalf("busy %v: bar %q, want the host bar", busy, r.d.barText)
+		}
+		r.d.fireWatch()
+		if r.d.quit != nil || len(opened) != 0 {
+			t.Fatalf("busy %v: handed over before HTML Clay answered", busy)
+		}
+		up = true
+		r.d.fireWatch()
+		if len(opened) != 1 || opened[0] != r.w.id || r.d.quit == nil || *r.d.quit != 0 || r.d.barText != "" {
+			t.Fatalf("busy %v: after HTML Clay answered opened %v, quit %v, bar %q; want the app opened and this window closed", busy, opened, r.d.quit, r.d.barText)
+		}
 	}
 }
 

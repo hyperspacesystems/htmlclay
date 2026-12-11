@@ -66,8 +66,8 @@ func TestAppInstallAction(t *testing.T) {
 		t.Fatalf("app.install of a file in a folder HTML Clay keeps = %+v, want it refused", refusal)
 	}
 	a.rt.cfg.SetHTMLFileAppsEnabled(false)
-	if refusal := act(doc); refusal == nil || refusal.Code != appcore.RefuseAppFailed {
-		t.Fatalf("app.install with HTML file apps turned off = %+v, want it refused", refusal)
+	if refusal := act(doc); refusal == nil || refusal.Code != appcore.RefuseAppsOff {
+		t.Fatalf("app.install with HTML file apps turned off = %+v, want the apps-off refusal", refusal)
 	}
 	a.rt.cfg.SetHTMLFileAppsEnabled(true)
 	if pending := a.registry().Pending(); len(pending) != 0 {

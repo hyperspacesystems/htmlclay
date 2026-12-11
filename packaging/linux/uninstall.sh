@@ -56,6 +56,18 @@ remove "$ICONS_ROOT/256x256/mimetypes/application-x-htmlclay.png"
 remove "$ICONS_ROOT/scalable/mimetypes/application-x-htmlclay.svg"
 remove "$CONFIG_DIR/autostart/htmlclay.desktop"
 
+# Installed HTML file apps: each desktop file HTML Clay wrote, found by the key
+# it writes into each one, whatever the person renamed it to, and each app's
+# icon. The apps' settings stay in the config directory with the rest.
+for entry in "$DATA_DIR"/applications/*.desktop; do
+  [ -f "$entry" ] || continue
+  grep -q '^X-HTMLClay-InstallID=' "$entry" || continue
+  remove "$entry"
+done
+for icon in "$ICONS_ROOT"/256x256/apps/htmlclay-htmlfileapp-*.png; do
+  remove "$icon"
+done
+
 update-mime-database "$DATA_DIR/mime" 2>/dev/null || true
 update-desktop-database "$DATA_DIR/applications" 2>/dev/null || true
 gtk-update-icon-cache -f -t "$ICONS_ROOT" 2>/dev/null || true

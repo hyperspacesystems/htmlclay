@@ -68,7 +68,7 @@ func (a *app) documentPolicy(absPath, documentURL string) string {
 		return ""
 	}
 	rec, ok := d.store.ForDocument(canonicalPath(absPath))
-	if !ok || rec.Owner == htmlfileapps.OwnerYours {
+	if !ok || a.ownerNow(rec) == htmlfileapps.OwnerYours {
 		return ""
 	}
 	return netlimit.Policy(documentURL, rec.Code.Reach)
@@ -198,7 +198,7 @@ func (a *app) serveBlockedReport(w http.ResponseWriter, r *http.Request, rec htm
 	report, _ := io.ReadAll(io.LimitReader(r.Body, 64<<10))
 	w.WriteHeader(http.StatusNoContent)
 	d := a.htmlFileApps
-	if d == nil || rec.Owner == htmlfileapps.OwnerYours {
+	if d == nil || a.ownerNow(rec) == htmlfileapps.OwnerYours {
 		return true
 	}
 	address := netlimit.BlockedLocal(report)
@@ -260,7 +260,7 @@ func (a *app) offlineReach(origin string) ([]string, bool) {
 		return nil, false
 	}
 	rec, found := a.appRecordByAddress(address)
-	if !found || rec.Owner == htmlfileapps.OwnerYours {
+	if !found || a.ownerNow(rec) == htmlfileapps.OwnerYours {
 		return nil, false
 	}
 	return slices.DeleteFunc(slices.Clone(rec.Code.Reach), func(o string) bool { return !netlimit.ValidOrigin(o) }), true
@@ -270,7 +270,7 @@ func (a *app) offlineReach(origin string) ([]string, bool) {
 // writes its own references, so the host never fetches them for it.
 func (a *app) warmSkips(path string) bool {
 	rec, ok := a.installedAppAtPath(path)
-	return ok && rec.Owner != htmlfileapps.OwnerYours
+	return ok && a.ownerNow(rec) != htmlfileapps.OwnerYours
 }
 
 // policyWriter adds one Content-Security-Policy to every response, whatever
@@ -313,14 +313,14 @@ func (l *policyWriter) Flush() {
 // sync's socket.
 func (l *policyWriter) Unwrap() http.ResponseWriter { return l.ResponseWriter }
 
-// limitAppResponses wraps w so every response for an app that is not yours
-// carries its network limit. The offline worker is HTML Clay's own code and
-// goes without: a worker keeps the policy it was installed with until its
-// script's bytes change, so a limit on it would outlive "This File Is Mine" or
-// a wider reach, and the page's own limit stops a request before the worker
-// sees it.
-func limitAppResponses(w http.ResponseWriter, r *http.Request, rec htmlfileapps.Record) http.ResponseWriter {
-	if rec.Owner == htmlfileapps.OwnerYours || r.URL.Path == htmlfileapps.OfflineWorkerPath {
+// limitAppResponses wraps w so every response for an app that is not yours,
+// with the danger switch off, carries its network limit. The offline worker is
+// HTML Clay's own code and goes without: a worker keeps the policy it was
+// installed with until its script's bytes change, so a limit on it would
+// outlive "This File Is Mine" or a wider reach, and the page's own limit stops
+// a request before the worker sees it.
+func (a *app) limitAppResponses(w http.ResponseWriter, r *http.Request, rec htmlfileapps.Record) http.ResponseWriter {
+	if a.ownerNow(rec) == htmlfileapps.OwnerYours || r.URL.Path == htmlfileapps.OfflineWorkerPath {
 		return w
 	}
 	return &policyWriter{ResponseWriter: w, policy: netlimit.Policy("http://"+r.Host+"/", rec.Code.Reach)}

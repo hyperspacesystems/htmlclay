@@ -20,6 +20,22 @@ public struct PanelView: View {
     public var body: some View {
         let _ = model.updaterRev
         VStack(alignment: .leading, spacing: 10) {
+            if model.snapshot.programsRetiredNotice {
+                KilnCard {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text(Strings.Apps.retiredBanner)
+                            .font(.system(size: 13))
+                            .foregroundStyle(kiln.ink)
+                            .fixedSize(horizontal: false, vertical: true)
+                        HStack {
+                            Spacer()
+                            Button(Strings.Apps.retiredDismiss) { model.send(.dismissProgramsRetiredNotice) }
+                                .buttonStyle(KilnButtonStyle(.primary))
+                        }
+                    }
+                    .padding(12)
+                }
+            }
             ForEach(Self.topSections(model.snapshot, prepared: model.updater?.prepared,
                                      downloading: model.updater?.downloading), id: \.self) {
                 section(for: $0)
@@ -283,6 +299,7 @@ public struct PanelView: View {
     }
 
     @State private var newAppText = ""
+    @State private var newAppFolder: String?
 
     @ViewBuilder private var newAppCard: some View {
         KilnGroupTitle(Strings.Panel.newAppTitle)
@@ -307,6 +324,16 @@ public struct PanelView: View {
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 10)
+                if let selected = NewAppControls.folderID(NewAppControls.places(model.snapshot.folders), chosen: newAppFolder) {
+                    Picker("Choose a location", selection: Binding(get: { selected }, set: { newAppFolder = $0 })) {
+                        ForEach(model.snapshot.folders.filter(\.served), id: \.id) { folder in
+                            Text(folder.name).tag(folder.id)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    .padding(.horizontal, 12)
+                    .padding(.bottom, 8)
+                }
                 KilnNoteRow(Strings.Panel.newAppNote)
             }
         }
@@ -320,7 +347,7 @@ public struct PanelView: View {
     private func createNewApp() {
         let sentence = newAppText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !sentence.isEmpty else { return }
-        model.send(.newApp(prompt: sentence))
+        model.send(.newApp(prompt: sentence, folder: NewAppControls.folderID(NewAppControls.places(model.snapshot.folders), chosen: newAppFolder)))
     }
 
     private var appsCard: some View {

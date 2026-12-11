@@ -194,7 +194,8 @@ func TestAppFull(t *testing.T) {
 
 // TestUnpinnedRefusesFullAccess: a file with an outside script no hash covers
 // never reaches the full-access question. Guards D8. Bug that fails it:
-// fullAccessCall asking before check.
+// fullAccessCall asking before check. clay.use("full-access") names the script
+// too (A1); bug that fails it: use() answering with fail(), which drops the url.
 func TestUnpinnedRefusesFullAccess(t *testing.T) {
 	r := newBridgeRig(t, `<!DOCTYPE html><html><head><title>Journal</title>`+
 		`<script type="text/x-clay-app">{"can":["full-access"]}</script>`+
@@ -206,6 +207,10 @@ func TestUnpinnedRefusesFullAccess(t *testing.T) {
 	reply := r.reply("1.1")
 	if reply.Code != "unpinned_script" || reply.URL != "https://cdn.example/x.js" {
 		t.Fatalf("reply = %+v, want unpinned_script naming https://cdn.example/x.js in url", reply)
+	}
+	r.call("1.2", "full-access", "use", nil)
+	if use := r.reply("1.2"); use.Code != "unpinned_script" || use.URL != "https://cdn.example/x.js" || use.Message == "" {
+		t.Fatalf("clay.use reply = %+v, want unpinned_script naming https://cdn.example/x.js with a sentence", use)
 	}
 	for _, p := range r.a.registry().Pending() {
 		if p.Ask.Kind == appcore.RequestAppFullAccess {

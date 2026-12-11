@@ -163,14 +163,29 @@ type Config struct {
 	// HTMLFileApps shows "Install as app" in every document's menu. Nil means on;
 	// turning it off only hides the item, and installed apps keep opening.
 	HTMLFileApps *bool `json:"htmlFileApps,omitempty"`
+	// AIReadApps turns on the AI read of HTML file apps from elsewhere: while
+	// one's install question is open, the person's Claude Code reads it with no
+	// tools and no web, and the question shows what HTML Clay confirmed. Off
+	// unless the person turned it on.
+	AIReadApps bool `json:"aiReadApps,omitempty"`
+	// AppsSwitchReset is true once the apps switch was reset after it came to
+	// stop installed apps on the Mac too, so the reset happens only once.
+	AppsSwitchReset bool `json:"appsSwitchReset,omitempty"`
+	// DangerApps is the danger switch: every installed HTML file app from
+	// somewhere else counts as yours when HTML Clay decides what it may do. It
+	// is read at decision time only and never written into an app's record.
+	DangerApps bool `json:"dangerApps,omitempty"`
 	// SharedFolders are the shared folder switches, one per folder the person
 	// turned on or off, followed by identity (shared.go).
 	SharedFolders []SharedFolder `json:"sharedFolders,omitempty"`
 	// ProgramsRetiredNotice is true once the person dismissed the one-time
 	// banner saying installed HTML file apps replaced programs.
 	ProgramsRetiredNotice bool `json:"programsRetiredNotice,omitempty"`
-	baseDir               string
-	writes                int
+	// ProgramsRetiredUsed is true once a page asked for a retired program or AI
+	// tools, so the retirement banner shows to everyone who used one.
+	ProgramsRetiredUsed bool `json:"programsRetiredUsed,omitempty"`
+	baseDir             string
+	writes              int
 }
 
 // TrustedFolder is one declared folder. Identity is the folder's device+inode
@@ -1264,6 +1279,52 @@ func (c *Config) SetHTMLFileAppsEnabled(v bool) {
 	c.HTMLFileApps = &v
 }
 
+// ResetAppsSwitchOnce clears an apps switch turned off before it also stopped
+// installed apps, once: a Mac user who had turned "Install as app" off gets
+// every app back, and turning it off again after that stays off.
+func (c *Config) ResetAppsSwitchOnce() (changed bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.AppsSwitchReset {
+		return false
+	}
+	if c.HTMLFileApps != nil && !*c.HTMLFileApps {
+		c.HTMLFileApps = nil
+	}
+	c.AppsSwitchReset = true
+	return true
+}
+
+// DangerAppsOn reports under the lock whether the danger switch is on.
+func (c *Config) DangerAppsOn() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.DangerApps
+}
+
+// SetDangerApps records under the lock whether the danger switch is on.
+func (c *Config) SetDangerApps(on bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.DangerApps = on
+}
+
+// AIReadAppsEnabled reports under the lock whether installing an HTML file app
+// from elsewhere starts an AI read of it. Off unless the person turned it on.
+func (c *Config) AIReadAppsEnabled() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.AIReadApps
+}
+
+// SetAIReadAppsEnabled records under the lock whether installing an HTML file
+// app from elsewhere starts an AI read of it.
+func (c *Config) SetAIReadAppsEnabled(v bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.AIReadApps = v
+}
+
 // ProgramsRetiredNoticeDismissed reports whether the person dismissed the
 // programs retirement banner.
 func (c *Config) ProgramsRetiredNoticeDismissed() bool {
@@ -1277,6 +1338,20 @@ func (c *Config) SetProgramsRetiredNotice(v bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.ProgramsRetiredNotice = v
+}
+
+// RetiredProgramUsed reports whether a page ever asked for a retired program.
+func (c *Config) RetiredProgramUsed() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.ProgramsRetiredUsed
+}
+
+// SetRetiredProgramUsed records that a page asked for a retired program.
+func (c *Config) SetRetiredProgramUsed() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.ProgramsRetiredUsed = true
 }
 
 // Appearance reports the chosen appearance under the lock. Empty, or anything the

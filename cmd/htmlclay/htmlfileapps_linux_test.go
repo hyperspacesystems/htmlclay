@@ -95,9 +95,9 @@ func TestStartPointsEachLauncherAtTheRunningProgram(t *testing.T) {
 	}
 }
 
-// Linux and Windows cannot find a renamed or deleted shortcut yet, so a missing
-// one never forgets the app or its data: the app stays in Settings, where the
-// person removes it, and opening its file still finds it. Bugs that fail it:
+// On Linux and Windows a deleted shortcut never forgets the app or its data:
+// the app stays in Settings, where the person removes it, and opening its file
+// still finds it. Bugs that fail it:
 // hiding the app and sweeping it, which forgets it and deletes its window data
 // ten seconds later, a lookup that still needs the shortcut, which offers
 // Install again and builds a second app for the same file, or a Remove that

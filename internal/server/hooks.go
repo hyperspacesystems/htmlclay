@@ -106,6 +106,9 @@ type Hooks struct {
 	// NoteAIEditResult hears an AI edit that finished on a document, so a save
 	// after Keep can trust exactly the code that edit produces. Nil ignores it.
 	NoteAIEditResult func(document, elementHTML, tag, resultHTML string)
+	// RetiredHelperAsked hears that a page asked for a retired program or AI
+	// tools. Nil ignores it.
+	RetiredHelperAsked func()
 	// BeforeWrite hears the bytes this server is about to write to absPath
 	// immediately before the atomic rename lands on disk, so direct file
 	// watchers recognize the write as this host's own before any disk event

@@ -17,17 +17,21 @@ var errFrameTooLong = errors.New("htmlfileapps: frame over MaxFrame")
 // flushed, locate, uninstall. Host to launcher: reply, event, push, worker, and
 // milestone 2's done.
 type Frame struct {
-	Type    string          `json:"type"`
-	ID      string          `json:"id,omitempty"`
-	Name    string          `json:"name,omitempty"`
-	Path    string          `json:"path,omitempty"`
-	File    string          `json:"file,omitempty"`
-	OK      bool            `json:"ok,omitempty"`
-	Native  bool            `json:"native,omitempty"`
-	Served  string          `json:"served,omitempty"`
-	Power   string          `json:"power,omitempty"`
-	Method  string          `json:"method,omitempty"`
-	Args    json.RawMessage `json:"args,omitempty"`
+	Type   string          `json:"type"`
+	ID     string          `json:"id,omitempty"`
+	Name   string          `json:"name,omitempty"`
+	Path   string          `json:"path,omitempty"`
+	File   string          `json:"file,omitempty"`
+	OK     bool            `json:"ok,omitempty"`
+	Native bool            `json:"native,omitempty"`
+	Served string          `json:"served,omitempty"`
+	Power  string          `json:"power,omitempty"`
+	Method string          `json:"method,omitempty"`
+	Args   json.RawMessage `json:"args,omitempty"`
+	// User marks a call the person started with a click or a key press in the
+	// window just before it. The window sets it from the engine's own record
+	// (Windows and Linux) or its own last input (Mac); the page never sets it.
+	User    bool            `json:"user,omitempty"`
 	Value   json.RawMessage `json:"value,omitempty"`
 	Data    json.RawMessage `json:"data,omitempty"`
 	Code    string          `json:"code,omitempty"`

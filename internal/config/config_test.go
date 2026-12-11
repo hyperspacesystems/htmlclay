@@ -96,6 +96,32 @@ func TestSaveAndLoad(t *testing.T) {
 	}
 }
 
+// The danger switch starts off on a fresh install and survives a restart once
+// turned on. Bugs that fail it: a default of on, or a field the save leaves
+// out (marked json:"-" like the in-memory fields), so the switch turns itself
+// off at the next launch while Settings said it was on.
+func TestDangerAppsStartsOffAndSurvivesARestart(t *testing.T) {
+	baseDir := t.TempDir()
+	cfg, _, err := LoadFrom(baseDir, noIdentity)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.DangerAppsOn() {
+		t.Fatal("the danger switch is on in a fresh config")
+	}
+	cfg.SetDangerApps(true)
+	if err := cfg.Save(); err != nil {
+		t.Fatal(err)
+	}
+	loaded, _, err := LoadFrom(baseDir, noIdentity)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !loaded.DangerAppsOn() {
+		t.Fatal("the danger switch turned itself off after a restart")
+	}
+}
+
 func TestLoadCorruptRecoversToDefaults(t *testing.T) {
 	baseDir := t.TempDir()
 	dir := DirFrom(baseDir)
@@ -1764,5 +1790,30 @@ func TestProgramsRetiredNoticeKeeps20Settings(t *testing.T) {
 	}
 	if _, ok := freshMap["programsRetiredNotice"]; ok {
 		t.Error("a fresh config should not write programsRetiredNotice")
+	}
+}
+
+// TestResetAppsSwitchOnceGivesAppsBackOnlyOnce: a switch turned off before it
+// also stopped installed apps clears once on the Mac, and turning it off again
+// after that stays off. Bug that fails it: clearing a switch the person turned
+// off after the reset.
+func TestResetAppsSwitchOnceGivesAppsBackOnlyOnce(t *testing.T) {
+	cfg := &Config{}
+	cfg.SetHTMLFileAppsEnabled(false)
+	if !cfg.ResetAppsSwitchOnce() {
+		t.Fatal("the first call should reset the switch")
+	}
+	if !cfg.HTMLFileAppsEnabled() {
+		t.Fatal("apps are still off after the reset")
+	}
+	if cfg.ResetAppsSwitchOnce() {
+		t.Fatal("a second call should change nothing")
+	}
+	cfg.SetHTMLFileAppsEnabled(false)
+	if cfg.ResetAppsSwitchOnce() {
+		t.Fatal("a later call reset a switch turned off after the reset")
+	}
+	if cfg.HTMLFileAppsEnabled() {
+		t.Fatal("turning apps off again did not stay off")
 	}
 }

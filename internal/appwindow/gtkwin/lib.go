@@ -149,6 +149,7 @@ var (
 	gtkLabelSetXalign                    func(l uintptr, x float32)
 	gtkLabelSetMaxWidthChars             func(l uintptr, n int32)
 	gtkButtonNewWithLabel                func(label string) uintptr
+	gtkButtonSetLabel                    func(b uintptr, label string)
 	gtkEntryNew                          func() uintptr
 	gtkSearchEntryNew                    func() uintptr
 	gtkExpanderNew                       func(label string) uintptr
@@ -421,6 +422,7 @@ func gtkSymbols() []symbol {
 		{&gtkWidgetInsertActionGroup, "gtk_widget_insert_action_group"}, {&gtkBoxNew, "gtk_box_new"},
 		{&gtkLabelNew, "gtk_label_new"}, {&gtkLabelSetMarkup, "gtk_label_set_markup"}, {&gtkLabelSetXalign, "gtk_label_set_xalign"},
 		{&gtkLabelSetMaxWidthChars, "gtk_label_set_max_width_chars"}, {&gtkButtonNewWithLabel, "gtk_button_new_with_label"},
+		{&gtkButtonSetLabel, "gtk_button_set_label"},
 		{&gtkEntryNew, "gtk_entry_new"}, {&gtkSearchEntryNew, "gtk_search_entry_new"},
 		{&gtkExpanderNew, "gtk_expander_new"}, {&gtkExpanderSetLabel, "gtk_expander_set_label"},
 		{&gtkExpanderSetExpanded, "gtk_expander_set_expanded"}, {&gtkExpanderGetExpanded, "gtk_expander_get_expanded"},

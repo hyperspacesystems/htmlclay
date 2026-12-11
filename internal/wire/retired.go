@@ -11,9 +11,9 @@ import (
 
 const carriedHelperName = "programs"
 
-const programsUnavailableText = "HTML Clay no longer runs programs. Choose Install an app\u2026 in HTML Clay's menu bar panel to install this HTML file as an HTML file app instead." // copy: Carbon, 2026-12-09 (a page may have no menu of its own)
+const programsUnavailableText = "This HTML file's code needs updating to work in HTML Clay. AI Editing can update it."
 
-const aiToolsUnavailableText = "This HTML file cannot ask an AI agent directly, so choose Install as app\u2026 in this HTML file's menu to use an HTML file app instead."
+const aiToolsUnavailableText = "This HTML file's code needs updating. AI Editing can update it."
 
 // RelayBlockedText is live sync's refusal for an HTML file RelayBlocked reports.
 const RelayBlockedText = "live sync relay is off for installed HTML file apps and HTML files with wire helpers or linked agent sessions"
@@ -69,6 +69,9 @@ func isRetiredHelper(name string) bool {
 // startRetiredHelper answers a page's request to a helper HTML Clay no longer
 // runs, so the page learns what to use instead of waiting for an answer.
 func (s *Core) startRetiredHelper(request Envelope) {
+	if s.policy != nil {
+		s.policy.NoteRetiredHelper()
+	}
 	switch {
 	case request.Helper == aitools.HelperName:
 		if request.Type != "wire/request" {

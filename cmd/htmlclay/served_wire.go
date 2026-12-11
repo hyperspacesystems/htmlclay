@@ -33,6 +33,8 @@ func (p servedWirePolicy) NoteAIEditResult(document, elementHTML, tag, resultHTM
 	p.a.noteAIEditResult(document, elementHTML, tag, resultHTML)
 }
 
+func (p servedWirePolicy) NoteRetiredHelper() { p.a.noteRetiredProgramUsed() }
+
 func (p servedWirePolicy) NoteDocumentSaved(document string, data []byte) {
 	p.a.documentSaved(document, data)
 }

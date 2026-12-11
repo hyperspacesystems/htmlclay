@@ -45,6 +45,11 @@ final class SettingsControlsTests: XCTestCase {
         XCTAssertTrue(SettingsControls.showsServiceRestart(can: model.can(HostActionType.serviceRestart)))
     }
 
+    // Guards: an app's page belongs to Settings, Apps. Fails when the new route shows another pane or falls back to General.
+    func testAnAppPageIsInTheAppsPane() {
+        XCTAssertEqual(SettingsRoute.app("x").pane, .apps)
+    }
+
     func testTheRealHostShowsOnlyWhatItCanDo() {
         let model = realHostModel()
         XCTAssertFalse(model.isSample)

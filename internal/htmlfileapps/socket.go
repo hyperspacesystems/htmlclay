@@ -29,6 +29,8 @@ const (
 	// RefuseNotHTML is a file picked in Locate File… that is not an HTML file
 	// HTML Clay opens.
 	RefuseNotHTML = "notHTML"
+	// RefuseAppsOff is a launch while HTML file apps are turned off in Settings.
+	RefuseAppsOff = "appsOff"
 )
 
 // Hello is the first line a launcher sends.
@@ -99,8 +101,8 @@ func SocketPath(configDir string) string {
 	return filepath.Join(os.TempDir(), "htmlclay-apps-"+hex.EncodeToString(sum[:4]), "sock")
 }
 
-// Server answers launchers. Every field is required. Hiding "Install as app"
-// never refuses an installed app: the setting is about the menu, not the app.
+// Server answers launchers. Every field is required. Resolve refuses every
+// launch while HTML file apps are turned off in Settings.
 type Server struct {
 	Store   *Store
 	Verify  func(conn net.Conn, cdhash string) error

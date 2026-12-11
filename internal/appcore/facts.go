@@ -138,6 +138,7 @@ type RequestFact struct {
 	ReplaceService      string                   `json:"replaceService,omitempty"`
 	PreferFile          bool                     `json:"preferFile,omitempty"`
 	ServiceWarning      string                   `json:"serviceWarning,omitempty"`
+	AIRead              *htmlfileapps.AIRead     `json:"aiRead,omitempty"`
 }
 
 // EventFact is something that happened and waits for the person, other than what

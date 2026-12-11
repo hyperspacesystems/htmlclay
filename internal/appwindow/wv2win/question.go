@@ -53,8 +53,9 @@ func Win32ChangesText(lines []string) string {
 // DecideQuestionKey routes Escape and Return before Win32's dialog navigation:
 // Escape cancels when CancelAnswer is set; Return toggles the changes button
 // when focused, is consumed inside text fields so typing never discards or
-// submits, and triggers CancelAnswer everywhere else (never a grant button).
-func DecideQuestionKey(vk uintptr, focusKind string, hasChanges bool, cancelAnswer string) QuestionKeyOutcome {
+// submits, and triggers CancelAnswer everywhere else on a dangerous question
+// (never a grant button).
+func DecideQuestionKey(vk uintptr, focusKind string, hasChanges bool, cancelAnswer string, returnCancels bool) QuestionKeyOutcome {
 	const (
 		keyReturn = 0x0D
 		keyEscape = 0x1B
@@ -69,7 +70,7 @@ func DecideQuestionKey(vk uintptr, focusKind string, hasChanges bool, cancelAnsw
 		case "phrase", "changes":
 			return QuestionKeyOutcome{Consume: true}
 		default:
-			return QuestionKeyOutcome{Cancel: cancelAnswer != "", Consume: true}
+			return QuestionKeyOutcome{Cancel: returnCancels && cancelAnswer != "", Consume: true}
 		}
 	default:
 		return QuestionKeyOutcome{}

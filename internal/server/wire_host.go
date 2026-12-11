@@ -225,6 +225,12 @@ func (l looseWire) NoteAIEditResult(document, elementHTML, tag, resultHTML strin
 	}
 }
 
+func (l looseWire) NoteRetiredHelper() {
+	if l.s.hooks.RetiredHelperAsked != nil {
+		l.s.hooks.RetiredHelperAsked()
+	}
+}
+
 func (l looseWire) NoteDocumentSaved(document string, data []byte) {
 	if l.s.hooks.Saved != nil {
 		l.s.hooks.Saved(document, data)

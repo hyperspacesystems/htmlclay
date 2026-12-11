@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -245,10 +246,13 @@ type app struct {
 	// htmlFileApps is set once at startup, before any site starts, on a Mac host the
 	// app runs; nil everywhere else.
 	htmlFileApps *htmlFileAppsHost
-	mu           sync.Mutex
-	helperMu     sync.Mutex
-	sites        []*site
-	parked       []*parked
+	// aiReads holds the AI reads of HTML files by the text they send, so two
+	// questions about the same code share one read (see aiReadCache).
+	aiReads  aiReadCache
+	mu       sync.Mutex
+	helperMu sync.Mutex
+	sites    []*site
+	parked   []*parked
 	// bySlug is the router's view of the live sites, written wherever sites changes and
 	// read on every request behind hostMu, so a request never waits on mu (route holds mu
 	// across filesystem work, and one stalled mount must not block every other site).
@@ -549,7 +553,7 @@ func main() {
 
 	noTray := flag.Bool("no-tray", false, "Run without system tray (signal-based shutdown)")
 	shellStdin := flag.Bool("shell-stdin", false, "Started by the HTML Clay Mac app: read a secret from stdin and serve the app's private listener")
-	unregister := flag.Bool("unregister", false, "Remove the file associations and the Start on Login entry, then exit")
+	unregister := flag.Bool("unregister", false, "Remove file associations, Start on Login and Windows HTML file app shortcuts, then exit")
 	finishUpdate := flag.Bool("finish-update", false, "Internal: finish an update this binary's previous version started")
 	afterPID := flag.Int("after-pid", 0, "Internal: wait for this process to exit first (a port change restart)")
 	openDashboard := flag.String("open-dashboard", "", "Internal: open this dashboard page once running (after a port change)")
@@ -1124,6 +1128,11 @@ func (a *app) finishUpgrade() {
 		a.rt.logger.Printf("Helper config normalization dropped records: programs=%d decisions=%d", a.loaded.DroppedHelperPrograms, a.loaded.DroppedHelperDecisions)
 	}
 	repinned := a.repinTrustedFolders()
+	if runtime.GOOS == "darwin" && a.rt.cfg.ResetAppsSwitchOnce() {
+		if err := a.rt.cfg.Save(); err != nil {
+			a.rt.logger.Printf("Could not save the apps switch reset: %v", err)
+		}
+	}
 	if a.loaded.PromotedLegacy || a.loaded.PinnedIdentities || a.loaded.AssignedFolderIDs || a.loaded.MovedFirstSite || a.loaded.MarkedFirstSiteOrigin || repinned {
 		if err := a.rt.cfg.Save(); err != nil {
 			a.rt.logger.Printf("Could not persist the upgraded config: %v", err)
@@ -1205,6 +1214,7 @@ func runUnregister() int {
 		fmt.Fprintf(os.Stderr, "[htmlclay] Could not remove the Start on Login entry: %v\n", err)
 		code = 1
 	}
+	unregisterAppShortcuts(os.Stderr)
 	if code == 0 {
 		// "set up itself" is the honest wording on all three platforms: on Windows
 		// that is four registry keys, and on macOS and Linux it is none, because

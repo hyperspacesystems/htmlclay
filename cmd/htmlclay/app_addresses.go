@@ -576,6 +576,7 @@ func (a *app) buildAppSite(rec htmlfileapps.Record, absPath string) *site {
 		AskAIEdit:            a.askAIEdit,
 		AIEditFiles:          a.aiEditFiles,
 		NoteAIEditResult:     a.noteAIEditResult,
+		RetiredHelperAsked:   a.noteRetiredProgramUsed,
 		BeforeWrite:          a.noteBeforeOwnWrite,
 		Saved:                a.documentSaved,
 		ExternalWrite:        a.documentOutsideEdited,
@@ -790,7 +791,7 @@ func (a *app) serveAppSlug(w http.ResponseWriter, r *http.Request, slug string) 
 	if a.serveBlockedReport(w, r, rec) || a.serveAppPlaceholder(w, r, rec) {
 		return true
 	}
-	w = limitAppResponses(w, r, rec)
+	w = a.limitAppResponses(w, r, rec)
 	docPath := canonicalPath(rec.DocumentPath)
 	if owner, err := a.ResolveDocument(docPath); err == nil && owner.Kind == OwnerServed {
 		// An open window that loaded the app before it moved into a served

@@ -188,6 +188,8 @@ enum Words {
             return ("\(name) can't find its HTML file", "It was at \(path). Choose Locate File… if it moved, or uninstall the app if the file is gone for good.")
         case "unknown", "untrusted":
             return ("\(name) isn't an app HTML Clay installed", "Install it again from the HTML file's menu.")
+        case "appsOff":
+            return ("\(name) cannot open: HTML file apps are off", "Turn on Allow HTML file apps in HTML Clay Settings, Apps to open this app.")
         case "noHost":
             return ("\(name) can't open", "HTML Clay didn't start. Open HTML Clay, then try again.")
         case "otherAccount":
@@ -196,7 +198,8 @@ enum Words {
             return ("\(name) can't open", "HTML Clay couldn't open the HTML file. Try again, or open it from HTML Clay.")
         }
     }
-    static let commandsStopped = "HTML Clay stopped, so this app's commands were stopped."
+    static let hostGoneBar = "HTML Clay stopped, so this app cannot save or use its powers until HTML Clay is open again. It will reconnect on its own."
+    static let openHTMLClay = "Open HTML Clay"
     static func downloadFailed(_ name: String) -> String { "\(name) couldn't be downloaded." }
     static let unsavedTitle = "Your last changes aren't saved"
     static let unsavedLead = "HTML Clay couldn't save them. Close anyway and lose them?"
@@ -221,7 +224,7 @@ enum Words {
     static let actualSize = "Actual Size"
     static let zoomIn = "Zoom In"
     static let zoomOut = "Zoom Out"
-    static let uninstallLead = "The app and its permissions go away. Your file and its versions stay where they are."
+    static let uninstallLead = "This removes the app and its permissions, and deletes data it stored in its own window outside the HTML file. The HTML file and its versions stay where they are."
     static let uninstallConfirm = "Uninstall"
     static let uninstallCancel = "Cancel"
     static let locateFile = "Locate File…"
@@ -284,7 +287,10 @@ final class LauncherApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     private var webRTCOff = false
     private var lastCrash: Date?
     private var closingChecked = false
+    private var decidingQuit = false
     private var hostGone = false
+    private var hostBar: NSTitlebarAccessoryViewController?
+    private var hostWatch: Timer?
     private var connecting = false
     private var findBar: FindBar?
     private let bridge = Bridge()
@@ -351,6 +357,7 @@ final class LauncherApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         self.link = link
         applyLaunch(answer, target: target)
         hostGone = false
+        hideHostBar()
         link.listen { [weak self] line in MainActor.assumeIsolated { self?.heard(line) } }
         bridge.origin = origin
         bridge.appName = name
@@ -358,6 +365,7 @@ final class LauncherApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         bridge.isDocument = { [weak self] in self?.isDocument($0) ?? false }
         bridge.send = { [weak link] in link?.send(object: $0) ?? false }
         bridge.connected = { [weak self] in self.map { !$0.hostGone } ?? false }
+        bridge.recentInput = { [weak self] in Navigation.recentInput(self?.lastInput, now: Date()) }
         bridge.reload = { [weak self] in await self?.reloadWhenSaved(fromOrigin: true) }
         bridge.keepMessage = Words.keepPanel
         bridge.powers.appName = name
@@ -533,13 +541,16 @@ final class LauncherApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         _ = try? await NSWorkspace.shared.openApplication(at: url, configuration: config)
     }
 
-    /// The host quit or restarted. The page keeps working on what it has; when the
-    /// person comes back to the window, the launcher asks again and reloads if the
-    /// document moved to another address.
+    /// The host quit or restarted. The page keeps working on what it has, a bar
+    /// says HTML Clay stopped, and the window reconnects as soon as HTML Clay
+    /// answers, or when the person presses Open HTML Clay or comes back to the
+    /// window.
     private func lostHost() {
-        if bridge.hostLost() { notice(Words.commandsStopped) }
+        _ = bridge.hostLost()
         link = nil
         hostGone = true
+        showHostBar()
+        watchHost()
         // A window already in front gets no "became active", so its saves would
         // fail until the person switched away and back. Start HTML Clay again
         // once the one that quit has had time to finish.
@@ -550,17 +561,57 @@ final class LauncherApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         }
     }
 
+    /// After HTML Clay stops, a bar under the title says so and offers to open it.
+    private func showHostBar() {
+        guard hostBar == nil, let window else { return }
+        let label = NSTextField(labelWithString: Words.hostGoneBar)
+        label.lineBreakMode = .byTruncatingTail
+        label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        let button = NSButton(title: Words.openHTMLClay, target: self, action: #selector(openHTMLClayPressed(_:)))
+        button.setContentCompressionResistancePriority(.required, for: .horizontal)
+        button.bezelStyle = .rounded
+        button.controlSize = .small
+        let stack = NSStackView(views: [label, button])
+        stack.orientation = .horizontal
+        stack.spacing = 8
+        stack.edgeInsets = NSEdgeInsets(top: 4, left: 12, bottom: 4, right: 12)
+        stack.frame = NSRect(x: 0, y: 0, width: 480, height: 30)
+        let bar = NSTitlebarAccessoryViewController()
+        bar.layoutAttribute = .bottom
+        bar.view = stack
+        window.addTitlebarAccessoryViewController(bar)
+        hostBar = bar
+    }
+
+    private func hideHostBar() {
+        hostWatch?.invalidate()
+        hostWatch = nil
+        defer { hostBar = nil }
+        guard let bar = hostBar, let window, let index = window.titlebarAccessoryViewControllers.firstIndex(of: bar) else { return }
+        window.removeTitlebarAccessoryViewController(at: index)
+    }
+
+    /// While HTML Clay is gone, look for it every 2 seconds and reconnect once it answers.
+    private func watchHost() {
+        hostWatch?.invalidate()
+        hostWatch = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.comeBack(startHost: false) }
+        }
+    }
+
+    @objc private func openHTMLClayPressed(_ sender: Any?) { comeBack() }
+
     func applicationDidBecomeActive(_ notification: Notification) {
         comeBack()
     }
 
     /// The person is back in the window after HTML Clay stopped: start it, save
     /// what waits, and reload so the new HTML Clay serves the page.
-    private func comeBack() {
+    private func comeBack(startHost: Bool = true) {
         guard hostGone, let info else { return }
         let before = launchURL
         Task {
-            await connect(info, startHost: true)
+            await connect(info, startHost: startHost)
             guard !hostGone, !launchURL.isEmpty, let url = URL(string: launchURL) else { return }
             // A new HTML Clay knows nothing of this window's load, so the bridge
             // works again only after a load it served.
@@ -649,6 +700,13 @@ final class LauncherApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             return event
         }
         config.userContentController.addScriptMessageHandler(bridge, contentWorld: .page, name: "clay")
+        config.userContentController.add(PrintRequest { [weak self] in
+            guard let self, self.window?.attachedSheet == nil else { return }
+            self.printPage(nil)
+        }, contentWorld: .page, name: PrintRequest.name)
+        config.userContentController.addUserScript(
+            WKUserScript(source: PrintRequest.script, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page)
+        )
         let web = WKWebView(frame: .zero, configuration: config)
         web.navigationDelegate = self
         web.uiDelegate = self
@@ -957,8 +1015,12 @@ final class LauncherApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             DispatchQueue.main.async { NSApp.terminate(nil) }
             return
         }
+        if decidingQuit { return }
+        decidingQuit = true
         Task {
-            if await flushed() || askLoseChanges(lead: Words.unsavedLead, button: Words.closeAnyway) {
+            let ok = await flushed() || askLoseChanges(lead: Words.unsavedLead, button: Words.closeAnyway)
+            decidingQuit = false
+            if ok {
                 closingChecked = true
                 bridge.stopWorker()
                 DispatchQueue.main.async { NSApp.terminate(nil) }

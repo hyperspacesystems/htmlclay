@@ -109,8 +109,9 @@ final class RequestFlowTests: XCTestCase {
         let change = ProgramRequest(id: "r2", kind: .appCodeChange, document: "/tmp/focus.htmlclay", program: "",
                                     detail: "Focus Timer", answers: ["deny", "never", "allow"])
         XCTAssertEqual(RequestControls.answers(change, isSample: false), ["deny", "never", "allow"])
-        XCTAssertEqual(RequestControls.choice(RequestAnswer.never, in: change, isSample: false)?.title,
-                       Strings.Request.neverForThisApp)
+        XCTAssertEqual(RequestControls.choice(RequestAnswer.never, in: change, isSample: false)?.title, RequestAnswer.never)
+        XCTAssertEqual(RequestControls.answers(change, isSample: true),
+                       [RequestAnswer.deny, RequestAnswer.allow, RequestAnswer.allowFollow])
 
         let full = ProgramRequest(id: "r3", kind: .appFullAccess, document: "/tmp/focus.htmlclay", program: "",
                                   detail: "Focus Timer", answers: ["deny", "never", "allow"])

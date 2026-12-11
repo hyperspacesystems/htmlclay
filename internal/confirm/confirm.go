@@ -111,10 +111,24 @@ type Ask struct {
 	// Fixes are the unpinned scripts the refusal panel lists, and what fixing
 	// would do to each.
 	Fixes []htmlfileapps.ScriptFix
+	// AIRead is the person's AI read of an HTML file from elsewhere, shown on
+	// its install question as advice, and Advise is the work that fills it in
+	// while the question is open (see Advice).
+	AIRead *htmlfileapps.AIRead
+	Advise Advice
 	// Raise brings the request window to the front for this question: a new
 	// request starts raised, and asking an open one again raises it again.
 	Raise bool
 }
+
+// Advice is work that runs beside one open question and may add what it finds
+// to it: the AI read of an HTML file from elsewhere. It starts once, when the
+// question is first asked, with a context that ends when the question is
+// answered, closed or dropped. show puts read on the question; with bump it
+// also raises the question's revision, so an answer given to the question as
+// it looked before is refused (ErrRequestChanged) and the person looks again.
+// show does nothing once the question is gone.
+type Advice func(ctx context.Context, show func(read htmlfileapps.AIRead, bump bool))
 
 // Reply is the person's answer to one Ask.
 type Reply struct {
@@ -180,6 +194,8 @@ type request struct {
 	settled   bool
 	reply     Reply
 	waiters   map[*waiter]struct{}
+	// stop ends the question's advice, if it has any.
+	stop context.CancelFunc
 }
 
 // Registry is the Confirmer the app uses: it mints ids, keeps each open
@@ -243,6 +259,10 @@ func (r *Registry) Ask(ctx context.Context, ask Ask) (Reply, error) {
 		req = r.byKey[key]
 	}
 	existed := req != nil
+	var (
+		advise    Advice
+		adviceCtx context.Context
+	)
 	switch {
 	case req == nil && len(r.requests) >= maxPending:
 		id := ask.ID
@@ -264,6 +284,10 @@ func (r *Registry) Ask(ctx context.Context, ask Ask) (Reply, error) {
 		r.requests[id] = req
 		r.byKey[key] = req
 		r.order = append(r.order, req)
+		if ask.Advise != nil {
+			advise = ask.Advise
+			adviceCtx, req.stop = context.WithCancel(context.Background())
+		}
 	case same:
 		r.replace(req, ask, key)
 	}
@@ -278,6 +302,9 @@ func (r *Registry) Ask(ctx context.Context, ask Ask) (Reply, error) {
 	r.notify()
 	if raised && raise != nil {
 		raise(req.ask, false)
+	}
+	if advise != nil {
+		go advise(adviceCtx, func(read htmlfileapps.AIRead, bump bool) { r.showAdvice(req, read, bump) })
 	}
 
 	select {
@@ -446,6 +473,9 @@ func (r *Registry) settle(req *request, reply Reply) {
 	}
 	req.settled = true
 	req.reply = reply
+	if req.stop != nil {
+		req.stop()
+	}
 	for w := range req.waiters {
 		w.reply = reply
 		close(w.done)
@@ -473,8 +503,53 @@ func (r *Registry) replace(req *request, ask Ask, key askKey) {
 	}
 }
 
+// showAdvice puts read on req while req is still open, and raises its
+// revision when bump is set. A request already answered, closed or replaced
+// is left alone.
+func (r *Registry) showAdvice(req *request, read htmlfileapps.AIRead, bump bool) {
+	r.mu.Lock()
+	if req.settled || r.requests[req.ask.ID] != req {
+		r.mu.Unlock()
+		return
+	}
+	read.Findings = slices.Clone(read.Findings)
+	req.ask.AIRead = &read
+	if bump {
+		req.revision++
+	}
+	r.mu.Unlock()
+	r.notify()
+}
+
+// StopAdvice stops the advice of every open question and takes it off the
+// question, without raising its revision: the person's answer to the question
+// as it looks now still counts. It reports whether anything changed.
+func (r *Registry) StopAdvice() bool {
+	r.mu.Lock()
+	stopped := false
+	for _, req := range r.order {
+		if req.stop != nil {
+			req.stop()
+			req.stop = nil
+			stopped = true
+		}
+		if req.ask.AIRead != nil {
+			req.ask.AIRead = nil
+			stopped = true
+		}
+	}
+	r.mu.Unlock()
+	if stopped {
+		r.notify()
+	}
+	return stopped
+}
+
 // remove takes a request out of the registry. The caller holds the lock.
 func (r *Registry) remove(req *request) {
+	if req.stop != nil {
+		req.stop()
+	}
 	if r.requests[req.ask.ID] != req {
 		return
 	}

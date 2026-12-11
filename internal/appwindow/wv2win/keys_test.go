@@ -163,15 +163,28 @@ func TestMatchesAppDocument(t *testing.T) {
 func TestUnwrapBridgeMessage(t *testing.T) {
 	secret := "0123456789abcdef0123456789abcdef"
 	msg := `{"s":"` + secret + `","c":7,"b":{"id":"1","power":"app","method":"use","args":{}}}`
-	call, body, ok := UnwrapBridgeMessage(msg, secret)
+	call, body, _, ok := UnwrapBridgeMessage(msg, secret)
 	if !ok || string(call) != "7" || body != `{"id":"1","power":"app","method":"use","args":{}}` {
 		t.Fatalf("UnwrapBridgeMessage(object) = (%s, %q, %v)", call, body, ok)
 	}
-	if _, _, ok := UnwrapBridgeMessage(`{"s":"wrong","c":7,"b":{"id":"1"}}`, secret); ok {
+	if _, _, _, ok := UnwrapBridgeMessage(`{"s":"wrong","c":7,"b":{"id":"1"}}`, secret); ok {
 		t.Fatal("accepted wrong secret")
 	}
-	if _, _, ok := UnwrapBridgeMessage(`{"s":"`+secret+`","c":7,"b":123}`, secret); ok {
+	if _, _, _, ok := UnwrapBridgeMessage(`{"s":"`+secret+`","c":7,"b":123}`, secret); ok {
 		t.Fatal("accepted non-object non-string body")
+	}
+}
+
+// TestUnwrapCarriesTheClickMark: the shim's mark reaches the window. Bug that
+// fails it: the envelope's "u" field dropped, so a click never asks again.
+func TestUnwrapCarriesTheClickMark(t *testing.T) {
+	_, _, user, ok := UnwrapBridgeMessage(`{"s":"k","c":1,"b":{"id":"1"},"u":true}`, "k")
+	if !ok || !user {
+		t.Fatalf("UnwrapBridgeMessage = user %v ok %v, want a click mark", user, ok)
+	}
+	_, _, user, _ = UnwrapBridgeMessage(`{"s":"k","c":1,"b":{"id":"1"}}`, "k")
+	if user {
+		t.Fatal("a message with no mark read as a click")
 	}
 }
 

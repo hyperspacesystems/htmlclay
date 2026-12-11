@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -235,67 +236,179 @@ func TestRestartEndsEachAppWindowOnce(t *testing.T) {
 	}
 }
 
-// A claimed app's window starts again under its new owner. A window process
-// takes the owner, its reach and its WebRTC removal when it starts, so on
-// Windows and Linux the claim closes it (it saves first) and opens the app
-// again; a Mac window, its own launcher, reloads. Bugs that fail it: a claim
-// that reloads a window process in place, so it keeps its old owner (in the
-// Windows VM pass its fetches to a local service hung until it was reopened),
-// or one that opens the app again before the old window has closed.
-func TestAClaimedAppsWindowStartsAgainUnderItsNewOwner(t *testing.T) {
+// An app's window starts again when what its launch sets changes: a claim, or
+// the danger switch. A window takes its owner, its reach and its WebRTC
+// setting when it starts, so HTML Clay closes it (it saves first) and opens
+// the app again, on a Mac too. Bugs that fail it: a Mac window that only
+// reloads, so a claimed or danger-switched window keeps WebRTC off and its
+// network limit (A1); a window process reloaded in place (in the Windows VM
+// pass its fetches to a local service hung until it was reopened); or opening
+// the app again before the old window, or the Mac launcher's process, is gone.
+func TestAnAppWindowStartsAgainWhenItsLaunchChanges(t *testing.T) {
 	a, _ := updateTestApp(t)
 	rec := appWindowsHost(t, a)
 	d := a.htmlFileApps
 	var mu sync.Mutex
 	var frames []string
 	sent := func() []string { mu.Lock(); defer mu.Unlock(); return slices.Clone(frames) }
-	d.sessions.Store(rec.ID, &appSession{a: a, id: rec.ID, send: func(f htmlfileapps.Frame) bool {
+	record := func(f htmlfileapps.Frame) bool {
 		mu.Lock()
 		frames = append(frames, f.Type+":"+f.Name)
 		mu.Unlock()
 		return true
-	}})
-
-	a.refreshClaimedWindow(rec)
-	if got := sent(); !slices.Equal(got, []string{"push:reload"}) {
-		t.Fatalf("a Mac window was sent %v, want one reload", got)
 	}
-
-	mu.Lock()
-	frames = nil
-	mu.Unlock()
-	child := &appChild{id: rec.ID, done: make(chan struct{})}
-	d.childMu.Lock()
-	d.children[rec.ID] = child
-	d.childMu.Unlock()
+	var alive atomic.Bool
 	opened := make(chan bool, 1)
-	prev := openAppWith
+	prevOpen, prevAlive := openAppWith, launcherAlive
+	launcherAlive = func(pid int) bool { return pid == 4242 && alive.Load() }
 	openAppWith = func(a *app, r htmlfileapps.Record) error {
 		d.childMu.Lock()
 		closed := d.children[r.ID] == nil
 		d.childMu.Unlock()
-		opened <- closed
+		_, open := d.sessions.Load(r.ID)
+		opened <- closed && !open
 		return nil
 	}
-	t.Cleanup(func() { openAppWith = prev })
+	t.Cleanup(func() { openAppWith, launcherAlive = prevOpen, prevAlive })
 
-	a.refreshClaimedWindow(rec)
-	waitFor(t, "Quit to reach the window process", func() bool { return slices.Equal(sent(), []string{"push:quit"}) })
-	select {
-	case <-opened:
-		t.Fatal("the app opened again while its window was still open")
-	case <-time.After(100 * time.Millisecond):
-	}
-	d.childMu.Lock()
-	delete(d.children, rec.ID)
-	d.childMu.Unlock()
-	close(child.done)
-	select {
-	case closed := <-opened:
-		if !closed {
-			t.Fatal("the app opened again while its window was still listed")
+	t.Run("a Mac launcher", func(t *testing.T) {
+		s := &appSession{a: a, id: rec.ID, pid: 4242, send: record}
+		d.sessions.Store(rec.ID, s)
+		alive.Store(true)
+		a.reopenAppWindow(rec, "a test")
+		waitFor(t, "Quit to reach the launcher", func() bool { return slices.Equal(sent(), []string{"push:quit"}) })
+		s.Close()
+		select {
+		case <-opened:
+			t.Fatal("the app opened again while its launcher was still running")
+		case <-time.After(100 * time.Millisecond):
 		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("the app did not open again after its window closed")
-	}
+		alive.Store(false)
+		select {
+		case gone := <-opened:
+			if !gone {
+				t.Fatal("the app opened again while its window was still listed")
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("the app did not open again after its launcher ended")
+		}
+	})
+
+	t.Run("a window process", func(t *testing.T) {
+		mu.Lock()
+		frames = nil
+		mu.Unlock()
+		d.sessions.Store(rec.ID, &appSession{a: a, id: rec.ID, send: record})
+		child := &appChild{id: rec.ID, done: make(chan struct{})}
+		d.childMu.Lock()
+		d.children[rec.ID] = child
+		d.childMu.Unlock()
+		a.reopenAppWindow(rec, "a test")
+		waitFor(t, "Quit to reach the window process", func() bool { return slices.Equal(sent(), []string{"push:quit"}) })
+		select {
+		case <-opened:
+			t.Fatal("the app opened again while its window was still open")
+		case <-time.After(100 * time.Millisecond):
+		}
+		d.childMu.Lock()
+		delete(d.children, rec.ID)
+		d.childMu.Unlock()
+		d.sessions.Delete(rec.ID)
+		close(child.done)
+		select {
+		case gone := <-opened:
+			if !gone {
+				t.Fatal("the app opened again while its window was still listed")
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("the app did not open again after its window closed")
+		}
+	})
+
+	t.Run("two reopen calls for one window", func(t *testing.T) {
+		mu.Lock()
+		frames = nil
+		mu.Unlock()
+		d.sessions.Store(rec.ID, &appSession{a: a, id: rec.ID, send: record})
+		child := &appChild{id: rec.ID, done: make(chan struct{})}
+		d.childMu.Lock()
+		d.children[rec.ID] = child
+		d.childMu.Unlock()
+		a.reopenAppWindow(rec, "a test")
+		a.reopenAppWindow(rec, "a test")
+		waitFor(t, "Quit to reach the window process", func() bool { return slices.Equal(sent(), []string{"push:quit"}) })
+		time.Sleep(50 * time.Millisecond)
+		if got := sent(); !slices.Equal(got, []string{"push:quit"}) {
+			t.Fatalf("two reopen calls sent %v, want one Quit", got)
+		}
+		d.childMu.Lock()
+		delete(d.children, rec.ID)
+		d.childMu.Unlock()
+		d.sessions.Delete(rec.ID)
+		close(child.done)
+		select {
+		case gone := <-opened:
+			if !gone {
+				t.Fatal("the app opened again while its window was still listed")
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("the app did not open again after its window closed")
+		}
+		select {
+		case <-opened:
+			t.Fatal("the app opened again twice")
+		case <-time.After(200 * time.Millisecond):
+		}
+	})
+
+	t.Run("closing HTML Clay while the window closes", func(t *testing.T) {
+		mu.Lock()
+		frames = nil
+		mu.Unlock()
+		d.closing.Store(true)
+		t.Cleanup(func() { d.closing.Store(false) })
+		d.sessions.Store(rec.ID, &appSession{a: a, id: rec.ID, send: record})
+		child := &appChild{id: rec.ID, done: make(chan struct{})}
+		d.childMu.Lock()
+		d.children[rec.ID] = child
+		d.childMu.Unlock()
+		a.reopenAppWindow(rec, "a test")
+		waitFor(t, "Quit to reach the window process", func() bool { return slices.Equal(sent(), []string{"push:quit"}) })
+		d.childMu.Lock()
+		delete(d.children, rec.ID)
+		d.childMu.Unlock()
+		d.sessions.Delete(rec.ID)
+		close(child.done)
+		select {
+		case <-opened:
+			t.Fatal("the app opened again while HTML Clay was closing")
+		case <-time.After(200 * time.Millisecond):
+		}
+	})
+
+	t.Run("an app removed from the store while waiting", func(t *testing.T) {
+		mu.Lock()
+		frames = nil
+		mu.Unlock()
+		d.sessions.Store(rec.ID, &appSession{a: a, id: rec.ID, send: record})
+		child := &appChild{id: rec.ID, done: make(chan struct{})}
+		d.childMu.Lock()
+		d.children[rec.ID] = child
+		d.childMu.Unlock()
+		a.reopenAppWindow(rec, "a test")
+		waitFor(t, "Quit to reach the window process", func() bool { return slices.Equal(sent(), []string{"push:quit"}) })
+		if err := d.store.Remove(rec.ID); err != nil {
+			t.Fatalf("removing the app: %v", err)
+		}
+		d.childMu.Lock()
+		delete(d.children, rec.ID)
+		d.childMu.Unlock()
+		d.sessions.Delete(rec.ID)
+		close(child.done)
+		select {
+		case <-opened:
+			t.Fatal("the app opened again after it was removed")
+		case <-time.After(200 * time.Millisecond):
+		}
+	})
 }

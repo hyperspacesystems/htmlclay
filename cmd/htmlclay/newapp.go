@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -16,13 +18,14 @@ import (
 	"github.com/panphora/htmlclay/internal/codeset"
 	"github.com/panphora/htmlclay/internal/recents"
 	"github.com/panphora/htmlclay/internal/server"
+	"github.com/panphora/htmlclay/internal/session"
 	"github.com/panphora/htmlclay/internal/shellapi"
 	"github.com/panphora/htmlclay/internal/tier"
 )
 
 // New App (01-design.md, "Making a new app"): the panel's card takes one
 // sentence, the person's own AI engine writes an HTML file, and HTML Clay
-// saves it in ~/htmlclay as theirs, pins any outside script, and offers
+// saves it in the folder the person chose as theirs, pins any outside script, and offers
 // Install.
 const (
 	newAppMaxSentence  = 500
@@ -35,6 +38,7 @@ const (
 type newAppRun struct {
 	started  time.Time
 	sentence string
+	dir      string
 	cancel   context.CancelFunc
 	stopped  bool
 }
@@ -42,7 +46,7 @@ type newAppRun struct {
 // newAppSystem is the system prompt New App sends the person's engine. It is
 // not copy a person reads. It follows the ClayJS guide's save model (the
 // saved HTML is the record), so the file saves itself in HTML Clay.
-const newAppSystem = `You write one complete HTML file that works as a small app, from the person's one-sentence description. HTML Clay saves your answer as an HTML file on their Mac and offers to install it as its own Mac app.
+const newAppSystem = `You write one complete HTML file that works as a small app, from the person's one-sentence description. HTML Clay saves your answer as an HTML file on {computer} and offers to install it as {app}.
 
 Answer with the HTML file only. Start with <!DOCTYPE html> and end with </html>. No Markdown fences and no words before or after it.
 
@@ -55,10 +59,23 @@ The file:
 - Puts controls that only make sense while editing behind show-when:editmode="true", when it has any.
 - Looks calm and plain: system fonts, one accent color, comfortable spacing, and a layout that works from 360 pixels wide.
 
-Mac app powers (use only what the description needs):
+App powers (use only what the description needs):
 - Declare powers in <head> with <script type="text/x-clay-app">{"window": {"width": 420, "height": 560}, "can": ["notifications"]}</script>. Powers: "notifications", "clipboard", "shortcuts", "menu-bar", "always-on-top", "files", "full-access". Declare "full-access" only when the description needs to run commands or read and write files anywhere.
 - In script, await clay.use("notifications") returns the feature, or null in a browser tab or when the person said no: always handle null. Features: notifications.show({title, body}); clipboard.writeText(text) and readText(); shortcuts.register("CmdOrCtrl+Shift+J", onPress); clay.use("menu-bar") with set({title, menu: [{id, label}], keepRunning}) and onSelect(id => ...); clay.use("always-on-top") with set(true); clay.use("files") with chooseFolder() and chooseFile(); clay.use("full-access") with run(command, args) and readText(path). With no declaration: clay.use("app") with setTitle(text) and setBadge(text), and clay.use("ai") with ask(prompt).
 - Time with Date.now(), never by counting timer ticks, because timers slow down while the window is closed.`
+
+// newAppSystemFor is newAppSystem naming the system the person is on, so the
+// engine is never told a Windows or Linux person is on a Mac.
+func newAppSystemFor(goos string) string {
+	computer, app := "their Mac", "its own Mac app"
+	switch goos {
+	case "windows":
+		computer, app = "their Windows PC", "its own Windows app"
+	case "linux":
+		computer, app = "their Linux computer", "its own Linux app"
+	}
+	return strings.NewReplacer("{computer}", computer, "{app}", app).Replace(newAppSystem)
+}
 
 var (
 	htmlStart = regexp.MustCompile(`(?i)<!doctype\s+html|<html[\s>]`)
@@ -67,14 +84,21 @@ var (
 )
 
 // startNewApp is app.new: it starts writing, or says why it cannot.
-func (a *app) startNewApp(sentence string) *appcore.Refusal {
+func (a *app) startNewApp(sentence, folder string) *appcore.Refusal {
 	d := a.htmlFileApps
-	if d == nil || !a.rt.cfg.HTMLFileAppsEnabled() {
+	if d == nil {
 		return &appcore.Refusal{Code: appcore.RefuseAppFailed}
+	}
+	if !a.rt.cfg.HTMLFileAppsEnabled() {
+		return &appcore.Refusal{Code: appcore.RefuseAppsOff}
 	}
 	sentence = strings.TrimSpace(sentence)
 	if sentence == "" || utf8.RuneCountInString(sentence) > newAppMaxSentence {
 		return &appcore.Refusal{Code: appcore.RefuseBadArguments, Field: "prompt"}
+	}
+	dir, refusal := a.newAppDir(folder)
+	if refusal != nil {
+		return refusal
 	}
 	def, engines := a.rt.cfg.AIEditEngines()
 	if _, ready, _ := aiedit.AskReady(def, engines, false); !ready && os.Getenv("MOCK_MODEL") != "1" {
@@ -85,7 +109,7 @@ func (a *app) startNewApp(sentence string) *appcore.Refusal {
 		a.setNotice("")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), newAppTimeout)
-	run := &newAppRun{started: time.Now(), sentence: sentence, cancel: cancel}
+	run := &newAppRun{started: time.Now(), sentence: sentence, dir: dir, cancel: cancel}
 	d.newAppMu.Lock()
 	if d.newApp != nil {
 		d.newAppMu.Unlock()
@@ -134,7 +158,7 @@ func (a *app) newAppFacts() *appcore.NewAppRun {
 // not cause shows HTML Clay's notification; a Stop shows nothing.
 func (a *app) makeNewApp(ctx context.Context, run *newAppRun) {
 	def, engines := a.rt.cfg.AIEditEngines()
-	result, err := askAIWith(ctx, aiedit.AskRequest{System: newAppSystem, Prompt: run.sentence},
+	result, err := askAIWith(ctx, aiedit.AskRequest{System: newAppSystemFor(runtime.GOOS), Prompt: run.sentence},
 		aiedit.AskOptions{Default: def, Engines: engines, Models: a.rt.cfg.AIEditModels(), Efforts: a.rt.cfg.AIEditEfforts(), Mock: os.Getenv("MOCK_MODEL") == "1"}, nil)
 	var doc []byte
 	if err == nil {
@@ -145,7 +169,7 @@ func (a *app) makeNewApp(ctx context.Context, run *newAppRun) {
 		doc = pinNewAppScripts(ctx, doc)
 		// A Stop or the time limit while scripts were pinned saves nothing.
 		if err = ctx.Err(); err == nil {
-			path, err = a.saveNewApp(doc)
+			path, err = a.saveNewApp(doc, run.dir)
 		}
 	}
 	d := a.htmlFileApps
@@ -164,16 +188,15 @@ func (a *app) makeNewApp(ctx context.Context, run *newAppRun) {
 		}
 		return
 	}
-	// The person asked for this file, so it is in Recent HTML files, and
-	// declining Install keeps it there and opens nothing; an install that
-	// failed opens the file, so what the engine wrote is in view.
+	// The person asked for this file, so it is in Recent HTML files. When it is
+	// not installed, declined or failed, it opens in a tab, so what the engine
+	// wrote is in view (David, 2026-12-02).
 	a.noteOpen(path, recents.HowFile, true)
 	if err := a.installHTMLFileApp(path); err != nil {
 		var declined server.ActionRefusal
-		if errors.As(err, &declined) {
-			return
+		if !errors.As(err, &declined) {
+			a.rt.logger.Printf("Could not install the new app %s: %v", path, err)
 		}
-		a.rt.logger.Printf("Could not install the new app %s: %v", path, err)
 		if refusal := a.openPath(path); refusal != nil {
 			a.rt.logger.Printf("Could not open the new app's file %s: %s", path, refusal.Code)
 		}
@@ -222,13 +245,9 @@ func pinNewAppScripts(ctx context.Context, doc []byte) []byte {
 	return fixed
 }
 
-// saveNewApp writes the new file to a free name in ~/htmlclay and records it
-// as the person's own, because HTML Clay wrote it for them.
-func (a *app) saveNewApp(doc []byte) (string, error) {
-	dir, refusal := a.newFileDir()
-	if refusal != nil {
-		return "", fmt.Errorf("~/htmlclay cannot hold a new file (%s)", refusal.Code)
-	}
+// saveNewApp writes the new file to a free name in dir and records it as the
+// person's own, because HTML Clay wrote it for them.
+func (a *app) saveNewApp(doc []byte, dir string) (string, error) {
 	path, err := createFreeDocument(dir, numberedName(newAppSlug(documentTitle(doc)), "-", ".htmlclay"), doc)
 	if err != nil {
 		return "", err
@@ -237,6 +256,27 @@ func (a *app) saveNewApp(doc []byte) (string, error) {
 		a.rt.logger.Printf("Could not record %s as yours: %v", path, err)
 	}
 	return path, nil
+}
+
+// newAppDir is the folder New App saves in: the one the person chose, else the
+// workspace folder HTML Clay made, as the dashboard's Choose a location
+// starts. It must be a folder inside home, where HTML Clay can open what it
+// writes. ~/htmlclay itself is no longer a default (David, 2026-11-30).
+func (a *app) newAppDir(folder string) (string, *appcore.Refusal) {
+	if folder == "" {
+		folder = filepath.Join(a.appDataDir(), "workspace")
+	}
+	real, err := resolveSymlinks(folder)
+	if err != nil {
+		return "", &appcore.Refusal{Code: appcore.RefuseBadArguments, Field: "folder"}
+	}
+	if info, err := os.Stat(real); err != nil || !info.IsDir() {
+		return "", &appcore.Refusal{Code: appcore.RefuseBadArguments, Field: "folder"}
+	}
+	if _, ok := session.ContainWithinHome(a.rt.home, real); !ok {
+		return "", &appcore.Refusal{Code: appcore.RefuseFileOutsideHome}
+	}
+	return real, nil
 }
 
 // newAppSlug is a file name from the app's <title>: lowercase letters and

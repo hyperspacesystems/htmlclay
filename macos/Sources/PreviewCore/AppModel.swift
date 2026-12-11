@@ -54,6 +54,8 @@ public final class AppModel {
         case .setOpenAtLogin: return "prefs.openAtLogin"
         case .setAIEditing: return "prefs.aiEditing"
         case .setHTMLFileApps: return "prefs.htmlFileApps"
+        case .setAIReadApps: return "prefs.aiReadApps"
+        case .setDangerApps: return "prefs.dangerApps"
         case .setOfflineCopies: return "prefs.offlineCopies"
         case .setAgentSessions: return "prefs.agentSessions"
         case .setOfflinePolicy: return "prefs.offlinePolicy"
@@ -241,6 +243,8 @@ public final class AppModel {
             route = sameFolder(id, from: previous, in: next).map(SettingsRoute.folder) ?? .pane(.folders)
         case let .folderHistory(id) where next.folder(id) == nil:
             route = sameFolder(id, from: previous, in: next).map(SettingsRoute.folderHistory) ?? .pane(.folders)
+        case let .app(id) where !next.installedApps.contains(where: { $0.id == id }):
+            route = .pane(.apps)
         default: break
         }
     }

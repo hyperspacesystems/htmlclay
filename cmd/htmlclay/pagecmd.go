@@ -147,6 +147,9 @@ func pageOK(value any) []byte {
 }
 
 func pageFail(code, message string) []byte {
+	if message == "" {
+		message = appErrorMessage(code)
+	}
 	data, _ := json.Marshal(struct {
 		OK      bool   `json:"ok"`
 		Code    string `json:"code"`

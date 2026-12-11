@@ -177,6 +177,7 @@ func Build(f Facts) Snapshot {
 			ReplaceService:      r.ReplaceService,
 			PreferFile:          r.PreferFile,
 			ServiceWarning:      r.ServiceWarning,
+			AIRead:              r.AIRead,
 		})
 	}
 	panes := countedPanes

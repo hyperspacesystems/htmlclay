@@ -271,6 +271,49 @@ final class AppsControlsTests: XCTestCase {
         XCTAssertNil(AppsControls.installReachLine(yoursSites))
     }
 
+    /// Behaviour guarded: A4's AI read lines on the install question, the web
+    /// sheet's rule: one line while it runs, naming the AI tool reading, one per
+    /// failure reason, a quiet line when the read found nothing, an intro and
+    /// HTML Clay's own sentence per confirmed problem right after the sites
+    /// line, nothing for an unknown kind, and nothing for your own app.
+    /// Bugs that fail it: a line losing the engine's name, a clean read showing
+    /// nothing, an unknown kind shown, a failure reason falling through to the
+    /// wrong line, a sentence losing its host, or the lines shown for your own
+    /// app.
+    func testInstallLinesShowTheAIReadOnlyInFixedSentences() throws {
+        var request = ProgramRequest(
+            id: "r6", kind: .installApp, document: "/tmp/map.htmlclay", program: "",
+            origin: "unknown", owner: "elsewhere", addresses: []
+        )
+        request.aiRead = AIRead(state: "running", engine: "Codex")
+        XCTAssertEqual(AppsControls.installLines(request), [
+            Strings.Request.installOwnerElsewhere, Strings.Request.installNoAddresses, Strings.Request.aiReadRunning("Codex"),
+        ])
+        request.aiRead = AIRead(state: "running")
+        XCTAssertEqual(AppsControls.aiReadLines(request), [Strings.Request.aiReadRunning("your AI tool")])
+        request.aiRead = AIRead(state: "failed", reason: "noTool")
+        XCTAssertEqual(AppsControls.aiReadLines(request), [Strings.Request.aiReadNoTool])
+        request.aiRead = AIRead(state: "failed", reason: "tooLarge")
+        XCTAssertEqual(AppsControls.aiReadLines(request), [Strings.Request.aiReadTooLarge])
+        request.aiRead = AIRead(state: "failed", reason: "failed", engine: "Gemini")
+        XCTAssertEqual(AppsControls.aiReadLines(request), [Strings.Request.aiReadFailed("Gemini")])
+        request.aiRead = AIRead(state: "done", engine: "Gemini", findings: [])
+        XCTAssertEqual(AppsControls.aiReadLines(request), [Strings.Request.aiReadClean("Gemini")])
+        request.aiRead = AIRead(state: "done", engine: "Codex", findings: [AIFinding(kind: "theAppIsSafe", host: "api.example.com", line: 2)])
+        XCTAssertEqual(AppsControls.aiReadLines(request), [Strings.Request.aiReadClean("Codex")])
+        let sends = try XCTUnwrap(Strings.Request.aiReadFinding("sendsData", host: "api.example.com", line: 2))
+        let runs = try XCTUnwrap(Strings.Request.aiReadFinding("runsCommands", host: "cmd.example.net", line: 9))
+        XCTAssertTrue(sends.contains("api.example.com") && sends.contains("2"))
+        request.aiRead = AIRead(state: "done", engine: "Codex", findings: [
+            AIFinding(kind: "sendsData", host: "api.example.com", line: 2),
+            AIFinding(kind: "runsCommands", host: "cmd.example.net", line: 9),
+        ])
+        XCTAssertEqual(AppsControls.aiReadLines(request), [Strings.Request.aiReadFound("Codex"), sends, runs])
+        var yours = request
+        yours.owner = "yours"
+        XCTAssertEqual(AppsControls.aiReadLines(yours), [])
+    }
+
     func testCodeChangeReachLine() {
         let base = ProgramRequest(id: "r5", kind: .appCodeChange, document: "/tmp/map.htmlclay", program: "")
         XCTAssertNil(AppsControls.codeChangeReachLine(base))

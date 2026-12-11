@@ -124,6 +124,12 @@ func TestJudge(t *testing.T) {
 		{"elsewhere notifications over unheard disk code goes on",
 			Input{Rec: elsewhere, Declared: all, Power: "notifications"},
 			codeA, codeB, StepGo, "", "", false},
+		{"danger switch: elsewhere full access over unheard disk code goes on, as for your app",
+			Input{Rec: elsewhere, Declared: all, Power: "full-access", Rows: []Grant{fullAllow}, Danger: true},
+			codeA, codeB, StepGo, "", "", false},
+		{"danger switch: elsewhere first full access after an outside edit asks the power, no reload",
+			Input{Rec: elsewhere, Declared: all, Power: "full-access", Danger: true},
+			codeA, codeB, StepAskPower, "", "", false},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

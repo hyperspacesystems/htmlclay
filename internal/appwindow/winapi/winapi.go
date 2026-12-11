@@ -71,6 +71,12 @@ type Driver interface {
 	SetMenus(menus []Menu)
 	// Alert shows a question and calls done with the button pressed.
 	Alert(a Alert, done func(button int))
+	// ShowHostBar shows a bar across the top of the window with text and one
+	// button; pressed runs on the UI thread when the person presses it. A
+	// second call replaces the text and the action.
+	ShowHostBar(text, button string, pressed func())
+	// HideHostBar takes the bar away.
+	HideHostBar()
 	// ShowQuestion opens or updates the window's modal native permission or code
 	// question. onTyped runs when the typed-phrase box changes, onActivate with
 	// true when the dialog becomes the active window and with false when it stops
@@ -110,8 +116,9 @@ type Events interface {
 	// CloseRequested is the window's close button.
 	CloseRequested()
 	// Message is one clay.postMessage from the top frame; reply answers the
-	// page's promise.
-	Message(body string, reply func(string))
+	// page's promise. user is the shim's mark that a click or key press started
+	// the call.
+	Message(body string, user bool, reply func(string))
 	// Response is the main frame's response: its URL and the nonce HTML Clay
 	// served it with.
 	Response(url, served string)
@@ -255,5 +262,8 @@ type Question struct {
 	TypedPhrase  string
 	CancelAnswer string
 	DefaultFocus int
-	Buttons      []QuestionButton
+	// ReturnCancels is true on the dangerous questions, where Return presses
+	// CancelAnswer. Elsewhere Return presses nothing.
+	ReturnCancels bool
+	Buttons       []QuestionButton
 }

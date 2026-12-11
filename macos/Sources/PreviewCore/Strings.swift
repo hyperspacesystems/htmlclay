@@ -110,8 +110,16 @@ public enum Strings {
     public enum Apps {
         public static let retiredBanner = "On the Mac, installed HTML file apps replace programs and AI tools in folders. To install one, open an HTML file and choose Install as app… in its menu. HTML Clay leaves your script files in ~/htmlclay/programs and keeps your old settings."
         public static let retiredDismiss = "Got it"
-        public static let showInstall = "Show Install as app in each HTML file's menu"
-        public static let showInstallSub = "Installed apps keep opening when this is off."
+        public static let showInstall = "Allow HTML file apps"
+        public static let showInstallSub = "When off, installed apps do not open, open app windows save and close, and background services stop."
+        public static let aiRead = "Read apps from elsewhere with AI"
+        public static let aiReadSub = "Off by default. When on, installing an app from elsewhere sends its code and page structure, never text, saved data or embedded images, to the AI tool picked in the AI tab (or another if that one is missing) on your account. Findings are advice that never allows or blocks, and finding nothing never means safe."
+        public static let dangerTitle = "Treat apps from somewhere else as yours"
+        public static let dangerSub = "When on, every HTML file app from elsewhere is treated as one you made, with no questions or network limit."
+        public static let dangerOnTitle = "Treat every HTML file app from somewhere else as your own?"
+        public static let dangerOnMessage = "A downloaded app could quietly read what you copy (passwords, bank details, messages), use your AI account, change its own code without asking, reach any web address, and after one click on Full access run programs that read, change, delete or send away any file. A page still reaches only its own file unless you added its folder, Full access still asks once per app, and turning this off puts every check back."
+        public static let dangerOnConfirm = "Turn On"
+        public static let dangerOnNotice = "HTML file apps from somewhere else act as yours until you turn this off."
         public static let installedTitle = "Installed apps"
         public static let empty = "Open an HTML file and choose Install as app… in its menu to add it here."
         public static let missingBadge = "HTML file missing"
@@ -150,7 +158,7 @@ public enum Strings {
         public static let renameConfirm = "Rename"
         public static let renameCancel = "Cancel"
         public static let renameNote = "If the app is open, renaming quits and reopens it."
-        public static let uninstallLead = "The app and its permissions go away. Your file and its versions stay where they are."
+        public static let uninstallLead = "This removes the app and its permissions, and deletes data it stored in its own window outside the HTML file. The HTML file and its versions stay where they are."
         public static let uninstallConfirm = "Uninstall"
         public static let uninstallCancel = "Cancel"
         public static let mayAskNoteYours = "Your app can use these right away, except full access, which asks first."
@@ -213,6 +221,7 @@ public enum Strings {
         public static func neverLine(_ power: String) -> String { "You chose Never for \(powerName(power))" }
         public static let allowAsking = "Allow Asking"
         public static let revokeAll = "Revoke All"
+        public static let revokeAllRow = "Remove every permission this app holds"
         public static func revokeAllTitle(_ app: String) -> String { "Revoke all permissions for \(app)?" }
         public static let revokeAllBody = "Every kept folder and file and every permission you allowed will be removed, and the app will ask again next time. Your Ask AI setting and Never choices stay as they are."
         public static let revokeAllCancel = "Cancel"
@@ -883,6 +892,23 @@ public enum Strings {
             "It can reach only these sites: \(addresses.joined(separator: ", "))"
         }
         public static let installNoAddresses = "It can't reach any websites."
+        public static func aiReadRunning(_ engine: String) -> String { "\(engine) is reading this HTML file now. Anything it finds will show here, and you do not have to wait to choose." }
+        public static let aiReadNoTool = "The AI read did not run because no AI tool (Claude Code, Codex or Gemini) was found on this Mac. Install one and sign in to use it."
+        public static let aiReadTooLarge = "This HTML file is too large for the AI read, so it was not read."
+        public static func aiReadFailed(_ engine: String) -> String { "The AI read by \(engine) did not finish (it may be signed out, offline or too slow), so there are no notes about this HTML file." }
+        public static func aiReadFound(_ engine: String) -> String { "\(engine) found these items and HTML Clay checked them in the HTML file. Weigh this advice before you choose:" }
+        public static func aiReadClean(_ engine: String) -> String { "\(engine) read this HTML file and found none of the problems it looks for. This does not mean the HTML file is safe." }
+        /// The sentence for one confirmed problem of the AI read, or nil for a
+        /// kind HTML Clay has no sentence for.
+        public static func aiReadFinding(_ kind: String, host: String, line: Int) -> String? {
+            switch kind {
+            case "sendsData": return "This HTML file may send what you type or open to \(host), on line \(line)."
+            case "loadsCode": return "This HTML file may load code from \(host) while it runs, so what it does can change after install, on line \(line)."
+            case "tracks": return "This HTML file may tell \(host) when and how you use it, on line \(line)."
+            case "runsCommands": return "This HTML file may take commands from \(host) and run them on this Mac, on line \(line)."
+            default: return nil
+            }
+        }
         public static func codeChangeAddresses(_ addresses: [String]) -> String {
             "The new code also reaches: \(addresses.joined(separator: ", "))"
         }

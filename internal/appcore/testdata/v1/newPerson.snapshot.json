@@ -39,6 +39,7 @@
       "app.stopService": false,
       "app.unfollow": false,
       "app.uninstall": false,
+      "apps.setDanger": false,
       "conflict.resolve": false,
       "dashboard.open": true,
       "document.export": true,
@@ -148,7 +149,8 @@
       "audio": false,
       "limitMB": 0
     },
-    "agentSessions": false
+    "agentSessions": false,
+    "dangerApps": false
   },
   "move": null,
   "recoveredChanges": 0,

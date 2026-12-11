@@ -38,12 +38,14 @@ public enum SettingsRoute: Equatable, Codable, Sendable {
     case pane(SettingsPane)
     case folder(String)
     case folderHistory(String)
+    case app(String)
 
     public var pane: SettingsPane {
         switch self {
         case let .pane(pane): return pane
         case .folder: return .folders
         case .folderHistory: return .folders
+        case .app: return .apps
         }
     }
 }
@@ -282,6 +284,31 @@ public struct Program: Codable, Equatable, Identifiable, Sendable {
     }
 }
 
+/// The person's AI read of an HTML file from elsewhere, on its install
+/// question: advice that grants and refuses nothing. Findings are only
+/// problems HTML Clay confirmed; the sheet words each in its own sentence.
+/// `engine` names the AI tool that read the file, so a line can say which one.
+public struct AIRead: Codable, Equatable, Sendable {
+    public var state: String
+    public var reason: String?
+    public var engine: String?
+    public var findings: [AIFinding]?
+    public init(state: String, reason: String? = nil, engine: String? = nil, findings: [AIFinding]? = nil) {
+        self.state = state; self.reason = reason; self.engine = engine; self.findings = findings
+    }
+}
+
+/// One confirmed problem: its kind, the host it names, and the line of the
+/// file that host is written on.
+public struct AIFinding: Codable, Equatable, Sendable {
+    public var kind: String
+    public var host: String
+    public var line: Int
+    public init(kind: String, host: String, line: Int) {
+        self.kind = kind; self.host = host; self.line = line
+    }
+}
+
 public struct ProgramRequest: Codable, Equatable, Identifiable, Sendable {
     public enum Kind: String, Codable, CaseIterable, Sendable {
         case found, noFile, teamDocument, riskyFile, folderRead, folderReadAgain, builtinProgram, unknownDocument, claimDocument, aiTools, installApp
@@ -330,7 +357,10 @@ public struct ProgramRequest: Codable, Equatable, Identifiable, Sendable {
     public var replaceService: String?
     public var preferFile: Bool?
     public var serviceWarning: String?
-    public init(id: String, kind: Kind, document: String, program: String, folder: String = "", path: String = "", detail: String = "", revision: Int = 0, answers: [String] = [], documentID: String? = nil, attention: Int? = nil, origin: String? = nil, owner: String? = nil, mayAskFor: [String]? = nil, addresses: [String]? = nil, clipboardBackground: Bool? = nil, power: String? = nil, target: String? = nil, loads: [String]? = nil, codeChange: CodeChange? = nil, typed: Bool? = nil, action: String? = nil, fixes: [ScriptFix]? = nil, service: Bool? = nil, serviceName: String? = nil, serviceSummary: String? = nil, serviceOps: [String]? = nil, replaceService: String? = nil, preferFile: Bool? = nil, serviceWarning: String? = nil) {
+    /// The install question's AI read of an app from elsewhere. Older hosts,
+    /// and a host with the read off, send none.
+    public var aiRead: AIRead?
+    public init(id: String, kind: Kind, document: String, program: String, folder: String = "", path: String = "", detail: String = "", revision: Int = 0, answers: [String] = [], documentID: String? = nil, attention: Int? = nil, origin: String? = nil, owner: String? = nil, mayAskFor: [String]? = nil, addresses: [String]? = nil, clipboardBackground: Bool? = nil, power: String? = nil, target: String? = nil, loads: [String]? = nil, codeChange: CodeChange? = nil, typed: Bool? = nil, action: String? = nil, fixes: [ScriptFix]? = nil, service: Bool? = nil, serviceName: String? = nil, serviceSummary: String? = nil, serviceOps: [String]? = nil, replaceService: String? = nil, preferFile: Bool? = nil, serviceWarning: String? = nil, aiRead: AIRead? = nil) {
         self.power = power; self.target = target; self.loads = loads; self.codeChange = codeChange
         self.typed = typed; self.action = action; self.fixes = fixes
         self.id = id; self.kind = kind; self.document = document; self.program = program; self.folder = folder
@@ -340,7 +370,7 @@ public struct ProgramRequest: Codable, Equatable, Identifiable, Sendable {
         self.addresses = addresses; self.clipboardBackground = clipboardBackground
         self.service = service; self.serviceName = serviceName; self.serviceSummary = serviceSummary
         self.serviceOps = serviceOps; self.replaceService = replaceService
-        self.preferFile = preferFile; self.serviceWarning = serviceWarning
+        self.preferFile = preferFile; self.serviceWarning = serviceWarning; self.aiRead = aiRead
     }
 }
 
@@ -571,7 +601,11 @@ public struct PreferenceState: Codable, Equatable, Sendable {
     public var offlinePolicy: OfflinePolicy
     /// Whether HTML files may send to agent sessions from their own ⌘J bar.
     public var agentSessions: Bool
-    public init(openAtLogin: Bool = true, aiEditing: Bool = true, appearance: Appearance = .system, yourName: String = "", useName: Bool = false, openAtLoginChosen: Bool = true, aiEditTool: String = "", aiEditTools: [AIEditTool] = [], htmlFileApps: Bool = true, offlineCopies: Bool = true, offlinePolicy: OfflinePolicy = OfflinePolicy(), agentSessions: Bool = true) {
+    /// Whether installing an HTML file app from elsewhere starts an AI read of it. Off by default.
+    public var aiReadApps: Bool
+    /// The danger switch: every installed app from somewhere else counts as yours.
+    public var dangerApps: Bool
+    public init(openAtLogin: Bool = true, aiEditing: Bool = true, appearance: Appearance = .system, yourName: String = "", useName: Bool = false, openAtLoginChosen: Bool = true, aiEditTool: String = "", aiEditTools: [AIEditTool] = [], htmlFileApps: Bool = true, offlineCopies: Bool = true, offlinePolicy: OfflinePolicy = OfflinePolicy(), agentSessions: Bool = true, aiReadApps: Bool = false, dangerApps: Bool = false) {
         self.useName = useName
         self.openAtLogin = openAtLogin; self.aiEditing = aiEditing; self.appearance = appearance; self.yourName = yourName
         self.openAtLoginChosen = openAtLoginChosen
@@ -579,11 +613,13 @@ public struct PreferenceState: Codable, Equatable, Sendable {
         self.htmlFileApps = htmlFileApps
         self.offlineCopies = offlineCopies; self.offlinePolicy = offlinePolicy
         self.agentSessions = agentSessions
+        self.aiReadApps = aiReadApps
+        self.dangerApps = dangerApps
     }
 
     private enum CodingKeys: String, CodingKey {
         case openAtLogin, aiEditing, appearance, yourName, useName, openAtLoginChosen, aiEditTool, aiEditTools,
-             htmlFileApps, offlineCopies, offlinePolicy, agentSessions
+             htmlFileApps, offlineCopies, offlinePolicy, agentSessions, aiReadApps, dangerApps
     }
 
     public init(from decoder: Decoder) throws {
@@ -600,6 +636,8 @@ public struct PreferenceState: Codable, Equatable, Sendable {
         offlineCopies = try container.decodeIfPresent(Bool.self, forKey: .offlineCopies) ?? true
         offlinePolicy = try container.decodeIfPresent(OfflinePolicy.self, forKey: .offlinePolicy) ?? OfflinePolicy()
         agentSessions = try container.decodeIfPresent(Bool.self, forKey: .agentSessions) ?? true
+        aiReadApps = try container.decodeIfPresent(Bool.self, forKey: .aiReadApps) ?? false
+        dangerApps = try container.decodeIfPresent(Bool.self, forKey: .dangerApps) ?? false
     }
 }
 
@@ -962,6 +1000,8 @@ public enum HostAction: Equatable, Sendable {
     case setOpenAtLogin(Bool)
     case setAIEditing(Bool)
     case setHTMLFileApps(Bool)
+    case setAIReadApps(Bool)
+    case setDangerApps(Bool)
     case dismissProgramsRetiredNotice
     case setOfflineCopies(Bool)
     case setAgentSessions(Bool)
@@ -1027,7 +1067,7 @@ public enum HostAction: Equatable, Sendable {
     case stopRun(id: String, run: String)
     /// Removes a page's answer about running commands and stops its commands.
     case revokePage(id: String)
-    case newApp(prompt: String)
+    case newApp(prompt: String, folder: String?)
     case stopNewApp
     /// Asks the install question for the HTML file at path, as the page's Install as App… does.
     case installApp(path: String)

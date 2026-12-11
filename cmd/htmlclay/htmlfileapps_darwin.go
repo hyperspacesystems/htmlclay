@@ -3,7 +3,9 @@
 package main
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -24,6 +26,46 @@ var (
 	bookmarkFor     = macfs.Bookmark
 	resolveBookmark = macfs.ResolveBookmark
 )
+
+// launchersOf lists the copies of r's launcher Launch Services knows.
+func (d *htmlFileAppsHost) launchersOf(r htmlfileapps.Record) []string {
+	return appsForBundleID(r.BundleID)
+}
+
+// trashedLauncher is r's launcher in the Trash, or "": the recorded launcher,
+// a copy Launch Services knows by the app's bundle id, or the launcher's name
+// in ~/.Trash, whichever is in the Trash and carries r's install id. A copy
+// Launch Services names for r's bundle id is r's (bundle ids are unique per
+// install), and a ~/.Trash entry HTML Clay may not look at counts too, so the
+// data waits there instead of going at once.
+func (d *htmlFileAppsHost) trashedLauncher(home string, r htmlfileapps.Record) string {
+	type candidate struct {
+		path         string
+		byBundleID   bool
+		namedInTrash bool
+	}
+	candidates := []candidate{{path: r.LauncherPath}}
+	for _, p := range appsForBundleID(r.BundleID) {
+		candidates = append(candidates, candidate{path: p, byBundleID: true})
+	}
+	if r.LauncherPath != "" {
+		candidates = append(candidates, candidate{path: filepath.Join(home, ".Trash", filepath.Base(r.LauncherPath)), namedInTrash: true})
+	}
+	for _, c := range candidates {
+		if c.path == "" || !htmlfileapps.InTrash(c.path) {
+			continue
+		}
+		if htmlfileapps.InstallIDOf(c.path) == r.ID || c.byBundleID {
+			return c.path
+		}
+		if c.namedInTrash {
+			if _, err := os.Lstat(c.path); err != nil && errors.Is(err, fs.ErrPermission) {
+				return c.path
+			}
+		}
+	}
+	return ""
+}
 
 func init() {
 	workerTrash = macfs.Trash
@@ -124,6 +166,7 @@ func (a *app) serveHTMLFileApps() {
 		defer close(d.startupDone)
 		a.healHTMLFileAppLaunchers()
 		a.repairHTMLFileAppLaunchers()
+		a.emptyTrashedApps(time.Now())
 	}()
 }
 

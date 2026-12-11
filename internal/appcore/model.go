@@ -452,6 +452,9 @@ type Request struct {
 	// and ServiceWarning is the sentence about a service that holds powers.
 	PreferFile     bool   `json:"preferFile,omitempty"`
 	ServiceWarning string `json:"serviceWarning,omitempty"`
+	// AIRead is the person's AI read of an HTML file from elsewhere, on its
+	// install question: advice that grants and refuses nothing.
+	AIRead *htmlfileapps.AIRead `json:"aiRead,omitempty"`
 }
 
 // Waiting kinds: the preview's eight, and a removal sync holds (08-sync.md 8.34).
@@ -574,6 +577,12 @@ type Preferences struct {
 	// AgentSessions lets HTML files send to agent sessions from their own Cmd+J
 	// bar.
 	AgentSessions bool `json:"agentSessions"`
+	// AIReadApps runs the person's Claude Code over an HTML file app from
+	// elsewhere while its install question is open. Off by default.
+	AIReadApps bool `json:"aiReadApps,omitempty"`
+	// DangerApps is the danger switch: every installed app from somewhere else
+	// counts as yours when HTML Clay decides what it may do.
+	DangerApps bool `json:"dangerApps"`
 }
 
 // LinkedFile is one HTML file linked to an agent session, for Settings.

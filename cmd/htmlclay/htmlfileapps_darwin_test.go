@@ -377,10 +377,11 @@ func TestARenamedLauncherIsFoundByBundleID(t *testing.T) {
 	}
 }
 
-// Dragging an app to the Trash counts as uninstalling it: the record and its
-// web storage go, the HTML file stays. Bug that fails it: sweeping without
-// forgetting the record.
-func TestAThrownAwayAppIsForgotten(t *testing.T) {
+// Dragging an app to the Trash uninstalls it: the record and grants go at once,
+// its web storage and folder wait until the Trash is emptied, and the HTML file
+// stays. Bug that fails it: the data deleted while the app is still in the
+// Trash, or kept after the Trash was emptied.
+func TestAThrownAwayAppWaitsForTheTrashToEmpty(t *testing.T) {
 	a, doc, _ := htmlFileAppsTestApp(t)
 	stubHTMLFileAppFS(t)
 	id := htmlfileapps.NewID()
@@ -409,8 +410,8 @@ func TestAThrownAwayAppIsForgotten(t *testing.T) {
 	if _, ok := a.htmlFileApps.store.Get(id); ok {
 		t.Fatal("the thrown-away app is still recorded")
 	}
-	if _, err := os.Stat(webkit); !os.IsNotExist(err) {
-		t.Fatalf("web storage still there: %v", err)
+	if _, err := os.Stat(webkit); err != nil {
+		t.Fatalf("web storage deleted while the app is in the Trash: %v", err)
 	}
 	if _, ok := a.htmlFileApps.store.Get(keptID); !ok {
 		t.Fatal("a live app was forgotten")
@@ -418,8 +419,25 @@ func TestAThrownAwayAppIsForgotten(t *testing.T) {
 	if rows := a.htmlFileApps.grants.Rows(id); len(rows) != 0 {
 		t.Fatalf("the thrown-away app kept its grants: %+v", rows)
 	}
+	if _, err := os.Stat(htmlfileapps.AppDir(a.rt.configDir, id)); err != nil {
+		t.Fatalf("its activity and snapshots deleted while the app is in the Trash: %v", err)
+	}
+	if held := a.readTrashedApps(); len(held) != 1 || held[0].ID != id {
+		t.Fatalf("apps waiting for the Trash = %+v, want this one", held)
+	}
+
+	if err := os.RemoveAll(trash); err != nil {
+		t.Fatal(err)
+	}
+	a.sweepHTMLFileApps()
+	if _, err := os.Stat(webkit); !os.IsNotExist(err) {
+		t.Fatalf("web storage kept after the Trash was emptied: %v", err)
+	}
 	if _, err := os.Stat(htmlfileapps.AppDir(a.rt.configDir, id)); !os.IsNotExist(err) {
-		t.Fatalf("its activity and snapshots are still there: %v", err)
+		t.Fatalf("its activity and snapshots kept after the Trash was emptied: %v", err)
+	}
+	if len(a.readTrashedApps()) != 0 {
+		t.Fatal("the emptied app is still waiting")
 	}
 }
 
@@ -1006,5 +1024,32 @@ func TestWindowLibraryTeamFallsBackToTheReleaseTeam(t *testing.T) {
 		if got := a.windowLibraryTeam(b); got != htmlfileapps.ReleaseTeamID {
 			t.Fatalf("windowLibraryTeam(%q) = %q, want %s", b, got, htmlfileapps.ReleaseTeamID)
 		}
+	}
+}
+
+// TestATrashedBundleLaunchServicesKnowsNeedsNoInstallID: a bundle in the Trash
+// that Launch Services names for the app's bundle id is the app's launcher even
+// when HTML Clay may not read its Info.plist for the install id, so its data
+// waits instead of going at once. Bug that fails it: asking only for the
+// install id, which a Trash macOS hides from HTML Clay cannot give.
+func TestATrashedBundleLaunchServicesKnowsNeedsNoInstallID(t *testing.T) {
+	a, doc, _ := htmlFileAppsTestApp(t)
+	saved := appsForBundleID
+	t.Cleanup(func() { appsForBundleID = saved })
+	trashed := filepath.Join(t.TempDir(), ".Trash", "X.app")
+	if err := os.MkdirAll(trashed, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	id := htmlfileapps.NewID()
+	bundleID := htmlfileapps.BundleIDPrefix + id
+	appsForBundleID = func(got string) []string {
+		if got == bundleID {
+			return []string{trashed}
+		}
+		return nil
+	}
+	r := htmlfileapps.Record{ID: id, DocumentPath: doc, BundleID: bundleID}
+	if got := a.htmlFileApps.trashedLauncher(a.rt.home, r); got != trashed {
+		t.Fatalf("trashedLauncher = %q, want %q", got, trashed)
 	}
 }

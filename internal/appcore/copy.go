@@ -245,6 +245,8 @@ var RefusalText = map[string]string{
 	RefuseNotYet:            "HTML Clay can't do that yet. Update HTML Clay and try again.",                                                                  // copy: refusal, max 140 chars
 	RefuseRestartStopsWork:  "Changing the port restarts HTML Clay and stops any running AI edit, program or sync. Wait a moment, or choose Restart anyway.", // copy: refusal, a port change would stop an AI edit, a program or sync, max 140 chars
 	RefuseFinishInSettings:  "Windows still opens .htmlclay files with another app. Choose HTML Clay in the Windows Settings page that just opened.",         // copy: refusal, Settings Files, after Make default opened Windows Settings because another app still holds .htmlclay, max 140 chars
+	// copy: refusal when an installed app cannot open because HTML file apps are turned off (Settings, the tray panel, a page's Open in app), max 140 chars
+	RefuseAppsOff: "HTML file apps are turned off. Turn Allow HTML file apps back on in Settings, Apps first.",
 	// A folder rule's reason, when an action runs into it.
 	WhyIdentityChanged:    TextWhyServeIdentityChanged,
 	WhyNotOnComputer:      TextWhyNotOnComputer,
@@ -347,4 +349,6 @@ const (
 	TextGrantAppSetAskAIYes    = "Turn On Ask AI"
 	TextGrantAppNew            = "Ask your AI tool to build a new HTML file app?\n\n%s"
 	TextGrantAppNewYes         = "Build App"
+	TextGrantDangerOn          = "Treat every HTML file app from somewhere else as your own?\n\nA downloaded app could quietly read what you copy (passwords, bank details, messages), use your AI account, change its own code without asking, reach any web address, and after one click on Full access run programs that read, change, delete or send away any file. A page still reaches only its own file unless you added its folder, Full access still asks once per app, and turning this off puts every check back."
+	TextGrantDangerOnYes       = "Turn On"
 )

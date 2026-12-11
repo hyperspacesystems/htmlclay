@@ -86,6 +86,8 @@ type driver struct {
 	tray      *trayIcon
 	find      *findBar
 	findUp    bool
+	bar       *hostBar
+	barUp     bool
 	question  *questionDialog
 	uiThread  uint32
 }
@@ -94,6 +96,7 @@ type driver struct {
 // reported to the controller.
 type heldMessage struct {
 	body  string
+	user  bool
 	reply func(string)
 }
 
@@ -677,7 +680,7 @@ func (d *driver) navigationCompleted() {
 // releaseHeld delivers the messages that arrived before the page's commit.
 func (d *driver) releaseHeld(msgs []heldMessage) {
 	for _, m := range msgs {
-		d.ev.Message(m.body, m.reply)
+		d.ev.Message(m.body, m.user, m.reply)
 	}
 }
 
@@ -687,7 +690,7 @@ func (d *driver) webViewMessage(message string, sender *edge.ICoreWebView2, args
 	d.mu.Lock()
 	secret, origin, docPath := d.bridgeSecret, d.origin, d.docPath
 	d.mu.Unlock()
-	call, body, ok := UnwrapBridgeMessage(message, secret)
+	call, body, user, ok := UnwrapBridgeMessage(message, secret)
 	if !ok {
 		return
 	}
@@ -699,20 +702,20 @@ func (d *driver) webViewMessage(message string, sender *edge.ICoreWebView2, args
 	reply := func(text string) {
 		d.Post(func() { d.postReply(call, text) })
 	}
-	d.enqueueMessage(body, reply)
+	d.enqueueMessage(body, user, reply)
 }
 
 // enqueueMessage hands one message to the controller, or holds it while the
 // page's load is not reported yet.
-func (d *driver) enqueueMessage(body string, reply func(string)) {
+func (d *driver) enqueueMessage(body string, user bool, reply func(string)) {
 	d.mu.Lock()
 	if d.commitHeld {
-		d.heldMsgs = append(d.heldMsgs, heldMessage{body: body, reply: reply})
+		d.heldMsgs = append(d.heldMsgs, heldMessage{body: body, user: user, reply: reply})
 		d.mu.Unlock()
 		return
 	}
 	d.mu.Unlock()
-	d.Post(func() { d.ev.Message(body, reply) })
+	d.Post(func() { d.ev.Message(body, user, reply) })
 }
 
 // postReply answers the page's promise: { c: <call>, r: <answer> }.
@@ -991,9 +994,10 @@ func (d *driver) layout() {
 		return
 	}
 	client := clientRect(d.hwnd)
-	if top := d.findHeight(); top > 0 {
-		client.Top += int32(top)
-	}
+	top := int32(d.findHeight())
+	d.layoutHostBar(client.Top + top)
+	top += int32(d.hostBarHeight())
+	client.Top += top
 	d.chromium.SetSize(edge.Rect{
 		Left:   client.Left,
 		Top:    client.Top,
@@ -1151,6 +1155,11 @@ func bridgeShim(secret string) string {
   var post = wv.postMessage.bind(wv);
   var add = wv.addEventListener.bind(wv);
   var stringify = JSON.stringify;
+  var ua = navigator.userActivation;
+  var uaGet = null;
+  try { uaGet = ua ? Object.getOwnPropertyDescriptor(Object.getPrototypeOf(ua), "isActive").get : null; } catch (_) {}
+  var apply = Reflect.apply;
+  var started = function () { try { return uaGet ? apply(uaGet, ua, []) === true : false; } catch (_) { return false; } };
   var secret = "` + secret + `";
   var waiting = new Map();
   var next = 0;
@@ -1173,7 +1182,7 @@ func bridgeShim(secret string) string {
       return new Promise(function (resolve, reject) {
         var c = ++next;
         var raw;
-        try { raw = stringify({ s: secret, c: c, b: body }); } catch (e) { reject(e); return; }
+        try { raw = stringify({ __proto__: null, s: secret, c: c, b: body, u: started() }); } catch (e) { reject(e); return; }
         waiting.set(c, resolve);
         post(raw);
       });

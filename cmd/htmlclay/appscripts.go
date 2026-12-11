@@ -487,14 +487,14 @@ func (a *app) projectAppScripts(ctx context.Context, absPath string, served []by
 	path := canonicalPath(absPath)
 	if d := a.htmlFileApps; d != nil && !d.closing.Load() {
 		if rec, ok := d.store.ForDocument(path); ok {
-			if htmlfileapps.NeedsAnswer(rec) {
+			if htmlfileapps.NeedsAnswer(rec) && htmlfileapps.Checked(a.ownerNow(rec), a.sharedOn(rec.DocumentPath)) {
 				return served
 			}
 			allowURL := func(u *url.URL) bool {
 				if u == nil || u.Scheme != "https" || u.Host == "" || u.User != nil {
 					return false
 				}
-				if rec.Owner == htmlfileapps.OwnerYours {
+				if a.ownerNow(rec) == htmlfileapps.OwnerYours {
 					return true
 				}
 				return originInReach(u, rec.Code.Reach)
@@ -667,7 +667,7 @@ func (a *app) schedulePinnedScriptCheck(rec htmlfileapps.Record, key string, fet
 	go func() {
 		defer d.scriptChecks.Done()
 		cur, ok := d.store.Get(rec.ID)
-		if !ok || htmlfileapps.NeedsAnswer(cur) {
+		if !ok || (htmlfileapps.NeedsAnswer(cur) && htmlfileapps.Checked(a.ownerNow(cur), a.sharedOn(cur.DocumentPath))) {
 			return
 		}
 		checkCtx, cancel := context.WithTimeout(baseCtx, fixFetchWait)

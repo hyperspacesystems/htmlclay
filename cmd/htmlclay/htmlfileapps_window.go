@@ -45,7 +45,13 @@ var openAppWith = func(a *app, r htmlfileapps.Record) error {
 	return a.openAppWindow(r, "")
 }
 
-func (a *app) openApp(r htmlfileapps.Record) error { return openAppWith(a, r) }
+// openApp opens an installed app, unless HTML file apps are turned off.
+func (a *app) openApp(r htmlfileapps.Record) error {
+	if !a.rt.cfg.HTMLFileAppsEnabled() {
+		return errAppsOff
+	}
+	return openAppWith(a, r)
+}
 
 // appWindowsCanOpen reports whether this computer can show an app window:
 // Linux needs WebKitGTK (htmlfileapps_linux.go sets it), Windows needs WebView2
@@ -103,6 +109,9 @@ func (a *app) openAppWindow(r htmlfileapps.Record, token string) error {
 	if d == nil || d.server == nil || d.closing.Load() {
 		return errAppWindowsClosed
 	}
+	if !a.rt.cfg.HTMLFileAppsEnabled() {
+		return errAppsOff
+	}
 	d.childMu.Lock()
 	c := d.children[r.ID]
 	d.childMu.Unlock()
@@ -137,38 +146,65 @@ func (a *app) openAppWindow(r htmlfileapps.Record, token string) error {
 	return nil
 }
 
-// appReopenWait is how long a claimed app's window may take to save and close
-// before HTML Clay gives up opening it again; the person may be answering its
+// appReopenWait is how long a window may take to save and close before HTML
+// Clay gives up opening it again; the person may be answering its
 // unsaved-changes question.
 const appReopenWait = time.Minute
 
-// refreshClaimedWindow puts an open window of an app the person just claimed
-// under its new owner. A window process takes the owner, its reach and its
-// WebRTC removal when it starts, so it closes (saving first, as Quit does) and
-// opens again: in the Windows VM pass a reloaded window kept them, and its
-// fetches to a local service hung until the person reopened it. A Mac window
-// is its own launcher, so it reloads, which drops the page's network limit.
-func (a *app) refreshClaimedWindow(rec htmlfileapps.Record) {
+// launcherAlive reports whether a Mac launcher's process still runs. Tests
+// replace it.
+var launcherAlive = procsweep.Alive
+
+// A window that stays open past the wait keeps its old launch, so it loses its
+// commands and outside-window powers when its owner is no longer yours.
+// reopenAppWindow closes an open window of rec (it saves first, as Quit does)
+// and opens the app again once that window is gone. A window takes its owner,
+// its reach and its WebRTC setting when it starts, so a change to any of them,
+// a claim or the danger switch, needs a new window: a reloaded one keeps them.
+// In the Windows VM pass a reloaded window's fetches to a local service hung
+// until the person reopened it, and a Mac launcher only ever turns WebRTC off.
+// On Windows and Linux the window is a process HTML Clay started; on a Mac it
+// is a launcher, gone once its connection has closed and its process ended.
+func (a *app) reopenAppWindow(rec htmlfileapps.Record, why string) {
 	d := a.htmlFileApps
+	if d == nil {
+		return
+	}
 	v, ok := d.sessions.Load(rec.ID)
 	if !ok {
 		return
 	}
 	s := v.(*appSession)
-	done := a.htmlFileAppChildDone(rec.ID)
-	if done == nil {
-		s.pushReload()
+	if !s.reopening.CompareAndSwap(false, true) {
 		return
+	}
+	done := a.htmlFileAppChildDone(rec.ID)
+	launcher := done == nil
+	if launcher {
+		done = s.closedSignal()
 	}
 	go func() {
 		s.send(htmlfileapps.Frame{Type: "push", Name: "quit"})
 		select {
 		case <-done:
 		case <-time.After(appReopenWait):
+			s.reopening.Store(false)
+			if a.ownerNow(rec) != htmlfileapps.OwnerYours {
+				s.stopCommands("apps-off")
+				s.dropOutsideWindow()
+			}
 			return
 		}
-		if err := a.openApp(rec); err != nil {
-			a.rt.logger.Printf("HTML file apps: could not open %s again after it became yours: %v", rec.Name, err)
+		deadline := time.Now().Add(appEndWait)
+		for launcher && s.pid > 1 && launcherAlive(s.pid) && time.Now().Before(deadline) {
+			time.Sleep(50 * time.Millisecond)
+		}
+		now, ok := d.store.Get(rec.ID)
+		if !ok || d.closing.Load() {
+			return
+		}
+		if err := a.openApp(now); err != nil {
+			a.rt.logger.Printf("HTML file apps: could not open %s again after %s: %v", now.Name, why, err)
 		}
 	}()
 }
@@ -280,6 +316,13 @@ func (a *app) watchAppChild(c *appChild, cmd *exec.Cmd, session *procsweep.Pipe)
 const (
 	textAppNoWebViewTitle = "HTML Clay can't open this HTML file app"
 	textAppNoDisplay      = "No desktop display is available right now. Open the HTML file app from your desktop session."
+	// A notification for a shortcut whose app is no longer installed.
+	textAppUninstalledTitle = "This app was uninstalled"
+	textAppUninstalled      = "This shortcut's app was uninstalled. Remove the shortcut, or install the HTML file again from its menu."
+	// The text under the app's name when its shortcut opens while HTML file
+	// apps are turned off, or when its window would not start.
+	textAppsOffNotice = "HTML file apps are turned off. Turn on Allow HTML file apps in HTML Clay Settings, Apps to open this app."
+	textAppNotOpened  = "HTML Clay could not open this app right now. Try again in a moment, or open it from HTML Clay Settings, Apps."
 )
 
 func textAppNoWebView() string {
@@ -412,7 +455,9 @@ func (a *app) reopenAppWindows() {
 }
 
 // openAppCommand answers open-app from htmlclay --app: ok, unknown, starting
-// (HTML Clay is not serving apps yet), or failed.
+// (HTML Clay is not serving apps yet), off (HTML file apps are turned off), or
+// failed. A shortcut that opens nothing says why in a notification, because
+// the htmlclay --app that asked has no window of its own.
 func (a *app) openAppCommand(id, token string) string {
 	d := a.htmlFileApps
 	if !appWindowsInProcess || !htmlfileapps.ValidID(id) || (token != "" && !validActivationToken(token)) {
@@ -430,10 +475,16 @@ func (a *app) openAppCommand(id, token string) string {
 	}
 	r, ok := d.store.Get(id)
 	if !ok {
+		a.informUser(textAppUninstalledTitle, textAppUninstalled)
 		return "unknown"
 	}
 	if err := a.openAppWindow(r, token); err != nil {
+		if errors.Is(err, errAppsOff) {
+			a.informUser(r.Name, textAppsOffNotice)
+			return "off"
+		}
 		a.rt.logger.Printf("HTML file apps: could not open %s: %v", r.Name, err)
+		a.informUser(r.Name, textAppNotOpened)
 		return "failed"
 	}
 	return "ok"

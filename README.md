@@ -494,8 +494,7 @@ freedesktop MIME database, which `packaging/linux/install.sh` writes into `~/.lo
 Windows writes them itself, under `HKCU\Software\Classes`, on every launch, so a binary that moved
 keeps a working association.
 
-**Undoing it.** `htmlclay.exe --unregister` on Windows removes the file associations and the Start on
-Login entry, then exits; it runs before the single-instance lock, so it works whether or not the app is
+**Undoing it.** `htmlclay.exe --unregister` on Windows removes the file associations, the Start on Login entry and the Start menu shortcuts of HTML file apps, then exits; it runs before the single-instance lock, so it works whether or not the app is
 running. `bash uninstall.sh` in the Linux tarball removes the binary, the desktop entry, the MIME
 package, the icons, and the autostart entry. Neither touches the config directory, which holds the
 trusted-folder list and every saved version.

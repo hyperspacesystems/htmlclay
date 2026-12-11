@@ -275,6 +275,17 @@ final class HostSnapshotAdapterTests: XCTestCase {
         XCTAssertTrue(HostSnapshotAdapter.snapshot(from: wire).preferences.htmlFileApps)
     }
 
+    // Guards that the Mac shows the danger switch as the host has it. Bug that
+    // fails it: the adapter dropping dangerApps, so Settings shows the switch
+    // off while every app from elsewhere acts as yours.
+    func testDangerAppsPreferenceMapsFromWire() throws {
+        var wire = try wire("syncedWithTeams")
+        wire.preferences.dangerApps = true
+        XCTAssertTrue(HostSnapshotAdapter.snapshot(from: wire).preferences.dangerApps)
+        wire.preferences.dangerApps = nil
+        XCTAssertFalse(HostSnapshotAdapter.snapshot(from: wire).preferences.dangerApps)
+    }
+
     func testSampleSnapshotsUnchanged() {
         let expected: [Persona: (total: Int, folders: Int)] = [
             .newPerson: (0, 0),

@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/panphora/htmlclay/internal/appcore"
@@ -21,6 +22,7 @@ import (
 	"github.com/panphora/htmlclay/internal/htmlfileapps"
 	"github.com/panphora/htmlclay/internal/platform"
 	"github.com/panphora/htmlclay/internal/procsweep"
+	"github.com/panphora/htmlclay/internal/svcrun"
 )
 
 const (
@@ -49,6 +51,8 @@ type appSession struct {
 	waiters    map[string]waiter            // op id → the call relaying its results
 	lastReload time.Time
 	closed     bool
+	// gone closes once this window's connection has closed (closedSignal).
+	gone chan struct{}
 	// ranCommands is set once this load sent an exec, so a new load or a revoke
 	// knows whether a stop-all is worth sending.
 	ranCommands bool
@@ -67,6 +71,9 @@ type appSession struct {
 	qSyncMu       sync.Mutex
 	questions     bool
 	sentQuestions map[string]sentQuestion
+	// reopening is set while HTML Clay waits for this window to close before
+	// opening the app again, so two changes at once do not open it twice.
+	reopening atomic.Bool
 }
 
 type sentQuestion struct {
@@ -124,13 +131,18 @@ func (s *appSession) Frame(f htmlfileapps.Frame) {
 
 func (s *appSession) Close() {
 	s.mu.Lock()
+	wasClosed := s.closed
 	s.closed = true
 	s.questions = false
 	s.sentQuestions = nil
 	calls := s.calls
 	s.calls = map[string]*appCall{}
 	s.picks = map[string]htmlfileapps.Root{}
+	gone := s.gone
 	s.mu.Unlock()
+	if gone != nil && !wasClosed {
+		close(gone)
+	}
 	for _, c := range calls {
 		c.cancel()
 	}
@@ -141,6 +153,20 @@ func (s *appSession) Close() {
 	if s.canSweep {
 		go sweepAfterLauncher(s.pid, s.sweep)
 	}
+}
+
+// closedSignal closes once the window's connection has closed, at once when it
+// already has.
+func (s *appSession) closedSignal() <-chan struct{} {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.gone == nil {
+		s.gone = make(chan struct{})
+		if s.closed {
+			close(s.gone)
+		}
+	}
+	return s.gone
 }
 
 // sweepAfterLauncher is the host's last layer: once the launcher has exited,
@@ -204,7 +230,7 @@ func (s *appSession) start(f htmlfileapps.Frame) {
 		s.fail(f.ID, "busy")
 		return
 	}
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(withUserStarted(context.Background(), f.User))
 	c := &appCall{id: f.ID, power: f.Power, method: f.Method, cancel: cancel}
 	s.calls[f.ID] = c
 	s.mu.Unlock()
@@ -222,6 +248,10 @@ func (s *appSession) start(f htmlfileapps.Frame) {
 }
 
 func (s *appSession) dispatch(ctx context.Context, c *appCall, f htmlfileapps.Frame) {
+	if f.Power != "app" && !s.a.rt.cfg.HTMLFileAppsEnabled() {
+		s.failWith(c.id, "unavailable", appsOffMessage)
+		return
+	}
 	switch f.Power {
 	case "app":
 		s.appCall(ctx, c, f)
@@ -255,8 +285,12 @@ func (s *appSession) ok(id string, value any) {
 
 func (s *appSession) fail(id, code string) { s.failWith(id, code, appErrorMessage(code)) }
 
-// failWith answers one call with code and its own developer sentence.
+// failWith answers one call with code and its own developer sentence, or with
+// the code's usual sentence when it brings none.
 func (s *appSession) failWith(id, code, message string) {
+	if message == "" {
+		message = appErrorMessage(code)
+	}
 	s.send(htmlfileapps.Frame{Type: "reply", ID: id, Code: code, Message: message})
 }
 
@@ -290,6 +324,11 @@ func newHandleID() string {
 	return hex.EncodeToString(b)
 }
 
+// appsOffMessage is the developer sentence for a call refused because HTML file
+// apps are turned off in Settings. The window's own facts (the free "app"
+// power) still answer, so a page that stayed open can save and close.
+const appsOffMessage = "HTML file apps are turned off in HTML Clay Settings, so this call was refused. It will work again once they are turned back on, so fall back cleanly."
+
 // appErrorMessage is the developer sentence for each error code, seen in the
 // browser console.
 func appErrorMessage(code string) string {
@@ -297,7 +336,7 @@ func appErrorMessage(code string) string {
 	case "not_declared":
 		return "This permission is not listed in the HTML file's app declaration, so add it there before calling this feature."
 	case "dismissed":
-		return "The person chose Not Now, so HTML Clay refuses this request for a minute without asking; ask again after that."
+		return "The person chose Not Now. Requests the page makes by itself are refused for one minute without asking, while a request started by a click or key press asks again."
 	case "never":
 		return "This permission is turned off for this HTML file app, and can only be turned back on in HTML Clay Settings."
 	case "permission_denied":
@@ -334,6 +373,20 @@ func appErrorMessage(code string) string {
 		return "The service does not provide that op, so call the name its declaration lists."
 	case "invalid_args":
 		return "The op\u0027s arguments do not match the shape the service declares for it."
+	case "no_root":
+		return "This files call named a folder the app was not given, or one removed in HTML Clay Settings. Ask for it again with chooseFolder."
+	case "shared_folder":
+		return "This HTML file is in a folder other people or programs can change (such as a sync service, git remote or shared folder), so HTML Clay refuses background services and page commands for it there."
+	case "caller_untrusted":
+		return "Only HTML files the person made or claimed as theirs can use background services or run commands from a browser tab, and this HTML file came from somewhere else."
+	case "caller_denied":
+		return "The person did not allow this HTML file to use that background service, or dismissed the question a moment ago, so the call was refused."
+	case svcrun.CodeHostStopped:
+		return "HTML Clay stopped before the service answered. Try again once HTML Clay is running."
+	case svcrun.CodeFailed:
+		return "The background service failed while answering. Check its log in HTML Clay Settings."
+	case "folder_downloads":
+		return "HTML files in the Downloads folder cannot use this. Move the HTML file to one of your own folders."
 	}
 	return ""
 }
@@ -386,6 +439,7 @@ func (s *appSession) input(rec htmlfileapps.Record, key, scope string) (in htmlf
 		Unpinned: loaded.Unpinned,
 		Code:     loaded.Hash,
 		Shared:   s.a.sharedOn(rec.DocumentPath),
+		Danger:   s.a.dangerOn(),
 	}
 	current, diskCan, _ := s.diskCode(rec.DocumentPath)
 	if current != "" && (!in.Checked() || slices.Contains(rec.Code.Accepted, current)) {
@@ -472,7 +526,7 @@ func waitingCode(rec htmlfileapps.Record, loaded string) string {
 // waits changed meanwhile).
 func (s *appSession) codeChange(ctx context.Context, rec htmlfileapps.Record, in htmlfileapps.Input, g htmlfileapps.Gate) (out gateOut, again bool) {
 	d := s.a.htmlFileApps
-	if d.isQuiet(rec.ID, "code-change") {
+	if !userStarted(ctx) && d.isQuiet(rec.ID, "code-change") {
 		return gateOut{step: htmlfileapps.StepRefuse, code: "dismissed"}, false
 	}
 	target := waitingCode(rec, in.Code)
@@ -562,7 +616,7 @@ func (s *appSession) ask(ctx context.Context, rec htmlfileapps.Record, q confirm
 			return "", ""
 		}
 	}
-	if d.isQuiet(rec.ID, q.Scope) {
+	if !userStarted(ctx) && d.isQuiet(rec.ID, q.Scope) {
 		return "deny", ""
 	}
 	q.Document, q.Program, q.Detail = rec.DocumentPath, rec.ID, rec.Name
@@ -610,6 +664,23 @@ func (d *htmlFileAppsHost) askSem(appID string) chan struct{} {
 		d.askSems[appID] = sem
 	}
 	return sem
+}
+
+// userStartedKey marks a call the person started with a click or a key press
+// (Frame.User). Such a call asks again inside the quiet minute: the minute
+// applies only to requests the page makes by itself (David, 2026-12-02).
+type userStartedKey struct{}
+
+func withUserStarted(ctx context.Context, on bool) context.Context {
+	if !on {
+		return ctx
+	}
+	return context.WithValue(ctx, userStartedKey{}, true)
+}
+
+func userStarted(ctx context.Context) bool {
+	on, _ := ctx.Value(userStartedKey{}).(bool)
+	return on
 }
 
 func (d *htmlFileAppsHost) isQuiet(appID, key string) bool {
@@ -755,7 +826,7 @@ func (s *appSession) use(c *appCall, power string) {
 	in, _ := s.input(rec, power, "")
 	v := htmlfileapps.Decide(in)
 	if v.Kind == htmlfileapps.Refused {
-		s.fail(c.id, v.Code)
+		s.send(htmlfileapps.Frame{Type: "reply", ID: c.id, Code: v.Code, Message: appErrorMessage(v.Code), URL: v.URL})
 		return
 	}
 	s.ok(c.id, struct{}{})

@@ -57,11 +57,21 @@ type window struct {
 	lastGesture time.Time
 	zoom        float64
 	questions   questionQueue
+
+	// After a crash (rehost.go): the seams that start HTML Clay, ask it to open
+	// this app, check that it answers, and run work off the UI thread.
+	startHTMLClay func() error
+	openApp       func(id string) error
+	hostAnswers   func(origin string) bool
+	async         func(func())
+	watching      bool
+	handingOver   bool
 }
 
 func newWindow(id, home string, d Driver, l *link, session *procsweep.Pipe) *window {
 	w := &window{id: id, home: home, goos: runtime.GOOS, d: d, link: l, session: session, name: words.defaultName, zoom: 1}
 	w.b = newBridge(w)
+	w.startHTMLClay, w.openApp, w.hostAnswers, w.async = startHTMLClay, openAppWindow, hostAnswers, func(fn func()) { go fn() }
 	data, _ := htmlfileapps.WindowDataDirs(home, id)
 	w.store = openWindowStore(data)
 	return w
@@ -259,34 +269,6 @@ func existingDir(dir string) string {
 	return ""
 }
 
-// lostHost: HTML Clay's pipe closed. Commands stop and the page saves once. A
-// window with nothing at risk closes; one whose commands stopped or whose last
-// changes could not be saved stays open and says why.
-func (w *window) lostHost() {
-	if w.hostGone {
-		return
-	}
-	w.hostGone = true
-	w.closeAllQuestions()
-	if w.state != stateOpen {
-		w.finish(1)
-		return
-	}
-	w.b.hostLost(func(hadCommands bool) {
-		w.flushedWithin(2*time.Second, func(saved bool) {
-			switch {
-			case saved && !hadCommands:
-				w.closing = true
-				w.finish(0)
-			case hadCommands:
-				w.notice(words.commandsStopped)
-			default:
-				w.notice(words.hostStoppedUnsaved)
-			}
-		})
-	})
-}
-
 // flushLimit bounds every save before a close, reload or uninstall. ClayJS
 // gives up on its own after 4 seconds; a page that never answers at all (its
 // script context gone in a navigation, seen on Windows after a code change and
@@ -472,9 +454,9 @@ func nextZoom(now float64, up bool) float64 {
 
 // Events.
 
-func (w *window) Message(body string, reply func(string)) { w.b.message(body, reply) }
-func (w *window) Response(u, served string)               { w.b.response(u, served) }
-func (w *window) Committed(u string)                      { w.b.committed(u) }
+func (w *window) Message(body string, user bool, reply func(string)) { w.b.message(body, user, reply) }
+func (w *window) Response(u, served string)                          { w.b.response(u, served) }
+func (w *window) Committed(u string)                                 { w.b.committed(u) }
 func (w *window) Shortcut(id string) {
 	w.lastGesture = w.b.now()
 	w.b.signal("shortcut", id)

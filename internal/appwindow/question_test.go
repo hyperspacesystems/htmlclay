@@ -459,6 +459,14 @@ func TestCodeChangeShowsTheSitesTheNewCodeReaches(t *testing.T) {
 		t.Fatalf("code-change lines = %q, want exactly one %q", out.Lines, want)
 	}
 
+	q.Answers = []string{"deny", "never", "allow"}
+	out = BuildQuestion(q, "windows", 1, 1)
+	for _, b := range out.Buttons {
+		if b.Answer == "never" && b.Label == "Never for This App" {
+			t.Fatalf("code-change question offers %q; a code change is never remembered as Never for This App", b.Label)
+		}
+	}
+
 	q.Addresses = nil
 	out = BuildQuestion(q, "windows", 1, 1)
 	for _, line := range out.Lines {
@@ -493,5 +501,19 @@ func TestCodeChangeShowsTheSitesTheNewCodeReaches(t *testing.T) {
 	}
 	if found != 1 {
 		t.Fatalf("a long site was cut, hiding who owns it: %q", out.Lines)
+	}
+}
+
+// TestReturnPressesNothingOnAPowerQuestion: Return answers only the dangerous
+// questions. Bug that fails it: Return pressing Not Now on an ordinary power
+// question, which refused the folder a person had just picked.
+func TestReturnPressesNothingOnAPowerQuestion(t *testing.T) {
+	power := BuildQuestion(htmlfileapps.Question{ID: "q-power", Revision: 1, Kind: "appPower", AppName: "Quick Capture", Answers: []string{"deny", "never", "allow"}}, "windows", 1, 1)
+	if answer, _, consume := NewQuestionState(power).PressReturn("button"); answer != "" || !consume {
+		t.Fatalf("Return on a power question = (%q, consume %v), want nothing pressed", answer, consume)
+	}
+	full := BuildQuestion(htmlfileapps.Question{ID: "q-full", Revision: 1, Kind: "appFullAccess", AppName: "Tool", Answers: []string{"deny", "never", "allow"}}, "windows", 1, 1)
+	if answer, _, _ := NewQuestionState(full).PressReturn("button"); answer != full.CancelAnswer || answer == "" {
+		t.Fatalf("Return on full access = %q, want the cautious answer %q", answer, full.CancelAnswer)
 	}
 }

@@ -1039,3 +1039,38 @@ func TestInstalledServiceFactsCarrySummaryAndOps(t *testing.T) {
 		t.Fatalf("service status = %q, want stopped with no runner", got.ServiceStatus)
 	}
 }
+
+// TestServiceCallsAreRefusedQuietlyWhileAppsAreOff: with "Allow HTML file
+// apps" off, a browser tab's describe and invoke of an installed service both
+// fail with unavailable before any question or grant. Bug that fails it: a
+// describe that still answers, or an invoke that asks about a caller and saves
+// a grant before failing later.
+func TestServiceCallsAreRefusedQuietlyWhileAppsAreOff(t *testing.T) {
+	a, _, _ := htmlFileAppsTestApp(t)
+	installBridgeService(t, a, "bridge-search", bridgeServiceDeclaration, bridgeServiceCode)
+	page := filepath.Join(a.rt.home, "caller.html")
+	writeCaller(t, page)
+	value, _ := json.Marshal(false)
+	if refusal := a.setPreference(appcore.Effect{Key: "htmlFileApps", Value: value}); refusal != nil {
+		t.Fatalf("turning apps off: %+v", refusal)
+	}
+
+	reply := describeService(t, a, pageRef(page, ""), "local-search")
+	if reply["ok"] != false || reply["code"] != "unavailable" {
+		t.Fatalf("describe with apps off = %v, want unavailable", reply)
+	}
+	done := make(chan map[string]any, 1)
+	go func() {
+		done <- rawServiceCall(a, pageRef(page, ""), map[string]any{"type": "invoke", "id": "0123456789abcdef",
+			"service": "local-search", "op": "find", "args": map[string]any{}})
+	}()
+	select {
+	case reply := <-done:
+		if reply["ok"] != false || reply["code"] != "unavailable" {
+			t.Fatalf("invoke with apps off = %v, want unavailable", reply)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("invoke with apps off asked a question instead of refusing")
+	}
+	noQuestion(t, a)
+}

@@ -191,11 +191,14 @@ final class M3ExportedContractTests: XCTestCase {
     /// Behaviour guarded: C3.4's `installedApps` (`owner`, `codeState`,
     /// `clipboardReads`, `claimable`), `runningNow` (`stopNotice`), and
     /// `installApp` `requests` (`owner`, `addresses`, `clipboardBackground`,
-    /// `installMine`) decode through `HostStreamState.receive(line:)` on the
-    /// exported transcript wire, round-trip through `HostWireCoding.encoder()`
-    /// with neither lost nor invented keys, and map onto `HostSnapshot`.
+    /// `installMine`, `aiRead` and its `engine`) decode through
+    /// `HostStreamState.receive(line:)`
+    /// on the exported transcript wire, round-trip through
+    /// `HostWireCoding.encoder()` with neither lost nor invented keys, and map
+    /// onto `HostSnapshot`.
     /// Bugs that fail it: dropping any new C3.4 field in `HostWire.swift` or
-    /// `HostSnapshotAdapter.swift`, or encoding nil optionals without
+    /// `HostSnapshotAdapter.swift`, dropping `aiRead` from `WireRequest's keys
+    /// or encode, or from the adapter, or encoding nil optionals without
     /// `encodeIfPresent`.
     func testTrustFactsDecodeAndRoundTripFromExportedTranscript() throws {
         let lines = try Data(contentsOf: Self.transcript).split(separator: 0x0A)
@@ -260,6 +263,11 @@ final class M3ExportedContractTests: XCTestCase {
                 "mayAskFor": ["clipboard", "full-access"],
                 "addresses": ["https://api.example.com", "https://fonts.googleapis.com"],
                 "clipboardBackground": true,
+                "aiRead": [
+                    "state": "done",
+                    "engine": "Codex",
+                    "findings": [["kind": "sendsData", "host": "api.example.com", "line": 12]],
+                ],
                 "answers": ["deny", "install", "installMine"],
             ],
         ]
@@ -306,6 +314,7 @@ final class M3ExportedContractTests: XCTestCase {
         XCTAssertEqual(installReq.owner, "elsewhere")
         XCTAssertEqual(installReq.addresses, ["https://api.example.com", "https://fonts.googleapis.com"])
         XCTAssertEqual(installReq.clipboardBackground, true)
+        XCTAssertEqual(installReq.aiRead, AIRead(state: "done", engine: "Codex", findings: [AIFinding(kind: "sendsData", host: "api.example.com", line: 12)]))
         XCTAssertEqual(AppsControls.installChoices(installReq, isSample: false).map(\.answer),
                        [RequestAnswer.deny, RequestAnswer.install, RequestAnswer.installMine])
 

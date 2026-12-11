@@ -89,20 +89,23 @@ func TestWin32QuestionLayoutCRLFAndKeyRouting(t *testing.T) {
 	}
 
 	// VK_RETURN must never fall through unconsumed and must never grant.
-	if out := DecideQuestionKey(0x0D, "allow", true, "deny"); !out.Consume || !out.Cancel || out.ToggleChanges {
+	if out := DecideQuestionKey(0x0D, "allow", true, "deny", true); !out.Consume || !out.Cancel || out.ToggleChanges {
 		t.Fatalf("VK_RETURN on allow = %+v, want Consume && Cancel", out)
 	}
-	if out := DecideQuestionKey(0x0D, "phrase", true, "deny"); !out.Consume || out.Cancel || out.ToggleChanges {
+	if out := DecideQuestionKey(0x0D, "phrase", true, "deny", true); !out.Consume || out.Cancel || out.ToggleChanges {
 		t.Fatalf("VK_RETURN in phrase box = %+v, want consumed without cancelling", out)
 	}
-	if out := DecideQuestionKey(0x0D, "toggle", true, "deny"); !out.Consume || !out.ToggleChanges || out.Cancel {
+	if out := DecideQuestionKey(0x0D, "toggle", true, "deny", true); !out.Consume || !out.ToggleChanges || out.Cancel {
 		t.Fatalf("VK_RETURN on toggle = %+v, want ToggleChanges", out)
 	}
-	if out := DecideQuestionKey(0x1B, "phrase", true, "deny"); !out.Consume || !out.Cancel {
+	if out := DecideQuestionKey(0x1B, "phrase", true, "deny", true); !out.Consume || !out.Cancel {
 		t.Fatalf("VK_ESCAPE = %+v, want Consume && Cancel", out)
 	}
-	if out := DecideQuestionKey(0x09, "phrase", true, "deny"); out.Consume {
+	if out := DecideQuestionKey(0x09, "phrase", true, "deny", true); out.Consume {
 		t.Fatalf("VK_TAB = %+v, want unconsumed so IsDialogMessageW moves focus", out)
+	}
+	if got := DecideQuestionKey(0x0D, "button", false, "deny", false); got.Cancel || !got.Consume {
+		t.Fatalf("Return on a question that is not dangerous = %+v, want consumed and nothing pressed", got)
 	}
 }
 

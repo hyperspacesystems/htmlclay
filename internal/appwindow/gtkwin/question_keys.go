@@ -39,8 +39,9 @@ func classifyGTKQuestionFocus(focus, win, entry, textView uintptr, buttons []uin
 // decideGTKQuestionKey handles Escape and Return in capture phase before child
 // buttons see the key press: Escape cancels; Return propagates to GtkExpander's
 // header toggle when focused, is consumed inside text controls without
-// submitting, and cancels everywhere else so Return never grants.
-func decideGTKQuestionKey(keyval uint32, focusKind, cancelAnswer string) gtkQuestionKeyAction {
+// submitting, and cancels everywhere else on a dangerous question so Return
+// never grants.
+func decideGTKQuestionKey(keyval uint32, focusKind, cancelAnswer string, returnCancels bool) gtkQuestionKeyAction {
 	switch keyval {
 	case keyEscapeVal:
 		return gtkQuestionKeyAction{Cancel: cancelAnswer != "", Consume: true}
@@ -51,7 +52,7 @@ func decideGTKQuestionKey(keyval uint32, focusKind, cancelAnswer string) gtkQues
 		case "entry", "changes":
 			return gtkQuestionKeyAction{Consume: true}
 		default:
-			return gtkQuestionKeyAction{Cancel: cancelAnswer != "", Consume: true}
+			return gtkQuestionKeyAction{Cancel: returnCancels && cancelAnswer != "", Consume: true}
 		}
 	default:
 		return gtkQuestionKeyAction{}

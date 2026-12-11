@@ -52,6 +52,8 @@ public enum SampleReducer {
         case let .setOpenAtLogin(on): next.preferences.openAtLogin = on
         case let .setAIEditing(on): next.preferences.aiEditing = on
         case let .setHTMLFileApps(on): next.preferences.htmlFileApps = on
+        case let .setAIReadApps(on): next.preferences.aiReadApps = on
+        case let .setDangerApps(on): next.preferences.dangerApps = on
         case .dismissProgramsRetiredNotice: next.programsRetiredNotice = false
         case let .setOfflineCopies(on): next.preferences.offlineCopies = on; if !on { next.offline = OfflineState(available: true) }
         case let .setAgentSessions(on): next.preferences.agentSessions = on
