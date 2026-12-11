@@ -265,6 +265,16 @@ func IsAppWindowDocument(r *http.Request) bool {
 	return (dest == "" || dest == "document") && strings.Contains(r.UserAgent(), AppWindowUserAgent)
 }
 
+// OffersServices reports whether this server answers background service calls.
+func (s *Server) OffersServices() bool {
+	return s.hooks.ServiceCall != nil && s.hooks.ServiceEvents != nil
+}
+
+// OffersCommands reports whether this server answers page command calls.
+func (s *Server) OffersCommands() bool {
+	return s.hooks.PageCall != nil && s.hooks.PageEvents != nil
+}
+
 // SetHooks wires the app behind this server. Call once, before Start.
 func (s *Server) SetHooks(h Hooks) {
 	s.hooks = h

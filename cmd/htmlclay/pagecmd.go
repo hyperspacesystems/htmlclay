@@ -170,7 +170,8 @@ func (p *pageScripts) call(ctx context.Context, page pagecall.Ref, body []byte) 
 		if p.a.sharedOn(path) {
 			return http.StatusOK, pageFail("shared_folder", pageSharedFolderText)
 		}
-		if row, ok := p.grants.Get(path); ok && row.Answer == pagegrants.AnswerNever {
+		key, _ := p.grantKeyFor(path)
+		if row, ok := p.grants.Get(key); ok && row.Answer == pagegrants.AnswerNever {
 			return http.StatusOK, pageFail("never", "")
 		}
 		return http.StatusOK, pageOK(nil)
@@ -274,7 +275,8 @@ func (p *pageScripts) gate(ctx context.Context, page pagecall.Ref, path, action 
 	if p.a.sharedOn(path) {
 		return "shared_folder", pageSharedFolderText
 	}
-	row, hasRow := p.grants.Get(path)
+	key, folder := p.grantKeyFor(path)
+	row, hasRow := p.grants.Get(key)
 	if hasRow && row.Answer == pagegrants.AnswerNever {
 		return "never", ""
 	}
@@ -283,7 +285,7 @@ func (p *pageScripts) gate(ctx context.Context, page pagecall.Ref, path, action 
 			return code, message
 		}
 	}
-	sem := p.askSem(path)
+	sem := p.askSem(key)
 	select {
 	case sem <- struct{}{}:
 	case <-ctx.Done():
@@ -298,8 +300,13 @@ func (p *pageScripts) gate(ctx context.Context, page pagecall.Ref, path, action 
 	if err != nil {
 		return "io_error", ""
 	}
+	if folder {
+		// A folder's answer covers every page at its address, so no one
+		// page's download mark can stand for it.
+		mark = ""
+	}
 	// Read the row again: another call may have answered while this one waited.
-	row, hasRow = p.grants.Get(path)
+	row, hasRow = p.grants.Get(key)
 	if hasRow && row.Answer == pagegrants.AnswerNever {
 		return "never", ""
 	}
@@ -314,7 +321,7 @@ func (p *pageScripts) gate(ctx context.Context, page pagecall.Ref, path, action 
 		p.a.changed()
 	}
 	p.mu.Lock()
-	until := p.quiet[path]
+	until := p.quiet[key]
 	p.mu.Unlock()
 	if time.Now().Before(until) {
 		return "dismissed", ""
@@ -327,16 +334,19 @@ func (p *pageScripts) gate(ctx context.Context, page pagecall.Ref, path, action 
 	}
 	typed := owner == htmlfileapps.OwnerElsewhere
 	q := confirm.Ask{Kind: appcore.RequestAppFullAccess, Scope: "page-commands", Power: "full-access",
-		Document: path, Program: pagegrants.IDFor(path), Detail: filepath.Base(path),
+		Document: path, Program: pagegrants.IDFor(key), Detail: filepath.Base(key),
 		Origin: ownerOrigin(owner), Owner: string(owner), Action: action, Typed: typed,
 		Answers: appcore.AnswersFor(appcore.RequestAppFullAccess), Raise: true}
+	if folder {
+		q.Folder, q.Path = filepath.Base(key), key
+	}
 	reg := p.a.registry()
 	reply, err := reg.Ask(ctx, q)
 	if err != nil {
 		return "dismissed", ""
 	}
 	reg.Close(reply.ID)
-	row = pagegrants.Row{Path: path, Name: filepath.Base(path), Owner: string(owner), Mark: mark,
+	row = pagegrants.Row{Path: key, Name: filepath.Base(key), Owner: string(owner), Mark: mark,
 		At: time.Now().UTC().Format(time.RFC3339)}
 	switch {
 	case reply.Choice == "allow" && (!typed || confirm.PhraseOK(reply.Text)):
@@ -345,7 +355,7 @@ func (p *pageScripts) gate(ctx context.Context, page pagecall.Ref, path, action 
 		row.Answer = pagegrants.AnswerNever
 	default:
 		p.mu.Lock()
-		p.quiet[path] = time.Now().Add(pageAskQuietFor)
+		p.quiet[key] = time.Now().Add(pageAskQuietFor)
 		p.mu.Unlock()
 		return "dismissed", ""
 	}
@@ -358,6 +368,18 @@ func (p *pageScripts) gate(ctx context.Context, page pagecall.Ref, path, action 
 		return "never", ""
 	}
 	return p.pinned(ctx, page, path, true)
+}
+
+// grantKeyFor names what a page's commands answer is kept under. A page that
+// shares a trusted folder's address answers for the whole folder, once: any
+// sibling page there can read its token, so an answer for one file alone
+// would mean nothing.
+func (p *pageScripts) grantKeyFor(path string) (key string, folder bool) {
+	if !p.a.onSharedTrustedAddress(path) {
+		return path, false
+	}
+	anchor, _ := p.a.trustedAnchor(path)
+	return canonicalPath(anchor), true
 }
 
 // pinned refuses a page with an outside script HTML Clay cannot keep a copy
@@ -441,6 +463,7 @@ func (a *app) downloadedPages(root string) (files []string, complete bool) {
 // start records a run and starts it on the page's worker, starting the worker
 // if the page has none.
 func (p *pageScripts) start(path, id string, r runCall, stopNotice bool) (*pageRun, string) {
+	key, _ := p.grantKeyFor(path)
 	p.mu.Lock()
 	if p.closing {
 		p.mu.Unlock()
@@ -448,7 +471,7 @@ func (p *pageScripts) start(path, id string, r runCall, stopNotice bool) (*pageR
 	}
 	// Remove deletes the row before it stops the page's runs under p.mu, so a
 	// run its gate let through either sees the row gone or is stopped.
-	if row, ok := p.grants.Get(path); !ok || row.Answer != pagegrants.AnswerAllow {
+	if row, ok := p.grants.Get(key); !ok || row.Answer != pagegrants.AnswerAllow {
 		p.mu.Unlock()
 		return nil, "dismissed"
 	}
@@ -471,7 +494,7 @@ func (p *pageScripts) start(path, id string, r runCall, stopNotice bool) (*pageR
 		p.workers[path] = w
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	run := &pageRun{id: id, page: path, pageID: pagegrants.IDFor(path), name: filepath.Base(path),
+	run := &pageRun{id: id, page: path, pageID: pagegrants.IDFor(key), name: filepath.Base(path),
 		label: commandLine(r.argv()), started: time.Now(), stopNotice: stopNotice, cancel: cancel,
 		startedCh: make(chan struct{})}
 	p.runs[pageRunKey(path, id)] = run

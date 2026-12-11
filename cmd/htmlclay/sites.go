@@ -297,12 +297,12 @@ func (a *app) buildSite(anchor, key string, trusted bool) *site {
 		RunAgentSessionTurn:  a.RunAgentSessionTurn,
 		UndoAgentSessionTurn: a.UndoAgentSessionTurn,
 	}
-	// Page commands run only for a loose file at its own address; pages that
-	// share a trusted folder's address get none (page scripts P2).
-	if key != anchor {
-		hooks.PageCall, hooks.PageEvents = a.pageCall, a.pageEvents
-		hooks.ServiceCall, hooks.ServiceEvents = a.serviceCall, a.serviceEvents
-	}
+	// Page commands and background services reach every page: a page that
+	// shares a trusted folder's address is the person's own or one they vouched
+	// for, because a stranger's page runs on an origin of its own (ownOrigin).
+	// Such a page's commands answer is kept for the whole folder (grantKeyFor).
+	hooks.PageCall, hooks.PageEvents = a.pageCall, a.pageEvents
+	hooks.ServiceCall, hooks.ServiceEvents = a.serviceCall, a.serviceEvents
 	srv.SetHooks(hooks)
 	s.srv = srv
 	return s
@@ -330,6 +330,14 @@ func (a *app) ownOrigin(absPath string) bool {
 		return a.stranger(absPath)
 	}
 	return a.rt.cfg.SiteSlug(absPath) != "" || !a.looseFolderSite(absPath)
+}
+
+// onSharedTrustedAddress reports a page that shares a trusted folder's address
+// with its neighbours. Everything served there is the person's own or vouched
+// for, since a stranger's page gets an origin of its own (ownOrigin).
+func (a *app) onSharedTrustedAddress(absPath string) bool {
+	anchor, ok := a.trustedAnchor(absPath)
+	return ok && canonicalPath(anchor) != canonicalPath(a.rt.home) && !a.ownOrigin(absPath)
 }
 
 // stranger reports a document HTML Clay knows came from someone else, a

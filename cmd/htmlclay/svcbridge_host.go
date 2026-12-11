@@ -636,6 +636,11 @@ func (p *pageServices) authorizeCaller(ctx context.Context, rec htmlfileapps.Rec
 	} else if allowed {
 		return nil
 	}
+	// Installing the service was the consent for the person's own pages in a
+	// trusted folder: every page at that address is theirs or vouched for.
+	if p.a.onSharedTrustedAddress(path) {
+		return nil
+	}
 	sem := p.askSem(rec.ID + "\x00" + origins[0])
 	select {
 	case sem <- struct{}{}:
