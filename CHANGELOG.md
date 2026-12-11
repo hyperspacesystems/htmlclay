@@ -3,6 +3,26 @@
 Releases before 1.9.0 are recorded in the ecosystem changelog at
 [changelog.hyperclay.com](https://changelog.hyperclay.com).
 
+## [2.3.0] - 2026-12-11
+
+### Added
+- **Allow HTML file apps** in Settings, Apps turns every installed app on or off. While it is off, installed apps do not open, and opening one says how to turn apps back on.
+- **Treat apps from somewhere else as yours** in Settings, Apps lets every HTML file app from elsewhere run like one you made, with no questions or network limit, until you turn it off. A banner shows while it is on.
+- **Read apps from elsewhere with AI** in Settings, Apps is off by default. When on, installing an app from elsewhere sends its code and page structure, never its text, saved data or images, to your AI tool, and shows the advice beside the install question. The advice never allows or blocks anything.
+- `htmlclay service install <file>` asks the running HTML Clay to install an HTML file as a background service, with the same question **Install as service…** asks.
+
+### Changed
+- Every Recent list (the Mac menu and panel, the Windows and Linux tray, and the dashboard) opens an installed HTML file app as the app, the same way a double-click in the file manager does.
+- Recent rows for an installed app show the app's name, and long names and paths wrap.
+- When an app cannot open, HTML Clay says why instead of opening the file in the browser.
+- Opening an app that is already open brings its window forward and moves it to the top of Recent.
+- On the Mac, updating turns **Allow HTML file apps** back on once if it was off.
+
+### Fixed
+- Installed apps that have saved open from the dashboard Recent list.
+- Pages in a trusted folder keep their commands and background services.
+- Shortcuts to installed apps and app windows behave correctly in more cases on Mac, Windows and Linux.
+
 ## [2.2.1] - 2026-12-10
 
 ### Changed
