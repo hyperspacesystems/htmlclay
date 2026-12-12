@@ -48,6 +48,8 @@ public enum HostStreamChange: Equatable, Sendable {
     /// Update was pressed on a browser page: restart into the downloaded update.
     case restartToUpdate
     case openSettings(SettingsPane)
+    /// Install an app… on the dashboard: show the chooser for an HTML file to install.
+    case chooseAppToInstall
     /// An HTML Clay *.localhost HTTP address the host wants opened.
     case openURL(String)
 }
@@ -122,6 +124,8 @@ public struct HostStreamState: Equatable, Sendable {
         case "openSettings":
             let pane = event.detail.flatMap(SettingsPane.init(rawValue:)) ?? .general
             return [.openSettings(pane)]
+        case "chooseAppToInstall":
+            return [.chooseAppToInstall]
         case "openURL":
             guard let url = event.detail, !url.isEmpty else { return [] }
             return [.openURL(url)]

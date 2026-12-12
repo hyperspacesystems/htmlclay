@@ -213,6 +213,8 @@ final class HostStreamTests: XCTestCase {
         var state = HostStreamState()
         XCTAssertEqual(try state.receive(line: Data(#"{"type":"openSettings","detail":"ai"}"#.utf8)),
                        [.openSettings(.aiEditing)])
+        XCTAssertEqual(try state.receive(line: Data(#"{"type":"chooseAppToInstall"}"#.utf8)),
+                       [.chooseAppToInstall])
         XCTAssertEqual(try state.receive(line: Data(#"{"type":"openSettings","detail":"folders"}"#.utf8)),
                        [.openSettings(.folders)])
         XCTAssertEqual(try state.receive(line: Data(#"{"type":"openSettings","detail":"unknown-pane"}"#.utf8)),

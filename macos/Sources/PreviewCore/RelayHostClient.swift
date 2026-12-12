@@ -26,6 +26,7 @@ public final class RelayHostClient: HostClient {
     /// Called when a browser page's Update asks the app to restart into its update.
     public var onRestartToUpdate: (@MainActor () -> Void)?
     public var onOpenSettings: (@MainActor (SettingsPane) -> Void)?
+    public var onChooseAppToInstall: (@MainActor () -> Void)?
     public var onOpenURL: (@MainActor (String) -> Void)?
     /// The latest snapshot listeners saw.
     public private(set) var last = HostSnapshot()
@@ -43,6 +44,7 @@ public final class RelayHostClient: HostClient {
         client.onNotice = { [weak self] notice in self?.onNotice?(notice) }
         client.onRestartToUpdate = { [weak self] in self?.onRestartToUpdate?() }
         client.onOpenSettings = { [weak self] pane in self?.onOpenSettings?(pane) }
+        client.onChooseAppToInstall = { [weak self] in self?.onChooseAppToInstall?() }
         client.onOpenURL = { [weak self] url in self?.onOpenURL?(url) }
         await attach(client) { hook in
             client.onNewEpoch = { _, _ in hook.call() }
