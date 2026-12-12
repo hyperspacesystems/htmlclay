@@ -99,6 +99,8 @@ public final class UpdateCoordinator {
     /// For the candidate's state file: "" until Sparkle answers, "started", or "failed <reason>".
     public private(set) var sparkle = ""
     public var onChange: (() -> Void)?
+    /// The quit went ahead for Restart to update, so Sparkle starts the new version next.
+    public var onRestartForUpdate: (() -> Void)?
 
     private var relaunch = false
     private var txid: String?
@@ -228,6 +230,7 @@ public final class UpdateCoordinator {
             return false
         case let .proceed(force):
             let ok = await quitter(force)
+            if ok && relaunch { onRestartForUpdate?() }
             if !ok {
                 relaunch = false
                 quitAsked = false

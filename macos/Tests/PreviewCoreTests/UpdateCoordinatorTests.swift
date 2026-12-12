@@ -162,6 +162,25 @@ final class UpdateCoordinatorTests: XCTestCase {
         XCTAssertEqual(rig.log.lines, ["prepare 9.0.2 quit", "quit force=true", "exit", "reply true"])
     }
 
+    func testOnlyACompletedRestartMarksTheNextLaunch() async {
+        let restarted = await readyCoordinator(prepare: ["prepared t1"])
+        restarted.coordinator.onRestartForUpdate = { restarted.log.add("marked") }
+        restarted.coordinator.restartToUpdate()
+        _ = await restarted.coordinator.terminate(quitter: quitter(restarted.log, exits: true, result: true))
+        XCTAssertTrue(restarted.log.lines.contains("marked"))
+
+        let quit = await readyCoordinator(prepare: ["prepared t1"])
+        quit.coordinator.onRestartForUpdate = { quit.log.add("marked") }
+        _ = await quit.coordinator.terminate(quitter: quitter(quit.log, exits: true, result: true))
+        XCTAssertFalse(quit.log.lines.contains("marked"))
+
+        let cancelled = await readyCoordinator(prepare: ["prepared t1"])
+        cancelled.coordinator.onRestartForUpdate = { cancelled.log.add("marked") }
+        cancelled.coordinator.restartToUpdate()
+        _ = await cancelled.coordinator.terminate(quitter: quitter(cancelled.log, exits: false, result: false))
+        XCTAssertFalse(cancelled.log.lines.contains("marked"))
+    }
+
     func testRestartRowPreparesARestart() async {
         let rig = await readyCoordinator(prepare: ["prepared t1"])
         rig.coordinator.restartToUpdate()

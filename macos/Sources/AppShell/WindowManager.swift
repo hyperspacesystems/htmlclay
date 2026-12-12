@@ -74,7 +74,7 @@ public final class WindowManager: NSObject, NSWindowDelegate {
         return try? String(contentsOf: url, encoding: .utf8)
     }
 
-    func openBundledDashboard() {
+    public func openBundledDashboard() {
         if model.isSample {
             if !Browser.openBundledPage("dashboard-preview") { model.say(Strings.Preview.dashboardMissing) }
         } else if model.snapshot.hostStopped {
@@ -215,6 +215,8 @@ public final class WindowManager: NSObject, NSWindowDelegate {
         } else if let minimized = safariWindows.last(where: { $0.window.isMiniaturized }) {
             minimized.window.deminiaturize(nil)
             present(minimized.window)
+        } else if UserDefaults.standard.bool(forKey: Self.welcomeDoneKey) {
+            openBundledDashboard()
         } else {
             showWelcome()
         }

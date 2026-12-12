@@ -84,6 +84,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                                     presenter: alerts, appPID: getpid(), version: version)
         statusItem.updates = updates
         model.updater = updates
+        updates?.onRestartForUpdate = { UpdateRestartMark.set(.standard) }
         updates?.onChange = { [weak self] in
             self?.writeState()
             self?.model.updaterChanged()
@@ -115,16 +116,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         relay.onNotice = { [notifier] notice in notifier?.show(notice) }
         relay.onRestartToUpdate = { [weak self] in self?.updates?.restartToUpdate() }
         relay.onOpenSettings = { [weak self] pane in self?.windows.showSettings(pane) }
+        relay.onChooseAppToInstall = { [weak self] in self?.model.chooseAppToInstall() }
         relay.onOpenURL = { [weak self] url in self?.windows.openHostURL(url) }
 
         let welcomeDone = UserDefaults.standard.bool(forKey: WindowManager.welcomeDoneKey)
         let isLoginLaunch = LaunchArguments.isLoginItemLaunch(NSAppleEventManager.shared().currentAppleEvent)
-        if LaunchArguments.shouldShowWelcome(welcomeDone: welcomeDone,
-                                             isLoginItem: isLoginLaunch,
-                                             hasPendingOpens: !opens.isEmpty,
-                                             arguments: CommandLine.arguments,
-                                             hasProfile: profile != nil) {
-            windows.showWelcome()
+        let afterUpdateRestart = UpdateRestartMark.take(.standard)
+        switch LaunchArguments.firstWindow(welcomeDone: welcomeDone,
+                                           isLoginItem: isLoginLaunch,
+                                           hasPendingOpens: !opens.isEmpty,
+                                           arguments: CommandLine.arguments,
+                                           hasProfile: profile != nil,
+                                           afterUpdateRestart: afterUpdateRestart) {
+        case .welcome: windows.showWelcome()
+        case .dashboard: windows.openBundledDashboard()
+        case .none: break
         }
 
         startHost()

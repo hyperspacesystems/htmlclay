@@ -59,12 +59,36 @@ final class LaunchArgumentsTests: XCTestCase {
         XCTAssertFalse(LaunchArguments.isLoginItemLaunch(nil))
     }
 
-    func testShouldShowWelcomeRules() {
-        XCTAssertTrue(LaunchArguments.shouldShowWelcome(welcomeDone: false, isLoginItem: true, hasPendingOpens: false, arguments: ["htmlclay"], hasProfile: false))
-        XCTAssertFalse(LaunchArguments.shouldShowWelcome(welcomeDone: true, isLoginItem: true, hasPendingOpens: false, arguments: ["htmlclay"], hasProfile: false))
-        XCTAssertTrue(LaunchArguments.shouldShowWelcome(welcomeDone: true, isLoginItem: false, hasPendingOpens: false, arguments: ["htmlclay"], hasProfile: false))
-        XCTAssertFalse(LaunchArguments.shouldShowWelcome(welcomeDone: false, isLoginItem: false, hasPendingOpens: true, arguments: ["htmlclay"], hasProfile: false))
-        XCTAssertFalse(LaunchArguments.shouldShowWelcome(welcomeDone: false, isLoginItem: false, hasPendingOpens: false, arguments: ["htmlclay", "--no-welcome"], hasProfile: false))
-        XCTAssertFalse(LaunchArguments.shouldShowWelcome(welcomeDone: false, isLoginItem: false, hasPendingOpens: false, arguments: ["htmlclay"], hasProfile: true))
+    func testWelcomeShowsOnceThenOpensByHandBringUpTheDashboard() {
+        func first(done: Bool, login: Bool = false, opens: Bool = false, args: [String] = ["htmlclay"], profile: Bool = false,
+                   update: Bool = false) -> LaunchWindow {
+            LaunchArguments.firstWindow(welcomeDone: done, isLoginItem: login, hasPendingOpens: opens, arguments: args,
+                                        hasProfile: profile, afterUpdateRestart: update)
+        }
+        XCTAssertEqual(first(done: false), .welcome)
+        XCTAssertEqual(first(done: false, login: true), .welcome)
+        XCTAssertEqual(first(done: true), .dashboard)
+        XCTAssertEqual(first(done: true, login: true), .none)
+        XCTAssertEqual(first(done: false, opens: true), .none)
+        XCTAssertEqual(first(done: true, opens: true), .none)
+        XCTAssertEqual(first(done: false, args: ["htmlclay", "--no-welcome"]), .none)
+        XCTAssertEqual(first(done: true, args: ["htmlclay", "--no-welcome"]), .none)
+        XCTAssertEqual(first(done: false, profile: true), .none)
+        XCTAssertEqual(first(done: true, update: true), .none)
+    }
+
+    func testUpdateRestartMarkIsReadOnce() throws {
+        let suite = "UpdateRestartMarkTests-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let now = Date()
+
+        XCTAssertFalse(UpdateRestartMark.take(defaults, now: now))
+        UpdateRestartMark.set(defaults, now: now)
+        XCTAssertTrue(UpdateRestartMark.take(defaults, now: now.addingTimeInterval(5)))
+        XCTAssertFalse(UpdateRestartMark.take(defaults, now: now.addingTimeInterval(6)))
+
+        UpdateRestartMark.set(defaults, now: now)
+        XCTAssertFalse(UpdateRestartMark.take(defaults, now: now.addingTimeInterval(UpdateRestartMark.freshFor + 1)))
     }
 }

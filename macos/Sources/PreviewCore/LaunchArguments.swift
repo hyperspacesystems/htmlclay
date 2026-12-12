@@ -7,6 +7,12 @@ public enum LaunchRole: Equatable, Sendable {
     case host
 }
 
+public enum LaunchWindow: Equatable, Sendable {
+    case none
+    case welcome
+    case dashboard
+}
+
 public enum LaunchArguments {
     public static let coreEventClass: FourCharCode = 0x61657674
     public static let openApplicationEventID: FourCharCode = 0x6F617070
@@ -22,11 +28,13 @@ public enum LaunchArguments {
         return prop.typeCodeValue == launchedAsLoginItemCode
     }
 
-    public static func shouldShowWelcome(welcomeDone: Bool, isLoginItem: Bool, hasPendingOpens: Bool, arguments: [String], hasProfile: Bool) -> Bool {
-        if hasProfile { return false }
-        if arguments.contains("--no-welcome") { return false }
-        if hasPendingOpens { return false }
-        return !welcomeDone || !isLoginItem
+    /// What a launch shows. Welcome shows once; after that, opening HTML Clay by hand
+    /// brings up the dashboard, since the app has no Dock icon and an open must show something.
+    public static func firstWindow(welcomeDone: Bool, isLoginItem: Bool, hasPendingOpens: Bool, arguments: [String], hasProfile: Bool,
+                                   afterUpdateRestart: Bool = false) -> LaunchWindow {
+        if hasProfile || afterUpdateRestart || hasPendingOpens || arguments.contains("--no-welcome") { return .none }
+        if !welcomeDone { return .welcome }
+        return isLoginItem ? .none : .dashboard
     }
 
     public static func role(_ arguments: [String], fileExists: (String) -> Bool) -> LaunchRole {
