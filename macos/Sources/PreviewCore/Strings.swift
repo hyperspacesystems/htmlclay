@@ -6,7 +6,6 @@ public enum Strings {
     }
     public enum Panel {
         public static let openDashboard = "Open dashboard"
-        public static let appsTitle = "Installed apps"
         public static let recentDocuments = "Recent HTML files"
         public static let noDocumentsTitle = "No HTML files yet"
         public static let noDocumentsSub = "Double-click any .htmlclay file in Finder."
@@ -24,22 +23,14 @@ public enum Strings {
             count == 1 ? "\(folder): 1 HTML file changed in both places" : "\(folder): \(count) HTML files changed in both places"
         }
         public static func wantsProgram(document: String) -> String { "\(document) wants to run a program" }
-        public static func moreApps(_ n: Int) -> String { "Show \(n) More in Settings" }
         public static func fileMissing(versions: Int) -> String { "File moved or deleted · \(versions) versions kept" }
         public static let panelRunningNowTitle = "Running now"
         public static func panelRunningAIRow(engine: String, duration: String) -> String { Apps.runningAIRow(engine: engine, duration: duration) }
         public static let panelStop = "Stop"
         public static func panelRunningServiceRow(duration: String) -> String { Apps.runningServiceRow(duration: duration) }
         public static let askAINoEngineNotice = "Ask AI uses your AI Editing engine, and none is set up yet."
-        public static func runningNewAppRow(duration: String) -> String {
-            duration.isEmpty ? "Writing a new HTML file…" : "Writing a new HTML file… · \(duration)"
-        }
         public static func followedCodeChanged(_ app: String) -> String { "\(app)'s code changed; full access still follows it" }
         public static let followedShowActivity = "Show Activity"
-        public static let newAppTitle = "New app"
-        public static let newAppPlaceholder = "Describe an app in one sentence"
-        public static let newAppButton = "Create App"
-        public static let newAppNote = "Writes or pins scripts so the app can ask for full access."
         public static let newAppNoEngine = "New apps use your AI Editing engine, and none is set up yet."
         public static let openAIEditingSettings = "Open AI Editing Settings"
         public static func documentSubtitle(place: String, opened: String) -> String { "\(droppingHome(place)) · \(opened)" }

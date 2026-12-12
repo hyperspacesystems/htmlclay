@@ -60,13 +60,6 @@ public struct PanelView: View {
                 KilnGroupTitle(Strings.Panel.panelRunningNowTitle)
                 runningCard
             }
-            if model.snapshot.preferences.htmlFileApps {
-                newAppCard
-            }
-            if !model.snapshot.installedApps.filter({ $0.windowless != true }).isEmpty || PanelControls.showsInstallApp(in: model.snapshot) {
-                KilnGroupTitle(Strings.Panel.appsTitle)
-                appsCard
-            }
             if model.snapshot.documents.isEmpty {
                 KilnCard {
                     KilnRow(title: Strings.Panel.noDocumentsTitle, subtitle: Strings.Panel.noDocumentsSub) { EmptyView() }
@@ -294,98 +287,6 @@ public struct PanelView: View {
             if runs.contains(where: { $0.kind == "agent-turn" }) {
                 KilnRowDivider()
                 KilnNoteRow(Strings.AgentSessions.runningTurnStopNote)
-            }
-        }
-    }
-
-    @State private var newAppText = ""
-    @State private var newAppFolder: String?
-
-    @ViewBuilder private var newAppCard: some View {
-        KilnGroupTitle(Strings.Panel.newAppTitle)
-        KilnCard {
-            if let run = model.snapshot.newApp {
-                KilnRow(title: run.sentence, subtitle: Strings.Panel.runningNewAppRow(duration: AppsControls.duration(since: run.started))) {
-                    Image(systemName: "wand.and.stars")
-                        .font(.system(size: 15))
-                        .foregroundStyle(kiln.muted)
-                        .frame(width: 24)
-                } trailing: {
-                    Button(Strings.Panel.panelStop) { model.send(.stopNewApp) }
-                        .buttonStyle(KilnButtonStyle(.plain))
-                }
-            } else {
-                HStack(spacing: 8) {
-                    KilnInput(text: $newAppText, placeholder: Strings.Panel.newAppPlaceholder)
-                        .onSubmit(createNewApp)
-                    Button(Strings.Panel.newAppButton, action: createNewApp)
-                        .buttonStyle(KilnButtonStyle(.primary))
-                        .disabled(newAppText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 10)
-                if let selected = NewAppControls.folderID(NewAppControls.places(model.snapshot.folders), chosen: newAppFolder) {
-                    Picker("Choose a location", selection: Binding(get: { selected }, set: { newAppFolder = $0 })) {
-                        ForEach(model.snapshot.folders.filter(\.served), id: \.id) { folder in
-                            Text(folder.name).tag(folder.id)
-                        }
-                    }
-                    .pickerStyle(.menu)
-                    .padding(.horizontal, 12)
-                    .padding(.bottom, 8)
-                }
-                KilnNoteRow(Strings.Panel.newAppNote)
-            }
-        }
-        // The sentence stays until the host starts the run, so a refusal (no
-        // AI engine set up) leaves it there to send again.
-        .onChange(of: model.snapshot.newApp != nil) { _, started in
-            if started { newAppText = "" }
-        }
-    }
-
-    private func createNewApp() {
-        let sentence = newAppText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !sentence.isEmpty else { return }
-        model.send(.newApp(prompt: sentence, folder: NewAppControls.folderID(NewAppControls.places(model.snapshot.folders), chosen: newAppFolder)))
-    }
-
-    private var appsCard: some View {
-        let apps = model.snapshot.installedApps.filter { $0.windowless != true }
-        let shown = Array(apps.prefix(5))
-        return KilnCard {
-            ForEach(Array(shown.enumerated()), id: \.element.id) { index, app in
-                if index > 0 { KilnRowDivider() }
-                Button {
-                    if model.snapshot.isSample {
-                        model.say(Strings.Preview.wouldOpen(app.name))
-                    } else {
-                        model.send(.openApp(id: app.id))
-                    }
-                } label: {
-                    KilnRow(title: app.name, subtitle: app.missing ? Strings.Apps.missingBadge : nil) {
-                        Image(systemName: "app.badge")
-                            .font(.system(size: 15))
-                            .foregroundStyle(app.missing ? kiln.warnFg : kiln.muted)
-                    } trailing: { EmptyView() }
-                }
-                .buttonStyle(.plain)
-            }
-            if apps.count > shown.count {
-                KilnRowDivider()
-                Button(Strings.Panel.moreApps(apps.count - shown.count)) { actions.openSettings(.apps) }
-                    .buttonStyle(KilnButtonStyle(.plain))
-                    .padding(.vertical, 6)
-            }
-            if PanelControls.showsInstallApp(in: model.snapshot) {
-                if !shown.isEmpty { KilnRowDivider() }
-                HStack(spacing: 8) {
-                    Button(Strings.Panel.installAnApp) { model.chooseAppToInstall() }
-                        .buttonStyle(KilnButtonStyle(.plain))
-                    Spacer(minLength: 0)
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
             }
         }
     }
