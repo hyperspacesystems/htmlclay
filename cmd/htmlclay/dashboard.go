@@ -1142,7 +1142,12 @@ func (d *dashboardApp) view(s appcore.Snapshot) appcore.Snapshot {
 	if d.a.nativeGrants {
 		return nativeDashboardSnapshot(s)
 	}
-	return dashboardSnapshot(s)
+	view := dashboardSnapshot(s)
+	if d.a.shell {
+		// The Mac app shows its own chooser for Install an app (chooseAppInShell).
+		view.Host.Can["app.install"] = s.Host.Can["app.install"]
+	}
+	return view
 }
 
 func writeDashboardJSON(w http.ResponseWriter, status int, v any) {

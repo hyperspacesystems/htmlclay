@@ -52,6 +52,11 @@ const FrameRestartToUpdate = "restartToUpdate"
 // Settings window to the front, optionally selecting the pane named in Detail.
 const FrameOpenSettings = "openSettings"
 
+// FrameChooseAppToInstall is the shell stream frame asking the Mac app to show
+// its chooser for an HTML file to install as an app (Install an app… on the
+// dashboard).
+const FrameChooseAppToInstall = "chooseAppToInstall"
+
 // FrameOpenURL is the shell stream frame asking the Mac app to open an HTML
 // Clay *.localhost HTTP address (Detail), either in its Safari fallback window
 // on macOS 14 and 15 or in the person's default browser.

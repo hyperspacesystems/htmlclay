@@ -11,6 +11,7 @@ import (
 	"github.com/panphora/htmlclay/internal/appcore"
 	"github.com/panphora/htmlclay/internal/htmlfileapps"
 	"github.com/panphora/htmlclay/internal/platform"
+	"github.com/panphora/htmlclay/internal/shellapi"
 )
 
 // On Windows and Linux the dashboard is the settings window, so a page there
@@ -88,6 +89,9 @@ func appGrant(typ string) bool {
 // never runs the action itself: it either refuses, or starts the dialog and
 // answers pending.
 func (a *app) dashboardGrant(action appcore.Action) *appcore.Refusal {
+	if a.shell && !a.nativeGrants && action.Type == "app.install" {
+		return a.chooseAppInShell(action)
+	}
 	fields, offered := grantFields[action.Type]
 	if !a.nativeGrants || !offered {
 		return &appcore.Refusal{Code: appcore.RefuseNeedsConfirmation}
@@ -133,6 +137,26 @@ func (a *app) dashboardGrant(action appcore.Action) *appcore.Refusal {
 		a.changed()
 	}()
 	return &appcore.Refusal{Code: appcore.RefusePending}
+}
+
+// chooseAppInShell answers Install an app… on the Mac's dashboard: the Mac app
+// shows its own chooser and sends the install itself, so the page never names
+// the file. A page that sends a path is refused.
+func (a *app) chooseAppInShell(action appcore.Action) *appcore.Refusal {
+	raw := map[string]any{}
+	if len(action.Args) > 0 && (json.Unmarshal(action.Args, &raw) != nil || len(raw) > 0) {
+		return &appcore.Refusal{Code: appcore.RefuseBadArguments}
+	}
+	if a.htmlFileApps == nil || !htmlfileapps.Available() {
+		return &appcore.Refusal{Code: appcore.RefuseNotOnThisSystem}
+	}
+	if !a.rt.cfg.HTMLFileAppsEnabled() {
+		return &appcore.Refusal{Code: appcore.RefuseAppsOff}
+	}
+	if !a.rt.notices.deliver(shellapi.Notice{Type: shellapi.FrameChooseAppToInstall}) {
+		return &appcore.Refusal{Code: appcore.RefuseFailed}
+	}
+	return nil
 }
 
 // dashboardDirectGrant runs, on Windows and Linux, the grants a click in the
