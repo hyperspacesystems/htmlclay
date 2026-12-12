@@ -270,6 +270,16 @@ code, pre {
   color: var(--accent);
 }
 
+.sitenav .nav-toggle {
+  display: none;
+}
+
+.sitenav .nav-toggle svg {
+  display: block;
+  width: 15px;
+  height: 15px;
+}
+
 .sitenav .nav-cta {
   display: inline-flex;
   align-items: center;
@@ -3247,6 +3257,35 @@ footer[data-hyper-footer] {
     gap: 4px 14px;
     padding-top: 6px;
     border-top: 1px solid var(--border);
+  }
+  .sitenav[data-menu] .nav-toggle {
+    order: 3;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    min-height: 40px;
+    padding: 0 14px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--ink);
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .sitenav[data-menu] .navlinks {
+    order: 4;
+    display: none;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+  }
+  .sitenav[data-menu][data-open] .navlinks {
+    display: flex;
+  }
+  .sitenav[data-menu] .navlinks a {
+    min-height: 44px;
   }
   .two-col,
   .guarantees-grid,

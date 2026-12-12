@@ -95,7 +95,8 @@ function renderHeader(activePath) {
         <img src="${markUrl}" alt="" width="27" height="30">
         <span>HTML Clay</span>
       </a>
-      <div class="navlinks">
+      <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-navlinks"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>Menu</button>
+      <div class="navlinks" id="site-navlinks">
         <a href="/features/"${cur('/features/')}>Features</a>
         <a href="/apps/"${cur('/apps/')}>Apps</a>
         <a href="/security/"${cur('/security/')}>Security</a>
@@ -105,6 +106,7 @@ function renderHeader(activePath) {
       </div>
       <a class="nav-cta" href="/download/"${cur('/download/')}>Download</a>
     </nav>
+    <script>(() => { const nav = document.currentScript.previousElementSibling; const btn = nav.querySelector('.nav-toggle'); nav.setAttribute('data-menu', ''); btn.addEventListener('click', () => { const open = nav.toggleAttribute('data-open'); btn.setAttribute('aria-expanded', String(open)); }); })();</script>
   </header>`;
 }
 
