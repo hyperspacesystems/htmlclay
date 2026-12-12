@@ -20,6 +20,9 @@ func TestMacDashboardInstallAsksTheAppToChoose(t *testing.T) {
 	r := newBridgeRig(t, appBridgeHTML)
 	a := r.a
 	a.shell = true
+	// The Mac app runs the service with no dialogs of its own, which is what
+	// sends Install an app… to its chooser; a Linux rig has native dialogs.
+	a.nativeGrants = false
 	frames, stop := a.rt.notices.subscribe()
 	defer stop()
 
