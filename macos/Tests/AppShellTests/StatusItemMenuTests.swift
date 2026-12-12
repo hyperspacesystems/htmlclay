@@ -22,4 +22,14 @@ final class StatusItemMenuTests: XCTestCase {
         }
         XCTAssertTrue(rows.contains { $0.id == "quit" })
     }
+
+    /// A click on the icon while the panel is open closes it: the press takes focus from
+    /// the panel and closes it before the click's action runs. Bug that fails it: the
+    /// action seeing no panel and opening it again, so the panel never toggles closed.
+    func testAClickThatClosedThePanelDoesNotReopenIt() {
+        XCTAssertTrue(StatusItemController.closedByThisClick(closedAt: 100, clickAt: 100.15))
+        XCTAssertFalse(StatusItemController.closedByThisClick(closedAt: 100, clickAt: 104))
+        XCTAssertFalse(StatusItemController.closedByThisClick(closedAt: 0, clickAt: 100))
+        XCTAssertFalse(StatusItemController.closedByThisClick(closedAt: 100, clickAt: nil))
+    }
 }

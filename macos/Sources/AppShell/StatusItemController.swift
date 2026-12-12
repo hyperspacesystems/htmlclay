@@ -15,6 +15,9 @@ public final class StatusItemController: NSObject, NSWindowDelegate {
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     private var panel: PanelWindow?
     private var outsideClicks: Any?
+    /// When the panel last closed, in event time. A press on the icon closes an open
+    /// panel before the click's action runs, so that action must not open it again.
+    private var closedAt: TimeInterval = 0
     public var updates: UpdateCoordinator?
 
     public init(model: AppModel, windows: WindowManager) {
@@ -50,7 +53,7 @@ public final class StatusItemController: NSObject, NSWindowDelegate {
             item.menu = nil
         } else if panel?.isVisible == true {
             closePanel()
-        } else {
+        } else if !Self.closedByThisClick(closedAt: closedAt, clickAt: event?.timestamp) {
             openPanel()
         }
     }
@@ -285,9 +288,18 @@ public final class StatusItemController: NSObject, NSWindowDelegate {
     private func closePanel() {
         if let outsideClicks { NSEvent.removeMonitor(outsideClicks) }
         outsideClicks = nil
+        if panel != nil { closedAt = ProcessInfo.processInfo.systemUptime }
         panel?.orderOut(nil)
         panel = nil
         item.button?.highlight(false)
+    }
+
+    /// True when the panel closed during this click on the icon (the press took
+    /// focus from it), so the click means close, not open again.
+    static func closedByThisClick(closedAt: TimeInterval, clickAt: TimeInterval?) -> Bool {
+        guard let clickAt else { return false }
+        let since = clickAt - closedAt
+        return since >= 0 && since < 0.5
     }
 
     public func windowDidResignKey(_ notification: Notification) { closePanel() }
