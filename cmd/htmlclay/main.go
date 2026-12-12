@@ -51,7 +51,7 @@ import (
 	"github.com/panphora/htmlclay/internal/versions"
 )
 
-var version = "2.3.0"
+var version = "2.3.1"
 
 //go:embed example.htmlclay
 var exampleHTML []byte

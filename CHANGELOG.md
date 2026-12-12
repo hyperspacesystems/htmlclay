@@ -3,6 +3,19 @@
 Releases before 1.9.0 are recorded in the ecosystem changelog at
 [changelog.hyperclay.com](https://changelog.hyperclay.com).
 
+## [2.3.1] - 2026-12-11
+
+### Added
+- **Install an app…** on the dashboard's Apps page works on the Mac. HTML Clay shows its own file chooser, and the page never names the file.
+
+### Changed
+- On the Mac, opening HTML Clay after the welcome screen is done opens the dashboard.
+- On the Mac, the restart that installs an update no longer shows the welcome screen.
+- The Mac menu bar panel no longer shows New app or the installed apps. They are on the dashboard's Apps page.
+
+### Fixed
+- On the Mac, clicking the menu bar icon to close the panel no longer opens it again.
+
 ## [2.3.0] - 2026-12-11
 
 ### Added
