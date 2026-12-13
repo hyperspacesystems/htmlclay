@@ -61,7 +61,22 @@ sha256_of() {
 }
 
 fetch() {
-  curl -q -fsSL --proto-redir '=https' --retry 2 --connect-timeout 20 --max-time 900 -o "$2" "$1" || fail "Could not download $1. Nothing was installed."
+  curl -q -fsSL --proto-redir '=https' --retry 2 --connect-timeout 20 --max-time 120 -o "$2" "$1" || fail "Could not download $1. Nothing was installed."
+}
+
+# The app itself is 100 to 200 MB, so on a slow connection it shows progress and gives up only
+# when the transfer stalls for a minute, not after a fixed time.
+fetch_large() {
+  curl -q -fL --progress-bar --proto-redir '=https' --retry 2 --connect-timeout 20 --speed-limit 1024 --speed-time 60 -o "$2" "$1" \
+    || fail "Could not download $1 (the connection stalled or dropped). Nothing was installed."
+}
+
+# Whether this person's own HTML Clay is running, so the install can stop before downloading.
+running() {
+  case "$1" in
+    Darwin) pgrep -u "$(id -u)" -f "HTMLClay.app/Contents/MacOS/" >/dev/null 2>&1 ;;
+    *) pgrep -u "$(id -u)" -x htmlclay >/dev/null 2>&1 ;;
+  esac
 }
 
 main() {
@@ -76,6 +91,8 @@ main() {
     esac
   done
 
+  # sudo would install for root and miss the person's own running copy.
+  [ -z "${SUDO_USER:-}" ] || fail "Run this without sudo: HTML Clay installs for your own account. Nothing was installed."
   need curl
   local os arch file="" dest
   os="$(uname -s)"
@@ -119,8 +136,12 @@ main() {
     || fail "The release does not list a checksum for $file. Nothing was installed."
   [ "$listed" = "$summed" ] || fail "The two checksum lists disagree. Nothing was installed."
 
+  if [ "$dry_run" != 1 ] && running "$os"; then
+    fail "HTML Clay is open. Quit it from the menu bar or tray icon, then run this again. Nothing was installed."
+  fi
+
   say "Downloading HTML Clay $version ($file)..."
-  fetch "$base/$file" "$tmp/$file"
+  fetch_large "$base/$file" "$tmp/$file"
   actual="$(sha256_of "$tmp/$file")"
   [ "$actual" = "$listed" ] || fail "The checksum does not match. Nothing was installed."
   say "Checksum matches."
@@ -153,12 +174,16 @@ install_macos() {
     || fail "HTML Clay's signature does not check out. Nothing was installed."
   /usr/sbin/spctl --assess --type execute "$app" 2>/dev/null \
     || fail "macOS does not accept this copy of HTML Clay. Nothing was installed."
-  if pgrep -u "$(id -u)" -f "HTMLClay.app/Contents/MacOS/" >/dev/null 2>&1; then
+  if running Darwin; then
     fail "HTML Clay is open. Quit it from the menu bar, then run this again. Nothing was installed."
   fi
   mkdir -p "$dest"
-  rm -rf "$dest/HTMLClay.app.installing" "$dest/HTMLClay.app.previous"
-  ditto "$app" "$dest/HTMLClay.app.installing" || fail "Could not copy HTML Clay into $dest. Nothing was installed."
+  local left
+  for left in "$dest/HTMLClay.app.installing" "$dest/HTMLClay.app.previous"; do
+    rm -rf "$left" 2>/dev/null || fail "Could not remove $left, left by an earlier install. Delete it in Finder, then run this again. Nothing was installed."
+  done
+  ditto "$app" "$dest/HTMLClay.app.installing" \
+    || { rm -rf "$dest/HTMLClay.app.installing" 2>/dev/null; fail "Could not copy HTML Clay into $dest. Nothing was installed."; }
   # The installed copy moves aside in one step and comes back if the new one cannot take its
   # place, so a refused or interrupted update never leaves the person without HTML Clay.
   if [ -e "$dest/HTMLClay.app" ] && ! mv "$dest/HTMLClay.app" "$dest/HTMLClay.app.previous"; then
@@ -177,7 +202,7 @@ install_macos() {
 
 install_linux() {
   local tarball="$1" dest="$2" keep
-  if pgrep -u "$(id -u)" -x htmlclay >/dev/null 2>&1; then
+  if running Linux; then
     fail "HTML Clay is open. Quit it from the tray icon, then run this again. Nothing was installed."
   fi
   # The tarball's own installer prints an uninstall command inside the folder it ran from, so it

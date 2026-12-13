@@ -1,7 +1,10 @@
 # Installs HTML Clay on Windows for the person running it, with no administrator rights.
 #
-#   irm https://htmlclay.com/install.ps1 | iex
+#   powershell -ExecutionPolicy ByPass -c "irm https://htmlclay.com/install.ps1 | iex"
 #   & ([scriptblock]::Create((irm https://htmlclay.com/install.ps1))) -DryRun
+#
+# It uses .NET for the checksum and the unzip, not Get-FileHash and Expand-Archive: in Windows
+# PowerShell 5.1 those come from module script files that the default policy refuses to load.
 #
 # Versions and checksums are read from the release info file each time it runs, so this script
 # never changes between releases. A file is installed only when its SHA-256 matches both the
@@ -50,6 +53,11 @@ function Install-HTMLClay([switch]$DryRun) {
   }
   if ($listed -ne $summed) { throw 'The two checksum lists disagree. Nothing was installed.' }
 
+  $session = [Diagnostics.Process]::GetCurrentProcess().SessionId
+  if (-not $DryRun -and (Get-Process -Name 'htmlclay*' -ErrorAction SilentlyContinue | Where-Object { $_.SessionId -eq $session })) {
+    throw 'HTML Clay is open. Quit it from the tray icon, then run this again. Nothing was installed.'
+  }
+
   $dest = Join-Path $env:LOCALAPPDATA 'Programs\HTMLClay'
   $tmp = Join-Path ([IO.Path]::GetTempPath()) ('htmlclay-install-' + [Guid]::NewGuid().ToString('N'))
   New-Item -ItemType Directory -Path $tmp | Out-Null
@@ -57,7 +65,12 @@ function Install-HTMLClay([switch]$DryRun) {
     $zip = Join-Path $tmp $file
     Write-Host "Downloading HTML Clay $($info.latest) ($file)..."
     Invoke-WebRequest -Uri "$base/$file" -OutFile $zip -UseBasicParsing -TimeoutSec 900
-    $actual = (Get-FileHash -Algorithm SHA256 -LiteralPath $zip).Hash.ToLowerInvariant()
+    $stream = [IO.File]::OpenRead($zip)
+    try {
+      $actual = -join ([Security.Cryptography.SHA256]::Create().ComputeHash($stream) | ForEach-Object { $_.ToString('x2') })
+    } finally {
+      $stream.Dispose()
+    }
     if ($actual -ne $listed) { throw 'The checksum does not match. Nothing was installed.' }
     Write-Host 'Checksum matches.'
 
@@ -67,15 +80,12 @@ function Install-HTMLClay([switch]$DryRun) {
     }
 
     $unpacked = Join-Path $tmp 'unpacked'
-    Expand-Archive -LiteralPath $zip -DestinationPath $unpacked
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    [IO.Compression.ZipFile]::ExtractToDirectory($zip, $unpacked)
     $exe = Join-Path $unpacked 'htmlclay.exe'
     if (-not (Test-Path -LiteralPath $exe)) { throw 'The download holds no htmlclay.exe. Nothing was installed.' }
     if ((Get-AuthenticodeSignature -LiteralPath $exe).Status -ne 'Valid') {
       throw "HTML Clay's signature does not check out. Nothing was installed."
-    }
-    $session = [Diagnostics.Process]::GetCurrentProcess().SessionId
-    if (Get-Process -Name 'htmlclay*' -ErrorAction SilentlyContinue | Where-Object { $_.SessionId -eq $session }) {
-      throw 'HTML Clay is open. Quit it from the tray icon, then run this again. Nothing was installed.'
     }
     New-Item -ItemType Directory -Path $dest -Force | Out-Null
     # Only the files a release zip holds: anything else in it (a stray DLL beside the exe) stays out.
