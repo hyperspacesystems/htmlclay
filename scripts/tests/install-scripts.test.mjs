@@ -31,6 +31,15 @@ const hasPwsh = (() => {
   return probe.status === 0;
 })();
 
+const hasPython3 = (() => {
+  const probe = spawnSync('python3', ['--version']);
+  return probe.status === 0;
+})();
+
+const hasOsascript = process.platform === 'darwin' && fs.existsSync('/usr/bin/osascript');
+
+const withoutJq = hasPython3 || hasOsascript ? false : 'neither python3 nor osascript is here to read the release info';
+
 function checksum(buffer) {
   return crypto.createHash('sha256').update(buffer).digest('hex');
 }
@@ -52,7 +61,7 @@ function makeTempDir() {
   return dir;
 }
 
-function fixture({ tamper = false, disagree = false, missing = false } = {}) {
+function fixture({ tamper = false, disagree = false, missing = false, nullSha256 = false, html = false } = {}) {
   const payloads = new Map(NAMES.map((name) => [name, Buffer.from(`payload for ${name}`)]));
   const hashes = new Map(NAMES.map((name) => [name, checksum(payloads.get(name))]));
   const otherHash = checksum('a different checksum list');
@@ -60,13 +69,18 @@ function fixture({ tamper = false, disagree = false, missing = false } = {}) {
   if (!missing) {
     for (const name of NAMES) sha256[name] = hashes.get(name);
   }
-  const releaseInfo = JSON.stringify({ schema: 2, latest: LATEST, files: NAMES, sha256 });
+  const releaseInfo = JSON.stringify({ schema: 2, latest: LATEST, files: NAMES, sha256: nullSha256 ? null : sha256 });
   const sums = `${NAMES.map((name) => `${disagree ? otherHash : hashes.get(name)}  ${name}`).join('\n')}\n`;
   const requests = [];
   const server = http.createServer((request, response) => {
     const pathname = new URL(request.url, 'http://127.0.0.1').pathname;
     requests.push(pathname);
     if (pathname === '/htmlclay-release-info.json') {
+      if (html) {
+        response.writeHead(200, { 'content-type': 'text/html' });
+        response.end('<html>Sign in</html>');
+        return;
+      }
       response.writeHead(200, { 'content-type': 'application/json' });
       response.end(releaseInfo);
       return;
@@ -130,7 +144,27 @@ function psEnv(base, tmpdir) {
     PROCESSOR_ARCHITECTURE: 'AMD64',
     LOCALAPPDATA: tmpdir,
     TMPDIR: tmpdir,
+    TEMP: tmpdir,
+    TMP: tmpdir,
   };
+}
+
+function restrictedEnv(base, tmpdir) {
+  const bin = path.join(tmpdir, 'bin');
+  fs.mkdirSync(bin, { recursive: true });
+  const names = ['bash', 'curl', 'mktemp', 'awk', 'grep', 'head', 'sha256sum', 'shasum', 'uname', 'rm', 'mkdir', 'printf', 'cat', 'python3'];
+  if (process.platform === 'darwin') names.push('osascript');
+  const dirs = (process.env.PATH || '').split(path.delimiter).filter(Boolean);
+  for (const name of names) {
+    for (const dir of dirs) {
+      const tool = path.join(dir, name);
+      if (fs.existsSync(tool)) {
+        fs.symlinkSync(tool, path.join(bin, name));
+        break;
+      }
+    }
+  }
+  return { ...process.env, HTMLCLAY_RELEASE_BASE: base, TMPDIR: tmpdir, PATH: bin };
 }
 
 function platformFile() {
@@ -213,6 +247,54 @@ test('a script download cut short runs nothing, and the whole script through std
   const result = await run('bash', ['-s', '--', '--dry-run'], bashEnv(whole.base, wholeTmp), script);
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /Dry run: would install HTML Clay 9\.9\.9/);
+});
+
+test('a script download cut anywhere inside the last line runs nothing, and the whole script does run', { timeout: serverTimeout }, async () => {
+  const script = fs.readFileSync(shScript);
+  const text = script.toString('utf8');
+  const lastLineStart = text.lastIndexOf('\n', text.length - 2) + 1;
+  const lastLine = text.slice(lastLineStart).replace(/\n$/, '');
+  const cut = await fixture();
+  const cutTmp = makeTempDir();
+  for (let kept = 0; kept < lastLine.length; kept += 1) {
+    const prefix = Buffer.concat([script.subarray(0, lastLineStart), Buffer.from(lastLine.slice(0, kept))]);
+    const result = await run('bash', ['-s', '--', '--dry-run'], bashEnv(cut.base, cutTmp), prefix);
+    assert.doesNotMatch(result.stdout, /Reading the latest/, `a cut ${kept} bytes into the last line ran main`);
+  }
+  assert.deepEqual(cut.requests, []);
+
+  const whole = await fixture();
+  const wholeTmp = makeTempDir();
+  const result = await run('bash', ['-s', '--', '--dry-run'], bashEnv(whole.base, wholeTmp), script);
+  assert.equal(result.status, 0, result.stderr);
+  assert.ok(whole.requests.includes('/htmlclay-release-info.json'));
+});
+
+test('a release info that arrives as a Wi-Fi sign-in page fails plainly, with no traceback', { timeout: serverTimeout }, async (t) => {
+  await t.test('with jq on PATH', async () => {
+    const release = await fixture({ html: true });
+    const tmpdir = makeTempDir();
+    const result = await runBash(release.base, tmpdir);
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /Nothing was installed\./);
+    assert.doesNotMatch(result.stdout + result.stderr, /Traceback|SyntaxError/);
+  });
+
+  await t.test('with jq hidden and only the release reader the system ships', { skip: withoutJq }, async () => {
+    const release = await fixture({ html: true });
+    const result = await run('bash', ['website/install.sh', '--dry-run'], restrictedEnv(release.base, makeTempDir()));
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /Nothing was installed\./);
+    assert.doesNotMatch(result.stdout + result.stderr, /Traceback|SyntaxError/);
+  });
+});
+
+test('release info whose sha256 is null fails instead of reading it as a checksum', { timeout: serverTimeout, skip: withoutJq }, async () => {
+  const release = await fixture({ nullSha256: true });
+  const result = await run('bash', ['website/install.sh', '--dry-run'], restrictedEnv(release.base, makeTempDir()));
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /does not list a checksum/);
+  assert.doesNotMatch(result.stdout, /Dry run/);
 });
 
 test('the PowerShell installer matches the same checksum rules', { timeout: serverTimeout, skip: !hasPwsh }, async (t) => {

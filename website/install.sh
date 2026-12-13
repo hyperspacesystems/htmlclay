@@ -9,7 +9,9 @@
 # release info and SHA256SUMS. --dry-run stops after that check and says what it would install.
 set -euo pipefail
 
-# The script reaches main only once bash has read all of it, so a download cut short runs nothing.
+# The last line is one braced command, so bash runs main only once it has read all of the script:
+# a download cut short anywhere, even inside that line, runs nothing.
+TEAM_ID="JC7YGGXYKH"
 
 say() { printf '%s\n' "$*"; }
 fail() { printf '%s\n' "$*" >&2; exit 1; }
@@ -22,12 +24,12 @@ release_value() {
   local file="$1" query="$2"
   if command -v jq >/dev/null 2>&1; then
     case "$query" in
-      latest) jq -r '.latest // empty' "$file" ;;
-      files) jq -r '.files[]? // empty' "$file" ;;
-      sha256:*) jq -r --arg name "${query#sha256:}" '.sha256[$name] // empty' "$file" ;;
+      latest) jq -r '.latest // empty' "$file" 2>/dev/null ;;
+      files) jq -r '.files[]? // empty' "$file" 2>/dev/null ;;
+      sha256:*) jq -r --arg name "${query#sha256:}" '(.sha256 // {})[$name] // empty' "$file" 2>/dev/null ;;
     esac
   elif [ "$(uname -s)" = Darwin ]; then
-    osascript -l JavaScript - "$file" "$query" <<'JS'
+    osascript -l JavaScript - "$file" "$query" 2>/dev/null <<'JS'
 function run(argv) {
   const text = $.NSString.stringWithContentsOfFileEncodingError(argv[0], $.NSUTF8StringEncoding, null).js;
   const data = JSON.parse(text);
@@ -43,10 +45,10 @@ JS
 import json, sys
 data = json.load(open(sys.argv[1]))
 query = sys.argv[2]
-if query == "latest": print(data.get("latest", ""))
-elif query == "files": print("\n".join(data.get("files", [])))
-elif query.startswith("sha256:"): print(data.get("sha256", {}).get(query[7:], ""))
-' "$file" "$query"
+if query == "latest": print(data.get("latest") or "")
+elif query == "files": print("\n".join(data.get("files") or []))
+elif query.startswith("sha256:"): print((data.get("sha256") or {}).get(query[7:]) or "")
+' "$file" "$query" 2>/dev/null
   else
     fail "Reading the release info needs jq or python3. Nothing was installed."
   fi
@@ -59,7 +61,7 @@ sha256_of() {
 }
 
 fetch() {
-  curl -fsSL --proto-redir '=https' --retry 2 -o "$2" "$1" || fail "Could not download $1. Nothing was installed."
+  curl -q -fsSL --proto-redir '=https' --retry 2 --connect-timeout 20 --max-time 900 -o "$2" "$1" || fail "Could not download $1. Nothing was installed."
 }
 
 main() {
@@ -87,7 +89,8 @@ main() {
   fetch "$base/htmlclay-release-info.json" "$tmp/release-info.json"
   fetch "$base/SHA256SUMS" "$tmp/SHA256SUMS"
   local version
-  version="$(release_value "$tmp/release-info.json" latest)"
+  version="$(release_value "$tmp/release-info.json" latest)" \
+    || fail "The release info could not be read (a Wi-Fi sign-in page can cause this). Nothing was installed."
   [ -n "$version" ] || fail "The release info names no version. Nothing was installed."
 
   case "$os" in
@@ -103,6 +106,7 @@ main() {
       esac
       release_value "$tmp/release-info.json" files | grep -qxF "$file" || file=""
       dest="${BIN_DIR:-$HOME/.local/bin}"
+      case "$dest" in /*) ;; *) dest="$PWD/$dest" ;; esac
       ;;
     *) fail "This script installs HTML Clay on macOS and Linux. On Windows, use https://htmlclay.com/install.ps1." ;;
   esac
@@ -130,7 +134,9 @@ main() {
 }
 
 cleanup() {
-  if [ -n "${mount:-}" ]; then hdiutil detach -quiet "$mount" >/dev/null 2>&1 || true; fi
+  if [ -n "${mount:-}" ]; then
+    hdiutil detach -quiet "$mount" >/dev/null 2>&1 || hdiutil detach -quiet -force "$mount" >/dev/null 2>&1 || true
+  fi
   if [ -n "${tmp:-}" ]; then rm -rf "$tmp"; fi
 }
 
@@ -142,25 +148,38 @@ install_macos() {
     || { mount=""; fail "Could not open the downloaded disk image. Nothing was installed."; }
   app="$mount/HTMLClay.app"
   [ -d "$app" ] || fail "The disk image holds no HTMLClay.app. Nothing was installed."
-  codesign --verify --deep --strict "$app" 2>/dev/null \
+  # Signed by HTML Clay's own Apple team, not just by someone Apple knows.
+  /usr/bin/codesign --verify --deep --strict -R="anchor apple generic and certificate leaf[subject.OU] = \"$TEAM_ID\"" "$app" 2>/dev/null \
     || fail "HTML Clay's signature does not check out. Nothing was installed."
-  spctl --assess --type execute "$app" 2>/dev/null \
+  /usr/sbin/spctl --assess --type execute "$app" 2>/dev/null \
     || fail "macOS does not accept this copy of HTML Clay. Nothing was installed."
-  if pgrep -f "$dest/HTMLClay.app/Contents/MacOS/" >/dev/null 2>&1; then
+  if pgrep -u "$(id -u)" -f "HTMLClay.app/Contents/MacOS/" >/dev/null 2>&1; then
     fail "HTML Clay is open. Quit it from the menu bar, then run this again. Nothing was installed."
   fi
   mkdir -p "$dest"
-  rm -rf "$dest/HTMLClay.app.installing"
-  ditto "$app" "$dest/HTMLClay.app.installing"
-  rm -rf "$dest/HTMLClay.app"
-  mv "$dest/HTMLClay.app.installing" "$dest/HTMLClay.app"
+  rm -rf "$dest/HTMLClay.app.installing" "$dest/HTMLClay.app.previous"
+  ditto "$app" "$dest/HTMLClay.app.installing" || fail "Could not copy HTML Clay into $dest. Nothing was installed."
+  # The installed copy moves aside in one step and comes back if the new one cannot take its
+  # place, so a refused or interrupted update never leaves the person without HTML Clay.
+  if [ -e "$dest/HTMLClay.app" ] && ! mv "$dest/HTMLClay.app" "$dest/HTMLClay.app.previous"; then
+    rm -rf "$dest/HTMLClay.app.installing"
+    fail "Could not replace $dest/HTMLClay.app. Your installed copy is unchanged."
+  fi
+  if ! mv "$dest/HTMLClay.app.installing" "$dest/HTMLClay.app"; then
+    if [ -e "$dest/HTMLClay.app.previous" ]; then mv "$dest/HTMLClay.app.previous" "$dest/HTMLClay.app"; fi
+    fail "Could not install to $dest/HTMLClay.app. Your installed copy is unchanged."
+  fi
+  rm -rf "$dest/HTMLClay.app.previous" 2>/dev/null || true
   say "Installed to $dest/HTMLClay.app."
-  open "$dest/HTMLClay.app"
+  /usr/bin/open "$dest/HTMLClay.app"
   say "HTML Clay is starting."
 }
 
 install_linux() {
   local tarball="$1" dest="$2" keep
+  if pgrep -u "$(id -u)" -x htmlclay >/dev/null 2>&1; then
+    fail "HTML Clay is open. Quit it from the tray icon, then run this again. Nothing was installed."
+  fi
   # The tarball's own installer prints an uninstall command inside the folder it ran from, so it
   # runs from a folder that stays.
   keep="${XDG_DATA_HOME:-$HOME/.local/share}/htmlclay/release"
@@ -176,4 +195,4 @@ install_linux() {
   fi
 }
 
-main "$@"
+{ main "$@"; }

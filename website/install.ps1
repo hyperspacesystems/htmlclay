@@ -9,27 +9,32 @@
 # -DryRun stops after the checksum check and says what it would install.
 param([switch]$DryRun)
 
-$ErrorActionPreference = 'Stop'
-$ProgressPreference = 'SilentlyContinue'
-
+# Piped into iex this runs in the person's own session, so every setting it changes lives inside
+# the function and goes away with it.
 function Install-HTMLClay([switch]$DryRun) {
+  $ErrorActionPreference = 'Stop'
+  $ProgressPreference = 'SilentlyContinue'
   $base = 'https://download.htmlclay.com'
   if ($env:HTMLCLAY_RELEASE_BASE) { $base = $env:HTMLCLAY_RELEASE_BASE.TrimEnd('/') }
   [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 
-  # A 64-bit Windows on ARM runs an x64 PowerShell under emulation, which reports AMD64 here and
-  # the real processor in PROCESSOR_ARCHITEW6432.
-  $processor = if ($env:PROCESSOR_ARCHITEW6432) { $env:PROCESSOR_ARCHITEW6432 } else { $env:PROCESSOR_ARCHITECTURE }
+  # The processor Windows runs on, not the one this PowerShell emulates: an x64 PowerShell on
+  # Windows on ARM reports AMD64 in its environment. Older .NET has no OSArchitecture.
+  $processor = ''
+  try { $processor = [string][System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture } catch {}
+  if (-not $processor) {
+    $processor = if ($env:PROCESSOR_ARCHITEW6432) { $env:PROCESSOR_ARCHITEW6432 } else { $env:PROCESSOR_ARCHITECTURE }
+  }
   $arch = switch ($processor) {
-    'AMD64' { 'amd64' }
+    { $_ -in 'AMD64', 'X64' } { 'amd64' }
     'ARM64' { 'arm64' }
     default { throw "HTML Clay has no Windows build for $processor. Nothing was installed." }
   }
   $file = "htmlclay-windows-$arch.zip"
 
   Write-Host 'Reading the latest HTML Clay release...'
-  $info = Invoke-RestMethod -Uri "$base/htmlclay-release-info.json" -UseBasicParsing
-  $sums = (Invoke-WebRequest -Uri "$base/SHA256SUMS" -UseBasicParsing).Content
+  $info = Invoke-RestMethod -Uri "$base/htmlclay-release-info.json" -UseBasicParsing -TimeoutSec 60
+  $sums = (Invoke-WebRequest -Uri "$base/SHA256SUMS" -UseBasicParsing -TimeoutSec 60).Content
   if ($sums -is [byte[]]) { $sums = [Text.Encoding]::UTF8.GetString($sums) }
   if (-not $info.latest) { throw 'The release info names no version. Nothing was installed.' }
   if (@($info.files) -notcontains $file) { throw 'The release has no HTML Clay file for this computer. Nothing was installed.' }
@@ -51,8 +56,8 @@ function Install-HTMLClay([switch]$DryRun) {
   try {
     $zip = Join-Path $tmp $file
     Write-Host "Downloading HTML Clay $($info.latest) ($file)..."
-    Invoke-WebRequest -Uri "$base/$file" -OutFile $zip -UseBasicParsing
-    $actual = (Get-FileHash -Algorithm SHA256 -Path $zip).Hash.ToLowerInvariant()
+    Invoke-WebRequest -Uri "$base/$file" -OutFile $zip -UseBasicParsing -TimeoutSec 900
+    $actual = (Get-FileHash -Algorithm SHA256 -LiteralPath $zip).Hash.ToLowerInvariant()
     if ($actual -ne $listed) { throw 'The checksum does not match. Nothing was installed.' }
     Write-Host 'Checksum matches.'
 
@@ -62,23 +67,28 @@ function Install-HTMLClay([switch]$DryRun) {
     }
 
     $unpacked = Join-Path $tmp 'unpacked'
-    Expand-Archive -Path $zip -DestinationPath $unpacked
+    Expand-Archive -LiteralPath $zip -DestinationPath $unpacked
     $exe = Join-Path $unpacked 'htmlclay.exe'
-    if (-not (Test-Path $exe)) { throw 'The download holds no htmlclay.exe. Nothing was installed.' }
-    if ((Get-AuthenticodeSignature -FilePath $exe).Status -ne 'Valid') {
+    if (-not (Test-Path -LiteralPath $exe)) { throw 'The download holds no htmlclay.exe. Nothing was installed.' }
+    if ((Get-AuthenticodeSignature -LiteralPath $exe).Status -ne 'Valid') {
       throw "HTML Clay's signature does not check out. Nothing was installed."
     }
-    if (Get-Process -Name 'htmlclay' -ErrorAction SilentlyContinue) {
+    $session = [Diagnostics.Process]::GetCurrentProcess().SessionId
+    if (Get-Process -Name 'htmlclay*' -ErrorAction SilentlyContinue | Where-Object { $_.SessionId -eq $session }) {
       throw 'HTML Clay is open. Quit it from the tray icon, then run this again. Nothing was installed.'
     }
     New-Item -ItemType Directory -Path $dest -Force | Out-Null
-    Copy-Item -Path (Join-Path $unpacked '*') -Destination $dest -Recurse -Force
+    # Only the files a release zip holds: anything else in it (a stray DLL beside the exe) stays out.
+    foreach ($name in 'htmlclay.exe', 'README.txt', 'register.bat') {
+      $from = Join-Path $unpacked $name
+      if (Test-Path -LiteralPath $from) { Copy-Item -LiteralPath $from -Destination (Join-Path $dest $name) -Force }
+    }
     Write-Host "Installed to $dest."
     # Its first run registers .htmlclay files for this account only (see README.txt in the zip).
     Start-Process -FilePath (Join-Path $dest 'htmlclay.exe')
     Write-Host 'HTML Clay is starting.'
   } finally {
-    Remove-Item -Recurse -Force -Path $tmp -ErrorAction SilentlyContinue
+    Remove-Item -Recurse -Force -LiteralPath $tmp -ErrorAction SilentlyContinue
   }
 }
 
@@ -86,7 +96,8 @@ try {
   Install-HTMLClay -DryRun:$DryRun
 } catch {
   Write-Host $_.Exception.Message -ForegroundColor Red
-  # Run as a file, the exit code tells the caller it failed. Piped into iex, exit would close the
-  # person's PowerShell window, so the message is all they get.
-  if ($MyInvocation.MyCommand.Path) { exit 1 }
+  # Run as a file, the exit code tells the caller it failed. Piped into iex or dot-sourced, exit
+  # would close the person's PowerShell window, so they get the message and a failed exit code.
+  if ($PSCommandPath -and $MyInvocation.InvocationName -ne '.') { exit 1 }
+  $global:LASTEXITCODE = 1
 }
