@@ -340,6 +340,7 @@ type dataWrite struct {
 	// written bytes are this host's own.
 	host        string
 	data        dataapi.Value
+	strictRows  bool
 	shape       dataShape
 	mode        dataMode
 	ifMatch     string
@@ -462,7 +463,7 @@ func (s *Server) writeData(f *session.File, in dataWrite) (dataWritten, *dataRef
 				res, err = dataapi.WriteDocumentWithRules(source, in.data, mode.value)
 			}
 		} else {
-			res, err = dataapi.WriteDocument(source, in.data, "api")
+			res, err = dataapi.WriteDocumentWith(source, in.data, "api", dataapi.WriteOptions{StrictRows: in.strictRows})
 		}
 		if err != nil {
 			f.Unlock()
@@ -832,6 +833,14 @@ func mapWriteError(err error) (int, writeErrorBody) {
 	var empty *dataapi.EmptyListInsert
 	if errors.As(err, &empty) {
 		return http.StatusBadRequest, writeErrorBody{Error: "Cannot grow list", Message: err.Error(), Details: empty.Path}
+	}
+	var needsID *dataapi.NewRowNeedsId
+	if errors.As(err, &needsID) {
+		return http.StatusUnprocessableEntity, writeErrorBody{Error: "New row needs an id", Message: err.Error(), Code: "new-row-needs-id"}
+	}
+	var dupID *dataapi.DuplicateRowId
+	if errors.As(err, &dupID) {
+		return http.StatusUnprocessableEntity, writeErrorBody{Error: "Duplicate row id", Message: err.Error(), Code: "duplicate-row-id"}
 	}
 	var readOnly *dataapi.RuleTargetReadOnly
 	if errors.As(err, &readOnly) {

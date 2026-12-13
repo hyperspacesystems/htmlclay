@@ -62,6 +62,8 @@ type writer struct {
 	// that keeps a detached <template> content list pointing at its template.
 	spans map[*html.Node]span
 	owner map[*html.Node]*html.Node
+
+	strictRows bool
 }
 
 // validateShape checks the body against the rule tree. It walks every branch rather than stopping

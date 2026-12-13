@@ -19,9 +19,21 @@ type WriteResult struct {
 	Stale bool
 }
 
+// WriteOptions changes how a write applies its body. StrictRows is for an agent's write: a new row
+// starts blank instead of copying the row it was cloned from, must carry an id when its rule has
+// one, and no two rows under one rule path may share an id.
+type WriteOptions struct {
+	StrictRows bool
+}
+
 // WriteDocument applies data to src through the document's own rules tag under the content-only
 // policy. It never returns partial output: every error is returned before any bytes are produced.
 func WriteDocument(src []byte, data Value, token string) (*WriteResult, error) {
+	return WriteDocumentWith(src, data, token, WriteOptions{})
+}
+
+// WriteDocumentWith is WriteDocument with options.
+func WriteDocumentWith(src []byte, data Value, token string, opts WriteOptions) (*WriteResult, error) {
 	return writeDocument(src, data, func(d *Document) (Value, string, error) {
 		found, err := d.FindRulesIn(token)
 		if err != nil {
@@ -31,7 +43,7 @@ func WriteDocument(src []byte, data Value, token string) (*WriteResult, error) {
 			return nil, "", &NoRulesTag{Token: token}
 		}
 		return found.Rules, found.Version, nil
-	})
+	}, opts)
 }
 
 // WriteDocumentWithRules applies caller rules without reading a document rules tag.
@@ -41,12 +53,12 @@ func WriteDocumentWithRules(src []byte, data Value, rules Value) (*WriteResult, 
 	default:
 		return nil, &RulesParseError{Message: "Invalid extraction rules: expected a selector, array, or object."}
 	}
-	return writeDocument(src, data, func(_ *Document) (Value, string, error) { return rules, "1", nil })
+	return writeDocument(src, data, func(_ *Document) (Value, string, error) { return rules, "1", nil }, WriteOptions{})
 }
 
 // writeDocument is the shared write pipeline. resolve turns the parsed document into the rules to
 // apply, so the tag face and the caller-rules face run the same plan, policy and splice.
-func writeDocument(src []byte, data Value, resolve func(*Document) (Value, string, error)) (*WriteResult, error) {
+func writeDocument(src []byte, data Value, resolve func(*Document) (Value, string, error), opts WriteOptions) (*WriteResult, error) {
 	// The BOM is not part of the document and x/net/html would parse it as text, so the whole write
 	// runs on the bytes after it and the mark is put back on the output. Spans and the splice edit
 	// the same BOM-less body; a no-op write returns the original src, mark included.
@@ -92,13 +104,24 @@ func writeDocument(src []byte, data Value, resolve func(*Document) (Value, strin
 	// plan rejected never gets here at all.
 	spans, owner := sourceSpans(d, body)
 
+	var subset Value = rules
+	var before Value
+	if opts.StrictRows {
+		subset = writtenRules(rules, data)
+		before, err = extractAt(d, d.Root, subset, trace{})
+		if err != nil {
+			return nil, err
+		}
+	}
+
 	w := &writer{
-		d:      d,
-		codecs: codecs,
-		dirty:  map[*html.Node]bool{},
-		cloned: map[*html.Node]bool{},
-		spans:  spans,
-		owner:  owner,
+		d:          d,
+		codecs:     codecs,
+		dirty:      map[*html.Node]bool{},
+		cloned:     map[*html.Node]bool{},
+		spans:      spans,
+		owner:      owner,
+		strictRows: opts.StrictRows,
 	}
 	if _, err := w.applyAt(d.Root, rules, data, 0, nil); err != nil {
 		return nil, err
@@ -118,6 +141,15 @@ func writeDocument(src []byte, data Value, resolve func(*Document) (Value, strin
 	if err != nil {
 		return nil, err
 	}
+	if opts.StrictRows {
+		after, err := extractAt(written, written.Root, subset, trace{})
+		if err != nil {
+			return nil, err
+		}
+		if err := checkRowIDs(before, after); err != nil {
+			return nil, err
+		}
+	}
 	result.Stale = hasComputedRules(written.Root, rules)
 	// Only a write that changed the bytes leaves the mark, as the reference does: a typed value equal
 	// to the stored text (1 into value="1") dirties the tree but splices back the same bytes.
@@ -128,4 +160,25 @@ func writeDocument(src []byte, data Value, resolve func(*Document) (Value, strin
 		result.HTML = append(append([]byte{}, bom...), result.HTML...)
 	}
 	return result, nil
+}
+
+// writtenRules is write.js writtenRules: the top-level subset of rules the payload names, which is
+// exactly what the round-trip guard checks. An omitted rule is not part of this write. A scalar or
+// list rule already IS the whole projection.
+func writtenRules(rules, data Value) Value {
+	rulesObj, ok := rules.(*Object)
+	if !ok {
+		return rules
+	}
+	dataObj, ok := data.(*Object)
+	if !ok {
+		return rules
+	}
+	subset := NewObject()
+	for _, key := range dataObj.Keys() {
+		if v, has := rulesObj.Get(key); has {
+			subset.Set(key, v)
+		}
+	}
+	return subset
 }

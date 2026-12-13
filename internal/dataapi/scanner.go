@@ -473,3 +473,89 @@ func splitRule(rule string) (selector string, prop string, hasProp bool, all boo
 	}
 	return selector, prop, hasProp, all
 }
+
+// finalChildCombinatorLeft is rule-syntax.js finalChildCombinatorLeft: the left side of the last
+// top-level ">", which names the container a list's rows live in, or "" when the selector names no
+// container. A ">" inside brackets, parens or quotes is not a combinator, and a top-level "," is a
+// group whose members may name different containers, so both are refused. What follows the ">" also
+// has to be the one compound it introduces: "ul > li span" and "ul > li + li" put the row below it.
+func finalChildCombinatorLeft(selector string) string {
+	depth := 0
+	var quote byte
+	found := -1
+	group := false
+	for i := 0; i < len(selector); i++ {
+		ch := selector[i]
+		switch {
+		case ch == '\\':
+			i++
+		case quote != 0:
+			if ch == quote {
+				quote = 0
+			}
+		case ch == '"' || ch == '\'':
+			quote = ch
+		case ch == '[' || ch == '(':
+			depth++
+		case ch == ']' || ch == ')':
+			if depth > 0 {
+				depth--
+			}
+		case depth == 0 && ch == '>':
+			found = i
+		case depth == 0 && ch == ',':
+			group = true
+		}
+	}
+	if group || found == -1 {
+		return ""
+	}
+	if !isSingleCompound(selector, found+1) {
+		return ""
+	}
+	return jsTrim(selector[:found])
+}
+
+// isSingleCompound reports whether the text after a combinator, ignoring the whitespace that
+// belongs to the combinator itself, is one compound selector. Depth and quotes are tracked the same
+// way as above, so whitespace inside a[title="a b"] or :is(a b) is not a combinator.
+func isSingleCompound(selector string, start int) bool {
+	i := start
+	end := len(strings.TrimRightFunc(selector, isJSSpace))
+	for i < end {
+		r, size := utf8.DecodeRuneInString(selector[i:])
+		if !isJSSpace(r) {
+			break
+		}
+		i += size
+	}
+	depth := 0
+	var quote byte
+	for ; i < end; i++ {
+		ch := selector[i]
+		switch {
+		case ch == '\\':
+			i++
+		case quote != 0:
+			if ch == quote {
+				quote = 0
+			}
+		case ch == '"' || ch == '\'':
+			quote = ch
+		case ch == '[' || ch == '(':
+			depth++
+		case ch == ']' || ch == ')':
+			if depth > 0 {
+				depth--
+			}
+		case depth == 0:
+			if ch == '+' || ch == '~' {
+				return false
+			}
+			if r, _ := utf8.DecodeRuneInString(selector[i:]); isJSSpace(r) {
+				return false
+			}
+		}
+	}
+	return true
+}

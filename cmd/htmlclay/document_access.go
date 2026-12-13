@@ -28,9 +28,10 @@ type Save struct {
 // tag: the JSON to write through the rules or the JSON of a sheet patch's
 // operations, never both, and the stamp the writer last saw.
 type DataWrite struct {
-	Data    []byte
-	Patch   []byte
-	IfMatch string
+	Data       []byte
+	Patch      []byte
+	IfMatch    string
+	StrictRows bool
 }
 
 // Result is what a write answers: the stamp the document now has, whether the
@@ -198,6 +199,8 @@ func ownerError(err error) error {
 	var looseRequired *server.ReadRequiredError
 	var servedRefused *served.DataRefusedError
 	var looseRefused *server.DataRefusedError
+	var needsID *dataapi.NewRowNeedsId
+	var dupID *dataapi.DuplicateRowId
 	switch {
 	case errors.As(err, &servedStale):
 		return ErrStale{ETag: servedStale.Etag, SaveID: servedStale.SaveID}
@@ -219,6 +222,10 @@ func ownerError(err error) error {
 			Items: looseRequired.Items, Values: looseRequired.Values, Paths: looseRequired.Paths}
 	case errors.Is(err, served.ErrNoDataRules), errors.Is(err, server.ErrNoDataRules):
 		return ErrNoAPIRules
+	case errors.As(err, &needsID):
+		return ErrDataRefused{Status: http.StatusUnprocessableEntity, Code: "new-row-needs-id", Message: needsID.Error()}
+	case errors.As(err, &dupID):
+		return ErrDataRefused{Status: http.StatusUnprocessableEntity, Code: "duplicate-row-id", Message: dupID.Error()}
 	case errors.As(err, &servedRefused):
 		return ErrDataRefused{Status: http.StatusBadRequest, Rules: rulesAtFault(err), Message: servedRefused.Message}
 	case errors.As(err, &looseRefused):
@@ -342,7 +349,7 @@ func (d servedDocumentAccess) WriteData(ctx context.Context, req DataWrite) (Res
 		return Result{}, ErrPatchUnsupported
 	}
 	saved, err := d.app.served.WriteData(d.rootID, d.rel, served.DataWrite{
-		Data: req.Data, IfMatch: req.IfMatch, Owned: d.owned,
+		Data: req.Data, IfMatch: req.IfMatch, StrictRows: req.StrictRows, Owned: d.owned,
 	})
 	return writeResult(saved.Etag, saved.Changed, saved.Replaced, err)
 }
@@ -462,7 +469,7 @@ func (d looseDocumentAccess) WriteData(ctx context.Context, req DataWrite) (Resu
 		return Result{}, err
 	}
 	written, err := d.server.WriteData(d.path, server.DataWrite{
-		Data: req.Data, Patch: req.Patch, IfMatch: req.IfMatch, Owned: d.owned,
+		Data: req.Data, Patch: req.Patch, IfMatch: req.IfMatch, StrictRows: req.StrictRows, Owned: d.owned,
 	})
 	result, err := writeResult(written.Etag, written.Changed, written.Replaced, err)
 	result.Stale = written.Stale

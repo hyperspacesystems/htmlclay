@@ -246,6 +246,8 @@ type DataWrite struct {
 	Data    []byte
 	Patch   []byte
 	IfMatch string
+	// StrictRows is set for an agent's write (dataapi.WriteOptions).
+	StrictRows bool
 	// Owned is asked once the file's lock is held. False means the document
 	// stopped being this host's to write while the write waited, and nothing is
 	// written.
@@ -290,6 +292,7 @@ func (s *Server) WriteData(absPath string, write DataWrite) (DataWritten, error)
 	written, refusal := s.writeData(f, dataWrite{
 		host:        s.Host(),
 		data:        data,
+		strictRows:  write.StrictRows,
 		shape:       shape,
 		mode:        dataMode{face: faceAPI},
 		ifMatch:     write.IfMatch,

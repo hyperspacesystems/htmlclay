@@ -342,7 +342,7 @@ func (d agentAccess) ReadData(ctx context.Context) ([]byte, string, error) {
 }
 
 func (d agentAccess) WriteData(ctx context.Context, write agentlane.DataWrite) (agentlane.WriteResult, error) {
-	result, err := d.access.WriteData(ctx, DataWrite{Data: write.Data, Patch: write.Patch, IfMatch: write.IfMatch})
+	result, err := d.access.WriteData(ctx, DataWrite{Data: write.Data, Patch: write.Patch, IfMatch: write.IfMatch, StrictRows: true})
 	return agentResult(result), agentError(err)
 }
 

@@ -320,6 +320,22 @@ func mapWriteError(err error) (orderedObject, bool) {
 			{Key: "details", Value: emptyList.Path},
 		}, true
 	}
+	var needsID *dataapi.NewRowNeedsId
+	if errors.As(err, &needsID) {
+		return orderedObject{
+			{Key: "error", Value: "New row needs an id"},
+			{Key: "message", Value: err.Error()},
+			{Key: "code", Value: "new-row-needs-id"},
+		}, true
+	}
+	var dupID *dataapi.DuplicateRowId
+	if errors.As(err, &dupID) {
+		return orderedObject{
+			{Key: "error", Value: "Duplicate row id"},
+			{Key: "message", Value: err.Error()},
+			{Key: "code", Value: "duplicate-row-id"},
+		}, true
+	}
 	var readOnly *dataapi.RuleTargetReadOnly
 	if errors.As(err, &readOnly) {
 		return orderedObject{
@@ -589,7 +605,8 @@ func (s *rootServer) applySiteData(w http.ResponseWriter, r *http.Request, name,
 
 // siteDataWrite is one write through a document's rules, whoever asks for it.
 type siteDataWrite struct {
-	data dataapi.Value
+	data       dataapi.Value
+	strictRows bool
 	// rules are a `?data=` caller's own, when supplied; the document's api rules
 	// tag is written through otherwise.
 	rules       dataapi.Value
@@ -685,7 +702,7 @@ func (s *rootServer) writeSiteData(name, sourcePath string, in siteDataWrite) (s
 	if in.supplied {
 		result, err = dataapi.WriteDocumentWithRules(logical, in.data, in.rules)
 	} else {
-		result, err = dataapi.WriteDocument(logical, in.data, apiRulesToken)
+		result, err = dataapi.WriteDocumentWith(logical, in.data, apiRulesToken, dataapi.WriteOptions{StrictRows: in.strictRows})
 	}
 	if err != nil {
 		if in.supplied {

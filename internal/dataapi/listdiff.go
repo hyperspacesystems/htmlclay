@@ -1,7 +1,11 @@
 package dataapi
 
 import (
+	"regexp"
 	"sort"
+	"strconv"
+	"strings"
+	"unicode/utf8"
 
 	"golang.org/x/net/html"
 )
@@ -67,14 +71,16 @@ func (w *writer) listDiff(ctx *html.Node, selector, shape Value, newItems []Valu
 
 	matches := matchRows(newItems, oldValues, shape, nil)
 
-	referenceNode := templateSource
-	if len(oldNodes) > 0 {
-		referenceNode = oldNodes[0]
-	}
-	parent := referenceNode.Parent
+	var parent *html.Node
 	anchorIdx := 0
 	if len(oldNodes) > 0 {
-		anchorIdx = indexInParent(parent, referenceNode)
+		parent = oldNodes[0].Parent
+		anchorIdx = indexInParent(parent, oldNodes[0])
+	} else {
+		parent, err = w.destinationFor(ctx, selector, templateSource, path)
+		if err != nil {
+			return err
+		}
 	}
 	contiguous := isContiguousRun(oldNodes)
 
@@ -118,7 +124,18 @@ func (w *writer) listDiff(ctx *html.Node, selector, shape Value, newItems []Valu
 		w.placeGrownItems(finalNodes, fresh, parent, anchorIdx)
 	}
 
-	return w.writeItems(finalNodes, shape, newItems, depth, path)
+	items := newItems
+	if _, isObject := shape.(*Object); w.strictRows && isObject {
+		items = make([]Value, len(newItems))
+		for i, item := range newItems {
+			if _, plain := item.(*Object); plain && (fresh[i] || (matches[i] >= 0 && renamedRow(item, oldValues[matches[i]]))) {
+				items[i] = blankItem(shape, item)
+			} else {
+				items[i] = item
+			}
+		}
+	}
+	return w.writeItems(finalNodes, shape, items, depth, path)
 }
 
 // findListRows is adapter.find(parentCtx, selector, opts): a non-string selector matches nothing,
@@ -140,20 +157,293 @@ func (w *writer) findFallbackTemplate(parentCtx *html.Node, selector Value) (*ht
 	if !ok {
 		return nil, nil
 	}
+	// A leading ":scope >" anchors a row to its own context, so dropping just that anchor searches
+	// the ancestors for the rest of the selector. A row selector that excludes seeds by hand
+	// (":not([cms-template])") would hide the very seed this lookup is for.
+	anchored := scopeAnchorRe.MatchString(s)
+	exclusion := regexp.MustCompile(`:not\(\[` + regexp.QuoteMeta(cmsTemplateAttr) + `\]\)`)
+	search := exclusion.ReplaceAllString(scopeAnchorRe.ReplaceAllString(s, ""), "")
+	// The stripped anchor makes the rest of the selector far too loose on its own: the seed's own
+	// selector says how deep its row's context sits, and its container has to be the one it names.
+	steps := 0
+	if anchored {
+		steps = childSteps(search)
+	}
+	container := finalChildCombinatorLeft(search)
 	scope := parentCtx
 	for scope != nil {
-		candidates, err := Find(scope, s, FindOpts{IncludeCMSTemplates: true})
+		// IncludeCMSTemplates is the reference's templateAttr:null: the fallback lookup MUST see the
+		// seed element to clone it for grow-from-zero.
+		candidates, err := Find(scope, search, FindOpts{IncludeCMSTemplates: true})
 		if err != nil {
 			return nil, err
 		}
 		for _, n := range candidates {
-			if _, ok := attrValue(n, cmsTemplateAttr); ok {
-				return n, nil
+			if _, ok := attrValue(n, cmsTemplateAttr); !ok {
+				continue
 			}
+			if anchored && !matchesContextShape(parentCtx, n, steps) {
+				continue
+			}
+			if container != "" {
+				ok, err := matchesSelector(n.Parent, container)
+				if err != nil {
+					return nil, err
+				}
+				if !ok {
+					continue
+				}
+			}
+			return n, nil
 		}
 		scope = scope.Parent
 	}
 	return nil, nil
+}
+
+// scopeAnchorRe is a leading ":scope >" with the whitespace around it.
+var scopeAnchorRe = regexp.MustCompile(`^` + jsSpaceClass + `*:scope` + jsSpaceClass + `*>` + jsSpaceClass + `*`)
+
+// matchesSelector is the adapter's matches(node, selector): whether one existing node answers a
+// selector, as opposed to Find, which returns its descendants.
+func matchesSelector(node *html.Node, selector string) (bool, error) {
+	if node == nil {
+		return false, nil
+	}
+	sel, err := compileSelector(selector)
+	if err != nil {
+		return false, err
+	}
+	ctx := node.Parent
+	if ctx == nil {
+		ctx = node
+	}
+	matched, err := sel.match(ctx)
+	if err != nil {
+		return false, err
+	}
+	for _, m := range matched {
+		if m == node {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// childSteps is diff.js childSteps: how many top-level child steps a stripped selector walks
+// through ("p" is one, "ul.checklist-items > li" is two), or -1 when a descendant, "+" or "~"
+// combinator makes the row's own context uncountable. Whitespace around a combinator is part of it,
+// not a descendant step of its own.
+func childSteps(selector string) int {
+	depth := 0
+	var quote byte
+	steps := 1
+	for i := 0; i < len(selector); i++ {
+		ch := selector[i]
+		switch {
+		case ch == '\\':
+			i++
+		case quote != 0:
+			if ch == quote {
+				quote = 0
+			}
+		case ch == '"' || ch == '\'':
+			quote = ch
+		case ch == '[' || ch == '(':
+			depth++
+		case ch == ']' || ch == ')':
+			if depth > 0 {
+				depth--
+			}
+		case depth == 0 && ch == '>':
+			steps++
+		case depth == 0 && (ch == '+' || ch == '~'):
+			return -1
+		case depth == 0:
+			if r, _ := utf8.DecodeRuneInString(selector[i:]); isJSSpace(r) {
+				if !combinatorSpace(selector, i) {
+					return -1
+				}
+				for i+1 < len(selector) {
+					r, size := utf8.DecodeRuneInString(selector[i+1:])
+					if !isJSSpace(r) {
+						break
+					}
+					i += size
+				}
+			}
+		}
+	}
+	return steps
+}
+
+// combinatorSpace reports whether the whitespace at index belongs to a ">", "+" or "~"; with a
+// compound on both sides it is a descendant step of its own.
+func combinatorSpace(selector string, index int) bool {
+	end := index
+	for end < len(selector) {
+		r, size := utf8.DecodeRuneInString(selector[end:])
+		if !isJSSpace(r) {
+			break
+		}
+		end += size
+	}
+	before := byte(0)
+	if index > 0 {
+		before = selector[index-1]
+	}
+	after := byte(0)
+	if end < len(selector) {
+		after = selector[end]
+	}
+	return isCombinator(before) || isCombinator(after)
+}
+
+func isCombinator(ch byte) bool {
+	return ch == '>' || ch == '+' || ch == '~'
+}
+
+// matchesContextShape is diff.js matchesContextShape: the node a stripped ":scope > ..." seed's own
+// selector climbs to has this context's shape — the same tag, and every class this context carries.
+func matchesContextShape(parentCtx, candidate *html.Node, steps int) bool {
+	if steps < 0 {
+		return true
+	}
+	node := candidate
+	for i := 0; i < steps; i++ {
+		node = node.Parent
+		if node == nil {
+			return false
+		}
+	}
+	contextTag := nodeTagName(parentCtx)
+	// A document or fragment context has no tag or class of its own to compare.
+	if contextTag == "" {
+		return true
+	}
+	tag := nodeTagName(node)
+	if tag == "" || strings.ToLower(tag) != strings.ToLower(contextTag) {
+		return false
+	}
+	own := map[string]bool{}
+	for _, name := range classNames(node) {
+		own[name] = true
+	}
+	for _, name := range classNames(parentCtx) {
+		if !own[name] {
+			return false
+		}
+	}
+	return true
+}
+
+func nodeTagName(n *html.Node) string {
+	if n == nil || n.Type != html.ElementNode {
+		return ""
+	}
+	return n.Data
+}
+
+func classNames(n *html.Node) []string {
+	value, ok := attrValue(n, "class")
+	if !ok || value == "" {
+		return nil
+	}
+	return strings.FieldsFunc(value, isJSSpace)
+}
+
+// destinationFor is diff.js destinationFor: where the rows of an empty list go. The clone source
+// says what a row looks like; the selector's container inside the context says where rows live.
+func (w *writer) destinationFor(ctx *html.Node, selector Value, templateSource *html.Node, path []any) (*html.Node, error) {
+	seedParent := templateSource.Parent
+	if seedParent != nil && isWithin(ctx, seedParent) && !isSeedOrNoData(seedParent) {
+		return seedParent, nil
+	}
+	s, _ := selector.(string)
+	container := finalChildCombinatorLeft(s)
+	if container == "" {
+		return nil, &EmptyListInsert{Path: path, Message: `the list selector "` + s + `" names no container to hold the new rows — write it as "container > row" (for example "ol.comments > li") so the cloned row lands in the list`}
+	}
+	// ":scope" names the context itself. A document or a fragment is not a container that can hold
+	// rows, and placing a row at index zero of one would put it outside <html>.
+	var found []*html.Node
+	var err error
+	if container == ":scope" {
+		if nodeTagName(ctx) != "" {
+			found = []*html.Node{ctx}
+		}
+	} else {
+		found, err = Find(ctx, container, FindOpts{})
+		if err != nil {
+			return nil, err
+		}
+	}
+	destinations := make([]*html.Node, 0, len(found))
+	for _, node := range found {
+		if !isSeedOrNoData(node) {
+			destinations = append(destinations, node)
+		}
+	}
+	if len(destinations) == 0 {
+		return nil, &EmptyListInsert{Path: path, Message: `no container matching "` + container + `" inside this context to hold the new rows`}
+	}
+	if len(destinations) > 1 {
+		return nil, &EmptyListInsert{Path: path, Message: `"` + container + `" matches ` + strconv.Itoa(len(destinations)) + ` containers inside this context, so the new rows have no single destination`}
+	}
+	return destinations[0], nil
+}
+
+func isWithin(ancestor, node *html.Node) bool {
+	for current := node; current != nil; current = current.Parent {
+		if current == ancestor {
+			return true
+		}
+	}
+	// A document (or a root) is not an element, so a parent walk from inside it stops at <html> and
+	// never reaches it. Ask Find whether it sees the node from there instead.
+	if ancestor.Parent != nil {
+		return false
+	}
+	found, err := Find(ancestor, "*", FindOpts{IncludeRulesTag: true, IncludeCMSTemplates: true})
+	if err != nil {
+		return false
+	}
+	for _, n := range found {
+		if n == node {
+			return true
+		}
+	}
+	return false
+}
+
+// isSeedOrNoData is diff.js isSeedOrNoData: a node inside a seed bank or a no-data region says
+// nothing about where a list's rows live.
+func isSeedOrNoData(node *html.Node) bool {
+	for current := node; current != nil; current = current.Parent {
+		if _, ok := attrValue(current, cmsTemplateAttr); ok {
+			return true
+		}
+		if isNoData(current) {
+			return true
+		}
+	}
+	return false
+}
+
+// renamedRow is diff.js renamed: a row the write gives a different id is a new row, even when
+// matching reused an old element for it.
+func renamedRow(item, old Value) bool {
+	o, ok := old.(*Object)
+	if !ok {
+		return false
+	}
+	oldID, _ := o.Get("id")
+	n, ok := item.(*Object)
+	if !ok || oldID == nil || jsTrim(jsString(oldID)) == "" {
+		return false
+	}
+	newID, _ := n.Get("id")
+	return newID != nil && jsTrim(jsString(newID)) != "" && jsString(newID) != jsString(oldID)
 }
 
 // extractItem reads one row back for matching. A scalar list reads the trimmed text; anything else

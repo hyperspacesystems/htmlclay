@@ -68,9 +68,15 @@ func (e *ShapeMismatch) Error() string {
 // keys, so it marshals the way the reference's mixed-type path does.
 type EmptyListInsert struct {
 	Path []any `json:"path"`
+	// Message is the reason the reference gives, when the caller has one. An empty Message keeps the
+	// original no-template wording.
+	Message string `json:"message,omitempty"`
 }
 
 func (e *EmptyListInsert) Error() string {
+	if e.Message != "" {
+		return "cannot add items to empty list at \"" + pathString(e.Path) + "\" \u2014 " + e.Message
+	}
 	return "cannot add items to empty list at \"" + pathString(e.Path) +
 		"\" \u2014 no sibling to clone as template. Seed the list with a hidden item first."
 }
@@ -82,4 +88,25 @@ type RuleTargetReadOnly struct {
 
 func (e *RuleTargetReadOnly) Error() string {
 	return fmt.Sprintf("cannot write to read-only DOM property %q", e.Name)
+}
+
+// NewRowNeedsId means a strict write (an agent's) added a row with no id to a list whose rule has
+// an id field.
+type NewRowNeedsId struct {
+	Path []any `json:"path"`
+}
+
+func (e *NewRowNeedsId) Error() string {
+	return "the row at \"" + pathString(e.Path) + "\" has no id. Give every new row its own id that no other row uses, and keep the id of every row you send back."
+}
+
+// DuplicateRowId means a strict write gave two rows under one rule path the same id.
+type DuplicateRowId struct {
+	Path  []any  `json:"path"`
+	ID    string `json:"id"`
+	First string `json:"first"`
+}
+
+func (e *DuplicateRowId) Error() string {
+	return "the row at \"" + pathString(e.Path) + "\" uses the id \"" + e.ID + "\", which the row at \"" + e.First + "\" already uses. Give every row its own id."
 }

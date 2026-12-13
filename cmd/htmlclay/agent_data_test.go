@@ -675,3 +675,52 @@ func testAgentLaneData(t *testing.T, served bool, pick, pickPlain func(*agentDat
 		}
 	})
 }
+
+// agentStrictRowsDocument is the Kanban fixture: two lists, each holding one card.
+const agentStrictRowsDocument = `<!doctype html><html><head>
+<script type="application/json" data-rules-name="api" data-rules-version="1">{"lists":["#board > section.list",{"id":"@data-id","title":"h2","cards":["ul > li.card",{"id":"@data-id","title":".t","desc":".d"}]}]}</script>
+</head><body><main id="board">
+<section class="list" data-id="l-ideas"><h2>Ideas</h2><ul><li class="card" data-id="c-1"><span class="t">First</span><span class="d">Sample description</span></li></ul></section>
+<section class="list" data-id="l-done"><h2>Done</h2><ul><li class="card" data-id="c-2"><span class="t">Second</span><span class="d">Other</span></li></ul></section>
+</main></body></html>`
+
+func TestAgentDataWriteStrictRows(t *testing.T) {
+	fx := newAgentDataFixture(t)
+	writeTestFile(t, fx.served, agentStrictRowsDocument)
+	read := agentLaneDataOf(t, fx.app, fx.served)
+
+	noID := `{"lists":[{"id":"l-ideas","title":"Ideas","cards":[{"id":"c-1","title":"First","desc":"Sample description"},{"title":"Third"}]},{"id":"l-done","title":"Done","cards":[{"id":"c-2","title":"Second","desc":"Other"}]}]}`
+	wantAgentLaneRefusal(t, agentLaneDataWrite(t, fx.app, fx.served, "data", noID, "op-1", read.ETag),
+		http.StatusUnprocessableEntity, "new-row-needs-id")
+	if got := agentLaneFileBytes(t, fx.served); got != agentStrictRowsDocument {
+		t.Fatalf("the refused write changed the file: %q", got)
+	}
+
+	withID := `{"lists":[{"id":"l-ideas","title":"Ideas","cards":[{"id":"c-1","title":"First","desc":"Sample description"},{"id":"c-3","title":"Third"}]},{"id":"l-done","title":"Done","cards":[{"id":"c-2","title":"Second","desc":"Other"}]}]}`
+	wantAgentLaneWrite(t, agentLaneDataWrite(t, fx.app, fx.served, "data", withID, "op-2", read.ETag), "op-2")
+
+	var written struct {
+		Lists []struct {
+			Cards []struct {
+				ID    string `json:"id"`
+				Title string `json:"title"`
+				Desc  string `json:"desc"`
+			} `json:"cards"`
+		} `json:"lists"`
+	}
+	after := agentLaneDataOf(t, fx.app, fx.served)
+	if err := json.Unmarshal(after.Data, &written); err != nil {
+		t.Fatal(err)
+	}
+	newCard := written.Lists[0].Cards[1]
+	if newCard.ID != "c-3" || newCard.Title != "Third" || newCard.Desc != "" {
+		t.Fatalf("the new card = %+v, want id c-3, title Third and a blank description", newCard)
+	}
+	if first := written.Lists[0].Cards[0]; first.ID != "c-1" || first.Desc != "Sample description" {
+		t.Fatalf("the old card = %+v, want its own id and description", first)
+	}
+
+	repeated := `{"lists":[{"id":"l-ideas","title":"Ideas","cards":[{"id":"c-1","title":"First","desc":"Sample description"},{"id":"c-3","title":"Third"}]},{"id":"l-done","title":"Done","cards":[{"id":"c-2","title":"Second","desc":"Other"},{"id":"c-1","title":"Copy"}]}]}`
+	wantAgentLaneRefusal(t, agentLaneDataWrite(t, fx.app, fx.served, "data", repeated, "op-3", after.ETag),
+		http.StatusUnprocessableEntity, "duplicate-row-id")
+}

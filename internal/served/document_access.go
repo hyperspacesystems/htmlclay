@@ -376,6 +376,8 @@ func (h *Host) ReadData(rootID, rel string) ([]byte, string, error) {
 type DataWrite struct {
 	Data    []byte
 	IfMatch string
+	// StrictRows is set for an agent's write (dataapi.WriteOptions).
+	StrictRows bool
 	// Owned is asked once the document's lock is held. False means the document
 	// stopped being this folder's while the write waited, and nothing is written.
 	Owned func() bool
@@ -412,6 +414,7 @@ func (h *Host) WriteData(rootID, rel string, write DataWrite) (DocumentSaved, er
 	}
 	written, refusal := server.writeSiteData(rel, filePath, siteDataWrite{
 		data:        data,
+		strictRows:  write.StrictRows,
 		ifMatch:     write.IfMatch,
 		ifMatchSent: write.IfMatch != "",
 		program:     true,
