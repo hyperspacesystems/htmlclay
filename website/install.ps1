@@ -1,0 +1,92 @@
+# Installs HTML Clay on Windows for the person running it, with no administrator rights.
+#
+#   irm https://htmlclay.com/install.ps1 | iex
+#   & ([scriptblock]::Create((irm https://htmlclay.com/install.ps1))) -DryRun
+#
+# Versions and checksums are read from the release info file each time it runs, so this script
+# never changes between releases. A file is installed only when its SHA-256 matches both the
+# release info and SHA256SUMS, and htmlclay.exe only when its Authenticode signature is valid.
+# -DryRun stops after the checksum check and says what it would install.
+param([switch]$DryRun)
+
+$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+
+function Install-HTMLClay([switch]$DryRun) {
+  $base = 'https://download.htmlclay.com'
+  if ($env:HTMLCLAY_RELEASE_BASE) { $base = $env:HTMLCLAY_RELEASE_BASE.TrimEnd('/') }
+  [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+
+  # A 64-bit Windows on ARM runs an x64 PowerShell under emulation, which reports AMD64 here and
+  # the real processor in PROCESSOR_ARCHITEW6432.
+  $processor = if ($env:PROCESSOR_ARCHITEW6432) { $env:PROCESSOR_ARCHITEW6432 } else { $env:PROCESSOR_ARCHITECTURE }
+  $arch = switch ($processor) {
+    'AMD64' { 'amd64' }
+    'ARM64' { 'arm64' }
+    default { throw "HTML Clay has no Windows build for $processor. Nothing was installed." }
+  }
+  $file = "htmlclay-windows-$arch.zip"
+
+  Write-Host 'Reading the latest HTML Clay release...'
+  $info = Invoke-RestMethod -Uri "$base/htmlclay-release-info.json" -UseBasicParsing
+  $sums = (Invoke-WebRequest -Uri "$base/SHA256SUMS" -UseBasicParsing).Content
+  if ($sums -is [byte[]]) { $sums = [Text.Encoding]::UTF8.GetString($sums) }
+  if (-not $info.latest) { throw 'The release info names no version. Nothing was installed.' }
+  if (@($info.files) -notcontains $file) { throw 'The release has no HTML Clay file for this computer. Nothing was installed.' }
+
+  $listed = [string]$info.sha256.$file
+  $summed = ''
+  foreach ($line in ($sums -split '\r?\n')) {
+    $parts = $line.Trim() -split '\s+'
+    if ($parts.Count -eq 2 -and $parts[1].TrimStart('*') -eq $file) { $summed = $parts[0]; break }
+  }
+  if ($listed -cnotmatch '^[0-9a-f]{64}$' -or $summed -cnotmatch '^[0-9a-f]{64}$') {
+    throw "The release does not list a checksum for $file. Nothing was installed."
+  }
+  if ($listed -ne $summed) { throw 'The two checksum lists disagree. Nothing was installed.' }
+
+  $dest = Join-Path $env:LOCALAPPDATA 'Programs\HTMLClay'
+  $tmp = Join-Path ([IO.Path]::GetTempPath()) ('htmlclay-install-' + [Guid]::NewGuid().ToString('N'))
+  New-Item -ItemType Directory -Path $tmp | Out-Null
+  try {
+    $zip = Join-Path $tmp $file
+    Write-Host "Downloading HTML Clay $($info.latest) ($file)..."
+    Invoke-WebRequest -Uri "$base/$file" -OutFile $zip -UseBasicParsing
+    $actual = (Get-FileHash -Algorithm SHA256 -Path $zip).Hash.ToLowerInvariant()
+    if ($actual -ne $listed) { throw 'The checksum does not match. Nothing was installed.' }
+    Write-Host 'Checksum matches.'
+
+    if ($DryRun) {
+      Write-Host "Dry run: would install HTML Clay $($info.latest) to $dest."
+      return
+    }
+
+    $unpacked = Join-Path $tmp 'unpacked'
+    Expand-Archive -Path $zip -DestinationPath $unpacked
+    $exe = Join-Path $unpacked 'htmlclay.exe'
+    if (-not (Test-Path $exe)) { throw 'The download holds no htmlclay.exe. Nothing was installed.' }
+    if ((Get-AuthenticodeSignature -FilePath $exe).Status -ne 'Valid') {
+      throw "HTML Clay's signature does not check out. Nothing was installed."
+    }
+    if (Get-Process -Name 'htmlclay' -ErrorAction SilentlyContinue) {
+      throw 'HTML Clay is open. Quit it from the tray icon, then run this again. Nothing was installed.'
+    }
+    New-Item -ItemType Directory -Path $dest -Force | Out-Null
+    Copy-Item -Path (Join-Path $unpacked '*') -Destination $dest -Recurse -Force
+    Write-Host "Installed to $dest."
+    # Its first run registers .htmlclay files for this account only (see README.txt in the zip).
+    Start-Process -FilePath (Join-Path $dest 'htmlclay.exe')
+    Write-Host 'HTML Clay is starting.'
+  } finally {
+    Remove-Item -Recurse -Force -Path $tmp -ErrorAction SilentlyContinue
+  }
+}
+
+try {
+  Install-HTMLClay -DryRun:$DryRun
+} catch {
+  Write-Host $_.Exception.Message -ForegroundColor Red
+  # Run as a file, the exit code tells the caller it failed. Piped into iex, exit would close the
+  # person's PowerShell window, so the message is all they get.
+  if ($MyInvocation.MyCommand.Path) { exit 1 }
+}
