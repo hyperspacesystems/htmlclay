@@ -211,6 +211,9 @@ function normalizeAppsPayload(raw) {
     const base = cleanUrl.replace(/\/$/, '');
     const dlUrl = app.downloadFileUrl || `${base}/_/download?as=htmlclay&file=1`;
     const shotFile = SHOT_FILE_BY_SLUG[app.slug] || `${app.slug}.webp`;
+    if (!existsSync(join(WEBSITE_DIR, 'images', 'v2', 'apps', shotFile))) {
+      throw new Error(`build-website: ${app.slug} has no card image at website/images/v2/apps/${shotFile}; add one (its og-image cropped to 16:10 works) before the card can ship`);
+    }
     return {
       slug: app.slug,
       title: DISPLAY_NAME_OVERRIDES[app.slug] || app.name,
@@ -225,6 +228,10 @@ function normalizeAppsPayload(raw) {
   });
 }
 
+function inlineText(text) {
+  return escapeHTML(text).replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2">$1</a>');
+}
+
 function renderHomeAppsBlock(apps) {
   const cards = apps.map((app) => `          <article class="app-card">
             <div class="app-card-shot">
@@ -232,7 +239,7 @@ function renderHomeAppsBlock(apps) {
             </div>
             <div class="app-card-body">
               <h3>${escapeHTML(app.title)}</h3>
-              <p>${escapeHTML(app.cardBody)}</p>
+              <p>${inlineText(app.cardBody)}</p>
               <div class="app-card-actions">
                 <a class="btn btn-secondary btn-sm" href="${escapeHTML(app.url)}">Open live</a>
                 <a href="${escapeHTML(app.downloadUrl)}">Download .htmlclay</a>
@@ -258,7 +265,7 @@ function renderAppsPageBlock(apps) {
   const items = apps.map((app, idx) => {
     const loadingAttr = idx === 0 ? '' : ' loading="lazy"';
     const secondParagraph = app.whoItIsFor
-      ? `\n              <p>${escapeHTML(app.whoItIsFor)} Download the <span class="filechip">.htmlclay</span> file to keep your data on disk and modify how it works anytime.</p>`
+      ? `\n              <p>${inlineText(app.whoItIsFor)} Download the <span class="filechip">.htmlclay</span> file to keep your data on disk and modify how it works anytime.</p>`
       : '';
     return `          <article class="app-showcase-item">
             <div class="app-showcase-shot">
@@ -266,7 +273,7 @@ function renderAppsPageBlock(apps) {
             </div>
             <div class="app-showcase-copy">
               <h2>${escapeHTML(app.title)}</h2>
-              <p>${escapeHTML(app.whatItIs)}</p>${secondParagraph}
+              <p>${inlineText(app.whatItIs)}</p>${secondParagraph}
               <div class="app-meta-row">
                 <span class="kiln-pill kiln-pill-synced">MIT-0</span>
                 <span class="filechip">Signed: ecosystem-2026-11</span>
