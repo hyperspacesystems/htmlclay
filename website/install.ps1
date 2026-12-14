@@ -8,7 +8,7 @@
 #
 # Versions and checksums are read from the release info file each time it runs, so this script
 # never changes between releases. A file is installed only when its SHA-256 matches both the
-# release info and SHA256SUMS, and htmlclay.exe only when its Authenticode signature is valid.
+# release info and SHA256SUMS, and htmlclay.exe only when its Authenticode signature is valid and signed by Hyperspace Systems LLC.
 # -DryRun stops after the checksum check and says what it would install.
 param([switch]$DryRun)
 
@@ -84,7 +84,8 @@ function Install-HTMLClay([switch]$DryRun) {
     [IO.Compression.ZipFile]::ExtractToDirectory($zip, $unpacked)
     $exe = Join-Path $unpacked 'htmlclay.exe'
     if (-not (Test-Path -LiteralPath $exe)) { throw 'The download holds no htmlclay.exe. Nothing was installed.' }
-    if ((Get-AuthenticodeSignature -LiteralPath $exe).Status -ne 'Valid') {
+    $sig = Get-AuthenticodeSignature -LiteralPath $exe
+    if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.GetNameInfo('SimpleName', $false) -ne 'Hyperspace Systems LLC') {
       throw "HTML Clay's signature does not check out. Nothing was installed."
     }
     New-Item -ItemType Directory -Path $dest -Force | Out-Null
