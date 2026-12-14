@@ -46,7 +46,7 @@ func (s *rootServer) serveHtml(w http.ResponseWriter, r *http.Request, filePath,
 	if r.Header.Get("Clay-Source") != "1" {
 		served = s.projectServed(w, r, html)
 		dest := r.Header.Get("Sec-Fetch-Dest")
-		if s.appScripts != nil && (dest == "" || dest == "document") {
+		if s.appScripts != nil && dest == "document" {
 			served = s.appScripts(r.Context(), realOrSame(filePath), served, "http://"+r.Host+r.URL.RequestURI())
 		}
 		if dest == "" || dest == "document" {
@@ -73,7 +73,7 @@ func (s *rootServer) serveHtml(w http.ResponseWriter, r *http.Request, filePath,
 		}
 	}
 	w.Header().Set("Content-Type", withCharset("text/html", "utf-8"))
-	w.Header().Set("Vary", "Clay-Source")
+	w.Header().Set("Vary", "Clay-Source, Sec-Fetch-Dest")
 	poweredBy(w)
 	if s.documentPolicy != nil {
 		if policy := s.documentPolicy(realOrSame(filePath), "http://"+r.Host+r.URL.RequestURI()); policy != "" {
@@ -104,6 +104,11 @@ func (s *rootServer) serveHtml(w http.ResponseWriter, r *http.Request, filePath,
 // the bundled release. Only the response changes: the stamp above still
 // describes the bytes on disk.
 func (s *rootServer) projectServed(w http.ResponseWriter, r *http.Request, html []byte) []byte {
+	// Only a page load gets this host's runtime addresses (spec section 4): a plain read is
+	// the stored file, so a tool that writes it back keeps the public URLs.
+	if !specwire.IsPageLoad(r) {
+		return html
+	}
 	// Never re-encode a file that is not valid UTF-8: decoding would replace
 	// every bad byte, and the answer would no longer be the stored document.
 	if !utf8.Valid(html) {

@@ -159,7 +159,7 @@ func (s *Server) serveReadOnlyWithBanner(w http.ResponseWriter, r *http.Request,
 // full consequence. One click from a read-only page to an editable project is
 // the point; the dialog is what makes it a decision.
 func openBannerHTML(nonce string) []byte {
-	return []byte(`<div style="position:fixed;left:0;right:0;bottom:0;z-index:2147483647;display:flex;align-items:center;gap:12px;padding:10px 16px;background:#1c1c1e;color:#f2f2f7;font:13px/1.4 -apple-system,system-ui,sans-serif;box-shadow:0 -1px 8px rgba(0,0,0,.35)">` +
+	return []byte(`<div no-snapshot style="position:fixed;left:0;right:0;bottom:0;z-index:2147483647;display:flex;align-items:center;gap:12px;padding:10px 16px;background:#1c1c1e;color:#f2f2f7;font:13px/1.4 -apple-system,system-ui,sans-serif;box-shadow:0 -1px 8px rgba(0,0,0,.35)">` +
 		`<span style="flex:1">Read-only view. This file was opened from a link.</span>` +
 		`<button style="padding:6px 14px;border:0;border-radius:6px;background:#0a84ff;color:#fff;font:inherit;cursor:pointer" ` +
 		`onclick="var e=this,b=e.parentNode;e.disabled=true;fetch('/_/open-request',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({nonce:'` + nonce + `'})}).then(function(r){return r.json()}).then(function(d){if(d&&d.ok&&d.url){location.href=d.url}else{b.firstElementChild.textContent=(d&&d.error)==='expired'?'This offer expired. Reload the page to ask again.':'Not trusted.';e.remove()}}).catch(function(){e.disabled=false})">Trust this folder</button>` +

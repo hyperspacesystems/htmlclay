@@ -201,7 +201,7 @@ func TestRuntimeProjectionRewritesServedDocument(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	w := serve(t, srv, "/kanban.htmlclay", nil)
+	w := serve(t, srv, "/kanban.htmlclay", map[string]string{"Sec-Fetch-Dest": "document"})
 	if w.Code != 200 {
 		t.Fatalf("status = %d: %s", w.Code, w.Body.String())
 	}
@@ -269,6 +269,37 @@ func TestRuntimeProjectionLeavesSourceReadsPublic(t *testing.T) {
 	}
 }
 
+// A plain read is the stored file (spec section 4): only a page load, which browsers mark
+// Sec-Fetch-Dest document, iframe or frame, gets the bundled runtime's addresses and the
+// descriptor. A tool that reads the file and writes it back must not store this host's URLs.
+func TestRuntimeProjectionOnlyInPageLoads(t *testing.T) {
+	srv, _, _ := setupHandlerTest(t)
+	page := writeHome(t, srv, "kanban.htmlclay", kanbanDocument())
+	if _, err := srv.sessions.Register(page, session.ViaOsOpen); err != nil {
+		t.Fatal(err)
+	}
+	for _, dest := range []string{"", "empty", "script"} {
+		headers := map[string]string{}
+		if dest != "" {
+			headers["Sec-Fetch-Dest"] = dest
+		}
+		served := serve(t, srv, "/kanban.htmlclay", headers).Body.String()
+		if !strings.Contains(served, `src="https://clayjs.com/v1/sap.js"`) || strings.Contains(served, "/_/clayjs/") || strings.Contains(served, "clay-runtime-map") {
+			t.Errorf("Sec-Fetch-Dest %q: a plain read was projected:\n%s", dest, served)
+		}
+	}
+	for _, dest := range []string{"document", "iframe", "frame"} {
+		w := serve(t, srv, "/kanban.htmlclay", map[string]string{"Sec-Fetch-Dest": dest})
+		served := w.Body.String()
+		if !strings.Contains(served, "/_/clayjs/"+clayruntime.Selected+"/sap.js") || !strings.Contains(served, `id="clay-runtime-map"`) {
+			t.Errorf("Sec-Fetch-Dest %q: a page load was not projected:\n%s", dest, served)
+		}
+		if vary := w.Header().Get("Vary"); !strings.Contains(vary, "Sec-Fetch-Dest") {
+			t.Errorf("Vary = %q, want it to name Sec-Fetch-Dest", vary)
+		}
+	}
+}
+
 func TestRuntimeProjectionLeavesOtherDocumentsAlone(t *testing.T) {
 	t.Run("no runtime URL", func(t *testing.T) {
 		srv, f, content := setupHandlerTest(t)
@@ -322,7 +353,7 @@ func TestRuntimeUnavailableServeCarriesTheReason(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	w := serve(t, srv, "/future.htmlclay", nil)
+	w := serve(t, srv, "/future.htmlclay", map[string]string{"Sec-Fetch-Dest": "document"})
 	if w.Code != 200 {
 		t.Fatalf("status = %d: %s", w.Code, w.Body.String())
 	}

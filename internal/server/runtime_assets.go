@@ -10,6 +10,7 @@ import (
 	"github.com/panphora/htmlclay/internal/clayruntime"
 	"github.com/panphora/htmlclay/internal/htmlfileapps"
 	"github.com/panphora/htmlclay/internal/session"
+	"github.com/panphora/htmlclay/internal/specwire"
 )
 
 // handleRuntimeAsset answers a ClayJS runtime file from the release embedded in
@@ -136,11 +137,12 @@ func documentURLWithoutHost(f *session.File) string {
 }
 
 // projectForServe rewrites the ClayJS runtime URLs in a served document to this host's bundled
-// release. A source read (Clay-Source: 1) and a file that is not UTF-8 get their bytes untouched.
+// release. A source read (Clay-Source: 1), a plain read (not a page load, spec section 4) and a
+// file that is not UTF-8 get their bytes untouched.
 // A document that cannot be projected is served as it is, with a header naming why, so a page
 // loading a runtime URL this host cannot answer says so instead of failing with no sign.
 func (s *Server) projectForServe(w http.ResponseWriter, r *http.Request, data []byte) []byte {
-	if r.Header.Get("Clay-Source") == "1" {
+	if r.Header.Get("Clay-Source") == "1" || !specwire.IsPageLoad(r) {
 		return data
 	}
 	if !utf8.Valid(data) {

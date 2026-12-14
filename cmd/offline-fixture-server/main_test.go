@@ -161,6 +161,25 @@ func (f *fixtureServer) get(t *testing.T, target string) (*http.Response, []byte
 	return resp, body
 }
 
+func (f *fixtureServer) getPage(t *testing.T, target string) (*http.Response, []byte) {
+	t.Helper()
+	req, err := http.NewRequest(http.MethodGet, target, nil)
+	if err != nil {
+		t.Fatalf("GET %s: %v", target, err)
+	}
+	req.Header.Set("Sec-Fetch-Dest", "document")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("GET %s: %v", target, err)
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatalf("reading GET %s: %v", target, err)
+	}
+	return resp, body
+}
+
 // documentETag reads the root element's stamp the way a client does, by parsing
 // the response rather than by searching its bytes.
 func documentETag(t *testing.T, body []byte) string {
@@ -220,7 +239,7 @@ func TestOfflineFixtureServerServesTheContract(t *testing.T) {
 			}
 		}
 
-		_, served := f.get(t, f.documents["board.html"].URL)
+		_, served := f.getPage(t, f.documents["board.html"].URL)
 		for _, want := range []string{
 			f.runtime + "clay.js?plugins=sortable,people,upload,sync,visitor-drafts,unsent,menu&exclude=richclay",
 			f.runtime + "sap.js",
@@ -235,7 +254,7 @@ func TestOfflineFixtureServerServesTheContract(t *testing.T) {
 			t.Errorf("board.html still loads the public runtime:\n%s", served)
 		}
 
-		resp, draft := f.get(t, f.documents["notes/2026/draft.htmlclay"].URL)
+		resp, draft := f.getPage(t, f.documents["notes/2026/draft.htmlclay"].URL)
 		if resp.StatusCode != 200 {
 			t.Errorf("GET draft.htmlclay = %d, want 200", resp.StatusCode)
 		}
@@ -255,7 +274,7 @@ func TestOfflineFixtureServerServesTheContract(t *testing.T) {
 	})
 
 	t.Run("save", func(t *testing.T) {
-		_, served := f.get(t, f.documents["board.html"].URL)
+		_, served := f.getPage(t, f.documents["board.html"].URL)
 		etag := documentETag(t, served)
 		if etag == "" {
 			t.Fatal("the served board.html carries no documentetag")

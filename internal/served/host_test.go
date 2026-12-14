@@ -121,6 +121,49 @@ func TestHostServesAProductRoot(t *testing.T) {
 	}
 }
 
+// Only a page load gets this host's runtime addresses (spec section 4): a plain read is the
+// stored file, so a tool that writes it back keeps the public URLs.
+func TestServedProjectionOnlyInPageLoads(t *testing.T) {
+	host := hostTestHost(t)
+	dir := t.TempDir()
+	const document = `<!doctype html><html><head><script src="https://clayjs.com/v1/sap.js"></script></head>` +
+		`<body><p>served</p></body></html>` + "\n"
+	if err := os.WriteFile(filepath.Join(dir, "index.html"), []byte(document), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	handler, err := host.AddRoot(RootSpec{ID: "a", Path: dir, PublicHost: "a.htmlclay.localhost:1212"})
+	if err != nil {
+		t.Fatalf("AddRoot: %v", err)
+	}
+
+	for _, dest := range []string{"", "empty"} {
+		request := httptest.NewRequest(http.MethodGet, "http://a.htmlclay.localhost:1212/index.html", nil)
+		if dest != "" {
+			request.Header.Set("Sec-Fetch-Dest", dest)
+		}
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, request)
+		served := response.Body.String()
+		if !strings.Contains(served, `src="https://clayjs.com/v1/sap.js"`) || strings.Contains(served, "/_/clayjs/") || strings.Contains(served, "clay-runtime-map") {
+			t.Errorf("Sec-Fetch-Dest %q: a plain read was projected:\n%s", dest, served)
+		}
+	}
+
+	for _, dest := range []string{"document", "iframe"} {
+		request := httptest.NewRequest(http.MethodGet, "http://a.htmlclay.localhost:1212/index.html", nil)
+		request.Header.Set("Sec-Fetch-Dest", dest)
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, request)
+		served := response.Body.String()
+		if !strings.Contains(served, "/_/clayjs/") || !strings.Contains(served, "/sap.js") || !strings.Contains(served, `id="clay-runtime-map"`) {
+			t.Errorf("Sec-Fetch-Dest %q: a page load was not projected:\n%s", dest, served)
+		}
+		if vary := response.Header().Get("Vary"); !strings.Contains(vary, "Sec-Fetch-Dest") {
+			t.Errorf("Vary = %q, want it to name Sec-Fetch-Dest", vary)
+		}
+	}
+}
+
 // A served document carries the offline copies boot tag on a real navigation only: a
 // Clay-Source read is the stored file for an editor to save back, and a fetch() of the
 // document runs no worker.

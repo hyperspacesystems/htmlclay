@@ -384,7 +384,7 @@ func guardPlural(count int, word string) string {
 func guardBarHTML(event *dataguard.ClientEvent) []byte {
 	id, _ := json.Marshal(event.ID)
 	var b strings.Builder
-	b.WriteString(`<div clay="no-save no-snapshot no-watch" data-htmlclay-guard style="position:fixed;top:16px;right:16px;z-index:2147483647;width:min(330px,calc(100vw - 32px));font:13px/1.4 -apple-system,system-ui,sans-serif">`)
+	b.WriteString(`<div no-snapshot clay="no-save no-snapshot no-watch" data-htmlclay-guard style="position:fixed;top:16px;right:16px;z-index:2147483647;width:min(330px,calc(100vw - 32px));font:13px/1.4 -apple-system,system-ui,sans-serif">`)
 	b.WriteString(`<div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px;padding:12px 14px;background:#f6ead0;color:#3b2f17;border:1px solid #e2cf9f;border-radius:8px;box-shadow:0 6px 20px rgba(59,47,23,.18)">`)
 	title, text := guardCardText(event)
 	b.WriteString(`<span style="flex:1 1 100%"><strong>` + html.EscapeString(title) + `</strong> ` + html.EscapeString(text) + `</span>`)

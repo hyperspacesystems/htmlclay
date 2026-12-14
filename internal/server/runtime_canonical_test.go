@@ -39,7 +39,7 @@ func TestRuntimeCanonicalSaveWritesHostIndependentBytes(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	served := serve(t, srv, "/kanban.htmlclay", nil)
+	served := serve(t, srv, "/kanban.htmlclay", map[string]string{"Sec-Fetch-Dest": "document"})
 	if served.Code != 200 {
 		t.Fatalf("serve: %d %s", served.Code, served.Body.String())
 	}
@@ -83,7 +83,7 @@ func TestRuntimeCanonicalSaveWritesHostIndependentBytes(t *testing.T) {
 		t.Errorf("the save answered with etag %v, want %q (specwire.Etag of the disk bytes)", got, want)
 	}
 
-	again := serve(t, srv, "/kanban.htmlclay", nil)
+	again := serve(t, srv, "/kanban.htmlclay", map[string]string{"Sec-Fetch-Dest": "document"})
 	if again.Code != 200 {
 		t.Fatalf("serve after the save: %d %s", again.Code, again.Body.String())
 	}

@@ -760,4 +760,11 @@ func TestStripBannerRemovesTheOfflineBootTag(t *testing.T) {
 	if got, want := StripBanner(two), "<html><head><body>x</body></html>"; string(got) != want {
 		t.Errorf("two copies: got %q, want %q", got, want)
 	}
+	legacy := []byte(`<html><head><script src="/_/offline/boot.js"></script><title>t</title></head></html>`)
+	if got, want := StripBanner(legacy), "<html><head><title>t</title></head></html>"; string(got) != want {
+		t.Errorf("the tag from before no-snapshot: got %q, want %q", got, want)
+	}
+	if !bytes.Contains(OfflineBootTag, []byte(" no-snapshot ")) {
+		t.Errorf("OfflineBootTag = %q, want the no-snapshot attribute", OfflineBootTag)
+	}
 }

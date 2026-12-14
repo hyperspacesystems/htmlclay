@@ -569,9 +569,14 @@ func InjectBanner(data, wrappedBanner []byte) []byte {
 }
 
 // OfflineBootTag is the tag the host puts at the top of a served document for offline
-// copies. Its script removes the tag before any other script runs; a page whose own
+// copies. It carries no-snapshot, so a client leaves it out of every save (spec section 4,
+// served elements). Its script removes the tag before any other script runs; a page whose own
 // policy blocks the script keeps it, so StripBanner removes it from every save.
-var OfflineBootTag = []byte(`<script src="/_/offline/boot.js"></script>`)
+var OfflineBootTag = []byte(`<script no-snapshot src="/_/offline/boot.js"></script>`)
+
+// legacyOfflineBootTag is the tag before it carried no-snapshot. A tab opened before the
+// change can still save it back.
+var legacyOfflineBootTag = []byte(`<script src="/_/offline/boot.js"></script>`)
 
 // StripBanner removes every marker-delimited banner from data, and every offline copies
 // boot tag. It runs on every save and restore: a banner that reached a token-holding tab
@@ -582,8 +587,10 @@ var OfflineBootTag = []byte(`<script src="/_/offline/boot.js"></script>`)
 // Security Policy blocks boot.js keeps the tag in its DOM, so every path that writes or
 // relays page bytes removes it.
 func StripOfflineBoot(data []byte) []byte {
-	if bytes.Contains(data, OfflineBootTag) {
-		data = bytes.ReplaceAll(data, OfflineBootTag, nil)
+	for _, tag := range [][]byte{OfflineBootTag, legacyOfflineBootTag} {
+		if bytes.Contains(data, tag) {
+			data = bytes.ReplaceAll(data, tag, nil)
+		}
 	}
 	return data
 }

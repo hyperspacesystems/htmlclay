@@ -73,7 +73,7 @@ func openJournal(t *testing.T, srv *Server, file string) (*session.File, string,
 	if err != nil {
 		t.Fatal(err)
 	}
-	w := serve(t, srv, "/"+file, nil)
+	w := serve(t, srv, "/"+file, map[string]string{"Sec-Fetch-Dest": "document"})
 	if w.Code != 200 {
 		t.Fatalf("serve %s: %d %s", file, w.Code, w.Body.String())
 	}
@@ -339,7 +339,7 @@ func TestRuntimeAliasJournalClassicLibraries(t *testing.T) {
 			if _, err := srv.sessions.Register(page, session.ViaOsOpen); err != nil {
 				t.Fatal(err)
 			}
-			w := serve(t, srv, "/nearmiss.htmlclay", nil)
+			w := serve(t, srv, "/nearmiss.htmlclay", map[string]string{"Sec-Fetch-Dest": "document"})
 			if w.Code != 200 {
 				t.Fatalf("serve: %d %s", w.Code, w.Body.String())
 			}
@@ -677,7 +677,7 @@ func TestJournalOfflineSaveAndReopen(t *testing.T) {
 				}
 			}
 
-			again := serve(t, srv, "/"+fixture.file, nil)
+			again := serve(t, srv, "/"+fixture.file, map[string]string{"Sec-Fetch-Dest": "document"})
 			if again.Code != 200 {
 				t.Fatalf("serve after the save: %d %s", again.Code, again.Body.String())
 			}

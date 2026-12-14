@@ -876,7 +876,7 @@ func TestGuardBarServedWhenPending(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	w = serve(t, srv, "/board.htmlclay", nil)
+	w = serve(t, srv, "/board.htmlclay", map[string]string{"Sec-Fetch-Dest": "document"})
 	if w.Code != 200 {
 		t.Fatalf("serve with a pending event: %d %s", w.Code, w.Body.String())
 	}
@@ -923,7 +923,7 @@ func TestGuardBarRestoreOnlyWhenRestorable(t *testing.T) {
 		if event == nil || event.ID != id || !event.Restorable {
 			t.Fatalf("the clobber left no restorable event: %+v", event)
 		}
-		body := serve(t, srv, "/board.htmlclay", nil).Body.String()
+		body := serve(t, srv, "/board.htmlclay", map[string]string{"Sec-Fetch-Dest": "document"}).Body.String()
 		if !strings.Contains(body, `data-choice="restore"`) {
 			t.Errorf("a restorable event served no Restore button: %s", body)
 		}
@@ -955,7 +955,7 @@ func TestGuardBarRestoreOnlyWhenRestorable(t *testing.T) {
 		if event.Restorable {
 			t.Fatalf("an emptied list reported a restorable event: %+v", event)
 		}
-		body := serve(t, srv, "/board.htmlclay", nil).Body.String()
+		body := serve(t, srv, "/board.htmlclay", map[string]string{"Sec-Fetch-Dest": "document"}).Body.String()
 		if strings.Contains(body, `data-choice="restore"`) {
 			t.Errorf("an unrestorable event served a Restore button: %s", body)
 		}
@@ -989,7 +989,7 @@ func browserRoundTrip(t *testing.T, served string) string {
 func TestGuardBarNeverSaved(t *testing.T) {
 	srv, f, path, _ := dataLossPending(t)
 
-	w := serve(t, srv, "/board.htmlclay", nil)
+	w := serve(t, srv, "/board.htmlclay", map[string]string{"Sec-Fetch-Dest": "document"})
 	if w.Code != 200 {
 		t.Fatalf("serve: %d %s", w.Code, w.Body.String())
 	}
@@ -1009,6 +1009,26 @@ func TestGuardBarNeverSaved(t *testing.T) {
 	}
 	if !strings.Contains(saved, "alpha") {
 		t.Errorf("the save lost its real content: %q", saved)
+	}
+}
+
+func TestGuardBarOnlyInPageLoads(t *testing.T) {
+	srv, _, _, _ := dataLossPending(t)
+
+	plain := serve(t, srv, "/board.htmlclay", nil)
+	if plain.Code != 200 {
+		t.Fatalf("serve: %d %s", plain.Code, plain.Body.String())
+	}
+	if strings.Contains(plain.Body.String(), "data-htmlclay-guard") {
+		t.Errorf("a plain read carried the guard bar:\n%s", plain.Body.String())
+	}
+
+	page := serve(t, srv, "/board.htmlclay", map[string]string{"Sec-Fetch-Dest": "document"})
+	if page.Code != 200 {
+		t.Fatalf("serve: %d %s", page.Code, page.Body.String())
+	}
+	if !strings.Contains(page.Body.String(), `<div no-snapshot clay="no-save no-snapshot no-watch" data-htmlclay-guard`) {
+		t.Errorf("a page load did not carry the guard bar:\n%s", page.Body.String())
 	}
 }
 
@@ -1310,7 +1330,7 @@ func TestGuardResolveKeepsCopyOfOutsideEdit(t *testing.T) {
 			if err := os.WriteFile(path, outside, 0o644); err != nil {
 				t.Fatal(err)
 			}
-			if w := serve(t, srv, "/board.htmlclay", nil); !strings.Contains(w.Body.String(), "data-htmlclay-guard") {
+			if w := serve(t, srv, "/board.htmlclay", map[string]string{"Sec-Fetch-Dest": "document"}); !strings.Contains(w.Body.String(), "data-htmlclay-guard") {
 				t.Fatal("the outside edit raised no notice")
 			}
 			event := decodeDataLossEvent(t, dataLossGet(t, srv, f.Token))
@@ -1923,7 +1943,7 @@ func TestGuardBarReasonWording(t *testing.T) {
 			srv, f, path := guardCardServer(t)
 			seedGuardReasonEvent(t, srv, f, path, c.reason, "api.items[id:5].note")
 
-			w := serve(t, srv, "/board.htmlclay", nil)
+			w := serve(t, srv, "/board.htmlclay", map[string]string{"Sec-Fetch-Dest": "document"})
 			if w.Code != 200 {
 				t.Fatalf("serve: %d %s", w.Code, w.Body.String())
 			}
@@ -1959,7 +1979,7 @@ func TestGuardBarPutBackOnlyWhenPlaceable(t *testing.T) {
 	srv, f, path := guardCardServer(t)
 	seedGuardReasonEvent(t, srv, f, path, "recent", "api.items[id:9].note")
 
-	body := serve(t, srv, "/board.htmlclay", nil).Body.String()
+	body := serve(t, srv, "/board.htmlclay", map[string]string{"Sec-Fetch-Dest": "document"}).Body.String()
 	if strings.Contains(body, `data-choice="put-back"`) {
 		t.Errorf("an unplaceable put-back was offered: %s", body)
 	}

@@ -667,7 +667,7 @@ func (s *Server) serveRegistered(w http.ResponseWriter, r *http.Request, f *sess
 	// the document behavior; every current browser sends the header.
 	if dest := r.Header.Get("Sec-Fetch-Dest"); dest == "" || dest == "document" {
 		if r.Header.Get("Clay-Source") != "1" {
-			if s.hooks.AppScripts != nil {
+			if s.hooks.AppScripts != nil && specwire.IsPageLoad(r) {
 				served = s.hooks.AppScripts(r.Context(), f.AbsPath, served, "http://"+r.Host+r.URL.RequestURI())
 			}
 			served = htmlutil.InjectToken(served, f.Token)
@@ -686,8 +686,10 @@ func (s *Server) serveRegistered(w http.ResponseWriter, r *http.Request, f *sess
 		// so a document pinned to an older one, or using no ClayJS at all, would
 		// never hear about a pending loss. The server tells it the same way it
 		// tells a page its programs are not set up: with a bar a save strips.
-		if event := s.pendingGuardEvent(f, key); event != nil {
-			served = htmlutil.InjectBanner(served, htmlutil.WrapBanner(guardBarHTML(event)))
+		if specwire.IsPageLoad(r) {
+			if event := s.pendingGuardEvent(f, key); event != nil {
+				served = htmlutil.InjectBanner(served, htmlutil.WrapBanner(guardBarHTML(event)))
+			}
 		}
 	}
 
@@ -722,7 +724,7 @@ func (s *Server) serveRegistered(w http.ResponseWriter, r *http.Request, f *sess
 	// restart hands back a dead token and every save 401s silently.
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("Vary", "Clay-Source")
+	w.Header().Set("Vary", "Clay-Source, Sec-Fetch-Dest")
 	if s.isHiddenRecalcRequest(r) {
 		// Defense in depth for the hidden browser: blocks WebSockets to other local ports,
 		// Worker/SharedWorker scripts, and cross-origin .localhost subframes at the engine level.
