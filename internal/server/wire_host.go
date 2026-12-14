@@ -201,6 +201,14 @@ func (l looseWire) AIEditOffered() bool { return l.s.hooks.AIEditFor != nil }
 
 func (l looseWire) AIEditFor(document string) (on, ask bool) { return l.s.hooks.AIEditFor(document) }
 
+func (l looseWire) AIToolReady() bool {
+	return l.s.hooks.AIToolReady == nil || l.s.hooks.AIToolReady()
+}
+
+func (l looseWire) AgentSessionBound(document string) bool {
+	return l.s.hooks.AgentSessionBound != nil && l.s.hooks.AgentSessionBound(document)
+}
+
 func (l looseWire) AskAIEdit(document string) {
 	if l.s.hooks.AskAIEdit != nil {
 		l.s.hooks.AskAIEdit(document)

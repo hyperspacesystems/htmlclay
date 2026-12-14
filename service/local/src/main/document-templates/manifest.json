@@ -6,8 +6,8 @@
     "description": "An empty HTML file with ClayJS included. Bring your own everything.",
     "thumbnail": "thumbnails/blank.svg",
     "listed": true,
-    "bytes": 491,
-    "sha256": "1591d01f06f9cdd97527abf4abf81c5eb24720d84575f56cf28e4896fb20569c"
+    "bytes": 620,
+    "sha256": "ee5cf003a8eb682b47b3c561aad768e392f398e9a67c495f4eaa39f99e3a4c41"
   },
   {
     "id": "kanban",

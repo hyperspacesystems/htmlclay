@@ -3,6 +3,8 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
@@ -162,12 +164,14 @@ func (a *app) chooseAppInShell(action appcore.Action) *appcore.Refusal {
 }
 
 // dashboardDirectGrant runs, on Windows and Linux, the grants a click in the
-// dashboard answers by itself (directGrantFields). Everything the person
+// dashboard answers by itself (directGrantFields), and New app on the Mac too,
+// where the sentence and the folder are all it takes. Everything the person
 // grants is named in the arguments or chosen in the question the action
 // raises, never a path the page sends.
 func (a *app) dashboardDirectGrant(action appcore.Action) (bool, *appcore.Refusal) {
 	allowed, ok := directGrantFields[action.Type]
-	if a.shell || !a.nativeGrants || !ok || (appGrant(action.Type) && !htmlfileapps.Available()) {
+	macNewApp := a.shell && action.Type == "app.new"
+	if (!macNewApp && (a.shell || !a.nativeGrants)) || !ok || (appGrant(action.Type) && !htmlfileapps.Available()) {
 		return false, nil
 	}
 	raw := map[string]any{}
@@ -243,7 +247,7 @@ func (a *app) grantFlow(typ string, args grantArgs, raw map[string]any) func() {
 			return nil
 		}
 		return func() {
-			path, ok, err := a.selectFileWith(appcore.TextGrantInstallPick)
+			path, ok, err := a.selectFileInFolder(a.workspacePickFolder(), appcore.TextInstallAppPicker)
 			if err != nil {
 				a.grantDialogFailed(typ, err)
 				return
@@ -416,7 +420,24 @@ func (a *app) selectFileWith(prompt string) (string, bool, error) {
 	if a.rt.selectFile != nil {
 		return a.rt.selectFile(prompt)
 	}
-	return platform.ChooseFile(prompt)
+	return platform.ChooseFile(prompt, "")
+}
+
+// selectFileInFolder picks a file, starting in folder when it is not empty.
+func (a *app) selectFileInFolder(folder, prompt string) (string, bool, error) {
+	if a.rt.selectFile != nil {
+		return a.rt.selectFile(prompt)
+	}
+	return platform.ChooseFile(prompt, folder)
+}
+
+// workspacePickFolder is the starter workspace folder while it is there.
+func (a *app) workspacePickFolder() string {
+	dir := filepath.Join(a.appDataDir(), "workspace")
+	if info, err := os.Stat(dir); err != nil || !info.IsDir() {
+		return ""
+	}
+	return dir
 }
 
 // promptSecret asks for a value the screen must not show, through the runtime seam.

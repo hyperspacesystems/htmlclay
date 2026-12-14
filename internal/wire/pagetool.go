@@ -67,7 +67,11 @@ func (s *Core) pageToolMeta(file string) (HelperMeta, bool) {
 	if on, ask := s.policy.AIEditFor(file); on || ask {
 		state = "ready"
 	}
-	return HelperMeta{Name: aiedit.PageToolHelperName, State: state}, true
+	meta := HelperMeta{Name: aiedit.PageToolHelperName, State: state}
+	if meta.State == "ready" && s.aiToolMissing(file, false) {
+		meta.State, meta.Note = "unavailable", aiedit.NoToolText
+	}
+	return meta, true
 }
 
 type pageToolDone struct {

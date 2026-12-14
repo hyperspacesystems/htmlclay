@@ -573,6 +573,8 @@ func (a *app) buildAppSite(rec htmlfileapps.Record, absPath string) *site {
 		TrustedCovers:        a.trustedCovers,
 		TrustedLive:          a.trustedLive,
 		AIEditFor:            a.aiEditFor,
+		AIToolReady:          a.aiToolReady,
+		AgentSessionBound:    a.agentSessionBound,
 		AskAIEdit:            a.askAIEdit,
 		AIEditFiles:          a.aiEditFiles,
 		NoteAIEditResult:     a.noteAIEditResult,

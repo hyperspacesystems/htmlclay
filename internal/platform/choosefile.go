@@ -1,5 +1,6 @@
 package platform
 
 // ChooseFile asks the person for one HTML Clay document (.htmlclay, .html or
-// .htm). ok is false when they cancelled.
-func ChooseFile(title string) (path string, ok bool, err error) { return chooseFile(title) }
+// .htm). dir is where the picker starts; empty leaves it to the OS. ok is false
+// when they cancelled.
+func ChooseFile(title, dir string) (path string, ok bool, err error) { return chooseFile(title, dir) }

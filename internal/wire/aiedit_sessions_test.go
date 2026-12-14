@@ -254,3 +254,88 @@ func TestHostStopPublishesHelperCancelledAndWorksWithOneShotOff(t *testing.T) {
 	}
 	handler.waitFor(t, "wire/done", "u-off")
 }
+
+// plainPolicy hides every optional policy interface, so a test can stand for a
+// host that says nothing about AI tools.
+type plainPolicy struct{ Policy }
+
+// TestHelperDiscoverySaysWhenNoAIToolIsSetUp guards that a person with no AI
+// tool installed reads why AI editing cannot run, instead of a helper that
+// looks ready and then fails.
+func TestHelperDiscoverySaysWhenNoAIToolIsSetUp(t *testing.T) {
+	helper := func(helpers []HelperMeta, name string) (HelperMeta, bool) {
+		for _, h := range helpers {
+			if h.Name == name {
+				return h, true
+			}
+		}
+		return HelperMeta{}, false
+	}
+
+	t.Run("a tool found reads ready", func(t *testing.T) {
+		core, _, policy, file := newFakeCore(t)
+		policy.aiOffered, policy.aiOn, policy.toolReady = true, true, true
+		_, helpers := core.HelperDiscovery(file)
+		meta, ok := helper(helpers, aiedit.HelperName)
+		if !ok || meta.State != "ready" || meta.Note != "" {
+			t.Fatalf("discovery = %+v, want ai-edit ready with no note", helpers)
+		}
+	})
+
+	t.Run("no tool reads unavailable with the one message", func(t *testing.T) {
+		core, _, policy, file := newFakeCore(t)
+		policy.aiOffered, policy.aiOn = true, true
+		_, helpers := core.HelperDiscovery(file)
+		meta, ok := helper(helpers, aiedit.HelperName)
+		if !ok || meta.State != "unavailable" || meta.Note != aiedit.NoToolText {
+			t.Fatalf("discovery = %+v, want ai-edit unavailable with the no tool text", helpers)
+		}
+	})
+
+	t.Run("no tool but a bound session reads ready", func(t *testing.T) {
+		core, _, base, file := newFakeCore(t)
+		base.aiOffered, base.aiOn, base.bound = true, true, true
+		core.policy = &sessionPolicy{fakePolicy: base}
+		_, helpers := core.HelperDiscovery(file)
+		meta, ok := helper(helpers, aiedit.HelperName)
+		if !ok || meta.State != "ready" || !meta.Sessions || meta.Note != "" {
+			t.Fatalf("discovery = %+v, want ai-edit ready with sessions", helpers)
+		}
+	})
+
+	t.Run("no tool, a bound session and no sessions offered reads unavailable", func(t *testing.T) {
+		core, _, base, file := newFakeCore(t)
+		base.aiOffered, base.aiOn, base.bound = true, true, true
+		no := false
+		core.policy = &sessionPolicy{fakePolicy: base, offered: &no}
+		_, helpers := core.HelperDiscovery(file)
+		meta, ok := helper(helpers, aiedit.HelperName)
+		if !ok || meta.State != "unavailable" || meta.Note != aiedit.NoToolText {
+			t.Fatalf("discovery = %+v, want ai-edit unavailable with the no tool text", helpers)
+		}
+	})
+
+	t.Run("a policy that says nothing about tools reads ready", func(t *testing.T) {
+		core, _, policy, file := newFakeCore(t)
+		policy.aiOffered, policy.aiOn = true, true
+		core.policy = plainPolicy{Policy: policy}
+		_, helpers := core.HelperDiscovery(file)
+		meta, ok := helper(helpers, aiedit.HelperName)
+		if !ok || meta.State != "ready" || meta.Note != "" {
+			t.Fatalf("discovery = %+v, want ai-edit ready with no note", helpers)
+		}
+	})
+
+	t.Run("the page tool needs a tool", func(t *testing.T) {
+		core, _, policy, file := newFakeCore(t)
+		policy.aiOffered, policy.aiOn = true, true
+		_, helpers := core.HelperDiscovery(file)
+		meta, ok := helper(helpers, aiedit.PageToolHelperName)
+		if !ok {
+			t.Fatalf("discovery = %+v, want a %s helper", helpers, aiedit.PageToolHelperName)
+		}
+		if meta.State != "unavailable" || meta.Note != aiedit.NoToolText {
+			t.Fatalf("%s = %+v, want unavailable with the no tool text", aiedit.PageToolHelperName, meta)
+		}
+	})
+}

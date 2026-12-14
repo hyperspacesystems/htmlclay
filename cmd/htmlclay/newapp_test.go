@@ -78,6 +78,33 @@ func newAppFiles(t *testing.T, a *app) []string {
 	return out
 }
 
+// TestNewAppWithNoAIToolSaysSo: New app with no AI tool set up refuses in the
+// one sentence every no-tool message uses, starts nothing and saves no file.
+// Bug that fails it: New app only setting a notice and answering no refusal, so
+// the person is told nothing.
+func TestNewAppWithNoAIToolSaysSo(t *testing.T) {
+	a, _, _ := htmlFileAppsTestApp(t)
+	restore := newAppEngineReady
+	newAppEngineReady = func(*app) bool { return false }
+	t.Cleanup(func() { newAppEngineReady = restore })
+	t.Setenv("MOCK_MODEL", "")
+	newAppWorkspace(t, a)
+
+	refusal := a.startNewApp("a focus timer", "")
+	if refusal == nil || refusal.Code != appcore.RefuseNoAITool {
+		t.Fatalf("New app with no AI tool = %+v, want %q", refusal, appcore.RefuseNoAITool)
+	}
+	if got := appcore.RefusalMessage(refusal); got != aiedit.NoToolText {
+		t.Fatalf("refusal sentence = %q, want %q", got, aiedit.NoToolText)
+	}
+	if a.newAppFacts() != nil {
+		t.Fatal("New app started a run with no AI tool")
+	}
+	if files := newAppFiles(t, a); len(files) != 0 {
+		t.Fatalf("New app saved %v with no AI tool", files)
+	}
+}
+
 // TestNewAppSavesMyFileAndOffersInstall: New App writes the engine's HTML to a
 // free name in ~/htmlclay, saves no fence or sentence, records the file as the
 // person's own, and offers Install; declining keeps the file and opens it in a
@@ -104,7 +131,7 @@ func TestNewAppSavesMyFileAndOffersInstall(t *testing.T) {
 	if q := waitInstallQuestion(t, a, installAnswerDeny); q.Detail != "Focus Timer" {
 		t.Fatalf("install question = %+v, want the app's name", q)
 	}
-	want := "<!DOCTYPE html><html lang=\"en\" autosave><head><title>Focus Timer</title></head><body><p>25:00</p></body></html>\n"
+	want := "<!DOCTYPE html><html lang=\"en\" autosave opens-in=\"edit\"><head><title>Focus Timer</title></head><body><p>25:00</p></body></html>\n"
 	path := filepath.Join(workspace, "focus-timer.htmlclay")
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -232,6 +259,40 @@ func TestNewAppTellsTheAITheRealSystem(t *testing.T) {
 		}
 		if goos != "darwin" && strings.Contains(got, "Mac") {
 			t.Fatalf("%s prompt still names the Mac", goos)
+		}
+	}
+}
+
+// TestNewAppAsksForAnEditableStart guards that a new app the AI writes opens in
+// edit mode and saves itself.
+func TestNewAppAsksForAnEditableStart(t *testing.T) {
+	for _, goos := range []string{"darwin", "windows", "linux"} {
+		got := newAppSystemFor(goos)
+		if !strings.Contains(got, `opens-in="edit"`) {
+			t.Fatalf("%s prompt lacks opens-in=\"edit\"", goos)
+		}
+	}
+}
+
+// TestNewAppFileOpensInEdit guards that a new app file the engine wrote without
+// an opens-in word opens for editing, and that one which says view keeps it.
+// Bug that fails it: a file that opens in view mode, where the person has to
+// find Edit before they can change the app they just asked for.
+func TestNewAppFileOpensInEdit(t *testing.T) {
+	for _, c := range []struct{ answer, want, notWant string }{
+		{"<!DOCTYPE html><html><head><title>T</title></head><body></body></html>", `<html opens-in="edit">`, ""},
+		{"<!DOCTYPE html><HTML lang=\"en\"><head></head><body></body></HTML>", `<HTML lang="en" opens-in="edit">`, ""},
+		{"<!DOCTYPE html><html lang=\"en\" opens-in=\"view\"><head></head><body></body></html>", `opens-in="view"`, `opens-in="edit"`},
+	} {
+		doc, err := newAppHTML(c.answer)
+		if err != nil {
+			t.Fatalf("newAppHTML(%q): %v", c.answer, err)
+		}
+		if !strings.Contains(string(doc), c.want) {
+			t.Fatalf("newAppHTML(%q) = %q, want %q", c.answer, doc, c.want)
+		}
+		if c.notWant != "" && strings.Contains(string(doc), c.notWant) {
+			t.Fatalf("newAppHTML(%q) = %q, want no %q", c.answer, doc, c.notWant)
 		}
 	}
 }

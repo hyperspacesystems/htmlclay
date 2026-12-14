@@ -66,6 +66,18 @@ func aiEditTerminal(t *testing.T, next func() (wire.Envelope, bool), id string) 
 	}
 }
 
+// fakeAIToolsEnv is the app's tool environment with a Claude Code, Codex and
+// Antigravity CLI in it, so a test reads the same discovery on a computer that
+// has none of them.
+func fakeAIToolsEnv(t *testing.T) []string {
+	t.Helper()
+	tools := t.TempDir()
+	for _, name := range []string{"claude", "codex", "agy"} {
+		writeTestProgram(t, tools, name, 0o755)
+	}
+	return []string{"PATH=" + tools}
+}
+
 func newLooseAIEditStand(t *testing.T) *aiEditStand {
 	t.Helper()
 	return newLooseAIEditStandAs(t, true)
@@ -79,6 +91,7 @@ func newLooseAIEditStandAs(t *testing.T, shell bool) *aiEditStand {
 	home := evalTempHome(t)
 	cfgBase := t.TempDir()
 	a := newTestAppAs(t, home, cfgBase, shell)
+	a.aiToolsEnv = fakeAIToolsEnv(t)
 	t.Cleanup(a.stopRequests)
 	folder := filepath.Join(home, "docs")
 	document := filepath.Join(folder, "roadmap.htmlclay")
@@ -139,6 +152,7 @@ func newServedAIEditStand(t *testing.T) *aiEditStand {
 	t.Helper()
 	t.Setenv("MOCK_MODEL", "1")
 	served := servedWireOpenAs(t, true)
+	served.a.aiToolsEnv = fakeAIToolsEnv(t)
 	t.Cleanup(served.a.stopRequests)
 	t.Cleanup(served.a.cancelAIEdits)
 	document := served.file(t)

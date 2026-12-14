@@ -44,21 +44,50 @@ func TestMacDashboardInstallAsksTheAppToChoose(t *testing.T) {
 	}
 }
 
-// The Mac's dashboard offers Install an app when the host can install, and still
-// offers no other grant. Bug that fails it: the Apps page hiding its Install row
-// on the Mac because every grant reads false there.
-func TestMacDashboardOffersInstallButNoOtherGrant(t *testing.T) {
+// The Mac's dashboard offers Install an app and New app when the host can run
+// them, and still offers no other grant. Bug that fails it: the Apps page hiding
+// its Install or New app row on the Mac because every grant reads false there.
+func TestMacDashboardOffersInstallAndNewAppButNoOtherGrant(t *testing.T) {
 	a := &app{shell: true}
-	s := appcore.Snapshot{Host: appcore.HostState{Can: map[string]bool{"app.install": true, "folder.serve": true}}}
+	s := appcore.Snapshot{Host: appcore.HostState{Can: map[string]bool{"app.install": true, "app.new": true, "folder.serve": true}}}
 	view := (&dashboardApp{a: a}).view(s)
 	if !view.Host.Can["app.install"] {
 		t.Fatal("the Mac dashboard hides Install an app")
+	}
+	if !view.Host.Can["app.new"] {
+		t.Fatal("the Mac dashboard hides New app")
 	}
 	if view.Host.Can["folder.serve"] {
 		t.Fatal("the Mac dashboard offers folder.serve, which needs the Mac app's dialog")
 	}
 	a.shell = false
-	if (&dashboardApp{a: a}).view(s).Host.Can["app.install"] {
+	other := (&dashboardApp{a: a}).view(s)
+	if other.Host.Can["app.install"] {
 		t.Fatal("a dashboard with no Mac app and no dialogs of its own offers Install an app")
+	}
+	if other.Host.Can["app.new"] {
+		t.Fatal("a dashboard with no Mac app and no dialogs of its own offers New app")
+	}
+}
+
+// New app from the Mac's dashboard runs with the sentence and the folder alone:
+// it refuses for want of an AI tool, not for want of confirmation. Bug that
+// fails it: the Mac sending New app down the page-grant path, which answers
+// RefuseNeedsConfirmation.
+func TestMacDashboardNewAppRuns(t *testing.T) {
+	restore := newAppEngineReady
+	newAppEngineReady = func(*app) bool { return false }
+	t.Cleanup(func() { newAppEngineReady = restore })
+	t.Setenv("MOCK_MODEL", "")
+
+	r := newBridgeRig(t, appBridgeHTML)
+	a := r.a
+	a.shell = true
+	a.nativeGrants = false
+	newAppWorkspace(t, a)
+
+	_, refusal := a.do(context.Background(), coreAction(t, "dash-new", "app.new", map[string]any{"prompt": "a focus timer"}), ChannelDashboard)
+	if refusal == nil || refusal.Code != appcore.RefuseNoAITool {
+		t.Fatalf("New app from the Mac dashboard = %+v, want %q", refusal, appcore.RefuseNoAITool)
 	}
 }

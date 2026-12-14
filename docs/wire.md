@@ -344,7 +344,11 @@ fi
 
 `ai-edit` is built in. For every `.html` and `.htmlclay` document, `/_/meta` lists
 `{ "name": "ai-edit", "state": "ready" }` after the declared helpers, or `"unavailable"` when
-AI Editing is turned off in the tray. HTML Clay answers it itself: it needs no declaration or
+AI Editing is turned off in the tray, when no AI tool is set up on the computer and no live agent
+session is bound to the file, or when the person has not allowed this document yet. A helper entry
+may also carry `note`, the host's sentence the page shows instead of one of its own, such as
+`No AI tool is set up yet. Install Claude Code, Codex or Antigravity CLI, then try again.` HTML Clay
+answers `ai-edit` itself: it needs no declaration or
 approval, never occupies the handler slot, and runs one request per document at a time. On a
 loose file's site it requires the document's `Save-Token`; in a served folder no token exists, so
 it admits the document's page and refuses a local process. A document that declares a helper
@@ -359,7 +363,7 @@ found after the login PATH lookup and its one retry, `ai-edit` runs the other bu
 instead and says so first: `Claude Code isn't installed, editing with Codex`, or
 `Codex isn't installed, editing with Claude Code` for a Codex default. Fable reports as Claude Code
 there, because that is the program it needs. When both programs are missing the request fails with
-`engine_unavailable` and `Neither Claude Code nor Codex is installed. Install one and sign in.` A
+`engine_unavailable` and `No AI tool is set up yet. Install Claude Code, Codex or Antigravity CLI, then try again.` A
 request that names its agent explicitly never falls back, and neither does an engine configured by
 hand.
 

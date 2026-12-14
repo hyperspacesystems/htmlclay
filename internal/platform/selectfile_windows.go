@@ -20,8 +20,8 @@ func selectFile(prompt, dir string) (string, bool, error) {
 }
 
 // chooseFile is the document picker: the same dialog with the document types.
-func chooseFile(title string) (string, bool, error) {
-	return pickFile(title, "", documentFilter)
+func chooseFile(title, dir string) (string, bool, error) {
+	return pickFile(title, dir, documentFilter)
 }
 
 func pickFile(prompt, dir, filter string) (string, bool, error) {

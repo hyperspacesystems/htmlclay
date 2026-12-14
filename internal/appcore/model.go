@@ -704,9 +704,12 @@ const SyncKeyUnreadable = "unreadable"
 
 // AIEditTool is one choice in the AI editing tool picker.
 type AIEditTool struct {
-	ID           string   `json:"id"`
-	Custom       bool     `json:"custom"`
-	Found        bool     `json:"found"`
+	ID     string `json:"id"`
+	Custom bool   `json:"custom"`
+	Found  bool   `json:"found"`
+	// ScriptOnly is a Windows install HTML Clay found only as a .cmd or .bat
+	// script, which it will not run: the tool is set up, so a page may send.
+	ScriptOnly   bool     `json:"-"`
 	Model        string   `json:"model"`
 	DefaultModel string   `json:"defaultModel"`
 	Models       []string `json:"models"`

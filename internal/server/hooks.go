@@ -97,6 +97,12 @@ type Hooks struct {
 	AIEditFor func(document string) (on, ask bool)
 	// AskAIEdit raises the AI editing question for document. Nil asks nothing.
 	AskAIEdit func(document string)
+	// AIToolReady reports whether an AI tool (built in or custom) is set up on
+	// this computer. Nil means one is.
+	AIToolReady func() bool
+	// AgentSessionBound reports whether a live agent session is bound to
+	// document. Nil binds none.
+	AgentSessionBound func(document string) bool
 	// AIEditFiles answers whether document's AI requests may attach its sibling
 	// files. Nil means none may: a request attaches the page alone.
 	AIEditFiles func(document string) bool

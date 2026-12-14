@@ -31,7 +31,7 @@ func (a *app) doTrayMenu(id string) {
 	var refusal *appcore.Refusal
 	switch id {
 	case appcore.MenuOpenFile:
-		path, ok, err := platform.ChooseFile("Open a file")
+		path, ok, err := platform.ChooseFile("Open a file", "")
 		if err != nil {
 			a.rt.logger.Printf("Could not show the file chooser: %v", err)
 			refusal = &appcore.Refusal{Code: appcore.RefuseFailed}
@@ -39,7 +39,7 @@ func (a *app) doTrayMenu(id string) {
 			a.openFile(path)
 		}
 	case appcore.MenuInstallApp:
-		path, ok, err := a.selectFileWith(appcore.TextGrantInstallPick)
+		path, ok, err := a.selectFileInFolder(a.workspacePickFolder(), appcore.TextInstallAppPicker)
 		if err != nil {
 			a.rt.logger.Printf("Could not show the file chooser: %v", err)
 			refusal = &appcore.Refusal{Code: appcore.RefuseFailed}

@@ -56,6 +56,31 @@ func TestCatalogIsTheServiceTreesListedTemplates(t *testing.T) {
 	}
 }
 
+// TestBlankTemplateOpensInEdit guards that the file Home calls Blank opens for
+// its owner in edit mode and saves itself, so a new HTML file app starts
+// editable instead of read-only.
+func TestBlankTemplateOpensInEdit(t *testing.T) {
+	blank, ok := Template("blank")
+	if !ok {
+		t.Fatal("Template(\"blank\") answered nothing")
+	}
+	start := bytes.Index(blank, []byte("<html"))
+	if start < 0 {
+		t.Fatalf("blank.html has no <html> tag: %q", blank)
+	}
+	end := bytes.IndexByte(blank[start:], '>')
+	if end < 0 {
+		t.Fatalf("blank.html's <html> tag never ends: %q", blank)
+	}
+	tag := blank[start : start+end]
+	if !bytes.Contains(tag, []byte(`opens-in="edit"`)) {
+		t.Fatalf("blank.html opens read-only: %q", tag)
+	}
+	if !bytes.Contains(tag, []byte("autosave")) {
+		t.Fatalf("blank.html does not save itself: %q", tag)
+	}
+}
+
 func TestOfflineRuntimeMatchesGoLock(t *testing.T) {
 	type lock struct {
 		Selected string   `json:"selected"`

@@ -204,7 +204,7 @@ func TestInstallFromScreens(t *testing.T) {
 			t.Errorf("%s installed as %+v, want the page's %+v", path, got, want)
 		}
 	}
-	if len(prompts) != 2 || prompts[0] != appcore.TextGrantInstallPick || prompts[1] != appcore.TextGrantInstallPick {
+	if len(prompts) != 2 || prompts[0] != appcore.TextInstallAppPicker || prompts[1] != appcore.TextInstallAppPicker {
 		t.Errorf("the pickers asked %q", prompts)
 	}
 }

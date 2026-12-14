@@ -4,6 +4,6 @@ package platform
 
 import "errors"
 
-func chooseFile(title string) (string, bool, error) {
+func chooseFile(title, dir string) (string, bool, error) {
 	return "", false, errors.ErrUnsupported
 }

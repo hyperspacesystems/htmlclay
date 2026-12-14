@@ -147,6 +147,8 @@ type fakePolicy struct {
 	aiOn         bool
 	aiAsk        bool
 	aiFiles      bool
+	toolReady    bool
+	bound        bool
 	appInstalled map[string]bool
 	relayBlocked map[string]bool
 	asked        []string
@@ -164,6 +166,8 @@ func (p *fakePolicy) AskAIEdit(document string) {
 	p.asked = append(p.asked, document)
 }
 func (p *fakePolicy) AIEditFiles(string) bool                       { return p.aiFiles }
+func (p *fakePolicy) AIToolReady() bool                             { return p.toolReady }
+func (p *fakePolicy) AgentSessionBound(string) bool                 { return p.bound }
 func (p *fakePolicy) AIEditEngines() (string, map[string][]string)  { return "", nil }
 func (p *fakePolicy) AIEditModels() map[string]string               { return nil }
 func (p *fakePolicy) AIEditEfforts() map[string]string              { return nil }

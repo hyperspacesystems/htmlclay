@@ -40,7 +40,8 @@ type HelperMeta struct {
 	State string `json:"state"`
 	// Sessions says this document may send to agent sessions from its own
 	// Cmd+J bar.
-	Sessions bool `json:"sessions,omitempty"`
+	Sessions bool   `json:"sessions,omitempty"`
+	Note     string `json:"note,omitempty"`
 }
 
 type AIEditRun struct {
@@ -84,6 +85,24 @@ type AgentSessionPolicy interface {
 	ListAgentSessions(ctx context.Context, document, root, docURL string) (any, error)
 	RunAgentSessionTurn(ctx context.Context, req SessionTurnRequest, status func(text string)) (SessionTurnResult, error)
 	UndoAgentSessionTurn(ctx context.Context, document, turnID string) error
+}
+
+// AIToolPolicy is a policy that knows whether an AI tool is set up on this
+// computer and whether a live agent session is bound to a document. A policy
+// without it is taken to have a tool.
+type AIToolPolicy interface {
+	AIToolReady() bool
+	AgentSessionBound(document string) bool
+}
+
+// aiToolMissing reports that nothing could answer an AI request for file: no AI
+// tool is set up, and no live agent session is bound to it.
+func (s *Core) aiToolMissing(file string, sessions bool) bool {
+	tp, ok := s.policy.(AIToolPolicy)
+	if !ok || tp.AIToolReady() {
+		return false
+	}
+	return !(sessions && tp.AgentSessionBound(file))
 }
 
 // SessionTurnRequest is one Cmd+J turn as the page describes it. The page names
@@ -133,6 +152,9 @@ func (s *Core) aiEditMeta(file string) (HelperMeta, bool) {
 	meta := HelperMeta{Name: aiedit.HelperName, State: state}
 	if sp, ok := s.agentSessions(); ok && sp.AgentSessionsOffered(file) {
 		meta.Sessions = true
+	}
+	if meta.State == "ready" && s.aiToolMissing(file, meta.Sessions) {
+		meta.State, meta.Note = "unavailable", aiedit.NoToolText
 	}
 	return meta, true
 }

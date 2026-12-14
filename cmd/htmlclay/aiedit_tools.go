@@ -8,6 +8,7 @@ import (
 
 	"github.com/panphora/htmlclay/internal/aiedit"
 	"github.com/panphora/htmlclay/internal/appcore"
+	"github.com/panphora/htmlclay/internal/runner"
 )
 
 // aiToolsFresh is how long the tool list is reused: finding Claude and Codex
@@ -18,6 +19,18 @@ type aiToolsCache struct {
 	mu    sync.Mutex
 	at    time.Time
 	tools []appcore.AIEditTool
+	// refreshAt is when the login PATH was last resolved again for a tool
+	// installed after start, and refreshing is that lookup still running.
+	refreshAt  time.Time
+	refreshing bool
+}
+
+// aiToolReady reports whether any AI tool, built in or custom, is found on
+// this computer, from the cached tool list. A Windows script-only install does
+// not count: the runner refuses it, so Cmd+J, Home and Settings all say no AI
+// tool is set up.
+func (a *app) aiToolReady() bool {
+	return slices.ContainsFunc(a.aiEditTools(), func(t appcore.AIEditTool) bool { return t.Found })
 }
 
 // aiEditTools is the tool picker's list: Claude and Codex as found on the
@@ -34,6 +47,7 @@ func (a *app) aiEditTools() []appcore.AIEditTool {
 				ID:            t.ID,
 				Custom:        t.Custom,
 				Found:         t.Found,
+				ScriptOnly:    t.ScriptOnly,
 				Model:         models[t.ID],
 				DefaultModel:  t.DefaultModel,
 				Models:        t.Models,
@@ -45,8 +59,30 @@ func (a *app) aiEditTools() []appcore.AIEditTool {
 			})
 		}
 		a.aiTools.tools, a.aiTools.at = tools, time.Now()
+		if a.aiToolsEnv == nil && !slices.ContainsFunc(tools, func(t appcore.AIEditTool) bool {
+			return !t.Custom && (t.Found || t.ScriptOnly)
+		}) {
+			a.startAIToolsRefresh()
+		}
 	}
 	return append([]appcore.AIEditTool(nil), a.aiTools.tools...)
+}
+
+// startAIToolsRefresh resolves the login PATH again in the background, so a
+// tool the person installs while HTML Clay runs shows up without a restart.
+// One runs at a time and they are a fresh period apart, and it never holds the
+// cache while the login shell runs. The caller holds a.aiTools.mu.
+func (a *app) startAIToolsRefresh() {
+	if a.aiTools.refreshing || time.Since(a.aiTools.refreshAt) <= aiToolsFresh {
+		return
+	}
+	a.aiTools.refreshing, a.aiTools.refreshAt = true, time.Now()
+	go func() {
+		runner.RefreshLoginEnv()
+		a.aiTools.mu.Lock()
+		a.aiTools.tools, a.aiTools.refreshing = nil, false
+		a.aiTools.mu.Unlock()
+	}()
 }
 
 func (a *app) forgetAITools() {

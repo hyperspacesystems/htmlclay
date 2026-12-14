@@ -1146,6 +1146,9 @@ func (d *dashboardApp) view(s appcore.Snapshot) appcore.Snapshot {
 	if d.a.shell {
 		// The Mac app shows its own chooser for Install an app (chooseAppInShell).
 		view.Host.Can["app.install"] = s.Host.Can["app.install"]
+		// New app lives on the dashboard's Apps page since 2.3.1; the sentence and the
+		// folder are all it takes, as on Windows and Linux (directGrantFields).
+		view.Host.Can["app.new"] = s.Host.Can["app.new"]
 	}
 	return view
 }

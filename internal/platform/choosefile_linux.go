@@ -9,19 +9,26 @@ import (
 	"strings"
 )
 
-func chooseFile(title string) (string, bool, error) {
+func chooseFile(title, dir string) (string, bool, error) {
 	if bin, err := exec.LookPath("zenity"); err == nil {
-		return runChooser(exec.Command(bin, zenityFileArgs(title)...))
+		return runChooser(exec.Command(bin, zenityFileArgs(title, dir)...))
 	}
 	if bin, err := exec.LookPath("kdialog"); err == nil {
-		home, _ := os.UserHomeDir()
-		return runChooser(exec.Command(bin, "--title", title, "--getopenfilename", home, "*.htmlclay *.html *.htm|HTML files"))
+		start := dir
+		if start == "" {
+			start, _ = os.UserHomeDir()
+		}
+		return runChooser(exec.Command(bin, "--title", title, "--getopenfilename", start, "*.htmlclay *.html *.htm|HTML files"))
 	}
 	return "", false, errors.New("no native dialog tool (zenity or kdialog) found")
 }
 
-func zenityFileArgs(title string) []string {
-	return []string{"--file-selection", "--title=" + title, "--file-filter=HTML files | *.htmlclay *.html *.htm"}
+func zenityFileArgs(title, dir string) []string {
+	args := []string{"--file-selection", "--title=" + title, "--file-filter=HTML files | *.htmlclay *.html *.htm"}
+	if dir != "" {
+		args = append(args, "--filename="+dir+"/")
+	}
+	return args
 }
 
 // runChooser runs a chooser that prints the path and exits 0, or exits 1 when

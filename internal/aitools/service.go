@@ -10,6 +10,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/panphora/htmlclay/internal/aiedit"
 )
 
 const (
@@ -172,7 +174,7 @@ func (s *Service) Pick(ctx context.Context, engine, preferred string) (Installed
 		}
 		return Installed{}, fail(CodeEngineUnsupported, Label(engine)+" is not installed on this computer.")
 	}
-	return Installed{}, fail(CodeEngineUnsupported, "No AI agent is installed on this computer. Install Claude Code, Codex or Gemini (agy) and sign in to it, then try again.")
+	return Installed{}, fail(CodeEngineUnsupported, aiedit.NoToolText)
 }
 
 // version asks once per program file, again when the file changed.

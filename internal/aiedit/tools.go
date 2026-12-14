@@ -16,9 +16,12 @@ const CustomEngine = "custom"
 // Tool is one AI tool a person can pick: a built-in agent found on this
 // computer, or a command they set up themselves.
 type Tool struct {
-	ID           string
-	Custom       bool
-	Found        bool
+	ID     string
+	Custom bool
+	Found  bool
+	// ScriptOnly is a Windows install that is only a .cmd or .bat shim, which
+	// AI editing will not run. Found stays false for it.
+	ScriptOnly   bool
 	DefaultModel string
 	Models       []string
 	// DefaultEffort and Efforts are the tool's reasoning effort setting; Efforts
@@ -86,6 +89,7 @@ func Tools(engines map[string][]string, env []string) []Tool {
 		e := builtins[name]
 		program, _ := engineProgram(e)
 		_, err := lookPath(program, env)
+		scriptOnly := errors.Is(err, errScriptOnly)
 		var modelEfforts map[string][]string
 		if perModel := toolModelEfforts[name]; len(perModel) > 0 {
 			modelEfforts = make(map[string][]string, len(perModel))
@@ -96,6 +100,7 @@ func Tools(engines map[string][]string, env []string) []Tool {
 		tools = append(tools, Tool{
 			ID:            name,
 			Found:         err == nil,
+			ScriptOnly:    scriptOnly,
 			DefaultModel:  e.model,
 			Models:        append([]string(nil), toolModels[name]...),
 			DefaultEffort: e.effort,

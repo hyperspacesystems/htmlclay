@@ -368,6 +368,7 @@ public final class WindowManager: NSObject, NSWindowDelegate {
                             self?.openBundledDashboard()
                         })
         }.environment(model))
+        welcome?.title = Strings.Welcome.windowTitle
         present(welcome)
     }
 

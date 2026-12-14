@@ -68,6 +68,12 @@ func (h agentHost) GetBinding(ctx context.Context, path string) (agentlane.Sessi
 	return sessionBinding(b), true, nil
 }
 
+// agentSessionBound reports whether a live agent session is bound to document.
+func (a *app) agentSessionBound(document string) bool {
+	_, ok := a.sessionBindings().ForPath(canonicalPath(document))
+	return ok
+}
+
 // DeleteBinding forgets one link.
 func (h agentHost) DeleteBinding(ctx context.Context, id string) (bool, error) {
 	if err := ctx.Err(); err != nil {

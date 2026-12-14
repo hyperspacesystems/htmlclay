@@ -309,8 +309,8 @@ func TestPageToolMissingEngine(t *testing.T) {
 	if got := errorCode(t, err); got != "engine_unavailable" {
 		t.Fatalf("code = %q, want engine_unavailable", got)
 	}
-	if message := err.Error(); !strings.Contains(message, "Install one and sign in") {
-		t.Fatalf("message = %q, want setup guidance", message)
+	if message := err.Error(); message != NoToolText {
+		t.Fatalf("message = %q, want %q", message, NoToolText)
 	}
 }
 

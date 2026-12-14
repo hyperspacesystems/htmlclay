@@ -270,6 +270,8 @@ var RefusalText = map[string]string{
 	RefuseFinishInSettings:      "Windows still opens .htmlclay files with another app. Choose HTML Clay in the Windows Settings page that just opened.",         // copy: refusal, Settings Files, after Make default opened Windows Settings because another app still holds .htmlclay, max 140 chars
 	// copy: refusal when an installed app cannot open because HTML file apps are turned off (Settings, the tray panel, a page's Open in app), max 140 chars
 	RefuseAppsOff: "HTML file apps are turned off. Turn Allow HTML file apps back on in Settings, Apps first.",
+	// COPY:C19.newApp, the same sentence as aiedit.NoToolText (a test holds them equal)
+	RefuseNoAITool: "No AI tool is set up yet. Install Claude Code, Codex or Antigravity CLI, then try again.",
 	// A folder rule's reason, when an action runs into it.
 	WhyIdentityChanged:    TextWhyServeIdentityChanged,
 	WhyNotOnComputer:      TextWhyNotOnComputer,
@@ -353,7 +355,6 @@ const (
 	TextGrantRelinkPick        = "Choose where this folder moved."
 	TextGrantTeamPick          = "Choose where this team folder goes on your Mac."
 	TextGrantOpenPick          = "Choose a file to open in HTML Clay"
-	TextGrantInstallPick       = "Choose an HTML file to install as an app"
 	TextGrantConnectTitle      = "Connect Hyperclay"
 	TextGrantConnectMessage    = "Paste your sync key (starts with hcsk_) from hyperclay.com/dashboard.\n\nNothing syncs until you pick a folder."
 	TextGrantProgramPick       = "Choose the program file that HTML files may run."
@@ -375,3 +376,6 @@ const (
 	TextGrantDangerOn          = "Treat every HTML file app from somewhere else as your own?\n\nA downloaded app could quietly read what you copy (passwords, bank details, messages), use your AI account, change its own code without asking, reach any web address, and after one click on Full access run programs that read, change, delete or send away any file. A page still reaches only its own file unless you added its folder, Full access still asks once per app, and turning this off puts every check back."
 	TextGrantDangerOnYes       = "Turn On"
 )
+
+// COPY:C27.picker
+const TextInstallAppPicker = "Choose an HTML file (.htmlclay or .html) to install as its own app"

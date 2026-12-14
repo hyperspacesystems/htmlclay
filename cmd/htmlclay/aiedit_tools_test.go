@@ -5,10 +5,12 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 
 	"github.com/panphora/htmlclay/internal/appcore"
 	"github.com/panphora/htmlclay/internal/config"
+	"github.com/panphora/htmlclay/internal/runner"
 )
 
 func TestCustomCommandMustExist(t *testing.T) {
@@ -54,6 +56,28 @@ func TestCustomCommandBecomesTheTool(t *testing.T) {
 	if !found {
 		t.Fatal("the tool picker does not list the custom command")
 	}
+}
+
+// TestAIEditToolAppearsAfterItIsInstalled guards that a person who installs a
+// tool while HTML Clay runs sees it without a restart: the first lookup against
+// the login PATH finds nothing, and the background refresh resolves that PATH
+// again after the install. Bug that fails it: a tool list that is never looked
+// up again, so the picker and every page keep saying no tool is set up.
+func TestAIEditToolAppearsAfterItIsInstalled(t *testing.T) {
+	a := newTestApp(t, t.TempDir())
+	tools := t.TempDir()
+	writeTestProgram(t, tools, "claude", 0o755)
+	var lookups atomic.Int32
+	t.Cleanup(runner.SetLoginPathForTest(func() string {
+		if lookups.Add(1) == 1 {
+			return t.TempDir()
+		}
+		return tools
+	}))
+	if a.aiToolReady() {
+		t.Fatal("the app reads a tool on a PATH that has none")
+	}
+	waitFor(t, "the installed tool to be found", a.aiToolReady)
 }
 
 func TestAIEditToolPreferenceRefusesUnknown(t *testing.T) {

@@ -47,6 +47,12 @@ func (p servedWirePolicy) AIEditEfforts() map[string]string {
 	return p.a.rt.cfg.AIEditEfforts()
 }
 
+func (p servedWirePolicy) AIToolReady() bool { return p.a.aiToolReady() }
+
+func (p servedWirePolicy) AgentSessionBound(document string) bool {
+	return p.a.agentSessionBound(document)
+}
+
 func (p servedWirePolicy) AgentSessionsOffered(document string) bool {
 	return p.a.AgentSessionsOffered(document)
 }
@@ -65,3 +71,4 @@ func (p servedWirePolicy) UndoAgentSessionTurn(ctx context.Context, document, tu
 
 var _ wire.Policy = servedWirePolicy{}
 var _ wire.AgentSessionPolicy = servedWirePolicy{}
+var _ wire.AIToolPolicy = servedWirePolicy{}

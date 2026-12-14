@@ -7,8 +7,10 @@ public enum Strings {
     public enum Panel {
         public static let openDashboard = "Open dashboard"
         public static let recentDocuments = "Recent HTML files"
-        public static let noDocumentsTitle = "No HTML files yet"
-        public static let noDocumentsSub = "Double-click any .htmlclay file in Finder."
+        // COPY:C27.empty
+        public static let noDocumentsTitle = "No recent HTML files"
+        // COPY:C27.empty
+        public static let noDocumentsSub = "Files you open from Finder or the dashboard show up here."
         public static let openAFile = "Open a file…"
         public static let installAnApp = "Install an app…"
         public static let startFromTemplate = "Start from a template"
@@ -28,10 +30,12 @@ public enum Strings {
         public static func panelRunningAIRow(engine: String, duration: String) -> String { Apps.runningAIRow(engine: engine, duration: duration) }
         public static let panelStop = "Stop"
         public static func panelRunningServiceRow(duration: String) -> String { Apps.runningServiceRow(duration: duration) }
-        public static let askAINoEngineNotice = "Ask AI uses your AI Editing engine, and none is set up yet."
+        // COPY:C19
+        public static let askAINoEngineNotice = "No AI tool is set up yet. Install Claude Code, Codex or Antigravity CLI, then try again."
         public static func followedCodeChanged(_ app: String) -> String { "\(app)'s code changed; full access still follows it" }
         public static let followedShowActivity = "Show Activity"
-        public static let newAppNoEngine = "New apps use your AI Editing engine, and none is set up yet."
+        // COPY:C19
+        public static let newAppNoEngine = "No AI tool is set up yet. Install Claude Code, Codex or Antigravity CLI, then try again."
         public static let openAIEditingSettings = "Open AI Editing Settings"
         public static func documentSubtitle(place: String, opened: String) -> String { "\(droppingHome(place)) · \(opened)" }
         public static func syncing(_ count: Int, username: String) -> String { "Syncing \(count) \(count == 1 ? "file" : "files")… · @\(username)" }
@@ -69,6 +73,8 @@ public enum Strings {
     }
     public enum Welcome {
         public static let appName = "HTML Clay"
+        // COPY:C27.title
+        public static let windowTitle = "Welcome to HTML Clay"
         public static let title = "Build software in a single HTML file"
         public static let lead = "Open or create any HTML file with whatever interface you want. It saves changes straight back into itself, talks to local tools on your Mac, and syncs live with Hyperclay."
         public static let filesTitle = "Any interface you can imagine"
@@ -111,6 +117,8 @@ public enum Strings {
         public static let dangerOnMessage = "A downloaded app could quietly read what you copy (passwords, bank details, messages), use your AI account, change its own code without asking, reach any web address, and after one click on Full access run programs that read, change, delete or send away any file. A page still reaches only its own file unless you added its folder, Full access still asks once per app, and turning this off puts every check back."
         public static let dangerOnConfirm = "Turn On"
         public static let dangerOnNotice = "HTML file apps from somewhere else act as yours until you turn this off."
+        // COPY:C27.picker
+        public static let installPickerMessage = "Choose an HTML file (.htmlclay or .html) to install as its own app"
         public static let installedTitle = "Installed apps"
         public static let empty = "Open an HTML file and choose Install as app… in its menu to add it here."
         public static let missingBadge = "HTML file missing"
@@ -637,7 +645,8 @@ public enum Strings {
             default: return effort
             }
         }
-        public static let aiNoTools = "Claude, Codex, and Gemini (agy) were not found on this Mac. Install any of them, or set up a custom command below."
+        // COPY:C19
+        public static let aiNoTools = "No AI tool is set up yet. Install Claude Code, Codex or Antigravity CLI, or set a custom command above."
         public static let aiCustomTitle = "Custom command"
         public static let aiCustomSub = "Use any other command line tool on this Mac"
         public static let aiCustomButton = "Configure…"
@@ -903,7 +912,7 @@ public enum Strings {
         }
         public static let installNoAddresses = "It can't reach any websites."
         public static func aiReadRunning(_ engine: String) -> String { "\(engine) is reading this HTML file now. Anything it finds will show here, and you do not have to wait to choose." }
-        public static let aiReadNoTool = "The AI read did not run because no AI tool (Claude Code, Codex or Gemini) was found on this Mac. Install one and sign in to use it."
+        public static let aiReadNoTool = "The AI read did not run because no AI tool (Claude Code, Codex or Antigravity CLI) was found on this Mac. Install one and sign in to use it."
         public static let aiReadTooLarge = "This HTML file is too large for the AI read, so it was not read."
         public static func aiReadFailed(_ engine: String) -> String { "The AI read by \(engine) did not finish (it may be signed out, offline or too slow), so there are no notes about this HTML file." }
         public static func aiReadFound(_ engine: String) -> String { "\(engine) found these items and HTML Clay checked them in the HTML file. Weigh this advice before you choose:" }

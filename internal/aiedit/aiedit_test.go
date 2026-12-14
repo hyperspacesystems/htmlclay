@@ -829,7 +829,7 @@ func TestBothAgentsMissing(t *testing.T) {
 	if code := errorCode(t, err); code != "engine_unavailable" {
 		t.Fatalf("code = %q", code)
 	}
-	want := "None of Claude Code, Codex, or Gemini (agy) is installed. Install one and sign in."
+	want := NoToolText
 	if err.Error() != want {
 		t.Fatalf("message = %q, want %q", err.Error(), want)
 	}

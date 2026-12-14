@@ -262,6 +262,8 @@ func (a *app) buildSite(anchor, key string, trusted bool) *site {
 		TrustFolder:          a.trustFromPrompt,
 		TrustRequest:         a.trustFromPage,
 		AIEditFor:            a.aiEditFor,
+		AIToolReady:          a.aiToolReady,
+		AgentSessionBound:    a.agentSessionBound,
 		AskAIEdit:            a.askAIEdit,
 		AIEditFiles:          a.aiEditFiles,
 		NoteAIEditResult:     a.noteAIEditResult,

@@ -16,6 +16,10 @@ import (
 
 const HelperName = "ai-edit"
 
+// NoToolText is the one message for "no AI tool is set up", everywhere HTML Clay says it.
+// COPY:C19
+const NoToolText = "No AI tool is set up yet. Install Claude Code, Codex or Antigravity CLI, then try again."
+
 const systemPrompt = `You edit one HTML element on a static page.
 Reply with exactly one complete element: the revised version of the element you are given, keeping its tag and every attribute it already has (id, class, data-*).
 Output raw HTML only, no markdown fences, no commentary before or after. Your reply is morphed into the live page verbatim.
@@ -402,7 +406,7 @@ func Run(ctx context.Context, p Payload, o Options, progress func(text string)) 
 			if scriptEngine != nil {
 				return Result{}, scriptOnlyError(*scriptEngine)
 			}
-			return Result{}, &Error{Code: "engine_unavailable", Message: "None of Claude Code, Codex, or Gemini (agy) is installed. Install one and sign in."}
+			return Result{}, &Error{Code: "engine_unavailable", Message: NoToolText}
 		}
 		status(fmt.Sprintf("%s isn't installed, editing with %s", programLabel(chosen), statusLabel(other)))
 		chosen, program, bin = o.choose(other), otherProgram, otherBin

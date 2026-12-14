@@ -429,7 +429,7 @@ func chooseAgent(def string, configured map[string][]string, env []string, fallb
 			}
 		}
 		if !foundOther {
-			return engine{}, "", nil, &Error{Code: "engine_unavailable", Message: "None of Claude Code, Codex, or Gemini (agy) is installed. Install one and sign in."}
+			return engine{}, "", nil, &Error{Code: "engine_unavailable", Message: NoToolText}
 		}
 		if say != nil {
 			say(chosen, other)

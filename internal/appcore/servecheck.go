@@ -151,6 +151,8 @@ const (
 	// RefuseAppsOff is an app action refused because HTML file apps are turned
 	// off in Settings.
 	RefuseAppsOff = "apps-off"
+	// RefuseNoAITool is New app refused because no AI tool is set up.
+	RefuseNoAITool = "no-ai-tool"
 	// RefuseStillRunning is an action that is already running; the answer comes
 	// when its effects finish.
 	RefuseStillRunning = "still-running"

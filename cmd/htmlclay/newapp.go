@@ -51,7 +51,7 @@ const newAppSystem = `You write one complete HTML file that works as a small app
 Answer with the HTML file only. Start with <!DOCTYPE html> and end with </html>. No Markdown fences and no words before or after it.
 
 The file:
-- Starts with <html lang="en" autosave> so HTML Clay saves it by itself.
+- Starts with <html lang="en" autosave opens-in="edit"> so HTML Clay saves it by itself and the person can change it right away.
 - Loads ClayJS in <head> with exactly <script src="https://clayjs.com/v1/clay.js"></script> and loads nothing else from outside: no other scripts, stylesheets, fonts or images. All CSS goes in one <style> element and all other JavaScript in inline <script> elements.
 - Has a <title> that names the app in two or three words.
 - Keeps every piece of the person's data in the page itself, because the saved HTML is the record: text in elements, settings in attributes, and form controls marked with the persist attribute. Each repeated item gets a data-id. Never keep data in localStorage, IndexedDB or cookies.
@@ -80,8 +80,20 @@ func newAppSystemFor(goos string) string {
 var (
 	htmlStart = regexp.MustCompile(`(?i)<!doctype\s+html|<html[\s>]`)
 	htmlEnd   = regexp.MustCompile(`(?i)</html\s*>`)
-	errNoHTML = errors.New("the answer held no HTML file")
+	htmlTag   = regexp.MustCompile(`(?i)<html[\s>]`)
+	// opensInTag finds an opens-in attribute on a start tag; attributes are
+	// preceded by whitespace, so a longer name that ends in it does not count.
+	opensInTag = regexp.MustCompile(`(?i)\sopens-in\s*=`)
+	errNoHTML  = errors.New("the answer held no HTML file")
 )
+
+// newAppEngineReady says whether New app has an AI tool to write with; a test
+// replaces it, since the real answer reads the login PATH.
+var newAppEngineReady = func(a *app) bool {
+	def, engines := a.rt.cfg.AIEditEngines()
+	_, ready, _ := aiedit.AskReady(def, engines, false)
+	return ready
+}
 
 // startNewApp is app.new: it starts writing, or says why it cannot.
 func (a *app) startNewApp(sentence, folder string) *appcore.Refusal {
@@ -100,10 +112,9 @@ func (a *app) startNewApp(sentence, folder string) *appcore.Refusal {
 	if refusal != nil {
 		return refusal
 	}
-	def, engines := a.rt.cfg.AIEditEngines()
-	if _, ready, _ := aiedit.AskReady(def, engines, false); !ready && os.Getenv("MOCK_MODEL") != "1" {
+	if !newAppEngineReady(a) && os.Getenv("MOCK_MODEL") != "1" {
 		a.setNotice("new-app-no-engine")
-		return nil
+		return &appcore.Refusal{Code: appcore.RefuseNoAITool}
 	}
 	if d.notice() == "new-app-no-engine" {
 		a.setNotice("")
@@ -212,11 +223,29 @@ func newAppHTML(text string) ([]byte, error) {
 	if start == nil || len(ends) == 0 || ends[len(ends)-1][1] <= start[0] {
 		return nil, errNoHTML
 	}
-	doc := text[start[0]:ends[len(ends)-1][1]]
+	doc := openNewAppInEdit(text[start[0]:ends[len(ends)-1][1]])
 	if len(doc) > newAppMaxFile {
 		return nil, fmt.Errorf("the HTML file is %d bytes, more than %d", len(doc), newAppMaxFile)
 	}
 	return []byte(doc + "\n"), nil
+}
+
+// openNewAppInEdit makes a new app open for editing: an <html> start tag the
+// engine wrote without opens-in gets opens-in="edit". A file that says where to
+// open keeps its word, and every other byte of the answer is left as it was.
+func openNewAppInEdit(doc string) string {
+	tag := htmlTag.FindStringIndex(doc)
+	if tag == nil {
+		return doc
+	}
+	end := strings.IndexByte(doc[tag[0]:], '>')
+	if end < 0 {
+		return doc
+	}
+	if opensInTag.MatchString(doc[tag[0] : tag[0]+end]) {
+		return doc
+	}
+	return doc[:tag[0]+end] + ` opens-in="edit"` + doc[tag[0]+end:]
 }
 
 // pinNewAppScripts pins or copies in any https script the engine added besides
