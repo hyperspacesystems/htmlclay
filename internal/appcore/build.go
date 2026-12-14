@@ -122,6 +122,8 @@ func Build(f Facts) Snapshot {
 		if ff.SharedService != "" {
 			folder.Shared = &FolderShared{Service: ff.SharedService, On: ff.SharedOn}
 		}
+		folder.RemoteSend = ff.RemoteSend
+		folder.RemotePasskeys = ff.RemotePasskeys
 		s.Folders = append(s.Folders, folder)
 	}
 	for _, p := range f.Programs {

@@ -39,7 +39,7 @@ const (
 
 // Need declares the admission checks required by one browser-tab capability.
 type Need struct {
-	Capability     string // "commands" | "agent.notify" | "agent.turn" | "agent.list" | "service" | "service.probe"
+	Capability     string // "commands" | "agent.notify" | "agent.remote" | "agent.turn" | "agent.list" | "service" | "service.probe"
 	RefuseApps     bool   // refuse files that are installed HTML file apps
 	RefuseShared   bool   // refuse folders with the shared switch on
 	NeedTrusted    bool   // refuse unclaimed downloaded files (OwnerElsewhere) immediately with no prompt
@@ -123,6 +123,21 @@ func AgentNotifyNeed() Need {
 		NeedTrusted:    true,
 		FolderRule:     true,
 		AskFolderClaim: true,
+	}
+}
+
+// RemoteNotifyNeed is the admission policy for a Send that came through
+// hyperclay.com. It never asks: nobody may be at this computer, so a folder
+// holding a download the person has not confirmed refuses instead of opening
+// a This File Is Mine dialog.
+func RemoteNotifyNeed() Need {
+	return Need{
+		Capability:     "agent.remote",
+		RefuseApps:     true,
+		RefuseShared:   true,
+		NeedTrusted:    true,
+		FolderRule:     true,
+		AskFolderClaim: false,
 	}
 }
 

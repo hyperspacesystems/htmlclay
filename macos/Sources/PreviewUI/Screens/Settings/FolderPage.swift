@@ -14,6 +14,7 @@ struct FolderPage: View {
     @Environment(AppModel.self) private var model
     @Environment(\.kiln) private var kiln
     @State private var alert: FolderAlert?
+    @State private var changedPasskey: FolderRemotePasskey?
     private let folderID: String
     private let actions: SettingsActions
 
@@ -63,6 +64,16 @@ struct FolderPage: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .folderConfirmations(folder: folder, alert: $alert)
+        .alert(Strings.FolderPage.remotePasskeyChangedTitle(changedPasskey?.name ?? String()),
+               isPresented: Binding(get: { changedPasskey != nil }, set: { if !$0 { changedPasskey = nil } })) {
+            Button(Strings.FolderPage.cancel, role: .cancel) { changedPasskey = nil }
+            Button(Strings.FolderPage.remotePasskeyChangedConfirm, role: .destructive) {
+                if let key = changedPasskey { model.send(.setRemotePasskey(folderID: folder.id, key: key.id, on: true, confirmed: true)) }
+                changedPasskey = nil
+            }
+        } message: {
+            Text(Strings.FolderPage.remotePasskeyChangedMessage)
+        }
     }
 
     @ViewBuilder private func problemCard(_ folder: Folder) -> some View {
@@ -169,6 +180,7 @@ struct FolderPage: View {
                 syncSection(folder)
                 KilnRowDivider()
                 sharedRow(folder)
+                remoteSendRows(folder)
             }
             HStack(spacing: 10) {
                 Button(Strings.Folders.removeFolder) {
@@ -311,6 +323,47 @@ struct FolderPage: View {
                     alert = FolderAlert(kind: .sharedOff)
                 } else {
                     model.send(.setShared(folderID: folder.id, on: on))
+                }
+            }
+            KilnRowDivider()
+        }
+    }
+
+    @ViewBuilder private func remoteSendRows(_ folder: Folder) -> some View {
+        if !folder.remoteSend.isEmpty {
+            KilnRow(title: Strings.FolderPage.remoteSendTitle,
+                    subtitle: model.snapshot.preferences.agentSessions ? Strings.FolderPage.remoteSendSub : Strings.FolderPage.remoteSendSessionsOff) { EmptyView() }
+            ForEach(folder.remoteSend, id: \.rel) { entry in
+                let toggle = FolderControls.remoteSend(entry, pending: model.pendingRemoteSend(folder.id, rel: entry.rel),
+                                                       hostCan: model.isSample || model.can(HostActionType.setRemoteSend))
+                KilnRow(title: entry.rel, subtitle: toggle.note) {
+                    Toggle(isOn: Binding(get: { toggle.value },
+                                         set: { model.send(.setRemoteSend(folderID: folder.id, rel: entry.rel, on: $0)) })) {
+                        Text(entry.rel)
+                    }
+                    .toggleStyle(KilnSwitchStyle())
+                    .disabled(!toggle.enabled)
+                }
+            }
+            if !folder.remotePasskeys.isEmpty {
+                KilnRow(title: Strings.FolderPage.remotePasskeysTitle, subtitle: Strings.FolderPage.remotePasskeysSub) { EmptyView() }
+                ForEach(folder.remotePasskeys, id: \.id) { key in
+                    let toggle = FolderControls.remotePasskey(key, pending: model.pendingRemotePasskey(folder.id, key: key.id),
+                                                              hostCan: model.isSample || model.can(HostActionType.setRemotePasskey))
+                    KilnRow(title: key.name, subtitle: toggle.note) {
+                        Toggle(isOn: Binding(get: { toggle.value },
+                                             set: { on in
+                                                 if on && key.changed {
+                                                     changedPasskey = key
+                                                 } else {
+                                                     model.send(.setRemotePasskey(folderID: folder.id, key: key.id, on: on))
+                                                 }
+                                             })) {
+                            Text(key.name)
+                        }
+                        .toggleStyle(KilnSwitchStyle())
+                        .disabled(!toggle.enabled)
+                    }
                 }
             }
             KilnRowDivider()

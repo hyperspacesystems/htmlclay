@@ -134,7 +134,9 @@ var ActionClasses = map[string]Class{
 
 	// These two are a revoke when their switch is false and a grant when it is
 	// true; ClassOf reads the argument.
-	"folder.setSynced": ClassGrant,
+	"folder.setSynced":        ClassGrant,
+	"folder.setRemoteSend":    ClassGrant,
+	"folder.setRemotePasskey": ClassGrant,
 	// The shared switch is the other way round: on makes apps ask more, so it
 	// is a revoke; off lets new code run without asking, a grant.
 	"folder.setShared": ClassGrant,
@@ -145,10 +147,10 @@ var ActionClasses = map[string]Class{
 }
 
 // ClassOf is the class of one action, reading the switch for the types whose class
-// depends on it: "on" for three of them. An unknown type is 0.
+// depends on it: "on" for four of them. An unknown type is 0.
 func ClassOf(a Action) Class {
 	class := ActionClasses[a.Type]
-	if a.Type == "folder.setSynced" || a.Type == "app.setAskAI" || a.Type == "apps.setDanger" {
+	if a.Type == "folder.setSynced" || a.Type == "folder.setRemoteSend" || a.Type == "folder.setRemotePasskey" || a.Type == "app.setAskAI" || a.Type == "apps.setDanger" {
 		var args struct {
 			On bool `json:"on"`
 		}
@@ -233,6 +235,8 @@ type Effect struct {
 	Root       string          `json:"root,omitempty"`
 	Value      json.RawMessage `json:"value,omitempty"`
 	On         bool            `json:"on,omitempty"`
+	// Rel is folder.setRemoteSend's folder, by its name inside the synced folder.
+	Rel string `json:"rel,omitempty"`
 	// Shared is folder.trust and folder.serve turning the new folder's shared
 	// switch on, from the Add Folder sheet.
 	Shared   bool     `json:"shared,omitempty"`
@@ -278,6 +282,7 @@ type actionArgs struct {
 	Value       json.RawMessage `json:"value"`
 	Shared      bool            `json:"shared"`
 	On          *bool           `json:"on"`
+	Rel         string          `json:"rel"`
 	Paused      *bool           `json:"paused"`
 	Force       bool            `json:"force"`
 	ProgramID   string          `json:"programID"`
@@ -693,6 +698,37 @@ func Plan(f Facts, a Action) ([]Effect, *Refusal) {
 			return nil, &Refusal{Code: RefuseNotAllowedNow, SubjectID: ff.ID}
 		}
 		return one(Effect{Type: a.Type, FolderID: ff.ID, Path: ff.Path, Name: ff.SharedService, On: *args.On})
+	case "folder.setRemoteSend":
+		ff, refusal := folderArg(f, args.ID)
+		if refusal != nil {
+			return nil, refusal
+		}
+		if args.On == nil {
+			return bad("on")
+		}
+		for _, row := range ff.RemoteSend {
+			if row.Rel == args.Rel {
+				return one(Effect{Type: a.Type, FolderID: ff.ID, Rel: row.Rel, On: *args.On})
+			}
+		}
+		return nil, &Refusal{Code: RefuseNotAllowedNow, SubjectID: ff.ID}
+	case "folder.setRemotePasskey":
+		ff, refusal := folderArg(f, args.ID)
+		if refusal != nil {
+			return nil, refusal
+		}
+		if args.On == nil {
+			return bad("on")
+		}
+		for _, k := range ff.RemotePasskeys {
+			if k.ID == args.Key {
+				if k.Changed && *args.On && !args.Confirmed {
+					return nil, &Refusal{Code: RefuseConfirmPasskeyChanged, SubjectID: ff.ID}
+				}
+				return one(Effect{Type: a.Type, FolderID: ff.ID, Key: k.ID, On: *args.On, Confirmed: args.Confirmed})
+			}
+		}
+		return nil, &Refusal{Code: RefuseNotAllowedNow, SubjectID: ff.ID}
 	case "folder.setSynced":
 		ff, refusal := folderArg(f, args.ID)
 		if refusal != nil {

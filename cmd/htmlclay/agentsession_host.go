@@ -107,24 +107,61 @@ func pruned(stamps []time.Time, now time.Time, window time.Duration) []time.Time
 // detached from ctx so closing the browser tab after pressing Send never kills
 // the relay subprocess, while waiters still respect their own ctx.
 func (h *agentSessionHub) single(ctx context.Context, path string, fn func(relayCtx context.Context) (int, []byte)) (int, []byte) {
+	flight, _ := h.start(ctx, path, fn)
+	if flight == nil {
+		return http.StatusOK, pageFail("rate_limited", "Too many messages sent. Wait a moment and try again.")
+	}
+	select {
+	case <-flight.done:
+		return flight.status, flight.reply
+	case <-ctx.Done():
+		return http.StatusOK, pageFail("rate_limited", "That message is still on its way.")
+	}
+}
+
+// leadResult is how lead ended.
+type leadResult int
+
+const (
+	leadAnswered leadResult = iota
+	leadRateLimited
+	leadBusy
+)
+
+// lead runs fn as a new flight for path and waits for it, but never joins a
+// flight already running there: a Send from hyperclay.com only takes the answer
+// of the relay it started. It ends busy when another flight holds path or ctx
+// ended before fn answered.
+func (h *agentSessionHub) lead(ctx context.Context, path string, fn func(relayCtx context.Context) (int, []byte)) leadResult {
+	flight, started := h.start(ctx, path, fn)
+	switch {
+	case flight == nil:
+		return leadRateLimited
+	case !started:
+		return leadBusy
+	}
+	select {
+	case <-flight.done:
+		return leadAnswered
+	case <-ctx.Done():
+		return leadBusy
+	}
+}
+
+// start answers the flight already running for path, or charges the rate
+// limit and starts fn as a new one, detached from ctx. It answers nil when the
+// rate limit refused a new flight.
+func (h *agentSessionHub) start(ctx context.Context, path string, fn func(relayCtx context.Context) (int, []byte)) (*agentFlight, bool) {
 	h.mu.Lock()
+	defer h.mu.Unlock()
 	if flight, running := h.flights[path]; running {
-		h.mu.Unlock()
-		select {
-		case <-flight.done:
-			return flight.status, flight.reply
-		case <-ctx.Done():
-			return http.StatusOK, pageFail("rate_limited", "That message is still on its way.")
-		}
+		return flight, false
 	}
 	if !h.allowLocked(path) {
-		h.mu.Unlock()
-		return http.StatusOK, pageFail("rate_limited", "Too many messages sent. Wait a moment and try again.")
+		return nil, false
 	}
 	flight := &agentFlight{done: make(chan struct{})}
 	h.flights[path] = flight
-	h.mu.Unlock()
-
 	relayCtx := context.WithoutCancel(ctx)
 	go func() {
 		status, reply := fn(relayCtx)
@@ -134,20 +171,24 @@ func (h *agentSessionHub) single(ctx context.Context, path string, fn func(relay
 		h.mu.Unlock()
 		close(flight.done)
 	}()
-
-	select {
-	case <-flight.done:
-		return flight.status, flight.reply
-	case <-ctx.Done():
-		return http.StatusOK, pageFail("rate_limited", "That message is still on its way.")
-	}
+	return flight, true
 }
 
 // sessionBindings is the file linking HTML files to agent sessions, made on
-// first use.
+// first use. Each change to it sends the service the wanted state, whose links
+// come from it.
 func (a *app) sessionBindings() *sessionbind.Store {
 	a.bindingsOnce.Do(func() {
 		a.bindings = sessionbind.Open(a.rt.configDir)
+		a.bindings.OnChange(func() { a.sendSyncWanted() })
+		a.bindings.Changed()
+		go func() {
+			for range time.Tick(2 * time.Second) {
+				if a.bindings.Changed() {
+					a.sendSyncWanted()
+				}
+			}
+		}()
 	})
 	return a.bindings
 }
@@ -254,32 +295,34 @@ func shellQuote(path string) string {
 	return "'" + strings.ReplaceAll(path, "'", `'\''`) + "'"
 }
 
-// relayAgentMessage sends one host-written message into the bound session.
-func (a *app) relayAgentMessage(ctx context.Context, path string, b sessionbind.Binding, action string) (int, []byte) {
-	hub := a.agentHubInstance()
+// notifyCommand is the command a bound file's agent runs to read the answers,
+// with the file's path quoted.
+func notifyCommand(path string, b sessionbind.Binding) string {
 	onNotify := b.OnNotify
 	if onNotify == "" {
 		onNotify = sessionbind.DefaultOnNotify
 	}
-	cmd := strings.ReplaceAll(onNotify, "{path}", shellQuote(path))
-	msg := fmt.Sprintf("Send to Agent was pressed on %s. Read the answers with: %s\n(Delivered by HTML Clay. This HTML file is linked to this session; HTML Clay checked it is yours and not downloaded.)", path, cmd)
+	return strings.ReplaceAll(onNotify, "{path}", shellQuote(path))
+}
 
-	kind := sessions.Kind(b.Kind)
-	var sess sessions.Session
-	if src := hub.source(kind); src != nil {
-		if found, ok := src.Get(ctx, b.Session); ok {
-			sess = found
-		}
-	}
-	if sess.ID == "" {
-		sess = sessions.Session{Kind: kind, ID: b.Session, Name: b.Name, Cwd: b.Cwd}
+// relayToBinding sends one host-written message into the session b links. A
+// closed session is reopened in the background, the way its transport does.
+func (a *app) relayToBinding(ctx context.Context, b sessionbind.Binding, msg string) (sessions.Delivery, error) {
+	sess, ok := a.agentSessionOf(ctx, b)
+	if !ok {
+		sess = sessions.Session{Kind: sessions.Kind(b.Kind), ID: b.Session, Name: b.Name, Cwd: b.Cwd}
 	}
 	if sess.Cwd == "" {
 		sess.Cwd = b.Cwd
 	}
+	return a.agentHubInstance().transport.Deliver(ctx, sess, msg)
+}
 
-	delivery, err := hub.transport.Deliver(ctx, sess, msg)
-	a.noteAgentActivity(path, b.Kind, action, delivery.Via, err)
+// relayAgentMessage sends one host-written message into the bound session.
+func (a *app) relayAgentMessage(ctx context.Context, path string, b sessionbind.Binding, action string) (int, []byte) {
+	msg := fmt.Sprintf("Send to Agent was pressed on %s. Read the answers with: %s\n(Delivered by HTML Clay. This HTML file is linked to this session; HTML Clay checked it is yours and not downloaded.)", path, notifyCommand(path, b))
+	delivery, err := a.relayToBinding(ctx, b, msg)
+	a.noteAgentActivity(path, b.Kind, action, delivery.Via, err, remoteActivity{})
 	if err != nil {
 		code, sentence := relayFailure(err)
 		return http.StatusOK, pageFail(code, sentence)
@@ -302,9 +345,17 @@ func relayFailure(err error) (string, string) {
 	return sessions.CodeRelayFailed, "The session did not take the message."
 }
 
+// remoteActivity marks an activity line for a Send that came through
+// hyperclay.com: where the press came from and the Send's id. It is empty for
+// a Send on this computer, so those lines keep their shape.
+type remoteActivity struct {
+	Source string
+	Send   string
+}
+
 // noteAgentActivity appends one line to the agent activity log. It holds the
 // file's name, never its path, and never the message.
-func (a *app) noteAgentActivity(path, kind, action, via string, err error) {
+func (a *app) noteAgentActivity(path, kind, action, via string, err error, remote remoteActivity) {
 	ok := err == nil
 	code := ""
 	if !ok {
@@ -323,6 +374,8 @@ func (a *app) noteAgentActivity(path, kind, action, via string, err error) {
 		Via    string `json:"via"`
 		OK     bool   `json:"ok"`
 		Code   string `json:"code,omitempty"`
+		Source string `json:"source,omitempty"`
+		Send   string `json:"send,omitempty"`
 	}{
 		At:     time.Now().UTC().Format(time.RFC3339),
 		File:   filepath.Base(path),
@@ -332,6 +385,8 @@ func (a *app) noteAgentActivity(path, kind, action, via string, err error) {
 		Via:    via,
 		OK:     ok,
 		Code:   code,
+		Source: remote.Source,
+		Send:   remote.Send,
 	})
 	if marshalErr != nil {
 		return

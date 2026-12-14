@@ -97,6 +97,9 @@ const (
 	// RefuseConfirmSyncStop is stopping trust on a synced folder without the
 	// person confirming that syncing and local serving will stop.
 	RefuseConfirmSyncStop = "confirm-sync-stop"
+	// RefuseConfirmPasskeyChanged is switching on a passkey hyperclay.com listed
+	// again with another public key, without the person confirming the new key.
+	RefuseConfirmPasskeyChanged = "confirm-passkey-changed"
 	// RefuseServiceNeeded is a sync action with no live-room service running:
 	// sync runs inside it, and it runs while a folder is served.
 	RefuseServiceNeeded = "service-needed"

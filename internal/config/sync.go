@@ -88,6 +88,17 @@ type SyncSession struct {
 	// was syncing: when that same person connects again, the row turns back on.
 	// Another person's key never turns it on.
 	OffAtDisconnect int64 `json:"offAtDisconnect,omitempty"`
+	// AgentFolders are the folders inside a personal session's folder switched
+	// on for Send from hyperclay.com. Go's own field, like Enabled.
+	AgentFolders []SyncAgentFolder `json:"agentFolders,omitempty"`
+}
+
+// SyncAgentFolder is one folder's Send from hyperclay.com switch. Rel is its
+// slash path inside the session's folder. On false is a switch-off the server
+// has not confirmed yet: the row stays until a sync report says it is off.
+type SyncAgentFolder struct {
+	Rel string `json:"rel"`
+	On  bool   `json:"on"`
 }
 
 type SyncSessionCached struct {

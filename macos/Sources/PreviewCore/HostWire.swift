@@ -378,9 +378,11 @@ public struct WireFolder: Codable, Equatable, Sendable {
     public var can: WireFolderCan
     public var why: WireFolderWhy
     public var shared: WireFolderShared? = nil
+    public var remoteSend: [WireFolderRemoteSend]? = nil
+    public var remotePasskeys: [WireFolderRemotePasskey]? = nil
 
     enum CodingKeys: String, CodingKey {
-        case id, name, path, displayPath, origin, parentID, trusted, served, synced, address, url, state, documentCount, storageBytes, sync, can, why, shared
+        case id, name, path, displayPath, origin, parentID, trusted, served, synced, address, url, state, documentCount, storageBytes, sync, can, why, shared, remoteSend, remotePasskeys
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -403,12 +405,49 @@ public struct WireFolder: Codable, Equatable, Sendable {
         try container.encode(can, forKey: .can)
         try container.encode(why, forKey: .why)
         try container.encode(shared, forKey: .shared)
+        try container.encodeIfPresent(remoteSend, forKey: .remoteSend)
+        try container.encodeIfPresent(remotePasskeys, forKey: .remotePasskeys)
     }
 }
 
 public struct WireFolderShared: Codable, Equatable, Sendable {
     public var service: String
     public var on: Bool
+}
+
+public struct WireFolderRemoteSend: Codable, Equatable, Sendable {
+    public var rel: String
+    public var state: String
+    public var code: String?
+    public var waiting: Int
+}
+
+public struct WireFolderRemotePasskey: Codable, Equatable, Sendable {
+    public var id: String
+    public var name: String
+    public var added: String
+    public var trusted: Bool
+    public var changed: Bool = false
+    public var firstSeen: String = ""
+
+    private enum CodingKeys: String, CodingKey {
+        case id, name, added, trusted, changed, firstSeen
+    }
+
+    public init(id: String, name: String, added: String, trusted: Bool, changed: Bool = false, firstSeen: String = "") {
+        self.id = id; self.name = name; self.added = added; self.trusted = trusted
+        self.changed = changed; self.firstSeen = firstSeen
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(String.self, forKey: .id)
+        name = try container.decode(String.self, forKey: .name)
+        added = try container.decode(String.self, forKey: .added)
+        trusted = try container.decode(Bool.self, forKey: .trusted)
+        changed = try container.decodeIfPresent(Bool.self, forKey: .changed) ?? false
+        firstSeen = try container.decodeIfPresent(String.self, forKey: .firstSeen) ?? ""
+    }
 }
 
 public struct WireFolderSync: Codable, Equatable, Sendable {

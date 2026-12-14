@@ -293,6 +293,8 @@ func (a *app) handleInstanceCommand(cmd string) string {
 		return a.handleServiceInstallStatus(fields[1:])
 	case "sync-connect", "sync-disconnect", "sync-pause", "sync-resume", "sync-preview", "sync-setup":
 		return a.handleSyncCommand(fields[0], fields[1:])
+	case "move-start", "move-quit-local":
+		return a.handleMoveCommand(fields[0], fields[1:])
 	}
 	return "refused unknown command"
 }

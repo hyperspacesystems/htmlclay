@@ -98,6 +98,36 @@ func TestStoreReloadsWhenAnotherProcessWrites(t *testing.T) {
 	}
 }
 
+// TestChangedSeesAnotherProcessWrite guards the host's watch on the file: a bind
+// the command line writes is noticed once, even after another read took it in,
+// and the store's own writes never.
+func TestChangedSeesAnotherProcessWrite(t *testing.T) {
+	dir := t.TempDir()
+	store := Open(dir)
+	if store.Changed() {
+		t.Fatal("the first read reported a change")
+	}
+	path := filepath.Join(dir, "a.html")
+	if _, err := Open(dir).Put(Binding{Path: path, Kind: "claude", Session: claudeID, Source: "cli"}); err != nil {
+		t.Fatalf("Put from the second store: %v", err)
+	}
+	if _, ok := store.ForPath(path); !ok {
+		t.Fatal("ForPath missed the binding the second store wrote")
+	}
+	if !store.Changed() {
+		t.Fatal("Changed missed a binding another process wrote")
+	}
+	if store.Changed() {
+		t.Fatal("Changed reported the same write twice")
+	}
+	if _, err := store.Put(Binding{Path: filepath.Join(dir, "b.html"), Kind: "agy", Session: agyID}); err != nil {
+		t.Fatalf("Put: %v", err)
+	}
+	if store.Changed() {
+		t.Fatal("Changed reported the store's own write")
+	}
+}
+
 // TestStoreKeepsUnknownKeys guards a file a later HTML Clay wrote: this build
 // rewrites the rows it knows and leaves every key it does not.
 func TestStoreKeepsUnknownKeys(t *testing.T) {

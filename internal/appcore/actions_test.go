@@ -68,7 +68,7 @@ func TestPlanEveryTypeHasAClass(t *testing.T) {
 
 // apps.setDanger must read its switch: a page that turns the danger switch off must not meet the native dialog, and one that turns it on must.
 func TestPlanClassOfReadsOn(t *testing.T) {
-	for _, typ := range []string{"folder.setSynced", "apps.setDanger"} {
+	for _, typ := range []string{"folder.setSynced", "folder.setRemoteSend", "folder.setRemotePasskey", "apps.setDanger"} {
 		if c := ClassOf(Action{Type: typ, Args: json.RawMessage(`{"on":true}`)}); c != ClassGrant {
 			t.Errorf("%s on = %v, want grant", typ, c)
 		}
@@ -381,5 +381,55 @@ func TestNewAppTakesAFolderFromTheSnapshot(t *testing.T) {
 	off := Facts{Folders: []FolderFact{{ID: "remote", Path: ""}}}
 	if _, refusal := Plan(off, Action{Type: "app.new", Args: json.RawMessage(`{"prompt":"a timer","folder":"remote"}`)}); refusal == nil || refusal.Code != RefuseBadArguments {
 		t.Fatalf("a folder off this computer = %+v, want bad arguments", refusal)
+	}
+}
+
+// TestPlanRemoteSendSwitchesOnlyAListedFolder: folder.setRemoteSend names a
+// folder by the row the facts list inside the personal synced folder, so a page
+// can switch on nothing the person never saw. Bug that fails it: planning an
+// effect for any rel the caller sends.
+func TestPlanRemoteSendSwitchesOnlyAListedFolder(t *testing.T) {
+	f := fixtureFacts(t, "syncedWithTeams")
+	for i := range f.Folders {
+		if f.Folders[i].ID == "panphora" {
+			f.Folders[i].RemoteSend = []FolderRemoteSend{{Rel: "forms", State: RemoteSendOff}}
+		}
+	}
+	effects, refusal := Plan(f, Action{ID: "a1", Type: "folder.setRemoteSend", Args: json.RawMessage(`{"id":"panphora","rel":"forms","on":true}`)})
+	if refusal != nil || len(effects) != 1 || effects[0].Rel != "forms" || !effects[0].On || effects[0].FolderID != "panphora" {
+		t.Fatalf("switch forms on = %+v %+v, want one effect for forms", effects, refusal)
+	}
+	for _, args := range []string{`{"id":"panphora","rel":"../elsewhere","on":true}`, `{"id":"panphora","rel":"forms/sub","on":true}`, `{"id":"notes","rel":"forms","on":true}`} {
+		if effects, refusal := Plan(f, Action{ID: "a1", Type: "folder.setRemoteSend", Args: json.RawMessage(args)}); refusal == nil || refusal.Code != RefuseNotAllowedNow {
+			t.Fatalf("%s = %+v %+v, want not-allowed-now", args, effects, refusal)
+		}
+	}
+	if _, refusal := Plan(f, Action{ID: "a1", Type: "folder.setRemoteSend", Args: json.RawMessage(`{"id":"panphora","rel":"forms"}`)}); refusal == nil || refusal.Code != RefuseBadArguments {
+		t.Fatalf("no on = %+v, want bad-arguments", refusal)
+	}
+}
+
+// TestPlanRemotePasskeyTrustsOnlyAListedKey: folder.setRemotePasskey names a
+// passkey by the row the facts list on the personal synced folder, so a page can
+// trust nothing hyperclay.com never listed. Bug that fails it: planning an
+// effect for any key the caller sends.
+func TestPlanRemotePasskeyTrustsOnlyAListedKey(t *testing.T) {
+	f := fixtureFacts(t, "syncedWithTeams")
+	for i := range f.Folders {
+		if f.Folders[i].ID == "panphora" {
+			f.Folders[i].RemotePasskeys = []FolderRemotePasskey{{ID: "key-1", Name: "MacBook", Added: "2026-12-13T10:00:00Z"}}
+		}
+	}
+	effects, refusal := Plan(f, Action{ID: "a1", Type: "folder.setRemotePasskey", Args: json.RawMessage(`{"id":"panphora","key":"key-1","on":true}`)})
+	if refusal != nil || len(effects) != 1 || effects[0].Key != "key-1" || !effects[0].On || effects[0].FolderID != "panphora" {
+		t.Fatalf("trust key-1 = %+v %+v, want one effect for key-1", effects, refusal)
+	}
+	for _, args := range []string{`{"id":"panphora","key":"key-2","on":true}`, `{"id":"notes","key":"key-1","on":true}`} {
+		if effects, refusal := Plan(f, Action{ID: "a1", Type: "folder.setRemotePasskey", Args: json.RawMessage(args)}); refusal == nil || refusal.Code != RefuseNotAllowedNow {
+			t.Fatalf("%s = %+v %+v, want not-allowed-now", args, effects, refusal)
+		}
+	}
+	if _, refusal := Plan(f, Action{ID: "a1", Type: "folder.setRemotePasskey", Args: json.RawMessage(`{"id":"panphora","key":"key-1"}`)}); refusal == nil || refusal.Code != RefuseBadArguments {
+		t.Fatalf("no on = %+v, want bad-arguments", refusal)
 	}
 }

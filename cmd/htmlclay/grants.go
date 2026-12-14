@@ -66,18 +66,20 @@ var grantFields = map[string][]string{
 // sync key, a command to run) stays in grantFields with the host's dialog.
 // folder.serve runs here only with an id; without one it opens the picker.
 var directGrantFields = map[string][]string{
-	"app.claimFile":    {"id"},
-	"request.answer":   {"id", "revision", "answer", "text"},
-	"app.new":          {"prompt", "folder"},
-	"app.allowAsking":  {"id", "power"},
-	"app.setAskAI":     {"id", "on"},
-	"app.setShared":    {"id", "on"},
-	"folder.serve":     {"id"},
-	"folder.setShared": {"id", "on"},
-	"folder.setSynced": {"id", "on"},
-	"folder.merge":     {"id"},
-	"program.askAgain": {"programID", "documentID"},
-	"move.start":       {"folderIDs"},
+	"app.claimFile":           {"id"},
+	"request.answer":          {"id", "revision", "answer", "text"},
+	"app.new":                 {"prompt", "folder"},
+	"app.allowAsking":         {"id", "power"},
+	"app.setAskAI":            {"id", "on"},
+	"app.setShared":           {"id", "on"},
+	"folder.serve":            {"id"},
+	"folder.setShared":        {"id", "on"},
+	"folder.setSynced":        {"id", "on"},
+	"folder.merge":            {"id"},
+	"folder.setRemoteSend":    {"id", "rel", "on"},
+	"folder.setRemotePasskey": {"id", "key", "on", "confirmed"},
+	"program.askAgain":        {"programID", "documentID"},
+	"move.start":              {"folderIDs"},
 }
 
 // appGrant is a grant only a host that installs HTML file apps offers.

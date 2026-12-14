@@ -271,7 +271,47 @@ type Folder struct {
 	// Shared is the shared folder switch, present only when a sync service, a
 	// git remote or a Hyperclay team shares the folder (folder.setShared).
 	Shared *FolderShared `json:"shared"`
+	// RemoteSend is the personal synced folder's folders and their switch for
+	// Send from hyperclay.com (folder.setRemoteSend); absent on every other folder.
+	RemoteSend []FolderRemoteSend `json:"remoteSend,omitempty"`
+	// RemotePasskeys is the owner's passkeys as hyperclay.com lists them, on the
+	// personal synced folder, with whether each one is trusted on this computer
+	// (folder.setRemotePasskey); absent on every other folder.
+	RemotePasskeys []FolderRemotePasskey `json:"remotePasskeys,omitempty"`
 }
+
+// FolderRemoteSend is one folder directly inside the personal synced folder:
+// its switch for Send from hyperclay.com, how far hyperclay.com has it, the
+// refusal code when it could not, and how many Sends wait for it.
+type FolderRemoteSend struct {
+	Rel     string `json:"rel"`
+	State   string `json:"state"`
+	Code    string `json:"code,omitempty"`
+	Waiting int    `json:"waiting"`
+}
+
+// FolderRemotePasskey is one of the owner's passkeys: its id, the name the
+// owner gave it on hyperclay.com, when it was added there, and whether this
+// computer trusts it to approve a Send.
+type FolderRemotePasskey struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Added   string `json:"added"`
+	Trusted bool   `json:"trusted"`
+	// Changed is a key hyperclay.com listed again with another public key under
+	// the same id. Switching it on needs the person to confirm it first.
+	Changed bool `json:"changed,omitempty"`
+	// FirstSeen is when this computer first saw the key listed.
+	FirstSeen string `json:"firstSeen,omitempty"`
+}
+
+// Send from hyperclay.com folder states.
+const (
+	RemoteSendOff       = "off"
+	RemoteSendSettingUp = "setting-up"
+	RemoteSendError     = "error"
+	RemoteSendOn        = "on"
+)
 
 // FolderShared is a folder's shared switch: the service that shares it, as the
 // switch names it, and whether the switch is on for the folder now (its own

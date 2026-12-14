@@ -210,13 +210,7 @@ func (a *app) handleSyncCommand(verb string, fields []string) string {
 	default:
 		return "refused unknown command"
 	}
-	answer := "done " + oneLine(done)
-	if refusal != nil {
-		answer = "refused " + refusal.Code + " " + oneLine(appcore.RefusalMessage(refusal))
-		if refusal.Code == appcore.RefuseFailed {
-			answer = "failed " + oneLine(appcore.RefusalMessage(refusal))
-		}
-	}
+	answer := commandAnswer(done, refusal)
 	a.rt.logger.Printf("%s: %s", verb, answer)
 	return answer
 }

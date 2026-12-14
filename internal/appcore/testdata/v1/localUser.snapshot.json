@@ -58,6 +58,8 @@
       "folder.resolveRemoval": false,
       "folder.reveal": true,
       "folder.serve": true,
+      "folder.setRemotePasskey": false,
+      "folder.setRemoteSend": false,
       "folder.setShared": false,
       "folder.setSynced": false,
       "folder.setUpTeam": false,

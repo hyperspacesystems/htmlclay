@@ -112,7 +112,7 @@ final class HostWireTests: XCTestCase {
     func testActionListDecodes() throws {
         let list = try HostWireCoding.decoder().decode(WireActionList.self, from: try data("actions.json"))
         XCTAssertEqual(list.v, 1)
-        XCTAssertEqual(list.actions.count, 77)
+        XCTAssertEqual(list.actions.count, 79)
         let classes: Set<String> = ["safe", "revoke", "grant"]
         for action in list.actions {
             XCTAssertTrue(classes.contains(action.class), action.type)
@@ -134,6 +134,28 @@ final class HostWireTests: XCTestCase {
         let raw = try XCTUnwrap(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
         let folders = try XCTUnwrap(raw["folders"] as? [[String: Any]])
         XCTAssertTrue(folders.contains { $0["shared"] is NSNull })
+    }
+
+    /// Send from hyperclay.com rows reach the settings model, and a folder
+    /// without them encodes no remoteSend key, as Go omits it. Bug that fails
+    /// it: the rows dropped in the adapter, or an empty key written back.
+    func testRemoteSendRowsDecodeAndStayAbsent() throws {
+        var wire = try HostWireCoding.decoder().decode(WireSnapshot.self, from: try data("trustedFolder.snapshot.json"))
+        wire.folders[0].remoteSend = [WireFolderRemoteSend(rel: "forms", state: "error", code: "nested_folder", waiting: 3)]
+        wire.folders[0].remotePasskeys = [WireFolderRemotePasskey(id: "key-1", name: "MacBook", added: "2026-12-13T10:00:00Z", trusted: true)]
+        let snapshot = HostSnapshotAdapter.snapshot(from: wire)
+        XCTAssertEqual(snapshot.folders[0].remoteSend, [FolderRemoteSend(rel: "forms", state: "error", code: "nested_folder", waiting: 3)])
+        XCTAssertEqual(snapshot.folders[1].remoteSend, [])
+        XCTAssertEqual(snapshot.folders[0].remotePasskeys, [FolderRemotePasskey(id: "key-1", name: "MacBook", added: "2026-12-13T10:00:00Z", trusted: true)])
+        XCTAssertEqual(snapshot.folders[1].remotePasskeys, [])
+
+        let encoded = try HostWireCoding.encoder().encode(wire)
+        let raw = try XCTUnwrap(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        let folders = try XCTUnwrap(raw["folders"] as? [[String: Any]])
+        XCTAssertNotNil(folders[0]["remoteSend"])
+        XCTAssertNil(folders[1]["remoteSend"])
+        XCTAssertNotNil(folders[0]["remotePasskeys"])
+        XCTAssertNil(folders[1]["remotePasskeys"])
     }
 
     func testFractionalSecondsDecode() throws {

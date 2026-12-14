@@ -10,7 +10,7 @@ final class HostActionWireTests: XCTestCase {
         "id", "ids", "path", "name", "route", "key", "value", "on", "allow", "paused", "force",
         "programID", "documentID", "revision", "answer", "username", "folderIDs", "acknowledged",
         "destination", "keep", "choice", "port", "tool", "model", "command", "confirmed", "effort",
-        "version", "pane", "root", "power", "run", "text", "prompt", "shared",
+        "version", "pane", "root", "power", "run", "text", "prompt", "shared", "rel",
     ]
 
     private static let everyAction: [HostAction] = [
@@ -18,6 +18,8 @@ final class HostActionWireTests: XCTestCase {
         .setServed(folderID: "f1", on: false),
         .setSynced(folderID: "f1", on: true),
         .setShared(folderID: "f1", on: false),
+        .setRemoteSend(folderID: "f1", rel: "forms", on: true),
+        .setRemotePasskey(folderID: "f1", key: "key-1", on: true),
         .stopTrusting(folderID: "f1"),
         .mergeIntoParent(folderID: "f1"),
         .answer(requestID: "r1", revision: 3, answer: "choose-file", path: "/tmp/resize"),
@@ -219,6 +221,64 @@ final class HostActionWireTests: XCTestCase {
         let app = try XCTUnwrap(HostActionWire.wire(.setAppShared(id: "a1", on: true)))
         XCTAssertEqual(app.type, "app.setShared")
         XCTAssertEqual(app.args, ["id": .string("a1"), "on": .bool(true)])
+    }
+
+    /// Send from hyperclay.com sends the folder, the row's folder name and the
+    /// switch, and the row's line says how far hyperclay.com has it, with its
+    /// own line for each refusal that never changes. Bug that fails it: the
+    /// row's name dropped, so the host cannot tell which folder to switch, a
+    /// pending move not shown, or a lasting refusal saying "try again later".
+    func testRemoteSendSendsTheFolderAndTheRow() throws {
+        let wire = try XCTUnwrap(HostActionWire.wire(.setRemoteSend(folderID: "f1", rel: "forms", on: true)))
+        XCTAssertEqual(wire.type, "folder.setRemoteSend")
+        XCTAssertEqual(wire.args, ["id": .string("f1"), "rel": .string("forms"), "on": .bool(true)])
+        let waiting = FolderControls.remoteSend(FolderRemoteSend(rel: "forms", state: FolderRemoteSendState.on, waiting: 2), pending: nil, hostCan: true)
+        XCTAssertEqual(waiting, FolderToggle(value: true, enabled: true, note: Strings.FolderPage.remoteSendWaiting(2)))
+        let pending = FolderControls.remoteSend(FolderRemoteSend(rel: "notes", state: FolderRemoteSendState.off),
+                                                pending: .setRemoteSend(folderID: "f1", rel: "notes", on: true), hostCan: false)
+        XCTAssertEqual(pending, FolderToggle(value: true, enabled: false))
+        let nested = FolderControls.remoteSend(FolderRemoteSend(rel: "inner", state: FolderRemoteSendState.error, code: "nested_folder"), pending: nil, hostCan: true)
+        XCTAssertEqual(nested.note, Strings.FolderPage.remoteSendNested)
+        let ineligible = FolderControls.remoteSend(FolderRemoteSend(rel: "kept", state: FolderRemoteSendState.error, code: "not_eligible"), pending: nil, hostCan: true)
+        XCTAssertEqual(ineligible.note, Strings.FolderPage.remoteSendNotEligible)
+        let failed = FolderControls.remoteSend(FolderRemoteSend(rel: "later", state: FolderRemoteSendState.error, code: "http-503"), pending: nil, hostCan: true)
+        XCTAssertEqual(failed.note, Strings.FolderPage.remoteSendError)
+    }
+
+    /// A Trust switch sends the folder, the passkey's id and the switch, and
+    /// its line names the day hyperclay.com listed the passkey. Bug that fails
+    /// it: the passkey's id dropped, so the host cannot tell which key to
+    /// trust, a pending move not shown, or a date hyperclay.com never gave.
+    func testRemotePasskeySendsTheFolderAndTheKey() throws {
+        let wire = try XCTUnwrap(HostActionWire.wire(.setRemotePasskey(folderID: "panphora", key: "key-1", on: true)))
+        XCTAssertEqual(wire.type, "folder.setRemotePasskey")
+        XCTAssertEqual(wire.args, ["id": .string("panphora"), "key": .string("key-1"), "on": .bool(true)])
+        let confirmed = try XCTUnwrap(HostActionWire.wire(.setRemotePasskey(folderID: "panphora", key: "key-1", on: true, confirmed: true)))
+        XCTAssertEqual(confirmed.args, ["id": .string("panphora"), "key": .string("key-1"), "on": .bool(true), "confirmed": .bool(true)])
+        let trusted = FolderControls.remotePasskey(FolderRemotePasskey(id: "key-1", name: "MacBook", added: "2026-12-13T10:00:00.000Z", trusted: true), pending: nil, hostCan: true)
+        XCTAssertEqual(trusted.value, true)
+        XCTAssertEqual(trusted.enabled, true)
+        XCTAssertNotNil(trusted.note)
+        let pending = FolderControls.remotePasskey(FolderRemotePasskey(id: "key-1", name: "MacBook", added: "", trusted: false),
+                                                  pending: .setRemotePasskey(folderID: "panphora", key: "key-1", on: true), hostCan: false)
+        XCTAssertEqual(pending, FolderToggle(value: true, enabled: false))
+    }
+
+    /// A passkey's line says a changed key is changed, and otherwise names both
+    /// the day hyperclay.com listed it and the day this computer first saw it.
+    /// Bug that fails it: a key hyperclay.com relisted with another public key
+    /// reading as an ordinary one, or a first-seen day never shown.
+    func testRemotePasskeyNoteSaysChangedAndBothDays() throws {
+        let changed = FolderControls.remotePasskey(FolderRemotePasskey(id: "key-1", name: "MacBook", added: "2026-12-13T10:00:00Z", trusted: false, changed: true),
+                                                   pending: nil, hostCan: true)
+        XCTAssertEqual(changed.note, Strings.FolderPage.remotePasskeyChanged)
+        let added = try XCTUnwrap(FolderHistoryText.date("2026-12-12T10:00:00Z"))
+        let firstSeen = try XCTUnwrap(FolderHistoryText.date("2026-12-13T10:00:00Z"))
+        let both = FolderControls.remotePasskey(FolderRemotePasskey(id: "key-2", name: "YubiKey", added: "2026-12-12T10:00:00Z", trusted: true, firstSeen: "2026-12-13T10:00:00Z"),
+                                                pending: nil, hostCan: true)
+        let addedLine = Strings.FolderPage.remotePasskeyAdded(DateFormatter.localizedString(from: added, dateStyle: .medium, timeStyle: .none))
+        let seenLine = Strings.FolderPage.remotePasskeyFirstSeen(DateFormatter.localizedString(from: firstSeen, dateStyle: .medium, timeStyle: .none))
+        XCTAssertEqual(both.note, addedLine + " · " + seenLine)
     }
 
     /// Remove in Settings, Apps takes a page's answer away on the host. Bug

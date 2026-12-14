@@ -23,6 +23,15 @@ public enum SampleReducer {
         case let .setShared(folderID, on):
             guard let i = next.folders.firstIndex(where: { $0.id == folderID }), next.folders[i].shared != nil else { return snapshot }
             next.folders[i].shared?.on = on
+        case let .setRemoteSend(folderID, rel, on):
+            guard let i = next.folders.firstIndex(where: { $0.id == folderID }),
+                  let j = next.folders[i].remoteSend.firstIndex(where: { $0.rel == rel }) else { return snapshot }
+            next.folders[i].remoteSend[j].state = on ? FolderRemoteSendState.on : FolderRemoteSendState.off
+        case let .setRemotePasskey(folderID, key, on, confirmed):
+            guard let i = next.folders.firstIndex(where: { $0.id == folderID }),
+                  let j = next.folders[i].remotePasskeys.firstIndex(where: { $0.id == key }) else { return snapshot }
+            next.folders[i].remotePasskeys[j].trusted = on
+            if on && confirmed { next.folders[i].remotePasskeys[j].changed = false }
         case let .stopTrusting(folderID, _, _):
             guard next.folder(folderID) != nil else { return snapshot }
             next.folders.removeAll { $0.id == folderID }

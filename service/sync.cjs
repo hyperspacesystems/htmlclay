@@ -11,6 +11,7 @@ const { inventoryTotals } = require('./local/src/sync-engine/reconcile/first-bin
 const { snapshotDisk } = require('./local/src/sync-engine/reconcile/disk-snapshot.js');
 const { isIgnoredRel } = require('./local/src/sync-engine/ignored-paths.js');
 const { calculateChecksum } = require('./local/src/sync-engine/utils.js');
+const { createAgentRemote } = require('./agent-remote.cjs');
 const fs = require('fs/promises');
 
 const KEY = /^hcsk_[0-9a-f]{64}$/;
@@ -247,13 +248,22 @@ function createSync({ gate, service = null, dataDir = null }) {
       record: changedRows.get(entry.sessionId) || rows.get(entry.sessionId) || null,
     })) : [];
   }
-  const state = () => ({ sessions: sessionsNow(), keyRefused, accounts });
+  const state = () => ({ sessions: sessionsNow(), keyRefused, accounts, agent: agent ? agent.report() : null });
   const reporter = service ? createReporter({
     send: (report) => service.goCall('POST', '/v1/sync/report', report),
     state,
     onAcked(report) {
       if (report.accounts === accounts) accounts = null;
     },
+  }) : null;
+  // Send from hyperclay.com runs on the personal session's engine.
+  const agent = service ? createAgentRemote({
+    goCall: (method, route, body) => service.goCall(method, route, body),
+    sessionFor(sessionId) {
+      const entry = manager && manager.sessions.get(sessionId);
+      return entry && entry.engine ? { engine: entry.engine, rootId: entry.root.id, conflicts: entry.conflicts || [] } : null;
+    },
+    onChange: () => reporter.schedule(),
   }) : null;
 
   function listen(sync) {
@@ -272,6 +282,8 @@ function createSync({ gate, service = null, dataDir = null }) {
       sync.on(name, (data) => {
         if (name === 'credentials-rejected') keyRefused = true;
         if (name === 'accounts') accounts = (data && Array.isArray(data.accounts)) ? data.accounts : null;
+        if (agent && name === 'status-changed' && data && data.state === 'live') agent.live();
+        if (agent && name === 'file-synced') agent.wake();
         if (name === 'file-synced' && data && EVENT_ACTIONS.has(data.action) && data.sessionId) {
           eventCount += 1;
           reporter.push({
@@ -400,6 +412,7 @@ function createSync({ gate, service = null, dataDir = null }) {
       await sync.startEnabledSessions();
       startDiscovery();
       reporter.schedule();
+      if (agent) agent.wake();
       return { ok: true, running: [...sync.sessions.keys()] };
     },
 
@@ -527,6 +540,7 @@ function createSync({ gate, service = null, dataDir = null }) {
     close() {
       stopDiscovery();
       if (reporter) reporter.stop();
+      if (agent) agent.stop();
     },
   };
 }

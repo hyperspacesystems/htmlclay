@@ -12,7 +12,7 @@ import (
 // a command keep a host dialog. Bug that fails it: one of them back in
 // grantFields, which asks a second time for a click the person just made.
 func TestOwnScreenGrantsNeedNoSecondDialog(t *testing.T) {
-	for _, typ := range []string{"app.new", "app.allowAsking", "app.setAskAI", "app.setShared", "folder.setShared", "folder.setSynced", "folder.merge", "program.askAgain", "move.start"} {
+	for _, typ := range []string{"app.new", "app.allowAsking", "app.setAskAI", "app.setShared", "folder.setShared", "folder.setSynced", "folder.setRemoteSend", "folder.setRemotePasskey", "folder.merge", "program.askAgain", "move.start"} {
 		if grantOffered(typ) {
 			t.Errorf("%s still shows a host dialog", typ)
 		}

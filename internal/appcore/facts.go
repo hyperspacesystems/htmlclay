@@ -108,6 +108,9 @@ type FolderFact struct {
 	// SharedOn is its shared switch now.
 	SharedService string `json:"sharedService"`
 	SharedOn      bool   `json:"sharedOn"`
+
+	RemoteSend     []FolderRemoteSend    `json:"remoteSend,omitempty"`
+	RemotePasskeys []FolderRemotePasskey `json:"remotePasskeys,omitempty"`
 }
 
 type RequestFact struct {

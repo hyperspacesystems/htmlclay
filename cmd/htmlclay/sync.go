@@ -791,6 +791,9 @@ func (a *app) takeSyncReport(report served.SyncReport) {
 		record.Accounts = rows
 		changed = true
 	}
+	if pruneAgentFolders(record, report.Agent) {
+		changed = true
+	}
 	if (report.KeyRefused || keyRevoked) && record.Account != nil && record.KeyRefused == nil {
 		record.KeyRefused = &config.SyncKeyRefused{Since: time.Now().UTC().Format(time.RFC3339)}
 		changed = true

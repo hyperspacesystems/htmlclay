@@ -60,6 +60,8 @@ type serviceLink struct {
 
 	// syncSink takes each accepted sync report (SetSyncSink).
 	syncSink atomic.Pointer[func(SyncReport)]
+	// agentSinks answer the service's half of Send from hyperclay.com (SetAgentRemote).
+	agentSinks atomic.Pointer[AgentRemoteSinks]
 }
 
 // active is the link when it is switched on, nil when there is no link or it is

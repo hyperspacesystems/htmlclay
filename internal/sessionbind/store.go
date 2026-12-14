@@ -72,6 +72,11 @@ type Store struct {
 	rows    []Binding
 	kept    []json.RawMessage
 	err     error
+	changed func()
+
+	noted     bool
+	notedMod  time.Time
+	notedSize int64
 }
 
 // Open names the bindings file under configDir. Nothing is read until the
@@ -82,6 +87,29 @@ func Open(configDir string) *Store {
 
 // Path is where this store's file lives.
 func (s *Store) Path() string { return s.path }
+
+// OnChange runs fn, on a goroutine of its own, after each change this store
+// writes to its file.
+func (s *Store) OnChange(fn func()) {
+	s.mu.Lock()
+	s.changed = fn
+	s.mu.Unlock()
+}
+
+// Changed reports, once, that another process wrote the file since the last
+// call, however many reads happened in between. The first call only notes the
+// file, and this store's own writes are announced by OnChange instead.
+func (s *Store) Changed() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.reloadLocked()
+	if s.err != nil {
+		return false
+	}
+	moved := s.noted && (!s.modTime.Equal(s.notedMod) || s.size != s.notedSize)
+	s.noted, s.notedMod, s.notedSize = true, s.modTime, s.size
+	return moved
+}
 
 // reloadLocked reads the file again when it changed on disk since the last
 // read, so a binding the command line wrote is answered without a restart.
@@ -190,6 +218,10 @@ func (s *Store) saveLocked() error {
 	}
 	if info, err := os.Stat(s.path); err == nil {
 		s.modTime, s.size = info.ModTime(), info.Size()
+		s.notedMod, s.notedSize = s.modTime, s.size
+	}
+	if s.changed != nil {
+		go s.changed()
 	}
 	return nil
 }

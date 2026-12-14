@@ -50,6 +50,8 @@ public enum HostActionType {
     public static let relinkFolder = "folder.relink"
     public static let setSynced = "folder.setSynced"
     public static let setShared = "folder.setShared"
+    public static let setRemoteSend = "folder.setRemoteSend"
+    public static let setRemotePasskey = "folder.setRemotePasskey"
     public static let merge = "folder.merge"
     public static let reveal = "folder.reveal"
     public static let documentOpen = "document.open"
@@ -131,6 +133,46 @@ public enum FolderControls {
         default: break
         }
         return FolderToggle(value: value, enabled: hostCan)
+    }
+
+    /// A folder's switch for Send from hyperclay.com, with the line under it. A
+    /// pending move shows until the next snapshot; the switch moves only when
+    /// the host offers it.
+    public static func remoteSend(_ entry: FolderRemoteSend, pending: HostAction?, hostCan: Bool) -> FolderToggle {
+        var value = entry.state != FolderRemoteSendState.off
+        if case let .setRemoteSend(_, _, on)? = pending { value = on }
+        var parts: [String] = []
+        if entry.state == FolderRemoteSendState.settingUp { parts.append(Strings.FolderPage.remoteSendSettingUp) }
+        if entry.state == FolderRemoteSendState.error {
+            switch entry.code {
+            case "nested_folder"?: parts.append(Strings.FolderPage.remoteSendNested)
+            case "not_eligible"?: parts.append(Strings.FolderPage.remoteSendNotEligible)
+            case "remote_send_off"?, "http-404"?: parts.append(Strings.FolderPage.remoteSendUnavailable)
+            default: parts.append(Strings.FolderPage.remoteSendError)
+            }
+        }
+        if entry.waiting > 0 { parts.append(Strings.FolderPage.remoteSendWaiting(entry.waiting)) }
+        return FolderToggle(value: value, enabled: hostCan, note: parts.isEmpty ? nil : parts.joined(separator: " · "))
+    }
+
+    /// A passkey's Trust switch, with the day it was added under it. A pending
+    /// move shows until the next snapshot; the switch moves only when the host
+    /// offers it.
+    public static func remotePasskey(_ key: FolderRemotePasskey, pending: HostAction?, hostCan: Bool) -> FolderToggle {
+        var value = key.trusted
+        if case let .setRemotePasskey(_, _, on, _)? = pending { value = on }
+        var parts: [String] = []
+        if key.changed {
+            parts.append(Strings.FolderPage.remotePasskeyChanged)
+        } else {
+            if let added = FolderHistoryText.date(key.added) {
+                parts.append(Strings.FolderPage.remotePasskeyAdded(DateFormatter.localizedString(from: added, dateStyle: .medium, timeStyle: .none)))
+            }
+            if let seen = FolderHistoryText.date(key.firstSeen) {
+                parts.append(Strings.FolderPage.remotePasskeyFirstSeen(DateFormatter.localizedString(from: seen, dateStyle: .medium, timeStyle: .none)))
+            }
+        }
+        return FolderToggle(value: value, enabled: hostCan, note: parts.isEmpty ? nil : parts.joined(separator: " · "))
     }
 
     /// The question before a shared switch moves, or nil when it moves at once.

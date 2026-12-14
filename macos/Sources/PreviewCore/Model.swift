@@ -172,6 +172,58 @@ public struct FolderShared: Codable, Equatable, Sendable {
     public init(service: String, on: Bool) { self.service = service; self.on = on }
 }
 
+/// One folder directly inside the personal synced folder and its switch for
+/// Send from hyperclay.com: off, setting-up, error or on, the refusal code when
+/// hyperclay.com could not switch it, and how many Sends wait for it.
+public struct FolderRemoteSend: Codable, Equatable, Sendable {
+    public var rel: String
+    public var state: String
+    public var code: String?
+    public var waiting: Int
+    public init(rel: String, state: String, code: String? = nil, waiting: Int = 0) {
+        self.rel = rel; self.state = state; self.code = code; self.waiting = waiting
+    }
+}
+
+public enum FolderRemoteSendState {
+    public static let off = "off"
+    public static let settingUp = "setting-up"
+    public static let error = "error"
+    public static let on = "on"
+}
+
+/// One of the owner's passkeys as hyperclay.com lists them, and whether this
+/// computer trusts it to approve a Send.
+public struct FolderRemotePasskey: Codable, Equatable, Sendable {
+    public var id: String
+    public var name: String
+    public var added: String
+    public var trusted: Bool
+    /// A key hyperclay.com listed again with another public key under the same
+    /// id: switching it on asks first and trusts the new key.
+    public var changed: Bool
+    /// When this computer first saw the key listed.
+    public var firstSeen: String
+    public init(id: String, name: String, added: String, trusted: Bool, changed: Bool = false, firstSeen: String = "") {
+        self.id = id; self.name = name; self.added = added; self.trusted = trusted
+        self.changed = changed; self.firstSeen = firstSeen
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, name, added, trusted, changed, firstSeen
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(String.self, forKey: .id)
+        name = try container.decode(String.self, forKey: .name)
+        added = try container.decode(String.self, forKey: .added)
+        trusted = try container.decode(Bool.self, forKey: .trusted)
+        changed = try container.decodeIfPresent(Bool.self, forKey: .changed) ?? false
+        firstSeen = try container.decodeIfPresent(String.self, forKey: .firstSeen) ?? ""
+    }
+}
+
 public struct Folder: Codable, Equatable, Identifiable, Sendable {
     public var id: String
     public var name: String
@@ -203,6 +255,10 @@ public struct Folder: Codable, Equatable, Identifiable, Sendable {
     /// Why the last first download here failed, for a folder not on this Mac.
     public var setUpFailed: String? = nil
     public var shared: FolderShared? = nil
+    /// The personal synced folder's folders and their switch for Send from
+    /// hyperclay.com; empty on every other folder.
+    public var remoteSend: [FolderRemoteSend] = []
+    public var remotePasskeys: [FolderRemotePasskey] = []
 
     public init(id: String, name: String, path: String, origin: FolderOrigin = .local, parentID: String? = nil, served: Bool = false, synced: Bool = false, address: String = "", documentCount: Int = 0, status: String = "", onThisMac: Bool = true, missingOnDisk: Bool = false, versionsSize: String = "", lastSync: String = "", historySummary: String = "", becameViewer: Bool = false, fullPath: String = "", url: String = "", state: String = "ok", can: FolderCan? = nil, why: FolderWhy = FolderWhy(), storageBytes: Int = 0, syncState: String = FolderSyncState.off) {
         self.id = id; self.name = name; self.path = path; self.origin = origin; self.parentID = parentID
@@ -994,6 +1050,11 @@ public enum HostAction: Equatable, Sendable {
     case setServed(folderID: String, on: Bool)
     case setSynced(folderID: String, on: Bool)
     case setShared(folderID: String, on: Bool)
+    /// Send from hyperclay.com for one folder inside the personal synced folder.
+    case setRemoteSend(folderID: String, rel: String, on: Bool)
+    /// Trust or stop trusting one of the owner's passkeys on this computer.
+    /// A changed key is trusted only with confirm, which accepts its new key.
+    case setRemotePasskey(folderID: String, key: String, on: Bool, confirmed: Bool = false)
     case stopTrusting(folderID: String, confirmed: Bool = false, force: Bool = false)
     case mergeIntoParent(folderID: String)
     case setSyncPaused(Bool)

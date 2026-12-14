@@ -14,6 +14,8 @@ type SyncReport struct {
 	// Accounts is a new discovery answer's rows when one arrived, else null.
 	Accounts json.RawMessage `json:"accounts"`
 	Events   []SyncEvent     `json:"events"`
+	// Agent is Send from hyperclay.com's folders, or null when none is switched.
+	Agent *AgentRemoteReport `json:"agent"`
 }
 
 type SyncSessionReport struct {

@@ -72,6 +72,8 @@ var implementedActions = []string{
 	"folder.relink",
 	"folder.reveal",
 	"folder.serve",
+	"folder.setRemoteSend",
+	"folder.setRemotePasskey",
 	"folder.setShared",
 	"folder.setSynced",
 	"folder.setUpTeam",
@@ -182,6 +184,10 @@ func (a *app) runEffect(ctx context.Context, e appcore.Effect) *appcore.Refusal 
 		return nil
 	case "folder.setShared":
 		return a.setFolderShared(e)
+	case "folder.setRemoteSend":
+		return a.setFolderRemoteSend(e)
+	case "folder.setRemotePasskey":
+		return a.setRemotePasskey(e)
 	case "folder.setUpTeam":
 		return a.setUpSyncFolder(e)
 	case "folder.setSynced":
@@ -732,6 +738,7 @@ func (a *app) setPreference(e appcore.Effect) *appcore.Refusal {
 		a.rt.cfg.SetAgentSessionsEnabled(on)
 		a.saveConfig("preference agentSessions")
 		a.changed()
+		go a.sendSyncWanted()
 		return nil
 	case "programsRetiredNotice":
 		var dismissed bool

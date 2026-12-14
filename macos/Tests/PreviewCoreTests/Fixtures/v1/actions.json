@@ -194,6 +194,14 @@
       "class": "grant"
     },
     {
+      "type": "folder.setRemotePasskey",
+      "class": "grant"
+    },
+    {
+      "type": "folder.setRemoteSend",
+      "class": "grant"
+    },
+    {
       "type": "folder.setShared",
       "class": "grant"
     },

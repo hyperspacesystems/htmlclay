@@ -20,6 +20,7 @@ public struct HostRefusal: Error, Equatable, Sendable {
 
     public static let restartStopsWork = "restart-stops-work"
     public static let confirmSyncStop = "confirm-sync-stop"
+    public static let confirmPasskeyChanged = "confirm-passkey-changed"
     public static let unsavedEdits = "unsaved-edits"
 }
 

@@ -69,6 +69,8 @@ public final class AppModel {
         case let .setServed(id, _): return "folder.served." + id
         case let .setSynced(id, _): return "folder.synced." + id
         case let .setShared(id, _): return "folder.shared." + id
+        case let .setRemoteSend(id, rel, _): return "folder.remoteSend." + id + "/" + rel
+        case let .setRemotePasskey(id, key, _, _): return "folder.remotePasskey." + id + "/" + key
         case let .setAppShared(id, _): return "app.shared." + id
         default: return nil
         }
@@ -89,6 +91,12 @@ public final class AppModel {
 
     /// The newest shared value a folder's switch is waiting on, if any.
     public func pendingShared(_ folderID: String) -> HostAction? { pending("folder.shared." + folderID) }
+
+    /// The newest Send from hyperclay.com value a folder's switch is waiting on, if any.
+    public func pendingRemoteSend(_ folderID: String, rel: String) -> HostAction? { pending("folder.remoteSend." + folderID + "/" + rel) }
+
+    /// The newest Trust value a passkey's switch is waiting on, if any.
+    public func pendingRemotePasskey(_ folderID: String, key: String) -> HostAction? { pending("folder.remotePasskey." + folderID + "/" + key) }
 
     /// The newest shared value an app's switch is waiting on, if any.
     public func pendingAppShared(_ appID: String) -> HostAction? { pending("app.shared." + appID) }

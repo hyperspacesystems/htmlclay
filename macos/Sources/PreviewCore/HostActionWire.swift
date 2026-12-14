@@ -31,6 +31,12 @@ public enum HostActionWire {
             return WireActionRequest(type: "folder.serve", args: args)
         case let .setShared(folderID, on):
             return WireActionRequest(type: HostActionType.setShared, args: ["id": .string(folderID), "on": .bool(on)])
+        case let .setRemoteSend(folderID, rel, on):
+            return WireActionRequest(type: HostActionType.setRemoteSend, args: ["id": .string(folderID), "rel": .string(rel), "on": .bool(on)])
+        case let .setRemotePasskey(folderID, key, on, confirmed):
+            var args: [String: WireValue] = ["id": .string(folderID), "key": .string(key), "on": .bool(on)]
+            if confirmed { args["confirmed"] = .bool(true) }
+            return WireActionRequest(type: HostActionType.setRemotePasskey, args: args)
         case let .setSynced(folderID, on):
             return WireActionRequest(type: "folder.setSynced", args: ["id": .string(folderID), "on": .bool(on)])
         case let .stopTrusting(folderID, confirmed, force):

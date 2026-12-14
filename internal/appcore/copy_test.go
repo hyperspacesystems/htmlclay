@@ -21,6 +21,7 @@ func TestEveryRefusalCodeHasText(t *testing.T) {
 		RefuseServedElsewhere,
 		RefuseFinishInSettings,
 		RefuseConfirmSyncStop,
+		RefuseConfirmPasskeyChanged,
 	}
 	for _, code := range codes {
 		text, ok := RefusalText[code]

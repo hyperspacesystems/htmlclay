@@ -773,16 +773,36 @@ func (a *app) appReachPrefix(rec htmlfileapps.Record, absPath, documentURL strin
 	return strings.TrimSuffix(dir, "/") + "/"
 }
 
-// canonicalPath is how app records spell a path: absolute, symlinks resolved.
+// evalSymlinks is resolveSymlinks; a test replaces it to reach the fallback.
+var evalSymlinks = resolveSymlinks
+
+// canonicalPath is where p really lives. When EvalSymlinks cannot resolve it
+// (a path through a Windows junction), the open file says where it is.
 func canonicalPath(p string) string {
 	abs, err := filepath.Abs(p)
 	if err != nil {
 		return p
 	}
-	if real, err := resolveSymlinks(abs); err == nil {
+	if real, err := evalSymlinks(abs); err == nil {
+		return real
+	}
+	if real, err := realPathByHandle(abs); err == nil {
 		return real
 	}
 	return abs
+}
+
+func realPathByHandle(p string) (string, error) {
+	f, err := os.Open(p)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	real, err := platform.RealPath(f)
+	if err != nil {
+		return "", err
+	}
+	return filepath.Clean(real), nil
 }
 
 func inTrash(p string) bool { return htmlfileapps.InTrash(p) }

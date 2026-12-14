@@ -1,9 +1,9 @@
 {
   "version": 1,
   "protocol": 1,
-  "package": "0.19.0",
+  "package": "0.21.0",
   "entry": {
-    "javascript": "main-UVZ235RF.js",
+    "javascript": "main-MYYZHY37.js",
     "css": [
       "main-WP7JW5ER.css"
     ]
@@ -55,9 +55,9 @@
       "sha256": "6e4f2958c3a7c4a80acde4e5a679abe7e01bc1e30b92be3c7a8b696ef401d101"
     },
     {
-      "path": "main-UVZ235RF.js",
-      "bytes": 1967525,
-      "sha256": "15c30c9a4672ebea9906924cbb554016f90411757d4208e35eed3eb1ef5f2975"
+      "path": "main-MYYZHY37.js",
+      "bytes": 1969777,
+      "sha256": "3f3cdfed3a291cd258545b91eae9c2deb270e22c8245cf08063782b1b643d41c"
     },
     {
       "path": "main-WP7JW5ER.css",

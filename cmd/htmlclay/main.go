@@ -37,6 +37,7 @@ import (
 	"github.com/panphora/htmlclay/internal/peeruid"
 	"github.com/panphora/htmlclay/internal/platform"
 	"github.com/panphora/htmlclay/internal/recalc"
+	"github.com/panphora/htmlclay/internal/remotesend"
 	"github.com/panphora/htmlclay/internal/secret"
 	"github.com/panphora/htmlclay/internal/served"
 	"github.com/panphora/htmlclay/internal/server"
@@ -408,6 +409,12 @@ type app struct {
 	// in-flight dedupe Send to Agent uses, made on first use.
 	agentHub     *agentSessionHub
 	agentHubOnce sync.Once
+	// receipts records each Send from hyperclay.com before its relay runs, made
+	// on first use. See agent_remote.go.
+	receipts     *remotesend.Store
+	receiptsOnce sync.Once
+	passkeys     *remotesend.Passkeys
+	passkeysOnce sync.Once
 	// turns is the registry of Cmd+J live-session turns running now and of the
 	// versions they can undo to, made on first use. See agent_turns.go.
 	turns     *agentturns.Manager
@@ -546,6 +553,9 @@ func main() {
 		os.Exit(code)
 	}
 	if code, handled := syncDispatch(os.Args); handled {
+		os.Exit(code)
+	}
+	if code, handled := moveDispatch(os.Args); handled {
 		os.Exit(code)
 	}
 

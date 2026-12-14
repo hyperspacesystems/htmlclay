@@ -468,6 +468,25 @@ public enum Strings {
         public static func sharedTitle(_ service: String) -> String { "Ask before new code from \(service) runs" }
         public static let sharedSub = "Apps in this folder ask you before running code that changed somewhere other than this computer."
         public static let sharedAppSub = "Applies to every app in this HTML file's folder."
+        /// Placeholders for Carbon: Send from hyperclay.com in a synced folder's
+        /// settings, the same lines and limits as the dashboard's foldersRemoteSend*.
+        public static let remoteSendTitle = "Send from hyperclay.com"
+        public static let remoteSendSub = "Switch on a folder to let its HTML files on hyperclay.com send to their linked agent sessions on this Mac."
+        public static let remoteSendSessionsOff = "Agent sessions are off. Turn on Let HTML files send to agent sessions in AI Editing."
+        public static let remoteSendSettingUp = "Switching on…"
+        public static let remoteSendNested = "Inside or around a folder already switched on"
+        public static let remoteSendNotEligible = "Collection folders cannot be switched on"
+        public static let remoteSendError = "Could not switch on. Will try again"
+        public static let remoteSendUnavailable = "Not available on hyperclay.com right now"
+        public static func remoteSendWaiting(_ count: Int) -> String { "\(count) waiting" }
+        public static let remotePasskeysTitle = "Trusted passkeys"
+        public static let remotePasskeysSub = "Switch on a passkey to let this Mac deliver sends it confirms; sends confirmed with a passkey that is off wait until you switch it on."
+        public static func remotePasskeyAdded(_ date: String) -> String { "Added \(date)" }
+        public static func remotePasskeyFirstSeen(_ date: String) -> String { "First seen here \(date)" }
+        public static let remotePasskeyChanged = "This passkey's public key changed on hyperclay.com, so its sends wait."
+        public static func remotePasskeyChangedTitle(_ name: String) -> String { "Trust a new key for \(name)?" }
+        public static let remotePasskeyChangedMessage = "hyperclay.com now reports a different public key for this passkey. A real passkey never changes its key, so either you replaced it or hyperclay.com was tampered with. If you did not replace it, leave it off and check your passkeys on hyperclay.com."
+        public static let remotePasskeyChangedConfirm = "Trust new key"
         /// The question before a shared switch turns off: the host's words
         /// (TextGrantSharedOff and TextGrantSharedOffYes in internal/appcore/copy.go),
         /// which Windows and Linux ask in a dialog of their own.

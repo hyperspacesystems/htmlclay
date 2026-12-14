@@ -276,7 +276,14 @@ func TestAskAttachesTheDocumentAndAPickedFile(t *testing.T) {
 	if !strings.Contains(got.System, "The files the app attached") {
 		t.Fatalf("system = %q, want the attached-files preamble", got.System)
 	}
-	records := htmlfileapps.RecentActivity(r.a.rt.configDir, r.rec.ID, 20)
+	// The ask answers the page before it logs, so the record can land a moment after the reply.
+	var records []htmlfileapps.Activity
+	for deadline := time.Now().Add(2 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		records = htmlfileapps.RecentActivity(r.a.rt.configDir, r.rec.ID, 20)
+		if len(records) > 0 && records[0].Kind == "ai" || time.Now().After(deadline) {
+			break
+		}
+	}
 	if len(records) == 0 || records[0].Kind != "ai" || records[0].Files != 2 {
 		t.Fatalf("activity = %+v, want the newest ai record with 2 files", records)
 	}

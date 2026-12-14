@@ -392,6 +392,16 @@ func TestCLITransportClaudeResume(t *testing.T) {
 	} else if failure, ok := err.(*DeliveryError); !ok || failure.Code != CodeResumeCooldown {
 		t.Fatalf("second Deliver = %v, want %s", err, CodeResumeCooldown)
 	}
+	// A record the ended process left behind still reads live: the relay to its
+	// socket fails, and a resume inside the cooldown must wait like any other
+	// rather than refuse the Send for good.
+	stale := session
+	stale.Live, stale.Socket, stale.PID = true, filepath.Join(dir, "gone.sock"), 2147483646
+	if _, err := transport.Deliver(context.Background(), stale, "while starting"); err == nil {
+		t.Fatal("a relay to a stale live record succeeded")
+	} else if failure, ok := err.(*DeliveryError); !ok || failure.Code != CodeResumeCooldown {
+		t.Fatalf("stale live record inside the cooldown = %v, want %s", err, CodeResumeCooldown)
+	}
 	now = now.Add(3 * time.Minute)
 	if _, err := transport.Deliver(context.Background(), session, "later"); err != nil {
 		t.Fatalf("Deliver after the cooldown: %v", err)

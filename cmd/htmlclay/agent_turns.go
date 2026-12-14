@@ -213,7 +213,7 @@ func (a *app) RunAgentSessionTurn(ctx context.Context, req wire.SessionTurnReque
 	}
 	hub := a.agentHubInstance()
 	delivery, err := hub.transport.Deliver(context.WithoutCancel(watchCtx), sess, agentturns.Prompt(shellQuote(res.Path), shellQuote(jsonPath), turnID))
-	a.noteAgentActivity(res.Path, string(entry.Kind), "turn", delivery.Via, err)
+	a.noteAgentActivity(res.Path, string(entry.Kind), "turn", delivery.Via, err, remoteActivity{})
 	if err != nil {
 		// No session received this request, so remove its envelope right away.
 		agentturns.RemoveEnvelope(a.rt.configDir, turnID)

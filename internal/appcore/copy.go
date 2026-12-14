@@ -9,6 +9,11 @@ import (
 // Text people read. Every value is working text until the copywriter replaces it;
 // each copy: note says where it shows and how long it may be.
 
+// TextAgentRemoteMessage is the message HTML Clay relays into an agent session
+// for a Send that came through hyperclay.com: %[1]s is the HTML file's path,
+// %[2]s the stored command that reads the answers.
+const TextAgentRemoteMessage = "Send to Agent was pressed on %[1]s at hyperclay.com. Read the answers with: %[2]s\n(Delivered by HTML Clay through Hyperclay sync. hyperclay.com confirmed a passkey on your account, and HTML Clay checked that this HTML file is yours, is linked to this session, sits in a folder switched on for Send from hyperclay.com, and matches the sent version.)" // copy: agent session message for a Send from hyperclay.com, at most 70 words around the path and the command; must name hyperclay.com and never claim someone was at this computer
+
 // TextRefuseRestartStopsWorkApps is the port-change refusal where apps replaced
 // programs: what a restart cuts is the apps' work.
 const TextRefuseRestartStopsWorkApps = "Changing the port restarts HTML Clay and stops any running AI edit, Ask AI request, command or sync. Wait a moment or choose Restart anyway." // copy: Carbon, milestone 6, copy-carbon-2.md line 2
@@ -58,8 +63,25 @@ const (
 	TextSyncSetupAsk         = "Set up sync? [y/N] "
 	TextSyncSetupStarted     = "Sync is set up. HTML Clay is syncing this folder now."
 	TextSyncSetupNoAccount   = "No account or team is named %s. Run htmlclay sync status to see yours."
-	TextWarnPersonalFolder   = "This is one of your main folders. HTML Clay will be able to save every HTML file in it."
-	TextWarnContainsTrusted  = "HTML Clay already trusts these folders inside it, so they will become part of this folder: %s."
+	// The htmlclay move lines (Remote Send to Agent M3): status prints what a move
+	// would change before anything changes; start prints it again and asks.
+	TextMoveNothing         = "Hyperclay Local has no folders to move."                                                                                                                                                                              // copy: CLI status line, max 80 chars
+	TextMoveOldSettings     = "Open Hyperclay Local once and quit it, then run htmlclay move status again."                                                                                                                                          // copy: placeholder for Carbon. CLI status line when Local's settings are from before its version 2, must say to open Hyperclay Local once first, max 90 chars
+	TextMoveHeader          = "Hyperclay Local folders:"                                                                                                                                                                                             // copy: CLI status header, max 60 chars
+	TextMoveSynced          = ", synced with hyperclay.com"                                                                                                                                                                                          // copy: CLI status fragment after a folder's port, max 30 chars
+	TextMoveWillMove        = "will move to HTML Clay"                                                                                                                                                                                               // copy: CLI status state, max 30 chars
+	TextMoveMoved           = "already moved"                                                                                                                                                                                                        // copy: CLI status state, max 30 chars
+	TextMoveStayed          = "stayed in Hyperclay Local last time (%s)"                                                                                                                                                                             // copy: CLI status state with the receipt's skip code, max 60 chars plus the code
+	TextMoveNothingLeft     = "All folders have already moved to HTML Clay. Nothing will change."                                                                                                                                                    // copy: CLI status line, max 80 chars
+	TextMoveLocalOpen       = "Hyperclay Local is still open. Quit it first with: htmlclay move quit-local"                                                                                                                                          // copy: CLI status line naming the command, max 90 chars
+	TextMoveNeedsKey        = "Connect your sync key first for synced folders: htmlclay sync connect <username>"                                                                                                                                     // copy: CLI status line naming the command, max 90 chars
+	TextMoveWhatChanges     = "What changes: HTML Clay serves each moved folder, redirects its old bookmarks, and keeps syncing without downloading again. Hyperclay Local stops using moved folders. Your files stay right where they are on disk." // copy: CLI status paragraph, at most 45 words, must say files stay in place
+	TextMoveAsk             = "Move folders now? [y/N] "                                                                                                                                                                                             // copy: CLI question, max 30 chars
+	TextMoveNoSuchFolder    = "Hyperclay Local has no folder at %s. Run htmlclay move status to list its folders."                                                                                                                                   // copy: CLI usage error with the path, max 100 chars plus the path
+	TextMoveStarted         = "Finished moving folders. Run htmlclay move status to check each folder."                                                                                                                                              // copy: CLI success, max 100 chars
+	TextMoveLocalQuit       = "Hyperclay Local has quit."                                                                                                                                                                                            // copy: CLI success, max 60 chars
+	TextWarnPersonalFolder  = "This is one of your main folders. HTML Clay will be able to save every HTML file in it."
+	TextWarnContainsTrusted = "HTML Clay already trusts these folders inside it, so they will become part of this folder: %s."
 	// TextWarnInsideTrusted is the Trust sheet's warning for a folder inside one
 	// already trusted, the one trust warning a person has to acknowledge.
 	TextWarnInsideTrusted = "This folder is inside %s. Its HTML files get a new address, and what they stored in your browser stays at the old address."
@@ -221,30 +243,31 @@ var RefusalText = map[string]string{
 	RefuseSyncFolderInUse: "This folder is already in HTML Clay. Choose another folder or make a new one.",
 	RefuseSyncPaused:      "This folder isn't syncing. Turn syncing back on in HTML Clay, then try again.",
 	// copy: refusal when settling a conflict while the sync key needs replacing, max 120 chars
-	RefuseSyncKeyStopped:    "Your choice did not save. The item stays in Needs you. Enter your sync key again in Sync, then choose again.",
-	RefuseConflictGone:      "That file isn't in conflict anymore. Nothing was changed.",
-	RefuseConflictChanged:   "That file changed since you looked. Review it again, then choose.",
-	RefuseNotText:           "This page isn't UTF-8 text, so it can't upload. Save it as UTF-8 and try again.",
-	RefuseSyncDownloading:   "This folder's first sync is still running. Try Find it again once it finishes.",
-	RefuseRemovalGone:       "Those attachments aren't waiting for you anymore. Nothing was changed.",
-	RefuseConfirmNeeded:     "This folder already has files. Check what will sync, then confirm.",
-	RefuseConfirmSyncStop:   "Syncing with Hyperclay and local serving will stop. Your HTML files stay on this computer.",
-	RefuseNothingReady:      "No update is ready yet. Try again later.",                                                       // copy: refusal, max 140 chars
-	RefuseNeedsConfirmation: "This action needs your approval. Approve it in HTML Clay first.",                                // copy: refusal, max 140 chars
-	RefusePending:           "Answer the HTML Clay dialog to finish.",                                                         // copy: COPY:refusal.pending, shown on a dashboard button while the system dialog is open, max 140 chars
-	RefuseDialogOpen:        "Another HTML Clay dialog is already open. Answer it first.",                                     // copy: COPY:refusal.dialogOpen, max 140 chars
-	RefuseNoDialogs:         "HTML Clay cannot show dialogs on this computer yet. Install zenity or kdialog, then try again.", // copy: COPY:refusal.noDialogs, Linux only, max 140 chars
-	RefuseFailed:            "HTML Clay couldn't do that just now. Try again.",
-	RefuseAppNameTaken:      "Another installed app already has this name.",
-	RefuseAppNameEmpty:      "Enter a name for this app.",
-	RefuseAppNotHTML:        "HTML Clay can't open that file. Choose an HTML file.",
-	RefuseAppStillOpen:      "This app is still open. Close it and try again.",
-	RefuseAppFailed:         "Something went wrong. Try again.",                                                                                              // copy: refusal, max 140 chars
-	RefuseCannotTrust:       "HTML Clay can't trust this folder. Pick a folder inside your home folder that isn't hidden.",                                   // copy: refusal, max 140 chars
-	RefuseStillRunning:      "Something is still running in HTML Clay. Wait a moment, then try again.",                                                       // copy: refusal, max 140 chars
-	RefuseNotYet:            "HTML Clay can't do that yet. Update HTML Clay and try again.",                                                                  // copy: refusal, max 140 chars
-	RefuseRestartStopsWork:  "Changing the port restarts HTML Clay and stops any running AI edit, program or sync. Wait a moment, or choose Restart anyway.", // copy: refusal, a port change would stop an AI edit, a program or sync, max 140 chars
-	RefuseFinishInSettings:  "Windows still opens .htmlclay files with another app. Choose HTML Clay in the Windows Settings page that just opened.",         // copy: refusal, Settings Files, after Make default opened Windows Settings because another app still holds .htmlclay, max 140 chars
+	RefuseSyncKeyStopped:        "Your choice did not save. The item stays in Needs you. Enter your sync key again in Sync, then choose again.",
+	RefuseConflictGone:          "That file isn't in conflict anymore. Nothing was changed.",
+	RefuseConflictChanged:       "That file changed since you looked. Review it again, then choose.",
+	RefuseNotText:               "This page isn't UTF-8 text, so it can't upload. Save it as UTF-8 and try again.",
+	RefuseSyncDownloading:       "This folder's first sync is still running. Try Find it again once it finishes.",
+	RefuseRemovalGone:           "Those attachments aren't waiting for you anymore. Nothing was changed.",
+	RefuseConfirmNeeded:         "This folder already has files. Check what will sync, then confirm.",
+	RefuseConfirmSyncStop:       "Syncing with Hyperclay and local serving will stop. Your HTML files stay on this computer.",
+	RefuseConfirmPasskeyChanged: "This passkey's public key changed, so switching it on requires confirmation.",
+	RefuseNothingReady:          "No update is ready yet. Try again later.",                                                       // copy: refusal, max 140 chars
+	RefuseNeedsConfirmation:     "This action needs your approval. Approve it in HTML Clay first.",                                // copy: refusal, max 140 chars
+	RefusePending:               "Answer the HTML Clay dialog to finish.",                                                         // copy: COPY:refusal.pending, shown on a dashboard button while the system dialog is open, max 140 chars
+	RefuseDialogOpen:            "Another HTML Clay dialog is already open. Answer it first.",                                     // copy: COPY:refusal.dialogOpen, max 140 chars
+	RefuseNoDialogs:             "HTML Clay cannot show dialogs on this computer yet. Install zenity or kdialog, then try again.", // copy: COPY:refusal.noDialogs, Linux only, max 140 chars
+	RefuseFailed:                "HTML Clay couldn't do that just now. Try again.",
+	RefuseAppNameTaken:          "Another installed app already has this name.",
+	RefuseAppNameEmpty:          "Enter a name for this app.",
+	RefuseAppNotHTML:            "HTML Clay can't open that file. Choose an HTML file.",
+	RefuseAppStillOpen:          "This app is still open. Close it and try again.",
+	RefuseAppFailed:             "Something went wrong. Try again.",                                                                                              // copy: refusal, max 140 chars
+	RefuseCannotTrust:           "HTML Clay can't trust this folder. Pick a folder inside your home folder that isn't hidden.",                                   // copy: refusal, max 140 chars
+	RefuseStillRunning:          "Something is still running in HTML Clay. Wait a moment, then try again.",                                                       // copy: refusal, max 140 chars
+	RefuseNotYet:                "HTML Clay can't do that yet. Update HTML Clay and try again.",                                                                  // copy: refusal, max 140 chars
+	RefuseRestartStopsWork:      "Changing the port restarts HTML Clay and stops any running AI edit, program or sync. Wait a moment, or choose Restart anyway.", // copy: refusal, a port change would stop an AI edit, a program or sync, max 140 chars
+	RefuseFinishInSettings:      "Windows still opens .htmlclay files with another app. Choose HTML Clay in the Windows Settings page that just opened.",         // copy: refusal, Settings Files, after Make default opened Windows Settings because another app still holds .htmlclay, max 140 chars
 	// copy: refusal when an installed app cannot open because HTML file apps are turned off (Settings, the tray panel, a page's Open in app), max 140 chars
 	RefuseAppsOff: "HTML file apps are turned off. Turn Allow HTML file apps back on in Settings, Apps first.",
 	// A folder rule's reason, when an action runs into it.

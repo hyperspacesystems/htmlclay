@@ -394,6 +394,7 @@ func relativeWithin(path, dir string) (string, bool) {
 func (a *app) startServed() {
 	a.served = a.newServedHost()
 	a.served.SetSyncSink(a.takeSyncReport)
+	a.served.SetAgentRemote(served.AgentRemoteSinks{Wanted: a.remoteWanted, Deliver: a.deliverRemoteSend, Passkeys: a.listRemotePasskeys})
 	board, err := dashboard.New(dashboard.Options{
 		Host: fmt.Sprintf("%s:%d", appcore.DashboardHost, a.rt.port), ProductName: "HTML Clay", API: a.dashboardAPI(a.served.DashboardAPI()),
 		Detour:    fmt.Sprintf("%s:%d", oldDashboardHost, a.rt.port),
