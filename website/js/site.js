@@ -43,6 +43,12 @@
       }
     };
 
+    var downloadHint = {
+      mac: "Open the download, drag HTML Clay to Applications, then open it.",
+      windows: "Unzip the download, then open htmlclay.exe inside it.",
+      linux: "Unpack the download, then run htmlclay from the folder inside it."
+    };
+
     var btn = document.getElementById("download-btn");
     var label = document.getElementById("download-label");
     var sub = document.getElementById("download-sub");
@@ -71,6 +77,13 @@
           sub.innerHTML = '<a href="/download/">All platforms &amp; SHA-256 checksums</a>';
         }
       }
+
+      btn.addEventListener("click", function () {
+        var hint = document.getElementById("download-hint");
+        if (!hint || !downloadHint[os]) return;
+        hint.textContent = downloadHint[os];
+        hint.hidden = false;
+      });
     }
 
     var osCards = document.querySelectorAll("[data-os-card]");
@@ -85,6 +98,53 @@
     if (macCardBtn && macUrl) {
       macCardBtn.setAttribute("href", macUrl);
     }
+  }
+
+  // Build with your agent: copy this site's line for an AI agent, then show what happens next.
+  // Every [data-connect] button copies the line held in #connect-panel [data-connect-line].
+  function initConnect() {
+    var panel = document.getElementById("connect-panel");
+    if (!panel) return;
+    var lineEl = panel.querySelector("[data-connect-line]");
+    var title = panel.querySelector("[data-connect-title]");
+    var line = lineEl.textContent.trim();
+    var buttons = document.querySelectorAll("[data-connect]");
+
+    function copy() {
+      try {
+        return navigator.clipboard.writeText(line).then(function () { return true; }, function () { return false; });
+      } catch (e) {
+        return Promise.resolve(false);
+      }
+    }
+    function expand(open) {
+      for (var i = 0; i < buttons.length; i++) buttons[i].setAttribute("aria-expanded", open ? "true" : "false");
+    }
+    function show(copied) {
+      panel.hidden = false;
+      panel.setAttribute("data-copied", copied ? "yes" : "no");
+      if (!copied && window.getSelection) window.getSelection().selectAllChildren(lineEl);
+      expand(true);
+    }
+    for (var i = 0; i < buttons.length; i++) {
+      buttons[i].setAttribute("aria-controls", "connect-panel");
+      buttons[i].setAttribute("aria-expanded", "false");
+      buttons[i].addEventListener("click", function () {
+        copy().then(function (copied) {
+          show(copied);
+          panel.scrollIntoView({ block: "nearest" });
+          if (title) title.focus({ preventScroll: true });
+        });
+      });
+    }
+    var again = panel.querySelector("[data-connect-again]");
+    if (again) again.addEventListener("click", function () { copy().then(show); });
+    var close = panel.querySelector("[data-connect-close]");
+    if (close) close.addEventListener("click", function () {
+      panel.hidden = true;
+      expand(false);
+      if (buttons[0]) buttons[0].focus();
+    });
   }
 
   /* 2. Roving Tabindex Helper */
@@ -1141,6 +1201,7 @@
 
   function boot() {
     initOSDownloads();
+    initConnect();
     initSettingsExplorers();
     initThemeStages();
     initCopyHashButtons();

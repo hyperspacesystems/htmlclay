@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en" autosave opens-in="edit">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="application-name" content="Weekend build">
+<title>Weekend build</title>
+<style>
+  :root {
+    --bg: #EFF1F4; --surface: #FBFCFD; --side: #F3F5F8; --line: #DDE2E9; --ink: #232B36; --soft: #5C6675; --faint: #8592A3;
+    --btn: #E6EAF0; --btn-hi: #FBFCFD; --btn-lo: #A9B3C1; --accent: #D98E2B; --open: #E6EBF2;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #141922; --surface: #1C2330; --side: #171D28; --line: #283242; --ink: #E2E8F0; --soft: #AEB8C7; --faint: #7D8899;
+      --btn: #232C3B; --btn-hi: #677B99; --btn-lo: #161C27; --accent: #E5A552; --open: #222B3A;
+      color-scheme: dark;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { font: 16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); background: var(--bg); }
+  [item][template] { display: none !important; }
+  .app { display: grid; grid-template-rows: auto 1fr; height: 100vh; max-width: 1180px; margin: 0 auto; border-inline: 1px solid var(--line); background: var(--surface); }
+  .bar { display: flex; align-items: center; gap: 14px; padding: 12px 18px; border-bottom: 1px solid var(--line); background: var(--side); }
+  .bar h1 { margin: 0; font-size: 18px; font-weight: 600; letter-spacing: -0.01em; }
+  .btn { font: 500 13px/1 system-ui, sans-serif; color: var(--ink); background: var(--btn); border: 1px solid; border-color: var(--btn-hi) var(--btn-lo) var(--btn-lo) var(--btn-hi); border-radius: 0; padding: 8px 12px; cursor: pointer; }
+  .btn:active { border-color: var(--btn-lo) var(--btn-hi) var(--btn-hi) var(--btn-lo); }
+  .panes { position: relative; display: grid; grid-template-columns: minmax(260px, 380px) 1fr; min-height: 0; }
+  .side { overflow: auto; background: var(--side); border-right: 1px solid var(--line); }
+  .books { list-style: none; margin: 0; padding: 0; }
+  .book { display: grid; grid-template-columns: auto 1fr auto auto; align-items: start; gap: 10px; padding: 14px 14px 14px 16px; border-bottom: 1px solid var(--line); }
+  .book.is-open, .books:not(:has(.book.is-open)) > .book:nth-child(1 of .book:not([template])) { background: var(--open); }
+  .read { width: 18px; height: 18px; margin: 3px 0 0; accent-color: var(--accent); cursor: pointer; }
+  .select { all: unset; display: grid; gap: 2px; min-width: 0; cursor: pointer; }
+  .select:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  .title { font-weight: 600; }
+  .summary { color: var(--soft); font-size: 14px; }
+  .book:has(.read:checked) .title { text-decoration: line-through; color: var(--soft); }
+  .grip { color: var(--faint); cursor: grab; padding: 2px 2px 0; user-select: none; }
+  .remove { all: unset; color: var(--faint); cursor: pointer; font-size: 18px; line-height: 1; padding: 2px 4px; }
+  .remove:hover { color: var(--ink); }
+  /* Each book's note lives inside its own record; the open book's note fills the right pane */
+  .note { display: none; position: absolute; top: 0; right: 0; bottom: 0; left: clamp(260px, 32%, 380px); overflow: auto; padding: 28px 36px 60px; background: var(--surface); }
+  .book.is-open .note, .books:not(:has(.book.is-open)) > .book:nth-child(1 of .book:not([template])) .note { display: block; }
+  .note h2 { margin: 0 0 4px; font-size: 26px; line-height: 1.25; letter-spacing: -0.01em; }
+  .note-summary { margin: 0 0 20px; color: var(--soft); }
+  .note-body { max-width: 40em; min-height: 8em; outline: none; }
+  .note-body mark { background: #F3C77C; color: #232B36; padding: 0 2px; }
+  .note-body code { font: 0.9em ui-monospace, Menlo, monospace; background: var(--open); padding: 1px 4px; }
+  @media (max-width: 720px) {
+    .app { height: auto; min-height: 100vh; border: 0; }
+    .panes { display: block; }
+    .side { border-right: 0; }
+    .note { position: static; grid-column: 1 / -1; margin: 6px -14px -14px -16px; padding: 18px 16px 24px; border-top: 1px solid var(--line); }
+  }
+</style>
+</head>
+<body>
+<main class="app" sap state="open:transient">
+  <header class="bar">
+    <h1 editable="plain">Weekend build</h1>
+    <button type="button" class="btn" trigger-add="tasks" show-when:editmode="true">+ Add</button>
+  </header>
+  <div class="panes">
+    <aside class="side">
+    <ul class="books" items="tasks" sortable>
+      <li item template data-id="" class="book" class:is-open="state.open === item.$key">
+        <input type="checkbox" class="read" bind="read" persist aria-label="Read">
+        <button type="button" class="select" set:open="item.$key">
+          <span class="title" bind="title" editable="plain">New task</span>
+          <span class="summary" bind="summary" editable="plain">Why you want to read it</span>
+        </button>
+        <span class="grip" sortable-handle show-when:editmode="true" aria-hidden="true">⠿</span>
+        <button type="button" class="remove" trigger-remove confirm="Remove this book?" show-when:editmode="true" aria-label="Remove book">×</button>
+        <article class="note">
+          <h2 text="item.title" editable="plain">New task</h2>
+          <p class="note-summary" text="item.summary" editable="plain">Why you want to read it</p>
+          <div class="note-body" editable><p>Notes go here.</p></div>
+        </article>
+      </li>
+      <li item data-id="t-build" class="book" class:is-open="state.open === item.$key">
+        <input type="checkbox" class="read" bind="read" persist aria-label="Read" checked>
+        <button type="button" class="select" set:open="item.$key">
+          <span class="title" bind="title" editable="plain">Strip out the build step</span>
+          <span class="summary" bind="summary" editable="plain">Removed esbuild and moved the last two modules inline. Everything runs straight in the browser with zero dependencies.</span>
+        </button>
+        <span class="grip" sortable-handle show-when:editmode="true" aria-hidden="true">⠿</span>
+        <button type="button" class="remove" trigger-remove confirm="Remove this book?" show-when:editmode="true" aria-label="Remove book">×</button>
+        <article class="note">
+          <h2 text="item.title" editable="plain">Strip out the build step</h2>
+          <p class="note-summary" text="item.summary" editable="plain">Removed esbuild and moved the last two modules inline. Everything runs straight in the browser with zero dependencies.</p>
+          <div class="note-body" editable><p>Removed <code>esbuild</code> and moved the last two modules inline. Everything runs straight in the browser with zero dependencies.</p></div>
+        </article>
+      </li>
+      <li item data-id="t-backup" class="book" class:is-open="state.open === item.$key">
+        <input type="checkbox" class="read" bind="read" persist aria-label="Read">
+        <button type="button" class="select" set:open="item.$key">
+          <span class="title" bind="title" editable="plain">Wire up local backup script</span>
+          <span class="summary" bind="summary" editable="plain">Run rsync hourly to the external drive when mounted. Keep fourteen daily snapshots and skip empty runs.</span>
+        </button>
+        <span class="grip" sortable-handle show-when:editmode="true" aria-hidden="true">⠿</span>
+        <button type="button" class="remove" trigger-remove confirm="Remove this book?" show-when:editmode="true" aria-label="Remove book">×</button>
+        <article class="note">
+          <h2 text="item.title" editable="plain">Wire up local backup script</h2>
+          <p class="note-summary" text="item.summary" editable="plain">Run rsync hourly to the external drive when mounted. Keep fourteen daily snapshots and skip empty runs.</p>
+          <div class="note-body" editable><p>Run <code>rsync</code> hourly to the external drive when mounted. Keep fourteen daily snapshots and skip empty runs.</p></div>
+        </article>
+      </li>
+      <li item data-id="t-sam" class="book" class:is-open="state.open === item.$key">
+        <input type="checkbox" class="read" bind="read" persist aria-label="Read">
+        <button type="button" class="select" set:open="item.$key">
+          <span class="title" bind="title" editable="plain">Send working copy to Sam</span>
+          <span class="summary" bind="summary" editable="plain">Clear my personal rows and leave seedData() wired to a reset button. Ask him where he gets stuck first.</span>
+        </button>
+        <span class="grip" sortable-handle show-when:editmode="true" aria-hidden="true">⠿</span>
+        <button type="button" class="remove" trigger-remove confirm="Remove this book?" show-when:editmode="true" aria-label="Remove book">×</button>
+        <article class="note">
+          <h2 text="item.title" editable="plain">Send working copy to Sam</h2>
+          <p class="note-summary" text="item.summary" editable="plain">Clear my personal rows and leave seedData() wired to a reset button. Ask him where he gets stuck first.</p>
+          <div class="note-body" editable><p>Clear my personal rows and leave <code>seedData()</code> wired to a reset button. Ask him where he gets stuck first.</p></div>
+        </article>
+      </li>
+    </ul>
+    </aside>
+  </div>
+</main>
+<script>
+  // The open book's title and summary paint the record's fields. Typing in them writes the
+  // field first, so the sidebar shows it and the repaint keeps what was typed. Capture on
+  // window runs before SapJS reads the input.
+  addEventListener("input", (event) => {
+    const paint = event.target.closest?.(".note [text^='item.']");
+    if (paint) Sap(paint)[paint.getAttribute("text").slice(5)] = paint.textContent;
+  }, true);
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" || event.isComposing) return;
+    if (!event.target.matches?.('[contenteditable="plaintext-only"]')) return;
+    event.preventDefault();
+    event.target.blur();
+  });
+</script>
+<script src="https://clayjs.com/v1/clay.js?plugins=sync,undo,indicator,menu,sortable,ai-edit"></script>
+<script src="https://clayjs.com/v1/sap.js"></script>
+</body>
+</html>

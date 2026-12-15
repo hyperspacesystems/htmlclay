@@ -23,7 +23,8 @@
   <meta name="twitter:title" content="HTML Clay: Software you can keep">
   <meta name="twitter:description" content="Real software in a single HTML file on your computer. Every edit saves straight back into the file, and you can reshape how it works anytime.">
 
-  <link rel="stylesheet" href="/css/site.css?v=7c3e5262">
+  <link rel="stylesheet" href="/css/site.css?v=88b6a547">
+  <link rel="stylesheet" href="/css/hero-doc.css?v=9be738f6">
   <script src="https://signal.hyperclay.com/v1.js" defer></script>
 </head>
 <body>
@@ -126,13 +127,35 @@
         <h1>Software you can keep</h1>
         <p class="lede">Real software in a single HTML file on your computer. Double-click any <span class="filechip">.htmlclay</span> file to use it in your browser, every change saves straight back into that file; you can modify it or transport it wherever you want.</p>
         <div class="hero-actions">
-          <a id="download-btn" class="btn btn-amber" href="#downloads" data-fallback-href="#downloads" download data-hv-goal="download" data-hv-where="hero" data-hv-os="unknown">
+          <button type="button" class="btn btn-amber" data-connect="htmlclay" data-hv-goal="connect_agent_copied" data-hv-where="hero" data-hv-site="htmlclay">Build with your agent</button>
+          <a id="download-btn" class="btn btn-secondary" href="#downloads" data-fallback-href="#downloads" download data-hv-goal="download" data-hv-where="hero" data-hv-os="unknown">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
             <span id="download-label">Download HTML Clay</span>
           </a>
-          <a class="btn btn-secondary" href="/features/">Explore features</a>
         </div>
+
+        <section id="connect-panel" class="connect-panel" hidden aria-labelledby="connect-title">
+          <h2 id="connect-title" class="connect-panel__title" tabindex="-1" data-connect-title>
+            <span class="connect-panel__copied">Copied. Paste in your agent.</span>
+            <span class="connect-panel__manual">Copy this into your agent.</span>
+          </h2>
+          <p class="connect-panel__agents">Works in Claude Code, Codex, Cursor, Gemini CLI and Antigravity.</p>
+          <div class="connect-panel__line">
+            <code data-connect-line>Help me make my first HTML file app. Read https://htmlclay.com/docs/first-app.md in full and follow its steps in order. Read only files I name, and install nothing.</code>
+            <button type="button" class="connect-panel__again" data-connect-again>Copy again</button>
+          </div>
+          <h3 class="connect-panel__next">What happens next</h3>
+          <ol class="connect-panel__steps">
+            <li>Your agent reads one page of steps.</li>
+            <li>It asks how you want to start.</li>
+            <li>It makes one HTML file app and opens it in your browser.</li>
+          </ol>
+          <p class="connect-panel__privacy">Your agent reads only files you name and installs nothing.</p>
+          <p class="connect-panel__none">No AI agent? <a href="#downloads" data-hv-goal="connect-no-agent" data-hv-where="panel">Download HTML Clay</a>, or <a href="https://hyperclay.com/free-signup" data-hv-goal="connect-no-agent" data-hv-where="panel" data-hv-to="hyperclay">start online</a>.</p>
+          <button type="button" class="connect-panel__close" data-connect-close aria-label="Close">Close</button>
+        </section>
         <p class="hero-sub" id="download-sub"><a href="/download/">All platforms &amp; SHA-256 checksums</a></p>
+        <p id="download-hint" class="download-hint" hidden></p>
 
         <ul class="trust-badges" aria-label="Why trust HTML Clay">
           <li><span class="trust-badge" id="platform-trust"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg><span id="platform-trust-label">Signed &amp; notarized</span></span></li>
@@ -144,41 +167,118 @@
     </section>
 
     <!-- Hero Desktop Stage -->
-    <section class="hero-stage-wrap" aria-label="HTML Clay desktop preview">
+    <section class="hero-stage-wrap" aria-label="A small HTML file app you can edit">
       <div class="container">
-        <div class="hero-stage" data-theme-stage data-theme="light">
-          <div class="stage-topbar">
-            <span class="stage-menubar-pill">
-              <img src="/assets/htmlclay-mark.svg?v=b9d5decc" alt="" width="20" height="22">
-              <span>Running locally in your browser &amp; macOS menu bar</span>
-            </span>
-            <div class="theme-switch" role="group" aria-label="Desktop preview appearance">
-              <button type="button" class="theme-btn" data-stage-theme-btn="light" aria-pressed="true">Light</button>
-              <button type="button" class="theme-btn" data-stage-theme-btn="dark" aria-pressed="false">Dark</button>
-            </div>
+        <div class="hero-doc-wrap">
+          <div class="hero-doc">
+<div class="hs-stage--wide hs-hero-stage" id="hero-stage" data-hero-title="Weekend build" data-hero-list="tasks" data-hero-item="task" data-hero-new-title="New task" data-hero-new-note="Jot down notes, commands, or edge cases here.">
+      <!-- Column 1: Journal-style book sidebar -->
+      <div class="hs-hero-app" id="hero-app">
+        <div class="hs-app-bar" id="hero-app-bar">
+          <div class="hs-app-bar-main">
+            <span class="hs-app-title">Weekend build</span>
+            <button type="button" class="bevel-button bevel-button--small hs-doc-add" id="hero-add-btn" data-action="add"><span class="bevel-button__label">+ Add</span></button>
           </div>
+          <div class="hs-rich-toolbar" id="hero-rich-toolbar" role="toolbar" aria-label="Format note text">
+          <button type="button" class="hs-fmt-btn" data-fmt="bold" aria-pressed="false" title="Bold (Cmd+B)" aria-label="Bold"><strong>B</strong></button>
+          <button type="button" class="hs-fmt-btn" data-fmt="italic" aria-pressed="false" title="Italic (Cmd+I)" aria-label="Italic"><em>I</em></button>
+          <button type="button" class="hs-fmt-btn hs-fmt-btn--mono" data-fmt="code" aria-pressed="false" title="Inline code" aria-label="Inline code">&lt;/&gt;</button>
+          <button type="button" class="hs-fmt-btn" data-fmt="mark" aria-pressed="false" title="Highlight" aria-label="Highlight"><span class="hs-fmt-mark">Mark</span></button>
+        </div>
+        </div>
+      <div class="hs-hero-pane hs-hero-pane--sidebar">
+        <div class="hs-sidebar-body" id="hero-doc-root">
+          <ul class="hs-book-list" id="items" role="list" aria-label="Tasks">
+    <li class="hs-book-row is-active" data-key="t-build">
+      <label class="bevel-checkbox hs-doc-check">
+        <input class="bevel-sr-only" type="checkbox" checked="" aria-labelledby="hero-title-t-build">
+        <span class="bevel-checkbox__box" aria-hidden="true"></span>
+      </label>
+      <button type="button" class="hs-book-select" data-action="select" aria-pressed="true">
+        <span class="title hs-book-row-title" id="hero-title-t-build">Strip out the build step</span>
+        <span class="hs-book-row-preview">Removed esbuild and moved the last two modules inline. Everything runs straight in the browser with zero dependencies.</span>
+      </button>
+      <div class="hs-row-menu"><button type="button" class="bevel-icon-button bevel-icon-button--flat hs-doc-remove hs-doc-more" data-action="menu" aria-label="More actions" aria-haspopup="menu" aria-expanded="false" aria-describedby="hero-title-t-build"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 14 14" fill="currentColor"><circle cx="7" cy="2.5" r="1.35"></circle><circle cx="7" cy="7" r="1.35"></circle><circle cx="7" cy="11.5" r="1.35"></circle></svg></button><div class="bevel-menu hs-row-menu__list" role="menu" hidden><button type="button" role="menuitem" data-action="remove">Remove</button></div></div>
+    </li>
+    <li class="hs-book-row" data-key="t-backup">
+      <label class="bevel-checkbox hs-doc-check">
+        <input class="bevel-sr-only" type="checkbox" aria-labelledby="hero-title-t-backup">
+        <span class="bevel-checkbox__box" aria-hidden="true"></span>
+      </label>
+      <button type="button" class="hs-book-select" data-action="select" aria-pressed="false">
+        <span class="title hs-book-row-title" id="hero-title-t-backup">Wire up local backup script</span>
+        <span class="hs-book-row-preview">Run rsync hourly to the external drive when mounted. Keep fourteen daily snapshots and skip empty runs.</span>
+      </button>
+      <div class="hs-row-menu"><button type="button" class="bevel-icon-button bevel-icon-button--flat hs-doc-remove hs-doc-more" data-action="menu" aria-label="More actions" aria-haspopup="menu" aria-expanded="false" aria-describedby="hero-title-t-backup"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 14 14" fill="currentColor"><circle cx="7" cy="2.5" r="1.35"></circle><circle cx="7" cy="7" r="1.35"></circle><circle cx="7" cy="11.5" r="1.35"></circle></svg></button><div class="bevel-menu hs-row-menu__list" role="menu" hidden><button type="button" role="menuitem" data-action="remove">Remove</button></div></div>
+    </li>
+    <li class="hs-book-row" data-key="t-sam">
+      <label class="bevel-checkbox hs-doc-check">
+        <input class="bevel-sr-only" type="checkbox" aria-labelledby="hero-title-t-sam">
+        <span class="bevel-checkbox__box" aria-hidden="true"></span>
+      </label>
+      <button type="button" class="hs-book-select" data-action="select" aria-pressed="false">
+        <span class="title hs-book-row-title" id="hero-title-t-sam">Send working copy to Sam</span>
+        <span class="hs-book-row-preview">Clear my personal rows and leave seedData() wired to a reset button. Ask him where he gets stuck first.</span>
+      </button>
+      <div class="hs-row-menu"><button type="button" class="bevel-icon-button bevel-icon-button--flat hs-doc-remove hs-doc-more" data-action="menu" aria-label="More actions" aria-haspopup="menu" aria-expanded="false" aria-describedby="hero-title-t-sam"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 14 14" fill="currentColor"><circle cx="7" cy="2.5" r="1.35"></circle><circle cx="7" cy="7" r="1.35"></circle><circle cx="7" cy="11.5" r="1.35"></circle></svg></button><div class="bevel-menu hs-row-menu__list" role="menu" hidden><button type="button" role="menuitem" data-action="remove">Remove</button></div></div>
+    </li>
+          </ul>
+          <template id="hero-item-tpl">
+            <li class="hs-book-row">
+              <label class="bevel-checkbox hs-doc-check">
+                <input class="bevel-sr-only" type="checkbox">
+                <span class="bevel-checkbox__box" aria-hidden="true"></span>
+              </label>
+              <button type="button" class="hs-book-select" data-action="select" aria-pressed="false">
+                <span class="title hs-book-row-title">New task</span>
+                <span class="hs-book-row-preview">Add your notes here.</span>
+              </button>
+              <div class="hs-row-menu"><button type="button" class="bevel-icon-button bevel-icon-button--flat hs-doc-remove hs-doc-more" data-action="menu" aria-label="More actions" aria-haspopup="menu" aria-expanded="false"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 14 14" fill="currentColor"><circle cx="7" cy="2.5" r="1.35"></circle><circle cx="7" cy="7" r="1.35"></circle><circle cx="7" cy="11.5" r="1.35"></circle></svg></button><div class="bevel-menu hs-row-menu__list" role="menu" hidden><button type="button" role="menuitem" data-action="remove">Remove</button></div></div>
+            </li>
+          </template>
+        </div>
+      </div>
 
-          <div class="hero-composition">
-            <div class="browser-frame">
-              <div class="browser-chrome">
-                <span class="window-dots" aria-hidden="true"><i></i><i></i><i></i></span>
-                <span class="browser-url">htmlclay.localhost:1212/sunday-dinner.htmlclay</span>
-                <span class="browser-saved">Saved to disk</span>
-              </div>
-              <img src="/images/v2/apps/blockeditor.webp?v=4304547b" data-light-src="/images/v2/apps/blockeditor.webp?v=4304547b" data-dark-src="/images/v2/apps/blockeditor-dark.webp?v=4a066ccb" alt="Block editor running as a local .htmlclay file with a Sunday dinner checklist and formatted menu." width="800" height="500">
-            </div>
-
-            <div class="popover-showcase">
-              <div class="popover-unit">
-                <span class="popover-label">Menu bar app</span>
-                <div class="popover-frame">
-                  <img src="/images/v2/panel-light.webp?v=c690686a" data-light-src="/images/v2/panel-light.webp?v=c690686a" data-dark-src="/images/v2/panel-dark.webp?v=649f1bde" alt="HTML Clay native macOS menu-bar popover showing open HTML files, program approval prompt, and sync controls." width="382" height="474">
-                </div>
-              </div>
-            </div>
+      <!-- Column 2: Active book note (starts directly with formatting toolbar) -->
+      <div class="hs-hero-pane hs-hero-pane--note" id="hero-note-pane">
+        <div class="hs-note-canvas" id="hero-note-canvas">
+          <div id="hero-records">
+    <article class="hs-book-detail" data-key="t-build" data-read="" data-active="true">
+      <h3 class="hs-note-title" contenteditable="plaintext-only" spellcheck="false" aria-label="Task title">Strip out the build step</h3>
+      <div class="hs-note-editor" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Task notes" spellcheck="false"><p>Removed <code>esbuild</code> and moved the last two modules inline. Everything runs straight in the browser with zero dependencies.</p></div>
+    </article>
+    <article class="hs-book-detail" data-key="t-backup">
+      <h3 class="hs-note-title" contenteditable="plaintext-only" spellcheck="false" aria-label="Task title">Wire up local backup script</h3>
+      <div class="hs-note-editor" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Task notes" spellcheck="false"><p>Run <code>rsync</code> hourly to the external drive when mounted. Keep fourteen daily snapshots and skip empty runs.</p></div>
+    </article>
+    <article class="hs-book-detail" data-key="t-sam">
+      <h3 class="hs-note-title" contenteditable="plaintext-only" spellcheck="false" aria-label="Task title">Send working copy to Sam</h3>
+      <div class="hs-note-editor" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Task notes" spellcheck="false"><p>Clear my personal rows and leave <code>seedData()</code> wired to a reset button. Ask him where he gets stuck first.</p></div>
+    </article>
           </div>
+          <template id="hero-record-tpl">
+            <article class="hs-book-detail">
+              <h3 class="hs-note-title" contenteditable="plaintext-only" spellcheck="false" aria-label="Task title">New task</h3>
+              <div class="hs-note-editor" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Task notes" spellcheck="false"><p>Jot down notes, commands, or edge cases here.</p></div>
+            </article>
+          </template>
+        </div>
+      </div>
 
-          <p class="stage-caption">Your HTML file opens in your regular browser at a stable local address.</p>
+      <!-- Column 3: Complete, simplified live HTML source of reading-list.html -->
+      </div>
+      <div class="hs-hero-download">
+      <a class="hs-download-btn" href="/weekend-build.htmlclay" download data-hv-goal="app-download" data-hv-where="hero"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.5v8M4.5 7 8 10.5 11.5 7M3 13.5h10"/></svg><span>Download</span></a>
+    </div>
+      <div class="hs-hero-pane hs-hero-pane--source">
+        <div class="hs-pane-bar">
+          <span class="hs-pane-file">Live HTML source</span>
+        </div>
+        <pre class="hs-source-pre" id="hero-source-scroller" tabindex="0" role="region" aria-label="Live HTML source"><code id="hero-source-code"></code></pre>
+      </div>
+    </div>
+          </div>
+          <p class="stage-caption">Tick a box or edit a note. Every change lives right in the HTML.</p>
         </div>
       </div>
     </section>
@@ -857,38 +957,47 @@
       <div class="container">
         <div class="split-spotlight">
           <div class="spotlight-copy">
-            <h2>Run local programs from your HTML files</h2>
-            <p class="spotlight-subhead">Sandboxed by default. Explicit when a file asks for more.</p>
-            <p>Every <span class="filechip">.htmlclay</span> page runs inside your regular browser's sandbox on <span class="filechip">127.0.0.1</span>. An unknown download opens read-only on its own isolated origin and cannot touch other files or run local programs behind your back.</p>
+            <h2>Build custom tools for any folder on your computer</h2>
+            <p class="spotlight-subhead">Build an HTML file app in HTML Clay that works straight on your photos, notes, or messy folders.</p>
             <ul class="spotlight-list">
               <li>
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>
-                <span><strong>Pinned program approvals:</strong> native dialogs show the exact script path, pin its binary identity before running, and have no default Return-key button.</span>
+                <span>Browse a photo folder, turn Markdown files into a page, or rename and sort files.</span>
               </li>
               <li>
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>
-                <span><strong>Built-in data-loss guard:</strong> unexpected outside edits or large deletions keep a pinned backup in <strong>Kept Copies</strong> with one-click restore.</span>
+                <span>Keep a journal where every new entry saves as its own file inside that folder.</span>
               </li>
               <li>
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>
-                <span><strong>Nothing leaves your machine unasked:</strong> zero analytics, no CORS headers to outside sites, and never serves files outside your home folder.</span>
+                <span>You choose one folder to share, and the app never sees anything else on disk.</span>
               </li>
             </ul>
             <div class="spotlight-links">
-              <a class="btn btn-secondary btn-sm" href="/security/">Read Security &amp; Trust &rarr;</a>
+              <a class="btn btn-secondary btn-sm" href="/docs/guide/read-a-folder/" data-hv-goal="docs" data-hv-where="folder-section">Folder access guide</a>
+              <a href="/docs/guide/read-a-folder/#limits" >How HTML Clay keeps folders safe</a>
             </div>
           </div>
 
-          <div class="ui-stage" data-theme-stage data-theme="light">
-            <div class="ui-stage-bar">
-              <span class="ui-stage-title">Native macOS Program Approval</span>
-              <div class="theme-switch" role="group" aria-label="Approval dialog appearance">
-                <button type="button" class="theme-btn" data-stage-theme-btn="light" aria-pressed="true">Light</button>
-                <button type="button" class="theme-btn" data-stage-theme-btn="dark" aria-pressed="false">Dark</button>
-              </div>
-            </div>
-            <div class="ui-shot">
-              <img src="/images/v2/request-found-light.webp?v=2c29b8ec" data-light-src="/images/v2/request-found-light.webp?v=2c29b8ec" data-dark-src="/images/v2/request-found-dark.webp?v=547e7b40" alt="Native macOS dialog asking Let todo.htmlclay run a program? showing ~/Documents/todo/tools/search.sh with Don't allow and Allow search.sh buttons." width="460" height="304" decoding="async">
+          <div class="ui-stage">
+            <div class="code-card code-card--solo">
+              <div class="code-card-head"><span>my-app.htmlclay</span></div>
+              <pre><code><span class="tok-comment">&lt;!-- In the head --&gt;</span>
+&lt;<span class="tok-amber">script</span> type=<span class="tok-green">"text/x-clay-app"</span>&gt;{ <span class="tok-green">"can"</span>: [<span class="tok-green">"files"</span>] }&lt;/<span class="tok-amber">script</span>&gt;
+
+<span class="tok-comment">// In your script</span>
+<span class="tok-amber">const</span> files = <span class="tok-amber">await</span> clay.use(<span class="tok-green">"files"</span>);
+<span class="tok-amber">if</span> (files) {
+  <span class="tok-amber">const</span> folder = <span class="tok-amber">await</span> files.chooseFolder({
+    title: <span class="tok-green">"Choose a folder of notes"</span>,
+    keep: <span class="tok-amber">true</span>,
+  });
+  <span class="tok-amber">if</span> (folder) {
+    <span class="tok-amber">for</span> (<span class="tok-amber">const</span> entry <span class="tok-amber">of</span> <span class="tok-amber">await</span> folder.list(<span class="tok-green">""</span>)) {
+      console.log(entry.name);
+    }
+  }
+}</code></pre>
             </div>
           </div>
         </div>
@@ -1021,7 +1130,8 @@
   <footer data-hyper-footer="htmlclay"></footer>
 
   <script src="/sap.min.js?v=db4cb200"></script>
-  <script src="/js/site.js?v=0799f741"></script>
+  <script src="/js/site.js?v=e7312473"></script>
+  <script src="/js/hero-doc.js?v=50e62482"></script>
   <script src="https://hyperclay.com/public/js/hyper-footer.js" defer></script>
   <script src="https://hyperclay.com/public/js/polite-pop.js" defer></script>
 </body>
