@@ -13,6 +13,7 @@ import (
 
 	"github.com/panphora/htmlclay/internal/dataapi"
 	"github.com/panphora/htmlclay/internal/dataguard"
+	"github.com/panphora/htmlclay/internal/gridcodec"
 	"github.com/panphora/htmlclay/internal/specwire"
 )
 
@@ -373,6 +374,16 @@ func apiReadTargetError(err error) (int, orderedObject, bool) {
 // serveAPIGet is Local's readApiDocument for the no-authority stage: the query
 // form extracts, the bare form serves the `/_/api` sidecar.
 func (s *rootServer) serveAPIGet(w http.ResponseWriter, r *http.Request, name string) error {
+	// A sheet read's parameters are checked before the file is resolved, as the single-file host
+	// does: a repeated or empty one, or one mixed with ?data=, is refused here, and so never
+	// reveals whether the file exists.
+	sheetQuery, err := dataapi.ParseSheetQuery(r.URL.RawQuery)
+	if err != nil {
+		if body, ok := sheetQueryRefusal(err); ok {
+			return apiAnswer(w, r, http.StatusBadRequest, body)
+		}
+		return apiAnswer(w, r, http.StatusInternalServerError, apiInternalErrorBody)
+	}
 	query := readDataQuery(r.RequestURI)
 	if query.unusable() {
 		return apiAnswer(w, r, http.StatusBadRequest, query.failure)
@@ -384,6 +395,9 @@ func (s *rootServer) serveAPIGet(w http.ResponseWriter, r *http.Request, name st
 		}
 		return apiAnswer(w, r, http.StatusInternalServerError, apiInternalErrorBody)
 	}
+	if sheetQuery != nil {
+		return sendAPIResult(w, r, s.readSheetQuery(name, sourcePath, sheetQuery))
+	}
 	if query.present {
 		return sendAPIResult(w, r, s.extractSiteData(name, query.text, sourcePath))
 	}
@@ -392,6 +406,59 @@ func (s *rootServer) serveAPIGet(w http.ResponseWriter, r *http.Request, name st
 		return apiAnswer(w, r, http.StatusInternalServerError, apiInternalErrorBody)
 	}
 	return sendAPIResult(w, r, result)
+}
+
+// readSheetQuery answers a sheet read (shape, sheet, range or render) from the document itself.
+// A partial answer is never stored in, or served from, the /_/api cache file, which holds the
+// whole read.
+func (s *rootServer) readSheetQuery(name, sourcePath string, query dataapi.Value) apiResult {
+	stored, err := os.ReadFile(sourcePath)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return apiResult{Status: http.StatusNotFound, Body: apiSiteNotFoundBody}
+		}
+		return apiResult{Status: http.StatusInternalServerError, Body: apiInternalErrorBody}
+	}
+	logical, err := logicalBytes(s.baseDir, name, stored)
+	if err != nil {
+		return apiResult{Status: http.StatusInternalServerError, Body: apiInternalErrorBody}
+	}
+	read, err := dataapi.ReadDocument(logical, dataapi.ReadOptions{Token: apiRulesToken, Query: query})
+	if err == nil && !read.Found {
+		return apiResult{Status: http.StatusBadRequest, Body: apiNoRulesTagBody}
+	}
+	if err != nil {
+		if body, ok := sheetQueryRefusal(err); ok {
+			return apiResult{Status: http.StatusBadRequest, Body: body}
+		}
+		if body, ok := mapAPITagError(err); ok {
+			return apiResult{Status: http.StatusBadRequest, Body: body}
+		}
+		return apiResult{Status: http.StatusInternalServerError, Body: apiInternalErrorBody}
+	}
+	encoded, err := dataapi.Marshal(read.Data)
+	if err != nil {
+		return apiResult{Status: http.StatusInternalServerError, Body: apiInternalErrorBody}
+	}
+	return apiResult{
+		Status:  http.StatusOK,
+		Headers: []kv{{Key: "ETag", Value: specwire.Etag(logical)}},
+		Raw:     encoded,
+		HasRaw:  true,
+	}
+}
+
+// sheetQueryRefusal is the single-file host's answer to a refused sheet query, key for key.
+func sheetQueryRefusal(err error) (orderedObject, bool) {
+	var refused *gridcodec.QueryRefused
+	if !errors.As(err, &refused) {
+		return nil, false
+	}
+	return orderedObject{
+		{Key: "error", Value: "Invalid sheet query"},
+		{Key: "message", Value: refused.Message},
+		{Key: "code", Value: refused.Code},
+	}, true
 }
 
 // serveSiteAPI is data-api.js's serveSiteApiLocal with no boundary: a sidecar at
