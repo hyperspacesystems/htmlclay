@@ -189,8 +189,11 @@ func (h *commitHost) commitSave(request *commitRequest, policy commitLane, fileP
 	var consult *consultation
 	var content, fileContent string
 	lane, origin := "save", "browser"
-	if policy.origin == "api" {
+	switch policy.origin {
+	case "api":
 		lane, origin = "api", "data-api"
+	case "room":
+		origin = "room"
 	}
 	consult, refusal := h.beginLane(request, filePath, lane, origin)
 	if refusal != nil {
@@ -248,48 +251,15 @@ func (h *commitHost) commitSave(request *commitRequest, policy commitLane, fileP
 
 	// The bytes already on disk, read once. Local keeps them only on the first
 	// save, so bytes another program wrote were replaced with no copy anywhere.
-	existingContent, replaced, kept := h.keepReplacedVersion(request.Name, filePath)
+	// The sidecar lands before the file, and only the file part reaches disk.
+	replaced, keepOutsideWrite, kept := h.keepReplacedBytes(request, filePath)
 	if !kept {
 		if consult != nil {
 			consult.end(errReplacedNotKept)
 		}
 		return refused("backup-failed"), nil
 	}
-
-	// The sidecar lands before the file, and only the file part reaches disk.
-	// Another program can write the file while this save runs: keep what it
-	// wrote, read again just before the rename that replaces it.
-	lastSeen := existingContent
-	keepOutsideWrite := func() error {
-		if request.BeforeRename != nil {
-			if err := request.BeforeRename(); err != nil {
-				return err
-			}
-		}
-		// Keeping a version takes a while (it is fsynced), and another write
-		// can land meanwhile: read again until the file holds still.
-		for attempt := 0; attempt < keepOutsideAttempts; attempt++ {
-			data, err := os.ReadFile(filePath)
-			if err != nil {
-				if errors.Is(err, fs.ErrNotExist) {
-					return nil
-				}
-				return errReplacedNotKept
-			}
-			current := string(data)
-			if lastSeen != nil && current == *lastSeen {
-				return nil
-			}
-			currentFile, _ := splitPage(current)
-			outside := CreateBackup(h.baseDir, backupName, []byte(currentFile), nil)
-			if outside == nil {
-				return errReplacedNotKept
-			}
-			replaced = outside.Filename
-			lastSeen = &current
-		}
-		return nil
-	}
+	existingContent := replaced.seen
 	stored, err := h.placeBytes(request.Name, filePath, content, keepOutsideWrite)
 	if err != nil {
 		if consult != nil {
@@ -302,7 +272,7 @@ func (h *commitHost) commitSave(request *commitRequest, policy commitLane, fileP
 	}
 	// Published after the rename, so history lists it after anything it replaced,
 	// including bytes another program wrote mid-save.
-	if existingContent == nil || *existingContent != fileContent || lastSeen != existingContent {
+	if existingContent == nil || *existingContent != fileContent || replaced.seen != existingContent {
 		CreateBackup(h.baseDir, backupName, []byte(fileContent), nil)
 	}
 
@@ -310,7 +280,7 @@ func (h *commitHost) commitSave(request *commitRequest, policy commitLane, fileP
 	h.store.setEtag(filePath, etagRecord{
 		Etag:    specwire.Etag([]byte(content)),
 		MtimeNs: mtimeNs(filePath),
-		Writer:  policy.origin,
+		Writer:  policy.writer(),
 		SaveID:  request.SaveID,
 	})
 
@@ -408,8 +378,70 @@ func (h *commitHost) commitSave(request *commitRequest, policy commitLane, fileP
 		Content:  content,
 		File:     fileContent,
 		HasFile:  true,
-		Replaced: replaced,
+		Replaced: replaced.version,
 	}, nil
+}
+
+// commitEstablish is a room's establishing commit: the page with the commit
+// record that starts a new generation. Its cells are the cells already on disk,
+// so it runs no data-loss guard. It keeps the bytes it replaces as a version, as
+// a save does, with any another program wrote while the service admitted it.
+func (h *commitHost) commitEstablish(request *commitRequest, filePath string) (commitResult, error) {
+	consult, refusal := h.beginLane(request, filePath, "save", "room")
+	if refusal != nil {
+		return *refusal, nil
+	}
+	var content, fileContent string
+	if consult != nil {
+		var refusedAnswer *commitResult
+		content, fileContent, refusedAnswer = h.admitted(consult, admitArgs{Incoming: request.Bytes, Headers: request.Headers})
+		if refusedAnswer != nil {
+			return *refusedAnswer, nil
+		}
+	} else {
+		var err error
+		fileContent, content, err = h.splitWrite(request.Name, h.canonicalForWrite(string(request.Bytes)), true)
+		if err != nil {
+			return commitResult{}, err
+		}
+	}
+	replaced, keepOutsideWrite, kept := h.keepReplacedBytes(request, filePath)
+	if !kept {
+		if consult != nil {
+			consult.end(errReplacedNotKept)
+		}
+		return refused("backup-failed"), nil
+	}
+	stored, err := h.placeBytes(request.Name, filePath, content, keepOutsideWrite)
+	if err != nil {
+		if consult != nil {
+			consult.settleFailed(err, "server-save")
+		}
+		if errors.Is(err, errReplacedNotKept) {
+			return refused("backup-failed"), nil
+		}
+		return commitResult{}, err
+	}
+	etag := specwire.Etag([]byte(content))
+	h.store.setEtag(filePath, etagRecord{Etag: etag, MtimeNs: mtimeNs(filePath), Writer: "save"})
+	if consult != nil {
+		_ = consult.settle(settleArgs{Outcome: "committed", Logical: &content, File: &fileContent, Etag: &etag, Sender: "server-save"})
+	}
+	return commitResult{Outcome: "committed", Etag: etag, Stored: stored, Content: content, File: fileContent, HasFile: true, Replaced: replaced.version}, nil
+}
+
+// roomMoved says whether a room's write would replace bytes other than the
+// version the room read: a room names that version as If-Match, the logical
+// document's ETag, and a room write that names none is refused the same way.
+func roomMoved(request *commitRequest, baseDir, filePath string) (bool, error) {
+	if request.IfMatch == "" {
+		return true, nil
+	}
+	current, err := currentLogical(baseDir, request.Name, filePath)
+	if err != nil {
+		return false, err
+	}
+	return current == nil || !specwire.IfMatchSatisfied(request.IfMatch, []byte(*current)), nil
 }
 
 // readRequiredBody is the 428 a program gets for a write that would remove data
@@ -532,6 +564,58 @@ var errReplacedNotKept = errors.New("the bytes this write replaces could not be 
 func (h *commitHost) keepReplaced(name, filePath string) (existing *string, kept bool) {
 	existing, _, kept = h.keepReplacedVersion(name, filePath)
 	return existing, kept
+}
+
+// replacedBytes is what a write's rename replaces: the bytes it last read on
+// disk, and the version that holds them.
+type replacedBytes struct {
+	seen    *string
+	version string
+}
+
+// keepReplacedBytes keeps the bytes a write is about to replace as a version
+// (keepReplacedVersion) and answers the check its rename runs first. Another
+// program can write the file while the write runs: the check reads it again
+// just before the rename and keeps what it wrote. kept is false when the bytes
+// needed keeping and could not be: the write must not replace them.
+func (h *commitHost) keepReplacedBytes(request *commitRequest, filePath string) (replaced *replacedBytes, beforeRename func() error, kept bool) {
+	existing, version, kept := h.keepReplacedVersion(request.Name, filePath)
+	if !kept {
+		return nil, nil, false
+	}
+	replaced = &replacedBytes{seen: existing, version: version}
+	backupName := backupSiteName(request.Name)
+	beforeRename = func() error {
+		if request.BeforeRename != nil {
+			if err := request.BeforeRename(); err != nil {
+				return err
+			}
+		}
+		// Keeping a version takes a while (it is fsynced), and another write
+		// can land meanwhile: read again until the file holds still.
+		for attempt := 0; attempt < keepOutsideAttempts; attempt++ {
+			data, err := os.ReadFile(filePath)
+			if err != nil {
+				if errors.Is(err, fs.ErrNotExist) {
+					return nil
+				}
+				return errReplacedNotKept
+			}
+			current := string(data)
+			if replaced.seen != nil && current == *replaced.seen {
+				return nil
+			}
+			currentFile, _ := splitPage(current)
+			outside := CreateBackup(h.baseDir, backupName, []byte(currentFile), nil)
+			if outside == nil {
+				return errReplacedNotKept
+			}
+			replaced.version = outside.Filename
+			replaced.seen = &current
+		}
+		return nil
+	}
+	return replaced, beforeRename, true
 }
 
 // keepReplacedVersion is keepReplaced, and it also names the version that holds

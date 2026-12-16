@@ -40,11 +40,22 @@ type commitLane struct {
 	origin string
 }
 
+// writer is who a lane's etag record names as the file's last writer. A room's
+// write is a save, made for the people in the room.
+func (l commitLane) writer() string {
+	if l.origin == "room" {
+		return "save"
+	}
+	return l.origin
+}
+
 // commitKinds is Local's KINDS: which lane a request kind runs on, and what the
 // bytes of that lane are called when they reach the receipts and the sidecar.
 var commitKinds = map[string]commitLane{
 	"browser-save":    {lane: "save", origin: "save"},
 	"data-api":        {lane: "save", origin: "api"},
+	"room-final":      {lane: "save", origin: "room"},
+	"room-establish":  {lane: "establish", origin: "room"},
 	"restore":         {lane: "replace"},
 	"guard-restore":   {lane: "replace"},
 	"sync-download":   {lane: "exact"},
@@ -279,6 +290,9 @@ func (h *commitHost) commitLocked(request *commitRequest, policy commitLane, fil
 		return commitResult{}, err
 	}
 	changed, err := h.preconditionFailed(request, filePath)
+	if err == nil && !changed && policy.origin == "room" {
+		changed, err = roomMoved(request, h.baseDir, filePath)
+	}
 	if err != nil {
 		return commitResult{}, err
 	}
@@ -347,6 +361,8 @@ func (h *commitHost) runLane(request *commitRequest, policy commitLane, filePath
 		return h.commitReplace(request, filePath)
 	case "external-rebase":
 		return h.commitRebase(request, filePath)
+	case "establish":
+		return h.commitEstablish(request, filePath)
 	}
 	return commitResult{}, fmt.Errorf("Document write kind %s is not migrated yet", request.Kind)
 }

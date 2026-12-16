@@ -30,9 +30,9 @@ function stubGo(t) {
   return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve({ url: `http://127.0.0.1:${server.address().port}`, seen })));
 }
 
-function start(t, args) {
+function start(t, args, nodeArgs = []) {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'htmlclay-service-'));
-  const child = spawn(process.execPath, [MAIN, ...(args ?? ['--data-dir', path.join(dataDir, 'data')])], { stdio: ['pipe', 'pipe', 'pipe'] });
+  const child = spawn(process.execPath, [...nodeArgs, MAIN, ...(args ?? ['--data-dir', path.join(dataDir, 'data')])], { stdio: ['pipe', 'pipe', 'pipe'] });
   removeAfterExit(t, child, dataDir);
   let out = '';
   let err = '';
@@ -106,4 +106,23 @@ test('exit 3 when stdin ends before a bootstrap line', async (t) => {
 test('exit 2 without --data-dir or with a relative one', async (t) => {
   assert.equal(await start(t, []).exited, 2);
   assert.equal(await start(t, ['--data-dir', 'relative/dir']).exited, 2);
+});
+
+// Bug: a rejection nothing caught ended the service, and every folder's live streams and rooms with
+// it, because main.cjs had no unhandledRejection handler and Node exits on one.
+test('a rejection nothing catches is logged and the service keeps running', async (t) => {
+  const planted = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'htmlclay-reject-')), 'reject.cjs');
+  t.after(() => fs.rmSync(path.dirname(planted), { recursive: true, force: true }));
+  fs.writeFileSync(planted, "setTimeout(() => Promise.reject(new Error('a planted rejection')), 0);\n");
+  const s = start(t, undefined, ['--require', planted]);
+  s.child.stdin.write(`${JSON.stringify({ v: 1, secret: randomBytes(32).toString('hex') })}\n`);
+  const ready = await Promise.race([s.line('READY ').then((line) => JSON.parse(line.slice('READY '.length))), s.exited.then((code) => ({ exited: code }))]);
+  assert.ok(!ready.exited, `the service exited (${ready.exited}) before READY: ${s.output().err}`);
+  for (const deadline = Date.now() + 5000; !/a planted rejection/.test(s.output().err); await new Promise((resolve) => setTimeout(resolve, 20))) {
+    assert.ok(Date.now() < deadline, `the rejection was never logged: ${s.output().err}`);
+  }
+  const res = await fetch(`${ready.url}/v1/flush`, { method: 'POST', body: '{}' });
+  assert.ok(res.status === 401 || res.status === 403, `status ${res.status}`);
+  s.child.stdin.end();
+  assert.equal(await s.exited, 0);
 });

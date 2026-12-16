@@ -1286,6 +1286,9 @@ async function handleAuthorityLiveStream(ctx, req, res, { file, lane, resolveTar
     if (keepAlive) clearInterval(keepAlive);
     if (presence) presence.close();
     if (member) member.close();
+    if (member && ctx.orderedRooms && !authority.connectedIds(normCanonical(target.canonicalPath)).includes(clientId)) {
+      ctx.orderedRooms.leave(target, clientId).catch(() => {});
+    }
     disposeSnapshot();
     ctx.live.unsubscribe(file, sink);
     res.removeListener('close', teardown);
@@ -1715,6 +1718,39 @@ function createApp(ctxOrDir, devHooks = null, isKnownPath = null) {
       });
       app.post('/presence', (req, res, next) => (req.fromSystemRoute ? next() : next('route')), parsePresenceBody,
         (req, res) => handleAuthorityPresence(ctx, req, res, { resolveTarget: resolveLiveTarget }));
+    }
+
+    // The ordered room (plan 09b): the join, the establishing commit and frames, on the exact
+    // `/_/sync/room` address hyperclay spells, and only when the service runs a room host.
+    if (ctx.orderedRooms) {
+      const roomBody = express.json({ limit: '5mb', type: () => true });
+      const parseRoomBody = (req, res, next) => roomBody(req, res, (err) => {
+        if (!err) return next();
+        if (err.type === 'entity.too.large') return res.status(413).json({ code: 'too-large' });
+        return res.status(400).json({ code: 'invalid-request' });
+      });
+      const roomRoute = (answer) => async (req, res) => {
+        let target;
+        try {
+          target = await resolveLiveTarget(req);
+        } catch (err) {
+          const status = Number(err && err.status);
+          return res.status(status === 403 || status === 400 ? status : 404).json({ code: 'not-found' });
+        }
+        let answered;
+        try {
+          answered = await answer(target, req);
+        } catch (err) {
+          console.error('[Room] A room request failed:', err && err.message ? err.message : err);
+          return res.status(503).json({ code: 'unavailable' });
+        }
+        res.status(answered.status).json(answered.body);
+      };
+      const marked = (req, res, next) => (req.fromSystemRoute ? next() : next('route'));
+      app.get('/sync/room', marked, roomRoute((target, req) => ctx.orderedRooms.join(target, req.query['client-id'])));
+      app.post('/sync/room', marked, parseRoomBody, roomRoute((target, req) => (req.query.op === 'establish'
+        ? ctx.orderedRooms.establish(target, req.get('if-match'))
+        : ctx.orderedRooms.frames(target, req.query['client-id'], req.body && req.body.frames))));
     }
 
     const apiWriteBody = (req, res, next) => express.text({ type: () => true, limit: API_WRITE_MAX_BYTES })(req, res, (err) => {

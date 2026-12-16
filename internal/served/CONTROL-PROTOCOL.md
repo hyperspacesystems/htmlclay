@@ -38,10 +38,22 @@ served root in the managed trial.
 ```
 
 `kind` is one of G6's `KINDS`: `browser-save`, `data-api`, `restore`,
-`guard-restore`, `sync-download`, `external-rebase`, `create`. `bytes`,
+`guard-restore`, `sync-download`, `external-rebase`, `create`, and the ordered
+room's `room-establish` and `room-final`. `bytes`,
 `expected`, `blockeditorRecord`, `modifiedAt`, `saveId`, `userDriven`, `edit` and
 `safety` are optional, and `userDriven` is a tri-state: absent means the save
 names no provenance (Local's `ui-unknown`).
+
+`room-establish` and `room-final` are a served folder's ordered room writing a
+Sheet (plan 09b): the establishing commit that starts a new generation, and the
+room's own commit of the edits its tabs left in it. Both carry `ifMatch`, the
+logical document's ETag the room read, and are refused `changed` under the
+document's lock when it is absent or no longer names the document on disk.
+`room-final` runs the save lane, version included. `room-establish` keeps the
+bytes it replaces as a version and reads the file again just before its rename,
+as a save does, so another program's write that lands while the service admits
+it is kept too. It runs no data-loss guard, because its cells are the ones
+already on disk. Both record the file's last writer as `save`.
 
 With a service attached, four more fields reach the write's consultation.
 `opHandle` is the opId the service sent with this commit, echoed in every
@@ -505,6 +517,12 @@ itself. A service refusal is answered with its own status, body and headers; an
 unreachable service or an unconfirmed document is
 `503 {"reason":"service-unavailable"|"unconfirmed","retryable":true}` with
 `Retry-After: 1`, and nothing is written.
+
+A `room-establish` write consults the same way with origin `room`, and keeps the
+bytes it replaces as a save does. A `room-final` write is a save-lane write with origin `room`. The
+service refuses neither as a stale page and tells the room about neither,
+because the room made them; every other committed write to a page document is
+told to the room (plan 09b).
 
 A program's save-lane write (the agent lane's save, restore and data write, and a
 `POST /_/api` no page sent) sends `admit` with `recover: true`; every other

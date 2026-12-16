@@ -950,15 +950,12 @@ function createLocalAuthority({ rooms, withDocument, readSaved, publishRecovered
     return false;
   }
 
-  function sendTo(canonicalPath, event, payload) {
-    if (!EVENT_NAMES.has(event)) return 0;
+  function deliver(canonicalPath, event, payload, wants) {
     const record = registry.get(canonicalPath);
     if (!record) return 0;
-    const floor = pageFormatFloorOf(canonicalPath);
     let sent = 0;
     for (const member of [...record.members]) {
-      if (!record.members.has(member) || typeof member.send !== 'function') continue;
-      if ((member.pageFormat ?? 0) < floor) continue;
+      if (!record.members.has(member) || typeof member.send !== 'function' || !wants(member)) continue;
       try {
         member.send(event, payload);
         sent += 1;
@@ -967,6 +964,18 @@ function createLocalAuthority({ rooms, withDocument, readSaved, publishRecovered
       }
     }
     return sent;
+  }
+
+  function sendTo(canonicalPath, event, payload) {
+    if (!EVENT_NAMES.has(event)) return 0;
+    const floor = pageFormatFloorOf(canonicalPath);
+    return deliver(canonicalPath, event, payload, (member) => (member.pageFormat ?? 0) >= floor);
+  }
+
+  // An ordered room's event (plan 09b), to the tab whose client id is `to`, or to every tab of
+  // the document for '*'.
+  function sendRoom(canonicalPath, to, payload) {
+    return deliver(canonicalPath, 'room', payload, (member) => to === '*' || member.clientId === to);
   }
 
   const publish = (canonicalPath, event, payload) => sendTo(canonicalPath, event, payload);
@@ -1494,6 +1503,7 @@ function createLocalAuthority({ rooms, withDocument, readSaved, publishRecovered
     hasUnjoinedEditors,
     roomFor,
     publish,
+    sendRoom,
     publishState,
     rateLimit,
     sweep,

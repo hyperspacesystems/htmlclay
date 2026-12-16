@@ -421,6 +421,12 @@ func AppLens(root http.Handler, opts AppLensOptions) http.Handler {
 					return
 				}
 				forward(w, r)
+			case (getOrHead || post) && systemPath == "/sync/room":
+				if !sameAppHref(documentURLHeader(r)) {
+					refuse(w, r)
+					return
+				}
+				forward(w, r)
 			case post && systemPath == "/presence":
 				if !sameAppHref(documentURLHeader(r)) {
 					refuse(w, r)

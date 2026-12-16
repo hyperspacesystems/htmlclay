@@ -93,6 +93,12 @@ async function run(dataDir) {
   await service.close();
 }
 
+// A promise nothing awaits must not end the service: every folder's live streams and rooms live in
+// this process. It is logged, as the headless runner (svc.cjs) logs one.
+process.on('unhandledRejection', (error) => {
+  console.error('[htmlclay-service] unhandled rejection:', (error && error.stack) || error);
+});
+
 if (process.argv[2] === '--self-check') {
   require('./self-check.cjs')();
   return;

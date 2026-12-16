@@ -18,7 +18,8 @@ const realpathSync = require('fs').realpathSync.native;
 const { randomBytes, timingSafeEqual } = require('crypto');
 const { AsyncLocalStorage } = require('async_hooks');
 
-const { createLocalAuthority } = require('../src/main/local-authority.js');
+const { createLocalAuthority, normCanonical } = require('../src/main/local-authority.js');
+const { createOrderedRoomHost } = require('../src/main/ordered-rooms.js');
 const { createLocalCheckpoint } = require('../src/main/local-checkpoint.js');
 const { createRootDocumentHost } = require('../src/main/document-host.js');
 const { withDocumentWrite, withStructureChange } = require('../src/main/utils/write-queue.js');
@@ -37,6 +38,20 @@ const {
 } = require('./go-document-host.cjs');
 
 const roomsPackage = () => require('@panphora/clayjs/server/rooms');
+
+// The sheet's ordered room from the ClayJS this service ships: the registry, the sheet codec and
+// the region helpers. The pages load their ClayJS from Go's runtime, and a tab leaves a room whose
+// codec version is not its own, so the two must name one release.
+function orderedRoomKit() {
+  const grid = require('@panphora/clayjs/src/vendor/sap-grid.vendor.js').default;
+  return {
+    createOrderedRooms: roomsPackage().createOrderedRooms,
+    codecs: { sheet: grid.setup({ app: { diag: { warn() {} } } }, {}).api.grid.roomCodec },
+    region: require('@panphora/clayjs/src/live-room/region.js'),
+  };
+}
+
+const ROOM_SWEEP_MS = 60 * 1000;
 
 const BEARER = 'Bearer ';
 const MAX_BODY = 64 * 1024 * 1024;
@@ -255,6 +270,12 @@ function refusalFor(lane, error, stamp = null) {
     };
   }
   if (error && error.code === 'moved-or-deleted') return movedOrDeleted;
+  if (error && error.code === 'not-next-commit') {
+    return {
+      status: 409, code: error.code, headers: error.etag ? { ETag: error.etag } : {},
+      body: { msg: message, msgType: 'error', code: error.code, ...(error.etag ? { etag: error.etag } : {}) },
+    };
+  }
   if (error && error.code === 'unsaved-edits') {
     return { status: 409, code: 'unsaved-edits', body: { msg: message, msgType: 'error', code: 'unsaved-edits' } };
   }
@@ -324,6 +345,87 @@ function createTrialService({
   // the render-checkpoint handler validates inside its boundary, as Local's
   // in-process checkpoint validates its pre-lock claim.
   configureService({ checkpointClaim: (target) => authority.captureAdmission(target) });
+
+  const roomTargets = new Map();
+  const orderedRooms = createOrderedRoomHost({
+    ...orderedRoomKit(),
+    options: { others: authority.rooms },
+    port: {
+      async read(key) {
+        const at = roomTargets.get(key);
+        const root = at && roots.get(at.rootId);
+        const current = root ? await root.goHost.read(at.name) : null;
+        if (!current) return null;
+        const html = String(await logicalBytes(root.path, at.name, current.bytes));
+        return { html, etag: documentEtag(html) };
+      },
+      async commit(key, html, ifMatch, kind) {
+        const at = roomTargets.get(key);
+        const root = at && roots.get(at.rootId);
+        if (!root) return null;
+        const result = await root.goHost.commit({ kind: `room-${kind}`, name: at.name, bytes: html, ifMatch });
+        if (result.outcome === 'committed') return { etag: result.etag };
+        if (result.outcome === 'refused' && result.reason === 'changed') return null;
+        throw result.error ?? Object.assign(new Error(`${at.name}: the room's ${kind} write was ${result.outcome} (${result.reason})`), { code: result.reason });
+      },
+      send: (key, to, payload) => authority.sendRoom(key, to, payload),
+      recover(key, html) {
+        const at = roomTargets.get(key);
+        const root = at && roots.get(at.rootId);
+        return root ? keepRoomEdits(root, at.name, html) : undefined;
+      },
+      // The edit tabs hear the establishing commit as any write Go made: an outside change the
+      // page fetches, and the room client reads the file again.
+      push(key, etag) {
+        const at = roomTargets.get(key);
+        roots.get(at?.rootId)?.live.notify(at.name, { data: { kind: 'external-change', sender: 'room', etag } });
+      },
+      streaming: (key) => authority.connectedIds(key),
+    },
+  });
+  setInterval(() => {
+    for (const key of orderedRooms.sweep()) roomTargets.delete(key);
+  }, ROOM_SWEEP_MS).unref();
+  const roomKey = (target) => {
+    const key = normCanonical(target.canonicalPath);
+    roomTargets.set(key, { rootId: target.rootId, name: target.logicalPath });
+    return key;
+  };
+  const roomRoutes = {
+    join: (target, clientId) => orderedRooms.join(roomKey(target), clientId),
+    establish: (target, ifMatch) => orderedRooms.establish(roomKey(target), ifMatch),
+    frames: (target, clientId, frames) => orderedRooms.frames(roomKey(target), clientId, frames),
+    leave: (target, clientId) => orderedRooms.leave(normCanonical(target.canonicalPath), clientId),
+  };
+
+  // Every write the room did not make, told to the room once it is on disk. A write that ends a
+  // room with unsaved edits leaves them as a recovered copy, written once Go has the consultation's
+  // answer and has let go of the document.
+  function tellRoom(root, name, canonicalPath, html) {
+    if (typeof html !== 'string') return;
+    const kept = orderedRooms.accepted(normCanonical(canonicalPath), html, documentEtag(html));
+    if (!kept) return;
+    setImmediate(() => keepRoomEdits(root, name, kept));
+  }
+
+  // A room's unsaved edits as a recovered copy, which Go writes under the document's lock, so
+  // never from inside a consultation.
+  function keepRoomEdits(root, name, html) {
+    return consultScope.exit(() => publishRecovered(root.path, name, html))
+      .catch((error) => logError(`keeping the room's unsaved edits in ${name} failed:`, error));
+  }
+
+  // Saves every room with unsaved edits (one root's, or all), within the deadline: the documents it
+  // could not save, and whether the deadline ran out first.
+  async function flushRooms(timeoutMs, rootId = null) {
+    const keys = [...roomTargets].filter(([, at]) => rootId === null || at.rootId === rootId).map(([key]) => key);
+    let timer;
+    const late = new Promise((resolve) => { timer = setTimeout(resolve, timeoutMs, null); });
+    const unsaved = await Promise.race([orderedRooms.flush(keys), late]);
+    clearTimeout(timer);
+    const named = (unsaved ?? keys).map((key) => ({ root: roomTargets.get(key).rootId, name: roomTargets.get(key).name }));
+    return { unsaved: named, timedOut: unsaved === null };
+  }
 
   function rootFor(id) {
     const root = roots.get(id);
@@ -453,6 +555,12 @@ function createTrialService({
     if (lane === 'save' || lane === 'api') {
       const blockeditorConversion = headers['blockeditor-conversion'] ?? null;
       const prepared = await root.lanes.prepareSave({ name, bytes: incoming, blockeditorConversion });
+      if (body.origin === 'browser' && orderedRooms.refuses(normCanonical(filePath), prepared.content)) {
+        const current = text(body.current?.logical);
+        throw Object.assign(new Error('This sheet was reopened elsewhere. Reload the page to keep editing.'), {
+          code: 'not-next-commit', etag: typeof current === 'string' ? documentEtag(current) : null,
+        });
+      }
       return root.lanes.admitSave({
         name, filePath, origin: saveOrigin(lane, body.origin),
         content: prepared.content, fileContent: prepared.fileContent,
@@ -544,6 +652,7 @@ function createTrialService({
             reader.state.settled = true;
             reader.state.identity = step.settle.identity ?? null;
             await settleLane(root, body, step.settle, admitted, target, token, context);
+            if (body.origin !== 'room') tellRoom(root, body.name, filePath, text(step.settle.logical));
           } else if (step.settle.outcome === 'indeterminate' && body.origin === 'checkpoint') {
             markCheckpointUnproven(filePath);
           }
@@ -579,6 +688,10 @@ function createTrialService({
         { explicitCreate: body.lane === 'create' || Boolean(body.explicitCreate) });
       if (body.lane === 'exact') await root.lanes.settleExact({ name: body.name, stored: text(body.file), target, token });
       else await root.lanes.settleCreate({ bytes: text(body.logical), target, token });
+      const written = body.lane === 'exact' ? text(body.file) : text(body.logical);
+      if (typeof written === 'string' && /\.(?:html|htmlclay)$/i.test(body.name)) {
+        tellRoom(root, body.name, body.canonicalPath, String(await logicalBytes(root.path, body.name, written)));
+      }
       consultation.answer({ ok: true });
     })).finally(() => {
       reader.state.done = true;
@@ -714,6 +827,7 @@ function createTrialService({
         return;
       }
       await root.observer._applyExternal(name, target, token, judged.observed);
+      tellRoom(root, name, canonicalPath, String(await logicalBytes(root.path, name, bytes)));
     })).finally(() => {
       reader.state.done = true;
     });
@@ -1024,8 +1138,9 @@ function createTrialService({
   });
 
   handlers.set('/v1/flush', (body, reply) => {
-    checkpoint.flushDirty({ timeoutMs: Number(body.deadlineMs) || 5000 }).then((result) => {
-      reply({ unsaved: describeUnsaved(result.unsaved), timedOut: Boolean(result.timedOut) });
+    const timeoutMs = Number(body.deadlineMs) || 5000;
+    Promise.all([flushRooms(timeoutMs), checkpoint.flushDirty({ timeoutMs })]).then(([rooms, result]) => {
+      reply({ unsaved: [...rooms.unsaved, ...describeUnsaved(result.unsaved)], timedOut: rooms.timedOut || Boolean(result.timedOut) });
     }, (error) => reply({ error: failedWith(error) }, 500));
   });
 
@@ -1185,7 +1300,7 @@ function createTrialService({
     const publicURL = new URL(entry.url);
     const root = { id: entry.id, path: canonical, port: Number(publicURL.port), origin: publicURL.origin };
     const live = createRootLive(root);
-    const ctx = { root, live, localAuthority: authority, localCheckpoint: checkpoint };
+    const ctx = { root, live, localAuthority: authority, localCheckpoint: checkpoint, orderedRooms: roomRoutes };
     // Go watches the folder's scripts and stylesheets and knows which documents are apps
     // installed from somewhere else, so only Go sends their file-changed notices.
     ctx.observer = new RootObserver(root, { live, localAuthority: authority, fileChanges: false });
@@ -1217,9 +1332,9 @@ function createTrialService({
   async function removeRoot(id, deadlineMs) {
     const record = roots.get(id);
     if (!record) return { removed: true };
-    const flushed = await checkpoint.flushDirty({ timeoutMs: deadlineMs, rootId: id });
-    if (flushed.unsaved.length > 0 || flushed.timedOut) {
-      return { removed: false, unsaved: describeUnsaved(flushed.unsaved), timedOut: Boolean(flushed.timedOut) };
+    const [rooms, flushed] = await Promise.all([flushRooms(deadlineMs, id), checkpoint.flushDirty({ timeoutMs: deadlineMs, rootId: id })]);
+    if (rooms.unsaved.length > 0 || rooms.timedOut || flushed.unsaved.length > 0 || flushed.timedOut) {
+      return { removed: false, unsaved: [...rooms.unsaved, ...describeUnsaved(flushed.unsaved)], timedOut: rooms.timedOut || Boolean(flushed.timedOut) };
     }
     roots.delete(id);
     rootsByPath.delete(record.path);
@@ -1296,4 +1411,4 @@ function createTrialService({
   };
 }
 
-module.exports = { createTrialService, snapshotReader, refusalFor, Consultation };
+module.exports = { createTrialService, snapshotReader, refusalFor, Consultation, orderedRoomKit };

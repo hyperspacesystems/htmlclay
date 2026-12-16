@@ -1,0 +1,1130 @@
+<!DOCTYPE html>
+<html lang="en" autosave visitor-drafts="sheet-v1" clay-mode-switch="live" opens-in="edit">
+<head>
+<meta charset="utf-8">
+<!--
+This file is free and open source under the MIT No Attribution license (MIT-0).
+
+MIT No Attribution
+
+Copyright (c) 2026 David Miranda
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this
+software and associated documentation files (the "Software"), to deal in the Software
+without restriction, including without limitation the rights to use, copy, modify,
+merge, publish, distribute, sublicense, and/or sell copies of the Software, and to
+permit persons to whom the Software is furnished to do so.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED,
+INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT
+HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF
+CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE
+OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+-->
+<meta name="hyper-source" content="https://hyperclay.com/templates/sheet/hosted/latest.html">
+<meta name="hyper-version" content="0.1.0">
+<meta name="clay-template" content="sheet hosted">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sheet</title>
+<meta name="application-name" content="Sheet">
+<meta name="description" content="A free spreadsheet in one HTML file: budgets and lists with formulas, totals and tabs, saved as you type.">
+<meta name="theme-color" content="#F6F7F9">
+<link rel="canonical" clay="no-copy" href="https://sheet.onehtmlfile.com/">
+<meta property="og:title" content="Sheet">
+<meta property="og:description" content="A free spreadsheet in one HTML file: budgets and lists with formulas, totals and tabs, saved as you type.">
+<meta property="og:type" content="website">
+<meta property="og:url" clay="no-copy" content="https://sheet.onehtmlfile.com/">
+<meta property="og:image" content="https://sheet.onehtmlfile.com/_/uploads/apps/sheet/og.png" clay="no-copy">
+<meta name="twitter:card" content="summary_large_image" clay="no-copy">
+<meta name="twitter:title" content="Sheet">
+<meta name="twitter:description" content="A free spreadsheet in one HTML file: budgets and lists with formulas, totals and tabs, saved as you type.">
+<meta name="twitter:image" content="https://sheet.onehtmlfile.com/_/uploads/apps/sheet/og.png" clay="no-copy">
+<link rel="icon" type="image/svg+xml" href="https://sheet.onehtmlfile.com/_/uploads/apps/sheet/favicon.svg" clay="no-copy">
+<link rel="icon" href="https://sheet.onehtmlfile.com/_/uploads/apps/sheet/favicon.ico" sizes="48x48" clay="no-copy">
+<link rel="apple-touch-icon" href="https://sheet.onehtmlfile.com/_/uploads/apps/sheet/apple-touch-icon.png" clay="no-copy">
+<script>{const s=new CSSStyleSheet();s.replaceSync("@media screen{table[grid]>tbody:nth-of-type(n+4){display:none}}");document.adoptedStyleSheets=[...document.adoptedStyleSheets,s];window.__sheetEarlyWindow=s;setTimeout(()=>{if(window.__sheetEarlyWindow===s){document.adoptedStyleSheets=document.adoptedStyleSheets.filter(x=>x!==s);delete window.__sheetEarlyWindow}},8000)}</script>
+<script type="application/ld+json" clay="no-copy">{"@context":"https://schema.org","@type":"WebApplication","name":"Sheet","url":"https://sheet.onehtmlfile.com/","description":"A free spreadsheet in one HTML file: budgets and lists with formulas, totals and tabs, saved as you type.","applicationCategory":"UtilitiesApplication","operatingSystem":"Any","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
+<style clay-variant="ledger" clay-variant-label="Ledger">
+@import url("https://clayjs.com/v1/fonts/ibm-plex.css");
+:root {
+  color-scheme: light;
+  --ground: #F6F7F9;
+  --surface: #FBFCFE;
+  --sunk: #ECEFF4;
+  --face: #E6EAF1;
+  --face-in: #DAE0EA;
+  --edge-hi: #F9FAFC;
+  --edge-lo: #BEC6D4;
+  --edge-in: #A5B0C2;
+  --edge-in-hi: #F3F5F9;
+  --line: #DDE2EB;
+  --line-2: #C5CCD8;
+  --line-3: #9BA5B7;
+  --ink: #141821;
+  --ink-2: #323A49;
+  --muted: #5B6577;
+  --faint: #8A94A6;
+  --sel: #1D5B79;
+  --sel-fill: #E5F0F6;
+  --brass: #8F6310;
+  --brass-soft: #F5EBD4;
+  --ox: #A83A2C;
+  --ox-soft: #F7E2DD;
+  --teal: #256056;
+  --teal-soft: #DFEFEA;
+  --shadow: 6px 6px 0 rgb(20 24 33 / 0.10);
+  --clay-ui-background: #F6F7F9;
+  --clay-ui-surface: #FBFCFE;
+  --clay-ui-text: #141821;
+  --clay-ui-muted-text: #5B6577;
+  --clay-ui-border: #C5CCD8;
+  --clay-ui-accent: #1D5B79;
+  --clay-ui-accent-text: #FBFCFE;
+  --clay-ui-danger: #A83A2C;
+  --clay-ui-font: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+</style>
+<style clay-variant="broadsheet" clay-variant-label="Broadsheet" media="not all">
+@import url("https://clayjs.com/v1/fonts/ibm-plex.css");
+:root {
+  color-scheme: light;
+  --ground: #FDF8F0;
+  --surface: #FFFCF6;
+  --sunk: #F4ECDF;
+  --face: #F1E7D4;
+  --face-in: #E5D8BF;
+  --edge-hi: #FAF4E8;
+  --edge-lo: #C6B79C;
+  --edge-in: #B5A589;
+  --edge-in-hi: #F7EFE0;
+  --line: #E6DEC8;
+  --line-2: #CFC3AA;
+  --line-3: #B2A386;
+  --ink: #2B241B;
+  --ink-2: #4A3F31;
+  --muted: #6E614F;
+  --faint: #9B8D79;
+  --sel: #1D5B79;
+  --sel-fill: #E3EEF2;
+  --brass: #8F6310;
+  --brass-soft: #F3E5C3;
+  --ox: #A83A2C;
+  --ox-soft: #F6DED6;
+  --teal: #256056;
+  --teal-soft: #DCEBE7;
+  --shadow: 6px 6px 0 rgb(43 36 27 / 0.11);
+  --clay-ui-background: #FDF8F0;
+  --clay-ui-surface: #FFFCF6;
+  --clay-ui-text: #2B241B;
+  --clay-ui-muted-text: #6E614F;
+  --clay-ui-border: #CFC3AA;
+  --clay-ui-accent: #1D5B79;
+  --clay-ui-accent-text: #FFFCF6;
+  --clay-ui-danger: #A83A2C;
+  --clay-ui-font: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+</style>
+<style clay-variant="night" clay-variant-label="Night" media="not all">
+@import url("https://clayjs.com/v1/fonts/ibm-plex.css");
+:root {
+  color-scheme: dark;
+  --ground: #0B0C13;
+  --surface: #121521;
+  --sunk: #191D2C;
+  --face: #22273A;
+  --face-in: #161A28;
+  --edge-hi: #343B54;
+  --edge-lo: #0D0F18;
+  --edge-in: #0B0D15;
+  --edge-in-hi: #2D344C;
+  --line: #23293B;
+  --line-2: #313950;
+  --line-3: #4A5575;
+  --ink: #E8ECF4;
+  --ink-2: #B9C2D4;
+  --muted: #8A95AA;
+  --faint: #596378;
+  --sel: #5CA8CC;
+  --sel-fill: #182B3A;
+  --brass: #DCA33A;
+  --brass-soft: #2E2516;
+  --ox: #E06C5D;
+  --ox-soft: #311B1D;
+  --teal: #57B3A2;
+  --teal-soft: #162C2A;
+  --shadow: 6px 6px 0 rgb(11 12 19 / 0.48);
+  --clay-ui-background: #0B0C13;
+  --clay-ui-surface: #121521;
+  --clay-ui-text: #E8ECF4;
+  --clay-ui-muted-text: #8A95AA;
+  --clay-ui-border: #313950;
+  --clay-ui-accent: #5CA8CC;
+  --clay-ui-accent-text: #0B0C13;
+  --clay-ui-danger: #E06C5D;
+  --clay-ui-font: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+</style>
+<script>
+(() => {
+  const root = document.documentElement;
+  const blocks = [...document.head.querySelectorAll('style[clay-variant]')];
+  const named = (name) => blocks.find((style) => style.getAttribute('clay-variant') === name);
+  const saved = named(root.getAttribute('look'));
+  if (saved) for (const style of blocks) style === saved ? style.removeAttribute('media') : style.setAttribute('media', 'not all');
+  const slot = root.getAttribute('visitor-drafts');
+  if (!slot) return;
+  try {
+    const file = location.pathname.replace(/\/{2,}/g, '/').match(/^(.*?\/[^/]+\.(?:html|htmlclay))(?:\/|$)/i);
+    const path = file && file[1].toLowerCase() !== '/index.html' ? file[1] : '/';
+    const draft = JSON.parse(localStorage.getItem(`clay:visitor-drafts:${slot}@${path}`));
+    if (!draft) return;
+    const hold = document.createElement('style');
+    hold.setAttribute('clay', 'editor-ui');
+    hold.setAttribute('clay-draft-hold', '');
+    hold.textContent = 'body { visibility: hidden }';
+    document.head.append(hold);
+    const show = () => hold.remove();
+    document.addEventListener('clay:ready', () => Promise.resolve(window.clay?.blockeditor?.ready).then(show, show), { once: true });
+    setTimeout(show, 3000);
+    const hinted = named(draft.data?.look);
+    if (!hinted || hinted.getAttribute('media') !== 'not all') return;
+    const hint = document.createElement('style');
+    hint.setAttribute('clay', 'editor-ui');
+    hint.setAttribute('clay-look-hint', '');
+    hint.textContent = hinted.textContent;
+    document.head.append(hint);
+    setTimeout(() => hint.remove(), 4000);
+  } catch {}
+})();
+</script>
+<style clay-menu-skin="1" media="not all">
+[part~="dock"] { --bevel-ground: var(--ground); --bevel-surface: var(--surface); --bevel-sunk: var(--sunk); --bevel-ink: var(--ink); --bevel-ink-2: var(--ink-2); --bevel-muted: var(--muted); --bevel-faint: var(--muted); --bevel-line: var(--line); --bevel-line-2: var(--line-2); --bevel-line-3: var(--line-3); --bevel-brass: var(--brass); --bevel-brass-soft: var(--brass-soft); --bevel-ox: var(--ox); --bevel-ox-soft: var(--ox-soft); --bevel-teal: var(--teal); --bevel-teal-soft: var(--teal-soft); --bevel-face: var(--face); --bevel-edge-hi: var(--edge-hi); --bevel-edge-lo: var(--edge-lo); --bevel-face-in: var(--face-in); --bevel-edge-in: var(--edge-in); --bevel-edge-in-hi: var(--edge-in-hi); --bevel-font-sans: var(--sans); --bevel-font-mono: var(--mono); --clay-shadow: var(--shadow); }
+[part~="button"] { width: 32px; height: 32px; border: 1px solid transparent; border-radius: 0; background: none; color: var(--ink); }
+[part~="button"]:hover, [part~="button"][aria-expanded="true"] { color: var(--ink); background: var(--sunk); border-color: var(--line-2); }
+[part~="button"]:focus-visible { outline: 2px solid var(--brass); outline-offset: -2px; }
+[part~="button"] svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: square; stroke-linejoin: miter; }
+[part~="button"] svg[fill="currentColor"] { width: 21px; height: auto; fill: currentColor; stroke: none; }
+[part~="list"] { min-width: 272px; width: max-content; max-width: calc(100vw - 24px); padding: 4px; background: var(--surface); border: 1px solid var(--line-3); border-radius: 0; box-shadow: var(--shadow); }
+[part~="item"], [part~="dismiss"], [part~="text"] { min-height: 30px; padding: 6px 9px; border-radius: 0; font: 400 13px/1.3 var(--sans); color: var(--ink); }
+[part~="nested"] { min-height: 29px; padding: 5px 9px; color: var(--ink-2); }
+[part~="item"]:hover:not([aria-disabled="true"]), [part~="item"]:focus-visible { background: var(--sel-fill); color: var(--ink); outline: none; }
+.clay-menu-list [part~="item"][aria-disabled="true"] { opacity: 0.45; }
+.clay-menu-list .clay-menu-stepper [part~="step"] { display: inline-flex; align-items: center; justify-content: center; border-radius: 0; color: var(--ink); }
+[part~="item"] kbd { padding-left: 14px; font: 400 11px/1 var(--mono); color: var(--muted); }
+[part~="quiet"] { font-size: 12px; color: var(--muted); text-decoration: underline; text-underline-offset: 2px; }
+[part~="dismiss"] { color: var(--muted); }
+[part~="dismiss"]:hover { color: var(--ink); background: var(--sunk); }
+[part~="separator"] { height: 1px; margin: 4px 2px; background: var(--line); }
+@media (max-width: 759px) { [part~="button"] { width: 44px; height: 44px; } [part~="item"], [part~="dismiss"] { min-height: 40px; } [part~="item"] kbd { display: none; } }
+</style>
+<style>
+:root {
+  --sans: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --doc-bar-h: 38px;
+}
+*, *::before, *::after { box-sizing: border-box; }
+[cms-template], [hidden] { display: none !important; }
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--ground);
+  color: var(--ink);
+  font: 400 13px/1.45 var(--sans);
+  -webkit-font-smoothing: antialiased;
+  overflow-x: clip;
+}
+:focus-visible { outline: 2px solid var(--brass); outline-offset: -2px; }
+button {
+  position: relative;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--line-2);
+  border-radius: 0;
+  background: var(--face);
+  color: var(--ink);
+  font: 500 13px/1.2 var(--sans);
+  cursor: pointer;
+}
+.doc-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--doc-bar-h);
+  padding: 0 calc(12px + var(--clay-menu-width, 0px)) var(--clay-menu-height, 0px) 12px;
+  background: var(--ground);
+  border-bottom: 1px solid var(--line-2);
+}
+#docName {
+  min-width: 0;
+  padding: 3px 6px;
+  border: 1px solid transparent;
+  font: 600 14px/1.3 var(--sans);
+  letter-spacing: -0.01em;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+html[editmode="true"] #docName:hover {
+  background: var(--sunk);
+  border-color: var(--line-2);
+}
+#docName:focus {
+  background: var(--surface);
+  border-color: var(--brass);
+  outline: 2px solid var(--brass);
+  outline-offset: -2px;
+}
+.doc-bar > [clay="freeze"] {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+}
+.save-chip {
+  margin-right: 4px;
+  padding: 2px 8px;
+  background: var(--ox-soft);
+  border: 1px solid var(--ox);
+  color: var(--ox);
+  font: 600 12px/1.3 var(--sans);
+  white-space: nowrap;
+}
+.save-chip[hidden] { display: none; }
+.sheet-col {
+  display: flex;
+  flex-direction: column;
+  height: calc(100svh - var(--clay-seo-height, 0px) - var(--doc-bar-h) - var(--clay-owner-room, 0px));
+  min-height: 0;
+  background: var(--surface);
+}
+.sheet-scroll {
+  overflow: auto;
+  overscroll-behavior: contain;
+  position: relative;
+  min-height: 0;
+  flex: 1;
+  background: var(--surface);
+}
+.sheet-scroll:has(> [data-clay-ui="sheet-overlays"]) > [sheet-workbook] {
+  padding: 24px 0 0 42px;
+}
+table[grid] {
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+  background: var(--surface);
+  color: var(--ink);
+  font: 400 13px/1.35 var(--sans);
+}
+table[grid] tr { height: 26px; }
+table[grid] tbody td[colspan],
+table[grid] tbody td[rowspan] { background-color: var(--surface); }
+table[grid] th,
+table[grid] td {
+  height: 26px;
+  padding: 0 8px;
+  border-right: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  font: 400 13px/25px var(--sans);
+  color: var(--ink);
+  text-align: left;
+  vertical-align: middle;
+  white-space: pre;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+table[grid] td[n] {
+  font: 400 12.5px/25px var(--mono);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+table[grid] thead th,
+table[grid] thead td {
+  font-weight: 600;
+  background: var(--sunk);
+  color: var(--ink);
+  border-bottom: 2px solid var(--line-3);
+}
+table[grid] thead th,
+table[grid] thead td {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+}
+html[editmode="true"] .sheet-col:not(:has(> [data-clay-ui="sheet-top"])) [sheet-workbook] > section[item]:nth-of-type(n+2),
+html[editmode="true"] .sheet-col:not(:has(> [data-clay-ui="sheet-top"])) [sheet-workbook] > section[item] > h2[bind="name"] { display: none; }
+html:not([editmode="true"]) .sheet-col:not(:has(> [data-clay-ui="sheet-top"])) {
+  height: auto;
+  min-height: calc(100svh - var(--clay-seo-height, 0px) - var(--doc-bar-h));
+  background: var(--ground);
+}
+html:not([editmode="true"]) .sheet-col:not(:has(> [data-clay-ui="sheet-top"])) > .sheet-scroll {
+  overflow: visible;
+  padding: 20px 16px 40px;
+  background: var(--ground);
+}
+html:not([editmode="true"]) .sheet-col:not(:has(> [data-clay-ui="sheet-top"])) [sheet-workbook] {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+html:not([editmode="true"]) .sheet-col:not(:has(> [data-clay-ui="sheet-top"])) [sheet-workbook] > section[item] {
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+html:not([editmode="true"]) .sheet-col:not(:has(> [data-clay-ui="sheet-top"])) [sheet-workbook] > section[item] > h2[bind="name"] {
+  margin: 0 0 8px;
+  font: 600 14px/1.3 var(--sans);
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+html:not([editmode="true"]) .sheet-col:not(:has(> [data-clay-ui="sheet-top"])) table[grid] {
+  border-top: 1px solid var(--line-2);
+  border-left: 1px solid var(--line-2);
+}
+@media (max-width: 759px) {
+  :root { --doc-bar-h: 44px; }
+  .doc-bar {
+    padding: 0 calc(4px + var(--clay-menu-width, 0px)) var(--clay-menu-height, 0px) 10px;
+  }
+  #docName {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0 6px;
+  }
+  button::after {
+    content: "";
+    position: absolute;
+    inset: auto 0;
+    top: 50%;
+    height: 44px;
+    translate: 0 -50%;
+  }
+}
+@media (scripting: none) {
+  [clay-menu-slot], [visitor-intro] { display: none !important; }
+}
+@media print {
+  .doc-bar, .clay-intro, [visitor-intro], [clay-menu-slot], [data-clay-ui], [clay="editor-ui"] {
+    display: none !important;
+  }
+  html, body, .sheet-col, .sheet-scroll, [sheet-workbook] {
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    background: #FBFCFE !important;
+    color: #141821 !important;
+  }
+  [sheet-workbook] > section[item] {
+    display: block !important;
+    margin: 0 0 20px !important;
+    overflow: visible !important;
+    break-inside: avoid-page;
+  }
+  [sheet-workbook] > section[item] > h2[bind="name"] {
+    display: block !important;
+    margin: 0 0 6px !important;
+    font: 600 14px/1.3 var(--sans);
+    color: #141821 !important;
+    break-after: avoid;
+  }
+  :root { --surface: #FBFCFE; --sunk: #ECEFF4; --ink: #141821; --line: #DDE2EB; --line-2: #C5CCD8; --line-3: #9BA5B7; }
+  table[grid] { border: 1px solid var(--line-2); border-collapse: collapse; }
+  table[grid] th,
+  table[grid] td {
+    position: static !important;
+    border: 1px solid var(--line);
+  }
+  table[grid] thead th,
+  table[grid] thead td { border-bottom: 1px solid var(--line-3); }
+}
+</style>
+<script type="application/json" data-rules-name="api" data-rules-version="2">{"name":"#docName@textContent","look":"html@look","thanks":["a[clay-menu-item]",{"id":"@data-id"}],"sheets":"[items=sheets]@codec(sheet)"}</script>
+<script type="application/json" clay-new-document="spreadsheet" keep="look thanks">{"name":"Untitled spreadsheet"}</script>
+<script>
+document.addEventListener("clay:newdocument", (event) => {
+  const wb = event.detail?.document?.querySelector("[sheet-workbook]");
+  if (!wb) return;
+  // A new spreadsheet is one tab of 100 rows by 26 columns, the size the "+" button makes.
+  const digits = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+  const key = (i) => digits[1 + Math.floor(i / 61)] + digits[1 + (i % 61)];
+  const cells = "<td></td>".repeat(26);
+  let cols = "";
+  for (let c = 0; c < 26; c++) cols += `<col data-id="c${c + 1}" data-pos="${key(c)}">`;
+  let rows = "";
+  for (let r = 0; r < 100; r++) rows += `<tr data-id="r${r + 1}" data-pos="${key(r)}">${cells}</tr>`;
+  wb.innerHTML = `<section item="" data-id="s1" data-pos="V"><h2 bind="name">Sheet 1</h2><table grid><colgroup>${cols}</colgroup><tbody>${rows}</tbody></table></section>\n<script type="application/json" sheet-commit="">{"rev":1}<\/script>`;
+});
+</script>
+<script src="https://signal.hyperclay.com/v1.js" defer clay="no-copy" data-profile="document" data-wait data-start="interaction"></script>
+</head>
+<body>
+<div class="doc-links" hidden>
+<a cms-template data-id="" clay-menu-item clay-menu-section="end" clay-menu-quiet clay-menu-dismiss="Remove this suggestion" href="mailto:david@hyperclay.com?subject=Sheet">Thank the creator by email</a>
+<a data-id="appreciation" clay-menu-item clay-menu-section="end" clay-menu-quiet clay-menu-dismiss="Remove this suggestion" href="mailto:david@hyperclay.com?subject=Sheet">Thank the creator by email</a>
+</div>
+<header class="doc-bar"><span id="docName" editmode:contenteditable inert-contenteditable="plaintext-only" aria-label="Document name">Household budget</span><span clay="freeze"><span class="save-chip" id="save-chip" role="status" hidden></span></span><div clay-menu-slot clay-menu-looks no-edit-switch clay-menu-label="Settings"></div></header>
+<main sap plugins="grid" class="sheet-col"><div class="sheet-scroll"><div items="sheets" sheet-workbook>
+<section item="" data-id="s1" data-pos="V"><h2 bind="name">Nov budget</h2><table grid><colgroup><col data-id="c1" data-pos="V" style="width:190px"><col data-id="c2" data-pos="l" style="width:110px"><col data-id="c3" data-pos="t" style="width:100px"><col data-id="c4" data-pos="x" style="width:100px"><col data-id="c5" data-pos="z" style="width:100px"><col data-id="c6" data-pos="zV" style="width:100px"><col data-id="c7" data-pos="zl" style="width:170px"><col data-id="c8" data-pos="zt" style="width:120px"></colgroup>
+<thead>
+<tr data-id="r1" data-pos="V"><td style="font-weight:bold">Expense</td><td style="font-weight:bold">Category</td><td style="font-weight:bold">Planned</td><td style="font-weight:bold">Actual</td><td style="font-weight:bold">Remaining</td><td style="font-weight:bold">Share</td><td colspan="2" style="font-weight:bold">November 2026 summary</td><td hidden></td></tr>
+</thead><tbody>
+<tr data-id="r2" data-pos="l"><td>Mortgage &amp; HOA</td><td>Housing</td><td n v="2200" fmt="$#,##0.00">$2,200.00</td><td n v="2200" fmt="$#,##0.00">$2,200.00</td><td n f="=C2-D2" v="0" fmt="$#,##0.00">$0.00</td><td n f="=D2/$D$15" v="0.415879017013232" fmt="0.0%">41.6%</td><td>Take-home income</td><td n v="6800" fmt="$#,##0.00">$6,800.00</td></tr>
+<tr data-id="r3" data-pos="t"><td>Groceries &amp; market</td><td>Food</td><td n v="760" fmt="$#,##0.00">$760.00</td><td n v="715" fmt="$#,##0.00">$715.00</td><td n f="=C3-D3" v="45" fmt="$#,##0.00">$45.00</td><td n f="=D3/$D$15" v="0.135160680529301" fmt="0.0%">13.5%</td><td>Total planned</td><td n f="=C15" v="5450" fmt="$#,##0.00">$5,450.00</td></tr>
+<tr data-id="r4" data-pos="x"><td>Daycare &amp; afterschool</td><td>Family</td><td n v="680" fmt="$#,##0.00">$680.00</td><td n v="680" fmt="$#,##0.00">$680.00</td><td n f="=C4-D4" v="0" fmt="$#,##0.00">$0.00</td><td n f="=D4/$D$15" v="0.128544423440454" fmt="0.0%">12.9%</td><td>Total actual</td><td n f="=D15" v="5290" fmt="$#,##0.00">$5,290.00</td></tr>
+<tr data-id="r5" data-pos="z"><td>Health &amp; dental plan</td><td>Insurance</td><td n v="420" fmt="$#,##0.00">$420.00</td><td n v="420" fmt="$#,##0.00">$420.00</td><td n f="=C5-D5" v="0" fmt="$#,##0.00">$0.00</td><td n f="=D5/$D$15" v="0.0793950850661626" fmt="0.0%">7.9%</td><td>Under budget</td><td n f="=C15-D15" v="160" fmt="$#,##0.00">$160.00</td></tr>
+<tr data-id="r6" data-pos="zV"><td>Electric &amp; gas</td><td>Utilities</td><td n v="210" fmt="$#,##0.00">$210.00</td><td n v="195" fmt="$#,##0.00">$195.00</td><td n f="=C6-D6" v="15" fmt="$#,##0.00">$15.00</td><td n f="=D6/$D$15" v="0.0368620037807183" fmt="0.0%">3.7%</td><td>To emergency reserve</td><td n f="=H2-H4" v="1510" fmt="$#,##0.00">$1,510.00</td></tr>
+<tr data-id="r7" data-pos="zl"><td>Transit passes &amp; fuel</td><td>Transport</td><td n v="260" fmt="$#,##0.00">$260.00</td><td n v="235" fmt="$#,##0.00">$235.00</td><td n f="=C7-D7" v="25" fmt="$#,##0.00">$25.00</td><td n f="=D7/$D$15" v="0.0444234404536862" fmt="0.0%">4.4%</td><td>Savings rate</td><td n f="=H6/H2" v="0.222058823529412" fmt="0.0%">22.2%</td></tr>
+<tr data-id="r8" data-pos="zt"><td>Dining &amp; coffee</td><td>Food</td><td n v="240" fmt="$#,##0.00">$240.00</td><td n v="270" fmt="$#,##0.00">$270.00</td><td n f="=C8-D8" v="-30" fmt="$#,##0.00">-$30.00</td><td n f="=D8/$D$15" v="0.0510396975425331" fmt="0.0%">5.1%</td></tr>
+<tr data-id="r9" data-pos="zx"><td>Auto &amp; home insurance</td><td>Insurance</td><td n v="190" fmt="$#,##0.00">$190.00</td><td n v="190" fmt="$#,##0.00">$190.00</td><td n f="=C9-D9" v="0" fmt="$#,##0.00">$0.00</td><td n f="=D9/$D$15" v="0.0359168241965974" fmt="0.0%">3.6%</td><td>Household split</td><td>50 / 50</td></tr>
+<tr data-id="r10" data-pos="zz"><td>Fiber internet &amp; mobile</td><td>Utilities</td><td n v="135" fmt="$#,##0.00">$135.00</td><td n v="135" fmt="$#,##0.00">$135.00</td><td n f="=C10-D10" v="0" fmt="$#,##0.00">$0.00</td><td n f="=D10/$D$15" v="0.0255198487712665" fmt="0.0%">2.6%</td><td>Joint checking</td><td n v="4120" fmt="$#,##0.00">$4,120.00</td></tr>
+<tr data-id="r11" data-pos="zzV"><td>Household supplies</td><td>Home</td><td n v="115" fmt="$#,##0.00">$115.00</td><td n v="90" fmt="$#,##0.00">$90.00</td><td n f="=C11-D11" v="25" fmt="$#,##0.00">$25.00</td><td n f="=D11/$D$15" v="0.0170132325141777" fmt="0.0%">1.7%</td><td>Mortgage cleared</td><td n v="46327" fmt="m/d/yyyy">11/1/2026</td></tr>
+<tr data-id="r12" data-pos="zzl"><td>Gym &amp; swim lessons</td><td>Health</td><td n v="95" fmt="$#,##0.00">$95.00</td><td n v="95" fmt="$#,##0.00">$95.00</td><td n f="=C12-D12" v="0" fmt="$#,##0.00">$0.00</td><td n f="=D12/$D$15" v="0.0179584120982987" fmt="0.0%">1.8%</td><td>Utilities auto-pay</td><td n v="46340" fmt="m/d/yyyy">11/14/2026</td></tr>
+<tr data-id="r13" data-pos="zzt"><td>Streaming &amp; news</td><td>Media</td><td n v="45" fmt="$#,##0.00">$45.00</td><td n v="45" fmt="$#,##0.00">$45.00</td><td n f="=C13-D13" v="0" fmt="$#,##0.00">$0.00</td><td n f="=D13/$D$15" v="0.00850661625708885" fmt="0.0%">0.9%</td><td>Card statement closes</td><td n v="46348" fmt="m/d/yyyy">11/22/2026</td></tr>
+<tr data-id="r14" data-pos="zzx"><td>Home repair buffer</td><td>Home</td><td n v="100" fmt="$#,##0.00">$100.00</td><td n v="20" fmt="$#,##0.00">$20.00</td><td n f="=C14-D14" v="80" fmt="$#,##0.00">$80.00</td><td n f="=D14/$D$15" v="0.00378071833648393" fmt="0.0%">0.4%</td><td>Last reconciled</td><td n v="46337" fmt="m/d/yyyy">11/11/2026</td></tr>
+<tr data-id="r15" data-pos="zzz"><td style="font-weight:bold">Total</td><td f="=COUNTA(A2:A14)&amp;&quot; items&quot;" style="font-weight:bold">13 items</td><td n f="=SUM(C2:C14)" v="5450" fmt="$#,##0.00" style="font-weight:bold">$5,450.00</td><td n f="=SUM(D2:D14)" v="5290" fmt="$#,##0.00" style="font-weight:bold">$5,290.00</td><td n f="=SUM(E2:E14)" v="160" fmt="$#,##0.00" style="font-weight:bold">$160.00</td><td n f="=SUM(F2:F14)" v="1" fmt="0.0%" style="font-weight:bold">100.0%</td></tr>
+<tr data-id="r16" data-pos="zzzV"></tr>
+</tbody></table></section>
+<section item="" data-id="s2" data-pos="l"><h2 bind="name">Recurring bills</h2><table grid><colgroup><col data-id="b1" data-pos="V" style="width:190px"><col data-id="b2" data-pos="l" style="width:90px"><col data-id="b3" data-pos="t" style="width:110px"><col data-id="b4" data-pos="x" style="width:140px"><col data-id="b5" data-pos="z" style="width:90px"></colgroup>
+<thead>
+<tr data-id="r1" data-pos="V"><td style="font-weight:bold">Bill</td><td style="font-weight:bold">Due day</td><td style="font-weight:bold">Amount</td><td style="font-weight:bold">Paid from</td><td style="font-weight:bold">Auto-pay</td></tr>
+</thead><tbody>
+<tr data-id="r2" data-pos="l"><td>Water &amp; sewer</td><td n>5</td><td n v="78" fmt="$#,##0.00">$78.00</td><td>Joint checking</td><td>TRUE</td></tr>
+<tr data-id="r3" data-pos="t"><td>Natural gas</td><td n>9</td><td n v="62" fmt="$#,##0.00">$62.00</td><td>Joint checking</td><td>TRUE</td></tr>
+<tr data-id="r4" data-pos="x"><td>Electricity</td><td n>12</td><td n v="118" fmt="$#,##0.00">$118.00</td><td>Joint checking</td><td>TRUE</td></tr>
+<tr data-id="r5" data-pos="z"><td>Fiber internet</td><td n>14</td><td n v="85" fmt="$#,##0.00">$85.00</td><td>Joint checking</td><td>TRUE</td></tr>
+<tr data-id="r6" data-pos="zV"><td>Mobile phones</td><td n>18</td><td n v="95" fmt="$#,##0.00">$95.00</td><td>Joint checking</td><td>TRUE</td></tr>
+<tr data-id="r7" data-pos="zl"><td>Home insurance</td><td n>20</td><td n v="142" fmt="$#,##0.00">$142.00</td><td>Joint checking</td><td>TRUE</td></tr>
+<tr data-id="r8" data-pos="zt"><td>Auto insurance</td><td n>22</td><td n v="96" fmt="$#,##0.00">$96.00</td><td>Joint checking</td><td>TRUE</td></tr>
+<tr data-id="r9" data-pos="zx"><td>Streaming &amp; news</td><td n>26</td><td n v="45" fmt="$#,##0.00">$45.00</td><td>Joint checking</td><td>FALSE</td></tr>
+<tr data-id="r10" data-pos="zz"><td style="font-weight:bold">Total</td><td></td><td n f="=SUM(C2:C9)" v="721" fmt="$#,##0.00" style="font-weight:bold">$721.00</td></tr>
+</tbody></table></section>
+<section item="" data-id="s3" data-pos="t"><h2 bind="name">2026 totals</h2><table grid><colgroup><col data-id="t1" data-pos="V" style="width:150px"><col data-id="t2" data-pos="l" style="width:110px"><col data-id="t3" data-pos="t" style="width:110px"><col data-id="t4" data-pos="x" style="width:110px"></colgroup>
+<thead>
+<tr data-id="r1" data-pos="V"><td style="font-weight:bold">Month</td><td style="font-weight:bold">Planned</td><td style="font-weight:bold">Actual</td><td style="font-weight:bold">Difference</td></tr>
+</thead><tbody>
+<tr data-id="r2" data-pos="l"><td>January</td><td n v="5380" fmt="$#,##0.00">$5,380.00</td><td n v="5320" fmt="$#,##0.00">$5,320.00</td><td n f="=B2-C2" v="60" fmt="$#,##0.00">$60.00</td></tr>
+<tr data-id="r3" data-pos="t"><td>February</td><td n v="5410" fmt="$#,##0.00">$5,410.00</td><td n v="5350" fmt="$#,##0.00">$5,350.00</td><td n f="=B3-C3" v="60" fmt="$#,##0.00">$60.00</td></tr>
+<tr data-id="r4" data-pos="x"><td>March</td><td n v="5360" fmt="$#,##0.00">$5,360.00</td><td n v="5305" fmt="$#,##0.00">$5,305.00</td><td n f="=B4-C4" v="55" fmt="$#,##0.00">$55.00</td></tr>
+<tr data-id="r5" data-pos="z"><td>April</td><td n v="5395" fmt="$#,##0.00">$5,395.00</td><td n v="5340" fmt="$#,##0.00">$5,340.00</td><td n f="=B5-C5" v="55" fmt="$#,##0.00">$55.00</td></tr>
+<tr data-id="r6" data-pos="zV"><td>May</td><td n v="5420" fmt="$#,##0.00">$5,420.00</td><td n v="5375" fmt="$#,##0.00">$5,375.00</td><td n f="=B6-C6" v="45" fmt="$#,##0.00">$45.00</td></tr>
+<tr data-id="r7" data-pos="zl"><td>June</td><td n v="5440" fmt="$#,##0.00">$5,440.00</td><td n v="5390" fmt="$#,##0.00">$5,390.00</td><td n f="=B7-C7" v="50" fmt="$#,##0.00">$50.00</td></tr>
+<tr data-id="r8" data-pos="zt"><td>July</td><td n v="5470" fmt="$#,##0.00">$5,470.00</td><td n v="5415" fmt="$#,##0.00">$5,415.00</td><td n f="=B8-C8" v="55" fmt="$#,##0.00">$55.00</td></tr>
+<tr data-id="r9" data-pos="zx"><td>August</td><td n v="5455" fmt="$#,##0.00">$5,455.00</td><td n v="5400" fmt="$#,##0.00">$5,400.00</td><td n f="=B9-C9" v="55" fmt="$#,##0.00">$55.00</td></tr>
+<tr data-id="r10" data-pos="zz"><td>September</td><td n v="5390" fmt="$#,##0.00">$5,390.00</td><td n v="5330" fmt="$#,##0.00">$5,330.00</td><td n f="=B10-C10" v="60" fmt="$#,##0.00">$60.00</td></tr>
+<tr data-id="r11" data-pos="zzV"><td>October</td><td n v="5465" fmt="$#,##0.00">$5,465.00</td><td n v="5410" fmt="$#,##0.00">$5,410.00</td><td n f="=B11-C11" v="55" fmt="$#,##0.00">$55.00</td></tr>
+<tr data-id="r12" data-pos="zzl"><td>November</td><td n v="5450" fmt="$#,##0.00">$5,450.00</td><td n v="5290" fmt="$#,##0.00">$5,290.00</td><td n f="=B12-C12" v="160" fmt="$#,##0.00">$160.00</td></tr>
+<tr data-id="r13" data-pos="zzt"><td style="font-weight:bold">Total</td><td n f="=SUM(B2:B12)" v="59635" fmt="$#,##0.00" style="font-weight:bold">$59,635.00</td><td n f="=SUM(C2:C12)" v="58925" fmt="$#,##0.00" style="font-weight:bold">$58,925.00</td><td n f="=SUM(D2:D12)" v="710" fmt="$#,##0.00" style="font-weight:bold">$710.00</td></tr>
+<tr data-id="r14" data-pos="zzx"><td>Average</td><td n f="=AVERAGE(B2:B12)" v="5421.36363636364" fmt="$#,##0.00">$5,421.36</td><td n f="=AVERAGE(C2:C12)" v="5356.81818181818" fmt="$#,##0.00">$5,356.82</td><td n f="=AVERAGE(D2:D12)" v="64.5454545454545" fmt="$#,##0.00">$64.55</td></tr>
+</tbody></table></section>
+<script type="application/json" sheet-commit="">{"rev":1}</script>
+</div></div></main>
+<template visitor-intro="manual" clay="no-copy">
+<div class="strip-sheet">
+<style>
+@import url("https://clayjs.com/v1/fonts/newsreader.css");
+.clay-intro { color: var(--ink); }
+.strip-sheet {
+  container-type: inline-size;
+  position: relative;
+  display: block;
+  width: 100%;
+  background: var(--sunk);
+  border-bottom: 1px solid var(--line-2);
+  color: var(--ink);
+  font-family: var(--sans);
+  text-align: left;
+  -webkit-font-smoothing: antialiased;
+}
+.strip-sheet *, .strip-sheet *::before, .strip-sheet *::after { box-sizing: border-box; }
+.strip-sheet .sh-inner { width: 1200px; max-width: 100%; margin: 0 auto; padding: 0 clamp(24px, 4.5cqi, 56px); }
+.strip-sheet .sh-band { padding: 14px 0 20px; }
+.strip-sheet .sh-top { margin: 0 0 16px; padding-right: 136px; }
+.strip-sheet .sh-notice {
+  display: inline-block;
+  margin: 0;
+  padding: 5px 11px;
+  border-radius: 4px;
+  background: var(--sel-fill);
+  color: var(--ink-2);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+.strip-sheet .sh-notice a {
+  color: var(--sel);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.strip-sheet .sh-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 488px;
+  gap: 40px;
+  align-items: center;
+}
+.strip-sheet .sh-copy { max-width: 500px; min-width: 0; }
+.strip-sheet .sh-brand {
+  margin: 0 0 11px;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  font-family: var(--sans);
+  font-size: 16px;
+  font-weight: 650;
+  line-height: 1.15;
+  letter-spacing: -0.015em;
+  color: var(--ink);
+}
+.strip-sheet .sh-brand svg {
+  width: 22px;
+  height: 22px;
+  display: block;
+  flex: none;
+}
+.strip-sheet .sh-title {
+  margin: 0 0 10px;
+  font-family: Newsreader, "Iowan Old Style", Georgia, serif;
+  font-size: clamp(27px, 2.7cqi, 34px);
+  font-weight: 500;
+  line-height: 1.13;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+  text-wrap: balance;
+}
+.strip-sheet .sh-body {
+  margin: 0;
+  max-width: 49ch;
+  font-size: 15px;
+  line-height: 1.52;
+  color: var(--ink-2);
+  text-wrap: pretty;
+}
+.strip-sheet .sh-dl {
+  margin-top: 17px;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 40px;
+  padding: 0 17px;
+  border-radius: 4px;
+  border: 1px solid var(--clay-ui-accent);
+  background: var(--clay-ui-accent);
+  color: var(--clay-ui-accent-text);
+  font-family: var(--sans);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.2;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.strip-sheet .sh-dl:hover {
+  opacity: 0.92;
+  color: var(--clay-ui-accent-text);
+}
+.strip-sheet .sh-dl svg {
+  width: 17px;
+  height: 17px;
+  display: block;
+  flex: none;
+  fill: currentColor;
+  stroke: none;
+}
+.strip-sheet .sh-plate {
+  position: relative;
+  justify-self: end;
+  width: 100%;
+  max-width: 488px;
+  overflow: hidden;
+}
+.strip-sheet .sh-stage {
+  position: relative;
+  width: 488px;
+  height: 173px;
+  transform-origin: 0 0;
+  background: var(--surface);
+  border: 1px solid var(--line-3);
+  box-shadow: var(--shadow);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 12px;
+  overflow: hidden;
+}
+.strip-sheet .sh-stage:not([data-uimotion]) .later { visibility: hidden; }
+.strip-sheet .sh-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 26px;
+  padding: 0 10px;
+  background: var(--sunk);
+  border-bottom: 1px solid var(--line-2);
+  font-size: 11.5px;
+}
+.strip-sheet .sh-bar svg {
+  width: 14px;
+  height: 14px;
+  display: block;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+}
+.strip-sheet .sh-bar-name { font-weight: 600; color: var(--ink); }
+.strip-sheet .sh-fx {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--muted);
+}
+.strip-sheet .sh-fx code {
+  font-family: inherit;
+  color: var(--brass);
+  background: var(--brass-soft);
+  padding: 1px 5px;
+}
+.strip-sheet .sh-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+.strip-sheet .sh-table th,
+.strip-sheet .sh-table td {
+  height: 25px;
+  padding: 0 8px;
+  border-right: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+  line-height: 24px;
+  color: var(--ink);
+  white-space: nowrap;
+}
+.strip-sheet .sh-table tr:last-child td { border-bottom: 0; }
+.strip-sheet .sh-table th:last-child,
+.strip-sheet .sh-table td:last-child { border-right: 0; }
+.strip-sheet .sh-col-head th {
+  height: 20px;
+  line-height: 19px;
+  background: var(--sunk);
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 10.5px;
+  font-weight: 500;
+  text-align: center;
+}
+.strip-sheet .sh-row-num {
+  width: 30px;
+  padding: 0;
+  background: var(--sunk);
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 10.5px;
+  text-align: center;
+}
+.strip-sheet .sh-head-row td {
+  background: var(--sunk);
+  font-weight: 600;
+  border-bottom: 2px solid var(--line-3);
+}
+.strip-sheet .sh-head-row .sh-row-num { font-weight: 500; }
+.strip-sheet .sh-num {
+  text-align: right;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+.strip-sheet .sh-muted { color: var(--muted); }
+.strip-sheet .sh-total-row td {
+  font-weight: 600;
+  background: var(--ground);
+  border-top: 1px solid var(--line-3);
+}
+.strip-sheet .sh-total-row .sh-row-num { font-weight: 500; background: var(--sunk); }
+.strip-sheet .sh-cell-c3,
+.strip-sheet .sh-total-c5 { position: relative; }
+.strip-sheet .sh-edit-ring,
+.strip-sheet .sh-sel-ring {
+  position: absolute;
+  inset: -1px;
+  pointer-events: none;
+  z-index: 2;
+}
+.strip-sheet .sh-edit-ring { border: 2px solid var(--brass); }
+.strip-sheet .sh-sel-ring { border: 2px solid var(--sel); }
+.strip-sheet .sh-total-tint {
+  position: absolute;
+  inset: 0;
+  background: var(--teal-soft);
+  pointer-events: none;
+}
+.strip-sheet .sh-stack {
+  position: relative;
+  z-index: 1;
+  display: inline-grid;
+  justify-items: end;
+}
+.strip-sheet .sh-stack > span { grid-area: 1 / 1; }
+.strip-sheet .sh-f0 { color: var(--faint); }
+.strip-sheet .sh-sum-after { color: var(--teal); }
+.strip-sheet .sh-share-before { color: var(--muted); }
+.strip-sheet .sh-share-after { color: var(--ink); }
+.strip-sheet .sh-caret {
+  display: inline-block;
+  width: 1.5px;
+  height: 12px;
+  background: var(--brass);
+  vertical-align: -1px;
+  margin-left: 1px;
+  animation: sh-blink 1.06s steps(1, end) infinite;
+}
+@keyframes sh-blink { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }
+.strip-sheet .uimotion-cursor { color: var(--ink); }
+.strip-sheet .uimotion-cursor path {
+  stroke: var(--surface);
+  stroke-width: 22;
+  stroke-linejoin: round;
+  paint-order: stroke fill;
+}
+.strip-sheet .sh-foot { background: var(--face); padding: 8px 0; }
+.strip-sheet .sh-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 20px;
+  flex-wrap: wrap;
+}
+.strip-sheet .sh-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.strip-sheet .sh-tags li {
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--line-2);
+  color: var(--ink-2);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.45;
+}
+.strip-sheet .sh-cue {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.2;
+  text-decoration: none;
+}
+.strip-sheet .sh-cue:hover { color: var(--ink); }
+.strip-sheet .sh-cue svg {
+  display: block;
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: var(--sel);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+@container (max-width: 1020px) {
+  .strip-sheet .sh-hero { grid-template-columns: minmax(0, 1fr) minmax(0, 410px); gap: 28px; }
+}
+@container (max-width: 780px) {
+  .strip-sheet .sh-hero { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+  .strip-sheet .sh-copy { max-width: none; }
+  .strip-sheet .sh-plate { justify-self: start; }
+}
+@container (max-width: 680px) {
+  .strip-sheet .sh-inner { padding: 0 16px; }
+  .strip-sheet .sh-band { padding: 12px 0 14px; }
+  .strip-sheet .sh-top { margin-bottom: 12px; padding-right: 0; padding-top: 46px; }
+  .strip-sheet .sh-notice { font-size: 12px; line-height: 1.42; padding: 5px 9px; }
+  .strip-sheet .sh-title { font-size: 26px; line-height: 1.15; margin-bottom: 8px; }
+  .strip-sheet .sh-body { font-size: 14.5px; line-height: 1.5; }
+  .strip-sheet .sh-plate { justify-self: stretch; }
+  .strip-sheet .sh-foot { padding: 10px 0 12px; }
+  .strip-sheet .sh-meta { flex-direction: column; align-items: flex-start; gap: 10px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .strip-sheet .sh-caret { animation: none; }
+}
+@media print { .strip-sheet { display: none; } }
+
+/* Download button, Variant A (David, 2026-11-27): two lines beside an 18 px icon. */
+.strip-sheet .sh-dl { min-height: 38px; height: auto; padding: 3px 15px 4px 13px; gap: 10px; border-radius: 3px; white-space: nowrap; }
+.strip-sheet .sh-dl svg { width: 18px; height: 18px; }
+.strip-sheet .sh-dl-text { display: grid; gap: 1px; text-align: left; }
+.strip-sheet .sh-dl-main { font-size: 13.5px; font-weight: 600; line-height: 15px; letter-spacing: -0.01em; }
+.strip-sheet .sh-dl-note { font-size: 11px; font-weight: 400; line-height: 13px; opacity: 0.82; }
+@media (pointer: coarse), (max-width: 680px) {
+  .strip-sheet .sh-dl { min-height: 46px; padding: 7px 16px 7px 14px; }
+  .strip-sheet .sh-dl-main { font-size: 13.75px; line-height: 16px; }
+}
+@media (max-width: 380px) { .strip-sheet .sh-dl { max-width: 100%; white-space: normal; } }
+</style>
+<div class="sh-band">
+  <div class="sh-inner">
+    <div class="sh-top">
+      <p class="sh-notice">Part of <a href="https://onehtmlfile.com" target="_blank" rel="noopener">Starter apps</a>, our collection of free HTML file apps. A new release every two weeks.</p>
+    </div>
+    <div class="sh-hero">
+      <div class="sh-copy">
+        <p class="sh-brand"><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="2" y="2" width="28" height="28" rx="3" style="fill:var(--ink)"/><rect x="4" y="4" width="24" height="6" style="fill:var(--sel)"/><rect x="4" y="12" width="24" height="16" style="fill:var(--surface)"/><rect x="20" y="20" width="8" height="8" style="fill:var(--teal-soft)"/><path d="M10 4h2v6h-2ZM18 4h2v6h-2Z" style="fill:var(--sel-fill)" fill-opacity="0.45"/><path d="M10 12h2v16h-2ZM18 12h2v16h-2ZM4 18h24v2H4Z" style="fill:var(--line-3)"/></svg>Sheet</p>
+        <h1 class="sh-title">See what your numbers add up to.</h1>
+        <p class="sh-body">Budgets, quotes, and monthly bills are hard to judge when the numbers are in your head or scattered across notes. Lay them out in one place so you can see where things stand and test changes right away.</p>
+        <a class="sh-dl" href="/_/download?as=htmlclay" visitor-intro-download><svg viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M224,144v64a8,8,0,0,1-8,8H40a8,8,0,0,1-8-8V144a8,8,0,0,1,16,0v56H208V144a8,8,0,0,1,16,0Zm-101.66,5.66a8,8,0,0,0,11.32,0l40-40a8,8,0,0,0-11.32-11.32L136,124.69V32a8,8,0,0,0-16,0v92.69L93.66,98.34a8,8,0,0,0-11.32,11.32Z"/></svg><span class="sh-dl-text"><span class="sh-dl-main">Download Sheet App</span><span class="sh-dl-note">Runs locally and offline as an HTML file app</span></span></a>
+      </div>
+      <div class="sh-plate">
+        <div class="sh-stage" aria-hidden="true">
+          <div class="sh-bar">
+            <svg viewBox="0 0 16 16"><rect x="1" y="1" width="14" height="14" stroke-width="1.5"/><path d="M1 5.5H15M6 5.5V15" stroke-width="1.3"/></svg>
+            <span class="sh-bar-name">November Budget</span>
+            <span class="sh-fx">fx <code>=SUM(C2:C4)</code></span>
+          </div>
+          <table class="sh-table">
+            <colgroup>
+              <col style="width:30px">
+              <col style="width:196px">
+              <col style="width:90px">
+              <col style="width:96px">
+              <col style="width:74px">
+            </colgroup>
+            <thead>
+              <tr class="sh-col-head">
+                <th class="sh-row-num"></th>
+                <th>A</th>
+                <th>B</th>
+                <th>C</th>
+                <th>D</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr class="sh-head-row">
+                <td class="sh-row-num">1</td>
+                <td>Expense</td>
+                <td class="sh-num">Planned</td>
+                <td class="sh-num">Actual</td>
+                <td class="sh-num">Share</td>
+              </tr>
+              <tr>
+                <td class="sh-row-num">2</td>
+                <td>Groceries &amp; market</td>
+                <td class="sh-num">$760</td>
+                <td class="sh-num">$715</td>
+                <td class="sh-num sh-muted"><span class="sh-stack"><span class="sh-share-before">75%</span><span class="sh-share-after later">62%</span></span></td>
+              </tr>
+              <tr>
+                <td class="sh-row-num">3</td>
+                <td>Electric &amp; gas</td>
+                <td class="sh-num">$210</td>
+                <td class="sh-num sh-cell-c3">
+                  <span class="sh-edit-ring later"></span>
+                  <span class="sh-sel-ring later"></span>
+                  <span class="sh-stack">
+                    <span class="sh-f0">—</span>
+                    <span class="sh-f1 later"><i class="sh-caret"></i></span>
+                    <span class="sh-f2 later">1<i class="sh-caret"></i></span>
+                    <span class="sh-f3 later">19<i class="sh-caret"></i></span>
+                    <span class="sh-f4 later">195<i class="sh-caret"></i></span>
+                    <span class="sh-f5 later">$195</span>
+                  </span>
+                </td>
+                <td class="sh-num">
+                  <span class="sh-stack">
+                    <span class="sh-share-before">0%</span>
+                    <span class="sh-share-after later">17%</span>
+                  </span>
+                </td>
+              </tr>
+              <tr>
+                <td class="sh-row-num">4</td>
+                <td>Transit &amp; fuel</td>
+                <td class="sh-num">$260</td>
+                <td class="sh-num">$235</td>
+                <td class="sh-num sh-muted"><span class="sh-stack"><span class="sh-share-before">25%</span><span class="sh-share-after later">21%</span></span></td>
+              </tr>
+              <tr class="sh-total-row">
+                <td class="sh-row-num">5</td>
+                <td>Total</td>
+                <td class="sh-num">$1,230</td>
+                <td class="sh-num sh-total-c5">
+                  <span class="sh-total-tint later"></span>
+                  <span class="sh-stack">
+                    <span class="sh-sum-before">$950</span>
+                    <span class="sh-sum-after later">$1,145</span>
+                  </span>
+                </td>
+                <td class="sh-num">100%</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="sh-foot">
+  <div class="sh-inner">
+    <div class="sh-meta">
+      <ul class="sh-tags" aria-label="Key facts">
+        <li>Free</li>
+        <li>No sign-up</li>
+        <li>Saves as you type</li>
+        <li>Formulas, sort, and filter</li>
+        <li>CSV and Excel import and export</li>
+      </ul>
+      <a class="sh-cue" href="#" visitor-intro-start>Start editing below <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 2v8M2.8 6.8L6 10l3.2-3.2"/></svg></a>
+    </div>
+  </div>
+</div>
+<script type="module">
+const STAGE_W = 488
+const STAGE_H = 173
+
+function shFit(stage) {
+  const wrap = stage.parentElement
+  const w = wrap.clientWidth || STAGE_W
+  const k = Math.min(1, w / STAGE_W)
+  stage.style.transform = `scale(${k})`
+  wrap.style.height = `${Math.round(STAGE_H * k)}px`
+}
+
+function shScene(stage, { scene }) {
+  const rest = [446, 144]
+  const aim = { offset: [0.28, 0.56] }
+  const s = scene(stage, { cursor: rest })
+  s.cursorEl()
+
+  s.at(850).move('.sh-cell-c3', { ...aim, duration: 580 })
+  s.at(1430).click('.sh-cell-c3', { ...aim, press: false })
+  s.at(1715).tween('.sh-edit-ring', 'opacity', 1, { from: 0, duration: 110, ease: 'linear' })
+  s.with(0).tween('.sh-f0', 'opacity', 0, { from: 1, duration: 1, ease: 'linear' })
+  s.with(0).tween('.sh-f1', 'opacity', 1, { from: 0, duration: 1, ease: 'linear' })
+
+  s.at(2550).tween('.sh-f1', 'opacity', 0, { duration: 1, ease: 'linear' })
+  s.with(0).tween('.sh-f2', 'opacity', 1, { from: 0, duration: 1, ease: 'linear' })
+
+  s.at(3100).tween('.sh-f2', 'opacity', 0, { duration: 1, ease: 'linear' })
+  s.with(0).tween('.sh-f3', 'opacity', 1, { from: 0, duration: 1, ease: 'linear' })
+
+  s.at(3650).tween('.sh-f3', 'opacity', 0, { duration: 1, ease: 'linear' })
+  s.with(0).tween('.sh-f4', 'opacity', 1, { from: 0, duration: 1, ease: 'linear' })
+
+  s.at(4550).tween('.sh-f4', 'opacity', 0, { duration: 1, ease: 'linear' })
+  s.with(0).tween('.sh-f5', 'opacity', 1, { from: 0, duration: 1, ease: 'linear' })
+  s.with(0).tween('.sh-edit-ring', 'opacity', 0, { duration: 110, ease: 'linear' })
+  s.with(0).tween('.sh-sel-ring', 'opacity', 1, { from: 0, duration: 140, ease: 'linear' })
+  s.with(0).tween('.sh-share-before', 'opacity', 0, { from: 1, duration: 1, ease: 'linear' })
+  s.with(0).tween('.sh-share-after', 'opacity', 1, { from: 0, duration: 1, ease: 'linear' })
+  s.with(0).tween('.sh-sum-before', 'opacity', 0, { from: 1, duration: 1, ease: 'linear' })
+  s.with(0).tween('.sh-sum-after', 'opacity', 1, { from: 0, duration: 1, ease: 'linear' })
+  s.with(0).tween('.sh-total-tint', 'opacity', 1, { from: 0, duration: 160, ease: 'linear' })
+
+  s.at(5350).tween('.sh-total-tint', 'opacity', 0, { duration: 420, ease: 'linear' })
+  s.at(5950).move(rest, { duration: 620 })
+  s.at(9600).reset({ duration: 400 })
+  return s
+}
+
+const stages = [...document.querySelectorAll('.strip-sheet .sh-stage')]
+for (const stage of stages) shFit(stage)
+if (stages.length && window.clay?.assets) {
+  window.clay.assets.load('uimotion').then((u) => {
+    const bound = (window.shStages ??= new WeakSet())
+    const debug = new URLSearchParams(location.search).has('debug')
+    for (const stage of stages) {
+      if (bound.has(stage)) continue
+      bound.add(stage)
+      const fit = () => shFit(stage)
+      fit()
+      const fitRo = new ResizeObserver(() => (stage.isConnected ? fit() : fitRo.disconnect()))
+      fitRo.observe(stage.parentElement)
+      u.mount(stage, (el) => shScene(el, u), { debug })
+    }
+  }, (error) => console.warn('sheet: the intro animation did not load', error))
+}
+</script>
+</div>
+</template>
+<script>(window.clay = window.clay || {}).saveFeedback = 'own';</script>
+<script src="https://clayjs.com/v1/clay.js?plugins=sheet,visitor-drafts,visitor-menu,menu&exclude=richclay"></script>
+<script>
+window.clay?.start?.('save-chip', (app) => {
+  const chip = document.getElementById('save-chip');
+  const failures = { error: "Couldn't save", conflict: 'Changed elsewhere', offline: 'Offline, will retry' };
+  for (const state of ['saving', 'saved', 'error', 'conflict', 'offline']) {
+    document.addEventListener(`clay:save-${state}`, () => {
+      chip.textContent = failures[state] ?? '';
+      chip.hidden = !failures[state];
+    }, { signal: app.signal });
+  }
+});
+</script>
+<script>
+// Enter finishes renaming the document instead of adding a line break to its name, and the
+// browser tab, the Excel download and a recovered copy are named after the document.
+window.clay?.start?.('doc-name', (app) => {
+  const nameTitle = () => {
+    const name = document.getElementById('docName')?.textContent.replace(/\s+/g, ' ').trim() || 'Sheet';
+    if (document.title !== name) document.title = name;
+  };
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter' || event.isComposing || event.target?.id !== 'docName') return;
+    event.preventDefault();
+    event.target.blur();
+  }, { signal: app.signal });
+  document.addEventListener('input', (event) => { if (event.target?.id === 'docName') nameTitle(); }, { signal: app.signal });
+  document.addEventListener('clay:sync-applied', nameTitle, { signal: app.signal });
+  nameTitle();
+});
+</script>
+<template data-hyperclay-bar><style>
+.bar {
+  --t-bg: #F6F7F9;
+  --t-surface: #FBFCFE;
+  --t-ink: #141821;
+  --t-ink-2: #323A49;
+  --t-line: #C5CCD8;
+  --t-accent: #1D5B79;
+  --t-accent-soft: #E5F0F6;
+  --t-accent-line: #ADCBE0;
+  background: var(--t-bg);
+  color: var(--t-ink-2);
+  font: 400 13px/1.4 "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  .bar {
+    --t-bg: #0B0C13;
+    --t-surface: #121521;
+    --t-ink: #E8ECF4;
+    --t-ink-2: #B9C2D4;
+    --t-line: #313950;
+    --t-accent: #5CA8CC;
+    --t-accent-soft: #182B3A;
+    --t-accent-line: #2D4F6C;
+  }
+}
+.bar[data-kind="trial"] { border-top: 1px solid var(--t-line); }
+.bar[data-kind="temp"] { border-bottom: 1px solid var(--t-line); }
+.copy strong { color: var(--t-ink); font-weight: 600; }
+.btn { border: 1px solid var(--t-line); border-radius: 0; background: var(--t-surface); color: var(--t-ink); font-weight: 500; }
+.primary { background: var(--t-accent); border-color: var(--t-accent); color: var(--t-surface); font-weight: 600; }
+.bar[data-kind="temp"] .primary { background: var(--t-accent-soft); border-color: var(--t-accent-line); color: var(--t-accent); }
+.dismiss { border-radius: 0; color: var(--t-ink-2); }
+</style></template>
+</body>
+</html>

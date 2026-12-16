@@ -19,6 +19,8 @@ const KINDS = {
   'external-rebase': true,
   workspace: true,
   create: true,
+  'room-establish': true,
+  'room-final': true,
 };
 
 // Local's STRUCTURE_KINDS: the restructure kinds its host knows.
