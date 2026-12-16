@@ -178,6 +178,8 @@ func (s *rootServer) forwardsToService(r *http.Request, urlPath string, marked b
 		return true, ""
 	case marked && post && systemPath == "/presence":
 		return true, ""
+	case marked && (getOrHead || post) && systemPath == "/sync/room":
+		return true, ""
 	}
 	if !getOrHead && !post {
 		return false, ""

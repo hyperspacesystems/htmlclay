@@ -313,6 +313,43 @@ func TestForwardRelayDataAndPresence(t *testing.T) {
 	}
 }
 
+// TestForwardOrderedRoom proves the ordered room's join, establishing commit and
+// frames reach the service with their query and body unchanged.
+func TestForwardOrderedRoom(t *testing.T) {
+	fake := newForwardService(t, nil)
+	server, _, _, _ := forwardRoot(t, fake.peer())
+
+	status, _, _ := forwardSend(t, server, http.MethodGet, "/_/sync/room?page=a.html&client-id=ana", nil, nil)
+	if status != http.StatusOK {
+		t.Fatalf("join status = %d, want 200", status)
+	}
+	status, _, _ = forwardSend(t, server, http.MethodPost, "/_/sync/room?page=a.html&op=establish", nil, map[string]string{"If-Match": `"e1"`})
+	if status != http.StatusOK {
+		t.Fatalf("establish status = %d, want 200", status)
+	}
+	frames := `{"frames":[{"k":"req"}]}`
+	status, _, _ = forwardSend(t, server, http.MethodPost, "/_/sync/room?page=a.html&client-id=ana", strings.NewReader(frames), map[string]string{
+		"Content-Type": "application/json",
+	})
+	if status != http.StatusOK {
+		t.Fatalf("frames status = %d, want 200", status)
+	}
+
+	seen := fake.requests()
+	if len(seen) != 3 {
+		t.Fatalf("the fake service saw %d requests, want 3", len(seen))
+	}
+	if seen[0].Method != http.MethodGet || seen[0].Path != "/v1/route/_/sync/room" || seen[0].RawQuery != "page=a.html&client-id=ana" {
+		t.Fatalf("join = %s %s?%s, want GET /v1/route/_/sync/room with the query", seen[0].Method, seen[0].Path, seen[0].RawQuery)
+	}
+	if seen[1].Method != http.MethodPost || seen[1].RawQuery != "page=a.html&op=establish" {
+		t.Fatalf("establish = %s ?%s, want POST with op=establish", seen[1].Method, seen[1].RawQuery)
+	}
+	if string(seen[2].Body) != frames {
+		t.Fatalf("frames body = %q, want it byte-identical", seen[2].Body)
+	}
+}
+
 // TestForwardDataAPIOnPageStore proves a data API request to a document with a
 // live page store is the service's, carrying the canonical path Go resolved.
 func TestForwardDataAPIOnPageStore(t *testing.T) {

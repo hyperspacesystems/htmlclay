@@ -62,6 +62,7 @@ var managedMetaExtensions = []string{
 	"data-read",
 	"data-write",
 	"format",
+	"grid-awareness-v1",
 	"live-data",
 	"live-provenance",
 	"people",

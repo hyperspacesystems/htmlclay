@@ -126,7 +126,7 @@ func writeOldFormatRefusal(w http.ResponseWriter) {
 // stamp mismatch.
 // sync-worker distinguishes the repaired shared transport from earlier sync hosts.
 //
-// `blockeditor-awareness-v1` and `record-awareness-v1` are announced because this host has no
+// `blockeditor-awareness-v1`, `grid-awareness-v1` and `record-awareness-v1` are announced because this host has no
 // presence relay and does not need one: every tab of a document here runs in one
 // browser on one machine, so awareness travels over a BroadcastChannel the client opens
 // itself. `awareness` in the document block names that transport and the scope, and no
@@ -136,7 +136,7 @@ func writeOldFormatRefusal(w http.ResponseWriter) {
 // promises that `document.blockeditorState.href` returns the page state stored with the exact
 // file bytes and backup identity, so a client may retire journaled page work against it
 // (Document 12 Step 8).
-var hostExtensions = []string{"blockeditor", "blockeditor-awareness-v1", "blockeditor-recovery-v1", "conditional", "data-guard-v1", "data-guard-v2", "data-read", "data-write", "ordered-file", "recalculate", "receipts", "record-awareness-v1", "recovery-copies", "sync", "sync-worker", "unsaved-report-v1", "upload", "wire"}
+var hostExtensions = []string{"blockeditor", "blockeditor-awareness-v1", "blockeditor-recovery-v1", "conditional", "data-guard-v1", "data-guard-v2", "data-read", "data-write", "grid-awareness-v1", "ordered-file", "recalculate", "receipts", "record-awareness-v1", "recovery-copies", "sync", "sync-worker", "unsaved-report-v1", "upload", "wire"}
 
 // maxSaveIDLen caps the §6 receipt id this host will remember. The spec asks for
 // at least 128 bits of randomness, which is 32 hex characters or 22 in base64url;

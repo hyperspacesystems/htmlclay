@@ -2584,7 +2584,7 @@ function createApp(ctxOrDir, devHooks = null, isKnownPath = null) {
       // before it publishes a record or a page target, so they are never advertised
       // beside an implementation that would not accept one.
       if (ctx.localAuthority && ctx.localAuthority.presence) {
-        body.extensions.push('presence', 'blockeditor-awareness-v1', 'record-awareness-v1');
+        body.extensions.push('presence', 'blockeditor-awareness-v1', 'grid-awareness-v1', 'record-awareness-v1');
       }
       // `people` (§9) when the app supplies a person: one app-wide profile, so the
       // answer is the same in every root. Never `members`: a profile is not a directory.

@@ -13,6 +13,7 @@
  *   "1.2"                     the legacy dotted block path, unchanged
  *   {kind:"record", id, field?}  a Kanban/Journal record (fieldless journals too)
  *   {kind:"blockeditor", v:1, epoch, generation, selection}  a Document's page target
+ *   {kind:"grid", v:1, tab, anchor:[row, col], head:[row, col], edit?:true}  a Sheet cursor
  *
  * Anything else is refused rather than repaired: a target this module cannot read is never
  * published, and one the host cannot read is never accepted.
@@ -54,6 +55,7 @@ const TEXT_KEYS = new Set(['kind', 'anchor', 'head']);
 const BLOCKS_KEYS = new Set(['kind', 'ids']);
 const CELL_KEYS = new Set(['kind', 'block', 'row', 'col']);
 const POSITION_KEYS = new Set(['block', 'rel']);
+const GRID_KEYS = new Set(['kind', 'v', 'tab', 'anchor', 'head', 'edit']);
 
 // Kanban's ids are ASCII and at most 128 characters. Nothing else is an id.
 const RECORD_ID = /^[\x20-\x7e]+$/;
@@ -155,6 +157,23 @@ function pageTarget(value) {
   return withinSize(target) ? accept(target) : refuse('size');
 }
 
+function cellOf(value) {
+  return Array.isArray(value) && value.length === 2 && pageId(value[0]) && pageId(value[1]) ? [value[0], value[1]] : null;
+}
+
+function gridTarget(value) {
+  if (!onlyKeys(value, GRID_KEYS)) return refuse('key');
+  if (value.v !== PRESENCE_VERSION) return refuse('version');
+  if (!pageId(value.tab)) return refuse('tab');
+  const anchor = cellOf(value.anchor);
+  const head = cellOf(value.head);
+  if (!anchor || !head) return refuse('cell');
+  if (value.edit !== undefined && value.edit !== true) return refuse('edit');
+  const target = { kind: 'grid', v: PRESENCE_VERSION, tab: value.tab, anchor, head };
+  if (value.edit) target.edit = true;
+  return withinSize(target) ? accept(target) : refuse('size');
+}
+
 /**
  * Read one `editing` value.
  *
@@ -167,6 +186,7 @@ function validateTarget(value) {
   if (!isObject(value)) return refuse('shape');
   if (value.kind === 'record') return recordTarget(value);
   if (value.kind === 'blockeditor') return pageTarget(value);
+  if (value.kind === 'grid') return gridTarget(value);
   return refuse('kind');
 }
 
