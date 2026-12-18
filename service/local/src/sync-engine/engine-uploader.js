@@ -381,10 +381,11 @@ module.exports = {
       const stat = await getFileStats(localPath);
 
       // Check size limit (10MB)
-      if (content.length > 10 * 1024 * 1024) {
+      const cap = this.uploadLimit || 10 * 1024 * 1024;
+      if (content.length > cap) {
         this.emit('sync-error', {
           file: relativePath,
-          error: 'File exceeds 10MB limit',
+          error: `File exceeds the ${Math.round(cap / 1024 / 1024)} MB limit`,
           type: 'validation',
           priority: ERROR_PRIORITY.HIGH,
           canRetry: false

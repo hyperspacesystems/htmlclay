@@ -127,6 +127,7 @@ class SyncEngine extends EventEmitter {
       apiKey: this.apiKey,
       accountId: this.accountId ?? null,
       protocol: this.protocol || 1,
+      rawUpload: this.rawUpload
     };
   }
 
@@ -397,6 +398,7 @@ class SyncEngine extends EventEmitter {
       const syncState = await this.repo.loadState();
       this.uploadBlocks = await uploadBlocks.load(metaDir);
       if (Number.isFinite(opts.uploadLimit) && opts.uploadLimit > 0) this.uploadBlocks.limit = opts.uploadLimit;
+      this.rawUpload = opts.rawUpload === true;
       this.lastSyncedAt = syncState.lastSyncedAt || null;
       console.log(`[SYNC] Loaded node map: ${this.repo.size} entries, ${this.repo.tombstoneSize} tombstone(s), lastSyncedAt: ${this.lastSyncedAt || 'never'}`);
 

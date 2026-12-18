@@ -138,7 +138,7 @@ class SyncManager extends EventEmitter {
     return await pathExists(path.join(this.metaDirFor(session), BIND_MARKER)) ? 'bind' : null;
   }
 
-  async start(session, root, { syncBase = '/_/sync', protocol = 1, firstBind = false, uploadLimit = null } = {}) {
+  async start(session, root, { syncBase = '/_/sync', protocol = 1, firstBind = false, uploadLimit = null, rawUpload = false } = {}) {
     if (this.sessions.has(session.id)) return { success: true };
     const apiKey = this.getApiKey();
     if (!apiKey) return { success: false, error: 'no-key' };
@@ -252,7 +252,7 @@ class SyncManager extends EventEmitter {
       const result = await engine.init(apiKey, session.cached?.username, root.path, this.serverUrl,
         this.deviceId, resumed === 'import' ? this.v2MetaDir(session) : metaDir, {
           sessionId: session.id, accountId, rootId: root.id, rootMarker, rootDir,
-          syncBase, protocol: effectiveProtocol, firstBind: noInitPasses, uploadLimit,
+          syncBase, protocol: effectiveProtocol, firstBind: noInitPasses, uploadLimit, rawUpload,
           createFolder: setup,
           live: createRootLive(root),
           snapshots: { take: (rel) => this.takeSnapshot(rel, root.id) },
@@ -371,7 +371,7 @@ class SyncManager extends EventEmitter {
       // C3.11: one session's failure is its own. The rest still start, and what
       // failed is logged rather than thrown out of the launch.
       try {
-        const result = await this.start(session, root, { syncBase, protocol: 2, uploadLimit: account?.limits?.uploadBytes });
+        const result = await this.start(session, root, { syncBase, protocol: 2, uploadLimit: account?.limits?.uploadBytes, rawUpload: discovery?.features?.rawUpload === true });
         const entry = this.sessions.get(session.id);
         if (entry) this.applyLimits(entry, account);
         if (!result.success) {
@@ -947,7 +947,7 @@ class SyncManager extends EventEmitter {
       });
     }
     // On a first bind the engine exists but reconciles nothing: the bind is its first pass.
-    const started = await this.start(session, root, { syncBase: account.syncBase, protocol: 2, firstBind, uploadLimit: account?.limits?.uploadBytes });
+    const started = await this.start(session, root, { syncBase: account.syncBase, protocol: 2, firstBind, uploadLimit: account?.limits?.uploadBytes, rawUpload: this.discovery?.features?.rawUpload === true });
     if (!started.success) {
       this._dropSession(session, root);
       return { ok: false, error: started.error || 'no-key' };

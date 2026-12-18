@@ -6,6 +6,11 @@
  * object on every call: { serverUrl, syncBase, apiKey, accountId, protocol }.
  */
 
+const crypto = require('crypto');
+
+// Attachments above this size go through the raw lane when the server has one.
+const RAW_UPLOAD_THRESHOLD = 8 * 1024 * 1024;
+
 /**
  * Build a request URL from the connection. The sync base is validated so a
  * malformed or off-origin base can never escape to another host.
@@ -102,6 +107,44 @@ function decodeContent(content, nodeType) {
   return content;
 }
 
+/**
+ * Send an attachment's bytes through the raw lane: begin, then each part as raw
+ * bytes. Answers the upload id the create or write then names, or null when the
+ * server has no lane (404 or 405 on begin), so the caller sends base64 instead.
+ */
+async function sendRaw(conn, buffer) {
+  const sha256 = crypto.createHash('sha256').update(buffer).digest('hex');
+  let begun;
+  try {
+    begun = await apiFetch(syncUrl(conn, '/uploads'), {
+      method: 'POST',
+      headers: authHeaders(conn, { 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ size: buffer.length, sha256 })
+    }, { errorPrefix: 'Begin upload failed' });
+  } catch (error) {
+    if (error.statusCode === 404 || error.statusCode === 405) return null;
+    throw error;
+  }
+  for (let part = 1; part <= begun.parts; part += 1) {
+    const slice = buffer.subarray((part - 1) * begun.partSize, part * begun.partSize);
+    await apiFetch(syncUrl(conn, `/uploads/${encodeURIComponent(begun.uploadId)}/${part}`), {
+      method: 'PUT',
+      headers: authHeaders(conn, { 'Content-Type': 'application/octet-stream' }),
+      body: slice
+    }, { errorPrefix: `Upload part ${part} failed` });
+  }
+  return begun.uploadId;
+}
+
+/** The body field that carries the bytes: `uploadId` on the raw lane, else `content`. */
+async function contentField(conn, content) {
+  if (conn.rawUpload === true && Buffer.isBuffer(content) && content.length > RAW_UPLOAD_THRESHOLD) {
+    const uploadId = await sendRaw(conn, content);
+    if (uploadId) return { uploadId };
+  }
+  return { content: encodeContent(content) };
+}
+
 // ============================================================================
 // NODE OPERATIONS (mirror the /sync/nodes/* endpoints)
 // ============================================================================
@@ -178,7 +221,7 @@ async function createNode(conn, { type, name, parentId, content, modifiedAt }) {
 
   const body = { type, name, parentId };
   if (content !== undefined && content !== null) {
-    body.content = encodeContent(content);
+    Object.assign(body, await contentField(conn, content));
   }
   if (modifiedAt) {
     body.modifiedAt = modifiedAt instanceof Date ? modifiedAt.toISOString() : modifiedAt;
@@ -235,7 +278,7 @@ async function putNodeContent(conn, nodeId, content, options = {}) {
   const url = syncUrl(conn, `/nodes/${nodeId}/content`);
   console.log(`[API] Writing content for node ${nodeId}`);
 
-  const body = { content: encodeContent(content) };
+  const body = await contentField(conn, content);
   if (options.modifiedAt) {
     body.modifiedAt = options.modifiedAt instanceof Date
       ? options.modifiedAt.toISOString()
@@ -478,5 +521,6 @@ module.exports = {
   deleteNode,
   restoreNode,
   getServerStatus,
-  postControlMessage
+  postControlMessage,
+  RAW_UPLOAD_THRESHOLD
 };
