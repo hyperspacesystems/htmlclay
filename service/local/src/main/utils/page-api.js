@@ -22,6 +22,29 @@ function loadCheckpoint() {
   return checkpointModule;
 }
 
+// Whether a write body is a page body, by hyper-html-api's isPageBody rule against the
+// document's own rules tag. A tag that cannot be read counts as no rules.
+async function isPageBodyFor(body, html) {
+  if (!body || typeof body !== 'object' || !Object.prototype.hasOwnProperty.call(body, 'page')) return false;
+  const [{ isPageBody }, { findRulesIn }, { default: cheerioAdapter }] = await Promise.all([
+    import('hyper-html-api/page'), import('hyper-html-api/engine'), import('hyper-html-api/cheerio'),
+  ]);
+  let rules = null;
+  try {
+    const found = findRulesIn(cheerioAdapter, cheerio.load(html).root(), 'api');
+    rules = found ? found.rules : null;
+  } catch {}
+  return isPageBody(body, rules);
+}
+
+// The reply to a page API write: the page's blocks and revision for a page body, the
+// document's data otherwise.
+function pageWriteReply(asPage, fresh) {
+  return asPage ? { page: { blocks: fresh.blocks, revision: fresh.revision } } : fresh.data;
+}
+
+const NOT_BLOCKEDITOR = { status: 404, json: { code: 'not-blockeditor', error: 'This document has no Block editor page' } };
+
 async function authoritativePageHtml(authority, target, html) {
   const roomKey = normCanonical(target.canonicalPath);
   const room = authority.rooms.get(roomKey);
@@ -42,4 +65,4 @@ async function authoritativePageHtml(authority, target, html) {
   return rendered.html;
 }
 
-module.exports = { hasPageStore, loadPageModules, loadCheckpoint, authoritativePageHtml };
+module.exports = { hasPageStore, loadPageModules, loadCheckpoint, authoritativePageHtml, isPageBodyFor, pageWriteReply, NOT_BLOCKEDITOR };

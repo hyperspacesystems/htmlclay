@@ -3,6 +3,11 @@
 Releases before 1.9.0 are recorded in the ecosystem changelog at
 [changelog.hyperclay.com](https://changelog.hyperclay.com).
 
+## [Unreleased]
+
+### Added
+- The data API reads and writes a Block editor page as blocks: `GET /_/api/<file>?page` returns `{ blocks, revision }`, and `POST /_/api/<file>` with `{ page: { blocks } }` writes the whole page while it is open, answering `{ page: { blocks, revision } }`.
+
 ## [2.3.1] - 2026-12-11
 
 ### Added

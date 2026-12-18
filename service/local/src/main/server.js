@@ -43,7 +43,7 @@ const { documentEtag, ifMatchSatisfied } = require('./spec-wire');
 const { buildEnvelope } = require('../sync-engine/control-lane-core.cjs');
 const { createLocalLiveData } = require('./local-live-data.js');
 const { PRESENCE_VERSION } = require('./presence-target');
-const { hasPageStore, loadPageModules, authoritativePageHtml } = require('./utils/page-api');
+const { hasPageStore, loadPageModules, authoritativePageHtml, isPageBodyFor, pageWriteReply, NOT_BLOCKEDITOR } = require('./utils/page-api');
 const { logicalBytes, readPageState, readPageRecord } = require('./page-state-store.js');
 const { catchUpPageRecord } = require('../sync-engine/page-state.js');
 
@@ -3424,7 +3424,7 @@ function createApp(ctxOrDir, devHooks = null, isKnownPath = null) {
       return { codec: (await loadPageModules()).codec, rules: prepared.rules };
     }
 
-    async function readPageApi(target, token, name, query) {
+    async function readPageApi(target, token, name, query, wantsPage = false) {
       const bytes = await fs.readFile(target.canonicalPath).catch((error) => {
         if (error.code === 'ENOENT') return null;
         throw error;
@@ -3435,13 +3435,14 @@ function createApp(ctxOrDir, devHooks = null, isKnownPath = null) {
       if (!hasPageStore(html)) return null;
       const changed = await ctx.localAuthority.reconcileDisk(target, html, token);
       if (changed.kind === 'replacement') throw movedOrDeleted();
-      const options = await pageOptions(query);
+      const options = wantsPage ? { codec: (await loadPageModules()).codec, blocksOnly: true } : await pageOptions(query);
       if (options.result) return options.result;
       try {
         const authoritative = await authoritativePageHtml(ctx.localAuthority, target, html);
         const { readPageDocument } = await loadPageModules();
         const page = await readPageDocument(cheerio.load, authoritative, options);
-        return { status: 200, headers: { ETag: documentEtag(stored), 'Blockeditor-Revision': page.revision }, json: page.data };
+        return { status: 200, headers: { ETag: documentEtag(stored), 'Blockeditor-Revision': page.revision },
+          json: wantsPage ? { blocks: page.blocks, revision: page.revision } : page.data };
       } catch (error) {
         const refusal = pageFailure(error);
         if (refusal) return refusal;
@@ -3460,7 +3461,12 @@ function createApp(ctxOrDir, devHooks = null, isKnownPath = null) {
         if (refusal) return sendApiResult(res, refusal);
         throw error;
       }
+      const wantsPage = new URLSearchParams(req.originalUrl.includes('?') ? req.originalUrl.slice(req.originalUrl.indexOf('?') + 1) : '').has('page');
+      if (wantsPage && (query.present || sheetQuery)) {
+        return res.status(400).json({ error: 'Invalid query', message: '?page reads a Block editor page and takes no other read parameters.' });
+      }
       if (!ctx.localAuthority) {
+        if (wantsPage) return sendApiResult(res, NOT_BLOCKEDITOR);
         const result = query.present
           ? await extractSiteDataLocal(baseDir, name, query.text, { sourcePath })
           : await serveSiteApiLocal(baseDir, name, { sourcePath, sheetQuery });
@@ -3469,8 +3475,9 @@ function createApp(ctxOrDir, devHooks = null, isKnownPath = null) {
       try {
         const result = await runDocumentWrite(req, name, sourcePath, async (target, token) => {
           const options = { sourcePath: target.canonicalPath, boundary: { target, token }, sheetQuery };
-          const page = sheetQuery ? null : await readPageApi(target, token, name, query);
+          const page = sheetQuery ? null : await readPageApi(target, token, name, query, wantsPage);
           if (page) return page;
+          if (wantsPage) return NOT_BLOCKEDITOR;
           return query.present
             ? extractSiteDataLocal(baseDir, name, query.text, options)
             : serveSiteApiLocal(baseDir, name, options);
@@ -3519,6 +3526,7 @@ function createApp(ctxOrDir, devHooks = null, isKnownPath = null) {
     async function releasedPageApiWrite(req, name, sourcePath, data, query, preparedWrite) {
       for (let attempt = 0; attempt < 3; attempt++) {
         let pending = null;
+        let asPage = false;
         const answered = await runDocumentWrite(req, name, sourcePath, async (target, token) => {
           const bytes = await fs.readFile(target.canonicalPath).catch((error) => {
             if (error.code === 'ENOENT') return null;
@@ -3549,7 +3557,8 @@ function createApp(ctxOrDir, devHooks = null, isKnownPath = null) {
             const options = { codec: (await loadPageModules()).codec,
               ...(query.present ? { rules: preparedWrite.rules } : {}) };
             const { readPageDocument, writePageDocument } = await loadPageModules();
-            const current = await readPageDocument(cheerio.load, authoritative, options);
+            asPage = await isPageBodyFor(data, authoritative);
+            const current = await readPageDocument(cheerio.load, authoritative, { ...options, blocksOnly: true });
             if (current.revision !== req.headers['blockeditor-if-match']) {
               return { status: 409, headers: { ETag: etag, 'Blockeditor-Revision': current.revision },
                 json: { code: 'revision-stale', error: 'The page revision has changed' } };
@@ -3558,10 +3567,10 @@ function createApp(ctxOrDir, devHooks = null, isKnownPath = null) {
               ...options, expectedRevision: current.revision,
             });
             if (result.html === previous) {
-              const fresh = await readPageDocument(cheerio.load, previous, options);
-              return { status: 200, headers: { ETag: etag, 'Blockeditor-Revision': fresh.revision }, json: fresh.data };
+              const fresh = await readPageDocument(cheerio.load, previous, asPage ? { ...options, blocksOnly: true } : options);
+              return { status: 200, headers: { ETag: etag, 'Blockeditor-Revision': fresh.revision }, json: pageWriteReply(asPage, fresh) };
             }
-            pending = { target, html: result.html, previous, checksum: await calculateChecksum(bytes), held, options };
+            pending = { target, html: result.html, previous, checksum: await calculateChecksum(bytes), held, options: asPage ? { ...options, blocksOnly: true } : options };
             return undefined;
           } catch (error) {
             const refusal = pageFailure(error);
@@ -3599,7 +3608,7 @@ function createApp(ctxOrDir, devHooks = null, isKnownPath = null) {
         const { readPageDocument } = await loadPageModules();
         const fresh = await readPageDocument(cheerio.load, content, pending.options);
         return { status: 200, headers: { ETag: documentEtag(Buffer.from(content, 'utf8')),
-          'Blockeditor-Revision': fresh.revision }, json: fresh.data };
+          'Blockeditor-Revision': fresh.revision }, json: pageWriteReply(asPage, fresh) };
       }
       return { status: 503, headers: { 'Retry-After': '1' }, json: { reason: 'changed', retryable: true } };
     }
@@ -3632,6 +3641,7 @@ function createApp(ctxOrDir, devHooks = null, isKnownPath = null) {
           : null;
         const result = released ?? (ctx.localAuthority
           ? await runDocumentWrite(req, name, sourcePath, async (target, token) => {
+              let asPage = false;
               const bytes = await fs.readFile(target.canonicalPath).catch((error) => {
                 if (error.code === 'ENOENT') return null;
                 throw error;
@@ -3661,7 +3671,8 @@ function createApp(ctxOrDir, devHooks = null, isKnownPath = null) {
                   const options = { codec: (await loadPageModules()).codec,
                     ...(query.present ? { rules: preparedWrite.rules } : {}) };
                   const { readPageDocument, writePageDocument } = await loadPageModules();
-                  const current = await readPageDocument(cheerio.load, authoritative, options);
+                  asPage = await isPageBodyFor(data, authoritative);
+                  const current = await readPageDocument(cheerio.load, authoritative, { ...options, blocksOnly: true });
                   if (current.revision !== req.headers['blockeditor-if-match']) {
                     return { status: 409, headers: { ETag: etag, 'Blockeditor-Revision': current.revision },
                       json: { code: 'revision-stale', error: 'The page revision has changed' } };
@@ -3674,9 +3685,9 @@ function createApp(ctxOrDir, devHooks = null, isKnownPath = null) {
                     userDriven: false, saveId: '', origin: 'api', ifMatch: req.headers['if-match'], target, token, persistentToken: held,
                     pageFormat: req.get('X-Clay-Blockeditor-Format'),
                   });
-                  const fresh = await readPageDocument(cheerio.load, written, options);
+                  const fresh = await readPageDocument(cheerio.load, written, asPage ? { ...options, blocksOnly: true } : options);
                   return { status: 200, headers: { ETag: documentEtag(Buffer.from(written, 'utf8')),
-                    'Blockeditor-Revision': fresh.revision }, json: fresh.data };
+                    'Blockeditor-Revision': fresh.revision }, json: pageWriteReply(asPage, fresh) };
                 } catch (error) {
                   const refusal = pageFailure(error);
                   if (refusal) return refusal;
@@ -3685,6 +3696,7 @@ function createApp(ctxOrDir, devHooks = null, isKnownPath = null) {
                   if (held) ctx.localAuthority.rooms.releasePersistent(held);
                 }
               }
+              if (previous && await isPageBodyFor(data, previous)) return NOT_BLOCKEDITOR;
               return applySiteDataLocal(baseDir, name, data, {
                 sourcePath: target.canonicalPath,
                 boundary: { target, token },
