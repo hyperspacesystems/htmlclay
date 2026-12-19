@@ -5,6 +5,8 @@ Releases before 1.9.0 are recorded in the ecosystem changelog at
 
 ## [Unreleased]
 
+## [2.3.3] - 2026-12-19
+
 ### Added
 - When an HTML file open in a browser tab changes on disk (for example, an agent, git or another editor writes to it), HTML Clay merges the change into the open Block editor page instead of interrupting you. The tab keeps your unsaved typing.
 - If an outside change replaces words you typed but had not saved, HTML Clay keeps your typing as a labeled version in the file's version history so you can restore it.
