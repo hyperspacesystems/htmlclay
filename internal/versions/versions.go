@@ -148,6 +148,8 @@ type Entry struct {
 	Pinned bool `json:"pinned,omitempty"`
 	// Change describes what changed from the previous version to this one.
 	Change *Change `json:"change,omitempty"`
+	// Label is the name a page kept this version under, when it gave one.
+	Label string `json:"label,omitempty"`
 
 	// plain records that the version has its own self-contained .html file.
 	plain bool
@@ -187,6 +189,11 @@ type meta struct {
 	Pinned []string `json:"pinned,omitempty"`
 	// Changes describes each named version relative to the one before it.
 	Changes map[string]Change `json:"changes,omitempty"`
+	// Labels names the versions a page kept under a name of its own, such as
+	// typing it could not place, and Keys the request each one was kept for, so
+	// the same request keeps one version however often it is sent.
+	Labels map[string]string `json:"labels,omitempty"`
+	Keys   map[string]string `json:"keys,omitempty"`
 }
 
 type history struct {
@@ -641,14 +648,20 @@ func writeMeta(root *os.Root, key, absPath string, add ...metaChange) error {
 	// does too, except for a version the folder no longer holds.
 	var pinned []string
 	var changes map[string]Change
+	var labels, keys map[string]string
 	if old, err := readMeta(root); err == nil {
 		pinned = old.Pinned
 		changes = old.Changes
+		labels = old.Labels
+		keys = old.Keys
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
 	if len(changes) > 0 {
 		changes = changesStillStored(root, changes)
+	}
+	if len(labels) > 0 || len(keys) > 0 {
+		labels, keys = labelsStillStored(root, labels, keys)
 	}
 	if len(add) > 0 {
 		if changes == nil {
@@ -665,7 +678,35 @@ func writeMeta(root *os.Root, key, absPath string, add ...metaChange) error {
 		UpdatedAt: time.Now().UTC().Format(time.RFC3339),
 		Pinned:    pinned,
 		Changes:   changes,
+		Labels:    labels,
+		Keys:      keys,
 	})
+}
+
+// labelsStillStored drops the labels and request keys of versions a thinning
+// has removed. When the listing fails, they are kept rather than lost.
+func labelsStillStored(root *os.Root, labels, keys map[string]string) (map[string]string, map[string]string) {
+	entries, err := listEntries(root)
+	if err != nil {
+		return labels, keys
+	}
+	stored := make(map[string]bool, len(entries))
+	for _, e := range entries {
+		stored[e.Name] = true
+	}
+	keptLabels := make(map[string]string, len(labels))
+	for name, label := range labels {
+		if stored[name] {
+			keptLabels[name] = label
+		}
+	}
+	keptKeys := make(map[string]string, len(keys))
+	for request, name := range keys {
+		if stored[name] {
+			keptKeys[request] = name
+		}
+	}
+	return keptLabels, keptKeys
 }
 
 // changesStillStored drops descriptions for versions a thinning has removed.
@@ -1184,6 +1225,103 @@ func (s *Store) Keep(key, absPath string, content []byte) (string, error) {
 	return name, err
 }
 
+// KeepLabeled stores content as a version of key's history under label, once
+// per request: a second call with the same request answers the version the
+// first one made, while that version is still stored. It answers only once the
+// version and its label are on disk. The caller serializes calls for one
+// document.
+func (s *Store) KeepLabeled(key, absPath string, content []byte, label, request string) (string, error) {
+	if name, ok := s.keptFor(key, absPath, request); ok {
+		return name, nil
+	}
+	name, _, err := s.publish(key, absPath, content, true)
+	if err != nil {
+		return "", err
+	}
+	if err := s.label(key, absPath, name, label, request); err != nil {
+		return "", err
+	}
+	return name, nil
+}
+
+// keptFor answers the version an earlier request kept, if it is still stored.
+func (s *Store) keptFor(key, absPath, request string) (string, bool) {
+	if request == "" {
+		return "", false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	vroot, err := s.openVersionsRoot(false)
+	if err != nil {
+		return "", false
+	}
+	defer vroot.Close()
+	ref, err := s.openHistory(vroot, key, absPath, false)
+	if err != nil {
+		return "", false
+	}
+	defer ref.Close()
+	m, err := readMeta(ref.root)
+	if err != nil {
+		return "", false
+	}
+	name, ok := m.Keys[request]
+	if !ok {
+		return "", false
+	}
+	entries, err := listEntries(ref.root)
+	if err != nil {
+		return "", false
+	}
+	for _, e := range entries {
+		if e.Name == name {
+			return name, true
+		}
+	}
+	return "", false
+}
+
+// label records a kept version's label and the request it was kept for.
+func (s *Store) label(key, absPath, name, label, request string) error {
+	if label == "" && request == "" {
+		return nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	vroot, err := s.openVersionsRoot(false)
+	if err != nil {
+		return err
+	}
+	defer vroot.Close()
+	ref, err := s.openHistory(vroot, key, absPath, false)
+	if err != nil {
+		return err
+	}
+	defer ref.Close()
+	m, err := readMeta(ref.root)
+	if err != nil {
+		return err
+	}
+	if label != "" {
+		if m.Labels == nil {
+			m.Labels = map[string]string{}
+		}
+		m.Labels[name] = label
+	}
+	if request != "" {
+		if m.Keys == nil {
+			m.Keys = map[string]string{}
+		}
+		m.Keys[request] = name
+	}
+	m.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
+	data, err := json.MarshalIndent(m, "", "  ")
+	if err != nil {
+		return err
+	}
+	return atomicPublishBytes(ref.root, "meta.json", data)
+}
+
 // publish stores content under a new version id and leaves the folder in its
 // steady state: the newest version and every pinned version have a plain .html
 // file, and every other version is compressed.
@@ -1539,6 +1677,7 @@ func entriesWithPins(ref *historyRef, entries []Entry) []Entry {
 	for i := range entries {
 		entries[i].Pinned = false
 		entries[i].Change = nil
+		entries[i].Label = m.Labels[entries[i].Name]
 	}
 	for _, name := range m.Pinned {
 		for i := range entries {
@@ -2400,12 +2539,28 @@ func (s *Store) pruneDir(ref *historyRef, now time.Time) {
 	// Pinned versions never take a schedule slot: one that did would push out the
 	// ordinary version of its hour, day, week or month, and deleting the kept copy
 	// later would then leave that whole period empty.
-	var unpinned []Entry
+	// A labeled version (typing a page kept because it could not place it) is thinned on the
+	// same schedule, but among labeled versions only: a later save in its hour never pushes it
+	// out, because the browser journal that held the typing is gone once it is kept.
+	labels := map[string]string{}
+	if m, err := readMeta(hroot); err == nil && m.Labels != nil {
+		labels = m.Labels
+	}
+	var unpinned, labeled []Entry
 	for _, e := range entries {
-		if !pinned[e.Name] {
+		switch {
+		case pinned[e.Name]:
+		case labels[e.Name] != "":
+			labeled = append(labeled, e)
+		default:
 			unpinned = append(unpinned, e)
 		}
 	}
+	labeledTimes := make([]time.Time, len(labeled))
+	for i, e := range labeled {
+		labeledTimes[i] = e.Time
+	}
+	labeledRetained := Retained(labeledTimes, now, time.UTC)
 	times := make([]time.Time, len(unpinned))
 	for i, e := range unpinned {
 		times[i] = e.Time
@@ -2418,6 +2573,12 @@ func (s *Store) pruneDir(ref *historyRef, now time.Time) {
 		}
 		removeVersion(hroot, unpinned[i])
 		removed[unpinned[i].Name] = true
+	}
+	for i, e := range labeled {
+		if !labeledRetained[i] {
+			removeVersion(hroot, e)
+			removed[e.Name] = true
+		}
 	}
 	syncDirRoot(hroot)
 	if after, err := listEntries(hroot); err == nil {

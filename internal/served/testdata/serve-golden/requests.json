@@ -21,7 +21,9 @@
     "name": "a-html",
     "method": "GET",
     "path": "/a.html",
-    "headers": {}
+    "headers": {
+      "Sec-Fetch-Dest": "document"
+    }
   },
   {
     "name": "a-html-document",
@@ -43,14 +45,18 @@
     "name": "a-html-conditional",
     "method": "GET",
     "path": "/a.html",
-    "headers": {},
+    "headers": {
+      "Sec-Fetch-Dest": "document"
+    },
     "ifNoneMatchFrom": "a-html"
   },
   {
     "name": "a-html-head",
     "method": "HEAD",
     "path": "/a.html",
-    "headers": {}
+    "headers": {
+      "Sec-Fetch-Dest": "document"
+    }
   },
   {
     "name": "b-htmlclay",

@@ -734,6 +734,7 @@ func (s *Server) commitDataEdit(f *session.File, current, html []byte, host stri
 	}
 	f.RecordServerWrite(versions.Hash(written))
 	f.NoteWriteByThisHost()
+	written = s.catchUpLocked(f, key, written)
 	return written, key, replaced, nil
 }
 

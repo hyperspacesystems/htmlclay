@@ -20,6 +20,18 @@ import (
 // an If-Match against. Nothing is registered, opened or kept: it is a read of the
 // file on disk exactly as it is.
 func (s *Server) ReadDocument(absPath string) ([]byte, string, error) {
+	// A Block page an outside edit changed is caught up first, so the stamp names the
+	// bytes this host keeps and an agent turn's Undo can match it after the rewrite.
+	if f, ok := s.sessions.LookupByPath(absPath); ok && f.HistoryKey() != "" {
+		f.Lock()
+		defer f.Unlock()
+		data, err := s.readRegisteredFile(absPath)
+		if err != nil {
+			return nil, "", err
+		}
+		data = s.catchUpForRead(f, f.HistoryKey(), data)
+		return data, specwire.Etag(data), nil
+	}
 	data, err := s.readRegisteredFile(absPath)
 	if err != nil {
 		return nil, "", err

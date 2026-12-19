@@ -163,7 +163,7 @@ func (h *commitHost) commitRebase(request *commitRequest, filePath string) (comm
 	}
 	CreateBackup(h.baseDir, backupSiteName(request.Name), []byte(fileContent), nil)
 
-	stored, err := storePageState(h.baseDir, request.Name, html, false)
+	stored, err := storePageStateIn(h.baseDir, request.Name, html, false, request.Generation)
 	if err == nil {
 		h.hooks.MarkPending(h.baseDir, request.Name, stored)
 		if h.onBeforeWrite != nil {

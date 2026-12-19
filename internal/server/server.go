@@ -265,6 +265,7 @@ func newServer(sessions *session.Manager, logger *logging.Logger, store *version
 	mux.HandleFunc("GET /_/versions/{token}", s.handleListVersions)
 	mux.HandleFunc("GET /_/version/{token}/{name}", s.handleReadVersion)
 	mux.HandleFunc("POST /_/restore/{token}/{name}", sameOrigin(s.handleRestoreVersion))
+	mux.HandleFunc("POST /_/versions/{token}/keep", sameOrigin(s.handleKeepVersion))
 	// Recovery copies (copies.go): private to the document, read like its versions, written once.
 	mux.HandleFunc("GET /_/copies/{token}", s.handleCopies)
 	mux.HandleFunc("GET /_/copies/{token}/{id}", s.handleCopy)

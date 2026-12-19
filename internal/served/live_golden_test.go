@@ -426,6 +426,7 @@ func compareLiveFrames(t *testing.T, want liveStreamAnswer, got []string, restor
 // stamps are recomputed from this host's own bytes.
 func compareLiveAnswer(t *testing.T, got, want serveAnswer, judgedCase string) {
 	t.Helper()
+	want.Headers = hostVary(want.Headers)
 	if got.Status != want.Status {
 		t.Errorf("status = %d, want %d", got.Status, want.Status)
 	}

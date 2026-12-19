@@ -353,6 +353,12 @@ func diskRev(baseDir, name string) string {
 // record kept beside the new one is the one for the file on disk, because the
 // newest record may be for a write that never landed.
 func writePageState(baseDir, name string, state *PageRecord, durable bool) error {
+	return writePageStateIn(baseDir, name, state, durable, "")
+}
+
+// writePageStateIn is writePageState for a record that names its history: a
+// catch-up's file may carry any article revision, so no slot can say it.
+func writePageStateIn(baseDir, name string, state *PageRecord, durable bool, lineage string) error {
 	target, err := pageStatePath(baseDir, name)
 	if err != nil {
 		return err
@@ -404,7 +410,9 @@ func writePageState(baseDir, name string, state *PageRecord, durable bool) error
 		base = slotFor(state.Rev)
 	}
 	generation := ""
-	if base != nil {
+	if validGeneration(lineage) {
+		generation = lineage
+	} else if base != nil {
 		generation = base.Generation
 	}
 	if generation == "" {
@@ -518,9 +526,14 @@ func logicalBytes(baseDir, name string, stored []byte) ([]byte, error) {
 // storePageState writes the sidecar, before the caller writes the file, and
 // returns the file to store.
 func storePageState(baseDir, name, html string, durable bool) (string, error) {
+	return storePageStateIn(baseDir, name, html, durable, "")
+}
+
+// storePageStateIn is storePageState with the history the record joins.
+func storePageStateIn(baseDir, name, html string, durable bool, generation string) (string, error) {
 	file, state := splitPage(html)
 	if state != nil {
-		if err := writePageState(baseDir, name, state, durable); err != nil {
+		if err := writePageStateIn(baseDir, name, state, durable, generation); err != nil {
 			return "", err
 		}
 	}

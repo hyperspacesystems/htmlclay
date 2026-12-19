@@ -745,11 +745,11 @@ function createDocumentHost(deps) {
   }
 
   async function commitRebase({ name, filePath: requestedPath, bytes, context = {} }) {
-    const { target, token } = context;
+    const { target, token, generation } = context;
     assertWriteContext(token, target.canonicalPath);
     await admitRebase({ target, token });
     await createBackup(baseDir, name.replace(DOCUMENT_NAME, ''), roomsPackage().splitPage(bytes).file);
-    const stored = await storePageState(baseDir, name, bytes);
+    const stored = await storePageState(baseDir, name, bytes, undefined, generation);
     dataGuard.markPending(baseDir, name, stored);
     await atomicWriteFile(target.canonicalPath, stored);
     await settleRebase({ bytes, target, token });

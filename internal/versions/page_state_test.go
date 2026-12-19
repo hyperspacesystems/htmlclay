@@ -411,8 +411,8 @@ func TestPageStateStaysInsideTheHistory(t *testing.T) {
 
 // TestPageStateSurvivesAnUnrecognizedWrite is rule F-A: a write with no
 // recognized block editor article (a bare pagination article, a document with
-// no article) keeps the sidecar, while a write with a different recognized
-// article still removes it.
+// no article) keeps the sidecar, and so does a write with a different
+// recognized article, which the caller catches up onto it.
 func TestPageStateSurvivesAnUnrecognizedWrite(t *testing.T) {
 	s := New(t.TempDir())
 	absPath := filepath.Join(t.TempDir(), "doc.html")
@@ -442,7 +442,66 @@ func TestPageStateSurvivesAnUnrecognizedWrite(t *testing.T) {
 	if err := s.SettlePageState(key, absPath, diskBytes("B")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(sidecar); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("a recognized write with no matching record kept the sidecar: %v", err)
+	if base, ok, err := s.PageStateBase(key, absPath, hashA, diskBytes("B")); err != nil || !ok || base.Tag != pageTag1 {
+		t.Fatalf("an outside edit lost the history it catches up onto: ok=%v base=%+v err=%v", ok, base, err)
+	}
+}
+
+func TestPageStateBaseIsTheStateBeforeAnOutsideEdit(t *testing.T) {
+	s := New(t.TempDir())
+	absPath := filepath.Join(t.TempDir(), "doc.html")
+	key := Key(absPath, nil)
+	gen := pageGenerationForTest(t)
+	hashA := Hash(diskBytes("A"))
+	if _, ok, err := s.PageStateBase(key, absPath, "", diskBytes("A")); err != nil || ok {
+		t.Fatalf("a page with no history has a base: ok=%v err=%v", ok, err)
+	}
+	settlePageStateForTest(t, s, key, absPath, diskBytes("A"), NewPageStateRecord(hashA, gen, pageTag1))
+	if _, ok, err := s.PageStateBase(key, absPath, hashA, diskBytes("A")); err != nil || ok {
+		t.Fatalf("bytes the sidecar already holds a record for have a base: ok=%v err=%v", ok, err)
+	}
+	base, ok, err := s.PageStateBase(key, absPath, hashA, diskBytes("C"))
+	if err != nil || !ok || base.FileHash != hashA || base.Generation != gen {
+		t.Fatalf("outside edit base = %+v ok=%v err=%v, want the record for A", base, ok, err)
+	}
+
+	hashB := Hash(diskBytes("B"))
+	if err := s.PreparePageState(key, absPath, hashA, NewPageStateRecord(hashB, gen, pageTag2)); err != nil {
+		t.Fatal(err)
+	}
+	if base, _, _ := s.PageStateBase(key, absPath, hashB, diskBytes("C")); base.FileHash != hashB {
+		t.Fatalf("a save that landed before its settle was skipped: base %+v", base)
+	}
+	if base, _, _ := s.PageStateBase(key, absPath, hashA, diskBytes("C")); base.FileHash != hashA {
+		t.Fatalf("a save that never landed became the base: base %+v", base)
+	}
+}
+
+func TestPageStatePublishThenDrop(t *testing.T) {
+	s := New(t.TempDir())
+	absPath := filepath.Join(t.TempDir(), "doc.html")
+	key := Key(absPath, nil)
+	gen := pageGenerationForTest(t)
+	hashA, hashC := Hash(diskBytes("A")), Hash(diskBytes("C"))
+	settlePageStateForTest(t, s, key, absPath, diskBytes("A"), NewPageStateRecord(hashA, gen, pageTag1))
+	if err := s.PublishPageState(key, absPath, NewPageStateRecord(hashC, gen, pageTag2)); err != nil {
+		t.Fatal(err)
+	}
+	dir := lookupHistoryDirForTest(t, s, key, absPath)
+	ps := readPageStateJSON(t, dir)
+	if ps.Matching == nil || ps.Matching.FileHash != hashC || ps.Matching.Generation != gen || ps.Candidate != nil {
+		t.Fatalf("published sidecar = %+v, want only the record for C in the same generation", ps)
+	}
+	if err := s.PublishPageState(key, absPath, PageStateRecord{Version: 1, FileHash: hashC}); !errors.Is(err, ErrInvalidPageState) {
+		t.Fatalf("an invalid record was published: %v", err)
+	}
+	if err := s.DropPageState(key, absPath); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, PageStateName)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("dropped sidecar still there: %v", err)
+	}
+	if _, ok, err := s.PageStateBase(key, absPath, hashC, diskBytes("D")); err != nil || ok {
+		t.Fatalf("a dropped history still has a base: ok=%v err=%v", ok, err)
 	}
 }

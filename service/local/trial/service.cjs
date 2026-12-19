@@ -26,6 +26,7 @@ const { withDocumentWrite, withStructureChange } = require('../src/main/utils/wr
 const { withReader, disk } = require('../src/main/document-reader.js');
 const { createRootLive } = require('../src/main/utils/root-live.js');
 const { RootObserver } = require('../src/main/root-observer.js');
+const { catchUpAnswer, foldAnswer } = require('../src/main/page-catch-up.js');
 const { pageWriteFailure, createApp, getAndClearSnapshot } = require('../src/main/server.js');
 const { writeContexts } = require('../src/main/write-contexts.js');
 const { documentEtag } = require('../src/main/spec-wire.js');
@@ -62,7 +63,7 @@ const RECOVER_ATTEMPTS = 20;
 const RECOVER_DELAY_MS = 500;
 // The room-owning public routes Go forwards arrive under this prefix.
 const ROUTE_PREFIX = '/v1/route';
-const SUPERVISOR_PATHS = new Set(['/v1/flush', '/v1/peer', '/v1/snapshot/take', '/v1/checkpoint-wait', '/v1/roots']);
+const SUPERVISOR_PATHS = new Set(['/v1/flush', '/v1/peer', '/v1/snapshot/take', '/v1/checkpoint-wait', '/v1/roots', '/v1/blockeditor/catch-up', '/v1/blockeditor/fold']);
 
 // The consultation a piece of room code is running for, so the authority's
 // recovered-copy writer knows where its artifact goes.
@@ -823,7 +824,7 @@ function createTrialService({
       const judged = await root.observer._judgeHtml(canonicalPath, name, target, bytes, identityStat(current.identity, true));
       if (judged.kind === 'self') return;
       if (judged.kind === 'rebase') {
-        answer = { action: 'rebase', logical: encode(judged.observed.toString('utf8')), artifacts: [] };
+        answer = { action: 'rebase', logical: encode(judged.observed.toString('utf8')), artifacts: [], generation: judged.generation };
         return;
       }
       await root.observer._applyExternal(name, target, token, judged.observed);
@@ -1135,6 +1136,28 @@ function createTrialService({
       if (added.length) recoverUnconfirmed().catch((error) => logError('recovering unconfirmed documents failed:', error));
       reply({ added, removed, kept });
     })().catch((error) => reply({ error: failedWith(error), code: error.code }, error.code === 'root-conflict' ? 409 : 500));
+  });
+
+  // Go's directly opened files ask for the catch-up of a page file they hold a
+  // record for (POST /v1/blockeditor/catch-up). The answer is the new tag and the
+  // file a save of it writes; Go stores both under the file's lock.
+  handlers.set('/v1/blockeditor/catch-up', (body, reply) => {
+    try {
+      reply(catchUpAnswer(body));
+    } catch (error) {
+      reply({ kind: 'pending', code: 'failed', message: failedWith(error) });
+    }
+  });
+
+  // Go folds the stored history of a page file no tab has open
+  // (POST /v1/blockeditor/fold). The answer is the folded tag, which Go stores in a
+  // new generation under the file's lock.
+  handlers.set('/v1/blockeditor/fold', (body, reply) => {
+    try {
+      reply(foldAnswer(body));
+    } catch (error) {
+      reply({ kind: 'unchanged', code: 'failed', message: failedWith(error) });
+    }
   });
 
   handlers.set('/v1/flush', (body, reply) => {

@@ -38,6 +38,7 @@ type serviceAnswer struct {
 	Reason      string            `json:"reason"`
 	Action      string            `json:"action"`
 	HoldID      *string           `json:"holdId"`
+	Generation  string            `json:"generation"`
 }
 
 // serviceArtifact is one file the service needs written before its handler

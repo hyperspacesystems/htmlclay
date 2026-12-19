@@ -20,9 +20,11 @@ const { documentEtag } = require('./spec-wire');
 const dataGuard = require('./data-loss-guard');
 const { withDocumentWrite, withStructureChange } = require('./utils/write-queue');
 const { getConsentRegistry, resolveWritePath } = require('./utils/path-resolver');
-const { logicalBytes } = require('./page-state-store');
-const { rebaseStaleSave, newestVersionFiles } = require('./page-rebase');
-const { reader } = require('./document-reader');
+const { logicalBytes, readPageState, readPageRecord } = require('./page-state-store');
+const { catchUpAnswer } = require('./page-catch-up');
+const { randomBytes } = require('crypto');
+
+const rooms = () => require('@panphora/clayjs/server/rooms');
 const { calculateChecksum } = require('../sync-engine/utils');
 const { createRootDocumentHost, MAX_EXTERNAL_HTML } = require('./document-host');
 
@@ -55,6 +57,7 @@ class RootObserver extends EventEmitter {
     this.fileChangeTimers = new Map();
     this.isRemoteApply = () => false;
     this.documentHost = null;
+    this.catchUpWriters = new Map();
   }
 
   _host() {
@@ -222,10 +225,11 @@ class RootObserver extends EventEmitter {
   /**
    * The authority's judgment of one HTML document's bytes, read by the caller
    * with a stable stat (`before`): `self` when they are the bytes this host last
-   * confirmed, else the logical document the room should observe, rebased onto
-   * the page the authority last confirmed when it is an older copy of that page
-   * (`rebase`, with the checksum the rebase write must still find). Reads only
-   * through logicalBytes and rebaseStaleSave, which use the reader scope.
+   * confirmed, else the logical document the room should observe, caught up onto
+   * the page the authority last confirmed when the page has a history
+   * (`rebase`, with the checksum the rebase write must still find and the
+   * history's generation). Reads only through the page state store, which uses
+   * the reader scope.
    */
   async _judgeHtml(canonicalPath, rel, target, bytes, before) {
     // Classified against the logical document: the bytes on disk with the page
@@ -239,20 +243,68 @@ class RootObserver extends EventEmitter {
       return { kind: 'self' };
     }
 
-    // An older copy of a page (a checkout, an editor saving an older buffer) still
-    // belongs to the room its rev came from: rebased onto the stored page it is a
-    // continuation of that room, so the tabs merge it instead of being replaced.
-    // Judged on the file as written: the sidecar keeps the older article's state too, and a
-    // copy composed with it would look like a page of its own rather than a stale one. The
-    // disk already holds the copy, so it rebases onto the page the authority last confirmed.
-    const rebased = await rebaseStaleSave(this.root.path, rel, bytes.toString('utf8'), reader().versionFiles ?? newestVersionFiles,
-      { stored: this.localAuthority.confirmedDocument?.(canonicalPath) ?? null });
-    if (!rebased) return { kind: 'external', observed: logical };
+    // Any outside edit of a page with a history (an agent's edit, a checkout, an
+    // editor saving an older buffer) is one edit on that history: caught up onto
+    // the page the authority last confirmed, the tabs merge it, and the disk gets
+    // the file a save of the caught-up page writes. A checkout of a file the page
+    // saved is that file already, so it stays as it was checked out.
+    const caught = await this._catchUp(rel, bytes, this.localAuthority.confirmedDocument?.(canonicalPath) ?? null);
+    if (!caught) return { kind: 'external', observed: logical };
     return {
       kind: 'rebase',
-      observed: await logicalBytes(this.root.path, rel, Buffer.from(rebased.html, 'utf8')),
+      observed: Buffer.from(caught.logical, 'utf8'),
       expected: { type: 'checksum', value: await calculateChecksum(bytes) },
+      generation: caught.generation,
     };
+  }
+
+  /**
+   * The page a disk edit is caught up onto: the document the authority last
+   * confirmed, else the newest stored record, with the generation of its history.
+   */
+  async _catchUpBase(rel, stored) {
+    const { splitPage, pageRev } = rooms();
+    const state = stored
+      ? splitPage(stored).state ?? await readPageState(this.root.path, rel, { rev: pageRev(stored), exact: true })
+      : await readPageState(this.root.path, rel);
+    if (!state) return null;
+    const record = await readPageRecord(this.root.path, rel, state.rev);
+    return record ? { tag: state.tag, generation: record.generation } : null;
+  }
+
+  /**
+   * The outside writer for this page's history. Its epoch is kept only while the
+   * page state is the one it last wrote, so it never reuses a clock it spent on a
+   * state that was since replaced.
+   */
+  _writerFor(rel, tag) {
+    const last = this.catchUpWriters.get(rel);
+    if (last && last.tag === tag) return last.writer;
+    return `file:${randomBytes(8).toString('hex')}`;
+  }
+
+  /**
+   * An outside edit caught up onto the page's one history: the logical document
+   * a save of the caught-up page writes, and its generation; null when there is
+   * nothing to take in (no history, an edit that waits, a page that starts over).
+   */
+  async _catchUp(rel, bytes, stored) {
+    const html = bytes.toString('utf8');
+    if (rooms().splitPage(html).state) return null;
+    const base = await this._catchUpBase(rel, stored);
+    if (!base) return null;
+    const writer = this._writerFor(rel, base.tag);
+    let out;
+    try {
+      out = catchUpAnswer({ tag: base.tag, html, generation: base.generation, writer });
+    } catch (error) {
+      console.error('[blockeditor-catch-up] catch-up failed, observing the edit as before', error && error.message ? error.message : error);
+      return null;
+    }
+    if (out.kind !== 'edited') return null;
+    this.catchUpWriters.set(rel, { writer, tag: out.tag });
+    const { composePage, pageRev } = rooms();
+    return { logical: composePage(out.html, { v: 1, rev: pageRev(out.html), tag: out.tag }), generation: base.generation };
   }
 
   /** An outside edit the authority observes: the room continues or is replaced, and the tabs are told. */
@@ -307,7 +359,7 @@ class RootObserver extends EventEmitter {
       return { kind: 'self' };
     }
     if (judged.kind === 'rebase') {
-      const written = await this._writeRebased(rel, target, token, judged.observed, judged.expected);
+      const written = await this._writeRebased(rel, target, token, judged.observed, judged.expected, judged.generation);
       if (written.kind === 'unstable') return written;
     }
     await this._applyExternal(rel, target, token, judged.observed);
@@ -319,10 +371,10 @@ class RootObserver extends EventEmitter {
   // the next event for those bytes our own. Without it the disk keeps the older
   // copy while the authority records the merged one, so every later event is
   // classified external again and every reader sees the stale document.
-  async _writeRebased(rel, target, token, merged, expected) {
+  async _writeRebased(rel, target, token, merged, expected, generation) {
     const html = merged.toString('utf8');
     const result = await this._host().commit({
-      kind: 'external-rebase', name: rel, bytes: html, expected, context: { target, token },
+      kind: 'external-rebase', name: rel, bytes: html, expected, context: { target, token, generation },
     });
     return result.outcome === 'committed' ? { kind: 'rebased' } : { kind: 'unstable' };
   }

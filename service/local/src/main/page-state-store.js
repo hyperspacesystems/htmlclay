@@ -164,8 +164,10 @@ async function writePageState(baseDir, name, state, options) {
   };
   // The new record descends from the one for the file on disk, so it keeps that page's
   // lineage; a file replaced from outside descends from nothing and starts a new one.
+  // A catch-up names its lineage itself: its file may carry any article revision.
   const base = slotFor(onDisk) || slotFor(state.rev);
-  const generation = base && base.generation ? base.generation : newGeneration();
+  const generation = validGeneration(state.generation) ? state.generation
+    : base && base.generation ? base.generation : newGeneration();
   await atomicWriteFile(file, JSON.stringify({ v: 1, rev: state.rev, tag: state.tag, generation, ...(prev && { prev }) }), 'utf8', null, options);
 }
 
@@ -228,9 +230,10 @@ async function logicalBytes(baseDir, name, stored) {
 }
 
 // Writes the sidecar (before the caller writes the file) and returns the file to store.
-async function storePageState(baseDir, name, html, options) {
+// generation, when given, is the lineage the record joins.
+async function storePageState(baseDir, name, html, options, generation) {
   const { file, state } = rooms().splitPage(html);
-  if (state) await writePageState(baseDir, name, state, options);
+  if (state) await writePageState(baseDir, name, generation ? { ...state, generation } : state, options);
   return file;
 }
 

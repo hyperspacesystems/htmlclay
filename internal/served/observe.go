@@ -47,7 +47,8 @@ func (h *commitHost) observeOutside(event, rel string) (string, any) {
 	checksum, _ := snapshotField(current, "checksum").(string)
 	request := &commitRequest{
 		Kind: "external-rebase", Name: rel, Bytes: logical, Text: true,
-		Expected: &commitExpectation{Type: "checksum", Value: checksum},
+		Expected:   &commitExpectation{Type: "checksum", Value: checksum},
+		Generation: answer.Generation,
 	}
 	result, err := h.commitLocked(request, commitKinds["external-rebase"], filePath)
 	if err != nil {

@@ -102,6 +102,21 @@ var serveDroppedHeaders = map[string]bool{
 
 const serveGoldenMtime = "2020-01-02T03:04:05Z"
 
+// hostVary is the one header every recorded HTML answer knowingly differs in: this host
+// also varies on Sec-Fetch-Dest, because only a page load gets its runtime addresses
+// (specwire.IsPageLoad), while Local answered every read the same way.
+func hostVary(headers map[string]string) map[string]string {
+	if headers["vary"] != "Clay-Source" {
+		return headers
+	}
+	out := make(map[string]string, len(headers))
+	for key, value := range headers {
+		out[key] = value
+	}
+	out["vary"] = "Clay-Source, Sec-Fetch-Dest"
+	return out
+}
+
 func serveGoldenDir() string { return filepath.Join("testdata", "serve-golden") }
 
 func TestServeGolden(t *testing.T) {
@@ -202,6 +217,7 @@ func runGoldenCasesWith(t *testing.T, caseDir, localSource string, options golde
 			if normalize != nil {
 				normalize(&expected)
 			}
+			expected.Headers = hostVary(expected.Headers)
 			if writtenPath, ok := options.ownStatCases[request.Name]; ok {
 				info, err := os.Stat(filepath.Join(root, filepath.FromSlash(writtenPath)))
 				if err != nil {

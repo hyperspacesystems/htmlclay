@@ -88,7 +88,10 @@ type commitRequest struct {
 	Expected     *commitExpectation
 	ModifiedAt   *int64
 	PageRecord   *PageRecord
-	Hooks        bool
+	// Generation is the page history an external rebase joins: a catch-up keeps
+	// it whatever article revision its file has.
+	Generation string
+	Hooks      bool
 	// OpID names the write in the event stream and in GET /v1/op. The control
 	// API passes the caller's; a write that arrives over HTTP gets a new one.
 	OpID string

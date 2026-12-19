@@ -14,6 +14,10 @@ const LOCK_FILE = path.join(ROOT, "offline-runtime.lock.json");
 const ASSETS = path.join(ROOT, "internal", "clayruntime", "assets");
 const VECTORS = path.join(ROOT, "internal", "clayruntime", "testdata", "vectors");
 const VECTOR_FILES = ["urls.json", "html.json", "releases.json"];
+// The service (service/local) serves the same release to the pages it opens, from its own
+// copy, which runtime-assets.js reads through manifest.json. It moves with the binary's copy.
+const SERVICE_RUNTIME = path.join(ROOT, "service", "local", "src", "main", "offline-runtime");
+const SERVICE_MANIFEST = path.join(SERVICE_RUNTIME, "manifest.json");
 const VERSION = /^\d+\.\d+\.\d+$/;
 
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
@@ -158,6 +162,62 @@ async function vendor(packageRoots) {
     ].join("\n"),
   );
   console.log(`vendored clay runtime ${lock.versions.join(", ")} into internal/clayruntime/assets`);
+  await mirrorService(lock);
+}
+
+async function serviceManifest(lock) {
+  const index = JSON.parse(await readFile(path.join(ASSETS, lock.selected, "offline-manifest.json"), "utf8"));
+  return { schema: 1, selected: lock.selected, versions: lock.versions, files: Object.keys(index.files ?? {}).length };
+}
+
+// Copies the vendored releases into the service's runtime folder and drops the releases the
+// lock no longer names. Everything else in that folder (the resolver) is the service's own.
+async function mirrorService(lock) {
+  const manifest = await serviceManifest(lock);
+  let previous = [];
+  try {
+    previous = JSON.parse(await readFile(SERVICE_MANIFEST, "utf8")).versions ?? [];
+  } catch {}
+  for (const version of new Set([...previous, ...lock.versions])) {
+    await rm(path.join(SERVICE_RUNTIME, releasePath(version, "service release")), { recursive: true, force: true });
+  }
+  for (const version of lock.versions) {
+    for (const rel of await walk(path.join(ASSETS, version))) {
+      const dest = path.join(SERVICE_RUNTIME, version, ...rel.split("/"));
+      await mkdir(path.dirname(dest), { recursive: true });
+      await writeFile(dest, await readFile(path.join(ASSETS, version, ...rel.split("/"))));
+    }
+  }
+  await writeFile(SERVICE_MANIFEST, `${JSON.stringify(manifest, null, 2)}\n`);
+  console.log(`mirrored clay runtime ${lock.versions.join(", ")} into service/local/src/main/offline-runtime`);
+}
+
+async function checkService(lock) {
+  let stored;
+  try {
+    stored = JSON.parse(await readFile(SERVICE_MANIFEST, "utf8"));
+  } catch (err) {
+    return `service manifest.json: ${err.message}`;
+  }
+  if (stable(stored) !== stable(await serviceManifest(lock))) {
+    return "service/local/src/main/offline-runtime/manifest.json does not match offline-runtime.lock.json";
+  }
+  for (const version of lock.versions) {
+    const want = await walk(path.join(ASSETS, version));
+    let got;
+    try {
+      got = await walk(path.join(SERVICE_RUNTIME, version));
+    } catch (err) {
+      return `service runtime ${version}: ${err.message}`;
+    }
+    if (stable([...got].sort()) !== stable([...want].sort())) return `service runtime ${version}: its files differ from assets/${version}`;
+    for (const rel of want) {
+      const a = await readFile(path.join(ASSETS, version, ...rel.split("/")));
+      const b = await readFile(path.join(SERVICE_RUNTIME, version, ...rel.split("/")));
+      if (!a.equals(b)) return `service runtime ${version}/${rel}: differs from assets/${version}/${rel}`;
+    }
+  }
+  return null;
 }
 
 async function walk(dir, prefix = "") {
@@ -211,9 +271,10 @@ async function check() {
     }
     console.log(`checked ${version}: ${listed.length} files`);
   }
+  return checkService(lock);
 }
 
-const USAGE = "usage: node scripts/vendor-clay-runtime.mjs --package-root <dir> [--package-root <dir> ...] | --check";
+const USAGE = "usage: node scripts/vendor-clay-runtime.mjs --package-root <dir> [--package-root <dir> ...] | --check | --mirror-service";
 
 async function main() {
   const argv = process.argv.slice(2);
@@ -228,6 +289,10 @@ async function main() {
       i += 1;
     } else if (arg === "--check") {
       checkOnly = true;
+    } else if (arg === "--mirror-service") {
+      if (argv.length !== 1) fail(`--mirror-service takes no other argument\n${USAGE}`);
+      await mirrorService(await readLock());
+      return;
     } else {
       fail(`unknown argument ${arg}\n${USAGE}`);
     }

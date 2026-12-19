@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"net/http"
 	"os"
+	"strings"
 
 	"github.com/panphora/htmlclay/internal/dataguard"
 	"github.com/panphora/htmlclay/internal/htmlutil"
@@ -71,6 +72,68 @@ func (s *Server) handleListVersions(w http.ResponseWriter, r *http.Request) {
 		"ok":       true,
 		"name":     f.Name,
 		"versions": entries,
+	})
+}
+
+// keepRequest is what a page sends to keep a version of itself: the whole file,
+// the name it is listed under, and the request it answers, so a retry keeps the
+// same version.
+type keepRequest struct {
+	HTML  string `json:"html"`
+	Label string `json:"label"`
+	Key   string `json:"key"`
+}
+
+const (
+	maxKeepLabel = 120
+	maxKeepKey   = 256
+)
+
+// handleKeepVersion keeps a page the document hands over as a version of its
+// history without touching the file, and answers the version's name once it is
+// on disk. The same key answers the same version.
+func (s *Server) handleKeepVersion(w http.ResponseWriter, r *http.Request) {
+	f, ok := s.lookupSession(w, r)
+	if !ok {
+		return
+	}
+	if s.trustedWriteRevoked(f) {
+		s.writeError(w, http.StatusUnauthorized, "invalid token")
+		return
+	}
+	var body keepRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 2*maxSaveSize)).Decode(&body); err != nil {
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			s.writeError(w, http.StatusRequestEntityTooLarge, "version too large")
+			return
+		}
+		s.writeError(w, http.StatusBadRequest, "invalid version request")
+		return
+	}
+	if len(body.HTML) > maxSaveSize {
+		s.writeError(w, http.StatusRequestEntityTooLarge, "version too large")
+		return
+	}
+	label := strings.TrimSpace(body.Label)
+	if !htmlutil.HasHTMLTag([]byte(body.HTML)) || body.Key == "" || len(body.Key) > maxKeepKey || len(label) > maxKeepLabel || strings.ContainsAny(label, "\r\n") {
+		s.writeError(w, http.StatusBadRequest, "invalid version request")
+		return
+	}
+
+	f.Lock()
+	name, err := s.versions.KeepLabeled(historyKey(f), f.AbsPath, []byte(body.HTML), label, body.Key)
+	f.Unlock()
+	if err != nil {
+		s.Logger.Printf("Error keeping a version of %s: %v", f.RelPath, err)
+		s.writeError(w, http.StatusInternalServerError, "keep error")
+		return
+	}
+
+	noStoreJSON(w)
+	json.NewEncoder(w).Encode(map[string]interface{}{
+		"ok":      true,
+		"version": name,
 	})
 }
 
@@ -257,6 +320,8 @@ func (s *Server) restoreVersion(f *session.File, host, name string) ([]byte, err
 	// suppression exactly like a save does, and emits a live notification.
 	f.RecordServerWrite(versions.Hash(data))
 	f.NoteWriteByThisHost()
+	// A restored version is an outside edit of the page: it joins the one history.
+	data = s.catchUpLocked(f, key, data)
 	// Restoring engages the history, so it is no longer a throwaway first-open
 	// snapshot: clear any provisional flag so it is never reclaimed.
 	if pErr := s.versions.SetProvisional(key, f.AbsPath, false); pErr != nil {

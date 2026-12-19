@@ -9,8 +9,6 @@ import (
 	"io/fs"
 	"os"
 	"regexp"
-
-	"github.com/panphora/htmlclay/internal/pageadmission"
 )
 
 // PageStateName is the sidecar inside a document's history folder. It never
@@ -182,10 +180,8 @@ func (s *Store) PageStateFor(key, absPath, fileHash string) (PageStateRecord, bo
 }
 
 // SettlePageState runs after the file write: it keeps only the record for the
-// bytes now on disk, and removes the sidecar when no record matches them. A
-// write with no recognized block editor article (no pageRev) keeps the sidecar,
-// as Hyperclay does, so a save of an unrelated or bare document cannot delete
-// the block editor's history.
+// bytes now on disk. Bytes no record matches are an outside edit, and the
+// sidecar is left as it is: the caller catches them up onto it (PageStateBase).
 func (s *Store) SettlePageState(key, absPath string, written []byte) error {
 	diskHash := Hash(written)
 	s.mu.Lock()
@@ -217,12 +213,6 @@ func (s *Store) SettlePageState(key, absPath string, written []byte) error {
 		match = current.Candidate
 	}
 	if match == nil {
-		if pageadmission.PageRev(string(written)) == "" {
-			return nil
-		}
-		if err := ref.root.Remove(PageStateName); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return err
-		}
 		return nil
 	}
 	if current.Matching == match && current.Candidate == nil {
@@ -233,4 +223,92 @@ func (s *Store) SettlePageState(key, absPath string, written []byte) error {
 		return err
 	}
 	return atomicPublishBytes(ref.root, PageStateName, data)
+}
+
+// openPageState opens the history that holds key's sidecar, or reports none.
+func (s *Store) openPageState(key, absPath string, create bool) (*historyRef, *os.Root, bool, error) {
+	vroot, err := s.openVersionsRoot(create)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil, nil, false, nil
+		}
+		return nil, nil, false, err
+	}
+	ref, err := s.openHistory(vroot, key, absPath, create)
+	if err != nil {
+		vroot.Close()
+		if errors.Is(err, ErrNoHistory) || errors.Is(err, fs.ErrNotExist) {
+			return nil, nil, false, nil
+		}
+		return nil, nil, false, err
+	}
+	return ref, vroot, true, nil
+}
+
+// PageStateBase is the record a catch-up of written starts from. There is none
+// when the sidecar already holds a record for these exact bytes, or holds no
+// record at all. Otherwise it is the candidate when its bytes are the ones the
+// host last saw on disk (lastSeen: a save whose write landed and whose settle did
+// not), else the matching record.
+func (s *Store) PageStateBase(key, absPath, lastSeen string, written []byte) (PageStateRecord, bool, error) {
+	diskHash := Hash(written)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	ref, vroot, ok, err := s.openPageState(key, absPath, false)
+	if !ok {
+		return PageStateRecord{}, false, err
+	}
+	defer vroot.Close()
+	defer ref.Close()
+
+	ps := readPageState(ref.root)
+	switch {
+	case ps.Matching != nil && ps.Matching.FileHash == diskHash, ps.Candidate != nil && ps.Candidate.FileHash == diskHash:
+		return PageStateRecord{}, false, nil
+	case ps.Candidate != nil && lastSeen != "" && ps.Candidate.FileHash == lastSeen:
+		return *ps.Candidate, true, nil
+	case ps.Matching != nil:
+		return *ps.Matching, true, nil
+	case ps.Candidate != nil:
+		return *ps.Candidate, true, nil
+	}
+	return PageStateRecord{}, false, nil
+}
+
+// PublishPageState makes record the sidecar's only record: the state for the
+// bytes on disk now, which a catch-up computed for bytes the host did not write.
+func (s *Store) PublishPageState(key, absPath string, record PageStateRecord) error {
+	if !record.valid() {
+		return ErrInvalidPageState
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	ref, vroot, ok, err := s.openPageState(key, absPath, true)
+	if !ok {
+		return err
+	}
+	defer vroot.Close()
+	defer ref.Close()
+	data, err := json.Marshal(pageStateFile{Version: 1, Matching: &record})
+	if err != nil {
+		return err
+	}
+	return atomicPublishBytes(ref.root, PageStateName, data)
+}
+
+// DropPageState removes the sidecar, so the next open seeds the page from the
+// file: the stored state cannot carry a history (a catch-up answered fresh).
+func (s *Store) DropPageState(key, absPath string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	ref, vroot, ok, err := s.openPageState(key, absPath, false)
+	if !ok {
+		return err
+	}
+	defer vroot.Close()
+	defer ref.Close()
+	if err := ref.root.Remove(PageStateName); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return nil
 }

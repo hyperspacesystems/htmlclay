@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/panphora/htmlclay/internal/appcore"
+	"github.com/panphora/htmlclay/internal/server"
 	"github.com/panphora/htmlclay/internal/service"
 	"github.com/panphora/htmlclay/internal/update"
 )
@@ -35,7 +36,17 @@ const (
 	serviceCallGrace = 10 * time.Second
 	// serviceBodyLimit is the largest answer a supervisor call reads.
 	serviceBodyLimit = 1 << 20
+	// catchUpLease is how long a page catch-up keeps the service wanted after it.
+	catchUpLease = 60 * time.Second
+	// catchUpStart is how long a catch-up waits for the service to start.
+	catchUpStart = 5 * time.Second
+	// catchUpBodyLimit is the largest catch-up answer: a page state at its 4 MB cap
+	// and the file a save of it writes, after JSON escaping.
+	catchUpBodyLimit = 24 << 20
 )
+
+// errAnswerTooLarge is a service answer longer than its call reads.
+var errAnswerTooLarge = errors.New("the live-room service's answer is too large")
 
 // errNoService is a supervisor call made with no attached service to answer it.
 var errNoService = errors.New("no live-room service is attached")
@@ -100,6 +111,11 @@ type serviceRunner struct {
 	rootsReady bool          // true once reconcileRoots has completed for the current Running process
 	// afterSave, when a test sets it, runs once close's final save has finished.
 	afterSave func()
+
+	// catchUpUntil keeps the service wanted after a page catch-up; catchUpTimer
+	// asks again once it passes.
+	catchUpUntil time.Time
+	catchUpTimer *time.Timer
 
 	controlSecret string       // 64 hex, made once at startup
 	controlURL    string       // http://127.0.0.1:<port>
@@ -409,8 +425,86 @@ func (r *serviceRunner) want() {
 	r.a.servedMu.RLock()
 	on := len(r.a.servedByName) > 0
 	r.a.servedMu.RUnlock()
-	on = on || r.a.rt.syncHeld.Load() || r.a.rt.syncConnecting.Load() > 0
+	on = on || r.a.rt.syncHeld.Load() || r.a.rt.syncConnecting.Load() > 0 || r.catchUpHeld()
 	r.step(service.Event{Kind: service.Want, On: on})
+}
+
+// catchUpHeld reports whether a page catch-up still holds the service.
+func (r *serviceRunner) catchUpHeld() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return time.Now().Before(r.catchUpUntil)
+}
+
+// holdForCatchUp keeps the service wanted for catchUpLease from now.
+func (r *serviceRunner) holdForCatchUp() {
+	r.mu.Lock()
+	r.catchUpUntil = time.Now().Add(catchUpLease)
+	if r.catchUpTimer == nil {
+		r.catchUpTimer = time.AfterFunc(catchUpLease, r.catchUpLeaseEnded)
+	} else {
+		r.catchUpTimer.Reset(catchUpLease)
+	}
+	r.mu.Unlock()
+	r.want()
+}
+
+func (r *serviceRunner) catchUpLeaseEnded() {
+	r.mu.Lock()
+	if left := time.Until(r.catchUpUntil); left > 0 {
+		r.catchUpTimer.Reset(left)
+		r.mu.Unlock()
+		return
+	}
+	r.mu.Unlock()
+	r.want()
+}
+
+// convertPage catches a directly opened page file up onto its stored history
+// (server.PageConverter), starting the service when nothing else needs it. A
+// service that cannot start or answer leaves the page waiting, never fresh.
+func (r *serviceRunner) convertPage(ctx context.Context, tag string, html []byte, generation, writer string) (server.PageCatchUp, error) {
+	if !r.enabled() {
+		return server.PageCatchUp{}, errNoService
+	}
+	r.holdForCatchUp()
+	if !r.waitReady(catchUpStart) {
+		return server.PageCatchUp{Kind: "pending", Code: "service-unavailable"}, nil
+	}
+	body := struct {
+		Tag        string `json:"tag"`
+		HTML       string `json:"html"`
+		Generation string `json:"generation"`
+		Writer     string `json:"writer"`
+	}{Tag: tag, HTML: string(html), Generation: generation, Writer: writer}
+	var answer server.PageCatchUp
+	err := r.callLimited(ctx, "/v1/blockeditor/catch-up", body, &answer, catchUpBodyLimit)
+	if errors.Is(err, errAnswerTooLarge) {
+		return server.PageCatchUp{Kind: "pending", Code: "answer-too-large"}, nil
+	}
+	return answer, err
+}
+
+// foldPage folds a directly opened page file's stored history into one update of
+// the same page (server.PageFolder). A service that cannot start or answer leaves
+// the history as it is.
+func (r *serviceRunner) foldPage(ctx context.Context, tag string) (server.PageFold, error) {
+	if !r.enabled() {
+		return server.PageFold{}, errNoService
+	}
+	r.holdForCatchUp()
+	if !r.waitReady(catchUpStart) {
+		return server.PageFold{Kind: "unchanged", Code: "service-unavailable"}, nil
+	}
+	body := struct {
+		Tag string `json:"tag"`
+	}{Tag: tag}
+	var answer server.PageFold
+	err := r.callLimited(ctx, "/v1/blockeditor/fold", body, &answer, catchUpBodyLimit)
+	if errors.Is(err, errAnswerTooLarge) {
+		return server.PageFold{Kind: "unchanged", Code: "answer-too-large"}, nil
+	}
+	return answer, err
 }
 
 // waitReady waits until the initial service startup settles out of Starting
@@ -455,6 +549,12 @@ func (r *serviceRunner) restart() {
 // call posts one JSON request to the attached service and decodes its answer.
 // It is a no-op error when nothing is attached.
 func (r *serviceRunner) call(ctx context.Context, path string, body, out any) error {
+	return r.callLimited(ctx, path, body, out, serviceBodyLimit)
+}
+
+// callLimited is call with its own answer limit. An answer past it is never
+// decoded from the bytes that fit.
+func (r *serviceRunner) callLimited(ctx context.Context, path string, body, out any, limit int64) error {
 	r.mu.Lock()
 	peer := r.peer
 	r.mu.Unlock()
@@ -476,9 +576,12 @@ func (r *serviceRunner) call(ctx context.Context, path string, body, out any) er
 		return err
 	}
 	defer response.Body.Close()
-	raw, err := io.ReadAll(io.LimitReader(response.Body, serviceBodyLimit))
+	raw, err := io.ReadAll(io.LimitReader(response.Body, limit+1))
 	if err != nil {
 		return err
+	}
+	if int64(len(raw)) > limit {
+		return errAnswerTooLarge
 	}
 	if response.StatusCode != http.StatusOK {
 		return fmt.Errorf("service %s answered %d: %s", path, response.StatusCode, bytes.TrimSpace(raw))

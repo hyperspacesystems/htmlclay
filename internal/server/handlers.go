@@ -272,6 +272,9 @@ type documentMeta struct {
 	// The page editor's stored Yjs state for these exact bytes, read conditionally
 	// on the etag above. Named here so a client never guesses the route.
 	PageState *pageStateMeta `json:"blockeditorState,omitempty"`
+	// Where the page keeps a version of itself in this document's history, such
+	// as typing it could not place. Named here so a client never guesses the route.
+	KeepVersion *keepVersionMeta `json:"keepVersion,omitempty"`
 	// The pending data-loss event for this document, named by an address the
 	// client reads rather than constructs. Present only for a document the guard
 	// can key.
@@ -284,9 +287,17 @@ type documentMeta struct {
 
 type pageStateMeta struct {
 	Href string `json:"href"`
+	// Generation names the page's one history, which outlives outside edits.
+	Generation string `json:"generation,omitempty"`
+	// Principal owns the page's journals on a host with no accounts.
+	Principal string `json:"principal"`
 }
 
 type dataGuardMeta struct {
+	Href string `json:"href"`
+}
+
+type keepVersionMeta struct {
 	Href string `json:"href"`
 }
 
@@ -583,6 +594,8 @@ func (s *Server) serveRegistered(w http.ResponseWriter, r *http.Request, f *sess
 	// only when the client's own save carries it back. Every later list, read,
 	// restore and save reads this stored key.
 	key, provisional := s.ensureHistoryKeyLocked(f, data)
+	data = s.catchUpForRead(f, key, data)
+	s.foldForRead(f, key, data)
 
 	// served carries the durable id; the bytes on disk never do. Injecting the
 	// tracked id over whatever disk holds is also model B′'s self-heal: a file
@@ -1561,6 +1574,21 @@ func (s *Server) saveDocument(f *session.File, in documentSave) (documentSaved, 
 	// move the history (model B′).
 	key, _ := s.ensureHistoryKeyLocked(f, body)
 
+	// A tab that missed a fold (asleep, or unsubscribed while it ran) still holds
+	// the history from before it. Storing that would undo the fold and stop every
+	// tab opened since, so the save is refused as a conflict, and the tab keeps
+	// its typing.
+	if hasTag && readErr == nil {
+		if stored, ok, err := s.versions.PageStateFor(key, f.AbsPath, versions.Hash(current)); err == nil && ok && tagFolds(tag) < tagFolds(stored.Tag) {
+			currentEtag := specwire.Etag(current)
+			f.Unlock()
+			s.Logger.Printf("Refusing a save of %s: its page history is from before the stored one was folded", f.RelPath)
+			return refuse(&StaleError{Etag: currentEtag}, func(w http.ResponseWriter) {
+				conflictRefusal(w, f.Name, currentEtag, "", "")
+			})
+		}
+	}
+
 	// B5: compare the on-disk hash against lastServerWrite. Hashing the on-disk
 	// bytes on both sides sidesteps the token inject/strip round-trip entirely.
 	// The notice cannot tell two tabs apart, because lastServerWrite advanced on
@@ -1912,10 +1940,20 @@ func (s *Server) handleMeta(w http.ResponseWriter, r *http.Request) {
 	var htmlclayID string
 	var saveID string
 	var historyKey string
+	generation := ""
 	f.Lock()
 	historyKey = f.HistoryKey()
 	if id, ok := versions.IDFromKey(historyKey); ok {
 		htmlclayID = id
+	}
+	if historyKey != "" {
+		if current, err := s.readRegisteredFile(f.AbsPath); err == nil {
+			stored = s.catchUpForRead(f, historyKey, current)
+			storedEtag = specwire.Etag(stored)
+		}
+		if record, ok, err := s.versions.PageStateFor(historyKey, f.AbsPath, versions.Hash(stored)); err == nil && ok {
+			generation = record.Generation
+		}
 	}
 	// Verified against the bytes this answer is about to stamp, not against
 	// whatever was stored when the pair was written. Any other writer moved the
@@ -1964,7 +2002,8 @@ func (s *Server) handleMeta(w http.ResponseWriter, r *http.Request) {
 			DocumentID:       htmlclayID,
 			LegacyDocumentID: htmlclayID,
 			Awareness:        awarenessMeta{Transport: "broadcast", Scope: awarenessScope(htmlclayID, f.RelPath), Label: "This computer"},
-			PageState:        &pageStateMeta{Href: "/_/blockeditor-state/" + r.PathValue("token")},
+			PageState:        &pageStateMeta{Href: "/_/blockeditor-state/" + r.PathValue("token"), Generation: generation, Principal: "device"},
+			KeepVersion:      &keepVersionMeta{Href: "/_/versions/" + r.PathValue("token") + "/keep"},
 			Actions:          s.documentActions(r, f.AbsPath),
 		},
 	}
@@ -2002,13 +2041,14 @@ func (s *Server) handlePageState(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Not Found", http.StatusNotFound)
 		return
 	}
+	key := f.HistoryKey()
+	data = s.catchUpForRead(f, key, data)
 	etag := specwire.Etag(data)
 	if strings.TrimSpace(ifMatch) == "*" || strings.Contains(ifMatch, ",") || !specwire.IfMatchSatisfied(ifMatch, data) {
 		f.Unlock()
 		writePageStateError(w, http.StatusPreconditionFailed, "etag-mismatch", etag)
 		return
 	}
-	key := f.HistoryKey()
 	var record versions.PageStateRecord
 	found := false
 	if key != "" {

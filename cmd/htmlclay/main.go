@@ -894,6 +894,10 @@ func (a *app) startRuntime() {
 	a.rt.syncStore = a.openSyncStore()
 	a.loadSyncAtStart()
 	a.service = newServiceRunner(a)
+	if a.service.enabled() {
+		a.rt.ls.SetPageConverter(a.service.convertPage)
+		a.rt.ls.SetPageFolder(a.service.foldPage)
+	}
 
 	a.rt.logger.Printf("Runtime ready (home=%s)", a.rt.home)
 }

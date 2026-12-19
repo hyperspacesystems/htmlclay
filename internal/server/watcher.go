@@ -175,6 +175,9 @@ type watcher struct {
 	// identity in it: see publishConfirmed.
 	versions *versions.Store
 
+	// catchUps takes an outside edit of a page into its one history.
+	catchUps pageCatchUps
+
 	// guardHooks are told about every confirmed external change. One LiveSync is
 	// shared by every site, so each server registers the observer that reaches its
 	// own guard. They are called with the file locked, so they may only enqueue.
@@ -377,6 +380,18 @@ func (wt *watcher) watch(f *session.File) {
 		wt.wg.Add(1)
 		go wt.loop(stop)
 	}
+}
+
+// watching reports whether a subscriber, a tab with the file open, holds f.
+func (wt *watcher) watching(f *session.File) bool {
+	wt.mu.Lock()
+	defer wt.mu.Unlock()
+	for _, e := range wt.entries {
+		if e.file == f && e.refs > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 func (wt *watcher) unwatch(f *session.File) {
@@ -756,6 +771,8 @@ func (wt *watcher) publishConfirmed(e *watchEntry, hash string, data []byte) str
 		if sErr := wt.versions.SettlePageState(key, f.AbsPath, data); sErr != nil {
 			wt.logger.Printf("Could not settle page state for %s: %v", f.RelPath, sErr)
 		}
+		data = wt.catchUps.run(wt.versions, f, key, data, nil, wt.logger)
+		hash = versions.Hash(data)
 	}
 
 	msg := fmt.Sprintf("%s changed on disk outside this tab", f.BaseName())
