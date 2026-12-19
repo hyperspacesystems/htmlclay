@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 )
 
@@ -261,8 +262,22 @@ func (s *rootServer) forwardToService(w http.ResponseWriter, r *http.Request, na
 		}
 		return true
 	}
+	keepStreamOpen(w, r)
 	s.serviceProxy.ServeHTTP(w, r)
 	return true
+}
+
+// keepStreamOpen lifts the listener's whole-request deadlines from an event stream
+// the service answers, as the native stream handlers do. Left in place, the host's
+// 60-second WriteTimeout cut every proxied /_/sync stream at the service's third
+// keepalive (75 s), and each cut made every tab on the origin reconnect.
+func keepStreamOpen(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet || !strings.Contains(r.Header.Get("Accept"), "text/event-stream") {
+		return
+	}
+	rc := http.NewResponseController(w)
+	_ = rc.SetReadDeadline(time.Time{})
+	_ = rc.SetWriteDeadline(time.Time{})
 }
 
 type proxyStatusWriter struct {
