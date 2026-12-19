@@ -5,8 +5,20 @@ Releases before 1.9.0 are recorded in the ecosystem changelog at
 
 ## [Unreleased]
 
+## [2.3.2] - 2026-12-19
+
 ### Added
-- The data API reads and writes a Block editor page as blocks: `GET /_/api/<file>?page` returns `{ blocks, revision }`, and `POST /_/api/<file>` with `{ page: { blocks } }` writes the whole page while it is open, answering `{ page: { blocks, revision } }`.
+- The data API reads and writes a Block editor page as blocks: `GET /_/api/<file>?page` returns `{ blocks, revision }`, and `POST /_/api/<file>` with `{ page: { blocks } }` writes the whole page while it is open and answers `{ page: { blocks, revision } }`.
+- In served folders, the data API answers Sheet queries (`shape`, `sheet`, `range` and `render`) to list tabs or read a tab and cell range instead of returning the whole HTML file's data.
+- Open tabs of a Sheet can share cell cursors and selections on loose HTML files and in served folders (`grid-awareness-v1`).
+
+### Changed
+- Bundles ClayJS 1.33.0, with fixes to the comment moderation dropdown and comment spacing.
+- Folder sync uploads attachments larger than 8 MiB in raw parts when the server offers raw uploads, and falls back to base64 when it does not. Attachment uploads check the server's size limit instead of a fixed 10 MB cap.
+
+### Fixed
+- Open tabs in a served folder keep their live sync connection (`/_/sync`) open past 60 seconds instead of dropping every 75 seconds and reconnecting.
+- When a served folder's live sync worker reconnects, tabs that missed nothing no longer refetch their whole HTML file.
 
 ## [2.3.1] - 2026-12-11
 
