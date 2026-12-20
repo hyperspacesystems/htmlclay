@@ -350,7 +350,7 @@ function createTrialService({
   const roomTargets = new Map();
   const orderedRooms = createOrderedRoomHost({
     ...orderedRoomKit(),
-    options: { others: authority.rooms },
+    options: { others: authority.rooms, recalculate: true },
     port: {
       async read(key) {
         const at = roomTargets.get(key);

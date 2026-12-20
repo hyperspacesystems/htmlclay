@@ -8,14 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 	"testing"
 )
-
-// localMetaExtensions is Local's own /_/meta list, written out here as Local
-// sorts it so the full-host announcement is pinned to a copy rather than to the
-// variable it comes from.
-const localMetaExtensions = "blockeditor,blockeditor-awareness-v1,blockeditor-format-v1,blockeditor-recovery-v1,conditional,data-guard-v1,data-read,data-write,format,grid-awareness-v1,live-data,live-provenance,people,presence,receipts,record-awareness-v1,scoped-stylesheet,sync,sync-worker,sync-worker-data,upload,wire"
 
 // metaExtensions reads the extensions array out of one /_/meta answer.
 func metaExtensions(t *testing.T, server *httptest.Server) []string {
@@ -34,7 +28,8 @@ func metaExtensions(t *testing.T, server *httptest.Server) []string {
 }
 
 // TestMetaManagedExtensions proves a root with the JS service attached announces
-// exactly what Local announces.
+// the managed list; cmd/htmlclay's TestServedMetaMatchesService proves that list
+// is what the real service announces.
 func TestMetaManagedExtensions(t *testing.T) {
 	fake := newForwardService(t, nil)
 	server, _, _, _ := forwardRoot(t, fake.peer())
@@ -42,9 +37,6 @@ func TestMetaManagedExtensions(t *testing.T) {
 	got := metaExtensions(t, server)
 	if !slices.Equal(got, managedMetaExtensions) {
 		t.Fatalf("extensions = %v, want %v", got, managedMetaExtensions)
-	}
-	if joined := strings.Join(got, ","); joined != localMetaExtensions {
-		t.Fatalf("extensions = %q, want Local's %q", joined, localMetaExtensions)
 	}
 }
 

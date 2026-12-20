@@ -47,11 +47,12 @@ var trialMetaExtensions = []string{
 	"wire",
 }
 
-// managedMetaExtensions is what Local announces with its room authority, its
-// relay and a person (server.js /_/meta, sorted as Local sorts it): the
-// list the full-host stage announces once the JS service is attached, because
-// the service answers the rooms, the live streams and presence, and normalizes
-// every page document save.
+// managedMetaExtensions is what the service announces for a served folder
+// (service/local/src/main/server.js /_/meta, sorted), plus `people`, whose
+// block Go answers itself: the list the full-host stage announces once the JS
+// service is attached, because the service answers the rooms, the live streams
+// and presence, and normalizes every page document save. cmd/htmlclay's
+// TestServedMetaMatchesService compares the two answers.
 var managedMetaExtensions = []string{
 	"blockeditor",
 	"blockeditor-awareness-v1",
@@ -65,8 +66,10 @@ var managedMetaExtensions = []string{
 	"grid-awareness-v1",
 	"live-data",
 	"live-provenance",
+	"ordered-room",
 	"people",
 	"presence",
+	"presence-editing",
 	"receipts",
 	"record-awareness-v1",
 	"scoped-stylesheet",

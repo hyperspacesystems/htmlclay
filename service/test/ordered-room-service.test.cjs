@@ -184,6 +184,19 @@ test('two tabs share a Sheet through the ordered room, a stale save is refused, 
   assert.equal(cellOnDisk(file), 'Rent from ana');
 });
 
+// Bug: a served folder never said it runs ordered rooms, so a Sheet there stayed on plain page
+// saves and two windows never saw each other's edits; or never said it relays editing presence, so
+// a Sheet tab there never sent or drew a coworker's cursor.
+test('a served folder announces ordered-room and presence-editing', async (t) => {
+  const s = await startService(t);
+  const dir = s.folder('sheets');
+  await call(s, 'POST', '/v1/roots', { body: { add: [{ id: 'sheets', path: dir, url: `http://${HOST}` }] } });
+  const meta = await forwarded(s, '/_/meta');
+  assert.equal(meta.status, 200);
+  assert.ok(meta.body.extensions.includes('ordered-room'), meta.body.extensions.join(','));
+  assert.ok(meta.body.extensions.includes('presence-editing'), meta.body.extensions.join(','));
+});
+
 // Bug: HTML Clay re-vendors a ClayJS whose sheet codec moved on while the service keeps an older
 // one, so every tab's join throws "sheet codec" and the sheet stops saving.
 test("the service's room host reads the sheet codec version of the ClayJS Go serves to pages", async () => {
@@ -249,4 +262,26 @@ test("a quit's flush that cannot save a room keeps its edits as a recovered copy
   const copy = await until('a recovered copy', () => go.artifacts.find((one) => one.type === 'recovered-copy'));
   assert.equal(copy.name, 'budget.html');
   assert.equal(cellIn(copy.html), 'Rent from ana');
+});
+
+// Bug: the service's room wrote no formula results, so a room save left a formula's cell blank
+// and marked the table stale, and the file showed nothing there until someone opened it again.
+test('a formula typed in a room reaches the file with its result', async (t) => {
+  const { s, go, file } = await servedSheet(t);
+  const ana = await liveTab(s, 'ana');
+  assert.equal((await establish(s, documentEtag(SHEET))).status, 200);
+  const joined = await forwarded(s, '/_/sync/room?client-id=ana');
+  const { doc, record } = codec.read(region.commitRegion(fs.readFileSync(file, 'utf8')).inner);
+  assert.equal(record.gen, joined.body.gen);
+  const action = { v: 1, t: 'set', sheet: 's1', cells: [['r2', 'c1', { f: '=20+22' }]] };
+  const frame = { k: 'req', gen: record.gen, c: 'ana', n: 1, p: 0, b: record.epoch, e: 'ana:1', action, saw: codec.seen(doc, action) };
+  const sent = await forwarded(s, '/_/sync/room?client-id=ana', { method: 'POST', body: { frames: [frame] }, headers: { 'content-type': 'text/plain;charset=UTF-8' } });
+  assert.deepEqual(sent.body, { answers: ['ok'] });
+
+  ana.res.destroy();
+  await until('the final save', () => go.commits.includes('room-final'));
+  const saved = fs.readFileSync(file, 'utf8');
+  const cell = saved.match(/<tr data-id="r2"[^>]*>\s*(<td[^>]*>[^<]*<\/td>)/)?.[1] ?? '';
+  assert.equal(cell, '<td n f="=20+22">42</td>');
+  assert.ok(!/<table grid stale/.test(saved), 'the saved table is not marked stale');
 });

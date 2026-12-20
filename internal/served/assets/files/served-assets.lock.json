@@ -1,8 +1,8 @@
 {
   "local": {
-    "ref": "a6f42081d26a50f9db6475c98160d75c3affc895",
-    "commit": "a6f42081d26a50f9db6475c98160d75c3affc895",
-    "committedAt": "2026-12-18T21:49:24-05:00"
+    "ref": "a40fd7a41657e42b343732cc4a2f6391c8bb0d2e",
+    "commit": "a40fd7a41657e42b343732cc4a2f6391c8bb0d2e",
+    "committedAt": "2026-12-20T11:51:18-05:00"
   },
   "files": {
     "assets/favicon.ico": {
@@ -18,8 +18,8 @@
       "bytes": 2684
     },
     "src/main/assets/sync-data-worker.js": {
-      "sha256": "9d63fad9a13f4233f3ae4b10b03f74f6c30c21891febf0e90150d0ee2ec26c9b",
-      "bytes": 18672
+      "sha256": "8bfbb29312dd63346321c05e15a98ea24ff9d3dee803f3d8083e5f95d2e80772",
+      "bytes": 18680
     },
     "src/main/assets/sync-worker.js": {
       "sha256": "fb4fd7a4294e39851e5809dc2b6e7dadfda2eb6418e58d8dc76138127f3387f7",

@@ -72,6 +72,7 @@ type unsavedDoc struct {
 type serviceClient struct {
 	URL    string
 	Secret string
+	Epoch  string
 }
 
 // rootsAnswer is the service's answer to POST /v1/roots.
@@ -313,7 +314,7 @@ func (r *serviceRunner) spawn() {
 
 	r.mu.Lock()
 	r.proc = proc
-	r.peer = serviceClient{URL: ready.URL, Secret: secret}
+	r.peer = serviceClient{URL: ready.URL, Secret: secret, Epoch: ready.Epoch}
 	controlURL, controlSecret := r.controlURL, r.controlSecret
 	r.mu.Unlock()
 	r.a.rt.logger.Printf("The live-room service started in %v (pid %d)", time.Since(started).Round(time.Millisecond), ready.PID)
