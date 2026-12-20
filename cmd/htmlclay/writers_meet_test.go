@@ -331,7 +331,7 @@ func wantWritersKept(t *testing.T, when string, kept []string, want ...string) {
 // writersRecoveredStamp is what a recovered copy adds to the store it wrote a
 // room's value into: the room, the room's change the value is as of, and a hash
 // of the value.
-var writersRecoveredStamp = regexp.MustCompile(` live-at="([^":]*):(\d+):[0-9a-f]+"`)
+var writersRecoveredStamp = regexp.MustCompile(` live-at="([^":]*):(\d+):[0-9a-f]+"(?: live-by="v2\|[^"]+")?`)
 
 // wantWritersRecovered fails unless recovered is one copy that holds want, with
 // its store stamped as the first change of the room named.

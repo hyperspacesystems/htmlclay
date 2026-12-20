@@ -13,6 +13,7 @@ import (
 	"github.com/panphora/htmlclay/internal/htmlutil"
 	"github.com/panphora/htmlclay/internal/pageadmission"
 	"github.com/panphora/htmlclay/internal/session"
+	"github.com/panphora/htmlclay/internal/specwire"
 	"github.com/panphora/htmlclay/internal/versions"
 )
 
@@ -121,8 +122,13 @@ func (s *Server) handleKeepVersion(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	kept := htmlutil.StripBanner([]byte(pageadmission.StripPageTag(body.HTML)))
+	kept = htmlutil.StripToken(kept)
+	kept = htmlutil.StripHTMLClayID(kept)
+	kept = s.canonicalForWrite(r.Host, kept)
+
 	f.Lock()
-	name, err := s.versions.KeepLabeled(historyKey(f), f.AbsPath, []byte(body.HTML), label, body.Key)
+	name, err := s.versions.KeepLabeled(historyKey(f), f.AbsPath, kept, label, body.Key)
 	f.Unlock()
 	if err != nil {
 		s.Logger.Printf("Error keeping a version of %s: %v", f.RelPath, err)
@@ -291,6 +297,7 @@ func (s *Server) restoreVersion(f *session.File, host, name string) ([]byte, err
 	// restored-but-not-yet-saved file still resolves to the right history (model B′
 	// rule 1 keys by the resident path). The version's own stored id is stripped,
 	// never adopted; it may have come from a clone or a rename.
+	data = []byte(pageadmission.StripPageTag(string(data)))
 	data = htmlutil.StripToken(data)
 	data = htmlutil.StripHTMLClayID(data)
 	// A version's bytes are whatever a save once wrote, which may predate the save
@@ -327,9 +334,9 @@ func (s *Server) restoreVersion(f *session.File, host, name string) ([]byte, err
 	if pErr := s.versions.SetProvisional(key, f.AbsPath, false); pErr != nil {
 		s.Logger.Printf("Could not clear provisional flag for %s: %v", f.RelPath, pErr)
 	}
+	f.NoteWriteFromOutsideTabs()
 	s.coord.acceptServerReplacement(f)
-	s.broadcastDiskHTML(f, data, key)
-	s.coord.notifyWarning(f, f.Name+" was restored from a backup")
+	s.coord.publishExternalChange(f, f.Name+" was restored from a backup", s.forBrowserFile(f, data, key, s.documentURLFor(f)), specwire.Etag(data))
 	f.Unlock()
 
 	// A person pressed restore, so the guard judges it as a gestured save: it does

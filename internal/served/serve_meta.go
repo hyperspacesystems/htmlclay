@@ -319,6 +319,11 @@ func (s *rootServer) metaDocument(name, pathToken string) *orderedObject {
 		stateHref += "/" + pathToken
 		guardHref += "/" + pathToken
 	}
+	stateMeta := orderedObject{{Key: "href", Value: stateHref}}
+	if record, _ := readPageRecord(s.baseDir, name, pageRev(string(stored))); record != nil && record.Generation != "" {
+		stateMeta = append(stateMeta, kv{Key: "generation", Value: record.Generation})
+	}
+	stateMeta = append(stateMeta, kv{Key: "principal", Value: "device"})
 	document := orderedObject{
 		{Key: "writable", Value: true},
 		{Key: "maxBytes", Value: saveMaxBytes},
@@ -329,7 +334,7 @@ func (s *rootServer) metaDocument(name, pathToken string) *orderedObject {
 			{Key: "access", Value: uploadAccess},
 		}},
 		{Key: "etag", Value: specwire.Etag(logical)},
-		{Key: "blockeditorState", Value: orderedObject{{Key: "href", Value: stateHref}}},
+		{Key: "blockeditorState", Value: stateMeta},
 	}
 	if pageExtension.MatchString(name) {
 		document = append(document, kv{Key: "dataGuard", Value: orderedObject{{Key: "href", Value: guardHref}}})

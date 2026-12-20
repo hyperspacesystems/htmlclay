@@ -2,6 +2,8 @@ package server
 
 import (
 	"context"
+	"fmt"
+	"net/http/httptest"
 	"os"
 	"strings"
 	"sync"
@@ -301,5 +303,72 @@ func TestAgentReadOfAnOutsideEditIsCaughtUpFirst(t *testing.T) {
 	}
 	if etag != specwire.Etag(data) {
 		t.Fatalf("the stamp does not name the bytes read")
+	}
+}
+
+// Keeping a version strips live host attributes and inline page tags on storage,
+// and restoring even a legacy tagged version strips any inline page tag, catches
+// the restored HTML up onto the page's one history, and sends the tagless
+// caught-up file on the live lane, so an already-open Block editor tab fetches
+// the host's caught-up state via takeHostState instead of treating an inline tag
+// as unchanged.
+func TestRestoreTellsTheTabsAlreadyOpenOnTheLiveLane(t *testing.T) {
+	fx := newPageStateFixture(t)
+	fx.write(t, "restore-live.htmlclay", "<!DOCTYPE html>\n<html>\n<head><script src=\"https://clayjs.com/v1/clay.js\"></script></head>\n<body>\n  <article data-blockeditor data-rev=\"1\"><p>one</p></article>\n</body>\n</html>")
+	f := fx.open(t, "restore-live.htmlclay")
+	served := fx.serve(t, "restore-live.htmlclay", nil).Body.String()
+	if w := fx.save(t, f, strings.Replace(strings.Replace(served, "<article", pageStateYJS("state-1")+"\n  <article", 1), "<p>one</p>", "<p>two</p>", 1)); w.Code != 200 {
+		t.Fatalf("save: %d %s", w.Code, w.Body.String())
+	}
+	fx.converter(savedAfterCatchUp)
+
+	stamped := strings.Replace(strings.Replace(served, "<article", pageStateYJS("kept-inline")+"\n  <article", 1), "<p>one</p>", "<p>kept-words</p>", 1)
+	if !strings.Contains(stamped, "savetoken") || !strings.Contains(stamped, "documentid") {
+		t.Fatalf("served document did not carry host stamps:\n%s", stamped)
+	}
+	keepW := keepThroughMux(t, fx.srv, f, map[string]string{
+		"html":  stamped,
+		"label": "Replaced typing from 21:03",
+		"key":   "k1",
+	}, true)
+	if keepW.Code != 200 {
+		t.Fatalf("keep = %d %s", keepW.Code, keepW.Body.String())
+	}
+	kept := decode(t, keepW)["version"].(string)
+	storedBytes, err := fx.srv.versions.Read(historyKey(f), f.AbsPath, kept)
+	if err != nil {
+		t.Fatalf("read kept version: %v", err)
+	}
+	stored := string(storedBytes)
+	if strings.Contains(stored, `merge="blockeditor"`) || strings.Contains(stored, "savetoken") || strings.Contains(stored, "htmlclaytoken") || strings.Contains(stored, "documentid") {
+		t.Fatalf("keep stored unstripped host state on disk:\n%s", stored)
+	}
+
+	legacy, err := fx.srv.versions.KeepLabeled(historyKey(f), f.AbsPath, []byte(pageStateDocument(pageStateYJS("legacy-inline"), "restored-words")), "Legacy backup", "k-legacy")
+	if err != nil {
+		t.Fatalf("seed legacy version: %v", err)
+	}
+
+	live := newSubscriber(f.AbsPath, laneLive)
+	fx.srv.hub.add(live)
+	t.Cleanup(func() { fx.srv.hub.remove(live) })
+
+	req := httptest.NewRequest("POST", "/_/restore/"+f.Token+"/"+legacy, nil)
+	req.Host = fmt.Sprintf("127.0.0.1:%d", fx.srv.port)
+	req.SetPathValue("token", f.Token)
+	req.SetPathValue("name", legacy)
+	w := httptest.NewRecorder()
+	fx.srv.handleRestoreVersion(w, req)
+	if w.Code != 200 {
+		t.Fatalf("restore = %d %s", w.Code, w.Body.String())
+	}
+
+	if strings.Contains(onDisk(t, f.AbsPath), `merge="blockeditor"`) {
+		t.Fatalf("restore wrote an inline page tag onto disk:\n%s", onDisk(t, f.AbsPath))
+	}
+	raw := testutil.Receive(t, 2*time.Second, "the restored file on the live lane", live.ch)
+	frame := string(raw.frame)
+	if !strings.Contains(frame, "restored-words") || !strings.Contains(frame, `"etag"`) || strings.Contains(frame, `merge=\"blockeditor\"`) || strings.Contains(frame, `merge="blockeditor"`) {
+		t.Fatalf("the open edit tab was not sent a clean tagless restored file on the live lane: %s", frame)
 	}
 }

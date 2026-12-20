@@ -75,7 +75,7 @@ func TestReadingRunsNoRepositoryProgram(t *testing.T) {
 
 	p.run("--no-pager", "diff", "base...feature")
 	p.run("--no-pager", "log", "-1")
-	filtered := filepath.Join(p.dir, "a.txt")
+	filtered := filepath.Join(p.dir, "tail.txt")
 	if body, err := os.ReadFile(filtered); err == nil && len(body) > 0 {
 		body[0] ^= 0x20
 		if err := os.WriteFile(filtered, body, 0o644); err != nil {

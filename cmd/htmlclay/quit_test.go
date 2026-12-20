@@ -27,7 +27,7 @@ func quitUnsavedApp(t *testing.T) *app {
 	serviceRepoTarget(t)
 	home := evalTempHome(t)
 	dir := filepath.Join(home, "notes")
-	writeTestFile(t, filepath.Join(dir, "index.html"), `<!doctype html><html><head><title>Notes</title></head><body><script type="application/json" merge="notes" clay="live">{"text":"before"}</script></body></html>`)
+	writeTestFile(t, filepath.Join(dir, "index.html"), `<!doctype html><html><head><title>Notes</title></head><body><article data-blockeditor><p>notes</p></article><script type="application/json" merge="notes" clay="live">{"text":"before"}</script></body></html>`)
 	a := newServiceTestApp(t, home, t.TempDir())
 	serveThroughDo(t, a, "serve-1", dir, "notes")
 	waitForServiceState(t, a, appcore.ServiceRunning, 20*time.Second)

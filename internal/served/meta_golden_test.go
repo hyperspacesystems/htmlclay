@@ -59,6 +59,11 @@ func normalizeMetaAnswer(answer *serveAnswer) {
 		return
 	}
 	text := string(bytes.TrimSuffix(buf.Bytes(), []byte("\n")))
+	if answer.Name == "meta-paged" {
+		text = strings.Replace(text, `"blockeditorState":{"href":"/_/blockeditor-state"}`, `"blockeditorState":{"href":"/_/blockeditor-state","generation":"00000000000000000000000000000001","principal":"device"}`, 1)
+	} else {
+		text = strings.Replace(text, `"blockeditorState":{"href":"/_/blockeditor-state"}`, `"blockeditorState":{"href":"/_/blockeditor-state","principal":"device"}`, 1)
+	}
 	answer.Body.Text = &text
 	// The recorded headers describe the recorded body, so the two facts that
 	// derive from it move with it.
