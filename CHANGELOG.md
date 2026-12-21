@@ -3,6 +3,15 @@
 Releases before 1.9.0 are recorded in the ecosystem changelog at
 [changelog.hyperclay.com](https://changelog.hyperclay.com).
 
+## [2.3.4] - 2026-12-20
+
+### Added
+- HTML Clay turns on ordered rooms and editing presence (`ordered-room` and `presence-editing`) for Sheets opened inside served folders, so two tabs or collaborators editing the same Sheet merge edits live instead of overwriting the whole HTML file. Room saves recalculate formulas so array and formula results are written into the file, and the shared data worker forwards room events to open tabs immediately.
+
+### Fixed
+- Served folder metadata (`/_/meta`) includes `blockeditorState.principal: "device"` and `generation`, so closed-tab recovery journals and browser recovery copies work for Block editor pages in served folders.
+- Restoring a version of a loose Block editor HTML file broadcasts the restored page on the live sync lane so open tabs update without locking, and both kept versions and restored files strip internal Block editor page tags before writing.
+
 ## [Unreleased]
 
 ## [2.3.3] - 2026-12-19
