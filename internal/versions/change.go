@@ -51,9 +51,10 @@ var entities = map[string]string{
 	"#39":  "'",
 }
 
-var labels = map[string]bool{
-	"h1": true, "h2": true, "h3": true, "h4": true,
-	"caption": true, "legend": true, "summary": true,
+// labels are the elements that name the text after them, by outline level.
+var labels = map[string]int{
+	"h1": 1, "h2": 2, "h3": 3, "h4": 4,
+	"caption": 5, "legend": 5, "summary": 5,
 }
 
 var skipped = map[string]bool{"script": true, "style": true, "template": true, "noscript": true}
@@ -129,9 +130,12 @@ func isNameChar(c byte) bool {
 	return isNameStart(c) || (c >= '0' && c <= '9') || c == '-'
 }
 
+// textRun is one piece of visible text. label is set when the text is part of
+// a heading, and where is the heading before it.
 type textRun struct {
 	text  string
 	where string
+	label *labelState
 }
 
 type labelState struct {
@@ -168,7 +172,7 @@ func scan(html string) scanResult {
 			}
 			label.text += run
 		}
-		out.runs = append(out.runs, textRun{text: run, where: where})
+		out.runs = append(out.runs, textRun{text: run, where: where, label: label})
 	}
 	nextGt, nextLt := -1, -1
 	i := 0
@@ -271,7 +275,7 @@ func scan(html string) scanResult {
 				out.fields = append(out.fields, value)
 			}
 		}
-		if labels[name] {
+		if labels[name] > 0 {
 			label = &labelState{name: name}
 		}
 	}
@@ -297,6 +301,48 @@ func sameRuns(a, b []textRun) bool {
 		}
 	}
 	return true
+}
+
+// placeOf names the heading a text change belongs to. A section added or
+// removed whole is named by its own heading, and text that only left is
+// described from the version that still had it.
+func placeOf(was, now []textRun) string {
+	shared := min(len(was), len(now))
+	start := 0
+	for start < shared && was[start].text == now[start].text {
+		start++
+	}
+	end := 0
+	for end < shared-start && was[len(was)-1-end].text == now[len(now)-1-end].text {
+		end++
+	}
+	runs := was
+	if len(now)-end > start {
+		runs = now
+	}
+	first := runs[start]
+	if len(was)-end > start && len(now)-end > start {
+		return first.where
+	}
+	if first.label != nil {
+		return cutRunes(first.label.text, maxWhere)
+	}
+	inner := 0
+	for _, run := range runs[start : len(runs)-end] {
+		if run.label != nil {
+			inner = labels[run.label.name]
+			break
+		}
+	}
+	if inner == 0 {
+		return first.where
+	}
+	for i := start - 1; i >= 0; i-- {
+		if label := runs[i].label; label != nil && labels[label.name] < inner {
+			return cutRunes(label.text, maxWhere)
+		}
+	}
+	return ""
 }
 
 func countOn(states []bool) int {
@@ -370,22 +416,7 @@ func Describe(before []byte, hasBefore bool, after []byte) (Change, bool) {
 	}
 	if !sameRuns(was.runs, now.runs) {
 		change.Text = true
-		i := 0
-		for i < len(was.runs) && i < len(now.runs) && was.runs[i].text == now.runs[i].text {
-			i++
-		}
-		at := textRun{}
-		switch {
-		case i < len(now.runs):
-			at = now.runs[i]
-		case i < len(was.runs):
-			at = was.runs[i]
-		case len(now.runs) > 0:
-			at = now.runs[len(now.runs)-1]
-		}
-		if at.where != "" {
-			change.Where = at.where
-		}
+		change.Where = placeOf(was.runs, now.runs)
 	}
 	if change == (Change{}) {
 		change.Other = true

@@ -14,6 +14,9 @@ Releases before 1.9.0 are recorded in the ecosystem changelog at
 
 ## [Unreleased]
 
+### Fixed
+- When a whole list or section is added to an HTML file or deleted from it, version history names that list or section instead of an item inside a different one.
+
 ## [2.3.3] - 2026-12-19
 
 ### Added

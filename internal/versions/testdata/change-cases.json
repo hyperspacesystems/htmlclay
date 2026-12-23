@@ -186,5 +186,35 @@
     "change": {
       "text": true
     }
+  },
+  {
+    "name": "a whole section removed is named by its own heading",
+    "before": "<section><h2>Food</h2><ol><li><span>Ham</span><h3>Ham</h3></li></ol></section><section><h2>Presents</h2><ol><li><span>Voucher</span><h3>Voucher</h3></li><li><span>Book</span><h3>Book</h3></li></ol></section><section><h2>Guests</h2><ol><li><span>Priya</span><h3>Priya</h3></li></ol></section>",
+    "after": "<section><h2>Food</h2><ol><li><span>Ham</span><h3>Ham</h3></li></ol></section><section><h2>Guests</h2><ol><li><span>Priya</span><h3>Priya</h3></li></ol></section>",
+    "change": {
+      "items": -2,
+      "text": true,
+      "where": "Presents"
+    }
+  },
+  {
+    "name": "a whole section added is named by its own heading",
+    "before": "<section><h2>Food</h2><ol><li><span>Ham</span><h3>Ham</h3></li></ol></section>",
+    "after": "<section><h2>Food</h2><ol><li><span>Ham</span><h3>Ham</h3></li></ol></section><section><h2>Presents</h2><ol><li><span>Voucher</span><h3>Voucher</h3></li></ol></section>",
+    "change": {
+      "items": 1,
+      "text": true,
+      "where": "Presents"
+    }
+  },
+  {
+    "name": "an item with its own title is placed under the section it left",
+    "before": "<section><h2>Food</h2><ol><li><span>Ham</span><h3>Ham</h3></li><li><span>Cake</span><h3>Cake</h3></li></ol></section><section><h2>Guests</h2><ol><li><span>Priya</span><h3>Priya</h3></li></ol></section>",
+    "after": "<section><h2>Food</h2><ol><li><span>Ham</span><h3>Ham</h3></li></ol></section><section><h2>Guests</h2><ol><li><span>Priya</span><h3>Priya</h3></li></ol></section>",
+    "change": {
+      "items": -1,
+      "text": true,
+      "where": "Food"
+    }
   }
 ]
