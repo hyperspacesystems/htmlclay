@@ -73,6 +73,7 @@ async function startFakeSyncHttp({ nodes = [], key, actor, accounts = [] } = {})
       method: req.method,
       path,
       ifMatch: ifMatchHeader === undefined ? null : ifMatchHeader,
+      client: req.headers['x-sync-client'] ?? null,
       authorized
     });
 

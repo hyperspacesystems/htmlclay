@@ -14,7 +14,7 @@ const ACCOUNTS = [{ accountId: 12, kind: 'personal', username: 'maya' }, { accou
 function fakeServer(t) {
   const state = { mode: 'ok', seen: [] };
   const server = http.createServer((req, res) => {
-    state.seen.push({ path: req.url, key: req.headers['x-api-key'], protocol: req.headers['x-sync-protocol'] });
+    state.seen.push({ path: req.url, key: req.headers['x-api-key'], protocol: req.headers['x-sync-protocol'], client: req.headers['x-sync-client'] });
     const json = (status, body) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(body)); };
     if (req.url !== '/_/sync/accounts') return json(404, { msg: 'not found' });
     switch (state.mode) {
@@ -42,10 +42,10 @@ async function connected(t) {
   return { server, sync };
 }
 
-test('discovery answers the actor and the account rows, asking with protocol 2 and the key', async (t) => {
+test('discovery answers the actor and the account rows, asking with protocol 2, the key and this app\'s name', async (t) => {
   const { server, sync } = await connected(t);
   assert.deepEqual(await sync.discover(), { ok: true, actor: { id: 12, username: 'maya', fullName: 'Maya Lin' }, accounts: ACCOUNTS });
-  assert.deepEqual(server.state.seen, [{ path: '/_/sync/accounts', key: KEY, protocol: '2' }]);
+  assert.deepEqual(server.state.seen, [{ path: '/_/sync/accounts', key: KEY, protocol: '2', client: 'htmlclay/dev' }]);
   server.state.mode = 'no-name';
   assert.equal((await sync.discover()).actor.fullName, 'maya');
 });

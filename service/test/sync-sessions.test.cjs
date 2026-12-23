@@ -28,7 +28,7 @@ test('sync sessions in the service', { skip: SKIP }, async (t) => {
   const folder = path.join(roots, 'studio');
   fs.mkdirSync(folder);
   const go = await recordingGo(t, folder);
-  const s = await startService(t, { go: go.url, roots: [{ id: ROOT_ID, path: folder, url: 'http://studio.htmlclay.localhost:1/' }] });
+  const s = await startService(t, { go: go.url, roots: [{ id: ROOT_ID, path: folder, url: 'http://studio.htmlclay.localhost:1/' }], env: { HTMLCLAY_VERSION: '2.4.0' } });
 
   const session = { id: 's1', rootId: ROOT_ID, accountId: 7, kind: 'team', cached: { username: 'studio', displayName: 'Studio', role: 'owner' }, paused: null, legacyMetaDir: null, enabled: true };
   const configure = () => call(s, 'POST', '/sync/v1/configure', { body: { deviceId: 'device-1', paused: false, sessions: [session], roots: [{ id: ROOT_ID, path: folder }] } });
@@ -69,6 +69,13 @@ test('sync sessions in the service', { skip: SKIP }, async (t) => {
     const answer = await call(s, 'POST', '/sync/v1/status', { body: {} });
     assert.equal(answer.status, 200);
     assert.deepEqual(answer.body.sessions.map((row) => [row.sessionId, row.rootId]), [['s1', ROOT_ID]]);
+  });
+
+  // The server refuses a desktop app that does not say its name, so one request without it stops the sync.
+  await t.test('every request names this app and its version', async () => {
+    const asked = new Set(fake.requests.map((r) => r.path.replace(/\/\d+/, '/1')));
+    for (const each of ['/_/sync/accounts', '/_/sync/status', '/_/sync/stream', '/_/sync/nodes', '/_/sync/nodes/1/content']) assert.ok(asked.has(each), `no request for ${each}`);
+    assert.deepEqual([...new Set(fake.requests.map((r) => r.client))], ['htmlclay/2.4.0']);
   });
 
   await t.test('a different key stops the sessions until the next configure', async () => {

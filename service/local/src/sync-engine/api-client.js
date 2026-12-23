@@ -23,12 +23,16 @@ function syncUrl(conn, suffix) {
   return `${conn.serverUrl}${base}${suffix}`;
 }
 
+// How a server tells this app from Hyperclay Local and from a person's own script. Go hands
+// over the app's version when it starts the service (cmd/htmlclay/service.go).
+const SYNC_CLIENT = `htmlclay/${process.env.HTMLCLAY_VERSION || 'dev'}`;
+
 /**
- * Auth headers for the connection. Protocol 1 carries only the API key;
- * protocol 2 adds the sync protocol marker and, when known, the account id.
+ * The headers of every request to the server: the API key and this app's name.
+ * Protocol 2 adds the sync protocol marker and, when known, the account id.
  */
 function authHeaders(conn, extra = {}) {
-  const headers = { 'X-API-Key': conn.apiKey, ...extra };
+  const headers = { 'X-API-Key': conn.apiKey, 'X-Sync-Client': SYNC_CLIENT, ...extra };
   if (conn.protocol === 2) {
     headers['X-Sync-Protocol'] = '2';
     if (conn.accountId != null) headers['X-Sync-Account-ID'] = String(conn.accountId);
@@ -192,7 +196,7 @@ async function getAccounts({ serverUrl, apiKey }) {
 
   try {
     return await apiFetch(url, {
-      headers: { 'X-API-Key': apiKey, 'X-Sync-Protocol': '2' }
+      headers: authHeaders({ apiKey, protocol: 2 })
     }, { errorPrefix: 'Account discovery failed' });
   } catch (error) {
     // An old server has no discovery route: no features are on, so every

@@ -507,7 +507,7 @@ func (a *app) syncFacts() (appcore.SyncFacts, []appcore.FolderFact, []appcore.Ev
 			switch {
 			case !enabled[row.FolderID]:
 				state = appcore.FolderSyncOff
-			case record.Paused || reason != "" || facts.KeyStopped:
+			case record.Paused || reason != "" || facts.KeyStopped || hasReport && report.Status == "error":
 				state = appcore.FolderSyncPaused
 			case hasReport && report.Conflicts > 0:
 				state = appcore.FolderSyncConflicts

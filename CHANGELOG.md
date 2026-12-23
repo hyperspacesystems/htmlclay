@@ -16,6 +16,10 @@ Releases before 1.9.0 are recorded in the ecosystem changelog at
 
 ### Fixed
 - When a whole list or section is added to an HTML file or deleted from it, version history names that list or section instead of an item inside a different one.
+- When syncing a folder stopped after an error, Settings says the folder is paused instead of "Up to date".
+
+### Changed
+- HTML Clay tells hyperclay.com its name and version when it syncs a folder, so the server can tell it apart from the older Hyperclay Local.
 
 ## [2.3.3] - 2026-12-19
 

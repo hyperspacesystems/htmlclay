@@ -301,6 +301,7 @@ func (r *serviceRunner) spawn() {
 	proc, ready, err := service.Start(context.Background(), service.Spec{
 		Command: command,
 		DataDir: r.dataDir,
+		Env:     []string{"HTMLCLAY_VERSION=" + version},
 		Log:     log,
 	}, secret, serviceSpawnTimeout)
 	if err != nil {

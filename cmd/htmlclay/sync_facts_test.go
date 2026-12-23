@@ -88,7 +88,12 @@ func TestM4SyncFacts(t *testing.T) {
 		if waitingOfKind(snapshot, appcore.WaitingFolderMissing) != 0 || waitingOfKind(snapshot, appcore.WaitingFileTooBig) != 1 {
 			t.Fatalf("waiting = %+v", snapshot.Waiting)
 		}
-		report(5, false, row(personal.FolderID, nil), row(team.FolderID, nil))
+		// The engine reports "error" only when it has stopped until the next start, such as after a server refused this app.
+		report(5, false, row(personal.FolderID, func(r *served.SyncSessionReport) { r.Status = "error" }), row(team.FolderID, nil))
+		if got := stateOf(personal.FolderID); got != appcore.FolderSyncPaused {
+			t.Fatalf("a stopped engine = %s", got)
+		}
+		report(6, false, row(personal.FolderID, nil), row(team.FolderID, nil))
 		if refusal := a.setSyncPaused(true); refusal != nil {
 			t.Fatal(refusal)
 		}

@@ -212,6 +212,29 @@ func TestServiceStartsWithFirstServedFolder(t *testing.T) {
 	waitForServiceGone(t, a, 10*time.Second)
 }
 
+// The service names itself to hyperclay.com with this app's version, which only Go knows.
+// A service that does not hear it says "dev".
+func TestServiceIsToldTheVersion(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the service here is a shell script")
+	}
+	said := filepath.Join(t.TempDir(), "said")
+	script := filepath.Join(t.TempDir(), "service")
+	if err := os.WriteFile(script, []byte("#!/bin/sh\nprintf %s \"$HTMLCLAY_VERSION\" > '"+said+"'\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HTMLCLAY_SERVICE_CMD", script)
+	home := evalTempHome(t)
+	dir := filepath.Join(home, "notes")
+	writeTestFile(t, filepath.Join(dir, "index.html"), servedTestDocument)
+	a := newServiceTestApp(t, home, t.TempDir())
+	serveThroughDo(t, a, "serve-1", dir, "notes")
+	waitFor(t, "the service to hear the version", func() bool {
+		heard, err := os.ReadFile(said)
+		return err == nil && string(heard) == version
+	})
+}
+
 func TestServiceKilledComesBack(t *testing.T) {
 	serviceRepoTarget(t)
 	home := evalTempHome(t)
