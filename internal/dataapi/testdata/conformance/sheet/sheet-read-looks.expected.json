@@ -1,0 +1,88 @@
+{
+  "title": "Book",
+  "sheets": [
+    {
+      "id": "s1",
+      "name": "Budget",
+      "cols": [
+        "lk-c0",
+        "lk-c1",
+        "lk-c2"
+      ],
+      "rows": [
+        {
+          "id": "lk-r1",
+          "cells": [
+            {
+              "v": "Head",
+              "style": "font-weight:bold;font-family:Georgia;font-size:14pt;vertical-align:top"
+            },
+            {
+              "v": "Up",
+              "style": "writing-mode:sideways-lr"
+            },
+            {
+              "v": "Down",
+              "style": "writing-mode:vertical-rl;text-orientation:upright"
+            }
+          ]
+        },
+        {
+          "id": "lk-r2",
+          "cells": [
+            {
+              "f": "=SEQUENCE(3)",
+              "v": 1,
+              "text": "€1.00"
+            },
+            {
+              "v": 1200,
+              "text": "£1,200",
+              "fmt": "£#,##0"
+            },
+            {
+              "v": 46095,
+              "text": "14/3/2026"
+            }
+          ]
+        },
+        {
+          "id": "lk-r3",
+          "cells": [
+            {
+              "v": 2,
+              "text": "€2.00"
+            },
+            {
+              "v": 3.5,
+              "text": "R$3.50",
+              "fmt": "R$#,##0.00"
+            },
+            {
+              "v": 46095.5,
+              "text": "14.3.2026 12:00",
+              "fmt": "d.m.yyyy h:mm"
+            }
+          ]
+        },
+        {
+          "id": "lk-r4",
+          "cells": [
+            {
+              "v": 3,
+              "text": "3.0",
+              "fmt": "0.0",
+              "style": "color:#cc0000"
+            }
+          ]
+        },
+        {
+          "id": "lk-r5",
+          "cells": [
+            "tucked"
+          ]
+        }
+      ]
+    }
+  ]
+}

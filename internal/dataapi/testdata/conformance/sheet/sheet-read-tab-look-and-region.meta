@@ -1,0 +1,5 @@
+tier: 1
+face: read
+token: api
+expect: ok
+note: a tab's color and hidden mark and the region block leave the read unchanged

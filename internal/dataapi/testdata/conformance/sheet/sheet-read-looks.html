@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<html><head><script type="application/json" data-rules-name="api" data-rules-version="2">{"title":"h1","sheets":"[items=sheets]@codec(sheet)"}</script></head><body><h1>Book</h1><main sap data-rev="12"><div items="sheets">
+<section item data-id="s1" data-pos="V"><h2 bind="name">Budget</h2><table grid><colgroup><col data-id="lk-c0" data-pos="G" fmt="€#,##0.00"><col data-id="lk-c1" data-pos="V" hidden><col data-id="lk-c2" data-pos="l" fmt="d/m/yyyy"></colgroup>
+<tbody>
+<tr data-id="lk-r1" data-pos="8"><td style="font-weight:bold;font-family:Georgia;font-size:14pt;vertical-align:top">Head</td><td style="writing-mode:sideways-lr">Up</td><td style="writing-mode:vertical-rl;text-orientation:upright">Down</td></tr>
+<tr data-id="lk-r2" data-pos="G"><td n f="=SEQUENCE(3)" v="1">€1.00</td><td n v="1200" fmt="£#,##0">£1,200</td><td n v="46095">14/3/2026</td></tr>
+<tr data-id="lk-r3" data-pos="V"><td n v="2" spill>€2.00</td><td n v="3.5" fmt="R$#,##0.00">R$3.50</td><td n v="46095.5" fmt="d.m.yyyy h:mm">14.3.2026 12:00</td></tr>
+<tr data-id="lk-r4" data-pos="d"><td n v="3" fmt="0.0" spill style="color:#cc0000">3.0</td></tr>
+<tr data-id="lk-r5" data-pos="l" hidden><td>tucked</td></tr>
+</tbody><template rules>
+<rule data-id="lk-k1" data-pos="G" kind="chart" range="E2:J14" source="A1:C4" type="line" title="Sales" x-title="Month" y-title="Euros &amp; more" labels legend="bottom" colors="#4a90e2,#e94e77"></rule>
+<rule data-id="lk-k2" data-pos="V" kind="chart" range="E16:J28" source="A1:B4" type="pie" legend="none"></rule>
+</template></table></section>
+</div></main></body></html>
