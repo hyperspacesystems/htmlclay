@@ -1,0 +1,33 @@
+{
+  "title": "Book",
+  "sheets": {
+    "sheet": "Budget",
+    "range": "C2:C3",
+    "cols": [
+      "cc"
+    ],
+    "rows": [
+      {
+        "id": "r2",
+        "cells": [
+          {
+            "f": "=B2/B$5",
+            "v": 0.8,
+            "text": "80%"
+          }
+        ]
+      },
+      {
+        "id": "r3",
+        "cells": [
+          {
+            "f": "=B3/B$5",
+            "v": 0.2,
+            "text": "20%"
+          }
+        ]
+      }
+    ],
+    "stale": true
+  }
+}

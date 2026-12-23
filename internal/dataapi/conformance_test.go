@@ -129,6 +129,8 @@ func loadConformance(t testing.TB) *conformanceCorpus {
 	// fb2157c). Use the synced reference cases until it catches up.
 	loadSyncedCases(t, corpus, filepath.Join("sheet", "sheet-*delete*.meta"), "patch", 15)
 	loadSyncedCases(t, corpus, filepath.Join("sheet", "sheet-patch-*.meta"), "patch", 32)
+	loadSyncedCases(t, corpus, filepath.Join("sheet", "sheet-read-range-*.meta"), "read", 7)
+	loadSyncedCases(t, corpus, filepath.Join("sheet", "sheet-read-*look*.meta"), "read", 2)
 	loadSyncedCases(t, corpus, filepath.Join("cases", "write-stale-*.meta"), "write", 18)
 	loadSyncedCases(t, corpus, filepath.Join("cases", "write-meta-*.meta"), "write", 2)
 	return corpus
@@ -159,6 +161,12 @@ func loadSyncedCases(t testing.TB, corpus *conformanceCorpus, pattern, face stri
 				meta.token = value
 			case "expect":
 				meta.expect = value
+			case "query":
+				query, err := decodeJSON(value)
+				if err != nil {
+					t.Fatalf("%s: query: %v", path, err)
+				}
+				meta.query = query
 			case "note", "":
 			default:
 				t.Fatalf("%s: unsupported metadata %q", path, key)

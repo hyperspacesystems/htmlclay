@@ -1,0 +1,16 @@
+{
+  "title": "Book",
+  "sheets": {
+    "sheet": "Budget",
+    "range": "C2:C3",
+    "values": [
+      [
+        0.8
+      ],
+      [
+        0.2
+      ]
+    ],
+    "stale": true
+  }
+}

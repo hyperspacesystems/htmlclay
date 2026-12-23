@@ -168,6 +168,9 @@ func (sheetCodec) Read(d *Document, node *html.Node, ctx CodecContext) (Value, e
 		if err := spreadJSON(obj, read); err != nil {
 			return nil, err
 		}
+		if tab.sheet.Stale {
+			obj.Set("stale", true)
+		}
 		return obj, nil
 	}
 
