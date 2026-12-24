@@ -17,6 +17,9 @@ import (
 
 const page = `<!DOCTYPE html><html><head><title>Notes</title><script src="https://clayjs.com/v1/clay.js"></script></head><body><ul><li>milk</li></ul><button onclick="add()">Add</button></body></html>`
 
+// keptLines are what HTML Clay adds to a page with the first data somebody adds to it.
+const keptLines = `<script type="application/json" merge="claude" clay="live kept" live-at="0123456789abcdef:1:0011223344556677">{"docs":{"votes/ann":{"n":1}}}</script><script src="https://clayjs.com/v1/artifact.js" data-calls="db"></script>`
+
 func openStore(t *testing.T) *Store {
 	t.Helper()
 	s, created, err := Open(filepath.Join(t.TempDir(), "trust"))
@@ -97,6 +100,12 @@ func TestTiers(t *testing.T) {
 		{name: "an allowed Unknown document whose code changed",
 			setup: func(s *Store) { s.Allow(doc, hashOf(t, page)) },
 			in:    Input{Downloaded: true, Data: []byte(strings.Replace(page, "add()", "add(1)", 1))}, tier: Unknown, reason: ReasonDownloaded},
+		// Catches: a page a person allowed that asks again after the first vote.
+		{name: "an allowed Unknown document that got its first vote",
+			setup: func(s *Store) { s.Allow(doc, hashOf(t, page)) },
+			in:    Input{Downloaded: true, Data: []byte(strings.Replace(page, "</head>", keptLines+"</head>", 1))}, tier: Unknown, reason: ReasonDownloaded, allowed: true},
+		{name: "a signed document that got its first vote",
+			in: Input{Data: []byte(strings.Replace(signedPage, "</head>", keptLines+"</head>", 1)), Keys: keys, Downloaded: true}, tier: Ecosystem, reason: ReasonSigned},
 		{name: "a stored Don't allow even in developer mode",
 			setup: func(s *Store) { s.Deny(doc) },
 			in:    Input{Developer: true}, tier: Unknown, reason: ReasonUnrecorded, denied: true},

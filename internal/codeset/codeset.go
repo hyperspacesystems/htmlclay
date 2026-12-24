@@ -32,6 +32,11 @@ const Version = "clay-codeset-v1"
 // signature. It is never part of the code set.
 const SignatureMeta = "clay-signature"
 
+// artifactScript answers the calls to Claude in a page Claude wrote. HTML Clay
+// writes the line that loads it into such a page, with the first data somebody
+// adds there (the service's kept-data.js).
+const artifactScript = "https://clayjs.com/v1/artifact.js"
+
 // MaxDocument is the largest document Of reads, HTML Clay's own save limit.
 const MaxDocument = 50 << 20
 
@@ -121,6 +126,9 @@ func (w *walker) walk(n *html.Node, inHead bool) {
 			}
 			return
 		}
+		if isArtifactLine(n, tag) {
+			return
+		}
 		w.element(n, tag)
 		if n.DataAtom == atom.Head && n.Namespace == "" {
 			inHead = true
@@ -140,6 +148,22 @@ func isSignatureMeta(n *html.Node, tag string) bool {
 	}
 	for _, a := range n.Attr {
 		if name := attrName(a); name != "name" && name != "content" {
+			return false
+		}
+	}
+	return true
+}
+
+// isArtifactLine reports whether n is the line HTML Clay adds, and nothing more.
+// It is not part of the code set: counting it would take back what a person
+// allowed, although nobody changed the page. Any other attribute, or text in
+// it, makes it a script like any other.
+func isArtifactLine(n *html.Node, tag string) bool {
+	if tag != "script" || n.Namespace != "" || n.FirstChild != nil || attr(n, "src") != artifactScript {
+		return false
+	}
+	for _, a := range n.Attr {
+		if name := attrName(a); name != "src" && name != "data-calls" {
 			return false
 		}
 	}

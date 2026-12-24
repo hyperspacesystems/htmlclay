@@ -117,7 +117,7 @@ func findSap(doc *html.Node) sapScope {
 func (w *walkerV2) walk(n *html.Node, st sapState) {
 	if n.Type == html.ElementNode {
 		tag := tagName(n)
-		if isSignatureMeta(n, tag) {
+		if isSignatureMeta(n, tag) || isArtifactLine(n, tag) {
 			return
 		}
 		if n.Namespace == "" {
