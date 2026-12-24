@@ -53,6 +53,12 @@ func CursorFrame(seq int64, resync bool) []byte {
 	return buf.Bytes()
 }
 
+// NamedFrame builds one SSE frame with an event name. data is JSON on one line. It
+// carries no id: a client that missed it reads the whole state again.
+func NamedFrame(name string, data []byte) []byte {
+	return []byte("event: " + name + "\ndata: " + string(data) + "\n\n")
+}
+
 // ParseLastEventID reads the client's resume point from the Last-Event-ID
 // header or the lastEventId query parameter, and answers 0 when it is absent,
 // malformed or negative.

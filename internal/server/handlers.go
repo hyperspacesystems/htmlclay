@@ -150,8 +150,15 @@ const maxSaveIDLen = 128
 // empty fields: a body carrying `"name": "", "size": 0` describes a zero-byte file
 // with no name, which is a worse answer than saying nothing about any document.
 type hostMeta struct {
-	Spec       int      `json:"spec"`
-	Extensions []string `json:"extensions"`
+	Spec       int           `json:"spec"`
+	Extensions []string      `json:"extensions"`
+	Document   *hostDocument `json:"document,omitempty"`
+}
+
+// hostDocument is what the tokenless address says about one page, and only about a
+// page people add data to: whether they can here.
+type hostDocument struct {
+	Writable bool `json:"writable"`
 }
 
 type fileMeta struct {
@@ -600,7 +607,11 @@ func (s *Server) serveRegistered(w http.ResponseWriter, r *http.Request, f *sess
 	// served carries the durable id; the bytes on disk never do. Injecting the
 	// tracked id over whatever disk holds is also model B′'s self-heal: a file
 	// whose id was stripped or replaced externally is re-anchored on the next serve.
-	served := s.projectForServe(w, r, data)
+	shown := data
+	if r.Header.Get("Clay-Source") != "1" && specwire.IsPageLoad(r) && utf8.Valid(data) {
+		shown = s.withFileData(r.Context(), f, key, data)
+	}
+	served := s.projectForServe(w, r, shown)
 	if r.Header.Get("Clay-Source") != "1" && utf8.Valid(served) {
 		if record, ok, err := s.versions.PageStateFor(key, f.AbsPath, versions.Hash(data)); err == nil && ok {
 			served = []byte(pageadmission.InsertPageTag(string(served), record.Tag))
@@ -1882,17 +1893,20 @@ func atomicWriteFile(targetPath string, data []byte) error {
 // losing every capability this host does offer.
 //
 // The `document` block is the only part a host ever withholds, and this route
-// withholds it always: a caller holding a token has a per-document route to ask
-// on. Omission is the conforming answer, and §5 is explicit that a client reads a
+// withholds it from every page but one that keeps data people add (file_data.go): a
+// caller holding a token has a per-document route to ask on. Omission is the conforming answer, and §5 is explicit that a client reads a
 // missing block as the absence of a version stamp and nothing more. What must
 // never happen here is a 404 for a per-document reason, which is why this handler
 // has no path to one: a 404 tells a client the whole host is spec-unaware.
 func (s *Server) handleHostMeta(w http.ResponseWriter, r *http.Request) {
+	meta := hostMeta{Spec: specVersion, Extensions: s.extensions()}
+	if _, keeps, writable := s.keepsFileData(r); keeps {
+		meta.Extensions = append(append([]string(nil), meta.Extensions...), "live-data")
+		sort.Strings(meta.Extensions)
+		meta.Document = &hostDocument{Writable: writable}
+	}
 	noStoreJSON(w)
-	json.NewEncoder(w).Encode(hostMeta{
-		Spec:       specVersion,
-		Extensions: s.extensions(),
-	})
+	json.NewEncoder(w).Encode(meta)
 }
 
 func (s *Server) handleMeta(w http.ResponseWriter, r *http.Request) {

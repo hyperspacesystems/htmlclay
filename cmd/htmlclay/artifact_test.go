@@ -1,9 +1,13 @@
 package main
 
 import (
+	"bufio"
+	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -12,6 +16,8 @@ import (
 	"time"
 
 	"github.com/panphora/htmlclay/internal/appcore"
+	"github.com/panphora/htmlclay/internal/server"
+	"github.com/panphora/htmlclay/internal/versions"
 )
 
 // artifactPage is a page as Claude writes it: it keeps votes through window.claude and knows nothing of HTML Clay.
@@ -28,6 +34,7 @@ type artifactApp struct {
 	server *httptest.Server
 	host   string
 	path   string
+	url    string
 	votes  int
 }
 
@@ -43,7 +50,8 @@ func openArtifacts(t *testing.T, home, dir, cfg string) *artifactApp {
 	waitForServiceState(t, a, appcore.ServiceRunning, 20*time.Second)
 	server := httptest.NewServer(http.HandlerFunc(a.serveHost))
 	t.Cleanup(server.Close)
-	return &artifactApp{app: a, server: server, host: servedHostName("team", servedTestPort), path: path}
+	host := servedHostName("team", servedTestPort)
+	return &artifactApp{app: a, server: server, host: host, path: path, url: "http://" + host + "/lunch.html"}
 }
 
 func newArtifacts(t *testing.T) *artifactApp {
@@ -53,7 +61,7 @@ func newArtifacts(t *testing.T) *artifactApp {
 	return openArtifacts(t, home, filepath.Join(home, "team"), t.TempDir())
 }
 
-func (a *artifactApp) document() string { return "http://" + a.host + "/lunch.html" }
+func (a *artifactApp) document() string { return a.url }
 
 func (a *artifactApp) file(t *testing.T) string {
 	t.Helper()
@@ -67,7 +75,7 @@ func (a *artifactApp) file(t *testing.T) string {
 // shown is the page as a browser loads it.
 func (a *artifactApp) shown(t *testing.T) string {
 	t.Helper()
-	rec := servedRequest(t, a.app, http.MethodGet, a.host, "/lunch.html", "", map[string]string{"Sec-Fetch-Dest": "document", "Sec-Fetch-Mode": "navigate"})
+	rec := servedRequest(t, a.app, http.MethodGet, a.host, strings.TrimPrefix(a.url, "http://"+a.host), "", map[string]string{"Sec-Fetch-Dest": "document", "Sec-Fetch-Mode": "navigate"})
 	if rec.Code != http.StatusOK {
 		t.Fatalf("the page = %d %s", rec.Code, rec.Body.String())
 	}
@@ -174,6 +182,7 @@ func TestArtifactSaves(t *testing.T) {
 
 // stop closes HTML Clay, as at the end of a day.
 func (a *artifactApp) stop() {
+	a.rt.ls.SaveFileData()
 	a.service.close()
 	a.served.Close()
 	a.service, a.served = nil, nil
@@ -302,4 +311,141 @@ func TestArtifactOutsideRewrite(t *testing.T) {
 		}
 		a.settled(t, "Lunch, second version", "ann")
 	})
+}
+
+// openArtifactByItself opens the page the way a double click does, in no served folder. store is the version history of
+// an earlier run.
+func openArtifactByItself(t *testing.T, home string, store *versions.Store) *artifactApp {
+	t.Helper()
+	path := filepath.Join(home, "Downloads", "lunch.html")
+	if _, err := os.Stat(path); err != nil {
+		writeTestFile(t, path, artifactPage("Lunch"))
+	}
+	a := newServiceTestApp(t, home, t.TempDir())
+	if store != nil {
+		a.rt.versions, a.rt.ls = store, server.NewLiveSync(store, a.rt.logger)
+	}
+	a.rt.ls.SetPageConverter(a.service.convertPage)
+	a.rt.ls.SetFileData(a.service.keepFileData)
+	opened := ""
+	a.rt.launchBrowser = func(target string) error { opened = target; return nil }
+	if refusal := a.openPath(path); refusal != nil {
+		t.Fatalf("the page was not opened: %+v", refusal)
+	}
+	target, err := url.Parse(opened)
+	if err != nil || target.Host == "" {
+		t.Fatalf("the page opened at %q", opened)
+	}
+	host := httptest.NewServer(http.HandlerFunc(a.serveHost))
+	t.Cleanup(host.Close)
+	return &artifactApp{app: a, server: host, host: target.Host, path: path, url: "http://" + target.Host + target.EscapedPath()}
+}
+
+// listen opens the stream of one tab. heard gets the data of every named event the page listens to.
+func (a *artifactApp) listen(t *testing.T, client string) (heard chan string, closeTab func()) {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	query := url.Values{"document-url": {a.document()}, "lane": {"live"}, "resume-id": {client}, "client-id": {client}}
+	request, _ := http.NewRequestWithContext(ctx, http.MethodGet, a.server.URL+"/_/sync?"+query.Encode(), nil)
+	request.Host = a.host
+	request.Header.Set("Sec-Fetch-Site", "same-origin")
+	response, err := http.DefaultClient.Do(request)
+	if err != nil || response.StatusCode != http.StatusOK {
+		t.Fatalf("the stream of a tab: %v %v", response, err)
+	}
+	heard = make(chan string, 64)
+	go func() {
+		defer response.Body.Close()
+		lines := bufio.NewScanner(response.Body)
+		for event := ""; lines.Scan(); {
+			if name, ok := strings.CutPrefix(lines.Text(), "event: "); ok {
+				event = name
+			} else if data, ok := strings.CutPrefix(lines.Text(), "data: "); ok && strings.HasPrefix(event, "data") {
+				heard <- data
+			}
+		}
+	}()
+	return heard, cancel
+}
+
+func TestArtifactOpenedByItself(t *testing.T) {
+	serviceRepoTarget(t)
+	home := evalTempHome(t)
+	a := openArtifactByItself(t, home, nil)
+	page := a.file(t)
+
+	// Catches: a page that is shown without the lines, or a file that changes because somebody opened it.
+	if shown := a.shown(t); !strings.Contains(shown, `merge="claude" clay="live kept"`) || !strings.Contains(shown, `data-calls="db user"`) || a.file(t) != page {
+		t.Fatalf("the shown page lacks the lines, or the file changed:\n%s", shown)
+	}
+	// Catches: a page that is told to keep its data in this browser, because the host does not say that it keeps it.
+	_, meta := sheetRoomCall(t, a.server, a.host, a.document(), http.MethodGet, "/_/meta", "", nil)
+	if document, _ := meta["document"].(map[string]any); !strings.Contains(fmt.Sprint(meta["extensions"]), "live-data") || document["writable"] != true {
+		t.Fatalf("the host says %v, want live data that can be written", meta)
+	}
+
+	// Catches: two tabs of which one overwrites what the other added.
+	_, closeAna := a.listen(t, "ana")
+	ben, closeBen := a.listen(t, "ben")
+	a.vote(t, "ana", "ann")
+	a.vote(t, "ben", "bob")
+	if docs, _ := a.data(t, "ana"); len(docs) != 2 {
+		t.Fatalf("the room holds %v, want the votes of both tabs", docs)
+	}
+	// Catches: a tab that shows the votes of the other one only after a reload.
+	select {
+	case data := <-ben:
+		if !holds(data, "ann") {
+			t.Fatalf("the other tab heard %s, want the vote", data)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("the other tab never heard of the vote")
+	}
+	within(t, 12*time.Second, "the file lacks the votes while the tabs are open", func() bool { return holds(a.file(t), "ann", "bob") })
+	if left := artifactLines.ReplaceAllString(a.file(t), ""); left != page {
+		t.Fatalf("the file without its two lines is not the page Claude wrote:\n%q", left)
+	}
+
+	// Catches: votes that are lost when Claude Code writes the file, the saved ones and one that is only in the room.
+	a.vote(t, "ana", "cy")
+	writeTestFile(t, a.path, artifactPage("Lunch, second version"))
+	a.settled(t, "Lunch, second version", "ann", "bob")
+	within(t, 12*time.Second, "a vote that was only in the room is lost", func() bool { return holds(a.file(t), "ann", "bob", "cy") })
+	a.quiet(t, 3000)
+
+	// Catches: a vote that is lost when the last tab closes before the save.
+	store := a.rt.versions
+	before, _, _ := store.Count(a.path, []byte(a.file(t)))
+	a.vote(t, "ben", "dee")
+	closeAna()
+	closeBen()
+	within(t, 3*time.Second, "the last vote is lost with the tabs", func() bool { return holds(a.file(t), "ann", "bob", "cy", "dee") })
+	// Catches: a history that holds only votes, because every save of a vote makes a version.
+	if after, _, _ := store.Count(a.path, []byte(a.file(t))); before < 2 || after != before {
+		t.Fatalf("a save with only new data made a version: %d, then %d", before, after)
+	}
+
+	// Catches: votes that are lost when Claude Code writes the file while the app is closed.
+	a.stop()
+	writeTestFile(t, a.path, artifactPage("Lunch, third version"))
+	time.Sleep(1200 * time.Millisecond)
+	a = openArtifactByItself(t, home, store)
+	if shown := a.shown(t); !holds(shown, "ann", "bob", "cy", "dee") || !strings.Contains(shown, "Lunch, third version") {
+		t.Fatalf("the new version is shown without the votes:\n%s", shown)
+	}
+	a.settled(t, "Lunch, third version", "ann", "bob", "cy", "dee")
+
+	// Catches: half a page that is taken for a new version and written back, because somebody opened it in the middle.
+	next := artifactPage("Lunch, fourth version")
+	writeTestFile(t, a.path, next[:strings.Index(next, "const user")])
+	time.Sleep(1200 * time.Millisecond)
+	a.shown(t)
+	if holds(a.file(t), "ann") {
+		t.Fatalf("half a page was written back:\n%s", a.file(t))
+	}
+	writeTestFile(t, a.path, next)
+	time.Sleep(1200 * time.Millisecond)
+	a.shown(t)
+	a.settled(t, "Lunch, fourth version", "ann", "bob", "cy", "dee")
 }

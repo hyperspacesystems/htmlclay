@@ -703,6 +703,7 @@ func (a *app) shutdownNow() {
 
 	// Ask every open sheet to save what it holds, while the server still takes saves.
 	a.rt.ls.FlushOpenSheets(server.FlushWait)
+	a.rt.ls.SaveFileData()
 
 	// Close the shared live-sync streams once, before the HTTP drain, so graceful
 	// shutdown does not wait on open SSE connections.

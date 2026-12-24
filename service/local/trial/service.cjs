@@ -32,6 +32,7 @@ const { writeContexts } = require('../src/main/write-contexts.js');
 const { documentEtag } = require('../src/main/spec-wire.js');
 const { logicalBytes } = require('../src/main/page-state-store.js');
 const { withLines, pagesWithKept } = require('../src/main/kept-data.js');
+const { createFileRooms, keptCatchUp } = require('../src/main/file-rooms.js');
 const { newestVersionFiles } = require('../src/main/page-rebase.js');
 const { loadCheckpoint } = require('../src/main/utils/page-api.js');
 const { setConnection, getConnection } = require('./go-process.cjs');
@@ -64,7 +65,7 @@ const RECOVER_ATTEMPTS = 20;
 const RECOVER_DELAY_MS = 500;
 // The room-owning public routes Go forwards arrive under this prefix.
 const ROUTE_PREFIX = '/v1/route';
-const SUPERVISOR_PATHS = new Set(['/v1/flush', '/v1/peer', '/v1/snapshot/take', '/v1/checkpoint-wait', '/v1/roots', '/v1/blockeditor/catch-up', '/v1/blockeditor/fold']);
+const SUPERVISOR_PATHS = new Set(['/v1/flush', '/v1/peer', '/v1/snapshot/take', '/v1/checkpoint-wait', '/v1/roots', '/v1/blockeditor/catch-up', '/v1/blockeditor/fold', '/v1/file-data']);
 
 // The consultation a piece of room code is running for, so the authority's
 // recovered-copy writer knows where its artifact goes.
@@ -1201,10 +1202,16 @@ function createTrialService({
   // file a save of it writes; Go stores both under the file's lock.
   handlers.set('/v1/blockeditor/catch-up', (body, reply) => {
     try {
-      reply(catchUpAnswer(body));
+      reply(keptCatchUp(body) ?? catchUpAnswer(body));
     } catch (error) {
       reply({ kind: 'pending', code: 'failed', message: failedWith(error) });
     }
+  });
+
+  // The data people add to a page file that is in no served folder (POST /v1/file-data). Go stores what this answers.
+  const fileRooms = createFileRooms();
+  handlers.set('/v1/file-data', (body, reply) => {
+    fileRooms.answer(body).then(reply, (error) => reply({ error: failedWith(error) }, 500));
   });
 
   // Go folds the stored history of a page file no tab has open

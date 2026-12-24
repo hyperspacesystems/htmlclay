@@ -43,6 +43,8 @@ const (
 	// catchUpBodyLimit is the largest catch-up answer: a page state at its 4 MB cap
 	// and the file a save of it writes, after JSON escaping.
 	catchUpBodyLimit = 24 << 20
+	// fileDataBodyLimit is the largest answer about a page with data: the page itself.
+	fileDataBodyLimit = 64 << 20
 )
 
 // errAnswerTooLarge is a service answer longer than its call reads.
@@ -506,6 +508,21 @@ func (r *serviceRunner) foldPage(ctx context.Context, tag string) (server.PageFo
 	if errors.Is(err, errAnswerTooLarge) {
 		return server.PageFold{Kind: "unchanged", Code: "answer-too-large"}, nil
 	}
+	return answer, err
+}
+
+// keepFileData asks about the data people add to a page file in no served folder
+// (server.FileDataKeeper), starting the service when nothing else needs it.
+func (r *serviceRunner) keepFileData(ctx context.Context, request server.FileDataRequest) (server.FileDataAnswer, error) {
+	var answer server.FileDataAnswer
+	if !r.enabled() {
+		return answer, errNoService
+	}
+	r.holdForCatchUp()
+	if !r.waitReady(catchUpStart) {
+		return answer, errNoService
+	}
+	err := r.callLimited(ctx, "/v1/file-data", request, &answer, fileDataBodyLimit)
 	return answer, err
 }
 

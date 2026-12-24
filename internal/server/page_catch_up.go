@@ -243,6 +243,9 @@ func (c *pageCatchUps) run(store *versions.Store, f *session.File, key string, d
 	if err != nil || !ok {
 		return data
 	}
+	if keptTag.MatchString(base.Tag) && !fileSettled(f, data) {
+		return data
+	}
 	stamp := base.StateHash + "|" + versions.Hash(data)
 	if c.stillWaiting(key, stamp) {
 		return data
@@ -279,26 +282,9 @@ func (c *pageCatchUps) run(store *versions.Store, f *session.File, key string, d
 			return data
 		}
 		record := versions.NewPageStateRecord(versions.Hash(saved), base.Generation, answer.Tag)
-		if err := store.PreparePageState(key, f.AbsPath, versions.Hash(data), record); err != nil {
-			logger.Printf("Could not store the page state of %s: %v", f.RelPath, err)
+		if !c.publish(store, f, key, data, saved, record, true, beforeWrite, logger) {
 			return data
 		}
-		if _, err := store.Backup(key, f.AbsPath, saved); err != nil {
-			logger.Printf("Backup of %s failed: %v", f.RelPath, err)
-		}
-		if beforeWrite != nil {
-			beforeWrite(f.AbsPath, saved)
-		}
-		if err := atomicWriteFile(f.AbsPath, saved); err != nil {
-			logger.Printf("Could not save %s after taking in an outside edit: %v", f.RelPath, err)
-			return data
-		}
-		if err := store.SettlePageState(key, f.AbsPath, saved); err != nil {
-			logger.Printf("Could not settle page state for %s: %v", f.RelPath, err)
-		}
-		f.RecordServerWrite(versions.Hash(saved))
-		f.NoteWriteByThisHost()
-		f.NoteWriteFromOutsideTabs()
 		c.wrote(key, writer, record.StateHash)
 		return saved
 	default:
@@ -310,6 +296,40 @@ func (c *pageCatchUps) run(store *versions.Store, f *session.File, key string, d
 		}
 	}
 	return data
+}
+
+// publish writes saved in the place of data, the bytes on disk, with the page state
+// record: record, version, write, settle. It reports false and leaves the file alone
+// when that failed, or when another program wrote it since data was read. Caller
+// holds f.Lock.
+func (c *pageCatchUps) publish(store *versions.Store, f *session.File, key string, data, saved []byte, record versions.PageStateRecord, version bool, beforeWrite func(string, []byte), logger *logging.Logger) bool {
+	if err := store.PreparePageState(key, f.AbsPath, versions.Hash(data), record); err != nil {
+		logger.Printf("Could not store the page state of %s: %v", f.RelPath, err)
+		return false
+	}
+	if version {
+		if _, err := store.Backup(key, f.AbsPath, saved); err != nil {
+			logger.Printf("Backup of %s failed: %v", f.RelPath, err)
+		}
+	}
+	if current, err := os.ReadFile(f.AbsPath); err != nil || !bytes.Equal(current, data) {
+		logger.Printf("%s was written again, so its new version is looked at first", f.RelPath)
+		return false
+	}
+	if beforeWrite != nil {
+		beforeWrite(f.AbsPath, saved)
+	}
+	if err := atomicWriteFile(f.AbsPath, saved); err != nil {
+		logger.Printf("Could not save %s after taking in an outside edit: %v", f.RelPath, err)
+		return false
+	}
+	if err := store.SettlePageState(key, f.AbsPath, saved); err != nil {
+		logger.Printf("Could not settle page state for %s: %v", f.RelPath, err)
+	}
+	f.RecordServerWrite(versions.Hash(saved))
+	f.NoteWriteByThisHost()
+	f.NoteWriteFromOutsideTabs()
+	return true
 }
 
 // catchUpLocked is run for this site's writes, which publish the bytes it
@@ -327,6 +347,7 @@ func (s *Server) catchUpForRead(f *session.File, key string, data []byte) []byte
 		docURL := s.documentURLFor(f)
 		s.coord.publishExternalChange(f, fmt.Sprintf("%s changed on disk outside this tab", f.BaseName()), s.forBrowserFile(f, out, key, docURL), specwire.Etag(out))
 		f.RecordStableObservation(versions.Hash(out))
+		s.ls.data.changedOutside(f)
 	}
 	return out
 }

@@ -897,6 +897,7 @@ func (a *app) startRuntime() {
 	if a.service.enabled() {
 		a.rt.ls.SetPageConverter(a.service.convertPage)
 		a.rt.ls.SetPageFolder(a.service.foldPage)
+		a.rt.ls.SetFileData(a.service.keepFileData)
 	}
 
 	a.rt.logger.Printf("Runtime ready (home=%s)", a.rt.home)

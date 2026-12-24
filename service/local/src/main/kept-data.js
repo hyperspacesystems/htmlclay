@@ -12,9 +12,12 @@ const artifact = () => require('@panphora/clayjs/server/artifact');
 const checkpoint = () => require('@panphora/clayjs/server/checkpoint');
 const rooms = () => require('@panphora/clayjs/server/rooms');
 
+const callsIn = (html) => artifact().artifactIn(html)?.calls ?? [];
+const asksClaude = (html) => callsIn(html).length > 0;
+
 // The page as it is shown: with the tag for its data and the script that answers its calls to Claude.
 function withLines(html) {
-  const calls = artifact().artifactIn(html)?.calls ?? [];
+  const calls = callsIn(html);
   return calls.length ? artifact().addArtifactLines(html, { calls }).html : html;
 }
 
@@ -111,4 +114,4 @@ async function pagesWithKept(rootPath) {
   return found;
 }
 
-module.exports = { withLines, keptTags, keptNames, joinKept, joinData, pageOnly, readKept, pagesWithKept };
+module.exports = { withLines, asksClaude, keptTags, keptNames, joinKept, joinData, pageOnly, readKept, pagesWithKept };

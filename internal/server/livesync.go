@@ -129,6 +129,11 @@ type subscriber struct {
 	// server-recorded cursor.
 	resumeID string
 
+	// client and conn name a tab that takes part in the data of its page (file_data.go).
+	client string
+	conn   string
+	opened time.Time
+
 	// removed is set once by the coordinator so remove and eviction are
 	// idempotent for one subscriber. Guarded by streamCoordinator.mu.
 	removed bool
@@ -1411,6 +1416,9 @@ func (s *Server) handleLiveSyncStream(w http.ResponseWriter, r *http.Request) {
 		end:         newStreamEnd(),
 		lastEventID: parseLastEventID(r),
 		resumeID:    resumeID,
+		client:      r.URL.Query().Get("client-id"),
+		conn:        randomID(),
+		opened:      time.Now(),
 	}
 
 	// The subscriber is registered BEFORE the headers are flushed, so nothing that
@@ -1421,6 +1429,7 @@ func (s *Server) handleLiveSyncStream(w http.ResponseWriter, r *http.Request) {
 	f.Lock()
 	baseline, replay, resync := s.coord.add(sub, f)
 	f.Unlock()
+	defer s.fileTabLeft(f, sub.client)
 	defer s.coord.remove(sub, f)
 
 	w.Header().Set("Content-Type", "text/event-stream")

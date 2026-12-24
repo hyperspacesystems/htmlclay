@@ -2,6 +2,7 @@ package server
 
 import (
 	"github.com/panphora/htmlclay/internal/logging"
+	"github.com/panphora/htmlclay/internal/session"
 	"github.com/panphora/htmlclay/internal/versions"
 )
 
@@ -14,6 +15,7 @@ type LiveSync struct {
 	hub     *hub
 	watcher *watcher
 	coord   *streamCoordinator
+	data    *fileDataStore
 }
 
 // NewLiveSync builds the shared live-sync runtime. It takes the backup store
@@ -26,7 +28,9 @@ func NewLiveSync(store *versions.Store, logger *logging.Logger) *LiveSync {
 	co := newStreamCoordinator(h, wt)
 	wt.coord = co
 	h.startJanitor()
-	return &LiveSync{hub: h, watcher: wt, coord: co}
+	data := &fileDataStore{open: map[*session.File]*openFileData{}, known: map[*session.File]lookedAt{}}
+	wt.afterExternalWrite(func(f *session.File, _ string, _ []byte) { data.changedOutside(f) })
+	return &LiveSync{hub: h, watcher: wt, coord: co, data: data}
 }
 
 // Shutdown stops the watcher and closes every SSE stream across all sites. Call
