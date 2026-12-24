@@ -38,6 +38,16 @@ func TestProjectRuntimeHTMLWithoutDescriptor(t *testing.T) {
 	}
 }
 
+// Catches: a page Claude wrote that loads the script for its votes from the internet, so that it keeps nothing without a
+// connection.
+func TestTheScriptForPagesClaudeWroteIsOnThisComputer(t *testing.T) {
+	source := []byte(`<html><head><script src="https://clayjs.com/v1/artifact.js" data-calls="db user"></script></head><body></body></html>`)
+	projection := ProjectRuntimeHTML(source, Options{Releases: Releases, SelectedVersion: Selected})
+	if local := LocalPrefix + Selected + "/artifact.js"; !strings.Contains(projection.HTML, `<script src="`+local+`" data-calls="db user">`) {
+		t.Fatalf("the page does not load %s: %s", local, projection.HTML)
+	}
+}
+
 // An alias is a public URL the release carries a copy of, so a page naming only that URL
 // is projected onto this host's copy of it.
 func TestProjectRuntimeHTMLProjectsEveryAlias(t *testing.T) {
