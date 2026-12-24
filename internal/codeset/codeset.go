@@ -171,10 +171,11 @@ func isArtifactLine(n *html.Node, tag string) bool {
 }
 
 // isKeptTag reports whether n holds what people added to a page Claude wrote,
-// and nothing more. ClayJS takes no page tool from it, so an entry that looks
-// like one is data, as is half an emoji of a title that a page cut short.
+// with or without an account, and nothing more. ClayJS takes no page tool from
+// it, so an entry that looks like one is data, as is half an emoji of a title
+// that a page cut short.
 func isKeptTag(n *html.Node, tag string) bool {
-	if tag != "script" || n.Namespace != "" || attr(n, "type") != "application/json" || attr(n, "merge") != "claude" {
+	if tag != "script" || n.Namespace != "" || attr(n, "type") != "application/json" || !slices.Contains([]string{"claude", "claude-visitors"}, attr(n, "merge")) {
 		return false
 	}
 	return !slices.ContainsFunc(n.Attr, func(a html.Attribute) bool {

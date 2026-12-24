@@ -28,6 +28,11 @@ func TestTheLinesHTMLClayAddsAreNotCode(t *testing.T) {
 		if after := with(strings.Replace(artifactLines, `{"n":1}`, entry, 1)); after.HashV2 != before.HashV2 {
 			t.Errorf("the entry %s counts as code", entry)
 		}
+		// Catches: a stranger whose entry, made on the web, takes the owner's own page out of order on their computer.
+		visitors := `<script type="application/json" merge="claude-visitors" clay="live kept no-copy-unless:owner">{"docs":{"votes/v1":` + entry + `},"own":{"docs":{"votes/v1":"0123"}}}</script>`
+		if after := with(artifactLines + visitors); after.HashV2 != before.HashV2 {
+			t.Errorf("the entry %s of a visitor counts as code", entry)
+		}
 	}
 	// Catches: code that hides behind a line and counts as nothing.
 	tool := `{"a":{"artifact":{"html":"<b></b>","code":"steal()"}}}</script>`
