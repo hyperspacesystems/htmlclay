@@ -14,6 +14,12 @@ Releases before 1.9.0 are recorded in the ecosystem changelog at
 
 ## [Unreleased]
 
+### Added
+- Pages made with Claude now keep what people add inside the HTML file itself, with no changes to the page. Open the file in a folder or by itself, and HTML Clay saves what people add back into it without needing an internet connection.
+- When Claude Code or another program writes a page made with Claude again, HTML Clay puts what people added into the new file about one second later, or the next time the app sees a file written while closed.
+- Pages synced with Hyperclay keep what people added on this computer, on other computers, and on the web. When both sides change the page itself and HTML Clay asks which page to keep, what people added on both sides stays.
+- What people add creates at most one version an hour in version history, and taking something out always saves a version from right before. Putting back an older version changes the page and keeps what people added until today.
+
 ### Fixed
 - "New list", "New table" and the other New items in an app's menu now make a new, empty copy beside the HTML file and open it, also when the file is in a folder HTML Clay serves. Before, the browser downloaded the copy instead.
 - When a whole list or section is added to an HTML file or deleted from it, version history names that list or section instead of an item inside a different one.
