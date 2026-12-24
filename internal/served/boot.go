@@ -55,6 +55,8 @@ type config struct {
 	onCopy func(rootID, from, to string)
 	// stranger reports a document served with its scripts off here.
 	stranger func(absPath string) bool
+	// onStranger hears that a person opened one (Options.OnStranger).
+	onStranger func(absPath string)
 	// offlineBoot adds the offline copies boot script to a document load.
 	offlineBoot func(html []byte) []byte
 	// onRetire hears about a completed structure step that retired a name.

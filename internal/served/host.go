@@ -68,6 +68,9 @@ type Options struct {
 	// its scripts off, because this origin can read the whole folder. Nil
 	// counts no document as one.
 	Stranger func(absPath string) bool
+	// OnStranger hears that a person opened such a page, by itself or in the
+	// dashboard, so the app can ask about it. Nil hears nothing.
+	OnStranger func(absPath string)
 	// OfflineBoot adds the offline copies boot script to a document load and returns
 	// a new slice, never writing into its input. Nil adds nothing.
 	OfflineBoot func(html []byte) []byte
@@ -190,6 +193,7 @@ func NewHost(o Options) *Host {
 		onStructure:     o.OnStructure,
 		onCreate:        o.OnCreate,
 		stranger:        o.Stranger,
+		onStranger:      o.OnStranger,
 		offlineBoot:     o.OfflineBoot,
 		onCopy:          o.OnCopy,
 		onRetire:        o.OnRetire,

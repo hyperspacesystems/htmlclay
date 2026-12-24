@@ -73,6 +73,8 @@ type rootServer struct {
 	// stranger reports a document this root must serve with its scripts off
 	// (Options.Stranger). Nil serves every page as itself.
 	stranger func(absPath string) bool
+	// onStranger hears that a person opened one (Options.OnStranger).
+	onStranger func(absPath string)
 	// offlineBoot adds the offline copies boot script to a document load
 	// (Options.OfflineBoot). Nil adds nothing.
 	offlineBoot func(html []byte) []byte
@@ -201,6 +203,7 @@ func newRootServer(root rootSpec, cfg config) (*rootServer, error) {
 	server := &rootServer{
 		id:              root.id,
 		stranger:        cfg.stranger,
+		onStranger:      cfg.onStranger,
 		offlineBoot:     cfg.offlineBoot,
 		workspaceEntry:  cfg.workspaceEntry,
 		onPageLoad:      cfg.onPageLoad,
@@ -254,6 +257,9 @@ func (s *rootServer) framedAnswer(ctx context.Context, rel, documentURL string, 
 	}
 	if s.strangerPage(realPath) {
 		header.Add("Content-Security-Policy", "sandbox")
+		if withToken && s.onStranger != nil {
+			s.onStranger(realOrSame(realPath))
+		}
 		return body
 	}
 	if s.documentPolicy != nil {
@@ -522,6 +528,9 @@ func (s *rootServer) serve(w http.ResponseWriter, r *http.Request, marked bool) 
 	stranger := aliasHost(r) == "" && s.strangerPage(realPath)
 	if stranger {
 		w.Header().Set("Content-Security-Policy", "sandbox")
+		if pageLoad(r) && s.onStranger != nil {
+			s.onStranger(realOrSame(realPath))
+		}
 	}
 	if match != nil && !uploaded {
 		if pageLoad(r) && s.beforePage != nil && r.Header.Get("Clay-Source") != "1" {

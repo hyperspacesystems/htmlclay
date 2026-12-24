@@ -258,6 +258,25 @@ func (a *app) askDocument(document, program string) {
 	go a.runDocumentAsk(path, program, v, false)
 }
 
+// askServedStranger asks about a document nobody vouches for when a person opens
+// it in a served folder, where it shows with its scripts off. Such a page
+// cannot load itself again, so once it is allowed the app opens it again.
+func (a *app) askServedStranger(document string) {
+	path, err := resolveSymlinks(document)
+	if err != nil || !a.servedStranger(path) {
+		return
+	}
+	v := a.tierOf(path)
+	if !a.beginDocumentAsk(path, v) {
+		return
+	}
+	go func() {
+		if a.runDocumentAsk(path, servedOpenProgram, v, false) && !a.servedStranger(path) {
+			a.openPath(path)
+		}
+	}()
+}
+
 // beginDocumentAsk marks path as being asked about, unless it needs no warning,
 // was refused, is already being asked about, or was asked about a moment ago.
 func (a *app) beginDocumentAsk(path string, v tier.Verdict) bool {

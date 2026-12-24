@@ -348,7 +348,18 @@ func (a *app) onSharedTrustedAddress(absPath string) bool {
 // since. Its page runs only on an origin of its own, and another site serves
 // it sandboxed (Hooks.Stranger).
 func (a *app) stranger(absPath string) bool {
+	return a.fromStranger(absPath, a.tierOf(absPath))
+}
+
+// servedStranger is stranger at the address the pages of a served folder
+// share. A page the person allowed runs there: the question says that it can
+// then read and change every file in the folder.
+func (a *app) servedStranger(absPath string) bool {
 	v := a.tierOf(absPath)
+	return !v.Allowed && a.fromStranger(absPath, v)
+}
+
+func (a *app) fromStranger(absPath string, v tier.Verdict) bool {
 	if v.Tier != tier.Unknown {
 		return false
 	}
