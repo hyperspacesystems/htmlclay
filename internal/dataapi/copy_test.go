@@ -33,7 +33,7 @@ func TestStripCopyContentFixture(t *testing.T) {
 
 	for _, c := range cases {
 		t.Run(c.Name, func(t *testing.T) {
-			got, err := StripCopyContent([]byte(c.Input))
+			got, err := StripCopyContent([]byte(c.Input), false)
 			if err != nil {
 				t.Fatalf("StripCopyContent(%q): %v", c.Input, err)
 			}
@@ -157,7 +157,7 @@ func TestStripCopyContent(t *testing.T) {
 
 	for _, c := range copyCases {
 		t.Run(strings.ReplaceAll(c.name, " ", "-"), func(t *testing.T) {
-			got, err := StripCopyContent([]byte(c.input))
+			got, err := StripCopyContent([]byte(c.input), false)
 			if err != nil {
 				t.Fatalf("StripCopyContent(%q): %v", c.input, err)
 			}
@@ -172,7 +172,7 @@ func TestStripCopyContent(t *testing.T) {
 // content is not allowed to disturb the file's encoding, line endings or trailing bytes.
 func TestStripCopyContentReturnsTheInputWhenUnmarked(t *testing.T) {
 	in := []byte("<!doctype html>\n<p>plain</p>\n")
-	out, err := StripCopyContent(in)
+	out, err := StripCopyContent(in, false)
 	if err != nil {
 		t.Fatalf("StripCopyContent: %v", err)
 	}
@@ -182,7 +182,7 @@ func TestStripCopyContentReturnsTheInputWhenUnmarked(t *testing.T) {
 
 	// The marker word in text is not a marker, and neither is a section cut that leaves bytes.
 	text := []byte("<body>\n  <p>the clay class mentions data-paid-only</p>\n</body>\n")
-	got, err := StripCopyContent(text)
+	got, err := StripCopyContent(text, false)
 	if err != nil {
 		t.Fatalf("StripCopyContent: %v", err)
 	}
@@ -217,7 +217,7 @@ func TestStripCopyContentRefusesUnlocatableRanges(t *testing.T) {
 	for _, c := range copyRefusalCases {
 		t.Run(strings.ReplaceAll(c.name, " ", "-"), func(t *testing.T) {
 			in := []byte(c.input)
-			out, err := StripCopyContent(in)
+			out, err := StripCopyContent(in, false)
 			if err == nil {
 				t.Fatalf("StripCopyContent(%q) = %q, want a refusal", c.input, out)
 			}
@@ -231,5 +231,19 @@ func TestStripCopyContentRefusesUnlocatableRanges(t *testing.T) {
 				t.Fatalf("refusal mutated the source: %q", in)
 			}
 		})
+	}
+}
+
+func TestStripCopyContentOfOtherPeople(t *testing.T) {
+	const own = `<head><script type="application/json" merge="claude" clay="live kept">{"docs":{}}</script>`
+	const others = "\n" + `<script type="application/json" merge="claude-visitors" clay="live kept no-copy-unless:owner">{"docs":{"signups/1":{"name":"Ana"}}}</script>`
+	const page = own + others + "</head>"
+	// Catches: an exported copy that hands out what visitors wrote.
+	if got, err := StripCopyContent([]byte(page), false); err != nil || string(got) != own+"</head>" {
+		t.Errorf("a copy for somebody else = %q, %v, want it without what other people wrote", got, err)
+	}
+	// Catches: a duplicate a person makes of their own page that loses what visitors wrote.
+	if got, err := StripCopyContent([]byte(page), true); err != nil || string(got) != page {
+		t.Errorf("a copy for the owner = %q, %v, want the page unchanged", got, err)
 	}
 }

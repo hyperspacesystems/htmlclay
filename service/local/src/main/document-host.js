@@ -780,7 +780,7 @@ function createDocumentHost(deps) {
     if (DOCUMENT_NAME.test(path.basename(from))) {
       const mode = stat.mode & 0o777;
       const bytes = await fs.readFile(from);
-      await fs.writeFile(to, stripCopyBytes(bytes), { flag: 'wx', mode });
+      await fs.writeFile(to, stripCopyBytes(bytes, { owner: true }), { flag: 'wx', mode });
       await fs.chmod(to, mode);
       return;
     }

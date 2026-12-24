@@ -523,12 +523,12 @@ func copyStructure(from, to string) error {
 	return nil
 }
 
-// stripCopyBytes is Local's stripCopyBytes: a copy carries no copy-only
-// analytics or promos, and a document with nothing marked keeps its exact
+// stripCopyBytes is Local's stripCopyBytes for a duplicate, which stays with the
+// page's owner: it carries no copy-only analytics or promos, and a document with nothing marked keeps its exact
 // bytes. Where the strip cannot locate a marked section it leaves the bytes
 // alone, so a duplicate never fails on markup it could not parse.
 func stripCopyBytes(bytes []byte) []byte {
-	cleaned, err := dataapi.StripCopyContent(bytes)
+	cleaned, err := dataapi.StripCopyContent(bytes, true)
 	if err != nil {
 		return bytes
 	}

@@ -51,7 +51,7 @@ func ExportDocumentZip(document, outDir, uploadsDir string) (string, error) {
 	// A ZIP leaves this computer, so it can never carry a runtime URL that only
 	// resolves on this host. The file itself is not changed.
 	doc = canonicalForWrite("", doc)
-	doc, err = dataapi.StripCopyContent(doc)
+	doc, err = dataapi.StripCopyContent(doc, false)
 	if err != nil {
 		return "", err
 	}

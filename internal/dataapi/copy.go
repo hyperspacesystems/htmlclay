@@ -16,13 +16,15 @@ var errUnlocatableCopy = errors.New("Cannot export this copy because a no-copy s
 //
 // A section is copy-only when its `clay` attribute holds an exact `no-copy` or
 // `no-copy-unless:paid-forms` token, or when it carries `data-paid-only`. An offline copy carries
-// neither a tracker nor a paid-only form, so both kinds of section go. The kept bytes are slices of
-// the input: nothing is re-encoded, so encoding, line endings and even invalid UTF-8 survive.
+// neither a tracker nor a paid-only form, so both kinds of section go. What other people wrote into
+// a page (`no-copy-unless:owner`) goes too, unless the copy is for the page's owner. The kept bytes
+// are slices of the input: nothing is re-encoded, so encoding, line endings and even invalid UTF-8
+// survive.
 //
 // When a marked section's byte range cannot be recovered -- misnested markup, foster parenting, a
 // self-closing non-void tag whose slash HTML ignores -- the whole strip is refused with an error and
 // no bytes. Half a strip would leak what was marked; a re-render would lose the rest of the file.
-func StripCopyContent(data []byte) ([]byte, error) {
+func StripCopyContent(data []byte, owner bool) ([]byte, error) {
 	lower := bytes.ToLower(data)
 	if !bytes.Contains(lower, []byte("clay")) && !bytes.Contains(lower, []byte("data-paid-only")) {
 		return data, nil
@@ -35,7 +37,7 @@ func StripCopyContent(data []byte) ([]byte, error) {
 		return nil, err
 	}
 	var selected []*html.Node
-	collectCopyNodes(d, d.Root, &selected)
+	collectCopyNodes(d, d.Root, owner, &selected)
 	if len(selected) == 0 {
 		return data, nil
 	}
@@ -82,25 +84,25 @@ func StripCopyContent(data []byte) ([]byte, error) {
 // collectCopyNodes gathers the outermost copy-only elements in document order. A selected element's
 // descendants are left out: the outer cut already removes them, and cutting twice would add a
 // refusal for markup the outer range alone can safely cover.
-func collectCopyNodes(d *Document, n *html.Node, out *[]*html.Node) {
-	if n.Type == html.ElementNode && isCopyOnly(n) {
+func collectCopyNodes(d *Document, n *html.Node, owner bool, out *[]*html.Node) {
+	if n.Type == html.ElementNode && isCopyOnly(n, owner) {
 		*out = append(*out, n)
 		return
 	}
 	if kids := d.templateChildren(n); kids != nil {
 		for _, c := range kids {
-			collectCopyNodes(d, c, out)
+			collectCopyNodes(d, c, owner, out)
 		}
 		return
 	}
 	for c := n.FirstChild; c != nil; c = c.NextSibling {
-		collectCopyNodes(d, c, out)
+		collectCopyNodes(d, c, owner, out)
 	}
 }
 
 // isCopyOnly reports whether an element is marked for removal. Attribute names fold; the token
 // values do not, because they are this document format's own vocabulary.
-func isCopyOnly(n *html.Node) bool {
+func isCopyOnly(n *html.Node, owner bool) bool {
 	clay := ""
 	hasClay := false
 	for _, a := range n.Attr {
@@ -120,7 +122,7 @@ func isCopyOnly(n *html.Node) bool {
 		return false
 	}
 	for _, tok := range strings.FieldsFunc(clay, isCopySpace) {
-		if tok == "no-copy" || tok == "no-copy-unless:paid-forms" {
+		if tok == "no-copy" || tok == "no-copy-unless:paid-forms" || !owner && tok == "no-copy-unless:owner" {
 			return true
 		}
 	}

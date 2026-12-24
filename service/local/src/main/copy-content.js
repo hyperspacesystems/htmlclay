@@ -4,6 +4,7 @@ const PAID_ONLY = 'data-paid-only';
 const CLAY = 'clay';
 const NO_COPY = 'no-copy';
 const CONDITIONAL_FORMS = 'no-copy-unless:paid-forms';
+const CONDITIONAL_OWNER = 'no-copy-unless:owner';
 const CLAY_TOKENS = /[\t\n\f\r ]+/;
 
 function attributeOf(node, name) {
@@ -52,11 +53,12 @@ function endOffsetFor(node) {
   return fallback;
 }
 
-function markedRanges(html, features, { copies = false } = {}) {
+function markedRanges(html, features, { copies = false, owner = false } = {}) {
   const ranges = [];
   eachElement(parse(html, { sourceCodeLocationInfo: true }), node => {
     const markers = paidMarkersOf(node);
-    const unconditional = copies && clayTokensOf(node).includes(NO_COPY);
+    const tokens = clayTokensOf(node);
+    const unconditional = copies && (tokens.includes(NO_COPY) || (!owner && tokens.includes(CONDITIONAL_OWNER)));
     const conditional = features === null ? markers.length > 0 : markers.some(marker => features.includes(marker));
     if (!unconditional && !conditional) return;
     const start = node.sourceCodeLocation?.startOffset;
@@ -93,19 +95,20 @@ function spliceRanges(html, ranges) {
 }
 
 // A copy carries no copy-only analytics or promos: the exact `no-copy` token, and the paid marker
-// when the copy is made in the default offline context, where every condition applies.
-function stripCopyContent(html, features = null) {
+// when the copy is made in the default offline context, where every condition applies. What other people wrote into a page
+// (`no-copy-unless:owner`) goes too, unless the copy is for the page's owner.
+function stripCopyContent(html, features = null, { owner = false } = {}) {
   if (typeof html !== 'string' || !/clay|data-paid-only/i.test(html)) return html;
-  return spliceRanges(html, markedRanges(html, features, { copies: true }));
+  return spliceRanges(html, markedRanges(html, features, { copies: true, owner }));
 }
 
 // One byte per character, so every source offset parse5 reports is a byte offset and every byte
 // outside a removed range round-trips exactly, including a document that is not valid UTF-8. The
 // original buffer is returned untouched when nothing was marked.
-function stripCopyBytes(bytes) {
+function stripCopyBytes(bytes, options = {}) {
   if (!Buffer.isBuffer(bytes)) return bytes;
   const text = bytes.toString('latin1');
-  const cleaned = stripCopyContent(text);
+  const cleaned = stripCopyContent(text, null, options);
   return cleaned === text ? bytes : Buffer.from(cleaned, 'latin1');
 }
 
