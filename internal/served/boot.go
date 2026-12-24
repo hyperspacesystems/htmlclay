@@ -76,6 +76,8 @@ type config struct {
 	keptApart  func(rootID string) []string
 	installApp func(absPath string) (string, error)
 	openApp    func(absPath string) (string, error)
+	// newDocument makes a blank copy of a document (Options.NewDocument).
+	newDocument func(absPath string, html []byte) (href, refusal string, err error)
 	// openPath is a page's safe action on a path in home (Options.OpenPath).
 	openPath func(pageFile, kind, path string) string
 	// pageCall and pageEvents are a page's commands (Options.PageCall and

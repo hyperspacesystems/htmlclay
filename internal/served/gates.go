@@ -40,6 +40,7 @@ var systemRoutes = map[string]bool{
 	"export":            true,
 	"code-editor":       true,
 	"duplicate":         true,
+	"new-document":      true,
 }
 
 var loopbackIPv4 = regexp.MustCompile(`^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$`)
@@ -199,7 +200,7 @@ func isPageOnlyWriteRoute(urlPath string, marked bool) bool {
 		switch systemRouteSegment(urlPath) {
 		case "save", "restore", "upload", "data-loss", "unsaved",
 			"install-app", "open-app",
-			"reveal", "open", "page-call", "agent-send", "service-call", "versions-folder", "export", "code-editor", "duplicate",
+			"reveal", "open", "page-call", "agent-send", "service-call", "versions-folder", "export", "code-editor", "duplicate", "new-document",
 			"sync", "live-sync", "presence":
 			return true
 		}

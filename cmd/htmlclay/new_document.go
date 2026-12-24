@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -27,11 +28,14 @@ const newDocumentAllowFirst = "Allow this page first. HTML Clay is asking you ab
 // code: the page's script wrote these bytes.
 func (a *app) newDocumentForPage(source string, via session.Provenance, html []byte) (string, error) {
 	source = closedPath(source)
+	owner, err := a.ResolveDocument(source)
+	served := err == nil && owner.Kind == OwnerServed
+	reachesFolder := served || a.trustedLive(source) || a.madeByHTMLClay(source)
 	if rec, ok := a.installedAppAtPath(source); ok {
-		if rec.Owner != htmlfileapps.OwnerYours || (!a.trustedLive(source) && !a.madeByHTMLClay(source)) {
+		if rec.Owner != htmlfileapps.OwnerYours || !reachesFolder {
 			return "", server.ActionRefusal{Message: newDocumentAllowFirst}
 		}
-	} else if !a.trustedLive(source) && !a.madeByHTMLClay(source) && !a.looseFolderSite(source) {
+	} else if !reachesFolder && !a.looseFolderSite(source) {
 		return "", server.ActionRefusal{Message: newDocumentAllowFirst}
 	}
 	if v := a.tierOf(source); v.Warn() || v.Denied {
@@ -53,16 +57,33 @@ func (a *app) newDocumentForPage(source string, via session.Provenance, html []b
 			a.rt.logger.Printf("Could not record %s as a copy of %s: %v", path, source, err)
 		}
 	}
-	if (a.madeByHTMLClay(source) || a.trustedLive(source)) && a.tierOf(source).Tier == tier.Mine && a.sameCode(source, path) {
+	if reachesFolder && a.tierOf(source).Tier == tier.Mine && a.sameCode(source, path) {
 		if err := a.recordMadeDocument(path, tier.HowNewDocument); err != nil {
 			a.rt.logger.Printf("Could not record %s as yours: %v", path, err)
 		}
+	}
+	if served {
+		url, refusal := a.documentURL(path)
+		if refusal != nil {
+			return "", fmt.Errorf("could not serve %s: %v", path, refusal.Code)
+		}
+		return url, nil
 	}
 	url, ok := a.serveFile(path, via)
 	if !ok {
 		return "", fmt.Errorf("could not serve %s", path)
 	}
 	return url, nil
+}
+
+// servedNewDocument is newDocumentForPage for a page in a served folder.
+func (a *app) servedNewDocument(source string, html []byte) (href, refusal string, err error) {
+	href, err = a.newDocumentForPage(source, session.ViaOsOpen, html)
+	var refused server.ActionRefusal
+	if errors.As(err, &refused) {
+		return "", refused.Message, nil
+	}
+	return href, "", err
 }
 
 // sameCode reports whether the documents at x and y run the same code.

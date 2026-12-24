@@ -99,6 +99,7 @@ func (a *app) newServedHost() *served.Host {
 		ServiceEvents:  a.serviceEvents,
 		InstallApp:     a.servedAppAction(a.installHTMLFileApp),
 		OpenApp:        a.servedAppAction(a.openHTMLFileApp),
+		NewDocument:    a.servedNewDocument,
 		AppServed:      a.appServed,
 		DocumentPolicy: a.documentPolicy,
 		AppScripts:     a.projectAppScripts,

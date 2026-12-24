@@ -47,6 +47,9 @@ type rootServer struct {
 	// (Options.InstallApp and Options.OpenApp).
 	installApp func(absPath string) (string, error)
 	openApp    func(absPath string) (string, error)
+	// newDocument makes a blank copy of a document (Options.NewDocument).
+	newDocument      func(absPath string, html []byte) (href, refusal string, err error)
+	newDocumentTurns newDocumentTurns
 	// openPath is a page's safe action on a path in home (Options.OpenPath).
 	openPath func(pageFile, kind, path string) string
 	// pageCall and pageEvents are a page's commands (Options.PageCall and
@@ -211,6 +214,7 @@ func newRootServer(root rootSpec, cfg config) (*rootServer, error) {
 		appID:           cfg.appID,
 		installApp:      cfg.installApp,
 		openApp:         cfg.openApp,
+		newDocument:     cfg.newDocument,
 		openPath:        cfg.openPath,
 		pageCall:        cfg.pageCall,
 		pageEvents:      cfg.pageEvents,
@@ -406,8 +410,11 @@ func (s *rootServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case marked && r.Method == http.MethodGet && hasPageEventsToken:
 		err = s.servePageEvents(w, r, pageEventsToken)
 	case marked && r.Method == http.MethodPost && hasDocAction:
-		_ = docActionBase
-		err = s.serveDocumentAction(w, r, docActionToken)
+		if docActionBase == newDocumentSegment {
+			err = s.serveNewDocument(w, r, docActionToken)
+		} else {
+			err = s.serveDocumentAction(w, r, docActionToken)
+		}
 	case marked && getOrHead && strings.HasPrefix(rawPath, theirsPrefix) && len(rawPath) > len(theirsPrefix):
 		err = s.serveTheirs(w, r)
 	case marked && getOrHead && strings.HasPrefix(rawPath, "/_/uploads/") && len(rawPath) > len("/_/uploads/"):

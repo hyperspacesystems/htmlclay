@@ -44,13 +44,14 @@ var (
 
 // documentActionSegments are the page menu's per-document actions. This host
 // holds no Electron access, so Local's `ctx.documentActions` is absent here and
-// every one of them answers its refusal.
+// every one but new-document (serve_new_document.go) answers its refusal.
 var documentActionSegments = map[string]bool{
 	"/reveal":          true,
 	"/versions-folder": true,
 	"/export":          true,
 	"/code-editor":     true,
 	"/duplicate":       true,
+	newDocumentSegment: true,
 }
 
 // matchDocumentActionPath matches either "/<action>" (with optional trailing

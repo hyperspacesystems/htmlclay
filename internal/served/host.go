@@ -106,6 +106,10 @@ type Options struct {
 	// a sentence the page shows as written.
 	InstallApp func(absPath string) (refusal string, err error)
 	OpenApp    func(absPath string) (refusal string, err error)
+	// NewDocument writes html, a blank copy the page built of the document at
+	// absPath, beside it and answers the address it serves at. A non-empty
+	// refusal is a sentence the page shows as written. Nil hides the action.
+	NewDocument func(absPath string, html []byte) (href, refusal string, err error)
 	// OpenPath is a page's safe action: kind is "reveal", "folder" or "document"
 	// and path is what the page sent, which the hook resolves against pageFile's
 	// folder. It answers at once: refusal is a sentence for the page, "" when the
@@ -202,6 +206,7 @@ func NewHost(o Options) *Host {
 		keptApart:       o.KeptApart,
 		installApp:      o.InstallApp,
 		openApp:         o.OpenApp,
+		newDocument:     o.NewDocument,
 		openPath:        o.OpenPath,
 		pageCall:        o.PageCall,
 		pageEvents:      o.PageEvents,
