@@ -268,24 +268,28 @@ class RootObserver extends EventEmitter {
     if (waitMs) return { kind: 'external', observed, lookAgainMs: waitMs };
     // Written back, a file in another encoding would lose every letter that is not ASCII.
     if (!isUtf8(bytes)) return { kind: 'external', observed };
-    if (!caught && !this._mayWriteBack(rel, documentEtag(bytes))) return { kind: 'external', observed };
+    const tries = caught ? 0 : this._writeBacks(rel, documentEtag(bytes));
+    if (tries > WRITE_BACK.times) return { kind: 'external', observed };
     return {
       kind: 'rebase',
       observed,
       expected: { type: 'checksum', value: await calculateChecksum(bytes) },
       generation: caught?.generation ?? '',
+      // Windows refuses the write while another program holds the file open. A page that took it is its own by the next look.
+      ...(tries && { lookAgainMs: 1000 * 4 ** (tries - 1) }),
     };
   }
 
-  _mayWriteBack(rel, etag) {
+  /** How many times this version was written back lately, this time included. */
+  _writeBacks(rel, etag) {
     const last = this.writtenBack.get(rel);
     const times = last?.etag === etag ? last.times.filter((at) => Date.now() - at < WRITE_BACK.ms) : [];
     if (times.length >= WRITE_BACK.times) {
       console.error(`[kept-data] ${rel} is written again and again without the data people added; it stays as it is`);
-      return false;
+      return times.length + 1;
     }
     this.writtenBack.set(rel, { etag, times: [...times, Date.now()] });
-    return true;
+    return times.length + 1;
   }
 
   /**

@@ -353,6 +353,38 @@ func TestArtifactInAFolderThatCannotBeWritten(t *testing.T) {
 	}
 }
 
+// On Windows a file that another program holds open cannot be replaced. A folder that takes no new files stands for that.
+func TestArtifactHeldByAnotherProgram(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("the mode of a folder stops nobody here")
+	}
+	for name, open := range map[string]bool{"while it is open": true, "while nobody has it open": false} {
+		t.Run(name, func(t *testing.T) {
+			a := newArtifacts(t)
+			a.voted(t, "ana", "ann")
+			if open {
+				a.visit(t, "ben")
+			}
+			folder := filepath.Dir(a.path)
+			t.Cleanup(func() { os.Chmod(folder, 0o755) })
+
+			// Catches: a new version that stays without the votes, because the only try to write them was refused.
+			os.Chmod(folder, 0o555)
+			writeTestFile(t, a.path, artifactPage("second"))
+			time.Sleep(4 * time.Second)
+			if holds(a.file(t), "ann") {
+				t.Fatal("the vote is in a file that could not be replaced")
+			}
+			os.Chmod(folder, 0o755)
+			within(t, 12*time.Second, "the vote never came back after the file was free", func() bool { return holds(a.file(t), "ann") })
+			a.settled(t, "second", "ann")
+			if found := a.holding(t, "<h1>second</h1>"); len(found) > 3 {
+				t.Fatalf("%d versions of one new page", len(found))
+			}
+		})
+	}
+}
+
 func TestArtifactWrittenAgainAndAgain(t *testing.T) {
 	a := newArtifacts(t)
 	a.voted(t, "ana", "ann")
