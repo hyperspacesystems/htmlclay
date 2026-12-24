@@ -22,6 +22,7 @@ Releases before 1.9.0 are recorded in the ecosystem changelog at
 
 ### Fixed
 - "New list", "New table" and the other New items in an app's menu now make a new, empty copy beside the HTML file and open it, also when the file is in a folder HTML Clay serves. Before, the browser downloaded the copy instead.
+- Downloaded pages in HTML Clay folders no longer stay without scripts after "Allow for this HTML file" or show "Could not verify this page". HTML Clay asks in the browser and dashboard, reopens after Allow, and applies your answer to the named folder.
 - When a whole list or section is added to an HTML file or deleted from it, version history names that list or section instead of an item inside a different one.
 - When syncing a folder stopped after an error, Settings says the folder is paused instead of "Up to date".
 
