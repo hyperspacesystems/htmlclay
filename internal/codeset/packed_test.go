@@ -12,6 +12,12 @@ func packed(kind, from, contents string) string {
 	return "data:" + kind + ";from=" + url.QueryEscape(from) + ";base64," + base64.StdEncoding.EncodeToString([]byte(contents))
 }
 
+// changed says that the bytes are not those of the file on the web, as for a
+// smaller photo or a script that got another one packed into it.
+func changed(address string) string {
+	return strings.Replace(address, ";base64,", ";of=0123456789abcdef;base64,", 1)
+}
+
 func bodySet(t *testing.T, page string) Set {
 	t.Helper()
 	set, err := Of([]byte("<!doctype html><html><head></head><body>" + page + "</body></html>"))
@@ -33,7 +39,7 @@ func TestCodeOfADownloadedFile(t *testing.T) {
 	}
 	// Catches: a page a person trusts that asks again after it was downloaded, although only its photos went into the file.
 	linked := bodySet(t, `<img src="/_/uploads/a/team.jpg"><style>h1{background:url(look.png)}</style><script>draw()</script>`)
-	inFile := bodySet(t, `<img src="`+packed("image/jpeg", "/_/uploads/a/team.jpg", "photo")+`"><style>h1{background:url(`+packed("image/png", "look.png", "look")+`)}</style><script>draw()</script>`)
+	inFile := bodySet(t, `<img src="`+changed(packed("image/jpeg", "/_/uploads/a/team.jpg", "photo"))+`"><style>h1{background:url(`+packed("image/png", "look.png", "look")+`)}</style><script>draw()</script>`)
 	if inFile.Hash != linked.Hash || inFile.HashV2 != linked.HashV2 {
 		t.Error("the pictures in a file count as code")
 	}
@@ -43,8 +49,10 @@ func TestCodeOfADownloadedFile(t *testing.T) {
 		t.Error("the bytes of a script in the file do not count")
 	}
 	// Catches: a file that has all its scripts and is still refused full access, because one of them "loads from another site".
-	if set := bodySet(t, script(chartJS, "draw()")); len(set.Unpinned)+len(set.UnpinnedV2) != 0 {
-		t.Errorf("a script in the file counts as one from outside: %d, %d", len(set.Unpinned), len(set.UnpinnedV2))
+	for _, page := range []string{script(chartJS, "draw()"), changed(script(chartJS, "draw()"))} {
+		if set := bodySet(t, page); len(set.Unpinned)+len(set.UnpinnedV2) != 0 {
+			t.Errorf("a script in the file counts as one from outside: %s", page)
+		}
 	}
 	// Catches: a script from outside that hides inside one in the file.
 	const outside = "https://evil.example/x.js"
@@ -90,13 +98,22 @@ func TestCodeInTheFileIsShownAsCode(t *testing.T) {
 		return parts
 	}
 	// Catches: a web page or a drawing with a script in it that hides behind the name of a file.
-	for _, kind := range []string{"text/html", "image/svg+xml"} {
-		parts, err := PartsV2([]byte(`<!doctype html><html><body><iframe src="` + packed(kind, "logo.svg", "<svg onload=steal()>") + `"></iframe></body></html>`))
+	for _, frame := range []string{
+		packed("text/html", "logo.svg", "<svg onload=steal()>"),
+		packed("image/svg+xml", "logo.svg", "<svg onload=steal()>"),
+		packed("image/svg+xml;charset=utf-8", "logo.svg", "<svg onload=steal()>"),
+		packed("image/SVG+xml", "logo.svg", "<svg onload=steal()>"),
+		packed("image/x+xml", "logo.svg", "<svg onload=steal()>"),
+		packed("video/x+xml", "logo.svg", "<svg onload=steal()>"),
+		packed("application/x-font+xml", "logo.svg", "<svg onload=steal()>"),
+		packed("image/svg+xml", "logo.svg", "\xff\xfe<\x00s\x00v\x00g\x00"),
+	} {
+		parts, err := PartsV2([]byte(`<!doctype html><html><body><iframe src="` + frame + `"></iframe></body></html>`))
 		if err != nil {
 			t.Fatal(err)
 		}
 		if all := strings.Join(parts, ""); !strings.Contains(all, "steal()") && !strings.Contains(all, "base64,") {
-			t.Errorf("%s hides its code: %q", kind, parts)
+			t.Errorf("%s hides its code: %q", frame, parts)
 		}
 	}
 	before, after := shown("draw()"), shown("steal()")
