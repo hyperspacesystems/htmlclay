@@ -257,9 +257,6 @@ func (s *rootServer) framedAnswer(ctx context.Context, rel, documentURL string, 
 	}
 	if s.strangerPage(realPath) {
 		header.Add("Content-Security-Policy", "sandbox")
-		if withToken && s.onStranger != nil {
-			s.onStranger(realOrSame(realPath))
-		}
 		return body
 	}
 	if s.documentPolicy != nil {
@@ -285,6 +282,13 @@ func (s *rootServer) framedAnswer(ctx context.Context, rel, documentURL string, 
 func pageLoad(r *http.Request) bool {
 	dest := r.Header.Get("Sec-Fetch-Dest")
 	return r.Method == http.MethodGet && (dest == "" || dest == "document")
+}
+
+// personOpened is a pageLoad a person sees: not a program that fetches the page,
+// a read of its source, or a page the browser loads ahead of time.
+func personOpened(r *http.Request) bool {
+	return pageLoad(r) && r.Header.Get("Clay-Source") != "1" && r.Header.Get("Sec-Purpose") == "" &&
+		(r.Header.Get("Sec-Fetch-Dest") == "document" || strings.Contains(r.Header.Get("Accept"), "text/html"))
 }
 
 type aliasHostKey struct{}
@@ -528,7 +532,7 @@ func (s *rootServer) serve(w http.ResponseWriter, r *http.Request, marked bool) 
 	stranger := aliasHost(r) == "" && s.strangerPage(realPath)
 	if stranger {
 		w.Header().Set("Content-Security-Policy", "sandbox")
-		if pageLoad(r) && s.onStranger != nil {
+		if personOpened(r) && s.onStranger != nil {
 			s.onStranger(realOrSame(realPath))
 		}
 	}

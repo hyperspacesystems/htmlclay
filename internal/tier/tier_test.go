@@ -89,20 +89,20 @@ func TestTiers(t *testing.T) {
 			setup: func(s *Store) { s.TrustPath(doc, false, HowCommand) },
 			in:    Input{Team: true}, tier: Team, reason: ReasonTeam},
 		{name: "a team document allowed for this code",
-			setup: func(s *Store) { s.Allow(doc, hashOf(t, page)) },
+			setup: func(s *Store) { s.Allow(doc, hashOf(t, page), "") },
 			in:    Input{Team: true}, tier: Team, reason: ReasonTeam, allowed: true},
 		{name: "a team document whose code changed after the allow",
-			setup: func(s *Store) { s.Allow(doc, hashOf(t, page)) },
+			setup: func(s *Store) { s.Allow(doc, hashOf(t, page), "") },
 			in:    Input{Team: true, Data: []byte(strings.Replace(page, "add()", "add(1)", 1))}, tier: Team, reason: ReasonTeam},
 		{name: "an Unknown document the person allowed",
-			setup: func(s *Store) { s.Allow(doc, hashOf(t, page)) },
+			setup: func(s *Store) { s.Allow(doc, hashOf(t, page), "") },
 			in:    Input{Downloaded: true}, tier: Unknown, reason: ReasonDownloaded, allowed: true},
 		{name: "an allowed Unknown document whose code changed",
-			setup: func(s *Store) { s.Allow(doc, hashOf(t, page)) },
+			setup: func(s *Store) { s.Allow(doc, hashOf(t, page), "") },
 			in:    Input{Downloaded: true, Data: []byte(strings.Replace(page, "add()", "add(1)", 1))}, tier: Unknown, reason: ReasonDownloaded},
 		// Catches: a page a person allowed that asks again after the first vote.
 		{name: "an allowed Unknown document that got its first vote",
-			setup: func(s *Store) { s.Allow(doc, hashOf(t, page)) },
+			setup: func(s *Store) { s.Allow(doc, hashOf(t, page), "") },
 			in:    Input{Downloaded: true, Data: []byte(strings.Replace(page, "</head>", keptLines+"</head>", 1))}, tier: Unknown, reason: ReasonDownloaded, allowed: true},
 		{name: "a signed document that got its first vote",
 			in: Input{Data: []byte(strings.Replace(signedPage, "</head>", keptLines+"</head>", 1)), Keys: keys, Downloaded: true}, tier: Ecosystem, reason: ReasonSigned},
@@ -310,7 +310,7 @@ func TestForgetOfAMissingFileTakesBackItsHashes(t *testing.T) {
 	if err := s.TrustCodeViaPath(hash, missing, HowCommand); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Allow(missing, hash); err != nil {
+	if err := s.Allow(missing, hash, ""); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.Forget(missing, ""); err != nil {
@@ -368,7 +368,7 @@ func TestForget(t *testing.T) {
 	if v.Tier != Unknown || v.Reason != ReasonDownloaded || v.Allowed || v.Denied {
 		t.Fatalf("after Forget: %s %s allowed=%v denied=%v", v.Tier, v.Reason, v.Allowed, v.Denied)
 	}
-	if err := s.Allow(doc, ""); err == nil {
+	if err := s.Allow(doc, "", ""); err == nil {
 		t.Fatal("Allow took an allow with no code")
 	}
 }

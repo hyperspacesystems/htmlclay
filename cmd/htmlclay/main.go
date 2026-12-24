@@ -348,6 +348,9 @@ type app struct {
 	// HTML Clay keeps, until when. Guarded by helperStateMu.
 	documentAsking map[string]bool
 	documentQuiet  map[string]time.Time
+	// servedAskMu holds back the next question about a page of a served folder
+	// while one is open.
+	servedAskMu sync.Mutex
 	// toolsService is the ai-tools service, made on first use.
 	toolsOnce    sync.Once
 	toolsService *aitools.Service

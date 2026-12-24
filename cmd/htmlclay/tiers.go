@@ -260,17 +260,24 @@ func (a *app) askDocument(document, program string) {
 
 // askServedStranger asks about a document nobody vouches for when a person opens
 // it in a served folder, where it shows with its scripts off. Such a page
-// cannot load itself again, so once it is allowed the app opens it again.
+// cannot load itself again, so once it is allowed the app opens it again. A
+// browser that brings back its tabs opens many at once: they ask in turn.
 func (a *app) askServedStranger(document string) {
 	path, err := resolveSymlinks(document)
 	if err != nil || !a.servedStranger(path) {
 		return
 	}
 	v := a.tierOf(path)
+	if !answerRuns(path, v) {
+		return
+	}
+	v.Allowed = false // an answer it has was given for another folder
 	if !a.beginDocumentAsk(path, v) {
 		return
 	}
 	go func() {
+		a.servedAskMu.Lock()
+		defer a.servedAskMu.Unlock()
 		if a.runDocumentAsk(path, servedOpenProgram, v, false) && !a.servedStranger(path) {
 			a.openPath(path)
 		}
@@ -346,7 +353,7 @@ func (a *app) runDocumentAsk(path, program string, v tier.Verdict, setup bool) (
 	defer presenter.Close(reply.ID)
 	switch reply.Choice {
 	case helperAnswerAllowDocument:
-		err = a.allowDocument(path, v.Code)
+		err = a.allowDocument(path, v.Code, ask.Path)
 	case documentAnswerTrust:
 		err = a.trustDocument(path, tier.HowAnswer)
 	case documentAnswerClaim:
@@ -447,7 +454,7 @@ func (a *app) keepTeamAllows(store *tier.Store) {
 		if err != nil || set.Hash == "" {
 			continue
 		}
-		if err := store.Allow(path, set.Hash); err != nil {
+		if err := store.Allow(path, set.Hash, ""); err != nil {
 			a.rt.logger.Printf("Could not keep the earlier allow for %s: %v", path, err)
 		}
 	}
@@ -468,12 +475,12 @@ func (a *app) settleRefusedDocument(path string) {
 
 // allowDocument records "Allow for this document" for the code the person was
 // shown, so the document asks again once its code changes.
-func (a *app) allowDocument(path, code string) error {
+func (a *app) allowDocument(path, code, folder string) error {
 	store := a.tierStore()
 	if store == nil {
 		return fmt.Errorf("HTML Clay has no settings folder to record this in")
 	}
-	return store.Allow(path, code)
+	return store.Allow(path, code, folder)
 }
 
 func (a *app) denyDocument(path string) error {
@@ -501,7 +508,7 @@ func (a *app) allowTeamCode(document string, v tier.Verdict) {
 	if err != nil {
 		path = filepath.Clean(document)
 	}
-	if err := a.allowDocument(path, v.Code); err != nil {
+	if err := a.allowDocument(path, v.Code, ""); err != nil {
 		a.rt.logger.Printf("Could not record the allowed code of %s: %v", path, err)
 	}
 }

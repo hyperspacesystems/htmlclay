@@ -67,7 +67,7 @@ func TestNewDocumentKeepsItsSourcesStanding(t *testing.T) {
 		t.Fatalf("a stranger nobody allowed made a copy: %v", err)
 	}
 	v := a.tierOf(stranger)
-	if err := a.allowDocument(real(t, stranger), v.Code); err != nil {
+	if err := a.allowDocument(real(t, stranger), v.Code, ""); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := a.newDocumentForPage(stranger, session.ViaOsOpen, []byte(blank)); !errors.As(err, new(server.ActionRefusal)) {
@@ -105,7 +105,7 @@ func TestNewDocumentKeepsItsSourcesStanding(t *testing.T) {
 		return !a.documentAsking[trustedStrangerReal]
 	})
 	tv := a.tierOf(trustedStranger)
-	if err := a.allowDocument(trustedStrangerReal, tv.Code); err != nil {
+	if err := a.allowDocument(trustedStrangerReal, tv.Code, ""); err != nil {
 		t.Fatal(err)
 	}
 	copyURL, err := a.newDocumentForPage(trustedStranger, session.ViaOsOpen, []byte(blank))

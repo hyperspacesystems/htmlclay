@@ -107,7 +107,11 @@ func (a *app) documentTarget(filePath string) (string, bool, *appcore.Refusal) {
 	// A file inside a served folder is opened where it is served, not by a site of
 	// its own: the served host is its only writer.
 	if owner, err := a.ResolveDocument(absPath); err == nil && owner.Kind == OwnerServed {
-		a.askServedStranger(absPath)
+		if answerRuns(absPath, a.tierOf(absPath)) {
+			a.askServedStranger(absPath)
+		} else if a.stranger(absPath) {
+			a.askDocument(absPath, servedOpenProgram)
+		}
 		a.rt.logger.Printf("Serving %s at %s", filepath.Base(absPath), owner.URL())
 		a.noteOpen(absPath, recents.HowServed, true)
 		return owner.URL(), true, nil

@@ -100,8 +100,11 @@ type AnswerRecord struct {
 	Path    string `json:"path"`
 	Display string `json:"display,omitempty"`
 	Code    string `json:"code,omitempty"`
-	Denied  bool   `json:"denied,omitempty"`
-	At      int64  `json:"at"`
+	// Folder is the folder an allow's question named, which its pages may read
+	// and change. Empty when the question named none.
+	Folder string `json:"folder,omitempty"`
+	Denied bool   `json:"denied,omitempty"`
+	At     int64  `json:"at"`
 }
 
 type codeRecord struct {
@@ -269,11 +272,11 @@ func (s *Store) Seen(path string) (SeenRecord, bool) {
 }
 
 // Allow records "Allow for this document" for path while its code set is code.
-func (s *Store) Allow(path, code string) error {
+func (s *Store) Allow(path, code, folder string) error {
 	if !codeHash.MatchString(code) {
 		return errors.New("tier: an allow needs the code set it was given for")
 	}
-	return s.write(s.file("answer", pathKey(path)), AnswerRecord{Path: canonicalPath(path), Code: code, At: now()})
+	return s.write(s.file("answer", pathKey(path)), AnswerRecord{Path: canonicalPath(path), Code: code, Folder: folder, At: now()})
 }
 
 // Deny records "Don't allow" for path.

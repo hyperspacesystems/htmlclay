@@ -70,6 +70,9 @@ type Verdict struct {
 	// Allowed is the person's "Allow for this document", given for the
 	// document's current code.
 	Allowed bool
+	// Folder is the folder the question behind Allowed named, empty when it
+	// named none.
+	Folder string
 	// Denied is the person's "Don't allow" for this document, whatever its
 	// code. It stays until htmlclay untrust.
 	Denied bool
@@ -186,6 +189,7 @@ func (s *Store) answered(v Verdict, path string) Verdict {
 	if a, ok := s.Answer(path); ok {
 		v.Denied = a.Denied
 		v.Allowed = !a.Denied && v.Code != "" && a.Code == v.Code
+		v.Folder = a.Folder
 	}
 	return v
 }

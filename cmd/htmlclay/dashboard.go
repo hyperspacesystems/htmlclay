@@ -14,6 +14,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -84,7 +85,29 @@ func (a *app) dashboardAPI(proxy http.Handler) http.Handler {
 			return
 		}
 		proxy.ServeHTTP(w, r)
+		a.askOpenedInDashboard(r)
 	})
+}
+
+// dashboardOpened is the request the dashboard sends when a person opens an
+// HTML file of a served folder in it.
+var dashboardOpened = regexp.MustCompile(`^/api/roots/([^/]+)/document$`)
+
+// askOpenedInDashboard asks about a page nobody vouches for once a person opened
+// it in the dashboard. Only the dashboard's own pages can send this request.
+func (a *app) askOpenedInDashboard(r *http.Request) {
+	opened := dashboardOpened.FindStringSubmatch(r.URL.Path)
+	if opened == nil || r.Method != http.MethodGet {
+		return
+	}
+	folder, ok := a.dashboardFolder(opened[1])
+	if !ok {
+		return
+	}
+	defer folder.close()
+	if rel, ok := folder.document(r.URL.Query().Get("path")); ok && folder.served {
+		a.askServedStranger(filepath.Join(folder.path, filepath.FromSlash(rel)))
+	}
 }
 
 // dashboardApp is the app's own part of the dashboard: the snapshot built for the

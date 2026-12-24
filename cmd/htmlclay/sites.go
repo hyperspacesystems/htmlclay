@@ -6,11 +6,13 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 
 	"github.com/panphora/htmlclay/internal/browser"
 	"github.com/panphora/htmlclay/internal/config"
+	"github.com/panphora/htmlclay/internal/pathrel"
 	"github.com/panphora/htmlclay/internal/platform"
 	"github.com/panphora/htmlclay/internal/recents"
 	"github.com/panphora/htmlclay/internal/server"
@@ -353,10 +355,31 @@ func (a *app) stranger(absPath string) bool {
 
 // servedStranger is stranger at the address the pages of a served folder
 // share. A page the person allowed runs there: the question says that it can
-// then read and change every file in the folder.
+// then read and change every file in the folder it names, so the answer holds
+// for that folder and those below it.
 func (a *app) servedStranger(absPath string) bool {
 	v := a.tierOf(absPath)
-	return !v.Allowed && a.fromStranger(absPath, v)
+	return a.fromStranger(absPath, v) && !a.allowedInServedFolder(absPath, v)
+}
+
+func (a *app) allowedInServedFolder(absPath string, v tier.Verdict) bool {
+	if !v.Allowed || v.Folder == "" || !answerRuns(absPath, v) {
+		return false
+	}
+	owner, err := a.ResolveDocument(absPath)
+	return err == nil && owner.Kind == OwnerServed && pathrel.SameOrBelow(owner.FolderPath, v.Folder)
+}
+
+// answerRuns reports a page whose code set covers all the code a browser runs
+// in it, so an allow ends when that code changes. A browser reads the other
+// page types as XML or unpacks them first, and finds scripts the code set
+// does not have.
+func answerRuns(path string, v tier.Verdict) bool {
+	switch strings.ToLower(filepath.Ext(path)) {
+	case ".html", ".htm", ".htmlclay":
+		return v.Code != ""
+	}
+	return false
 }
 
 func (a *app) fromStranger(absPath string, v tier.Verdict) bool {

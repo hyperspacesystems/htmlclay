@@ -68,8 +68,9 @@ type Options struct {
 	// its scripts off, because this origin can read the whole folder. Nil
 	// counts no document as one.
 	Stranger func(absPath string) bool
-	// OnStranger hears that a person opened such a page, by itself or in the
-	// dashboard, so the app can ask about it. Nil hears nothing.
+	// OnStranger hears that a person opened such a page by itself, so the app
+	// can ask about it. The dashboard's frame says nothing here: any website can
+	// load the same address in a frame. Nil hears nothing.
 	OnStranger func(absPath string)
 	// OfflineBoot adds the offline copies boot script to a document load and returns
 	// a new slice, never writing into its input. Nil adds nothing.

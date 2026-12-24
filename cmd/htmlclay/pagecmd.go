@@ -450,17 +450,31 @@ func (a *app) downloadedPages(root string) (files []string, complete bool) {
 		if seen++; seen > pageFolderScanLimit {
 			return errStopWalk
 		}
-		if !platform.Downloaded(path) {
+		marked := platform.Downloaded(path)
+		if !marked && !a.allowedInSomeFolder(path) {
 			return nil
 		}
 		// A file HTML Clay cannot read (too big, or text it cannot decode)
 		// still runs in a browser, so it counts as if it had code.
-		if v, data := a.readTier(path); v.Tier == tier.Unknown && (v.Code != "" || data == nil) {
+		v, data := a.readTier(path)
+		if v.Tier == tier.Unknown && (v.Code != "" || data == nil) && (marked || a.fromStranger(path, v)) {
 			files = append(files, path)
 		}
 		return nil
 	})
 	return files, !errors.Is(err, errStopWalk)
+}
+
+// allowedInSomeFolder reports a page that runs at its folder's address because
+// the person allowed it there. It may carry no download mark: its signature
+// does not count, or the mark went away after the first sight.
+func (a *app) allowedInSomeFolder(path string) bool {
+	store := a.tierStore()
+	if store == nil {
+		return false
+	}
+	answer, ok := store.Answer(closedPath(path))
+	return ok && answer.Folder != ""
 }
 
 // start records a run and starts it on the page's worker, starting the worker
