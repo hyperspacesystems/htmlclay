@@ -87,7 +87,11 @@ type commitRequest struct {
 	DataLossPrev *string
 	Expected     *commitExpectation
 	ModifiedAt   *int64
-	PageRecord   *PageRecord
+	// NoVersionOf is the checksum of the bytes a sync download may replace without
+	// keeping them, because only the data people add to the page differs from a
+	// recent version.
+	NoVersionOf string
+	PageRecord  *PageRecord
 	// Generation is the page history an external rebase joins: a catch-up keeps
 	// it whatever article revision its file has.
 	Generation string

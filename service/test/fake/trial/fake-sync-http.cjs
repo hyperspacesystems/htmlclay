@@ -1,7 +1,10 @@
 'use strict';
 
 const http = require('node:http');
+const { createHash } = require('node:crypto');
 const { FakeServer } = require('../tests/helpers/sync-fake-server.js');
+
+const checksumOf = (content) => createHash('sha256').update(content).digest('hex').slice(0, 16);
 
 const FEATURES = {
   accountScopes: true,
@@ -58,10 +61,26 @@ function stripQuotes(value) {
   return value.replace(/^"(.*)"$/s, '$1');
 }
 
+// What hyperclay.com does with a page that keeps the data people add (Hyperterrarium packages/core: `admit` in site-do.js,
+// `carryData` in kept-data.js, `writeBytes` in device-sync.js). The upload may start from an older version as long as only
+// data was added since. Null: it is refused as a conflict.
+async function joinUpload({ versions, current, content, ifMatch, tracked }) {
+  const { keepStores, pageOnly } = await import('@panphora/clayjs/server/checkpoint');
+  const base = ifMatch === current.etag ? current.content : versions.get(ifMatch);
+  if (base === undefined || pageOnly(base) !== pageOnly(current.content)) return null;
+  return keepStores({ html: content, stored: current.content, base, tracked: tracked === true }).html;
+}
+
 async function startFakeSyncHttp({ nodes = [], key, actor, accounts = [] } = {}) {
   const server = new FakeServer(nodes);
+  // Every version of every page, by its etag.
+  const versions = new Map();
   const requests = [];
   const streams = new Set();
+  // Sends one frame to every open stream, as the server does when a node changes.
+  const push = (data) => {
+    for (const res of streams) res.write(`data: ${JSON.stringify(data)}\n\n`);
+  };
 
   const httpServer = http.createServer(async (req, res) => {
     const parsed = new URL(req.url, 'http://127.0.0.1');
@@ -143,16 +162,21 @@ async function startFakeSyncHttp({ nodes = [], key, actor, accounts = [] } = {})
         if (req.method === 'PUT') {
           const body = parseJson(await readBody(req));
           const current = await server.getNodeContent(null, id);
-          if (ifMatchHeader !== undefined) {
-            const expected = stripQuotes(ifMatchHeader);
-            if (expected !== current.etag) {
-              return send(res, 412, { code: 'conflict', etag: current.etag });
-            }
-          }
           const node = server.get(id);
           const content = decodeContent(body.content, node ? node.type : undefined);
-          const result = await server.putNodeContent(null, id, content);
-          return send(res, 200, { ...result, etag: result.checksum });
+          const expected = ifMatchHeader === undefined ? null : stripQuotes(ifMatchHeader);
+          versions.set(current.etag, current.content);
+          const joined = node?.type === 'site' && /\bkept\b/.test(current.content) && expected !== null
+            ? await joinUpload({ versions, current, content, ifMatch: expected, tracked: body.tracked }) : undefined;
+          if (joined === null || (joined === undefined && expected !== null && expected !== current.etag)) {
+            return send(res, 412, { code: 'conflict', etag: current.etag });
+          }
+          const result = await server.putNodeContent(null, id, joined ?? content);
+          if (joined === undefined) return send(res, 200, { ...result, etag: result.checksum });
+          versions.set(result.checksum, joined);
+          push({ type: 'node-saved', nodeId: id, nodeType: 'site' });
+          // The answer names the bytes that were sent. The list names the ones that were stored.
+          return send(res, 200, { ...result, checksum: checksumOf(content), etag: checksumOf(content) });
         }
       }
 
@@ -220,10 +244,7 @@ async function startFakeSyncHttp({ nodes = [], key, actor, accounts = [] } = {})
     openStreams() {
       return streams.size;
     },
-    // Sends one frame to every open stream, as the server does when a node changes.
-    push(data) {
-      for (const res of streams) res.write(`data: ${JSON.stringify(data)}\n\n`);
-    },
+    push,
     close() {
       return new Promise((resolve, reject) => {
         for (const res of streams) {

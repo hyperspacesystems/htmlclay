@@ -335,6 +335,7 @@ function createSync({ gate, service = null, dataDir = null }) {
         const record = service.roots.get(rootId);
         return record ? record.goHost.takeSnapshot(rel) : null;
       },
+      settlePage: async (rel, rootId) => service.roots.get(rootId)?.goHost.settlePage(rel),
       localAuthority: service.authority,
     });
     listen(manager);

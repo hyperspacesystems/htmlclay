@@ -69,13 +69,13 @@ function isoOrNull(value) {
 }
 
 class SyncManager extends EventEmitter {
-  constructor({ userData, deviceId, serverUrl, getApiKey, settingsStore, observerFor = null, takeSnapshot = () => null, localAuthority = null, logsDir = null, sealKey = null, holdRoot = () => false }) {
+  constructor({ userData, deviceId, serverUrl, getApiKey, settingsStore, observerFor = null, takeSnapshot = () => null, settlePage = async () => {}, localAuthority = null, logsDir = null, sealKey = null, holdRoot = () => false }) {
     super();
     // v1 settings never stored a server, so the manager falls back to the same default the
     // engine does; without it discovery asks `null/_/sync/accounts` and every session 428s.
     // holdRoot(rootId, path) names folders that never sync here: Hyperclay Local's
     // last release passes the folders that moved to HTML Clay, by id and by path.
-    Object.assign(this, { userData, deviceId, serverUrl: getServerBaseUrl(serverUrl), getApiKey, settingsStore, takeSnapshot, localAuthority, logsDir, sealKey, holdRoot });
+    Object.assign(this, { userData, deviceId, serverUrl: getServerBaseUrl(serverUrl), getApiKey, settingsStore, takeSnapshot, settlePage, localAuthority, logsDir, sealKey, holdRoot });
     this.ownObservers = new Map();
     this.observerFor = observerFor || ((rootId) => this._ownObserver(rootId));
     this.sessions = new Map();
@@ -256,6 +256,7 @@ class SyncManager extends EventEmitter {
           createFolder: setup,
           live: createRootLive(root),
           snapshots: { take: (rel) => this.takeSnapshot(rel, root.id) },
+          settlePage: (rel) => this.settlePage(rel, root.id),
           observer,
           localAuthority: this.localAuthority,
           logger,

@@ -291,6 +291,8 @@ async function putNodeContent(conn, nodeId, content, options = {}) {
   if (options.snapshotHtml) body.snapshotHtml = options.snapshotHtml;
   if (options.senderId) body.senderId = options.senderId;
   if (options.userDriven !== undefined) body.userDriven = options.userDriven;
+  // The page was changed here in the copy the server gave: data that is missing in it was taken out by a person.
+  if (options.tracked) body.tracked = true;
 
   const headers = authHeaders(conn, { 'Content-Type': 'application/json' });
   if (options.ifMatch) headers['If-Match'] = `"${options.ifMatch}"`;

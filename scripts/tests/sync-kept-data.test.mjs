@@ -1,0 +1,203 @@
+// A page that Claude wrote, synced between two computers. People add votes on both and on the web, and Claude Code writes
+// new versions of the page. The real htmlclay and live-room service, two of them, against L1's fake sync server, which
+// treats such a page as hyperclay.com does. Every case runs until sync has nothing left to do: one round can look right
+// with the bug in it.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import http from 'node:http';
+import { createRequire } from 'node:module';
+import os from 'node:os';
+import path from 'node:path';
+import { driver, repo, sha, wait } from '../sync-harness.mjs';
+
+const require = createRequire(import.meta.url);
+const { startFakeSyncHttp } = require(path.join(repo, 'service', 'test', 'fake', 'trial', 'fake-sync-http.cjs'));
+const PAGE = 10;
+const KEY = `hcsk_${randomBytes(32).toString('hex')}`;
+const written = (title) => `<!doctype html>
+<html><head><title>${title}</title></head><body><script>claude.use("db")</script></body></html>
+`;
+const tag = (names) => `<script type="application/json" merge="claude" clay="live kept">${JSON.stringify({ docs: Object.fromEntries(names.map((name) => [`votes/${name}`, { n: 1 }])) })}</script>`;
+const votesIn = (html) => [...html.matchAll(/"votes\/(\w+)"/g)].map((match) => match[1]).sort();
+const titleOf = (html) => /<title>([^<]*)/.exec(html)[1];
+
+async function until(what, check, timeoutMs = 30000) {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const value = await check();
+    if (value) return value;
+    if (Date.now() > deadline) throw new Error(`timed out waiting for ${what()}`);
+    await wait(100);
+  }
+}
+
+// One open tab, as artifact.js talks to its host: a stream, and one frame for each change.
+async function openTab({ port, host }) {
+  const url = `http://${host}/lunch.html`;
+  const client = `tab-${randomBytes(4).toString('hex')}`;
+  const headers = { Host: host, Origin: `http://${host}`, 'Sec-Fetch-Site': 'same-origin', 'Document-URL': url };
+  const ask = (method, target, body = null) => new Promise((resolve, reject) => {
+    const request = http.request({ host: '127.0.0.1', port, method, path: target, headers: { ...headers, ...(body && { 'Content-Type': 'application/json' }) } }, (response) => {
+      let text = '';
+      response.on('data', (chunk) => { text += chunk; });
+      response.on('end', () => (response.statusCode === 200 ? resolve(JSON.parse(text)) : reject(new Error(`${target} answered ${response.statusCode} ${text}`))));
+    });
+    request.on('error', reject);
+    request.end(body && JSON.stringify(body));
+  });
+  const stream = http.request({ host: '127.0.0.1', port, path: `/_/sync?document-url=${encodeURIComponent(url)}&client-id=${client}&lane=live`, headers: { ...headers, Accept: 'text/event-stream' } });
+  stream.on('error', () => {});
+  await new Promise((resolve) => { stream.on('response', (response) => { response.resume(); resolve(); }); stream.end(); });
+  let n = 0;
+  const change = async (op) => {
+    const { conn, epoch } = await ask('GET', `/_/sync/data?client-id=${client}`);
+    n += 1;
+    return ask('POST', `/_/sync/data?client-id=${client}`, { conn, epoch, n, name: 'claude', ops: [op] });
+  };
+  return {
+    vote: (name, value = { n: 1 }) => change({ op: 'set', path: ['docs', `votes/${name}`], value }),
+    remove: (name) => change({ op: 'del', path: ['docs', `votes/${name}`] }),
+    close: () => stream.destroy(),
+  };
+}
+
+test('a page that keeps data, on two computers and on the web', { timeout: 300000 }, async (t) => {
+  const base = realpathSync(mkdtempSync(path.join(os.homedir(), '.htmlclay-kept-test-')));
+  const computers = [];
+  let fake = null;
+  t.after(async () => {
+    for (const { d } of computers) {
+      await d.send('stop').catch(() => {});
+      d.child.disconnect();
+    }
+    await fake?.close();
+    rmSync(base, { recursive: true, force: true });
+  });
+  const bin = path.join(base, 'htmlclay');
+  execFileSync('go', ['build', '-tags', 'synctest', '-o', bin, './cmd/htmlclay'], { cwd: repo, stdio: 'inherit' });
+  const serviceCmd = path.join(base, 'service.sh');
+  writeFileSync(serviceCmd, `#!/bin/sh\nexec ${JSON.stringify(process.execPath)} ${JSON.stringify(path.join(repo, 'service', 'main.cjs'))} "$@"\n`, { mode: 0o755 });
+  fake = await startFakeSyncHttp({
+    nodes: [{ id: PAGE, type: 'site', name: 'lunch.html', parentId: 0, content: written('Lunch').replace('</head>', `${tag(['ann'])}</head>`) }],
+    key: KEY,
+    actor: { id: 12, username: 'maya', person: { id: 12, name: 'Maya' } },
+    accounts: [{ id: 12, kind: 'personal', username: 'maya', displayName: 'maya', role: 'owner', syncBase: '/_/sync', lifecycle: 'active', sync: { enabled: true, reason: null } }],
+  });
+  const online = () => String(fake.server.get(PAGE).content);
+  // A vote on the web: the server's own room writes the file.
+  const voteOnTheWeb = async (name) => {
+    const docs = votesIn(online());
+    await fake.server.putNodeContent(null, PAGE, online().replace(/(<script[^>]*live kept[^>]*>)[^<]*/, (all, open) => open + JSON.stringify({ docs: Object.fromEntries([...docs, name].map((each) => [`votes/${each}`, { n: 1 }])) })));
+    fake.push({ type: 'node-saved', nodeId: PAGE, nodeType: 'site' });
+  };
+
+  async function computer(name) {
+    const d = driver();
+    computers.push({ d });
+    await d.ready;
+    const folder = path.join(base, name, 'maya');
+    const file = path.join(folder, 'lunch.html');
+    await d.send('start', { bin, configBase: path.join(base, `config-${name}`), log: path.join(base, `${name}.log`), syncServer: fake.url, serviceCmd });
+    await d.send('connect', { key: KEY });
+    await d.send('setUp', { account: 'maya', folder });
+    await d.send('landed', { folder, files: { 'lunch.html': sha(online()) }, timeoutMs: 60000 });
+    await d.send('idle', { timeoutMs: 60000 });
+    const row = (await d.send('snapshot')).folders.find((each) => each.fullPath === folder || each.path === folder);
+    const served = new URL(row.url);
+    return {
+      name, d, folder, file,
+      read: () => readFileSync(file, 'utf8'),
+      write: (html) => writeFileSync(file, html),
+      tab: () => openTab({ host: served.host, port: Number(served.port) }),
+      offline: () => d.send('pause', { paused: true }),
+      online: () => d.send('pause', { paused: false }),
+      conflicts: () => d.send('conflicts'),
+      versions: () => readdirSync(path.join(folder, '.hyperclay', 'versions', 'lunch')).filter((each) => !each.startsWith('.')).length,
+    };
+  }
+  const mac = await computer('mac');
+  const pc = await computer('pc');
+
+  // Every place shows this page with these votes, nobody is asked anything, and it stays so.
+  async function agree(title, votes, places = [mac, pc]) {
+    const right = (html) => titleOf(html) === title && votesIn(html).join() === [...votes].sort().join();
+    const all = () => [online(), ...places.map((each) => each.read())];
+    await until(() => `${title} with ${votes}: ${JSON.stringify(all().map((html) => [titleOf(html), votesIn(html)]))}`, () => all().every(right));
+    await wait(1500);
+    assert.deepEqual(all().filter((html) => !right(html)), []);
+    for (const each of places) assert.deepEqual(await each.conflicts(), []);
+  }
+
+  // Catches: a conflict, or a lost vote, when a vote lands on the web and on a computer at the same time.
+  await t.test('votes on both sides at once', async () => {
+    const tab = await mac.tab();
+    await tab.vote('mac');
+    await voteOnTheWeb('web');
+    await agree('Lunch', ['ann', 'mac', 'web']);
+    tab.close();
+  });
+
+  // Catches: a question which file is right, for a person who only voted while another computer sent a new page.
+  await t.test('both computers offline, and one gets a new version from Claude Code', async () => {
+    await mac.offline();
+    await pc.offline();
+    const [here, there] = [await mac.tab(), await pc.tab()];
+    await here.vote('bob');
+    await there.vote('cy');
+    await until(() => 'the votes to be saved', () => votesIn(mac.read()).includes('bob') && votesIn(pc.read()).includes('cy'));
+    mac.write(written('Dinner'));
+    await voteOnTheWeb('eve');
+    await mac.online();
+    await until(() => 'the new version online', () => titleOf(online()) === 'Dinner');
+    await pc.online();
+    await agree('Dinner', ['ann', 'mac', 'web', 'bob', 'cy', 'eve']);
+    here.close();
+    there.close();
+  });
+
+  // Catches: an entry that a person took out in the page and that sync brings back.
+  await t.test('a vote that was taken back', async () => {
+    const tab = await pc.tab();
+    await tab.remove('ann');
+    await agree('Dinner', ['mac', 'web', 'bob', 'cy', 'eve']);
+    tab.close();
+  });
+
+  // Catches: a history of a page that holds only votes, because each download makes a version.
+  await t.test('votes that come down do not fill the history', async () => {
+    const before = mac.versions();
+    for (const name of ['fay', 'gus', 'hal', 'ida']) {
+      await voteOnTheWeb(name);
+      await until(() => `the vote of ${name}`, () => votesIn(mac.read()).includes(name));
+    }
+    assert.ok(mac.versions() <= before + 1, `${before} versions, then ${mac.versions()}`);
+    await agree('Dinner', ['mac', 'web', 'bob', 'cy', 'eve', 'fay', 'gus', 'hal', 'ida']);
+  });
+
+  // Catches: votes deleted online because Claude Code wrote the page again while the app was closed, and sync was faster
+  // than the look at that page. And: "Keep theirs" that drops the votes cast here.
+  await t.test('a page rewritten while the app was closed, and one changed on both sides', async () => {
+    await mac.d.send('stop');
+    mac.write(written('Breakfast'));
+    await mac.d.send('start', { bin, configBase: path.join(base, 'config-mac'), log: path.join(base, 'mac-2.log'), syncServer: fake.url, serviceCmd });
+    await agree('Breakfast', ['mac', 'web', 'bob', 'cy', 'eve', 'fay', 'gus', 'hal', 'ida']);
+
+    await mac.offline();
+    const tab = await mac.tab();
+    await tab.vote('jo');
+    await until(() => 'the vote of jo', () => votesIn(mac.read()).includes('jo'));
+    tab.close();
+    mac.write(mac.read().replace('Breakfast', 'Snack'));
+    pc.write(pc.read().replace('Breakfast', 'Brunch'));
+    await until(() => 'Brunch online', () => titleOf(online()) === 'Brunch');
+    await mac.online();
+    const [conflict] = await until(() => 'the conflict', async () => { const held = await mac.conflicts(); return held.length ? held : null; });
+    // The list on disk is written before the report that Go answers from.
+    await until(() => 'the question about it', async () => (await mac.d.send('snapshot')).waiting.some((item) => item.id === `w-${conflict.id}`));
+    await mac.d.send('resolve', { conflict, keep: 'theirs' });
+    await agree('Brunch', ['mac', 'web', 'bob', 'cy', 'eve', 'fay', 'gus', 'hal', 'ida', 'jo']);
+  });
+});

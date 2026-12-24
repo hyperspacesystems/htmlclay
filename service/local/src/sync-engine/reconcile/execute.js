@@ -38,6 +38,7 @@ const store = require('./conflicts');
 const { A } = require('./decide');
 const { isUnderLockedFolder, lockedFolderError } = require('../locked-folder');
 const { sendPageState, readPageRecord, applyPageRecord } = require('../page-state');
+const { keepsData, isKnownData, noteSynced, joinVersions } = require('./kept-pages');
 const { isUtf8 } = require('buffer');
 
 const SITE_PATTERN = /\.(html|htmlclay)$/i;
@@ -100,6 +101,8 @@ function overLimit(engine, isSite, bytes) {
 }
 
 
+// How often one page is joined again because the server got another version in the meantime.
+const JOIN_TRIES = 3;
 const STALE = 'stale';
 const CHANGED = 'changed';
 
@@ -115,6 +118,7 @@ const expectedFrom = (expectLocal) => expectLocal === undefined ? undefined
   : expectLocal === null ? { type: 'absent' } : { type: 'checksum', value: expectLocal };
 
 async function writeLocal(engine, rel, content, { modifiedAt = null, gen, expectLocal, claim = null, explicitCreate = false, blockeditorRecord = null } = {}) {
+  const onlyData = await changesOnlyData(engine, rel, content);
   const generation = gen !== undefined ? gen : engine.generation;
   const host = documentHostFor(engine);
   let localPath = null;
@@ -124,7 +128,7 @@ async function writeLocal(engine, rel, content, { modifiedAt = null, gen, expect
     localPath = target.canonicalPath;
     if (gen !== undefined && gen !== engine.generation) { refused = STALE; return null; }
     const written = await host.commit({
-      kind: 'sync-download', name: rel, filePath: localPath, bytes: content, modifiedAt, blockeditorRecord,
+      kind: 'sync-download', name: rel, filePath: localPath, bytes: content, modifiedAt, blockeditorRecord, noVersionOf: onlyData,
       expected: expectedFrom(expectLocal), context: { target, token },
     });
     if (written.outcome === 'indeterminate') throw written.error;
@@ -139,6 +143,16 @@ async function writeLocal(engine, rel, content, { modifiedAt = null, gen, expect
   }, { generation, claim, explicitCreate });
   if (outcome && outcome.stale) return { localPath, refused: STALE, checksum: null };
   return { localPath, refused, checksum };
+}
+
+// The checksum of the bytes on disk when a download differs from them only in the data people added and a recent version
+// holds the page. A page people vote on is downloaded every minute, and only the newest versions of a page are kept.
+async function changesOnlyData(engine, rel, content) {
+  if (!engine.localAuthority?.needsVersion || typeof content !== 'string' || !(await keepsData(engine, rel))) return undefined;
+  const localPath = await localPathFor(engine, rel);
+  const current = await documentHostFor(engine).read(rel, localPath);
+  if (!current || engine.localAuthority.needsVersion(localPath, String(current.bytes), content)) return undefined;
+  return current.checksum;
 }
 
 /**
@@ -259,7 +273,32 @@ async function keepNotText(engine, rel) {
   return { action: A.NOOP, blocked: true };
 }
 
-async function upload(engine, nodeId, entry, context, gen) {
+/**
+ * A page that keeps data changed on both sides. The server's version is taken with this computer's changes on top, and the
+ * result is sent like any change made here. Null when a person has to decide.
+ */
+async function joinSides(engine, nodeId, entry, context, gen, tries) {
+  const rel = relPathOf(entry, context, nodeId);
+  if (tries >= JOIN_TRIES || !entry || !(await keepsData(engine, rel)) || await openConflict(engine, nodeId, rel)) return null;
+  const newest = await getNodeContent(engine.conn, idOf(nodeId));
+  if (gen !== engine.generation) return { action: A.CONFLICT, stale: true };
+  const { buffer, checksum } = await readLocalBytes(engine, await localPathFor(engine, rel));
+  const joined = await joinVersions(engine, nodeId, { ours: buffer.toString('utf8'), theirs: newest.content });
+  if (joined === null) return null;
+  const seenBefore = Date.now();
+  const written = await writeLocal(engine, rel, joined, { gen, expectLocal: checksum });
+  // Something more was saved here in the meantime. Its own change decides the page again.
+  if (written.refused) return { action: A.DEFER };
+  const etag = newest.etag || newest.checksum;
+  await noteSynced(engine, nodeId, rel, newest.content);
+  const next = await saveEntry(engine, nodeId, entry, {
+    remoteEtag: etag, localChecksum: etag, structureVersion: newest.structureVersion,
+  }, {}, seenBefore);
+  if (written.checksum === etag) return { action: A.DOWNLOAD, checksum: etag };
+  return upload(engine, nodeId, next, context, gen, tries + 1);
+}
+
+async function upload(engine, nodeId, entry, context, gen, tries = 0) {
   const rel = relPathOf(entry, context, nodeId);
   const open = await openConflict(engine, nodeId, rel);
   if (open) return { action: A.CONFLICT, kind: open.kind, record: open };
@@ -290,6 +329,7 @@ async function upload(engine, nodeId, entry, context, gen) {
     options.snapshotHtml = snap.html;
     if (snap.userDriven !== undefined) options.userDriven = snap.userDriven;
   }
+  if (isSite && baseline.remoteEtag && await isKnownData(engine, rel, content)) options.tracked = true;
 
   let response;
   engine.outbox.markInFlight('save', idOf(nodeId));
@@ -298,6 +338,8 @@ async function upload(engine, nodeId, entry, context, gen) {
     response = await putNodeContent(engine.writeConn, idOf(nodeId), content, options);
   } catch (error) {
     if (error.statusCode === 412) {
+      const joined = await joinSides(engine, nodeId, entry, context, gen, tries);
+      if (joined) return joined;
       const record = await recordConflict(engine, nodeId, rel, {
         kind: store.KINDS.REJECTED,
         localChecksum,
@@ -323,6 +365,7 @@ async function upload(engine, nodeId, entry, context, gen) {
     localChecksum: etag,
     structureVersion: response.structureVersion,
   }, { localSeenAt: seen });
+  await noteSynced(engine, nodeId, rel, content);
   await engine.clearUploadBlock(rel);
   engine.emit('file-synced', { file: rel, action: 'upload', type: typeOf(entry, context, rel) });
   return { action: A.UPLOAD, etag, checksum: etag };
@@ -419,6 +462,7 @@ async function download(engine, nodeId, entry, context, gen) {
     localChecksum,
     structureVersion: response.structureVersion !== undefined ? response.structureVersion : context.structureVersion,
   }, await entryMeta(engine, rel, type, parentId), seenBefore);
+  await noteSynced(engine, nodeId, rel, response.content);
 
   await releaseFileLimitHold(engine, rel);
   engine.emit('file-synced', { file: rel, action: 'download', type });
@@ -459,6 +503,7 @@ async function adopt(engine, nodeId, entry, context) {
     localChecksum,
     structureVersion: context.structureVersion === undefined ? null : context.structureVersion,
   }, await entryMeta(engine, rel, type, parentId), seenBefore);
+  if (await keepsData(engine, rel)) await noteSynced(engine, nodeId, rel, (await documentHostFor(engine).read(rel, await localPathFor(engine, rel)))?.bytes ?? '');
 
   await releaseFileLimitHold(engine, rel);
   return { action: A.ADOPT, checksum: localChecksum };
@@ -600,6 +645,7 @@ async function createRemote(engine, nodeId, entry, context, gen) {
     localChecksum: etag,
     structureVersion: created.structureVersion,
   }, await entryMeta(engine, rel, type, created.parentId), seenBefore);
+  await noteSynced(engine, created.id, rel, content);
 
   // The cached list predates this node; a later event must not read its absence as a delete.
   if (typeof engine.invalidateServerNodesCache === 'function') engine.invalidateServerNodesCache();
@@ -622,6 +668,8 @@ async function forget(engine, nodeId) {
 async function conflicted(engine, nodeId, entry, context, decision) {
   const rel = relPathOf(entry, context, nodeId);
   const kind = decision.conflictKind || store.KINDS.BOTH_EDITED;
+  const joined = kind === store.KINDS.BOTH_EDITED ? await joinSides(engine, nodeId, entry, context, engine.generation, 0) : null;
+  if (joined) return joined;
   const record = await recordConflict(engine, nodeId, rel, {
     kind,
     localChecksum: await localChecksumOf(engine, rel),
@@ -763,12 +811,17 @@ async function resolveConflict(session, { path: rel, choice } = {}) {
       // choice was made over (for Keep both, the bytes it just copied aside).
       const expectLocal = copy ? copiedAside : await localChecksumOf(engine, found.path);
       const seenBefore = Date.now();
-      const restored = await writeLocal(engine, found.path, isSite ? other.toString('utf8') : other, { expectLocal });
+      const theirs = isSite ? other.toString('utf8') : other;
+      // The page of the server, with what people added here.
+      const chosen = isSite && await keepsData(engine, found.path)
+        ? await joinVersions(engine, found.key, { ours: String((await readLocalBytes(engine, localPath)).buffer), theirs, page: theirs }) : theirs;
+      const restored = await writeLocal(engine, found.path, chosen, { expectLocal });
       if (restored.refused) return { ok: false, error: 'changed' };
       await saveEntry(engine, found.key, known, {
         remoteEtag: found.remoteEtag,
-        localChecksum: restored.checksum,
+        localChecksum: chosen === theirs ? restored.checksum : found.remoteEtag,
       }, extra, seenBefore);
+      if (isSite) await noteSynced(engine, found.key, found.path, theirs);
     }
     await engine.clearUploadBlock(found.path);
     await store.clear(engine.metaDir, found.key);

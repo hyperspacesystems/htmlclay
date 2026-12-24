@@ -298,6 +298,7 @@ type controlCommitBody struct {
 	Edit       bool              `json:"edit"`
 	Safety     bool              `json:"safety"`
 	ModifiedAt *int64            `json:"modifiedAt"`
+	NoVersion  string            `json:"noVersionOf"`
 	PageRecord *PageRecord       `json:"blockeditorRecord"`
 	SaveID     string            `json:"saveId"`
 	UserDriven *bool             `json:"userDriven"`
@@ -364,6 +365,7 @@ func (a *controlAPI) serveCommit(w http.ResponseWriter, r *http.Request) {
 		Safety:        body.Safety,
 		SaveID:        body.SaveID,
 		ModifiedAt:    body.ModifiedAt,
+		NoVersionOf:   body.NoVersion,
 		PageRecord:    body.PageRecord,
 		OpHandle:      body.OpHandle,
 		Headers:       body.Headers,

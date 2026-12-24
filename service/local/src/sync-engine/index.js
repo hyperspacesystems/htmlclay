@@ -306,6 +306,7 @@ class SyncEngine extends EventEmitter {
     //   sessionId, accountId = null, syncBase = '/_/sync', protocol = 1,
     //   live,        // createRootLive(root) from src/main/utils/root-live.js
     //   snapshots,   // { take(rel) } for this root, from server.js getAndClearSnapshot(rel, rootId)
+    //   settlePage,  // async (rel): what people added to a page reaches its file (reconcile/kept-pages.js)
     //   observer,    // RootObserver for this root (5.9)
     //   logger,      // a SyncLogger instance for this session
     //   rootId,      // settings root id, for the folder's marker (root-marker.js)
@@ -331,6 +332,7 @@ class SyncEngine extends EventEmitter {
     this.observer = opts.observer || null;
     this.localAuthority = opts.localAuthority || null;
     this.documentHost = opts.documentHost || null;
+    this.settlePage = opts.settlePage || null;
     if (opts.logger) this.logger = opts.logger;
 
     // Set server URL with fallback to environment-based default

@@ -42,7 +42,8 @@ served root in the managed trial.
 room's `room-establish` and `room-final`. `bytes`,
 `expected`, `blockeditorRecord`, `modifiedAt`, `saveId`, `userDriven`, `edit` and
 `safety` are optional, and `userDriven` is a tri-state: absent means the save
-names no provenance (Local's `ui-unknown`).
+names no provenance (Local's `ui-unknown`). `noVersionOf` is the checksum of the
+bytes a `sync-download` may replace without keeping them as a version.
 
 `room-establish` and `room-final` are a served folder's ordered room writing a
 Sheet (plan 09b): the establishing commit that starts a new generation, and the

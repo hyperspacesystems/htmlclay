@@ -28,6 +28,7 @@ const { ERROR_PRIORITY } = require('./constants');
 const { decide, decideFolder, A } = require('./reconcile/decide');
 const { isLockedFolder, isUnderLockedFolder } = require('./locked-folder');
 const { executeDecision } = require('./reconcile/execute');
+const { settleKept } = require('./reconcile/kept-pages');
 const { classifyError: classifySyncError, SESSION_KINDS } = require('./reconcile/classify-error');
 const nodeMap = require('./node-map');
 
@@ -160,6 +161,7 @@ module.exports = {
 
   /** The bytes decide compares against the baseline. */
   async localView(rel) {
+    await settleKept(this, rel);
     return { checksum: await calculateFileChecksum(path.join(this.syncFolder, rel)) };
   },
 

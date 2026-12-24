@@ -72,6 +72,14 @@ function joinKept(html, known, { tracked = false, restored = false } = {}) {
 
 const pageOnly = (html) => checkpoint().pageOnly(html);
 
+// Two versions of a page out of one: the page of one side and the data of both. `last` holds the tags both had before.
+// What one side added, changed or took out since then stays that way. Where both changed one entry, `stored` wins.
+function joinData({ page, ours, stored, last }) {
+  const { keepStores } = checkpoint();
+  const withOurs = keepStores({ html: pageOnly(page), stored: ours }).html;
+  return withLines(keepStores({ html: withOurs, stored, base: last, tracked: true }).html);
+}
+
 const recordName = (name) => `.kept-data${path.extname(name).toLowerCase()}`;
 
 const versionsOf = (name) => path.join(VERSIONS_DIR, name.replace(HTML_NAME, ''));
@@ -103,4 +111,4 @@ async function pagesWithKept(rootPath) {
   return found;
 }
 
-module.exports = { withLines, keptTags, keptNames, joinKept, pageOnly, readKept, pagesWithKept };
+module.exports = { withLines, keptTags, keptNames, joinKept, joinData, pageOnly, readKept, pagesWithKept };

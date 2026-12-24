@@ -15,6 +15,7 @@ const { fileExists } = require('./file-operations');
 const { calculateFileChecksum } = require('./utils');
 const { decide } = require('./reconcile/decide');
 const { executeDecision } = require('./reconcile/execute');
+const { settleKept } = require('./reconcile/kept-pages');
 
 module.exports = {
   queueSync(type, filename) {
@@ -124,6 +125,7 @@ module.exports = {
   async changedLocalView(rel) {
     const fullPath = path.join(this.syncFolder, rel);
     if (!fileExists(fullPath)) return null;
+    await settleKept(this, rel);
     return { checksum: await calculateFileChecksum(fullPath) };
   },
 

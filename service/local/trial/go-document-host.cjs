@@ -343,6 +343,14 @@ function createGoDocumentHost({ ctx, checkpointClaim = serviceMode ? serviceMode
     return { html: snapshot.html ?? null, userDriven: snapshot.userDriven };
   }
 
+  // What people added to a page reaches its file: the data a room has not saved yet, and the data of a page that another
+  // program wrote again (POST /v1/look).
+  async function settlePage(name) {
+    if (serviceMode) assertOutsideWriteBoundary();
+    await ctx.localCheckpoint?.attempt(path.join(realpathSync(ctx.root.path), name));
+    await request('POST', '/v1/look', { body: { root: rootId(), name } });
+  }
+
   // Local's checkpoint for a dirty room, run by the Go host: Go takes the
   // document's lock and asks the service for the room half by this write's
   // opId, so what the checkpoint holds waits in pendingCheckpoints until Go
@@ -530,7 +538,7 @@ function createGoDocumentHost({ ctx, checkpointClaim = serviceMode ? serviceMode
   }
 
   return {
-    commit, read, restructure, checkpoint, events, blockeditorState, takeSnapshot, syncFile, ensureFolder, isGoDocumentHost: true,
+    commit, read, restructure, checkpoint, events, blockeditorState, takeSnapshot, settlePage, syncFile, ensureFolder, isGoDocumentHost: true,
     releasesBoundary: Boolean(serviceMode),
   };
 }

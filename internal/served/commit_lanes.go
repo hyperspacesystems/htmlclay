@@ -42,7 +42,8 @@ func (h *commitHost) commitExact(request *commitRequest, filePath string) (commi
 			previous = &text
 		}
 		kept := errors.Is(err, fs.ErrNotExist) ||
-			(err == nil && CreateBackup(h.baseDir, backupSiteName(request.Name), data, h.observer()) != nil)
+			(err == nil && (request.NoVersionOf != "" && specwire.Etag(data) == request.NoVersionOf ||
+				CreateBackup(h.baseDir, backupSiteName(request.Name), data, h.observer()) != nil))
 		if !kept {
 			if consult != nil {
 				consult.end(errReplacedNotKept)
