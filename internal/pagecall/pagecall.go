@@ -7,6 +7,7 @@ import (
 	"context"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -60,9 +61,15 @@ func Reply(w http.ResponseWriter, status int, body []byte) {
 	w.Write(body)
 }
 
+// pushes is how long after a line Stream sends each empty line behind it.
+// WebKit can keep the last bytes of a chunk until more bytes arrive, which held
+// a page's answer until the next ping, up to 15 seconds later. A page skips an
+// empty line.
+var pushes = []time.Duration{50 * time.Millisecond, 200 * time.Millisecond, time.Second}
+
 // Stream answers a page's event request: it lifts the write deadline, sends
 // the headers, and writes each line run sends, flushed, until run returns or a
-// write fails.
+// write fails. Empty lines follow a line that nothing else follows.
 func Stream(w http.ResponseWriter, run func(send func(line []byte) bool)) {
 	rc := http.NewResponseController(w)
 	_ = rc.SetWriteDeadline(time.Time{})
@@ -74,13 +81,45 @@ func Stream(w http.ResponseWriter, run func(send func(line []byte) bool)) {
 	if rc.Flush() != nil {
 		return
 	}
+	var mu sync.Mutex
+	var push *time.Timer
+	sent := 0
+	write := func(line []byte) bool {
+		_, err := w.Write(append(line[:len(line):len(line)], '\n'))
+		return err == nil && rc.Flush() == nil
+	}
+	var pushAfter func(line, step int)
+	pushAfter = func(line, step int) {
+		if step == len(pushes) {
+			return
+		}
+		push = time.AfterFunc(pushes[step], func() {
+			mu.Lock()
+			defer mu.Unlock()
+			if line == sent && write(nil) {
+				pushAfter(line, step+1)
+			}
+		})
+	}
+	stop := func() {
+		sent++
+		if push != nil {
+			push.Stop()
+		}
+	}
+	defer func() {
+		mu.Lock()
+		defer mu.Unlock()
+		stop()
+	}()
 	run(func(line []byte) bool {
-		if _, err := w.Write(line); err != nil {
+		mu.Lock()
+		defer mu.Unlock()
+		stop()
+		if !write(line) {
 			return false
 		}
-		if _, err := w.Write([]byte{'\n'}); err != nil {
-			return false
-		}
-		return rc.Flush() == nil
+		pushAfter(sent, 0)
+		return true
 	})
 }
