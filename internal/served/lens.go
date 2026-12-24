@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/panphora/htmlclay/internal/downloadpage"
 	"github.com/panphora/htmlclay/internal/htmlfileapps"
 	"github.com/panphora/htmlclay/internal/wire"
 )
@@ -444,7 +445,7 @@ func AppLens(root http.Handler, opts AppLensOptions) http.Handler {
 					return
 				}
 				forward(w, r)
-			case getOrHead && (strings.HasPrefix(rawPath, "/_/clayjs/") || strings.HasPrefix(rawPath, htmlfileapps.AppScriptPrefix)):
+			case getOrHead && (strings.HasPrefix(rawPath, "/_/clayjs/") || strings.HasPrefix(rawPath, htmlfileapps.AppScriptPrefix) || downloadpage.Handles(rawPath)):
 				forward(w, r)
 			default:
 				refuse(w, r)

@@ -145,8 +145,12 @@ const (
 	TextWaitingFileTooBig          = "%s is too big to sync"                                                // copy: waiting item title, the file's name, max 70 chars
 	TextWaitingTeamToSetUp         = "%s is ready to set up"                                                // copy: waiting item title, the team folder's name, max 70 chars
 	TextWaitingRemovalHeld         = "%s attachments were removed from %s at once"
-	TextWaitingFileNotText         = "%s pages in %s aren't saved as UTF-8"          // copy: waiting item title, a count then the folder's name, max 70 chars; detail: they stay on this computer until saved as UTF-8
-	TextWaitingNameClash           = "%s files in %s differ only in capital letters" // copy: waiting item title, a count then the folder's name, max 70 chars; detail: this computer keeps one; rename the other on hyperclay.com
+	TextWaitingFileNotText         = "%s pages in %s aren't saved as UTF-8"                        // copy: waiting item title, a count then the folder's name, max 70 chars; detail: they stay on this computer until saved as UTF-8
+	TextWaitingNameClash           = "%s files in %s differ only in capital letters"               // copy: waiting item title, a count then the folder's name, max 70 chars; detail: this computer keeps one; rename the other on hyperclay.com
+	TextDownloadTitle              = "Download as one HTML file"                                   // copy: working text, heading of the page that builds the file, one line of 29rem
+	TextDownloadWorking            = "Putting everything the page shows into the file…"            // copy: working text, under the heading while the file is built
+	TextDownloadFailed             = "Couldn't build the download. Reload this page to try again." // copy: working text, the same place when it failed
+	TextDownloadBack               = "Back to the page"                                            // copy: working text, the link under it
 	TextNoticeConflictBody         = "Sync held this file. Open Needs you in HTML Clay to choose."
 	TextNoticeKeyStoppedBody       = "Syncing stopped. Your files are safe. Add a new sync key in HTML Clay."
 	TextNoticeAddedToTeam          = "You were added to %s"

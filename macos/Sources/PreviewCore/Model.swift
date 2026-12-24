@@ -1168,6 +1168,7 @@ public enum HostAction: Equatable, Sendable {
     case revealDocument(id: String)
     case forgetDocument(id: String)
     case exportDocument(id: String)
+    case downloadDocument(id: String)
     case recoverDocument(id: String, destination: String)
     case openVersions(id: String)
     case openRecoveredChanges

@@ -64,11 +64,7 @@ func PartKind(block string) string {
 func readablePart(f []string) string {
 	switch f[0] {
 	case "script":
-		head := "script" + pairs(f[2:])
-		if f[1] == "" {
-			return head
-		}
-		return head + "\n" + f[1]
+		return withText("script"+pairs(f[2:]), f[1]+packedText(f[2:]))
 	case "data-script":
 		if f[1] == "" {
 			return "data-script"
@@ -84,15 +80,37 @@ func readablePart(f []string) string {
 		}
 		return b.String()
 	case "tag":
-		return "tag " + f[1] + pairs(f[2:])
+		return withText("tag "+f[1]+pairs(f[2:]), packedText(f[2:]))
 	}
 	return f[1] + " " + f[2] + "=" + strconv.Quote(f[3])
+}
+
+func withText(head, text string) string {
+	if text == "" {
+		return head
+	}
+	return head + "\n" + text
 }
 
 func pairs(kv []string) string {
 	var b strings.Builder
 	for i := 0; i+1 < len(kv); i += 2 {
-		b.WriteString(" " + kv[i] + "=" + strconv.Quote(kv[i+1]))
+		value := kv[i+1]
+		if file, ok := readPacked(value); ok {
+			value, _ = file.inWords()
+		}
+		b.WriteString(" " + kv[i] + "=" + strconv.Quote(value))
+	}
+	return b.String()
+}
+
+func packedText(kv []string) string {
+	var b strings.Builder
+	for i := 1; i < len(kv); i += 2 {
+		if file, ok := readPacked(kv[i]); ok {
+			_, text := file.inWords()
+			b.WriteString(text)
+		}
 	}
 	return b.String()
 }

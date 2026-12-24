@@ -13,6 +13,7 @@ import (
 	"github.com/panphora/htmlclay/internal/appcore"
 	"github.com/panphora/htmlclay/internal/browser"
 	"github.com/panphora/htmlclay/internal/config"
+	"github.com/panphora/htmlclay/internal/downloadpage"
 	"github.com/panphora/htmlclay/internal/htmlfileapps"
 	"github.com/panphora/htmlclay/internal/platform"
 	"github.com/panphora/htmlclay/internal/recents"
@@ -58,6 +59,7 @@ var implementedActions = []string{
 	"app.uninstall",
 	"app.revealLog",
 	"dashboard.open",
+	"document.download",
 	"document.export",
 	"document.forget",
 	"document.open",
@@ -116,6 +118,9 @@ func (a *app) implemented() []string {
 			continue
 		}
 		if typ == "request.answer" && !a.shell && !(a.nativeGrants && htmlfileapps.Available()) {
+			continue
+		}
+		if typ == "document.download" && !downloadpage.Offered() {
 			continue
 		}
 		if typ == "document.recover" && !a.shell {
@@ -417,6 +422,23 @@ func (a *app) runEffect(ctx context.Context, e appcore.Effect) *appcore.Refusal 
 		return a.recoverDocument(e)
 	case "document.forget":
 		return a.forgetRecent(e.DocumentID)
+	case "document.download":
+		for _, doc := range a.facts().Documents {
+			if doc.ID != e.DocumentID {
+				continue
+			}
+			target, refusal := a.documentURL(doc.Path)
+			if refusal != nil {
+				return refusal
+			}
+			address, err := downloadpage.Address(target)
+			if err != nil {
+				return &appcore.Refusal{Code: appcore.RefuseFailed}
+			}
+			a.launchBrowser(address)
+			return nil
+		}
+		return &appcore.Refusal{Code: appcore.RefuseNoSuchDocument, SubjectID: e.DocumentID}
 	case "document.export":
 		for _, doc := range a.facts().Documents {
 			if doc.ID != e.DocumentID {

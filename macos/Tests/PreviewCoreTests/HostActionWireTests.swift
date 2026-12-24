@@ -82,6 +82,7 @@ final class HostActionWireTests: XCTestCase {
         .revealDocument(id: "d1"),
         .forgetDocument(id: "d1"),
         .exportDocument(id: "d1"),
+        .downloadDocument(id: "d1"),
         .recoverDocument(id: "d1", destination: "/tmp/recovered.html"),
         .openVersions(id: "d1"),
         .openRecoveredChanges,

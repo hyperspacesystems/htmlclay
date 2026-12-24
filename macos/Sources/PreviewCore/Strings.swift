@@ -61,6 +61,7 @@ public enum Strings {
         public static let versionHistory = "Version history…"
         public static let installApp = "Install an app…"
         public static let showInFinder = "Show in Finder"
+        public static let downloadFile = "Download as one HTML file…"
         public static let exportZip = "Export as zip…"
         public static let recoverMissing = "Recover missing file…"
         public static let removeFromRecent = "Remove from Recent"
@@ -1252,6 +1253,7 @@ public enum Strings {
         }
         public static func wouldOpen(_ name: String) -> String { "Build 1: this would open \(name) in your browser." }
         public static func wouldShowInFinder(_ name: String) -> String { "Build 1: this would show \(name) in Finder." }
+        public static func wouldDownload(_ name: String) -> String { "Build 1: this would download \(name) as one HTML file." }
         public static func wouldExport(_ name: String) -> String { "Build 1: this would export \(name) as a zip file." }
         public static func wouldRecover(_ name: String) -> String { "Build 1: this would ask where to save a recovered copy of \(name)." }
         public static func persona(_ persona: Persona) -> String {

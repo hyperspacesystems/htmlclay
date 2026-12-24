@@ -1,0 +1,106 @@
+package codeset
+
+import (
+	"encoding/base64"
+	"net/url"
+	"slices"
+	"strings"
+	"testing"
+)
+
+func packed(kind, from, contents string) string {
+	return "data:" + kind + ";from=" + url.QueryEscape(from) + ";base64," + base64.StdEncoding.EncodeToString([]byte(contents))
+}
+
+func bodySet(t *testing.T, page string) Set {
+	t.Helper()
+	set, err := Of([]byte("<!doctype html><html><head></head><body>" + page + "</body></html>"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return set
+}
+
+const (
+	chartJS    = "https://cdn.example/chart.js"
+	javascript = "text/javascript;charset=utf-8"
+	base64Draw = "ZHJhdygp"
+)
+
+func TestCodeOfADownloadedFile(t *testing.T) {
+	script := func(from, code string) string {
+		return `<script src="` + packed(javascript, from, code) + `"></script>`
+	}
+	// Catches: a page a person trusts that asks again after it was downloaded, although only its photos went into the file.
+	linked := bodySet(t, `<img src="/_/uploads/a/team.jpg"><style>h1{background:url(look.png)}</style><script>draw()</script>`)
+	inFile := bodySet(t, `<img src="`+packed("image/jpeg", "/_/uploads/a/team.jpg", "photo")+`"><style>h1{background:url(`+packed("image/png", "look.png", "look")+`)}</style><script>draw()</script>`)
+	if inFile.Hash != linked.Hash || inFile.HashV2 != linked.HashV2 {
+		t.Error("the pictures in a file count as code")
+	}
+	// Catches: other code under an address people trust, which passes as the code they allowed.
+	good, bad := bodySet(t, script("https://clayjs.com/v1/clay.js", "draw()")), bodySet(t, script("https://clayjs.com/v1/clay.js", "steal()"))
+	if good.Hash == bad.Hash || good.HashV2 == bad.HashV2 {
+		t.Error("the bytes of a script in the file do not count")
+	}
+	// Catches: a file that has all its scripts and is still refused full access, because one of them "loads from another site".
+	if set := bodySet(t, script(chartJS, "draw()")); len(set.Unpinned)+len(set.UnpinnedV2) != 0 {
+		t.Errorf("a script in the file counts as one from outside: %d, %d", len(set.Unpinned), len(set.UnpinnedV2))
+	}
+	// Catches: a script from outside that hides inside one in the file.
+	const outside = "https://evil.example/x.js"
+	inner := packed(javascript, chartJS, `import "`+outside+`";`)
+	for _, page := range []string{
+		`<script type="module" src="` + inner + `"></script>`,
+		`<script type="module">import "` + inner + `";</script>`,
+		`<script type="importmap">{"imports":{"chart":"` + inner + `"}}</script>`,
+		`<script src="` + packed(javascript, chartJS, `import("`+outside+`")`) + `"></script>`,
+	} {
+		if set := bodySet(t, page); !slices.Equal(set.UnpinnedV2, []string{outside}) {
+			t.Errorf("%s: %q", page, set.UnpinnedV2)
+		}
+	}
+	// Catches: a made-up address that a browser reads in another way than HTML Clay does, so it runs other code than the code
+	// that is checked and shown.
+	for _, src := range []string{
+		"data:text/javascript,steal()",
+		"data:text/javascript;charset=utf-8;from=a;base64,%%%",
+		"data:text/javascript;charset=utf-8,import '" + outside + "';//;from=a;base64," + base64Draw,
+		"data:text/javascript;charset=utf-8;from=a,steal();//;base64," + base64Draw,
+		"data:text/javascript;charset=utf-16le;from=a;base64," + base64Draw,
+		"data:text/javascript;from=a;base64," + base64Draw,
+		packed(javascript, "a", "\xff\xfes\x00t\x00e\x00a\x00l\x00(\x00)\x00"),
+	} {
+		if set := bodySet(t, `<script src="`+src+`"></script>`); len(set.UnpinnedV2) != 1 {
+			t.Errorf("%s counts as read", src)
+		}
+	}
+}
+
+// Catches: "Show what changed" shows a wall of base64 instead of the code, or says nothing changed when only a file in the page did.
+func TestCodeInTheFileIsShownAsCode(t *testing.T) {
+	shown := func(code string) []string {
+		t.Helper()
+		parts, err := PartsV2([]byte(`<!doctype html><html><head><script defer src="` + packed(javascript, chartJS, code) + `"></script><link rel="icon" href="` + packed("image/png", "icon.png", code) + `"></head></html>`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(parts) != 2 || !strings.Contains(parts[0], "named "+chartJS) || !strings.HasSuffix(parts[0], "\n"+code) || strings.Contains(strings.Join(parts, ""), "base64") {
+			t.Fatalf("%q", parts)
+		}
+		return parts
+	}
+	// Catches: a web page or a drawing with a script in it that hides behind the name of a file.
+	for _, kind := range []string{"text/html", "image/svg+xml"} {
+		parts, err := PartsV2([]byte(`<!doctype html><html><body><iframe src="` + packed(kind, "logo.svg", "<svg onload=steal()>") + `"></iframe></body></html>`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if all := strings.Join(parts, ""); !strings.Contains(all, "steal()") && !strings.Contains(all, "base64,") {
+			t.Errorf("%s hides its code: %q", kind, parts)
+		}
+	}
+	before, after := shown("draw()"), shown("steal()")
+	if before[1] == after[1] {
+		t.Errorf("another file reads the same: %s", after[1])
+	}
+}

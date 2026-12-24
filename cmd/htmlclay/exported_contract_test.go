@@ -16,6 +16,7 @@ import (
 
 	"github.com/panphora/htmlclay/internal/appcore"
 	"github.com/panphora/htmlclay/internal/config"
+	"github.com/panphora/htmlclay/internal/downloadpage"
 	"github.com/panphora/htmlclay/internal/platform"
 )
 
@@ -239,6 +240,9 @@ func TestM3ExportedContract(t *testing.T) {
 				// App actions are offered only where installed apps exist, and this
 				// host has none.
 				if strings.HasPrefix(action, "app.") && action != "app.openRecoveredChanges" && action != "app.openSettings" && action != "app.revealLog" {
+					continue
+				}
+				if action == "document.download" && !downloadpage.Offered() {
 					continue
 				}
 				if !snapshot.Host.Can[action] {

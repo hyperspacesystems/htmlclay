@@ -210,7 +210,8 @@ func (w *walker) element(n *html.Node, tag string) {
 // script loads href or xlink:href. Only an HTML script's integrity is checked by
 // a browser, and only a well-formed sha256, sha384 or sha512 value pins, so an
 // SVG script never counts as pinned. A source that is not pinned is excused when
-// it comes from HTML Clay's own sites.
+// it comes from HTML Clay's own sites, and left out when the file has the script
+// itself.
 func scriptSources(n *html.Node) (pinned, unpinned, excused []string) {
 	var sources []string
 	for _, name := range []string{"src", "href", "xlink:href"} {
@@ -226,6 +227,9 @@ func scriptSources(n *html.Node) (pinned, unpinned, excused []string) {
 		}
 	}
 	for _, src := range sources {
+		if _, ok := packedCode(src); ok {
+			continue
+		}
 		if fromScriptHost(src) {
 			excused = append(excused, src)
 		} else {
