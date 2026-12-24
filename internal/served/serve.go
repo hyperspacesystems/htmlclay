@@ -72,9 +72,9 @@ type rootServer struct {
 	beforePage func(rootID, absPath string)
 	// stranger reports a document this root must serve with its scripts off
 	// (Options.Stranger). Nil serves every page as itself.
-	stranger func(absPath string) bool
+	stranger func(absPath string, linked bool) bool
 	// onStranger hears that a person opened one (Options.OnStranger).
-	onStranger func(absPath string)
+	onStranger func(absPath string, framed bool)
 	// offlineBoot adds the offline copies boot script to a document load
 	// (Options.OfflineBoot). Nil adds nothing.
 	offlineBoot func(html []byte) []byte
@@ -176,7 +176,6 @@ func newRootServer(root rootSpec, cfg config) (*rootServer, error) {
 		}
 	}
 	host.onCreate = cfg.onCreate
-	host.stranger = cfg.stranger
 	host.onCopy = cfg.onCopy
 	host.onBeforeWrite = cfg.onBeforeWrite
 	host.appScripts = cfg.appScripts
@@ -257,6 +256,9 @@ func (s *rootServer) framedAnswer(ctx context.Context, rel, documentURL string, 
 	}
 	if s.strangerPage(realPath) {
 		header.Add("Content-Security-Policy", "sandbox")
+		if withToken {
+			s.reportStranger(realPath, true)
+		}
 		return body
 	}
 	if s.documentPolicy != nil {
@@ -532,8 +534,8 @@ func (s *rootServer) serve(w http.ResponseWriter, r *http.Request, marked bool) 
 	stranger := aliasHost(r) == "" && s.strangerPage(realPath)
 	if stranger {
 		w.Header().Set("Content-Security-Policy", "sandbox")
-		if personOpened(r) && s.onStranger != nil {
-			s.onStranger(realOrSame(realPath))
+		if personOpened(r) {
+			s.reportStranger(realPath, false)
 		}
 	}
 	if match != nil && !uploaded {
@@ -577,7 +579,20 @@ var pageExtensions = map[string]bool{
 // strangerPage reports a file that renders as a page and whose document needs
 // the warning. A compressed page (evil.html.gz) is a page with its sidecar on.
 func (s *rootServer) strangerPage(realPath string) bool {
-	return s.stranger != nil && RendersAsPage(realPath) && s.stranger(realOrSame(realPath))
+	return s.stranger != nil && RendersAsPage(realPath) && s.stranger(realOrSame(realPath), s.linked(realPath))
+}
+
+// linked reports a file outside this folder that a link in it leads to.
+func (s *rootServer) linked(realPath string) bool {
+	return !isContained(s.registry.BaseReal(), realPath)
+}
+
+// reportStranger says that a stranger was opened. Nothing is said about a
+// linked file: no answer about it can count here.
+func (s *rootServer) reportStranger(realPath string, framed bool) {
+	if s.onStranger != nil && !s.linked(realPath) {
+		s.onStranger(realOrSame(realPath), framed)
+	}
 }
 
 // RendersAsPage reports a file a browser can run script in on the folder's

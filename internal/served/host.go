@@ -66,12 +66,13 @@ type Options struct {
 	OnCopy func(rootID, from, to string)
 	// Stranger reports a document nobody vouches for. Its page is served with
 	// its scripts off, because this origin can read the whole folder. Nil
-	// counts no document as one.
-	Stranger func(absPath string) bool
-	// OnStranger hears that a person opened such a page by itself, so the app
-	// can ask about it. The dashboard's frame says nothing here: any website can
-	// load the same address in a frame. Nil hears nothing.
-	OnStranger func(absPath string)
+	// counts no document as one. A linked document lies outside the folder and a
+	// link in the folder leads to it.
+	Stranger func(absPath string, linked bool) bool
+	// OnStranger hears that such a page was opened, so the app can ask about it.
+	// A framed page may be in the dashboard, and any website can load the same
+	// address in a frame. Nil hears nothing.
+	OnStranger func(absPath string, framed bool)
 	// OfflineBoot adds the offline copies boot script to a document load and returns
 	// a new slice, never writing into its input. Nil adds nothing.
 	OfflineBoot func(html []byte) []byte

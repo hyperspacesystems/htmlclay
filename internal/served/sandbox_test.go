@@ -32,7 +32,7 @@ func TestAStrangerPageIsServedWithItsScriptsOff(t *testing.T) {
 	host1 := NewHost(Options{
 		Assets:          assets.ProductFS(),
 		CompileTailwind: func(string) (string, error) { return "", nil },
-		Stranger:        func(absPath string) bool { return strangers[absPath] },
+		Stranger:        func(absPath string, _ bool) bool { return strangers[absPath] },
 	})
 	t.Cleanup(host1.Close)
 	handler, err := host1.AddRoot(RootSpec{ID: "sandbox", Path: dir, PublicHost: host})

@@ -52,7 +52,7 @@ func TestAliasHost(t *testing.T) {
 	host := NewHost(Options{
 		Assets:          assets.ProductFS(),
 		CompileTailwind: func(string) (string, error) { return "", nil },
-		Stranger:        func(string) bool { return true },
+		Stranger:        func(string, bool) bool { return true },
 		AppID: func(absPath string) string {
 			if absPath == appAbs {
 				return appID

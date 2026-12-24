@@ -84,30 +84,59 @@ func (a *app) dashboardAPI(proxy http.Handler) http.Handler {
 			writeDashboardJSON(w, http.StatusServiceUnavailable, map[string]string{"error": http.StatusText(http.StatusServiceUnavailable), "reason": "unavailable"})
 			return
 		}
+		a.noteDashboardDocument(r)
 		proxy.ServeHTTP(w, r)
-		a.askOpenedInDashboard(r)
 	})
 }
 
-// dashboardOpened is the request the dashboard sends when a person opens an
-// HTML file of a served folder in it.
-var dashboardOpened = regexp.MustCompile(`^/api/roots/([^/]+)/document$`)
+// dashboardDocument is the request the dashboard sends for an HTML file of a
+// served folder, before it shows the page and before each file action.
+var dashboardDocument = regexp.MustCompile(`^/api/roots/([^/]+)/document$`)
 
-// askOpenedInDashboard asks about a page nobody vouches for once a person opened
-// it in the dashboard. Only the dashboard's own pages can send this request.
-func (a *app) askOpenedInDashboard(r *http.Request) {
-	opened := dashboardOpened.FindStringSubmatch(r.URL.Path)
-	if opened == nil || r.Method != http.MethodGet {
+const dashboardOpenWithin = 10 * time.Second
+
+// noteDashboardDocument remembers the page the dashboard asks for. Only the
+// dashboard's own pages can send this request.
+func (a *app) noteDashboardDocument(r *http.Request) {
+	asked := dashboardDocument.FindStringSubmatch(r.URL.Path)
+	if asked == nil || r.Method != http.MethodGet {
 		return
 	}
-	folder, ok := a.dashboardFolder(opened[1])
+	folder, ok := a.dashboardFolder(asked[1])
 	if !ok {
 		return
 	}
 	defer folder.close()
-	if rel, ok := folder.document(r.URL.Query().Get("path")); ok && folder.served {
-		a.askServedStranger(filepath.Join(folder.path, filepath.FromSlash(rel)))
+	rel, ok := folder.document(r.URL.Query().Get("path"))
+	if !ok || !folder.served {
+		return
 	}
+	path := closedPath(filepath.Join(folder.path, filepath.FromSlash(rel)))
+	a.helperStateMu.Lock()
+	defer a.helperStateMu.Unlock()
+	if a.dashboardOpened == nil {
+		a.dashboardOpened = make(map[string]time.Time)
+	}
+	maps.DeleteFunc(a.dashboardOpened, func(_ string, at time.Time) bool { return time.Since(at) > dashboardOpenWithin })
+	a.dashboardOpened[path] = time.Now()
+}
+
+// strangerOpened asks about a page nobody vouches for once a person opened it:
+// by itself, or in the dashboard, which asks for the page and then loads its
+// frame. A frame alone may be on any website, and the dashboard's request alone
+// is a file action.
+func (a *app) strangerOpened(absPath string, framed bool) {
+	if framed {
+		path := closedPath(absPath)
+		a.helperStateMu.Lock()
+		at := a.dashboardOpened[path]
+		delete(a.dashboardOpened, path)
+		a.helperStateMu.Unlock()
+		if time.Since(at) > dashboardOpenWithin {
+			return
+		}
+	}
+	a.askServedStranger(absPath)
 }
 
 // dashboardApp is the app's own part of the dashboard: the snapshot built for the

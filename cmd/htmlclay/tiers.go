@@ -260,8 +260,7 @@ func (a *app) askDocument(document, program string) {
 
 // askServedStranger asks about a document nobody vouches for when a person opens
 // it in a served folder, where it shows with its scripts off. Such a page
-// cannot load itself again, so once it is allowed the app opens it again. A
-// browser that brings back its tabs opens many at once: they ask in turn.
+// cannot load itself again, so once it is allowed the app opens it again.
 func (a *app) askServedStranger(document string) {
 	path, err := resolveSymlinks(document)
 	if err != nil || !a.servedStranger(path) {
@@ -276,8 +275,6 @@ func (a *app) askServedStranger(document string) {
 		return
 	}
 	go func() {
-		a.servedAskMu.Lock()
-		defer a.servedAskMu.Unlock()
 		if a.runDocumentAsk(path, servedOpenProgram, v, false) && !a.servedStranger(path) {
 			a.openPath(path)
 		}
@@ -335,7 +332,7 @@ func (a *app) runDocumentAsk(path, program string, v tier.Verdict, setup bool) (
 		}
 		a.helperStateMu.Unlock()
 	}()
-	presenter := a.presenter(documentDialog{app: a})
+	presenter := a.presenter(documentDialog{app: a, inTurn: program == servedOpenProgram})
 	ask := a.documentAsk(path, program, v)
 	if setup {
 		ask.Program = program
@@ -474,13 +471,18 @@ func (a *app) settleRefusedDocument(path string) {
 }
 
 // allowDocument records "Allow for this document" for the code the person was
-// shown, so the document asks again once its code changes.
+// shown, so the document asks again once its code changes. It may now run beside
+// a page with commands, so the folder rule has to look again at once.
 func (a *app) allowDocument(path, code, folder string) error {
 	store := a.tierStore()
 	if store == nil {
 		return fmt.Errorf("HTML Clay has no settings folder to record this in")
 	}
-	return store.Allow(path, code, folder)
+	if err := store.Allow(path, code, folder); err != nil {
+		return err
+	}
+	a.pageGate().InvalidateFolders()
+	return nil
 }
 
 func (a *app) denyDocument(path string) error {
@@ -647,8 +649,13 @@ func (a *app) claimDocument(path string) error {
 // documentDialog is the question where the request window is not there. The
 // warning offers the same three answers the request window does, so "Trust it
 // like a file I made" is reachable without a terminal; the team question asks
-// about code and offers no trust.
-type documentDialog struct{ app *app }
+// about code and offers no trust. inTurn is for pages of a served folder: a
+// browser that brings back its tabs opens many at once, and they ask one after
+// the other.
+type documentDialog struct {
+	app    *app
+	inTurn bool
+}
 
 const (
 	documentDialogAllowLabel = "Allow for this HTML file"
@@ -662,6 +669,10 @@ const (
 const closeChoice = "close"
 
 func (d documentDialog) Ask(_ context.Context, ask confirm.Ask) (confirm.Reply, error) {
+	if d.inTurn {
+		d.app.servedAskMu.Lock()
+		defer d.app.servedAskMu.Unlock()
+	}
 	title := fmt.Sprintf(documentDialogTitle, filepath.Base(ask.Document))
 	message := unknownDocumentMessage(ask.Detail, appcore.DisplayPath(d.app.rt.home, ask.Path))
 	labels := platform.ConfirmLabels{

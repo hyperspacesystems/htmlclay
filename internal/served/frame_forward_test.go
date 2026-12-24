@@ -125,7 +125,7 @@ func TestFrameForward(t *testing.T) {
 		CompileTailwind: func(string) (string, error) { return "", nil },
 		Service:         true,
 		Dashboard:       "http://htmlclay.localhost:1212",
-		Stranger:        func(path string) bool { return filepath.Base(path) == "downloaded.html" },
+		Stranger:        func(path string, _ bool) bool { return filepath.Base(path) == "downloaded.html" },
 		DocumentPolicy: func(path, _ string) string {
 			if filepath.Base(path) == "app.html" {
 				return "connect-src 'none'"

@@ -341,7 +341,7 @@ func TestServedFolderAppWindowGetsNoStoreAndANonce(t *testing.T) {
 	host := NewHost(Options{
 		Assets:          assets.ProductFS(),
 		CompileTailwind: func(string) (string, error) { return "", nil },
-		Stranger:        func(absPath string) bool { return absPath == strangerPath },
+		Stranger:        func(absPath string, _ bool) bool { return absPath == strangerPath },
 		AppServed: func(absPath string, stored, served []byte, documentURL string) (string, string) {
 			asked = append(asked, absPath)
 			return "n1", "script-src 'unsafe-inline'"

@@ -266,7 +266,7 @@ func TestWriteNamesAnotherPage(t *testing.T) {
 	host := NewHost(Options{
 		Assets:          assets.ProductFS(),
 		CompileTailwind: func(string) (string, error) { return "", nil },
-		Stranger:        func(absPath string) bool { return filepath.Base(absPath) == strangerRel },
+		Stranger:        func(absPath string, _ bool) bool { return filepath.Base(absPath) == strangerRel },
 		InstallApp: func(absPath string) (string, error) {
 			actionTargets = append(actionTargets, absPath)
 			return "", nil

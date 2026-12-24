@@ -28,6 +28,10 @@ type strangerFolder struct {
 
 var visited = map[string]string{"Sec-Fetch-Dest": "document", "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Site": "none"}
 
+func framedFrom(site string) map[string]string {
+	return map[string]string{"Sec-Fetch-Dest": "iframe", "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Site": site}
+}
+
 func openStrangerFolder(t *testing.T) *strangerFolder {
 	t.Helper()
 	serviceRepoTarget(t)
@@ -97,8 +101,11 @@ func TestAllowedStrangerRunsInItsFolder(t *testing.T) {
 	dash := openDashboardOver(t, f.app, f.served.DashboardAPI())
 	id := f.rt.cfg.ServedFolderList()[0].ID
 	if status, body := dash.api(http.MethodGet, "/api/roots/"+url.PathEscape(id)+"/document?path=lunch.html", nil); status != http.StatusOK {
-		t.Fatalf("opening the page in the dashboard = %d %s", status, body)
+		t.Fatalf("the dashboard asking for the page = %d %s", status, body)
 	}
+	// Catches: "Allow lunch.html?" when somebody chooses Delete or Rename in the dashboard.
+	f.quiet(t, "a file action in the dashboard")
+	f.policies(t, "/lunch.html?workspace-frame=1", framedFrom("same-site"))
 	testutil.Receive(t, 10*time.Second, "the question about the new code, in the dashboard", f.asked)
 }
 
@@ -106,12 +113,9 @@ func TestAllowedStrangerRunsInItsFolder(t *testing.T) {
 // page: a program that fetches it, a read of its source, a page the browser loads ahead of time.
 func TestStrangerAsksOnlyWhenAPersonOpensIt(t *testing.T) {
 	f := openStrangerFolder(t)
-	frame := func(site string) map[string]string {
-		return map[string]string{"Sec-Fetch-Dest": "iframe", "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Site": site}
-	}
 	for name, headers := range map[string]map[string]string{
-		"a frame on a website": frame("cross-site"),
-		"a frame beside it":    frame("same-site"),
+		"a frame on a website": framedFrom("cross-site"),
+		"a frame beside it":    framedFrom("same-site"),
 	} {
 		if !slices.Contains(f.policies(t, "/lunch.html?workspace-frame=1", headers), "sandbox") {
 			t.Fatalf("%s runs the page", name)
@@ -128,6 +132,84 @@ func TestStrangerAsksOnlyWhenAPersonOpensIt(t *testing.T) {
 			t.Fatalf("%s gets the page without its sandbox", name)
 		}
 		f.quiet(t, name)
+	}
+	f.policies(t, "/lunch.html", map[string]string{"Accept": "text/html,*/*;q=0.8"})
+	testutil.Receive(t, 10*time.Second, "the question in a browser that does not say what it loads", f.asked)
+}
+
+// Catches: a page allowed for one folder that also runs at the address of another one with a link to it, where it can
+// read every file. And a page behind a link that asks at each visit although no answer can count there.
+func TestAllowStopsAtALink(t *testing.T) {
+	home := evalTempHome(t)
+	a := newServedTestApp(t, home, t.TempDir())
+	at := func(name string) *strangerFolder {
+		return &strangerFolder{artifactApp: &artifactApp{app: a, host: servedHostName(name, servedTestPort)}}
+	}
+	anna, work := at("anna"), at("work")
+	anna.answers()
+	work.asked, work.opened = anna.asked, anna.opened
+	for _, rel := range []string{"anna/lunch.html", "shared/lunch.html"} {
+		writeTestFile(t, filepath.Join(home, rel), artifactPage(rel))
+		markDownloaded(t, filepath.Join(home, rel))
+	}
+	writeTestFile(t, filepath.Join(home, "work", "salary.html"), artifactPage("Salary"))
+	for _, name := range []string{"anna", "shared"} {
+		if err := os.Symlink(filepath.Join(home, name), filepath.Join(home, "work", name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, name := range []string{"anna", "work"} {
+		if _, refusal, err := a.serveFolder(filepath.Join(home, name), name); err != nil || refusal != nil {
+			t.Fatalf("serving %s: %v %v", name, refusal, err)
+		}
+	}
+	anna.scriptsOff(t, "lunch.html")
+	testutil.Receive(t, 10*time.Second, "the question about anna", anna.asked)
+	testutil.Receive(t, 10*time.Second, "the page opening again", anna.opened)
+	if anna.scriptsOff(t, "lunch.html") {
+		t.Fatal("the page stays without its scripts in the folder it was allowed for")
+	}
+	for _, name := range []string{"anna/lunch.html", "shared/lunch.html"} {
+		if !work.scriptsOff(t, name) {
+			t.Errorf("%s runs at the address of work, which only holds a link to it", name)
+		}
+		work.quiet(t, name)
+	}
+}
+
+// Catches: one question that nobody answers in the window of the Mac app, and every later page opens without its
+// scripts and without a question.
+func TestAnOpenQuestionHoldsUpNoOther(t *testing.T) {
+	f := openStrangerFolder(t)
+	f.shell = true
+	names := []string{"a.html", "b.html", "c.html"}
+	for _, name := range names {
+		path := filepath.Join(filepath.Dir(f.path), name)
+		writeTestFile(t, path, strings.Replace(artifactPage(name), "const user", "// "+name+"\nconst user", 1))
+		markDownloaded(t, path)
+		f.scriptsOff(t, name)
+	}
+	testutil.Eventually(t, 5*time.Second, "all three questions in the list", func() bool { return len(f.registry().Pending()) == len(names) })
+}
+
+// Catches: a page that may run commands and still does so for ten seconds after the person allowed a page from
+// elsewhere beside it, because the folder rule kept what it saw before.
+func TestAllowTurnsCommandsOffAtOnce(t *testing.T) {
+	a, page := pageTestApp(t)
+	root := filepath.Dir(page)
+	broken := filepath.Join(root, "broken.html")
+	writeTestFile(t, broken, `<!doctype html><html><head><meta name="clay-signature" content="v1 key=k1 app=notes version=1.0.0 sig=AAAA"></head><body><script>go()</script></body></html>`)
+	asked := answerAsks(t, a, askStep{appcore.RequestAppFullAccess, "allow", ""})
+	if reply := runPage(t, a, page, root, "0000000000000001", "printf", "hi"); reply["ok"] != true {
+		t.Fatalf("the page's own command before the answer = %v", reply)
+	}
+	<-asked
+	if err := a.allowDocument(closedPath(broken), a.tierOf(broken).Code, root); err != nil {
+		t.Fatal(err)
+	}
+	answerAsks(t, a, askStep{appcore.RequestClaimDocument, "deny", ""})
+	if reply := runPage(t, a, page, root, "0000000000000002", "printf", "hi"); reply["code"] != "folder_downloads" {
+		t.Fatalf("a command right after the answer = %v, want it refused", reply)
 	}
 }
 
@@ -192,6 +274,28 @@ func TestPagesAnAllowCannotCover(t *testing.T) {
 			t.Errorf("%s runs at the folder's address with an answer that does not end when its code changes", name)
 		}
 		f.quiet(t, name)
+	}
+
+	// Catches: an .xhtml page that opens from the app without its scripts and without a word.
+	card := filepath.Join(filepath.Dir(f.path), "card.xhtml")
+	if err := f.tierStore().Forget(card, ""); err != nil {
+		t.Fatal(err)
+	}
+	markDownloaded(t, card)
+	if _, refusal := f.documentURL(card); refusal != nil {
+		t.Fatalf("opening card.xhtml from the app: %+v", refusal)
+	}
+	testutil.Receive(t, 10*time.Second, "the question about card.xhtml", f.asked)
+
+	// Catches: a page with a name in capitals that can never be allowed.
+	loud := filepath.Join(filepath.Dir(f.path), "LOUD.HTML")
+	writeTestFile(t, loud, artifactPage("Loud"))
+	markDownloaded(t, loud)
+	if err := f.allowDocument(closedPath(loud), f.tierOf(loud).Code, filepath.Dir(f.path)); err != nil {
+		t.Fatal(err)
+	}
+	if f.scriptsOff(t, "LOUD.HTML") {
+		t.Error("LOUD.HTML stays without its scripts after the person allowed it")
 	}
 }
 

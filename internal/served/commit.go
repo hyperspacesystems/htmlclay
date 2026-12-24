@@ -225,8 +225,6 @@ type commitHost struct {
 	// onCopy hears about each completed duplicate (Options.OnCopy). Nil hears
 	// nothing.
 	onCopy func(rootID, from, to string)
-	// stranger reports a document served with its scripts off here.
-	stranger func(absPath string) bool
 	// relayBlocked reports a document whose snapshot relay is refused
 	// (wire.RelayBlockedFor on the bytes just written), so its page saves reach
 	// the other editing clients as a notice instead. Nil when the root has no

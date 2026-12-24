@@ -362,6 +362,15 @@ func (a *app) servedStranger(absPath string) bool {
 	return a.fromStranger(absPath, v) && !a.allowedInServedFolder(absPath, v)
 }
 
+// strangerAtFolder is servedStranger for the file a request to a served folder
+// reached. No answer names this folder for a file that a link leads to.
+func (a *app) strangerAtFolder(absPath string, linked bool) bool {
+	if linked {
+		return a.stranger(absPath)
+	}
+	return a.servedStranger(absPath)
+}
+
 func (a *app) allowedInServedFolder(absPath string, v tier.Verdict) bool {
 	if !v.Allowed || v.Folder == "" || !answerRuns(absPath, v) {
 		return false
