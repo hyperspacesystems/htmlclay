@@ -31,6 +31,7 @@ const { pageWriteFailure, createApp, getAndClearSnapshot } = require('../src/mai
 const { writeContexts } = require('../src/main/write-contexts.js');
 const { documentEtag } = require('../src/main/spec-wire.js');
 const { logicalBytes } = require('../src/main/page-state-store.js');
+const { withLines, pagesWithKept } = require('../src/main/kept-data.js');
 const { newestVersionFiles } = require('../src/main/page-rebase.js');
 const { loadCheckpoint } = require('../src/main/utils/page-api.js');
 const { setConnection, getConnection } = require('./go-process.cjs');
@@ -339,7 +340,7 @@ function createTrialService({
   // handlers run are the one exception (inProcessLanes), and they never write.
   process.env.HYPERCLAY_LOCAL_DOCUMENT_HOST = 'go';
 
-  const authority = createLocalAuthority({ withDocument: withDocumentWrite, publishRecovered });
+  const authority = createLocalAuthority({ withDocument: withDocumentWrite, publishRecovered, publishKept });
   const checkpoint = createLocalCheckpoint({ authority });
   authority.setCheckpointService(checkpoint);
   // The adapter records the admission claim of each checkpoint it sends, which
@@ -449,6 +450,41 @@ function createTrialService({
       });
     if (receipt.error) throw new Error(`recovered copy of ${rel} was not written: ${receipt.error}`);
     return { filename: receipt.version };
+  }
+
+  // The authority's writer for the last known data of a page (kept-data.js), the same two ways.
+  async function publishKept(rootPath, rel, tags) {
+    const root = rootsByPath.get(path.resolve(rootPath));
+    if (!root) throw new Error(`kept data for an unknown root ${rootPath}`);
+    const current = openConsultation();
+    const receipt = current
+      ? await current.write({ type: 'kept-data', logical: encode(tags) })
+      : await goCall('POST', '/v1/artifact', {
+        opId: randomBytes(16).toString('hex'), root: root.id, name: rel,
+        artifactId: randomBytes(8).toString('hex'), type: 'kept-data', logical: encode(tags),
+      });
+    if (receipt.error) throw new Error(`kept data of ${rel}: ${receipt.error}`);
+  }
+
+  // Asks Go to have a page judged as if it had just changed (`runObserve` with the event `look`), so that the data people
+  // added is put back into a page that was written while nobody watched. Never from inside a consultation.
+  function look(root, name) {
+    return consultScope.exit(() => goCall('POST', '/v1/look', { root: root.id, name }));
+  }
+
+  function lookLater(root, name, ms) {
+    setTimeout(() => {
+      if (roots.get(root.id) === root) look(root, name).catch((error) => logError(`looking at ${name} again failed:`, error));
+    }, ms).unref();
+  }
+
+  // Every page whose data is known, once Go serves its folder and this process answers Go.
+  async function lookAtKept(ids) {
+    for (const root of ids.map((id) => roots.get(id)).filter(Boolean)) {
+      for (const name of await pagesWithKept(root.path)) {
+        await look(root, name).catch((error) => logError(`looking at ${name} failed:`, error));
+      }
+    }
   }
 
   function artifactWriters(consultation, root, name) {
@@ -562,6 +598,13 @@ function createTrialService({
           code: 'not-next-commit', etag: typeof current === 'string' ? documentEtag(current) : null,
         });
       }
+      // A program changes the page as it is on disk. When that holds the last known data, an entry the program left out was
+      // taken out. A tab and a checkpoint send what their room holds.
+      if (lane === 'api') {
+        const disk = text(body.current?.logical) ?? '';
+        const joined = await authority.withData(target, prepared.content, { tracked: await authority.withData(target, disk) === disk });
+        if (joined !== prepared.content) Object.assign(prepared, { content: joined, fileContent: roomsPackage().splitPage(joined).file });
+      }
       return root.lanes.admitSave({
         name, filePath, origin: saveOrigin(lane, body.origin),
         content: prepared.content, fileContent: prepared.fileContent,
@@ -573,6 +616,8 @@ function createTrialService({
     }
     if (lane === 'replace') {
       const prepared = await root.lanes.prepareReplace({ name, bytes: incoming });
+      const joined = await authority.withData(target, prepared.content, { restored: true });
+      if (joined !== prepared.content) Object.assign(prepared, { content: joined, fileContent: roomsPackage().splitPage(joined).file });
       const admitted = await root.lanes.admitReplace({
         name, filePath, content: prepared.content, edit: Boolean(body.edit), safety: Boolean(body.safety),
         target, token, writeSafetyVersion: writers.safetyVersion, writeRecoveredCopy: writers.recoveredCopy,
@@ -640,11 +685,13 @@ function createTrialService({
           consultation.answer({ decision: 'refuse', status: 500, code: admitted.refusal, body: {} });
           return;
         }
+        await authority.keepData(target, admitted.content);
         if (consultation.aborted) return;
+        const noVersion = body.origin === 'checkpoint' && !authority.needsVersion(filePath, text(body.current?.logical) ?? '', admitted.content);
         const next = consultation.next();
         consultation.answer({
           decision: 'proceed', logical: encode(admitted.content), file: encode(admitted.fileContent),
-          reservation: admitted.pageToken ? consultation.id : null, artifacts: [],
+          reservation: admitted.pageToken ? consultation.id : null, artifacts: [], ...(noVersion && { noVersion }),
         });
         const step = await next;
         if (!step.settle) return;
@@ -823,10 +870,12 @@ function createTrialService({
       const target = authority.bindTarget({ rootId: root.id, logicalPath: name, canonicalPath, origin: null, live: root.live });
       const judged = await root.observer._judgeHtml(canonicalPath, name, target, bytes, identityStat(current.identity, true));
       if (judged.kind === 'self') return;
+      if (judged.lookAgainMs !== undefined) lookLater(root, name, judged.lookAgainMs + 100);
       if (judged.kind === 'rebase') {
         answer = { action: 'rebase', logical: encode(judged.observed.toString('utf8')), artifacts: [], generation: judged.generation };
         return;
       }
+      if (event === 'look') return;
       await root.observer._applyExternal(name, target, token, judged.observed);
       tellRoom(root, name, canonicalPath, String(await logicalBytes(root.path, name, bytes)));
     })).finally(() => {
@@ -1133,9 +1182,18 @@ function createTrialService({
         if (outcome.removed) removed.push(id);
         else kept.push({ id, unsaved: outcome.unsaved, timedOut: outcome.timedOut });
       }
-      if (added.length) recoverUnconfirmed().catch((error) => logError('recovering unconfirmed documents failed:', error));
+      if (added.length) recoverUnconfirmed().then(() => lookAtKept(added)).catch((error) => logError('recovering unconfirmed documents failed:', error));
       reply({ added, removed, kept });
     })().catch((error) => reply({ error: failedWith(error), code: error.code }, error.code === 'root-conflict' ? 409 : 500));
+  });
+
+  // The page as it is shown, with the lines that make its calls to Claude work.
+  handlers.set('/v1/artifact-lines', (body, reply) => {
+    try {
+      reply({ html: encode(withLines(text(body.html))) });
+    } catch (error) {
+      reply({ error: failedWith(error) }, 500);
+    }
   });
 
   // Go's directly opened files ask for the catch-up of a page file they hold a
@@ -1421,7 +1479,8 @@ function createTrialService({
       for (const entry of served) await addRoot(entry);
       events?.();
       events = followEvents();
-      recoverUnconfirmed().catch((error) => logError('recovering unconfirmed documents failed:', error));
+      recoverUnconfirmed().then(() => lookAtKept([...roots.keys()]))
+        .catch((error) => logError('recovering unconfirmed documents failed:', error));
     },
     close() {
       events?.();

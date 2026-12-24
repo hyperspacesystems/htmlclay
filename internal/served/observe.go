@@ -56,6 +56,7 @@ func (h *commitHost) observeOutside(event, rel string) (string, any) {
 		return "", nil
 	}
 	if result.Outcome != "committed" {
+		log.Printf("observe %s: rebase %s: %s", rel, result.Outcome, result.Reason)
 		return "", nil
 	}
 	return filePath, result.Stored

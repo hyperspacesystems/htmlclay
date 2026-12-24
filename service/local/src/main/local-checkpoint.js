@@ -11,6 +11,8 @@ function createLocalCheckpoint({
   const hosts = new Map();
   const running = new Map();
   const scheduled = new Map();
+  // The saves of pages with kept data while tabs are open, one for each room. No tab saves those pages.
+  const openSaves = new Map();
   const retries = new Map();
   const rerun = new Set();
   const permanentRefusals = new WeakSet();
@@ -27,6 +29,8 @@ function createLocalCheckpoint({
   }
 
   function clearPending(identity) {
+    clearTimer(openSaves.get(identity));
+    openSaves.delete(identity);
     const waiting = scheduled.get(identity);
     if (waiting) {
       cancelImmediate(waiting.handle);
@@ -189,7 +193,19 @@ function createLocalCheckpoint({
       key = normCanonical(key);
       const identity = room ? identityOf(room) : key;
       clearRetry(identity);
-      if (room && dirty(room) && !authority.hasParticipatingEditors(key)) service.departed(room);
+      if (!room || !dirty(room)) return;
+      if (!authority.hasParticipatingEditors(key)) {
+        service.departed(room);
+        return;
+      }
+      const delay = openSaves.has(identity) ? null : authority.saveDelay?.(key) ?? null;
+      if (delay === null) return;
+      const timer = setTimer(() => {
+        openSaves.delete(identity);
+        if (roomAt(authority.rooms, key) === room) attempt(key, room).catch(() => {});
+      }, delay);
+      timer.unref?.();
+      openSaves.set(identity, timer);
     },
     retry(key) {
       const room = roomAt(authority.rooms, key);

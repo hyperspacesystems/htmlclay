@@ -137,6 +137,8 @@ func committedRebase(bytes []byte, stored string) commitResult {
 	}
 }
 
+var errOvertaken = errors.New("another program wrote the file meanwhile")
+
 // commitRebase is Local's commitRebase: an outside edit, once the watcher has
 // decided the page it touched must be rebased onto it. In the full-host stage
 // the service recovers the room's unsaved edits first (admit) and confirms the
@@ -169,11 +171,22 @@ func (h *commitHost) commitRebase(request *commitRequest, filePath string) (comm
 		if h.onBeforeWrite != nil {
 			h.onBeforeWrite(realOrSame(filePath), []byte(stored))
 		}
-		err = atomicWriteFile(filePath, []byte(stored), nil, false)
+		// The program that wrote the file may have written it again while this
+		// version was judged. Its newest bytes stay, and are judged on their own.
+		err = atomicWriteFile(filePath, []byte(stored), func() error {
+			changed, err := h.preconditionFailed(request, filePath)
+			if err == nil && changed {
+				err = errOvertaken
+			}
+			return err
+		}, false)
 	}
 	if err != nil {
 		if consult != nil {
 			consult.settleFailed(err, "file-watcher")
+		}
+		if errors.Is(err, errOvertaken) {
+			return refused("changed"), nil
 		}
 		return commitResult{}, err
 	}

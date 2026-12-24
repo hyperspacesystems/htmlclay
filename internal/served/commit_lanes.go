@@ -252,7 +252,7 @@ func (h *commitHost) commitSave(request *commitRequest, policy commitLane, fileP
 	// The bytes already on disk, read once. Local keeps them only on the first
 	// save, so bytes another program wrote were replaced with no copy anywhere.
 	// The sidecar lands before the file, and only the file part reaches disk.
-	replaced, keepOutsideWrite, kept := h.keepReplacedBytes(request, filePath)
+	replaced, keepOutsideWrite, kept := h.keepReplacedBytes(request, consult, filePath)
 	if !kept {
 		if consult != nil {
 			consult.end(errReplacedNotKept)
@@ -272,7 +272,7 @@ func (h *commitHost) commitSave(request *commitRequest, policy commitLane, fileP
 	}
 	// Published after the rename, so history lists it after anything it replaced,
 	// including bytes another program wrote mid-save.
-	if existingContent == nil || *existingContent != fileContent || replaced.seen != existingContent {
+	if replaced.seen != existingContent || !replaced.unversioned && (existingContent == nil || *existingContent != fileContent) {
 		CreateBackup(h.baseDir, backupName, []byte(fileContent), nil)
 	}
 
@@ -405,7 +405,7 @@ func (h *commitHost) commitEstablish(request *commitRequest, filePath string) (c
 			return commitResult{}, err
 		}
 	}
-	replaced, keepOutsideWrite, kept := h.keepReplacedBytes(request, filePath)
+	replaced, keepOutsideWrite, kept := h.keepReplacedBytes(request, consult, filePath)
 	if !kept {
 		if consult != nil {
 			consult.end(errReplacedNotKept)
@@ -562,7 +562,7 @@ var errReplacedNotKept = errors.New("the bytes this write replaces could not be 
 // they already are the newest one, and answers the bytes it read. kept is false
 // when they needed keeping and could not be: the write must not replace them.
 func (h *commitHost) keepReplaced(name, filePath string) (existing *string, kept bool) {
-	existing, _, kept = h.keepReplacedVersion(name, filePath)
+	existing, _, kept = h.keepReplacedVersion(name, filePath, "")
 	return existing, kept
 }
 
@@ -571,6 +571,9 @@ func (h *commitHost) keepReplaced(name, filePath string) (existing *string, kept
 type replacedBytes struct {
 	seen    *string
 	version string
+	// unversioned says no version was made of them, because only the data people
+	// add to the page differs from a recent one (consultation.unversioned).
+	unversioned bool
 }
 
 // keepReplacedBytes keeps the bytes a write is about to replace as a version
@@ -578,12 +581,16 @@ type replacedBytes struct {
 // program can write the file while the write runs: the check reads it again
 // just before the rename and keeps what it wrote. kept is false when the bytes
 // needed keeping and could not be: the write must not replace them.
-func (h *commitHost) keepReplacedBytes(request *commitRequest, filePath string) (replaced *replacedBytes, beforeRename func() error, kept bool) {
-	existing, version, kept := h.keepReplacedVersion(request.Name, filePath)
+func (h *commitHost) keepReplacedBytes(request *commitRequest, consult *consultation, filePath string) (replaced *replacedBytes, beforeRename func() error, kept bool) {
+	unversioned := ""
+	if consult != nil {
+		unversioned = consult.unversioned
+	}
+	existing, version, kept := h.keepReplacedVersion(request.Name, filePath, unversioned)
 	if !kept {
 		return nil, nil, false
 	}
-	replaced = &replacedBytes{seen: existing, version: version}
+	replaced = &replacedBytes{seen: existing, version: version, unversioned: existing != nil && version == ""}
 	backupName := backupSiteName(request.Name)
 	beforeRename = func() error {
 		if request.BeforeRename != nil {
@@ -620,12 +627,15 @@ func (h *commitHost) keepReplacedBytes(request *commitRequest, filePath string) 
 
 // keepReplacedVersion is keepReplaced, and it also names the version that holds
 // the replaced bytes: the one it kept, or the recent one that already held them.
-func (h *commitHost) keepReplacedVersion(name, filePath string) (existing *string, version string, kept bool) {
+func (h *commitHost) keepReplacedVersion(name, filePath, unversioned string) (existing *string, version string, kept bool) {
 	data, err := os.ReadFile(filePath)
 	if err != nil {
 		return nil, "", errors.Is(err, fs.ErrNotExist)
 	}
 	text := string(data)
+	if unversioned != "" && specwire.Etag(data) == unversioned {
+		return &text, "", true
+	}
 	file, _ := splitPage(text)
 	if held := recentVersionHolding(upathJoin(h.baseDir, versionsDirName, backupSiteName(name)), file); held != "" {
 		return &text, held, true

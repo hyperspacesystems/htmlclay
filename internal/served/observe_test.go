@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/panphora/htmlclay/internal/served/assets"
@@ -250,6 +251,44 @@ func TestObserveOutsideChangedMeanwhile(t *testing.T) {
 	}
 	if disk := consultTestDisk(t, filepath.Join(dir, "page.html")); disk != other {
 		t.Fatalf("the document on disk is %q, want the bytes that landed meanwhile", disk)
+	}
+}
+
+// Catches: a version Claude Code writes right after another one that is lost, because the first was written back over it.
+func TestObserveOutsideWrittenAgainWhileItIsJudged(t *testing.T) {
+	consultShortAborts(t)
+	logical, file := observePageDocument(t)
+	newest := strings.Replace(consultSavePage, "</html>", "<p>later</p></html>", 1)
+	var dir string
+	script := newConsultScript(func(path string, body map[string]any, call int) any {
+		switch path {
+		case "/v1/observe":
+			return map[string]any{"action": "rebase", "logical": map[string]any{"encoding": "utf8", "data": logical}}
+		case "/v1/admit":
+			if err := os.WriteFile(filepath.Join(dir, "page.html"), []byte(newest), 0o644); err != nil {
+				t.Errorf("rewriting the document: %v", err)
+			}
+			return map[string]any{
+				"decision": "proceed",
+				"logical":  map[string]any{"encoding": "utf8", "data": logical},
+				"file":     map[string]any{"encoding": "utf8", "data": file},
+			}
+		case "/v1/settle":
+			return map[string]any{"ok": true}
+		}
+		return nil
+	})
+	host, root, _ := observeHost(t, script)
+	dir = root
+	consultWriteFile(t, dir, "page.html", []byte(consultSavePage))
+
+	host.observeOutside("change", "page.html")
+
+	if disk := consultTestDisk(t, filepath.Join(dir, "page.html")); disk != newest {
+		t.Fatalf("the document on disk is %q, want the newest version", disk)
+	}
+	if outcome := script.only(t, "/v1/settle").Body["outcome"]; outcome != "failed" {
+		t.Fatalf("the service heard that the write %v, want failed", outcome)
 	}
 }
 

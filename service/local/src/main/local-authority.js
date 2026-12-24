@@ -5,13 +5,18 @@ const upath = require('upath');
 const { assertWriteContext, assertStructureContext } = require('./utils/write-queue');
 const { documentEtag } = require('./spec-wire');
 const { publishRecoveredCopy } = require('./utils/backup');
-const { compatibleContinuation, renderRecovered } = require('./external-recovery');
+const { compatibleContinuation, renderRecovered, mergesAlone } = require('./external-recovery');
 const { logicalDocument } = require('./page-state-store');
 const { needsAdoption } = require('./page-rebase.js');
 const { createPresenceRelay } = require('./presence');
+const { withLines, keptTags, joinKept, pageOnly, readKept } = require('./kept-data');
 const { reader } = require('./document-reader');
 
 const EVENT_NAMES = new Set(['data', 'data-state', 'data-writer']);
+
+// How long after the first change a page with kept data is saved while a tab is open, by the length of the page.
+const KEPT_SAVE_MS = [[1024 * 1024, 60000], [256 * 1024, 30000], [0, 8000]];
+const DATA_VERSION_MS = 60 * 60 * 1000;
 
 // The one form a canonical path takes inside the authority and in every key a
 // caller shares with it: forward slashes, no trailing separator.
@@ -58,7 +63,7 @@ class LocalAuthorityError extends Error {
  * Pure in memory: the caller owns the disk boundary (withDocument), time and
  * the room sweep timer.
  */
-function createLocalAuthority({ rooms, withDocument, readSaved, publishRecovered = publishRecoveredCopy, now = Date.now, newId = randomUUID, pageCompaction = process.env.HYPERCLAY_PAGE_COMPACTION !== '0' } = {}) {
+function createLocalAuthority({ rooms, withDocument, readSaved, publishRecovered = publishRecoveredCopy, publishKept = null, now = Date.now, newId = randomUUID, pageCompaction = process.env.HYPERCLAY_PAGE_COMPACTION !== '0' } = {}) {
   if (typeof withDocument !== 'function') throw new Error('createLocalAuthority requires withDocument');
 
   // Required here, never at module load: the server package stays Optional for
@@ -68,9 +73,7 @@ function createLocalAuthority({ rooms, withDocument, readSaved, publishRecovered
   // The saved document a room is seeded from is the logical one: the file on disk
   // with the page editor's merge state put back, which is what the editor holds.
   if (!readSaved) readSaved = async (target) => {
-    const html = await reader().readFile(target.canonicalPath, 'utf8');
-    const root = roots.get(target.rootId);
-    return root && target.logicalPath ? logicalDocument(root.path, target.logicalPath, html) : html;
+    return logicalHtml(target, await reader().readFile(target.canonicalPath, 'utf8'));
   };
 
   let checkpointService = null;
@@ -659,6 +662,7 @@ function createLocalAuthority({ rooms, withDocument, readSaved, publishRecovered
         if (copied.has(stepIndex)) entry.record.confirmed = null;
         registry.set(entry.to, entry.record);
       }
+      keptFiles.clear();
 
       // Drop the old logical routes, in every root that held one, plus each
       // prepared root's source entry even when no binding existed. The
@@ -1073,7 +1077,7 @@ function createLocalAuthority({ rooms, withDocument, readSaved, publishRecovered
       if (html === null || html === undefined) throw new LocalAuthorityError('not-found', `no saved file for ${key}`);
 
       if (nodeId == null) nodeId = recordFor(key).identity;
-      recordFor(key).baseline = html;
+      setBaseline(recordFor(key), html);
 
       const held = rooms.get(key);
       if (held) return rooms.reset(key, html, { nodeId });
@@ -1121,18 +1125,73 @@ function createLocalAuthority({ rooms, withDocument, readSaved, publishRecovered
     return core.roomIsDirty(room);
   }
 
-  // The document a checkpoint renders over: the bytes on disk with the page state
-  // put back. No rebase is needed here: the observation that lands an older copy
-  // writes the merged page to disk before the room is reconciled.
-  async function logicalHtml(target, html) {
-    const root = target.rootId == null ? null : roots.get(target.rootId);
-    if (!root || !target.logicalPath) return html;
-    return logicalDocument(root.path, target.logicalPath, html);
+  const rootOf = (target) => (target.rootId == null || !target.logicalPath ? null : roots.get(target.rootId) ?? null);
+
+  // A page that no longer asks for its data keeps what was known, for a later version that asks again.
+  function setBaseline(record, html) {
+    record.baseline = html;
+    record.kept = keptTags(html) || record.kept;
   }
 
-  async function reconcileDisk(target, html, token) {
+  // The last known data of a page: what this process confirmed, else the file beside its versions.
+  async function knownData(target) {
+    const held = registry.get(target.canonicalPath)?.kept;
+    if (held) return held;
+    const root = rootOf(target);
+    return root ? readKept(root.path, target.logicalPath) : '';
+  }
+
+  // A version of the page that did not come from its room, with the data people added (kept-data.js joinKept).
+  async function withData(target, html, options) {
+    if (!HTML_PATH.test(target.canonicalPath) || !/\bkept\b|\bclaude\b|\bstorage\b/.test(html)) return html;
+    return joinKept(html, await knownData(target), options);
+  }
+
+  // The file beside the versions, written before the page itself, so that it never holds less than the page.
+  const keptFiles = canonicalMap();
+  // The page each file last got a version for, and when.
+  const versioned = canonicalMap();
+  async function keepData(target, html) {
+    const tags = keptTags(html);
+    const root = rootOf(target);
+    if (!tags || !root || !publishKept || keptFiles.get(target.canonicalPath) === tags) return;
+    try {
+      await publishKept(root.path, target.logicalPath, tags);
+      keptFiles.set(target.canonicalPath, tags);
+    } catch (error) {
+      console.error('[kept-data] the last known data was not written:', error && error.message ? error.message : error);
+    }
+  }
+
+  // Whether a save of the room makes a version. One that changes only the data people add makes one an hour, or the
+  // versions of the page itself would be pushed out of its history within minutes.
+  function needsVersion(filePath, stored, html) {
+    if (!keptTags(html)) return true;
+    const page = documentEtag(pageOnly(html));
+    const last = versioned.get(filePath);
+    if (last?.page === page && now() - last.at < DATA_VERSION_MS && documentEtag(pageOnly(stored)) === page) return false;
+    versioned.set(filePath, { page, at: now() });
+    return true;
+  }
+
+  // How long a changed room of this page may wait for its save while tabs are open, or null when a tab saves the page.
+  function saveDelay(canonicalPath) {
+    const html = registry.get(canonicalPath)?.baseline ?? '';
+    return keptTags(html) ? KEPT_SAVE_MS.find(([length]) => html.length >= length)[1] : null;
+  }
+
+  // The document a tab's room opens with and a checkpoint renders over: the bytes on disk with the page state, the data
+  // people added and the lines of the host put back.
+  async function logicalHtml(target, html) {
+    const root = rootOf(target);
+    const logical = root ? await logicalDocument(root.path, target.logicalPath, html) : html;
+    return withLines(await withData(target, logical));
+  }
+
+  async function reconcileDisk(target, bytes, token) {
     assertWriteContext(token, target.canonicalPath);
     const record = registry.get(target.canonicalPath);
+    const html = withLines(await withData(target, bytes));
     if (!record || record.baseline == null || record.baseline === html) return { kind: 'current' };
     return observeExternal(target, html, token);
   }
@@ -1221,13 +1280,14 @@ function createLocalAuthority({ rooms, withDocument, readSaved, publishRecovered
       catch (error) { console.error('[auto-name] failed to confirm write:', error); }
     }
     if (HTML_PATH.test(canonicalPath)) {
-      const next = typeof bytes === 'string' ? bytes : bytes.toString('utf8');
+      const next = withLines(typeof bytes === 'string' ? bytes : bytes.toString('utf8'));
       // An outside article the room has not merged is no base to render the
       // room over: recovered copies keep the last one it was built on until a
       // write no longer needs merging.
       const unmerged = rooms.get(normCanonical(canonicalPath)) && next.includes('data-blockeditor') && needsAdoption(next);
       record.recoveryBase = unmerged ? (record.recoveryBase ?? record.baseline) : null;
-      record.baseline = next;
+      setBaseline(record, next);
+      await keepData(target, next);
     }
 
     // A binary asset has no live tags to reconcile and no HTML to hand editors.
@@ -1235,8 +1295,8 @@ function createLocalAuthority({ rooms, withDocument, readSaved, publishRecovered
 
     const html = typeof bytes === 'string' ? bytes : bytes.toString('utf8');
     const result = persistentToken
-      ? rooms.writtenPersistent(persistentToken, { html })
-      : rooms.fileWritten(normCanonical(canonicalPath), html);
+      ? rooms.writtenPersistent(persistentToken, { html: record.baseline })
+      : rooms.fileWritten(normCanonical(canonicalPath), record.baseline);
     if (result) publishState(canonicalPath);
     checkpointService?.wake(canonicalPath);
     if (publish) {
@@ -1319,7 +1379,7 @@ function createLocalAuthority({ rooms, withDocument, readSaved, publishRecovered
   // no tab ever adopts is still a file the person can open. A failed rendering is
   // logged and never stops the write.
   async function publishRecoveredEdits(key, target, record, room, baseline = record?.recoveryBase ?? record?.baseline) {
-    if (!record || !roomIsDirty(room)) return;
+    if (!record || !room || !roomIsDirty(room) || mergesAlone(record.baseline, room)) return;
     try {
       // One rendering per room state: the first caller renders over the document
       // the room was built on, and a later one reuses it rather than publishing a
@@ -1345,7 +1405,7 @@ function createLocalAuthority({ rooms, withDocument, readSaved, publishRecovered
             normCanonical(binding.canonicalPath) !== normCanonical(key)) detachLogical(binding);
       }
     }
-    if (!removed && record && !record.recovering && compatibleContinuation(record.baseline, html, room)) {
+    if (!removed && record && !record.recovering && compatibleContinuation(record.baseline, withLines(html), room)) {
       // The room continues, so the write never replaced its unsaved edits: a
       // recovered copy holds them even if no tab adopts this document. It is
       // rendered over the document the room was built on, which the confirmation
@@ -1482,6 +1542,10 @@ function createLocalAuthority({ rooms, withDocument, readSaved, publishRecovered
     roomIsDirty,
     checkpointTargets,
     logicalHtml,
+    withData,
+    keepData,
+    needsVersion,
+    saveDelay,
     reconcileDisk,
     bindTarget,
     admitWriteTarget,

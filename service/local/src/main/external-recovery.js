@@ -13,6 +13,13 @@ function persistentTags(html) {
   return found;
 }
 
+// Whether all unsaved edits of a room sit in kept tags. The room joins those with every new file, so no copy is needed.
+function mergesAlone(html, room) {
+  const { keptNames } = require('./kept-data');
+  const names = keptNames(html);
+  return names.size > 0 && [...room.stores].every(([name, store]) => store.ephemeral || store.landed === store.last || names.has(name));
+}
+
 function compatibleContinuation(baseline, html, room) {
   const { serializeLive, textHash } = require('@panphora/clayjs/server/rooms');
   if (!baseline || !room) return false;
@@ -21,10 +28,12 @@ function compatibleContinuation(baseline, html, room) {
   const before = persistentTags(baseline);
   const after = persistentTags(html);
   if (before.size !== after.size || before.size !== stores.length) return false;
+  const kept = require('./kept-data').keptNames(html);
   for (const [name, store] of stores) {
     const previous = before.get(name);
     const next = after.get(name);
     if (previous?.length !== 1 || next?.length !== 1) return false;
+    if (kept.has(name)) continue;
     if (previous[0].text === next[0].text &&
         JSON.stringify(previous[0].at) === JSON.stringify(next[0].at)) continue;
     const text = serializeLive(store.value);
@@ -103,4 +112,4 @@ function renderRecovered(baseline, room) {
   return splitPage(rendered.kind === 'ok' ? rendered.html : tagRewrite(baseline, room, stores)).file;
 }
 
-module.exports = { compatibleContinuation, renderRecovered };
+module.exports = { compatibleContinuation, renderRecovered, mergesAlone };

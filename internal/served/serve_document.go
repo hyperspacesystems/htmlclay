@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"log"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -100,6 +101,36 @@ func (s *rootServer) serveHtml(w http.ResponseWriter, r *http.Request, filePath,
 	return nil
 }
 
+// callsClaude matches the words without which a page makes no call to Claude:
+// the first test of ClayJS's artifactIn. The service makes the whole test.
+var callsClaude = regexp.MustCompile(`\b(?:claude|storage)\b`)
+
+// withArtifactLines is a page Claude wrote with the lines that make its calls to
+// Claude work here (the service's kept-data.js withLines). The file on disk gets
+// them with the first data somebody adds. Without a service the page is shown as
+// it is stored.
+func (s *rootServer) withArtifactLines(html []byte) []byte {
+	if s.commit == nil || !callsClaude.Match(html) {
+		return html
+	}
+	link := s.commit.service.active()
+	if link == nil {
+		return html
+	}
+	var answer struct {
+		HTML *controlBytesBody `json:"html"`
+	}
+	if err := link.consult("/v1/artifact-lines", orderedObject{{Key: "html", Value: controlBytesValue(string(html))}}, &answer); err != nil || answer.HTML == nil {
+		log.Printf("the lines of a page were not added: %v", err)
+		return html
+	}
+	shown, _, err := answer.HTML.decode()
+	if err != nil {
+		return html
+	}
+	return shown
+}
+
 // projectServed points a document's public runtime URLs at this host's copy of
 // the bundled release. Only the response changes: the stamp above still
 // describes the bytes on disk.
@@ -114,6 +145,7 @@ func (s *rootServer) projectServed(w http.ResponseWriter, r *http.Request, html 
 	if !utf8.Valid(html) {
 		return html
 	}
+	html = s.withArtifactLines(html)
 	result := clayruntime.ProjectRuntimeHTML(html, clayruntime.Options{
 		Releases:        s.releases,
 		SelectedVersion: s.selected,

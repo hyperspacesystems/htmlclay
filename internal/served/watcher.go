@@ -125,8 +125,7 @@ func (w *rootWatcher) start() {
 			case <-halt:
 				return
 			case now := <-timer.C:
-				w.examine(now)
-				timer.Reset(nextWalkWait(time.Since(now)))
+				timer.Reset(nextWalkWait(w.examine(now)))
 			}
 		}
 	}()
@@ -185,8 +184,12 @@ func (w *rootWatcher) snapshot() map[string]watchEntry {
 
 // examine is one poll: a path that has not been seen is an add, one whose stat
 // moved is a change, and a published path keeps its place until it moves again.
-func (w *rootWatcher) examine(now time.Time) {
+// It answers how long the walk took, without the time its reports took: judging
+// and writing back one page would otherwise put the next walk off for seconds.
+func (w *rootWatcher) examine(now time.Time) time.Duration {
+	start := time.Now()
 	current := w.snapshot()
+	took := time.Since(start)
 	for rel, entry := range current {
 		known, seen := w.known[rel]
 		if seen && known == entry {
@@ -216,6 +219,7 @@ func (w *rootWatcher) examine(now time.Time) {
 		}
 		w.publish(event, rel, known)
 	}
+	return took
 }
 
 // watchEventName is chokidar's name for an observation: a path it had not seen

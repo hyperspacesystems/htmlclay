@@ -160,9 +160,13 @@ consultation's artifact batches write their recovered copies themselves; this
 route is the same write (`writeArtifact`, under the document's lock) for a copy
 with no write to carry it. It needs the JS service (404
 `{"error":"artifacts need the service"}` without one); `type` must be
-`recovered-copy` (400 otherwise), because a safety version exists only inside
-the write it protects. Under the document's lock the copy is written with
-Local's recovered-copy naming, under the named root's own recovered folder.
+`recovered-copy` or `kept-data` (400 otherwise), because a safety version exists
+only inside the write it protects. Under the document's lock the copy is written
+with Local's recovered-copy naming, under the named root's own recovered folder.
+
+`kept-data` is the last known data people added to a page: its tags marked
+`live kept`, one after another. It is written as `.kept-data.html` or
+`.kept-data.htmlclay` into the folder of the page's versions, over the one before.
 
 ```json
 { "artifactId": "…", "type": "recovered-copy", "root": "root-0",
@@ -505,7 +509,10 @@ snapshot read under the held lock), `versions` (the version files a stale-save
 rebase reads) and the five lane headers, every one present; runs artifact
 batches until an answer is not pending (at most 16); writes `safety-version`
 beside the document's versions and `recovered-copy` under the named root's
-`.hyperclay/recovered/`; and sends `settle` with the written file's `identity`.
+`.hyperclay/recovered/`, and `kept-data` beside the versions; and sends `settle`
+with the written file's `identity`. `noVersion: true` on a `proceed` says that only
+the data people add to the page changes and that a recent version holds the page
+itself: neither the replaced bytes nor the new ones become a version.
 A failed settle after the bytes landed marks the document unconfirmed and
 retries `abort settle-failed`.
 
@@ -558,6 +565,16 @@ snapshot's `checksum`, so an edit that landed meanwhile refuses `changed` and is
 observed on its own next poll. An unconfirmed document is skipped (the service
 reconciles it from a fresh read), and a failure is logged: the watcher has no
 caller to answer.
+
+`POST /v1/look {root, name}` asks for the same judgement of a page nobody saw
+change: one that was rewritten while the app was closed, or one the service could
+not judge before. It answers `{"ok":true}` once the page is judged and, when it had
+to be, written.
+
+`/v1/artifact-lines {html}` goes the other way: before Go shows a page that names
+`claude` or `storage`, the service answers it with the tag for its data and the
+script that answers its calls. The file is not changed. Without an answer the page
+is shown as it is stored.
 
 ## The forwarded public routes
 

@@ -39,6 +39,8 @@ type serviceAnswer struct {
 	Action      string            `json:"action"`
 	HoldID      *string           `json:"holdId"`
 	Generation  string            `json:"generation"`
+	// NoVersion says a save changed only the data people add to the page, and that a recent version holds the page itself.
+	NoVersion bool `json:"noVersion"`
 }
 
 // serviceArtifact is one file the service needs written before its handler
@@ -78,6 +80,10 @@ type consultation struct {
 	Reservation   *string
 	// baseDir is the consulted root's real folder, where a safety version goes.
 	baseDir string
+	// unversioned is the checksum of the bytes this write replaces when the
+	// service saw that only the data people add to the page changes, and that a
+	// recent version holds the page itself; empty otherwise.
+	unversioned string
 }
 
 func (l *serviceLink) begin(opID string, opHandle *string, root, baseDir, name, canonicalPath, lane, origin string) *consultation {
@@ -167,6 +173,12 @@ func (c *consultation) writeArtifact(artifact serviceArtifact) artifactReceipt {
 			return fail(err.Error())
 		}
 		receipt.Version = &published.Filename
+	case "kept-data":
+		filename, err := writeKeptData(c.baseDir, c.Name, content)
+		if err != nil {
+			return fail(err.Error())
+		}
+		receipt.Version = &filename
 	default:
 		return fail("unknown artifact type")
 	}
@@ -233,6 +245,9 @@ func (c *consultation) admit(args admitArgs) (serviceAnswer, error) {
 			return serviceAnswer{}, errors.New("admit: proceed without logical and file")
 		}
 		c.Reservation = answer.Reservation
+		if answer.NoVersion {
+			c.unversioned, _ = snapshotField(current, "checksum").(string)
+		}
 	case "refuse":
 		if answer.Status < 400 || answer.Status > 599 || answer.Code == "" {
 			return serviceAnswer{}, fmt.Errorf("admit: refusal with status %d and code %q", answer.Status, answer.Code)

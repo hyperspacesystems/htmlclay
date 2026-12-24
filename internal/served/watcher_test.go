@@ -149,6 +149,25 @@ func TestWatcherOutsideEdit(t *testing.T) {
 	}
 }
 
+// Catches: an outside edit that open tabs see seconds late, because the time it took to judge the edit before it counted
+// as part of the walk.
+func TestWalkTimeLeavesOutTheReports(t *testing.T) {
+	dir := t.TempDir()
+	page := filepath.Join(dir, "page.html")
+	if err := os.WriteFile(page, []byte("<p>one</p>"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	watcher := newRootWatcher("root-a", dir, newEventRing(), nil)
+	reported := false
+	const judging = 400 * time.Millisecond
+	watcher.observe = func(string, string) { reported = true; time.Sleep(judging) }
+	base := time.Now()
+	watcher.examine(base)
+	if took := watcher.examine(base.Add(2 * watchStability)); !reported || took >= judging {
+		t.Fatalf("the page was reported: %v; the walk took %v, want less than the %v its report took", reported, took, judging)
+	}
+}
+
 func TestNextWalkWaitScalesWithTheWalk(t *testing.T) {
 	cases := []struct{ took, want time.Duration }{
 		{0, watchPollInterval},

@@ -30,6 +30,14 @@ const { createRootDocumentHost, MAX_EXTERNAL_HTML } = require('./document-host')
 
 const EMPTY_QUIET_MS = 3000;
 
+// A program that writes a page in pieces loses the rest when the file is replaced under it. A page without its end is
+// written back only after it has been quiet this long.
+const UNFINISHED_QUIET_MS = 10000;
+const FINISHED = /<\/html\s*>\s*$/i;
+
+// A program that puts the same file back each time would be answered without end: two computers that share a folder, say.
+const WRITE_BACK = { times: 5, ms: 10 * 60 * 1000 };
+
 // How long a changed script or stylesheet must stay quiet before open tabs hear about it, so an
 // editor that writes twice in a row sends one notice.
 const FILE_CHANGED_QUIET_MS = 300;
@@ -58,6 +66,7 @@ class RootObserver extends EventEmitter {
     this.isRemoteApply = () => false;
     this.documentHost = null;
     this.catchUpWriters = new Map();
+    this.writtenBack = new Map();
   }
 
   _host() {
@@ -249,13 +258,35 @@ class RootObserver extends EventEmitter {
     // the file a save of the caught-up page writes. A checkout of a file the page
     // saved is that file already, so it stays as it was checked out.
     const caught = await this._catchUp(rel, bytes, this.localAuthority.confirmedDocument?.(canonicalPath) ?? null);
-    if (!caught) return { kind: 'external', observed: logical };
+    const html = caught?.logical ?? logical.toString('utf8');
+    // The data people added to a page is joined into the version another program wrote without it.
+    const joined = await this.localAuthority.withData?.(target, html) ?? html;
+    if (!caught && joined === html) return { kind: 'external', observed: logical };
+    const observed = Buffer.from(joined, 'utf8');
+    if (!caught) {
+      const quietMs = Date.now() - Number(before.mtimeNs / 1000000n);
+      if (!FINISHED.test(html) && quietMs >= 0 && quietMs < UNFINISHED_QUIET_MS) {
+        return { kind: 'external', observed, lookAgainMs: UNFINISHED_QUIET_MS - quietMs };
+      }
+      if (!this._mayWriteBack(rel, documentEtag(bytes))) return { kind: 'external', observed };
+    }
     return {
       kind: 'rebase',
-      observed: Buffer.from(caught.logical, 'utf8'),
+      observed,
       expected: { type: 'checksum', value: await calculateChecksum(bytes) },
-      generation: caught.generation,
+      generation: caught?.generation ?? '',
     };
+  }
+
+  _mayWriteBack(rel, etag) {
+    const last = this.writtenBack.get(rel);
+    const times = last?.etag === etag ? last.times.filter((at) => Date.now() - at < WRITE_BACK.ms) : [];
+    if (times.length >= WRITE_BACK.times) {
+      console.error(`[kept-data] ${rel} is written again and again without the data people added; it stays as it is`);
+      return false;
+    }
+    this.writtenBack.set(rel, { etag, times: [...times, Date.now()] });
+    return true;
   }
 
   /**

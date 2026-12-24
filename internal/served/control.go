@@ -75,6 +75,8 @@ func (a *controlAPI) serviceRoute(r *http.Request, link *serviceLink) http.Handl
 		return func(w http.ResponseWriter, r *http.Request) { a.servePeer(w, r, link) }
 	case r.URL.Path == "/v1/reconciled" && r.Method == http.MethodPost:
 		return func(w http.ResponseWriter, r *http.Request) { a.serveReconciled(w, r, link) }
+	case r.URL.Path == "/v1/look" && r.Method == http.MethodPost:
+		return func(w http.ResponseWriter, r *http.Request) { a.serveLook(w, r, link) }
 	case r.URL.Path == "/v1/unconfirmed" && r.Method == http.MethodGet:
 		return func(w http.ResponseWriter, r *http.Request) { a.serveUnconfirmed(w, r, link) }
 	case r.URL.Path == "/v1/sync/report" && r.Method == http.MethodPost:
@@ -139,6 +141,27 @@ func (a *controlAPI) serveReconciled(w http.ResponseWriter, r *http.Request, lin
 		return
 	}
 	link.unconfirmed.lift(filePath)
+	writeControlJSON(w, http.StatusOK, orderedObject{{Key: "ok", Value: true}})
+}
+
+// serveLook is POST /v1/look: the service wants to judge a page nobody watched,
+// or one it could not judge before, as if the watcher had just seen it.
+func (a *controlAPI) serveLook(w http.ResponseWriter, r *http.Request, link *serviceLink) {
+	if noService(w, link) {
+		return
+	}
+	var body struct {
+		Root string `json:"root"`
+		Name string `json:"name"`
+	}
+	if !decodeControlJSON(w, r, &body) {
+		return
+	}
+	root, ok := a.root(w, body.Root)
+	if !ok {
+		return
+	}
+	root.observeOutside("look", body.Name)
 	writeControlJSON(w, http.StatusOK, orderedObject{{Key: "ok", Value: true}})
 }
 
