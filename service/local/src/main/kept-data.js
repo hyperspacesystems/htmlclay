@@ -7,7 +7,7 @@ const { isDeepStrictEqual } = require('util');
 const { VERSIONS_DIR } = require('./utils/artifact-paths');
 
 const HTML_NAME = /\.(html|htmlclay)$/i;
-const KEPT = /\bkept\b/;
+const KEPT = /\sclay\s*=\s*(?:"[^"]*\bkept\b|'[^']*\bkept\b|kept\b)/i;
 const artifact = () => require('@panphora/clayjs/server/artifact');
 const checkpoint = () => require('@panphora/clayjs/server/checkpoint');
 const rooms = () => require('@panphora/clayjs/server/rooms');
@@ -61,6 +61,16 @@ function isLater(tags, known) {
   }
 }
 
+// Tags as some HTML Clay wrote them, here or on another computer that shares the folder. Each names the text it was made for.
+function savedByAnApp(tags) {
+  const { liveTags, serializeLive, textHash } = rooms();
+  try {
+    return tags !== '' && liveTags(tags).every(({ at, text }) => at && at.hash === textHash(serializeLive(JSON.parse(text))));
+  } catch {
+    return false;
+  }
+}
+
 // A new version of a page with the data in `known`, the last known tags. A page that never asks for data stays as it is:
 // it is another page under the same name. `tracked`: the version was made out of the page that holds `known`, so what is
 // missing in it was taken out. `restored`: an older version of the page, whose own data is not used.
@@ -69,9 +79,13 @@ function joinKept(html, known, { tracked = false, restored = false } = {}) {
   const own = tagsOf(html);
   if (!own && !artifact().artifactIn(html)) return html;
   if (!restored && (own === known || isLater(own, known))) return html;
-  const joined = checkpoint().keepStores({ html: restored ? checkpoint().pageOnly(html) : html, stored: known, base: known, tracked }).html;
+  let joined = checkpoint().keepStores({ html: restored ? checkpoint().pageOnly(html) : html, stored: known, base: known, tracked }).html;
+  if (!restored && !tracked && savedByAnApp(own)) joined = checkpoint().keepStores({ html: joined, stored: own }).html;
   return !restored && sameData(tagsOf(joined), own) ? html : withLines(joined);
 }
+
+// Whether a save takes out something people added. The file it replaces is then the last one that holds it.
+const takesOut = (stored, html) => Object.values(checkpoint().keepStores({ html, stored, base: stored, tracked: true }).stores).some(({ removed }) => removed > 0);
 
 const pageOnly = (html) => checkpoint().pageOnly(html);
 
@@ -114,4 +128,4 @@ async function pagesWithKept(rootPath) {
   return found;
 }
 
-module.exports = { withLines, asksClaude, keptTags, keptNames, joinKept, joinData, pageOnly, readKept, pagesWithKept };
+module.exports = { withLines, asksClaude, keptTags, keptNames, joinKept, joinData, takesOut, pageOnly, readKept, pagesWithKept };

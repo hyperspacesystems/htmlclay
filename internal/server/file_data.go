@@ -10,12 +10,14 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"path/filepath"
 	"regexp"
 	"sort"
 	"strconv"
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode/utf8"
 
 	"github.com/panphora/htmlclay/internal/htmlutil"
 	"github.com/panphora/htmlclay/internal/session"
@@ -40,9 +42,6 @@ const (
 	unfinishedQuiet = 10 * time.Second
 	maxFileDataBody = 5 << 20
 )
-
-// callsClaude matches the words without which a page makes no call to Claude.
-var callsClaude = regexp.MustCompile(`\b(?:claude|storage)\b`)
 
 var keptTag = regexp.MustCompile(`^\s*<script\b[^>]*\bclay="[^"]*\bkept\b`)
 
@@ -77,6 +76,7 @@ type FileDataAnswer struct {
 	Code       string          `json:"code"`
 	HTML       string          `json:"html"`
 	Tag        string          `json:"tag"`
+	TakesOut   bool            `json:"takesOut"`
 	Status     int             `json:"status"`
 	RetryAfter int             `json:"retryAfter"`
 	Body       json.RawMessage `json:"body"`
@@ -94,11 +94,14 @@ type fileDataStore struct {
 	open     map[*session.File]*openFileData
 	// known is the last page of each file that was looked at, and whether people can add data to it.
 	known map[*session.File]lookedAt
+	// versioned is when a save of added data last made a version of each file.
+	versioned map[*session.File]time.Time
 }
 
 type lookedAt struct {
-	hash  string
-	keeps bool
+	hash     string
+	keeps    bool
+	writable bool
 }
 
 // openFileData is a page with a room.
@@ -109,9 +112,11 @@ type openFileData struct {
 	id    string
 
 	// mu lets one request of a tab or one save run at a time. It is taken before the file's lock.
-	mu        sync.Mutex
-	dirty     bool
-	versioned time.Time
+	mu    sync.Mutex
+	dirty bool
+	// failed counts the writes that failed in a row, and failedOn is the page they were to replace.
+	failed   int
+	failedOn string
 
 	// outside is set when another program changed the file.
 	outside atomic.Bool
@@ -137,7 +142,12 @@ func (ls *LiveSync) SaveFileData() {
 	}
 	ls.data.mu.Unlock()
 	for _, each := range open {
-		each.save()
+		each.mu.Lock()
+		each.saveLocked()
+		if each.dirty {
+			each.keepTagLocked()
+		}
+		each.mu.Unlock()
 	}
 	ls.data.mu.Lock()
 	ls.data.quitting = true
@@ -217,7 +227,7 @@ func fileSettled(f *session.File, data []byte) bool {
 // make its calls to Claude work here. The file gets them with the first data somebody
 // adds. Caller holds f.Lock.
 func (s *Server) withFileData(ctx context.Context, f *session.File, key string, data []byte) []byte {
-	if !s.ls.data.on() || !callsClaude.Match(data) {
+	if !s.ls.data.on() || !htmlutil.CallsClaude(data) {
 		return data
 	}
 	answer, err := s.ls.data.ask(ctx, FileDataRequest{Op: "lines", HTML: string(data)})
@@ -225,15 +235,28 @@ func (s *Server) withFileData(ctx context.Context, f *session.File, key string, 
 		s.Logger.Printf("The lines of %s were not added: %v", f.RelPath, err)
 		return data
 	}
-	hash := versions.Hash(data)
+	look := lookedAt{hash: versions.Hash(data), keeps: answer.Kind == "kept"}
+	look.writable = look.keeps && folderTakesFiles(filepath.Dir(f.AbsPath))
 	s.ls.data.mu.Lock()
-	s.ls.data.known[f] = lookedAt{hash: hash, keeps: answer.Kind == "kept"}
+	s.ls.data.known[f] = look
 	s.ls.data.mu.Unlock()
 	if answer.Kind == "none" || answer.HTML == "" {
 		return data
 	}
 	s.noteFileData(f, key, data, answer.Tag)
 	return []byte(answer.HTML)
+}
+
+// folderTakesFiles tries it, because a file's mode says nothing of a read-only stick or
+// of the rights on a shared drive.
+func folderTakesFiles(dir string) bool {
+	probe, err := os.CreateTemp(dir, ".htmlclay-save-*")
+	if err != nil {
+		return false
+	}
+	probe.Close()
+	os.Remove(probe.Name())
+	return true
 }
 
 // noteFileData stores the data a page came with, when nothing is known of it yet.
@@ -272,7 +295,7 @@ func (s *Server) keepsFileData(r *http.Request) (f *session.File, keeps, writabl
 	f.Lock()
 	defer f.Unlock()
 	data, err := s.readRegisteredFile(f.AbsPath)
-	if err != nil || !callsClaude.Match(data) {
+	if err != nil || !htmlutil.CallsClaude(data) {
 		return nil, false, false
 	}
 	s.ls.data.mu.Lock()
@@ -285,7 +308,7 @@ func (s *Server) keepsFileData(r *http.Request) (f *session.File, keeps, writabl
 		known = s.ls.data.known[f]
 		s.ls.data.mu.Unlock()
 	}
-	return f, known.keeps, !s.trustedWriteRevoked(f)
+	return f, known.keeps, known.writable && !s.trustedWriteRevoked(f)
 }
 
 // handleFileData is /_/sync/data for a single file: GET reads the room of the page,
@@ -398,13 +421,19 @@ func (o *openFileData) saveLocked() {
 		s.Logger.Printf("The data of %s was not saved: %v", f.RelPath, err)
 		return
 	}
+	if !utf8.Valid(data) {
+		s.Logger.Printf("The data of %s was not saved: the file is not UTF-8", f.RelPath)
+		return
+	}
 	if !fileSettled(f, data) {
 		o.outside.Store(true)
 		o.later(outsideQuiet)
 		return
 	}
 	key, _ := s.ensureHistoryKeyLocked(f, data)
-	data = s.catchUpForRead(f, key, data)
+	if o.failedOn != versions.Hash(data) {
+		data = s.catchUpForRead(f, key, data)
+	}
 	answer, err := s.ls.data.ask(context.Background(), FileDataRequest{Op: "save", File: o.id, HTML: string(data), Tabs: s.hub.tabs(f.Path())})
 	if err != nil {
 		s.Logger.Printf("The data of %s was not saved, trying again: %v", f.RelPath, err)
@@ -414,11 +443,13 @@ func (o *openFileData) saveLocked() {
 	o.tell(answer.Events)
 	saved := []byte(answer.HTML)
 	if answer.Kind == "edited" && !bytes.Equal(saved, data) {
-		if !o.write(key, data, saved, answer.Tag) {
+		if !o.write(key, data, saved, answer) {
 			o.outside.Store(true)
-			o.later(outsideQuiet)
+			o.failed, o.failedOn = min(o.failed+1, 6), versions.Hash(data)
+			o.later(outsideQuiet << o.failed)
 			return
 		}
+		o.failed, o.failedOn = 0, ""
 	} else if answer.Kind == "refused" {
 		s.Logger.Printf("%s has no place for its data any more: %s", f.RelPath, answer.Code)
 	}
@@ -426,7 +457,9 @@ func (o *openFileData) saveLocked() {
 	o.outside.Store(false)
 }
 
-func (o *openFileData) write(key string, data, saved []byte, tag string) bool {
+// write makes a version at most once in fileDataVersions, and always when somebody took
+// something out: data is then the last page that holds it.
+func (o *openFileData) write(key string, data, saved []byte, answer FileDataAnswer) bool {
 	s, f := o.s, o.f
 	generation := ""
 	if stored, ok, err := s.versions.PageStateFor(key, f.AbsPath, versions.Hash(data)); err == nil && ok {
@@ -434,20 +467,43 @@ func (o *openFileData) write(key string, data, saved []byte, tag string) bool {
 	} else if generation, err = versions.NewPageGeneration(); err != nil {
 		return false
 	}
-	version := time.Since(o.versioned) >= fileDataVersions
+	o.store.mu.Lock()
+	version := (answer.TakesOut && o.failed == 0) || time.Since(o.store.versioned[f]) >= fileDataVersions
+	if version {
+		o.store.versioned[f] = time.Now()
+	}
+	o.store.mu.Unlock()
 	if version {
 		if _, err := s.versions.Backup(key, f.AbsPath, data); err != nil {
 			s.Logger.Printf("Backup of %s failed: %v", f.RelPath, err)
 		}
 	}
-	record := versions.NewPageStateRecord(versions.Hash(saved), generation, tag)
-	if !s.watcher.catchUps.publish(s.versions, f, key, data, saved, record, version, s.noteBeforeWrite, s.Logger) {
-		return false
+	record := versions.NewPageStateRecord(versions.Hash(saved), generation, answer.Tag)
+	return s.watcher.catchUps.publish(s.versions, f, key, data, saved, record, version, s.noteBeforeWrite, s.Logger)
+}
+
+// keepTagLocked stores what the room holds as the last known data of a page that another
+// program is still writing, so that the page gets it at the next start. Caller holds o.mu.
+func (o *openFileData) keepTagLocked() {
+	s, f := o.s, o.f
+	f.Lock()
+	defer f.Unlock()
+	data, err := s.readRegisteredFile(f.AbsPath)
+	if err != nil {
+		return
 	}
-	if version {
-		o.versioned = time.Now()
+	key, _ := s.ensureHistoryKeyLocked(f, data)
+	base, ok, err := s.versions.PageStateBase(key, f.AbsPath, f.LastServerWrite(), data)
+	if err != nil || !ok || !keptTag.MatchString(base.Tag) {
+		return
 	}
-	return true
+	answer, err := s.ls.data.ask(context.Background(), FileDataRequest{Op: "save", File: o.id, HTML: base.Tag})
+	if err == nil && answer.Kind == "edited" {
+		err = s.versions.PublishPageState(key, f.AbsPath, versions.NewPageStateRecord(base.FileHash, base.Generation, answer.Tag))
+	}
+	if err != nil {
+		s.Logger.Printf("The data of %s was not kept: %v", f.RelPath, err)
+	}
 }
 
 // fileTabLeft saves the page and closes its room when its last tab went away.

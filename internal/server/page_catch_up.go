@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/panphora/htmlclay/internal/logging"
 	"github.com/panphora/htmlclay/internal/session"
@@ -236,7 +237,7 @@ func (c *pageCatchUps) wrote(key, writer, stateHash string) {
 // f.Lock.
 func (c *pageCatchUps) run(store *versions.Store, f *session.File, key string, data []byte, beforeWrite func(string, []byte), logger *logging.Logger) []byte {
 	convert := c.converter()
-	if convert == nil || key == "" {
+	if convert == nil || key == "" || !utf8.Valid(data) {
 		return data
 	}
 	base, ok, err := store.PageStateBase(key, f.AbsPath, f.LastServerWrite(), data)
@@ -312,14 +313,20 @@ func (c *pageCatchUps) publish(store *versions.Store, f *session.File, key strin
 			logger.Printf("Backup of %s failed: %v", f.RelPath, err)
 		}
 	}
-	if current, err := os.ReadFile(f.AbsPath); err != nil || !bytes.Equal(current, data) {
-		logger.Printf("%s was written again, so its new version is looked at first", f.RelPath)
+	same := func() error {
+		if current, err := os.ReadFile(f.AbsPath); err != nil || !bytes.Equal(current, data) {
+			return errors.New("it was written again, so its new version is looked at first")
+		}
+		return nil
+	}
+	if err := same(); err != nil {
+		logger.Printf("%s was not saved: %v", f.RelPath, err)
 		return false
 	}
 	if beforeWrite != nil {
 		beforeWrite(f.AbsPath, saved)
 	}
-	if err := atomicWriteFile(f.AbsPath, saved); err != nil {
+	if err := atomicWriteFileIf(f.AbsPath, saved, same); err != nil {
 		logger.Printf("Could not save %s after taking in an outside edit: %v", f.RelPath, err)
 		return false
 	}

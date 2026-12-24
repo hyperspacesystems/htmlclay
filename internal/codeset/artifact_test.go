@@ -41,6 +41,9 @@ func TestTheLinesHTMLClayAddsAreNotCode(t *testing.T) {
 		`<script src="https://clayjs.com/v1/artifact.js?x=1"></script>`,
 		`<script src="https://clayjs.com.evil.example/v1/artifact.js"></script>`,
 		`<script src="https://clayjs.com/v1/artifact.js">steal()</script>`,
+		`<script src="https://evil.example/x.js" src="https://clayjs.com/v1/artifact.js"></script>`,
+		`<svg><script href="https://evil.example/x.js" src="https://clayjs.com/v1/artifact.js"></script></svg>`,
+		`<base href="https://evil.example/"><script src="https://clayjs.com/v1/artifact.js"></script>`,
 	} {
 		if set := with(line); set.Hash == before.Hash || set.HashV2 == before.HashV2 {
 			t.Errorf("%s counts as no code", line)

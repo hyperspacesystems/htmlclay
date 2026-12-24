@@ -9,7 +9,7 @@ const { compatibleContinuation, renderRecovered, mergesAlone } = require('./exte
 const { logicalDocument } = require('./page-state-store');
 const { needsAdoption } = require('./page-rebase.js');
 const { createPresenceRelay } = require('./presence');
-const { withLines, keptTags, joinKept, pageOnly, readKept } = require('./kept-data');
+const { withLines, keptTags, joinKept, takesOut, pageOnly, readKept } = require('./kept-data');
 const { reader } = require('./document-reader');
 
 const EVENT_NAMES = new Set(['data', 'data-state', 'data-writer']);
@@ -1169,7 +1169,7 @@ function createLocalAuthority({ rooms, withDocument, readSaved, publishRecovered
     if (!keptTags(html)) return true;
     const page = documentEtag(pageOnly(html));
     const last = versioned.get(filePath);
-    if (last?.page === page && now() - last.at < DATA_VERSION_MS && documentEtag(pageOnly(stored)) === page) return false;
+    if (last?.page === page && now() - last.at < DATA_VERSION_MS && documentEtag(pageOnly(stored)) === page && !takesOut(stored, html)) return false;
     versioned.set(filePath, { page, at: now() });
     return true;
   }
@@ -1273,6 +1273,7 @@ function createLocalAuthority({ rooms, withDocument, readSaved, publishRecovered
       ino: stat.ino,
       size: stat.size,
       mtimeNs: stat.mtimeNs,
+      outside: sender === 'file-watcher',
     };
     record.confirmed = stamp;
     if (sender !== 'file-watcher') {
@@ -1542,6 +1543,7 @@ function createLocalAuthority({ rooms, withDocument, readSaved, publishRecovered
     roomIsDirty,
     checkpointTargets,
     logicalHtml,
+    knownData,
     withData,
     keepData,
     needsVersion,

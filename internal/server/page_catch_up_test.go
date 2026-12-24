@@ -172,6 +172,34 @@ func TestCatchUpSaveIsNotTakenForAnotherOutsideEdit(t *testing.T) {
 	}
 }
 
+func TestCatchUpLeavesAVersionThatLandsDuringItsSave(t *testing.T) {
+	fx := newPageStateFixture(t)
+	f, _ := savedPage(t, fx, "twice.htmlclay")
+	conv := fx.converter(savedAfterCatchUp)
+	editOnDisk(t, f.AbsPath, ">two<", ">three<")
+	newer := ""
+	beforeAtomicReplace = func() {
+		beforeAtomicReplace = nil
+		newer = string(editOnDisk(t, f.AbsPath, ">three<", ">four<"))
+	}
+	t.Cleanup(func() { beforeAtomicReplace = nil })
+
+	wt := fx.srv.watcher
+	wt.quiet = 0
+	e := &watchEntry{file: f, refs: 1}
+	wt.check(e)
+	wt.check(e)
+	if got := onDisk(t, f.AbsPath); newer == "" || got != newer {
+		t.Fatalf("a program wrote the page while an earlier version was saved, and its version is gone:\n%s", got)
+	}
+	wt.check(e)
+	wt.check(e)
+	calls := conv.made()
+	if got, want := onDisk(t, f.AbsPath), savedAfterCatchUp(calls[len(calls)-1]).HTML; got != want || !strings.Contains(got, ">four<") {
+		t.Fatalf("the newer version was not caught up after that:\n%s", got)
+	}
+}
+
 func TestCatchUpThatWaitsKeepsTheHistory(t *testing.T) {
 	fx := newPageStateFixture(t)
 	f, saved := savedPage(t, fx, "wait.htmlclay")

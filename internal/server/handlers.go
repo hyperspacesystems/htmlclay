@@ -1830,6 +1830,11 @@ func writeMovedOrDeletedRefusal(w http.ResponseWriter) {
 }
 
 func atomicWriteFile(targetPath string, data []byte) error {
+	return atomicWriteFileIf(targetPath, data, nil)
+}
+
+// atomicWriteFileIf asks still, when it is given, right before the file is replaced.
+func atomicWriteFileIf(targetPath string, data []byte, still func() error) error {
 	dir := filepath.Dir(targetPath)
 	tmp, err := os.CreateTemp(dir, ".htmlclay-save-*")
 	if err != nil {
@@ -1866,6 +1871,11 @@ func atomicWriteFile(targetPath string, data []byte) error {
 		beforeAtomicReplace()
 	}
 
+	if still != nil {
+		if err := still(); err != nil {
+			return err
+		}
+	}
 	if err := replaceFile(tmpPath, targetPath); err != nil {
 		return fmt.Errorf("rename to target: %w", err)
 	}

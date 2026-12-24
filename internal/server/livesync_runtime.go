@@ -1,6 +1,8 @@
 package server
 
 import (
+	"time"
+
 	"github.com/panphora/htmlclay/internal/logging"
 	"github.com/panphora/htmlclay/internal/session"
 	"github.com/panphora/htmlclay/internal/versions"
@@ -28,7 +30,7 @@ func NewLiveSync(store *versions.Store, logger *logging.Logger) *LiveSync {
 	co := newStreamCoordinator(h, wt)
 	wt.coord = co
 	h.startJanitor()
-	data := &fileDataStore{open: map[*session.File]*openFileData{}, known: map[*session.File]lookedAt{}}
+	data := &fileDataStore{open: map[*session.File]*openFileData{}, known: map[*session.File]lookedAt{}, versioned: map[*session.File]time.Time{}}
 	wt.afterExternalWrite(func(f *session.File, _ string, _ []byte) { data.changedOutside(f) })
 	return &LiveSync{hub: h, watcher: wt, coord: co, data: data}
 }

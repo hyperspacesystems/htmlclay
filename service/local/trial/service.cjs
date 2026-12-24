@@ -16,6 +16,7 @@ const path = require('path');
 // a root registered here and the same root bound for sync are one path.
 const realpathSync = require('fs').realpathSync.native;
 const { randomBytes, timingSafeEqual } = require('crypto');
+const { isUtf8 } = require('buffer');
 const { AsyncLocalStorage } = require('async_hooks');
 
 const { createLocalAuthority, normCanonical } = require('../src/main/local-authority.js');
@@ -823,7 +824,8 @@ function createTrialService({
         target: pending.target, room: pending.room, claim: pending.claim, token,
         readCurrent: async () => {
           if (!body.current || !body.current.exists) throw missing(body.canonicalPath);
-          return { html: text(body.current.bytes), readIdentity: identityStat(body.current.identity, true) };
+          const bytes = raw(body.current.bytes);
+          return { html: bytes.toString('utf8'), isText: isUtf8(bytes), readIdentity: identityStat(body.current.identity, true) };
         },
       });
     })).finally(() => {

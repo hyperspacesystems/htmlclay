@@ -5,6 +5,7 @@ const { logicalBytes } = require('./page-state-store.js');
 const { publishRecoveredCopy } = require('./utils/backup.js');
 const { reader } = require('./document-reader');
 const { normCanonical } = require('./local-authority');
+const { unfinishedMs } = require('./unfinished');
 
 const KINDS = {
   'browser-save': { lane: 'save', origin: 'save' },
@@ -896,6 +897,24 @@ function createDocumentHost(deps) {
     }
   }
 
+  function renderRoom(core, html, capture) {
+    const { JSDOM } = require('jsdom');
+    return core.renderCheckpoint(html, capture, {
+      createDocument: createDocument ?? (() => new JSDOM('<!doctype html><html><body></body></html>', {
+        runScripts: undefined, resources: undefined,
+      }).window.document),
+    });
+  }
+
+  // The page cannot be written while another program writes it, or in another encoding, and the app may quit before that
+  // ends. What people added goes into the file beside the versions, from where the next look at the page takes it.
+  async function keepRoomData(core, { key, target, room }) {
+    const known = await ctx.localAuthority.knownData?.(target);
+    if (!known) return;
+    const rendered = renderRoom(core, known, core.captureCheckpoint(room, { nodeId: target.identity, roomKey: key }));
+    if (rendered.kind === 'ok') await ctx.localAuthority.keepData(target, rendered.html);
+  }
+
   // The checkpoint's room half, run inside the document boundary the caller
   // holds: the room and its generation still match, the document is read once
   // with its identity, the room is reconciled with that read, and a dirty room is
@@ -918,12 +937,19 @@ function createDocumentHost(deps) {
     }
     let currentHtml;
     let readIdentity;
+    let isText;
     try {
-      ({ html: currentHtml, readIdentity } = await readCurrent());
+      ({ html: currentHtml, readIdentity, isText = true } = await readCurrent());
     }
     catch (error) {
       if (error.code === 'ENOENT') return { kind: 'refused', reason: 'invalid-identity' };
       throw error;
+    }
+    const stamp = authority.confirmedStamp?.(key);
+    const own = stamp && !stamp.outside && ['dev', 'ino', 'size', 'mtimeNs'].every((field) => stamp[field] === readIdentity[field]);
+    if (!own && (!isText || unfinishedMs(currentHtml, readIdentity.mtimeNs))) {
+      await keepRoomData(core, { key, target, room });
+      return { kind: 'refused', reason: isText ? 'unsettled' : 'not-text' };
     }
     if (authority.logicalHtml) currentHtml = await authority.logicalHtml(target, currentHtml);
     const observed = await authority.reconcileDisk(target, currentHtml, token);
@@ -939,12 +965,7 @@ function createDocumentHost(deps) {
       authority.rooms.markSaved(room, capture);
       return { kind: 'current' };
     }
-    const { JSDOM } = require('jsdom');
-    const rendered = core.renderCheckpoint(currentHtml, capture, {
-      createDocument: createDocument ?? (() => new JSDOM('<!doctype html><html><body></body></html>', {
-        runScripts: undefined, resources: undefined,
-      }).window.document),
-    });
+    const rendered = renderRoom(core, currentHtml, capture);
     if (rendered.kind !== 'ok') return { kind: 'refused', reason: rendered.reason ?? 'invalid-document' };
     return { kind: 'render', html: rendered.html, revision: rendered.revision, capture, currentHtml, readIdentity };
   }

@@ -38,7 +38,7 @@ const store = require('./conflicts');
 const { A } = require('./decide');
 const { isUnderLockedFolder, lockedFolderError } = require('../locked-folder');
 const { sendPageState, readPageRecord, applyPageRecord } = require('../page-state');
-const { keepsData, isKnownData, noteSynced, joinVersions } = require('./kept-pages');
+const { cameWithoutData, keepsData, isKnownData, noteSynced, joinVersions } = require('./kept-pages');
 const { isUtf8 } = require('buffer');
 
 const SITE_PATTERN = /\.(html|htmlclay)$/i;
@@ -283,6 +283,7 @@ async function joinSides(engine, nodeId, entry, context, gen, tries) {
   const newest = await getNodeContent(engine.conn, idOf(nodeId));
   if (gen !== engine.generation) return { action: A.CONFLICT, stale: true };
   const { buffer, checksum } = await readLocalBytes(engine, await localPathFor(engine, rel));
+  if (!isUtf8(buffer)) return keepNotText(engine, rel);
   const joined = await joinVersions(engine, nodeId, { ours: buffer.toString('utf8'), theirs: newest.content });
   if (joined === null) return null;
   const seenBefore = Date.now();
@@ -393,6 +394,7 @@ async function settleUpload(engine, nodeId, entry, context, localChecksum, seen)
     localChecksum: etag,
     structureVersion: response.structureVersion,
   }, { ...extra, localSeenAt: seen });
+  await noteSynced(engine, nodeId, rel, response.content);
   return { action: A.UPLOAD, etag, checksum: etag, recovered: true };
 }
 
@@ -440,6 +442,11 @@ async function download(engine, nodeId, entry, context, gen) {
   const claim = engine.localAuthority ? await claimLocalDocumentTarget(engine, rel) : null;
   const response = await getNodeContent(engine.conn, idOf(nodeId));
   if (gen !== engine.generation) return { action: A.DOWNLOAD, stale: true };
+
+  if (entry && typeof response.content === 'string' && await cameWithoutData(engine, rel, response.content)) {
+    const joined = await joinSides(engine, nodeId, entry, context, gen, 0);
+    if (joined) return joined;
+  }
 
   const blockeditorRecord = await readPageRecord(engine, idOf(nodeId), rel);
   if (gen !== engine.generation) return { action: A.DOWNLOAD, stale: true };

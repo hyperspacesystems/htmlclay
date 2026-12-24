@@ -4,7 +4,7 @@
  */
 
 const { createLocalLiveData } = require('./local-live-data');
-const { withLines, asksClaude, keptNames, keptTags, joinKept } = require('./kept-data');
+const { withLines, asksClaude, keptNames, keptTags, joinKept, takesOut } = require('./kept-data');
 
 // Go judged where the request came from before it asked.
 const OWN_PAGE = { origin: 'http://page', host: 'page' };
@@ -60,7 +60,7 @@ function createFileRooms() {
       ? tabs.map(({ client }) => ({ client, name: 'data-state', data: rooms().state(room, client) })) : [];
     const written = renderCheckpoint(page, captureCheckpoint(room, { nodeId: room.nodeId, roomKey: file }), {});
     if (written.kind !== 'ok') return { kind: 'refused', code: written.reason, events };
-    return { kind: 'edited', html: written.html, tag: keptTags(written.html), events };
+    return { kind: 'edited', html: written.html, tag: keptTags(written.html), takesOut: takesOut(page, written.html), events };
   }
 
   function leave({ file, client, tabs }) {

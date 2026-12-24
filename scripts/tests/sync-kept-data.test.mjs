@@ -177,6 +177,14 @@ test('a page that keeps data, on two computers and on the web', { timeout: 30000
     await agree('Dinner', ['mac', 'web', 'bob', 'cy', 'eve', 'fay', 'gus', 'hal', 'ida']);
   });
 
+  // Catches: votes that are gone everywhere because one version came without them, from an older app or a server that does
+  // not join.
+  await t.test('a version that arrives without the votes', async () => {
+    await fake.server.putNodeContent(null, PAGE, written('Supper'));
+    fake.push({ type: 'node-saved', nodeId: PAGE, nodeType: 'site' });
+    await agree('Supper', ['mac', 'web', 'bob', 'cy', 'eve', 'fay', 'gus', 'hal', 'ida']);
+  });
+
   // Catches: votes deleted online because Claude Code wrote the page again while the app was closed, and sync was faster
   // than the look at that page. And: "Keep theirs" that drops the votes cast here.
   await t.test('a page rewritten while the app was closed, and one changed on both sides', async () => {

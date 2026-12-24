@@ -21,19 +21,16 @@ const dataGuard = require('./data-loss-guard');
 const { withDocumentWrite, withStructureChange } = require('./utils/write-queue');
 const { getConsentRegistry, resolveWritePath } = require('./utils/path-resolver');
 const { logicalBytes, readPageState, readPageRecord } = require('./page-state-store');
+const { unfinishedMs } = require('./unfinished');
 const { catchUpAnswer } = require('./page-catch-up');
 const { randomBytes } = require('crypto');
+const { isUtf8 } = require('buffer');
 
 const rooms = () => require('@panphora/clayjs/server/rooms');
 const { calculateChecksum } = require('../sync-engine/utils');
 const { createRootDocumentHost, MAX_EXTERNAL_HTML } = require('./document-host');
 
 const EMPTY_QUIET_MS = 3000;
-
-// A program that writes a page in pieces loses the rest when the file is replaced under it. A page without its end is
-// written back only after it has been quiet this long.
-const UNFINISHED_QUIET_MS = 10000;
-const FINISHED = /<\/html\s*>\s*$/i;
 
 // A program that puts the same file back each time would be answered without end: two computers that share a folder, say.
 const WRITE_BACK = { times: 5, ms: 10 * 60 * 1000 };
@@ -257,19 +254,21 @@ class RootObserver extends EventEmitter {
     // the page the authority last confirmed, the tabs merge it, and the disk gets
     // the file a save of the caught-up page writes. A checkout of a file the page
     // saved is that file already, so it stays as it was checked out.
-    const caught = await this._catchUp(rel, bytes, this.localAuthority.confirmedDocument?.(canonicalPath) ?? null);
+    const caught = isUtf8(bytes) ? await this._catchUp(rel, bytes, this.localAuthority.confirmedDocument?.(canonicalPath) ?? null) : null;
     const html = caught?.logical ?? logical.toString('utf8');
     // The data people added to a page is joined into the version another program wrote without it.
     const joined = await this.localAuthority.withData?.(target, html) ?? html;
     if (!caught && joined === html) return { kind: 'external', observed: logical };
     const observed = Buffer.from(joined, 'utf8');
-    if (!caught) {
-      const quietMs = Date.now() - Number(before.mtimeNs / 1000000n);
-      if (!FINISHED.test(html) && quietMs >= 0 && quietMs < UNFINISHED_QUIET_MS) {
-        return { kind: 'external', observed, lookAgainMs: UNFINISHED_QUIET_MS - quietMs };
-      }
-      if (!this._mayWriteBack(rel, documentEtag(bytes))) return { kind: 'external', observed };
+    // A page that was deleted and is there again gets its name back first, and its data with the next look.
+    if (this.localAuthority.isRetired?.({ rootId: this.root.id ?? null, logicalPath: rel, canonicalPath })) {
+      return { kind: 'external', observed, lookAgainMs: 0 };
     }
+    const waitMs = caught ? 0 : unfinishedMs(html, before.mtimeNs);
+    if (waitMs) return { kind: 'external', observed, lookAgainMs: waitMs };
+    // Written back, a file in another encoding would lose every letter that is not ASCII.
+    if (!isUtf8(bytes)) return { kind: 'external', observed };
+    if (!caught && !this._mayWriteBack(rel, documentEtag(bytes))) return { kind: 'external', observed };
     return {
       kind: 'rebase',
       observed,

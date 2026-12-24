@@ -7,7 +7,7 @@
 
 const fs = require('fs').promises;
 const path = require('upath');
-const { keptTags, joinData, pageOnly, readKept } = require('../../main/kept-data');
+const { keptTags, joinData, joinKept, asksClaude, pageOnly, readKept } = require('../../main/kept-data');
 const { calculateChecksum } = require('../utils');
 
 const PAGE = /\.(html|htmlclay)$/i;
@@ -26,6 +26,9 @@ async function settleKept(engine, rel) {
   if (!engine.settlePage || !(await keepsData(engine, rel))) return;
   await engine.settlePage(rel).catch((error) => console.error(`[SYNC] The data of ${rel} did not reach its file:`, error.message));
 }
+
+/** A version somebody sent without the data: an older HTML Clay, or a server that does not join. */
+const cameWithoutData = async (engine, rel, html) => PAGE.test(rel) && !keptTags(html) && asksClaude(html) && Boolean(await readKept(engine.syncFolder, rel));
 
 async function noteSynced(engine, nodeId, rel, html) {
   if (!PAGE.test(rel) || !engine.metaDir) return;
@@ -48,7 +51,8 @@ async function joinVersions(engine, nodeId, { ours, theirs, page = null }) {
     else if (there === last?.page) page = ours;
     else return null;
   }
+  if (!keptTags(theirs)) return joinKept(page, keptTags(ours));
   return joinData({ page, ours, stored: theirs, last: last?.tags ?? null });
 }
 
-module.exports = { keepsData, isKnownData, settleKept, noteSynced, joinVersions };
+module.exports = { cameWithoutData, keepsData, isKnownData, settleKept, noteSynced, joinVersions };

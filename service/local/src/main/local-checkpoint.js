@@ -92,6 +92,7 @@ function createLocalCheckpoint({
         clearRetry(identityOf(room));
         permanentRefusals.delete(room);
       }
+      if (result.reason === 'unsettled') return failure(room, 'unsettled');
       if (result.kind === 'refused') return refusal(room, result.reason, result.error ?? (result.message ? { message: result.message } : undefined));
       return result;
     } catch (error) {

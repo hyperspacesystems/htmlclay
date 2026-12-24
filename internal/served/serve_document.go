@@ -101,16 +101,12 @@ func (s *rootServer) serveHtml(w http.ResponseWriter, r *http.Request, filePath,
 	return nil
 }
 
-// callsClaude matches the words without which a page makes no call to Claude:
-// the first test of ClayJS's artifactIn. The service makes the whole test.
-var callsClaude = regexp.MustCompile(`\b(?:claude|storage)\b`)
-
 // withArtifactLines is a page Claude wrote with the lines that make its calls to
 // Claude work here (the service's kept-data.js withLines). The file on disk gets
 // them with the first data somebody adds. Without a service the page is shown as
 // it is stored.
 func (s *rootServer) withArtifactLines(html []byte) []byte {
-	if s.commit == nil || !callsClaude.Match(html) {
+	if s.commit == nil || !htmlutil.CallsClaude(html) {
 		return html
 	}
 	link := s.commit.service.active()

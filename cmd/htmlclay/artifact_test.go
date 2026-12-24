@@ -170,6 +170,7 @@ func TestArtifactSaves(t *testing.T) {
 	within(t, 3*time.Second, "the first vote made no version", func() bool { return a.versions(t) == before })
 	a.vote(t, "ana", "bob")
 	within(t, 12*time.Second, "the second vote never reached the file", func() bool { return holds(a.file(t), "ann", "bob") })
+	time.Sleep(time.Second) // a version of this save would come a little after it
 	if after := a.versions(t); after != before {
 		t.Fatalf("a save with only new data made a version: %d, then %d", before, after)
 	}
@@ -180,12 +181,13 @@ func TestArtifactSaves(t *testing.T) {
 	within(t, 3*time.Second, "the last vote is lost with the tab", func() bool { return holds(a.file(t), "ann", "bob", "cy") })
 }
 
-// stop closes HTML Clay, as at the end of a day.
+// stop quits HTML Clay, as at the end of a day.
 func (a *artifactApp) stop() {
-	a.rt.ls.SaveFileData()
-	a.service.close()
+	a.shutdown()
 	a.served.Close()
+	a.mu.Lock()
 	a.service, a.served = nil, nil
+	a.mu.Unlock()
 }
 
 func (a *artifactApp) settled(t *testing.T, heading string, names ...string) {
