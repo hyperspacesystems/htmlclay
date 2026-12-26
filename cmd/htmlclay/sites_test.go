@@ -206,6 +206,16 @@ func buildTestApp(t *testing.T, home, cfgBase string) *app {
 	// snapshot runs after the test: a late snapshot reads the package hooks the
 	// next test is already replacing (a data race under -race on Linux).
 	t.Cleanup(a.stopCore)
+	// The warning about a document is answered in the background, and the answer is
+	// written into the folders t.TempDir is about to remove.
+	t.Cleanup(func() {
+		a.stopRequests()
+		testutil.Eventually(t, 10*time.Second, "the end of every question about a document", func() bool {
+			a.helperStateMu.Lock()
+			defer a.helperStateMu.Unlock()
+			return len(a.documentAsking) == 0
+		})
+	})
 	return a
 }
 

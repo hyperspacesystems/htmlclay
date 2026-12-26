@@ -1,5 +1,6 @@
-# Auto detect text files and perform LF normalization
-* text=auto
+# Text files have LF on every system, because many are embedded and compared byte for byte.
+# A Windows runner's Git would check them out with CRLF.
+* text=auto eol=lf
 
 # Conformance fixtures are byte-exact (some are CRLF on purpose)
 internal/dataapi/testdata/conformance/cases/** -text
