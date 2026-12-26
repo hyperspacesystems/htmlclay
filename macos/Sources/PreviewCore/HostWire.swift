@@ -3,9 +3,10 @@ import Foundation
 public enum HostWireCoding {
     public static func decoder() -> JSONDecoder {
         let decoder = JSONDecoder()
+        let dates = HostWireDates()
         decoder.dateDecodingStrategy = .custom { decoder in
             let text = try decoder.singleValueContainer().decode(String.self)
-            guard let date = date(from: text) else {
+            guard let date = dates.date(from: text) else {
                 throw DecodingError.dataCorruptedError(in: try decoder.singleValueContainer(), debugDescription: "not an RFC 3339 date")
             }
             return date
@@ -15,25 +16,32 @@ public enum HostWireCoding {
 
     public static func encoder() -> JSONEncoder {
         let encoder = JSONEncoder()
+        let dates = HostWireDates()
         encoder.dateEncodingStrategy = .custom { date, encoder in
             var container = encoder.singleValueContainer()
-            try container.encode(string(from: date))
+            try container.encode(dates.string(from: date))
         }
         return encoder
     }
+}
 
-    private static func formatter(fractional: Bool) -> ISO8601DateFormatter {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = fractional ? [.withInternetDateTime, .withFractionalSeconds] : [.withInternetDateTime]
-        return formatter
+/// The host's RFC 3339 dates, with or without fractional seconds. Make one per snapshot or page
+/// and use it for every date in it: a formatter costs far more to make than to use, and one per
+/// date kept the app busy enough to miss a quit.
+final class HostWireDates: @unchecked Sendable {
+    private let fractional = ISO8601DateFormatter()
+    private let whole = ISO8601DateFormatter()
+
+    init() {
+        fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
     }
 
-    private static func date(from text: String) -> Date? {
-        formatter(fractional: true).date(from: text) ?? formatter(fractional: false).date(from: text)
+    func date(from text: String) -> Date? {
+        fractional.date(from: text) ?? whole.date(from: text)
     }
 
-    private static func string(from date: Date) -> String {
-        formatter(fractional: true).string(from: date)
+    func string(from date: Date) -> String {
+        fractional.string(from: date)
     }
 }
 

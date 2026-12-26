@@ -14,9 +14,10 @@ struct WireHistoryPage: Decodable {
     var next: String?
 
     func page(now: Date = Date(), calendar: Calendar = .current) -> HistoryPage {
-        HistoryPage(entries: entries.compactMap { entry in
+        let dates = HostWireDates()
+        return HistoryPage(entries: entries.compactMap { entry in
             guard let kind = HistoryEntry.Kind(rawValue: entry.kind) else { return nil }
-            let at = FolderHistoryText.date(entry.at)
+            let at = dates.date(from: entry.at)
             return HistoryEntry(id: entry.id, kind: kind, title: Strings.History.entry(kind, entry.path), detail: "",
                                 time: at.map { FolderHistoryText.time($0) } ?? "",
                                 day: at.map { FolderHistoryText.day($0, now: now, calendar: calendar) } ?? "")
@@ -25,11 +26,7 @@ struct WireHistoryPage: Decodable {
 }
 
 enum FolderHistoryText {
-    static func date(_ text: String) -> Date? {
-        let fractional = ISO8601DateFormatter()
-        fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return fractional.date(from: text) ?? ISO8601DateFormatter().date(from: text)
-    }
+    static func date(_ text: String) -> Date? { HostWireDates().date(from: text) }
     static func time(_ date: Date) -> String {
         date.formatted(date: .omitted, time: .shortened)
     }

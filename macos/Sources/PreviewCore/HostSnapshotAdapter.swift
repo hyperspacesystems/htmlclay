@@ -3,13 +3,14 @@ import Foundation
 public enum HostSnapshotAdapter {
     /// Maps the host's snapshot onto the view model. now and calendar format times.
     public static func snapshot(from wire: WireSnapshot, now: Date = Date(), calendar: Calendar = .current) -> HostSnapshot {
-        let documents: [RecentDocument] = wire.documents.map { document($0, now: now, calendar: calendar) }
-        let folders: [Folder] = wire.folders.compactMap { folder($0, now: now, calendar: calendar) }
+        let times = SnapshotTimes(now: now, calendar: calendar)
+        let documents: [RecentDocument] = wire.documents.map { document($0, times: times) }
+        let folders: [Folder] = wire.folders.compactMap { folder($0, times: times) }
         let programs: [Program] = wire.programs.map { program($0) }
         let requests: [ProgramRequest] = wire.requests.compactMap { request($0) }
         let waitingItems: [WaitingItem] = wire.waiting.compactMap { waiting($0) }
-        let syncState: SyncState = sync(wire.sync, now: now, calendar: calendar)
-        let updateState: UpdateState = update(wire.update, now: now, calendar: calendar)
+        let syncState: SyncState = sync(wire.sync, times: times)
+        let updateState: UpdateState = update(wire.update, times: times)
         let preferences: PreferenceState = preferences(wire.preferences)
         let apps: [InstalledApp] = (wire.installedApps ?? []).map { installedApp($0) }
         let running: [RunningItem] = (wire.runningNow ?? []).map { item in
@@ -107,7 +108,7 @@ public enum HostSnapshotAdapter {
         )
     }
 
-    private static func document(_ wire: WireDocument, now: Date, calendar: Calendar) -> RecentDocument {
+    private static func document(_ wire: WireDocument, times: SnapshotTimes) -> RecentDocument {
         RecentDocument(
             id: wire.id,
             name: wire.name,
@@ -115,14 +116,14 @@ public enum HostSnapshotAdapter {
             fileMissing: wire.fileMissing,
             versionsKept: wire.versionsKept,
             openNow: wire.openNow,
-            opened: formatTime(wire.openedAt, now: now, calendar: calendar),
+            opened: times.text(wire.openedAt),
             url: wire.url,
             folderID: wire.folderID,
             openedAt: wire.openedAt
         )
     }
 
-    private static func folder(_ wire: WireFolder, now: Date, calendar: Calendar) -> Folder? {
+    private static func folder(_ wire: WireFolder, times: SnapshotTimes) -> Folder? {
         let origin: FolderOrigin
         switch wire.origin.kind {
         case "local": origin = .local
@@ -144,7 +145,7 @@ public enum HostSnapshotAdapter {
             onThisMac: wire.state != "not-on-this-computer",
             missingOnDisk: wire.state == "missing",
             versionsSize: wire.storageBytes > 0 ? ByteCountFormatter.string(fromByteCount: Int64(wire.storageBytes), countStyle: .file) : "",
-            lastSync: formatTime(wire.sync.lastFinishedAt, now: now, calendar: calendar),
+            lastSync: times.text(wire.sync.lastFinishedAt),
             becameViewer: wire.state == "viewer",
             fullPath: wire.path,
             url: wire.url,
@@ -247,7 +248,7 @@ public enum HostSnapshotAdapter {
         )
     }
 
-    private static func sync(_ wire: WireSyncState, now: Date, calendar: Calendar) -> SyncState {
+    private static func sync(_ wire: WireSyncState, times: SnapshotTimes) -> SyncState {
         SyncState(
             connected: wire.connected,
             username: wire.username,
@@ -255,7 +256,7 @@ public enum HostSnapshotAdapter {
             syncingFiles: wire.syncingFiles,
             paused: wire.paused,
             viewOnlyTeams: wire.viewOnlyTeams,
-            lastFinished: formatTime(wire.lastFinishedAt, now: now, calendar: calendar),
+            lastFinished: times.text(wire.lastFinishedAt),
             fullName: wire.fullName,
             offlineChanges: wire.offlineChanges,
             keyInFile: wire.keyStore == "file",
@@ -263,11 +264,11 @@ public enum HostSnapshotAdapter {
         )
     }
 
-    private static func update(_ wire: WireUpdateState, now: Date, calendar: Calendar) -> UpdateState {
+    private static func update(_ wire: WireUpdateState, times: SnapshotTimes) -> UpdateState {
         UpdateState(
             current: wire.current,
             ready: wire.ready,
-            checked: formatTime(wire.checkedAt, now: now, calendar: calendar),
+            checked: times.text(wire.checkedAt),
             automatic: wire.automatic,
             finishing: wire.finishing,
             checking: wire.checking ?? false
@@ -315,36 +316,38 @@ public enum HostSnapshotAdapter {
             limitMB: max(0, wire.limitMB)
         )
     }
+}
 
-    private static func formatTime(_ date: Date?, now: Date, calendar: Calendar) -> String {
+/// Says when things happened, for one snapshot. It keeps its two formatters for every row.
+private struct SnapshotTimes {
+    let now: Date
+    let calendar: Calendar
+    private let yesterday: Date?
+    private let time: DateFormatter
+    private let day: DateFormatter
+
+    init(now: Date, calendar: Calendar) {
+        self.now = now
+        self.calendar = calendar
+        yesterday = calendar.date(byAdding: .day, value: -1, to: now)
+        time = Self.formatter(calendar, date: .none, time: .short)
+        day = Self.formatter(calendar, date: .medium, time: .none)
+    }
+
+    func text(_ date: Date?) -> String {
         guard let date else { return "" }
-        if calendar.isDate(date, inSameDayAs: now) {
-            return "Today at " + timeFormatter(calendar).string(from: date)
-        }
-        let yesterday = calendar.date(byAdding: .day, value: -1, to: now)
-        if let yesterday, calendar.isDate(date, inSameDayAs: yesterday) {
-            return "Yesterday at " + timeFormatter(calendar).string(from: date)
-        }
-        return dateFormatter(calendar).string(from: date)
+        if calendar.isDate(date, inSameDayAs: now) { return "Today at " + time.string(from: date) }
+        if let yesterday, calendar.isDate(date, inSameDayAs: yesterday) { return "Yesterday at " + time.string(from: date) }
+        return day.string(from: date)
     }
 
-    private static func timeFormatter(_ calendar: Calendar) -> DateFormatter {
+    private static func formatter(_ calendar: Calendar, date: DateFormatter.Style, time: DateFormatter.Style) -> DateFormatter {
         let formatter = DateFormatter()
         formatter.calendar = calendar
         formatter.timeZone = calendar.timeZone
         formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateStyle = .none
-        formatter.timeStyle = .short
-        return formatter
-    }
-
-    private static func dateFormatter(_ calendar: Calendar) -> DateFormatter {
-        let formatter = DateFormatter()
-        formatter.calendar = calendar
-        formatter.timeZone = calendar.timeZone
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateStyle = .medium
-        formatter.timeStyle = .none
+        formatter.dateStyle = date
+        formatter.timeStyle = time
         return formatter
     }
 }

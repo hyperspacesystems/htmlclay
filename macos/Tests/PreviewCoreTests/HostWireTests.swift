@@ -30,6 +30,21 @@ final class HostWireTests: XCTestCase {
         }
     }
 
+    func testDatesReadWithAndWithoutFractions() throws {
+        struct Holder: Codable { var at: Date }
+        let decoder = HostWireCoding.decoder()
+        func read(_ text: String) throws -> TimeInterval {
+            try decoder.decode(Holder.self, from: Data("{\"at\":\"\(text)\"}".utf8)).at.timeIntervalSince1970
+        }
+        XCTAssertEqual(try read("2026-12-26T22:10:32Z"), 1_798_323_032, accuracy: 0.0001)
+        XCTAssertEqual(try read("2026-12-26T22:10:32.5Z"), 1_798_323_032.5, accuracy: 0.001)
+        XCTAssertEqual(try read("2026-12-26T22:10:32.147882Z"), 1_798_323_032.147, accuracy: 0.002)
+        XCTAssertEqual(try read("2026-12-26T17:10:32-05:00"), 1_798_323_032, accuracy: 0.0001)
+        XCTAssertThrowsError(try read("yesterday"))
+        let encoded = try HostWireCoding.encoder().encode(Holder(at: Date(timeIntervalSince1970: 1_798_323_032.5)))
+        XCTAssertEqual(String(decoding: encoded, as: UTF8.self), "{\"at\":\"2026-12-26T22:10:32.500Z\"}")
+    }
+
     func testNothingIsLost() throws {
         for name in Self.snapshotFixtures {
             let data = try data("\(name).snapshot.json")

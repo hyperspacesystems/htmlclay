@@ -706,6 +706,7 @@ func (a *app) shutdown() {
 
 func (a *app) shutdownNow() {
 	a.rt.logger.Printf("Shutting down...")
+	a.stopShellGiveUp()
 	if a.trayPanel != nil {
 		a.trayPanel.Close()
 	}

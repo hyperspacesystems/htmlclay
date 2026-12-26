@@ -369,6 +369,9 @@ type app struct {
 	// updating is set while an update restart is under way, so a second click
 	// on Restart to Update cannot start another.
 	updating atomic.Bool
+	// shellGiveUp takes a prepared Mac update back when the app never quits.
+	// See sparkle.go.
+	shellGiveUp shellGiveUp
 	// restartingForUpdate is set by startListener when this launch is the new
 	// version of an update that is applying.
 	restartingForUpdate bool

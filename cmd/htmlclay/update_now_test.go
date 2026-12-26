@@ -422,6 +422,80 @@ func TestShellUpdateClosedThenAborted(t *testing.T) {
 	}
 }
 
+// The app can hang between prepare and its quit. Nobody sends update-abort then,
+// so the host takes the update back by itself and saves work again.
+func TestShellUpdateGivesUpWhenTheAppNeverQuits(t *testing.T) {
+	a, _ := shellUpdateTestApp(t)
+	shortShellGiveUp(t, 50*time.Millisecond)
+	updates := update.UpdatesDir(a.rt.configDir)
+	base := writeServer(t, a, func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) })
+	beginSparkle = func(dir string, p update.SparkleParams) (*update.State, error) {
+		writeShellUpdateState(t, a.rt.configDir, update.State{Phase: update.PhaseApplying, From: version, To: p.To, Txid: "tx1", Installer: update.InstallerSparkle})
+		return &update.State{Txid: "tx1"}, nil
+	}
+
+	if answer := a.prepareShellUpdate("9.9.9", os.Getppid(), false, false); answer != "prepared tx1" {
+		t.Fatalf("update-prepare = %q, want prepared tx1", answer)
+	}
+	waitFor(t, "saves to be taken again", func() bool {
+		code, _, _ := postStatus(t, base+"/_/save/tok")
+		return code == http.StatusOK && !a.updating.Load()
+	})
+	if _, err := os.Stat(filepath.Join(a.rt.configDir, updateHandoffFile)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the handoff survived: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(updates, "state.json")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the update state survived: %v", err)
+	}
+	if answer := a.prepareShellUpdate("9.9.9", os.Getppid(), false, false); answer != "prepared tx1" {
+		t.Fatalf("a second update-prepare = %q, want prepared tx1", answer)
+	}
+	a.stopShellGiveUp()
+}
+
+// An abort ends the first update's timer, so it cannot reopen writes in the
+// middle of a second one, and a shutdown on its way is left alone.
+func TestShellUpdateGiveUpEndsWithItsUpdate(t *testing.T) {
+	a, _ := shellUpdateTestApp(t)
+	closeWrites := func() {
+		t.Helper()
+		if !a.drainWrites(time.Second) {
+			t.Fatal("could not close writes")
+		}
+	}
+	stillClosed := func(what string) {
+		t.Helper()
+		time.Sleep(200 * time.Millisecond)
+		if a.admitWrite() {
+			t.Fatal(what)
+		}
+	}
+
+	shortShellGiveUp(t, 50*time.Millisecond)
+	closeWrites()
+	a.giveUpShellUpdateLater("tx1")
+	if answer := a.abortShellUpdate("tx1"); answer != "aborted" {
+		t.Fatalf("update-abort = %q", answer)
+	}
+	closeWrites()
+	shellGiveUpAfter = time.Hour
+	a.giveUpShellUpdateLater("tx2")
+	stillClosed("the first update's timer reopened writes during the second")
+	a.stopShellGiveUp()
+
+	shellGiveUpAfter = 50 * time.Millisecond
+	a.giveUpShellUpdateLater("tx3")
+	a.stopShellGiveUp()
+	stillClosed("the timer reopened writes after shutdown stopped it")
+}
+
+func shortShellGiveUp(t *testing.T, after time.Duration) {
+	t.Helper()
+	orig := shellGiveUpAfter
+	t.Cleanup(func() { shellGiveUpAfter = orig })
+	shellGiveUpAfter = after
+}
+
 func TestShellUpdateStatus(t *testing.T) {
 	t.Run("ok", func(t *testing.T) {
 		a, _ := shellUpdateTestApp(t)

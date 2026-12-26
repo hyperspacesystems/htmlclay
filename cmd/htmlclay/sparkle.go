@@ -6,6 +6,8 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"sync"
+	"time"
 
 	"github.com/panphora/htmlclay/internal/server"
 	"github.com/panphora/htmlclay/internal/update"
@@ -34,8 +36,8 @@ const updatesOffReason = `config sets "updates": "off"`
 // edits.
 //
 // Every answer except "prepared …" leaves the app saving as it was; after it,
-// writes stay closed and the app is marked updating until it exits or
-// update-abort.
+// writes stay closed and the app is marked updating until it exits,
+// update-abort, or shellGiveUpAfter.
 func (a *app) prepareShellUpdate(target string, appPID int, quit, force bool) string {
 	if !a.shell {
 		return "failed not-shell"
@@ -112,10 +114,56 @@ func (a *app) prepareShellUpdate(target string, appPID int, quit, force bool) st
 	kept = true
 	if err != nil {
 		a.rt.logger.Printf("Installing v%s without recovery: %v", target, err)
+		a.giveUpShellUpdateLater("-")
 		return "prepared -"
 	}
+	a.giveUpShellUpdateLater(rec.Txid)
 	a.rt.logger.Printf("Recovery for v%s runs from %s", target, rec.PreviousPath)
 	return "prepared " + rec.Txid
+}
+
+// shellGiveUpAfter is how long a prepared update may keep writes closed while
+// the app has not quit. The recovery supervisor stops waiting after 60 seconds,
+// so past this nobody is left to install the update or to reopen writes.
+var shellGiveUpAfter = 75 * time.Second
+
+// shellGiveUp is the timer of the one prepared update. timer is nil when none
+// is waiting.
+type shellGiveUp struct {
+	mu    sync.Mutex
+	timer *time.Timer
+}
+
+// giveUpShellUpdateLater takes the prepared update txid back after
+// shellGiveUpAfter. The app can hang before it asks this host to quit, and then
+// every save on the computer would be refused until someone restarts it.
+func (a *app) giveUpShellUpdateLater(txid string) {
+	a.shellGiveUp.mu.Lock()
+	defer a.shellGiveUp.mu.Unlock()
+	after := shellGiveUpAfter
+	var timer *time.Timer
+	timer = time.AfterFunc(after, func() {
+		a.shellGiveUp.mu.Lock()
+		defer a.shellGiveUp.mu.Unlock()
+		if a.shellGiveUp.timer != timer {
+			return
+		}
+		a.shellGiveUp.timer = nil
+		a.rt.logger.Printf("HTML Clay did not quit for the update within %s; taking saves again", after)
+		a.takeBackShellUpdate(txid)
+	})
+	a.shellGiveUp.timer = timer
+}
+
+// stopShellGiveUp ends the timer: the app is quitting, or the update was
+// already taken back.
+func (a *app) stopShellGiveUp() {
+	a.shellGiveUp.mu.Lock()
+	defer a.shellGiveUp.mu.Unlock()
+	if a.shellGiveUp.timer != nil {
+		a.shellGiveUp.timer.Stop()
+		a.shellGiveUp.timer = nil
+	}
 }
 
 // abortShellUpdate is update-abort: the Swift app gave up on the update it
@@ -125,6 +173,12 @@ func (a *app) abortShellUpdate(txid string) string {
 	if !a.shell {
 		return "failed not-shell"
 	}
+	a.stopShellGiveUp()
+	a.takeBackShellUpdate(txid)
+	return "aborted"
+}
+
+func (a *app) takeBackShellUpdate(txid string) {
 	a.reopenWrites()
 	os.Remove(filepath.Join(a.rt.configDir, updateHandoffFile))
 	if txid != "-" {
@@ -132,7 +186,6 @@ func (a *app) abortShellUpdate(txid string) string {
 	}
 	os.RemoveAll(filepath.Join(update.UpdatesDir(a.rt.configDir), "previous"))
 	a.cancelRestart()
-	return "aborted"
 }
 
 // shellUpdateStatus answers update-status: whether this host may update at all,

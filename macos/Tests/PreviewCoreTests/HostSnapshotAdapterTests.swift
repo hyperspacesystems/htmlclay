@@ -41,6 +41,21 @@ final class HostSnapshotAdapterTests: XCTestCase {
         }
     }
 
+    func testEachDocumentSaysWhenItWasOpened() throws {
+        var wire = try wire("fiveDocuments")
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "America/New_York"))
+        let now = Date(timeIntervalSince1970: 1_798_323_032)
+        let hour: TimeInterval = 3600
+        wire.documents = Array(wire.documents.prefix(4))
+        for (index, openedAt) in [now - hour, now - 20 * hour, now - 72 * hour, nil].enumerated() {
+            wire.documents[index].openedAt = openedAt
+        }
+        let opened = HostSnapshotAdapter.snapshot(from: wire, now: now, calendar: calendar).documents.map(\.opened)
+        XCTAssertEqual(opened.map { $0.replacingOccurrences(of: "\u{202F}", with: " ") },
+                       ["Today at 4:10 PM", "Yesterday at 9:10 PM", "Dec 23, 2026", ""])
+    }
+
     func testReadAccessReachesTheFoldersPane() throws {
         var wire = try wire("trustedFolder")
         XCTAssertEqual(HostSnapshotAdapter.snapshot(from: wire).readAccess, [])
