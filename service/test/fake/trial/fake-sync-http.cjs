@@ -61,9 +61,8 @@ function stripQuotes(value) {
   return value.replace(/^"(.*)"$/s, '$1');
 }
 
-// What hyperclay.com does with a page that keeps the data people add (Hyperterrarium packages/core: `admit` in site-do.js,
-// `carryData` in kept-data.js, `writeBytes` in device-sync.js). The upload may start from an older version as long as only
-// data was added since. Null: it is refused as a conflict.
+// What a server that joins does with a page that keeps the data people add. The upload may start from an older version as
+// long as only data was added since. Null: it is refused as a conflict.
 async function joinUpload({ versions, current, content, ifMatch, tracked }) {
   const { keepStores, pageOnly } = await import('@panphora/clayjs/server/checkpoint');
   const base = ifMatch === current.etag ? current.content : versions.get(ifMatch);
