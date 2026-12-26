@@ -3,15 +3,6 @@
 Releases before 1.9.0 are recorded in the ecosystem changelog at
 [changelog.hyperclay.com](https://changelog.hyperclay.com).
 
-## [2.3.4] - 2026-12-20
-
-### Added
-- HTML Clay turns on ordered rooms and editing presence (`ordered-room` and `presence-editing`) for Sheets opened inside served folders, so two tabs or collaborators editing the same Sheet merge edits live instead of overwriting the whole HTML file. Room saves recalculate formulas so array and formula results are written into the file, and the shared data worker forwards room events to open tabs immediately.
-
-### Fixed
-- Served folder metadata (`/_/meta`) includes `blockeditorState.principal: "device"` and `generation`, so closed-tab recovery journals and browser recovery copies work for Block editor pages in served folders.
-- Restoring a version of a loose Block editor HTML file broadcasts the restored page on the live sync lane so open tabs update without locking, and both kept versions and restored files strip internal Block editor page tags before writing.
-
 ## [Unreleased]
 
 ### Added
@@ -27,7 +18,17 @@ Releases before 1.9.0 are recorded in the ecosystem changelog at
 - When syncing a folder stopped after an error, Settings says the folder is paused instead of "Up to date".
 
 ### Changed
+- Bundles ClayJS 1.36.0, up from 1.34.0. A page made with Claude that asks Claude questions works once it runs as an installed app, with the AI chosen in Settings under AI Editing.
 - HTML Clay tells hyperclay.com its name and version when it syncs a folder, so the server can tell it apart from the older Hyperclay Local.
+
+## [2.3.4] - 2026-12-20
+
+### Added
+- HTML Clay turns on ordered rooms and editing presence (`ordered-room` and `presence-editing`) for Sheets opened inside served folders, so two tabs or collaborators editing the same Sheet merge edits live instead of overwriting the whole HTML file. Room saves recalculate formulas so array and formula results are written into the file, and the shared data worker forwards room events to open tabs immediately.
+
+### Fixed
+- Served folder metadata (`/_/meta`) includes `blockeditorState.principal: "device"` and `generation`, so closed-tab recovery journals and browser recovery copies work for Block editor pages in served folders.
+- Restoring a version of a loose Block editor HTML file broadcasts the restored page on the live sync lane so open tabs update without locking, and both kept versions and restored files strip internal Block editor page tags before writing.
 
 ## [2.3.3] - 2026-12-19
 
