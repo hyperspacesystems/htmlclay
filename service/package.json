@@ -3,7 +3,7 @@
   "private": true,
   "type": "commonjs",
   "dependencies": {
-    "@panphora/clayjs": "1.34.0",
+    "@panphora/clayjs": "1.36.0",
     "@panphora/hyperclay-workspace": "0.14.0",
     "busboy": "1.6.0",
     "cheerio": "1.2.0",
