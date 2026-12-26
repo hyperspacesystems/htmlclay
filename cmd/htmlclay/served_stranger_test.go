@@ -207,7 +207,6 @@ func TestAllowTurnsCommandsOffAtOnce(t *testing.T) {
 	if err := a.allowDocument(closedPath(broken), a.tierOf(broken).Code, root); err != nil {
 		t.Fatal(err)
 	}
-	answerAsks(t, a, askStep{appcore.RequestClaimDocument, "deny", ""})
 	if reply := runPage(t, a, page, root, "0000000000000002", "printf", "hi"); reply["code"] != "folder_downloads" {
 		t.Fatalf("a command right after the answer = %v, want it refused", reply)
 	}
