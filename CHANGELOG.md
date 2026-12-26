@@ -3,7 +3,7 @@
 Releases before 1.9.0 are recorded in the ecosystem changelog at
 [changelog.hyperclay.com](https://changelog.hyperclay.com).
 
-## [Unreleased]
+## [2.4.0] - 2026-12-25
 
 ### Added
 - Pages made with Claude now keep what people add inside the HTML file itself, with no changes to the page. Open the file in a folder or by itself, and HTML Clay saves what people add back into it without needing an internet connection.
