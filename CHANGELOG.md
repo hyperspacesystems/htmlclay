@@ -3,14 +3,20 @@
 Releases before 1.9.0 are recorded in the ecosystem changelog at
 [changelog.hyperclay.com](https://changelog.hyperclay.com).
 
+## [Unreleased]
+
+### Added
+- "Download as one HTML file…" in a recent file's menu, above "Export as zip…", opens your browser to download one HTML file with the photos, fonts, style sheets, and scripts the page shows. It works without internet for everything on your computer.
+
+### Changed
+- Scripts inside an HTML file no longer count as loading from other websites. HTML Clay reads the code in the file, asks once before new scripts from somebody else run, and shows that code in "Show what changed".
+
 ## [2.4.0] - 2026-12-25
 
 ### Added
 - Pages made with Claude now keep what people add inside the HTML file itself, with no changes to the page. Open the file in a folder or by itself, and HTML Clay saves what people add back into it without needing an internet connection.
 - When Claude Code or another program writes a page made with Claude again, HTML Clay puts what people added into the new file about one second later, or the next time the app sees a file written while closed.
 - Pages synced with Hyperclay keep what people added on this computer, on other computers, and on the web. When both sides change the page itself and HTML Clay asks which page to keep, what people added on both sides stays.
-- "Download as one HTML file…" in a recent file's menu, above "Export as zip…", opens your browser to download one HTML file with the photos, fonts, style sheets, and scripts the page shows. It works without internet for everything on your computer.
-- Scripts inside an HTML file no longer count as loading from other websites. HTML Clay reads the code in the file, asks once before new scripts from somebody else run, and shows that code in "Show what changed".
 - What people add creates at most one version an hour in version history, and taking something out always saves a version from right before. Putting back an older version changes the page and keeps what people added until today.
 
 ### Fixed
