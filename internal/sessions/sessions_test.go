@@ -6,6 +6,8 @@ import (
 	"context"
 	"encoding/json"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -408,36 +410,144 @@ func TestCLITransportClaudeResume(t *testing.T) {
 	}
 }
 
-// TestCLITransportAgyRelay guards Antigravity's send: its own argv, its send
-// tool's success line (using real agy "state":"DONE"), and nothing else on stdin.
+// TestCLITransportAgyRelay guards Antigravity's daemon ConversationService send:
+// picking the live daemon that holds the target conversation's presence lock,
+// verifying send_message DONE in transcript.jsonl (rejecting errors and prose
+// echoes), and deleting the temporary relay conversation afterward.
 func TestCLITransportAgyRelay(t *testing.T) {
-	dir := t.TempDir()
-	success := `{"event":"step_update","step_update":{"step_type":"tool","tool_name":"send_message","state":"DONE","tool_info":{"output":"Message sent to 9c858901-8a57-4791-81fe-4c455b099bc9"}}}`
-	fakeAgent(t, dir, "agy", success)
-	transport := &CLITransport{
-		WorkDir: filepath.Join(dir, "work"),
-		Home:    "/fake/home",
-		BaseEnv: []string{"PATH=" + dir + ":/usr/bin:/bin"},
-	}
-	text := "David pressed Send to Agent on /tmp/a.html."
-	delivery, err := transport.Deliver(context.Background(), Session{Kind: KindAgy, ID: testAgyID, Live: true}, text)
-	if err != nil {
-		t.Fatalf("Deliver: %v", err)
-	}
-	if delivery.Via != "message" || delivery.Target != "Antigravity" {
-		t.Fatalf("delivery = %+v, want a message delivery to Antigravity", delivery)
-	}
-	args := readArgs(t, filepath.Join(dir, "last-args"))
-	if len(args) < 2 || args[len(args)-2] != "-p" {
-		t.Fatalf("argv = %v, want the prompt behind -p", args)
-	}
-	prompt := args[len(args)-1]
-	wantPrompt := "Call the send_message tool exactly once with Recipient=\"" + testAgyID + "\" and Message set to the text between the markers, copied verbatim. Do nothing else.\n<<<\n" + text + "\n>>>"
-	if prompt != wantPrompt {
-		t.Fatalf("prompt = %q, want %q", prompt, wantPrompt)
-	}
-	if stdin := readFile(t, filepath.Join(dir, "last-stdin")); stdin != "" {
-		t.Fatalf("stdin = %q, want nothing but the prompt it was given", stdin)
+	const (
+		relayID = "065a58cd-11c7-472d-84f7-6b1661b0f058"
+		csrf    = "agy-csrf-secret"
+	)
+
+	for _, tc := range []struct {
+		name       string
+		transcript string
+		wantErr    bool
+	}{
+		{
+			name: "delivered",
+			transcript: strings.Join([]string{
+				`{"step_index":1,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","tool_calls":[{"name":"send_message"}]}`,
+				`{"step_index":2,"source":"MODEL","type":"GENERIC","status":"DONE","content":"Message sent to \"` + testAgyID + `\"."}`,
+			}, "\n") + "\n",
+			wantErr: false,
+		},
+		{
+			name: "tool_error_rejected",
+			transcript: strings.Join([]string{
+				`{"step_index":1,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","tool_calls":[{"name":"send_message"}]}`,
+				`{"step_index":2,"source":"MODEL","type":"GENERIC","status":"ERROR","error":"recipient not found"}`,
+			}, "\n") + "\n",
+			wantErr: true,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			base := filepath.Join(dir, ".gemini", "antigravity-cli")
+			lockPath := filepath.Join(base, "presence", testAgyID+".lock")
+			if err := os.MkdirAll(filepath.Dir(lockPath), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			lockFile, err := os.OpenFile(lockPath, os.O_CREATE|os.O_RDWR, 0o600)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { lockFile.Close() })
+			if err := unix.Flock(int(lockFile.Fd()), unix.LOCK_EX|unix.LOCK_NB); err != nil {
+				t.Fatalf("flock presence: %v", err)
+			}
+
+			wrongSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				t.Errorf("hit non-owning daemon on %s", r.URL.Path)
+				http.Error(w, "wrong daemon", http.StatusInternalServerError)
+			}))
+			t.Cleanup(wrongSrv.Close)
+
+			var gotPrompt string
+			deleted := false
+			ownerSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Header.Get("x-antigravity-csrf-token") != csrf || r.Header.Get("Connect-Protocol-Version") != "1" {
+					http.Error(w, "unauthorized", http.StatusForbidden)
+					return
+				}
+				switch r.URL.Path {
+				case "/product.v1.ConversationService/CreateConversation":
+					var req struct {
+						Model  string `json:"model"`
+						Prompt []struct {
+							Text string `json:"text"`
+						} `json:"prompt"`
+					}
+					if err := json.NewDecoder(r.Body).Decode(&req); err != nil || len(req.Prompt) != 1 || req.Model != "flash_lite" {
+						http.Error(w, "bad create", http.StatusBadRequest)
+						return
+					}
+					gotPrompt = req.Prompt[0].Text
+					tPath := filepath.Join(base, "brain", relayID, ".system_generated", "logs", "transcript.jsonl")
+					if err := os.MkdirAll(filepath.Dir(tPath), 0o755); err != nil {
+						http.Error(w, err.Error(), http.StatusInternalServerError)
+						return
+					}
+					if err := os.WriteFile(tPath, []byte(tc.transcript), 0o600); err != nil {
+						http.Error(w, err.Error(), http.StatusInternalServerError)
+						return
+					}
+					_ = json.NewEncoder(w).Encode(map[string]any{"conversation": map[string]any{"id": relayID}})
+				case "/product.v1.ConversationService/GetConversation":
+					_ = json.NewEncoder(w).Encode(map[string]any{"id": relayID, "state": map[string]any{"runState": "RUN_STATE_IDLE"}})
+				case "/product.v1.ConversationService/DeleteConversation":
+					var req struct {
+						ConversationID string `json:"conversationId"`
+					}
+					if err := json.NewDecoder(r.Body).Decode(&req); err == nil && req.ConversationID == relayID {
+						deleted = true
+					}
+					_ = json.NewEncoder(w).Encode(map[string]any{})
+				default:
+					http.NotFound(w, r)
+				}
+			}))
+			t.Cleanup(ownerSrv.Close)
+
+			writeJSON(t, filepath.Join(base, "daemon", "cli_wrong.json"), map[string]any{
+				"pid":       1,
+				"httpPort":  wrongSrv.Listener.Addr().(*net.TCPAddr).Port,
+				"csrfToken": csrf,
+			})
+			writeJSON(t, filepath.Join(base, "daemon", "cli_owner.json"), map[string]any{
+				"pid":       os.Getpid(),
+				"httpPort":  ownerSrv.Listener.Addr().(*net.TCPAddr).Port,
+				"csrfToken": csrf,
+			})
+
+			transport := &CLITransport{
+				WorkDir: filepath.Join(dir, "work"),
+				Home:    dir,
+				BaseEnv: []string{"PATH=/usr/bin:/bin"},
+			}
+			text := "David pressed Send to Agent on /tmp/a.html."
+			delivery, err := transport.Deliver(context.Background(), Session{Kind: KindAgy, ID: testAgyID, Live: true}, text)
+			if tc.wantErr {
+				if err == nil {
+					t.Fatal("Deliver succeeded when send_message failed")
+				}
+			} else {
+				if err != nil {
+					t.Fatalf("Deliver: %v", err)
+				}
+				if delivery.Via != "message" || delivery.Target != "Antigravity" {
+					t.Fatalf("delivery = %+v, want a message delivery to Antigravity", delivery)
+				}
+				wantPrompt := "Call the send_message tool exactly once with Recipient=\"" + testAgyID + "\" and Message set to the text between the markers, copied verbatim. Do nothing else.\n<<<\n" + text + "\n>>>"
+				if gotPrompt != wantPrompt {
+					t.Fatalf("prompt = %q, want %q", gotPrompt, wantPrompt)
+				}
+			}
+			if !deleted {
+				t.Fatal("temporary relay conversation was not deleted")
+			}
+		})
 	}
 }
 

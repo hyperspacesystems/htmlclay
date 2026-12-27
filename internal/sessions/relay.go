@@ -5,11 +5,16 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -338,31 +343,37 @@ func (t *CLITransport) deliverClaude(ctx context.Context, s Session, text string
 	return Delivery{}, errNotLive
 }
 
+type agyDaemonInfo struct {
+	PID       int    `json:"pid"`
+	HTTPPort  int    `json:"httpPort"`
+	CSRFToken string `json:"csrfToken"`
+}
+
+var agyHTTPClient = &http.Client{
+	Transport: &http.Transport{DisableKeepAlives: true},
+}
+
 func (t *CLITransport) deliverAgy(ctx context.Context, s Session, text string) (Delivery, error) {
 	if !ValidUUID(s.ID) {
 		return Delivery{}, errNotLive
 	}
-	toolErr := ""
-	relayed := false
-	if s.Live || !s.Resumable {
-		stdout, _, err := t.run(ctx, t.WorkDir, "", t.relayTimeout(), t.agyBin(),
-			"--model", "gemini-4-hydrogen-low", "--dangerously-skip-permissions",
-			"--disable-slash-commands", "--output-format", "stream-json",
-			"-p", agyRelayPrompt(s.ID, text))
-		if errors.Is(err, errEngineMissing) {
-			return Delivery{}, errEngineMissing
+	if t.isAgyLive(s.ID) {
+		if t.Home != "" {
+			base := filepath.Join(t.Home, ".gemini", "antigravity-cli")
+			lock := filepath.Join(base, "presence", s.ID+".lock")
+			if daemon, ok := t.findAgyDaemon(ctx, base, lock, s.ID); ok {
+				if err := t.relayAgyDaemon(ctx, base, daemon, s.ID, text); err == nil {
+					return Delivery{Via: "message", Target: LabelFor(KindAgy), Busy: s.Busy}, nil
+				}
+			}
 		}
-		if err == nil && AgySendSucceeded(stdout) {
-			return Delivery{Via: "message", Target: LabelFor(KindAgy), Busy: s.Busy}, nil
+		// Re-check presence: never spawn a second concurrent --conversation
+		// process while the live Antigravity server still holds the lock.
+		if t.isAgyLive(s.ID) || !s.Resumable {
+			return Delivery{}, errRelayFailed
 		}
-		toolErr = AgySendError(stdout)
-		relayed = true
 	}
-	// Only fall back to detached --conversation resume when the session is not
-	// live (or send_message itself reported "not found" AND the presence lock is
-	// no longer held), never over an active running conversation.
-	canResume := s.Resumable && (!s.Live || (strings.Contains(strings.ToLower(toolErr), "not found") && !t.isAgyLive(s.ID)))
-	if canResume {
+	if s.Resumable {
 		key := "agy:" + s.ID
 		if !t.takeResume(key) {
 			return Delivery{}, errCooldown
@@ -384,10 +395,231 @@ func (t *CLITransport) deliverAgy(ctx context.Context, s Session, text string) (
 		}
 		return Delivery{Via: "resume", Target: LabelFor(KindAgy)}, nil
 	}
-	if relayed {
-		return Delivery{}, errRelayFailed
-	}
 	return Delivery{}, errNotLive
+}
+
+func (t *CLITransport) findAgyDaemon(ctx context.Context, base, lock, sessionID string) (agyDaemonInfo, bool) {
+	files, _ := filepath.Glob(filepath.Join(base, "daemon", "*.json"))
+	var live []agyDaemonInfo
+	for _, file := range files {
+		var info agyDaemonInfo
+		data, err := os.ReadFile(file)
+		if err != nil || json.Unmarshal(data, &info) != nil || info.HTTPPort <= 0 || info.CSRFToken == "" || !t.isPIDAlive(info.PID) {
+			continue
+		}
+		live = append(live, info)
+	}
+	if len(live) == 0 {
+		return agyDaemonInfo{}, false
+	}
+	realLock := lock
+	if resolved, err := filepath.EvalSymlinks(lock); err == nil {
+		realLock = resolved
+	}
+	for _, info := range live {
+		if agyPIDHoldsFile(ctx, info.PID, realLock) {
+			return info, true
+		}
+	}
+	if len(live) == 1 {
+		checkCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+		defer cancel()
+		if callAgyService(checkCtx, live[0], "GetConversation", map[string]string{"conversationId": sessionID}, &struct{}{}) == nil {
+			return live[0], true
+		}
+	}
+	return agyDaemonInfo{}, false
+}
+
+func agyPIDHoldsFile(ctx context.Context, pid int, realPath string) bool {
+	if pid <= 0 || realPath == "" || runtime.GOOS == "windows" {
+		return false
+	}
+	fdDir := filepath.Join("/proc", strconv.Itoa(pid), "fd")
+	if entries, err := os.ReadDir(fdDir); err == nil {
+		for _, entry := range entries {
+			if target, err := os.Readlink(filepath.Join(fdDir, entry.Name())); err == nil && target == realPath {
+				return true
+			}
+		}
+		return false
+	}
+	lsof := findAgyLsof()
+	if lsof == "" {
+		return false
+	}
+	probeCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(probeCtx, lsof, "-a", "-p", strconv.Itoa(pid), "-Fn", "--", realPath).Output()
+	if err != nil {
+		return false
+	}
+	return slices.Contains(strings.Split(string(out), "\n"), "n"+realPath)
+}
+
+func findAgyLsof() string {
+	for _, candidate := range []string{"/usr/sbin/lsof", "/usr/bin/lsof"} {
+		if isExecutableFile(candidate) {
+			return candidate
+		}
+	}
+	found, _ := exec.LookPath("lsof")
+	return found
+}
+
+func (t *CLITransport) relayAgyDaemon(ctx context.Context, base string, daemon agyDaemonInfo, sessionID, text string) error {
+	relayCtx, cancel := context.WithTimeout(ctx, t.relayTimeout())
+	defer cancel()
+
+	var created struct {
+		Conversation struct {
+			ID string `json:"id"`
+		} `json:"conversation"`
+	}
+	createReq := map[string]any{
+		"title":  "HTML Clay relay",
+		"model":  "flash_lite",
+		"tags":   []string{"automation", "relay"},
+		"prompt": []map[string]string{{"text": agyRelayPrompt(sessionID, text)}},
+	}
+	if err := callAgyService(relayCtx, daemon, "CreateConversation", createReq, &created); err != nil {
+		return err
+	}
+	relayID := created.Conversation.ID
+	if !ValidUUID(relayID) {
+		return errors.New("Antigravity returned an invalid relay conversation id")
+	}
+	defer func() {
+		cleanCtx, cleanCancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cleanCancel()
+		_ = callAgyService(cleanCtx, daemon, "DeleteConversation", map[string]string{"conversationId": relayID}, &struct{}{})
+	}()
+
+	transcriptPath := filepath.Join(base, "brain", relayID, ".system_generated", "logs", "transcript.jsonl")
+	started := time.Now()
+	seenRunning := false
+	for {
+		var conv struct {
+			State struct {
+				RunState string `json:"runState"`
+			} `json:"state"`
+		}
+		if err := callAgyService(relayCtx, daemon, "GetConversation", map[string]string{"conversationId": relayID}, &conv); err != nil {
+			return err
+		}
+		runState := conv.State.RunState
+		if runState == "RUN_STATE_RUNNING" || runState == "RUN_STATE_CANCELLING" {
+			seenRunning = true
+		}
+		transcript, _ := os.ReadFile(transcriptPath)
+		sent, modelRan, toolErr := AgyTranscriptResult(transcript, sessionID)
+		if sent && runState != "RUN_STATE_RUNNING" && runState != "RUN_STATE_CANCELLING" {
+			return nil
+		}
+		if runState != "RUN_STATE_RUNNING" && runState != "RUN_STATE_CANCELLING" && (seenRunning || modelRan || time.Since(started) >= 3*time.Second) {
+			if toolErr != "" {
+				return errors.New(toolErr)
+			}
+			return errors.New("relay conversation finished without delivering the message")
+		}
+		select {
+		case <-relayCtx.Done():
+			return relayCtx.Err()
+		case <-time.After(150 * time.Millisecond):
+		}
+	}
+}
+
+func callAgyService(ctx context.Context, daemon agyDaemonInfo, method string, in, out any) error {
+	payload, err := json.Marshal(in)
+	if err != nil {
+		return err
+	}
+	endpoint := fmt.Sprintf("http://127.0.0.1:%d/product.v1.ConversationService/%s", daemon.HTTPPort, method)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(payload))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Connect-Protocol-Version", "1")
+	req.Header.Set("x-antigravity-csrf-token", daemon.CSRFToken)
+	res, err := agyHTTPClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer res.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(res.Body, 1<<20))
+	if err != nil {
+		return err
+	}
+	if res.StatusCode != http.StatusOK {
+		var failure struct {
+			Code    string `json:"code"`
+			Message string `json:"message"`
+		}
+		if json.Unmarshal(body, &failure) == nil && failure.Message != "" {
+			return fmt.Errorf("%s: %s", method, failure.Message)
+		}
+		return fmt.Errorf("%s: HTTP %d", method, res.StatusCode)
+	}
+	if out == nil {
+		return nil
+	}
+	return json.Unmarshal(body, out)
+}
+
+// AgyTranscriptResult inspects a relay conversation's transcript.jsonl to
+// confirm whether send_message completed for recipient.
+func AgyTranscriptResult(data []byte, recipient string) (sent, modelRan bool, toolErr string) {
+	awaitingSendResult := false
+	wantQuoted := `Message sent to "` + recipient + `"`
+	wantPlain := `Message sent to ` + recipient
+	for _, raw := range bytes.Split(data, []byte("\n")) {
+		raw = bytes.TrimSpace(raw)
+		if len(raw) == 0 {
+			continue
+		}
+		var step struct {
+			Source    string `json:"source"`
+			Type      string `json:"type"`
+			Status    string `json:"status"`
+			Error     string `json:"error"`
+			Content   string `json:"content"`
+			ToolCalls []struct {
+				Name string `json:"name"`
+			} `json:"tool_calls"`
+		}
+		if json.Unmarshal(raw, &step) != nil {
+			continue
+		}
+		if step.Source == "MODEL" {
+			modelRan = true
+		}
+		if step.Type == "PLANNER_RESPONSE" && len(step.ToolCalls) > 0 {
+			awaitingSendResult = false
+			for _, tc := range step.ToolCalls {
+				if tc.Name == "send_message" {
+					awaitingSendResult = true
+					break
+				}
+			}
+			continue
+		}
+		if step.Type == "GENERIC" && awaitingSendResult {
+			if step.Status == "DONE" && (strings.Contains(step.Content, wantQuoted) || strings.Contains(step.Content, wantPlain)) {
+				return true, true, ""
+			}
+			if step.Status == "ERROR" {
+				if step.Error != "" {
+					toolErr = step.Error
+				} else {
+					toolErr = strings.TrimSpace(step.Content)
+				}
+			}
+			awaitingSendResult = false
+		}
+	}
+	return false, modelRan, toolErr
 }
 
 // run executes one agent command and answers its stdout and everything it
