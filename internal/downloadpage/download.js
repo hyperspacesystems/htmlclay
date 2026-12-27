@@ -6,8 +6,9 @@ async function start() {
   if (page.origin !== location.origin) throw new Error("the page is on another address");
   document.getElementById("back").href = page.href;
   const [{ downloadCopy }, { documentName }] = await Promise.all([import(runtime + "src/pack/index.js"), import(runtime + "src/core/download.js")]);
-  // Clay-Source asks for the bytes of the file, not the page HTML Clay shows.
-  const answer = await fetch(page, { cache: "no-store", credentials: "same-origin", headers: { "Clay-Source": "1" } });
+  // Clay-Source asks for the bytes of the file, not the page HTML Clay shows. Clay-Lines asks for the lines a page made with
+  // Claude needs to keep data, which its file gets only with the first data somebody adds.
+  const answer = await fetch(page, { cache: "no-store", credentials: "same-origin", headers: { "Clay-Source": "1", "Clay-Lines": "1" } });
   if (!answer.ok) throw new Error("the page answered " + answer.status);
   const name = documentName(page.pathname) + (/\.htmlclay$/i.test(page.pathname) ? ".htmlclay" : ".html");
   await downloadCopy({ html: await answer.arrayBuffer(), name, address: page.href, say: (text) => { said.textContent = text; } });

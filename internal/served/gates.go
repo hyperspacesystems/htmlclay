@@ -41,6 +41,8 @@ var systemRoutes = map[string]bool{
 	"code-editor":       true,
 	"duplicate":         true,
 	"new-document":      true,
+	"download":          true,
+	"download.js":       true,
 }
 
 var loopbackIPv4 = regexp.MustCompile(`^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$`)

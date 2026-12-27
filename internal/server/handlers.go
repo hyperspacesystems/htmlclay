@@ -558,6 +558,13 @@ func (s *Server) ensureHistoryKeyLocked(f *session.File, data []byte) (key strin
 // serveRegistered serves a registered file with its identity and, on a real
 // document load, its save token.
 func (s *Server) serveRegistered(w http.ResponseWriter, r *http.Request, f *session.File, mode dataMode) {
+	// The download page takes the file with it, so what people added a moment ago goes along.
+	takesFile := r.Header.Get("Clay-Lines") == "1"
+	if takesFile {
+		if o := s.ls.data.opened(f); o != nil {
+			o.save()
+		}
+	}
 	f.Lock()
 	data, err := s.readRegisteredFile(f.AbsPath)
 	if err != nil {
@@ -608,7 +615,7 @@ func (s *Server) serveRegistered(w http.ResponseWriter, r *http.Request, f *sess
 	// tracked id over whatever disk holds is also model B′'s self-heal: a file
 	// whose id was stripped or replaced externally is re-anchored on the next serve.
 	shown := data
-	if r.Header.Get("Clay-Source") != "1" && specwire.IsPageLoad(r) && utf8.Valid(data) {
+	if (takesFile || r.Header.Get("Clay-Source") != "1" && specwire.IsPageLoad(r)) && utf8.Valid(data) {
 		shown = s.withFileData(r.Context(), f, key, data)
 	}
 	served := s.projectForServe(w, r, shown)
