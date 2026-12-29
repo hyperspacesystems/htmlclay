@@ -62,7 +62,7 @@ func requestPane(f Facts, r RequestFact) string {
 		return PanePrograms
 	}
 	switch r.Kind {
-	case RequestInstallApp, RequestAppPower, RequestAppCodeChange, RequestAppFullAccess, RequestAppUnpinned, RequestServiceCaller:
+	case RequestInstallApp, RequestAppPower, RequestAppCodeChange, RequestAppFullAccess, RequestAppUnpinned, RequestServiceCaller, RequestRunCommand:
 		return PaneApps
 	case RequestClaimDocument:
 		for _, app := range f.InstalledApps {
@@ -159,6 +159,8 @@ func waiting(f Facts) []WaitingItem {
 				name = document
 			}
 			title = fmt.Sprintf(TextWaitingAppFullAccess, name)
+		case RequestRunCommand:
+			title = fmt.Sprintf(TextWaitingRunCommand, document, r.Target)
 		case RequestAppUnpinned:
 			name := r.Detail
 			if name == "" {

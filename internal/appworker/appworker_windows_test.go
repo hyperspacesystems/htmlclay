@@ -189,29 +189,46 @@ func TestWindowsStopAllKillsChildren(t *testing.T) {
 	}
 }
 
-// TestWindowsLookCommandEnvPathAndPathExt: the command's own PATH and PATHEXT
+// TestWindowsFindEnvPathAndPathExt: the command's own PATH and PATHEXT
 // find the program, whatever case they are written in, and a batch file resolves
 // to cmd.exe. Bug that fails it: reading the worker's own PATH, or ignoring
 // PATHEXT, so a .cmd on the command's PATH is not found.
-func TestWindowsLookCommandEnvPathAndPathExt(t *testing.T) {
+func TestWindowsFindEnvPathAndPathExt(t *testing.T) {
 	dir := t.TempDir()
 	script := filepath.Join(dir, "thing.CMD")
 	if err := os.WriteFile(script, []byte("@echo off\r\necho here\r\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	env := []string{"Path=" + dir, "PathExt=.CMD;.EXE"}
-	found, ok := lookCommand("thing", t.TempDir(), env)
+	found, ok := Find("thing", t.TempDir(), env)
 	if !ok || !strings.EqualFold(found, script) {
-		t.Fatalf("lookCommand = %q, %v, want %q", found, ok, script)
+		t.Fatalf("Find = %q, %v, want %q", found, ok, script)
 	}
-	if _, ok := lookCommand("thing", t.TempDir(), []string{"Path=" + dir, "PathExt=.EXE"}); ok {
+	if _, ok := Find("thing", t.TempDir(), []string{"Path=" + dir, "PathExt=.EXE"}); ok {
 		t.Fatal("a .cmd was found with PATHEXT naming only .EXE")
 	}
-	if _, ok := lookCommand("thing", t.TempDir(), []string{"Path=" + dir + ";relative", "PathExt=.EXE"}); ok {
+	if _, ok := Find("thing", t.TempDir(), []string{"Path=" + dir + ";relative", "PathExt=.EXE"}); ok {
 		t.Fatal("a .exe was found where there is none")
 	}
-	if found, ok := lookCommand(script, t.TempDir(), nil); !ok || found != script {
-		t.Fatalf("lookCommand(path) = %q, %v", found, ok)
+	if found, ok := Find(script, t.TempDir(), nil); !ok || found != script {
+		t.Fatalf("Find(path) = %q, %v", found, ok)
+	}
+	// HTML Clay finds a program once before its question and starts the path it
+	// found, so finding that path again must answer the same path.
+	for _, name := range []string{"both.exe", "both.cmd", "only.bat", "dotted.v2.exe"} {
+		if err := os.WriteFile(filepath.Join(dir, name), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	env = []string{"Path=" + dir, "PATHEXT=.COM;.EXE;.BAT;.CMD"}
+	for name, want := range map[string]string{"both": "both.exe", "both.cmd": "both.cmd", "only": "only.bat", "dotted.v2": "dotted.v2.exe"} {
+		first, ok := Find(name, t.TempDir(), env)
+		if !ok || !strings.EqualFold(filepath.Base(first), want) {
+			t.Fatalf("Find(%s) = %q, %v, want %s", name, first, ok, want)
+		}
+		if again, ok := Find(first, t.TempDir(), env); !ok || again != first {
+			t.Fatalf("Find(%q) = %q, %v, want the same path", first, again, ok)
+		}
 	}
 	if cmd, err := commandFor(script, []string{script}, nil); err != nil || !strings.EqualFold(filepath.Base(cmd.Path), "cmd.exe") || cmd.SysProcAttr == nil || cmd.SysProcAttr.CmdLine == "" {
 		t.Fatalf("a .cmd runs as %v, err=%v", cmd, err)

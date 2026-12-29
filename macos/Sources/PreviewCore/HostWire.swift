@@ -283,6 +283,9 @@ public struct WirePageGrant: Codable, Equatable, Sendable {
     public var owner: String
     public var typed: Bool
     public var at: String
+    public var command: String?
+    public var folder: Bool?
+    public var tree: Bool?
 }
 
 public struct WireServiceGrant: Codable, Equatable, Sendable {

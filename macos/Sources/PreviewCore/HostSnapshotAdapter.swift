@@ -44,7 +44,7 @@ public enum HostSnapshotAdapter {
             deniedDocuments: wire.deniedDocuments ?? [],
             installedApps: apps,
             runningNow: running,
-            pageGrants: (wire.pageGrants ?? []).map { PageGrant(id: $0.id, name: $0.name, path: $0.path, answer: $0.answer) },
+            pageGrants: (wire.pageGrants ?? []).map { PageGrant(id: $0.id, name: $0.name, path: $0.path, answer: $0.answer, command: $0.command, folder: $0.folder, tree: $0.tree) },
             serviceGrants: (wire.serviceGrants ?? []).map {
                 ServiceGrant(id: $0.id, serviceID: $0.serviceID, serviceName: $0.serviceName,
                              callerOrigin: $0.callerOrigin, callerLabel: $0.callerLabel, answer: $0.answer, at: $0.at)

@@ -368,7 +368,7 @@ public struct AIFinding: Codable, Equatable, Sendable {
 public struct ProgramRequest: Codable, Equatable, Identifiable, Sendable {
     public enum Kind: String, Codable, CaseIterable, Sendable {
         case found, noFile, teamDocument, riskyFile, folderRead, folderReadAgain, builtinProgram, unknownDocument, claimDocument, aiTools, installApp
-        case appPower, appCodeChange, appFullAccess, appUnpinned, serviceCaller
+        case appPower, appCodeChange, appFullAccess, appUnpinned, serviceCaller, runCommand
     }
     public var id: String
     public var kind: Kind
@@ -842,8 +842,15 @@ public struct PageGrant: Codable, Equatable, Identifiable, Sendable {
     public var path: String
     /// "allow" or "never".
     public var answer: String
-    public init(id: String, name: String, path: String, answer: String) {
+    /// The one command line the answer is for, or nil when it is for any command.
+    public var command: String?
+    /// The answer covers the HTML files in the folder at path, and with tree
+    /// those in its subfolders too.
+    public var folder: Bool?
+    public var tree: Bool?
+    public init(id: String, name: String, path: String, answer: String, command: String? = nil, folder: Bool? = nil, tree: Bool? = nil) {
         self.id = id; self.name = name; self.path = path; self.answer = answer
+        self.command = command; self.folder = folder; self.tree = tree
     }
 }
 

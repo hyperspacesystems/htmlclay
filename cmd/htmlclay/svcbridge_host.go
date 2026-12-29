@@ -17,7 +17,6 @@ import (
 	"github.com/panphora/htmlclay/internal/htmlfileapps"
 	"github.com/panphora/htmlclay/internal/pagecall"
 	"github.com/panphora/htmlclay/internal/pagegate"
-	"github.com/panphora/htmlclay/internal/session"
 	"github.com/panphora/htmlclay/internal/svcgrants"
 	"github.com/panphora/htmlclay/internal/svcrun"
 )
@@ -591,43 +590,12 @@ func (a *app) serviceForCall(service string) (htmlfileapps.Record, svcrun.Spec, 
 func (p *pageServices) originsForPage(page pagecall.Ref, path string) ([]string, []string, bool) {
 	origins := []string{serviceFilePrefix + path}
 	labels := []string{filepath.Base(path)}
-	folder, label, recursive := p.folderOriginFor(page, path)
+	folder, tree := p.a.answerFolder(page.Root, path)
 	if folder != "" {
-		origins = append(origins, folder)
-		labels = append(labels, label)
+		origins = append(origins, serviceFolderPrefix+folder)
+		labels = append(labels, filepath.Base(folder))
 	}
-	return origins, labels, recursive
-}
-
-// folderOriginFor names the folder a page's answer may cover: the served
-// folder it is in, a trusted folder above it, or else the folder holding it
-// when that is a real choice. recursive marks a folder whose whole tree the
-// answer covers.
-func (p *pageServices) folderOriginFor(page pagecall.Ref, path string) (origin, label string, recursive bool) {
-	home := canonicalPath(p.a.rt.home)
-	if page.Root != "" {
-		root := canonicalPath(page.Root)
-		return serviceFolderPrefix + root, filepath.Base(root), true
-	}
-	if anchor, ok := p.a.trustedAnchor(path); ok {
-		anchorCanon := canonicalPath(anchor)
-		if anchorCanon != home && !p.a.isMainFolder(anchorCanon) {
-			return serviceFolderPrefix + anchorCanon, filepath.Base(anchorCanon), true
-		}
-	}
-	dir := canonicalPath(filepath.Dir(path))
-	if dir == "" || dir == home || dir == filepath.Dir(dir) {
-		return "", "", false
-	}
-	if _, ok := session.ContainWithinHome(p.a.rt.home, dir); !ok {
-		return "", "", false
-	}
-	// The folder is the page's own, so the pinned-folder rule applies: a folder
-	// inside Documents is fine, Documents itself or an ancestor of it is not.
-	if p.a.isMainFolder(dir) || p.a.rt.policy.RefuseOwnFolder(dir) {
-		return "", "", false
-	}
-	return serviceFolderPrefix + dir, filepath.Base(dir), false
+	return origins, labels, tree
 }
 
 // authorizeCaller is the one question a caller sees before its first call: it

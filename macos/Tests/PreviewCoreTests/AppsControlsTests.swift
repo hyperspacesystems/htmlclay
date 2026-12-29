@@ -193,8 +193,9 @@ final class AppsControlsTests: XCTestCase {
 
     /// Behaviour guarded: `AppsControls.pageSubtitle` says which answer the
     /// person gave and where the page is, and `canRevokePage` offers Remove only
-    /// when the host takes `page.revoke`. Bugs that fail it: a never page shown
-    /// as allowed, or Remove shown when the host would refuse it.
+    /// when the host takes `page.revoke`. An answer for one command names it and
+    /// what it covers. Bugs that fail it: a never page shown as allowed, one
+    /// command shown as any command, or Remove shown when the host would refuse it.
     func testPageSubtitleNamesTheAnswerAndRemoveFollowsTheHost() {
         let allowed = PageGrant(id: "page-01", name: "Budget", path: "/Users/sam/budget", answer: "allow")
         XCTAssertEqual(AppsControls.pageSubtitle(allowed),
@@ -203,6 +204,12 @@ final class AppsControlsTests: XCTestCase {
         never.answer = "never"
         XCTAssertEqual(AppsControls.pageSubtitle(never),
                        Strings.Apps.pageNever + " · /Users/sam/budget")
+        let command = "/opt/homebrew/bin/clay-search todo"
+        let one = PageGrant(id: "page-02", name: "a.html", path: "/Users/sam/a.html", answer: "allow", command: command)
+        XCTAssertEqual(AppsControls.pageSubtitle(one), "Can run " + command + " · /Users/sam/a.html")
+        XCTAssertTrue(AppsControls.pageRemoveBody(one).contains(command))
+        let folder = PageGrant(id: "page-03", name: "site", path: "/Users/sam/site", answer: "allow", command: command, folder: true, tree: true)
+        XCTAssertEqual(AppsControls.pageSubtitle(folder), "HTML files in this folder and its subfolders can run " + command + " · /Users/sam/site")
         var snapshot = HostSnapshot()
         XCTAssertFalse(AppsControls.canRevokePage(snapshot))
         snapshot.host.can = [HostActionType.pageRevoke: true]

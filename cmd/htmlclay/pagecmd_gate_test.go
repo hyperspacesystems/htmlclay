@@ -1,0 +1,329 @@
+//go:build darwin || linux
+
+package main
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/panphora/htmlclay/internal/appcore"
+	"github.com/panphora/htmlclay/internal/confirm"
+	"github.com/panphora/htmlclay/internal/runner"
+)
+
+// writeTool is a program that prints its name and arguments.
+func writeTool(t *testing.T, path string) string {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("#!/bin/sh\necho \"$0 $*\"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func writePage(t *testing.T, path string) string {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("<p>x</p>"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+// runWith is a run call with any arguments a page may send.
+func runWith(t *testing.T, a *app, page, root, id string, args map[string]any) map[string]any {
+	t.Helper()
+	args["id"] = id
+	body, err := json.Marshal(map[string]any{"method": "run", "args": args})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return callPage(t, a, pageRef(page, root), string(body))
+}
+
+func clearQuiet(a *app) {
+	p := a.pageCommands()
+	p.mu.Lock()
+	p.quiet = map[string]time.Time{}
+	p.mu.Unlock()
+}
+
+// TestAPageAllowedOneCommandCannotRunAnother allows one exact command and then
+// tries every way a page has to run something else under that answer. Each one
+// asks, and the person's No holds. Bug that fails it: an answer matched by the
+// program alone, by the words the page wrote, or without its folder or
+// environment.
+func TestAPageAllowedOneCommandCannotRunAnother(t *testing.T) {
+	a, page := pageTestApp(t)
+	home := a.rt.home
+	tool := writeTool(t, filepath.Join(home, "bin", "search"))
+	other := writeTool(t, filepath.Join(home, "site", "sub", "search"))
+	link := filepath.Join(home, "bin", "alias")
+	if err := os.Symlink(tool, link); err != nil {
+		t.Fatal(err)
+	}
+	asked := answerAsks(t, a, askStep{appcore.RequestRunCommand, "allow-file", ""})
+	if reply := runWith(t, a, page, "", "0000000000000001", map[string]any{"command": "~/bin/search", "args": []string{"todo"}}); reply["ok"] != true {
+		t.Fatalf("run = %v, want ok", reply)
+	}
+	if q := <-asked; q.Action != commandText([]string{tool, "todo"}) {
+		t.Fatalf("the question shows %q, want the program's full path", q.Action)
+	}
+	// The same program by another way of writing it, and what the page may choose.
+	for i, args := range []map[string]any{
+		{"command": tool, "args": []string{"todo"}},
+		{"command": "../bin/search", "args": []string{"todo"}},
+		{"command": tool, "args": []string{"todo"}, "stdin": "words", "timeoutMs": 5000, "cwd": filepath.Dir(page)},
+	} {
+		if reply := runWith(t, a, page, "", "000000000000010"+string(rune('0'+i)), args); reply["ok"] != true {
+			t.Fatalf("%v = %v, want it to run on the answer", args, reply)
+		}
+	}
+	noQuestion(t, a)
+
+	for i, c := range []struct {
+		name, kind string
+		args       map[string]any
+	}{
+		{"other arguments", appcore.RequestRunCommand, map[string]any{"command": tool, "args": []string{"done"}}},
+		{"no arguments", appcore.RequestRunCommand, map[string]any{"command": tool}},
+		{"arguments run together", appcore.RequestRunCommand, map[string]any{"command": tool, "args": []string{"to", "do"}}},
+		{"a program of the same name", appcore.RequestRunCommand, map[string]any{"command": other, "args": []string{"todo"}}},
+		{"a program of the same name, by a relative path", appcore.RequestRunCommand, map[string]any{"command": "sub/search", "args": []string{"todo"}}},
+		{"a link to the program", appcore.RequestRunCommand, map[string]any{"command": link, "args": []string{"todo"}}},
+		{"an environment variable", appcore.RequestAppFullAccess, map[string]any{"command": tool, "args": []string{"todo"}, "env": map[string]string{"BASH_ENV": other}}},
+		{"another folder", appcore.RequestAppFullAccess, map[string]any{"command": tool, "args": []string{"todo"}, "cwd": filepath.Join(home, "site", "sub")}},
+	} {
+		clearQuiet(a)
+		answerAsks(t, a, askStep{c.kind, "deny", ""})
+		if reply := runWith(t, a, page, "", "000000000000020"+string(rune('0'+i)), c.args); reply["code"] != "dismissed" {
+			t.Fatalf("%s = %v, want it to ask and the No to hold", c.name, reply)
+		}
+	}
+}
+
+// TestAProgramIsFoundBeforeTheQuestion looks on the login PATH first: a missing
+// program is refused with no question, one installed since the last look is
+// found, and another program that takes its place on the PATH asks again. Bug that
+// fails it: asking about a name, so the answer follows whatever has that name, or
+// a page that keeps calling a missing program starting a login shell each time.
+func TestAProgramIsFoundBeforeTheQuestion(t *testing.T) {
+	a, page := pageTestApp(t)
+	first, second := filepath.Join(a.rt.home, "first"), filepath.Join(a.rt.home, "second")
+	loginPath := "/usr/bin:/bin"
+	t.Cleanup(runner.SetLoginPathForTest(func() string { return loginPath }))
+
+	if reply := runPage(t, a, page, "", "0000000000000001", "clay-search"); reply["code"] != "invalid" || reply["message"] != commandNotFoundText() {
+		t.Fatalf("a missing program = %v, want invalid with how to fix it", reply)
+	}
+	noQuestion(t, a)
+
+	loginPath = first + ":" + second + ":/usr/bin:/bin"
+	tool := writeTool(t, filepath.Join(second, "clay-search"))
+	if reply := runPage(t, a, page, "", "0000000000000005", "clay-search"); reply["code"] != "invalid" {
+		t.Fatalf("a second look right after the first = %v, want invalid without starting the login shell again", reply)
+	}
+	a.pageCommands().looked = time.Time{}
+	asked := answerAsks(t, a, askStep{appcore.RequestRunCommand, "allow-file", ""})
+	if reply := runPage(t, a, page, "", "0000000000000002", "clay-search"); reply["ok"] != true {
+		t.Fatalf("run = %v, want ok", reply)
+	}
+	if q := <-asked; q.Action != tool || q.Target != "clay-search" {
+		t.Fatalf("the question names %q as %q, want %s", q.Action, q.Target, tool)
+	}
+
+	shadow := writeTool(t, filepath.Join(first, "clay-search"))
+	asked = answerAsks(t, a, askStep{appcore.RequestRunCommand, "deny", ""})
+	if reply := runPage(t, a, page, "", "0000000000000003", "clay-search"); reply["code"] != "dismissed" {
+		t.Fatalf("run = %v, want it to ask about the program now found first", reply)
+	}
+	if q := <-asked; q.Action != shadow {
+		t.Fatalf("the question names %q, want %s", q.Action, shadow)
+	}
+	if reply := runPage(t, a, page, "", "0000000000000004", "not-installed"); reply["code"] != "dismissed" {
+		t.Fatalf("a missing program in the quiet minute = %v, want dismissed, so a page learns nothing", reply)
+	}
+}
+
+// TestACommandReadsItsHTMLFile gives the command the real path of the HTML file
+// that asked, whatever path the page was opened by. Bug that fails it: a tool
+// shared by a folder's pages not knowing which one called it.
+func TestACommandReadsItsHTMLFile(t *testing.T) {
+	a, page := pageTestApp(t)
+	link := filepath.Join(a.rt.home, "link.html")
+	if err := os.Symlink(page, link); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HTMLCLAY_FILE", "/stale.html")
+	lines, stop := pageEventsFor(t, a, page)
+	defer stop()
+	answerAsks(t, a, askStep{appcore.RequestRunCommand, "allow-file", ""})
+	if reply := runPage(t, a, link, "", "0000000000000001", "/bin/sh", "-c", `printf %s "$HTMLCLAY_FILE"`); reply["ok"] != true {
+		t.Fatalf("run = %v, want ok", reply)
+	}
+	if out := nextEvent(t, lines, "stdout"); out.Data != page {
+		t.Fatalf("HTMLCLAY_FILE is %q, want %q", out.Data, page)
+	}
+}
+
+// TestAFolderAnswerCoversTheFolderThePageIsIn allows a command for a folder and
+// runs it from other HTML files. A served folder covers its subfolders; a file
+// opened by itself covers only the files beside it. A file someone else made
+// still asks for itself, and cannot answer for the folder. Bug that fails it: the
+// answer kept for the page's own folder inside a served one, or reaching a
+// download.
+func TestAFolderAnswerCoversTheFolderThePageIsIn(t *testing.T) {
+	for _, served := range []bool{true, false} {
+		a, _ := pageTestApp(t)
+		folder := filepath.Join(a.rt.home, "kit")
+		page := writePage(t, filepath.Join(folder, "pages", "a.html"))
+		beside := writePage(t, filepath.Join(folder, "pages", "b.html"))
+		below := writePage(t, filepath.Join(folder, "pages", "sub", "c.html"))
+		above := writePage(t, filepath.Join(folder, "d.html"))
+		root, want := "", "pages"
+		if served {
+			root, want = folder, "kit"
+		}
+		asked := answerAsks(t, a, askStep{appcore.RequestRunCommand, "allow-folder", ""})
+		if reply := runPage(t, a, page, root, "0000000000000001", "printf", "hi"); reply["ok"] != true {
+			t.Fatalf("served %v: run = %v, want ok", served, reply)
+		}
+		if q := <-asked; q.Folder != want {
+			t.Fatalf("served %v: the question offers folder %q, want %q", served, q.Folder, want)
+		}
+		if reply := runPage(t, a, beside, root, "0000000000000002", "printf", "hi"); reply["ok"] != true {
+			t.Fatalf("served %v: the file beside = %v, want it to run on the folder's answer", served, reply)
+		}
+		noQuestion(t, a)
+		for i, other := range []string{below, above} {
+			if !served {
+				answerAsks(t, a, askStep{appcore.RequestRunCommand, "deny", ""})
+			}
+			reply := runPage(t, a, other, root, "000000000000001"+string(rune('0'+i)), "printf", "hi")
+			if served && reply["ok"] != true || !served && reply["code"] != "dismissed" {
+				t.Fatalf("served %v: %s = %v", served, filepath.Base(other), reply)
+			}
+		}
+		if served {
+			continue
+		}
+		markDownloaded(t, beside)
+		asked = answerAsks(t, a, askStep{appcore.RequestRunCommand, "allow-file", confirm.TypedPhrase})
+		if reply := runPage(t, a, beside, root, "0000000000000003", "printf", "hi"); reply["ok"] != true {
+			t.Fatalf("a download in the folder = %v, want ok once the phrase is typed", reply)
+		}
+		if q := <-asked; !q.Typed || q.Folder != "" || slices.Contains(q.Answers, "allow-folder") {
+			t.Fatalf("the question for a download is %+v, want it typed and with no folder to allow", q)
+		}
+	}
+}
+
+// TestAnAllowedCommandNeverWaitsOnAQuestion runs an allowed command while the
+// page's question about another one is open. Bug that fails it: a dashboard's
+// allowed tools hanging until the person answers about a new one.
+func TestAnAllowedCommandNeverWaitsOnAQuestion(t *testing.T) {
+	a, page := pageTestApp(t)
+	answerAsks(t, a, askStep{appcore.RequestRunCommand, "allow-file", ""})
+	if reply := runPage(t, a, page, "", "0000000000000001", "printf", "hi"); reply["ok"] != true {
+		t.Fatalf("run = %v, want ok", reply)
+	}
+	open := make(chan map[string]any, 1)
+	go func() { open <- runPage(t, a, page, "", "0000000000000002", "printf", "new") }()
+	waitFor(t, "the question about the new command", func() bool { return len(a.registry().Pending()) == 1 })
+	allowed := make(chan map[string]any, 1)
+	go func() { allowed <- runPage(t, a, page, "", "0000000000000003", "printf", "hi") }()
+	select {
+	case reply := <-allowed:
+		if reply["ok"] != true {
+			t.Fatalf("the allowed command = %v, want ok", reply)
+		}
+	case <-time.After(5 * time.Second):
+		t.Error("the allowed command waited on a question about another one")
+	}
+	answerAsks(t, a, askStep{appcore.RequestRunCommand, "deny", ""})
+	<-open
+}
+
+// TestAnyCommandIsAskedOnItsOwn goes from the one-command question to the one
+// about any command, and keeps that wider answer only from the second. Bug that
+// fails it: the link in the first question already allowing everything.
+func TestAnyCommandIsAskedOnItsOwn(t *testing.T) {
+	a, page := pageTestApp(t)
+	answerAsks(t, a, askStep{appcore.RequestRunCommand, "any-command", ""}, askStep{appcore.RequestAppFullAccess, "deny", ""})
+	if reply := runPage(t, a, page, "", "0000000000000001", "printf", "hi"); reply["code"] != "dismissed" {
+		t.Fatalf("run = %v, want dismissed", reply)
+	}
+	if grants := a.pageGrantFacts(); len(grants) != 0 {
+		t.Fatalf("the first question alone kept %+v", grants)
+	}
+	clearQuiet(a)
+	answerAsks(t, a, askStep{appcore.RequestRunCommand, "any-command", ""}, askStep{appcore.RequestAppFullAccess, "allow", ""})
+	if reply := runPage(t, a, page, "", "0000000000000002", "printf", "hi"); reply["ok"] != true {
+		t.Fatalf("run = %v, want ok", reply)
+	}
+	if reply := runWith(t, a, page, "", "0000000000000003", map[string]any{"command": "/bin/sh", "env": map[string]string{"X": "1"}, "stdin": "true"}); reply["ok"] != true {
+		t.Fatalf("another command = %v, want it to run on the any-command answer", reply)
+	}
+	noQuestion(t, a)
+}
+
+// TestLiveSyncKeepsSnapshotsFromPagesThatRunCommands blocks another tab's
+// unsaved page from reaching a page with a command answer of any kind. Bug that
+// fails it: one tab's unsaved code running with the answer in another tab.
+func TestLiveSyncKeepsSnapshotsFromPagesThatRunCommands(t *testing.T) {
+	a, page := pageTestApp(t)
+	beside := writePage(t, filepath.Join(filepath.Dir(page), "beside.html"))
+	below := writePage(t, filepath.Join(filepath.Dir(page), "sub", "below.html"))
+	if a.relayBlockedDocument(page) {
+		t.Fatal("precondition: live sync is off before any answer")
+	}
+	answerAsks(t, a, askStep{appcore.RequestRunCommand, "allow-folder", ""})
+	if reply := runPage(t, a, page, "", "0000000000000001", "printf", "hi"); reply["ok"] != true {
+		t.Fatalf("run = %v, want ok", reply)
+	}
+	for path, want := range map[string]bool{page: true, beside: true, below: false} {
+		if got := a.relayBlockedDocument(path); got != want {
+			t.Errorf("snapshots kept from %s: %v, want %v", filepath.Base(path), got, want)
+		}
+	}
+	if err := a.pageCommands().revoke(onlyGrant(t, a)); err != nil {
+		t.Fatal(err)
+	}
+	if a.relayBlockedDocument(page) {
+		t.Error("snapshots stay off after the answer is removed")
+	}
+}
+
+// TestOneCommandLeavesOutWhatThePersonCannotRead: a shell or an interpreter
+// with nothing but its input to run, and a line too long to show, are asked
+// about as any command. Bug that fails it: "Allow /bin/sh" once, then any script
+// through its input.
+func TestOneCommandLeavesOutWhatThePersonCannotRead(t *testing.T) {
+	page := "/site/a.html"
+	for line, want := range map[string]bool{
+		"/bin/sh":                                           false,
+		"/bin/bash -s one":                                  false,
+		"/usr/bin/python3.12 -":                             false,
+		"/usr/local/bin/node --no-warnings":                 false,
+		"/usr/bin/python3 -u tool.py":                       true,
+		"/bin/sh -c ls":                                     true,
+		"/usr/local/bin/node tool.mjs":                      true,
+		"/opt/homebrew/bin/clay-search":                     true,
+		"/bin/echo " + strings.Repeat("a", maxShownCommand): false,
+	} {
+		parts := strings.Fields(line)
+		r := runCall{program: parts[0], dir: "/site", args: runArgs{Command: parts[0], Args: parts[1:]}}
+		if got := oneCommand(r, page) != nil; got != want {
+			t.Errorf("one answer for %.60q: %v, want %v", line, got, want)
+		}
+	}
+}

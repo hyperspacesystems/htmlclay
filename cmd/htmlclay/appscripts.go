@@ -32,7 +32,6 @@ import (
 	"github.com/panphora/htmlclay/internal/egress"
 	"github.com/panphora/htmlclay/internal/htmlfileapps"
 	"github.com/panphora/htmlclay/internal/netlimit"
-	"github.com/panphora/htmlclay/internal/pagegrants"
 	"github.com/panphora/htmlclay/internal/session"
 	"github.com/panphora/htmlclay/internal/shellapi"
 )
@@ -502,7 +501,7 @@ func (a *app) projectAppScripts(ctx context.Context, absPath string, served []by
 			return a.pinOutsideScripts(ctx, served, documentURL, allowURL, &rec)
 		}
 	}
-	if row, ok := a.pageCommands().grants.Get(path); ok && row.Answer == pagegrants.AnswerAllow {
+	if a.pageCommands().grants.MayRun(path) && !a.onSharedTrustedAddress(path) {
 		return a.pinOutsideScripts(ctx, served, documentURL, httpsScript, nil)
 	}
 	if a.serviceGrants().HasActiveGrantForPath(path) {

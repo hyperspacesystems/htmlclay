@@ -73,6 +73,7 @@ struct RequestBody: View {
         case .aiTools: aiToolsContent
         case .installApp: installAppContent
         case .serviceCaller: serviceCallerContent
+        case .runCommand: runCommandContent
         case .appPower: appPowerContent
         case .appCodeChange: appCodeChangeContent
         case .appFullAccess: appFullAccessContent
@@ -376,6 +377,44 @@ struct RequestBody: View {
                 }
             }
         }
+    }
+
+    /// An HTML file in a browser tab asks to run one exact command, shown whole.
+    private var runCommandContent: some View {
+        let lines = RequestControls.runCommandLines(request, isSample: isSample)
+        return VStack(alignment: .leading, spacing: 0) {
+            titleLine(Strings.Request.runCommandTitle(caller: RequestControls.callerName(request),
+                                                      program: RequestControls.cleanText(request.target ?? String())))
+            card(warn: false) {
+                Text(RequestControls.cleanText(request.action ?? String()))
+                    .font(.system(size: 12.5, design: .monospaced))
+                    .foregroundStyle(kiln.ink)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+            }
+            ForEach(lines, id: \.self) { noteLine($0) }
+            if needsPhrase { phraseField }
+            if let any = choice(RequestAnswer.anyCommand) {
+                button(any).padding(.top, 12)
+            }
+            buttonsRow {
+                if let deny = choice(RequestAnswer.deny) { button(deny) }
+                if let never = choice(RequestAnswer.never) { button(never) }
+                if let folder = choice(RequestAnswer.allowFolder) {
+                    allowCommand(folder, first: !RequestControls.offers(RequestAnswer.allowFile, in: request, isSample: isSample))
+                }
+                if let file = choice(RequestAnswer.allowFile) { allowCommand(file, first: true) }
+            }
+        }
+    }
+
+    private func allowCommand(_ allow: RequestChoice, first: Bool) -> some View {
+        Button(allow.title) { send(allow.answer, text: needsPhrase ? phrase : String()) }
+            .buttonStyle(first && !needsPhrase ? KilnButtonStyle(.primary) : KilnButtonStyle(.plain))
+            .disabled(isAnswerDelayed(allow.answer) || (needsPhrase && !RequestControls.phraseOK(phrase)))
     }
 
     private var offersFolder: Bool {

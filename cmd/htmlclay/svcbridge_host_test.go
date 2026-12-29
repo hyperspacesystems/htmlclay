@@ -743,7 +743,7 @@ func TestAnInstalledAppInABrowserTabCannotCallAService(t *testing.T) {
 
 // TestAMainFolderLooseFileIsNotOfferedTheFolder: a page in a main personal
 // folder (such as ~/Desktop) offers only its file, never a folder-wide answer.
-// Bug that fails it: folderOriginFor naming a main personal folder as a choice.
+// Bug that fails it: answerFolder naming a main personal folder as a choice.
 func TestAMainFolderLooseFileIsNotOfferedTheFolder(t *testing.T) {
 	useRealServiceRunner(t)
 	a, _, _ := htmlFileAppsTestApp(t)
@@ -772,7 +772,7 @@ func TestAMainFolderLooseFileIsNotOfferedTheFolder(t *testing.T) {
 // TestAFolderInsideAMainFolderIsOfferedToItsPages: a page in ~/Documents/notes
 // may answer for its own folder, since that folder is pinned to the page and
 // cannot be widened to Documents itself.
-// Bug that fails it: folderOriginFor using the steered-prompt rule, which refuses
+// Bug that fails it: answerFolder using the steered-prompt rule, which refuses
 // every folder under a personal folder.
 func TestAFolderInsideAMainFolderIsOfferedToItsPages(t *testing.T) {
 	useRealServiceRunner(t)
@@ -797,12 +797,14 @@ func TestAFolderInsideAMainFolderIsOfferedToItsPages(t *testing.T) {
 }
 
 // TestTheCallerQuestionOpensTheDashboard: on Windows and Linux a page's first
-// call to a service opens Needs you, as the install question does.
-// Bug that fails it: serviceCaller left out of raiseKinds, so the page waits
-// with no question on screen.
+// call to a service, or its first command, opens Needs you, as the install
+// question does. Bug that fails it: the kind left out of raiseKinds, so the page
+// waits with no question on screen.
 func TestTheCallerQuestionOpensTheDashboard(t *testing.T) {
-	if !raiseKinds[appcore.RequestServiceCaller] {
-		t.Fatal("the service caller question does not open the dashboard")
+	for _, kind := range []string{appcore.RequestServiceCaller, appcore.RequestRunCommand} {
+		if !raiseKinds[kind] {
+			t.Errorf("the %s question does not open the dashboard", kind)
+		}
 	}
 }
 

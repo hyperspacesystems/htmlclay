@@ -48,6 +48,10 @@ const TypedPhrase = "I UNDERSTAND"
 // spaces at the ends ignored.
 func PhraseOK(text string) bool { return strings.TrimSpace(text) == TypedPhrase }
 
+// typedChoices are the answers a Typed question takes only with TypedPhrase.
+// Every other answer gives nothing away, or leads to a question of its own.
+var typedChoices = []string{"allow", "allow-follow", "installMine", "allow-file", "allow-folder"}
+
 // ChoiceDeny refuses the request. It is the reply to a cancelled or stopped
 // ask, and to an ask that arrives with the registry already full.
 const ChoiceDeny = "deny"
@@ -376,7 +380,7 @@ func (r *Registry) Answer(id string, revision uint64, choice, path, text string)
 		r.mu.Unlock()
 		return ErrBadPath
 	}
-	if req.ask.Typed && (choice == "allow" || choice == "allow-follow" || choice == "installMine") {
+	if req.ask.Typed && slices.Contains(typedChoices, choice) {
 		if !PhraseOK(text) {
 			r.mu.Unlock()
 			return ErrPhrase

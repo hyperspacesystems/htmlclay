@@ -35,7 +35,7 @@ func (w *worker) exec(op Op) {
 		w.send(Result{ID: op.ID, Done: true, Code: CodeInvalid})
 		return
 	}
-	path, found := lookCommand(e.Argv[0], e.Dir, e.Env)
+	path, found := Find(e.Argv[0], e.Dir, e.Env)
 	if !found {
 		w.send(Result{ID: op.ID, Done: true, Code: CodeNotFound})
 		return
@@ -279,11 +279,13 @@ func (w *worker) closeJob(r *running) {
 	}
 }
 
-// lookCommand finds the program argv0 names, as the command's own environment
-// sees it: a path with a folder in it, relative to dir, or a name in its PATH.
-// Windows adds the extensions in PATHEXT, and relative PATH entries are skipped
-// so a folder beside the document cannot shadow a program.
-func lookCommand(argv0, dir string, env []string) (string, bool) {
+// Find finds the program argv0 names, as the command's own environment sees it:
+// a path with a folder in it, relative to dir, or a name in its PATH. Windows
+// adds the extensions in PATHEXT, and relative PATH entries are skipped so a
+// folder beside the document cannot shadow a program. The worker calls it for
+// every command. HTML Clay calls it too for an HTML file in a browser tab,
+// before the question, and starts the path it answered.
+func Find(argv0, dir string, env []string) (string, bool) {
 	exts := pathExts(env)
 	if strings.ContainsAny(argv0, `\/:`) {
 		path := argv0

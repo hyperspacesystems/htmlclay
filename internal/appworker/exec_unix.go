@@ -24,7 +24,7 @@ func (w *worker) exec(op Op) {
 		w.send(Result{ID: op.ID, Done: true, Code: CodeInvalid})
 		return
 	}
-	path, found := lookCommand(e.Argv[0], e.Dir, e.Env)
+	path, found := Find(e.Argv[0], e.Dir, e.Env)
 	if !found {
 		w.send(Result{ID: op.ID, Done: true, Code: CodeNotFound})
 		return
@@ -180,11 +180,13 @@ func signalGroup(pgid int, sig syscall.Signal) {
 	}
 }
 
-// lookCommand finds argv0 the way a shell would for this command: a name with
-// a slash is a path, relative to dir; a bare name is searched on env's PATH.
-// The worker does it, not the host, so a guarded folder on PATH is read by the
-// app's own process and any macOS prompt names the app.
-func lookCommand(argv0, dir string, env []string) (string, bool) {
+// Find finds argv0 the way a shell would for this command: a name with a slash
+// is a path, relative to dir; a bare name is searched on env's PATH. The worker
+// calls it for every command. HTML Clay calls it too for an HTML file in a
+// browser tab, before the question, and starts the path it answered. An
+// installed app's command is found only here in its worker, so a guarded folder
+// on PATH is read by the app's own process and any macOS prompt names the app.
+func Find(argv0, dir string, env []string) (string, bool) {
 	if strings.Contains(argv0, "/") {
 		path := argv0
 		if !filepath.IsAbs(path) {

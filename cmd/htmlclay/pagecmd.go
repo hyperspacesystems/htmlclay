@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io/fs"
 	"net/http"
 	"net/url"
@@ -21,7 +20,6 @@ import (
 	"github.com/panphora/htmlclay/internal/appworker"
 	"github.com/panphora/htmlclay/internal/clayruntime"
 	"github.com/panphora/htmlclay/internal/codeset"
-	"github.com/panphora/htmlclay/internal/confirm"
 	"github.com/panphora/htmlclay/internal/htmlfileapps"
 	"github.com/panphora/htmlclay/internal/pagecall"
 	"github.com/panphora/htmlclay/internal/pagegate"
@@ -77,8 +75,9 @@ type pageScripts struct {
 	workers map[string]*pageWorker       // by page path
 	runs    map[string]*pageRun          // by pageRunKey, live and recently ended
 	subs    map[string]map[*pageSub]bool // by page path
-	asking  map[string]chan struct{}     // one question per page (or served folder) at a time
+	asking  map[string]chan struct{}     // one question per page (or trusted folder) at a time
 	quiet   map[string]time.Time         // a minute of quiet after a dismissed question, by page path
+	looked  time.Time                    // when a missing program last made HTML Clay read the login PATH again
 	closing bool
 	done    chan struct{}  // closed at quit, once the runs' exit lines are queued, which ends every event stream
 	live    sync.WaitGroup // one per run still executing
@@ -86,18 +85,19 @@ type pageScripts struct {
 
 // pageRun is one command a page started.
 type pageRun struct {
-	id, page, pageID, name, label string
-	started                       time.Time
-	stopNotice                    bool
-	cancel                        context.CancelFunc
-	startedCh                     chan struct{} // closed once the PID is known or the run ended
-	pid                           int
-	tails                         [2]string // stdout, stderr: the last pageTailBytes of each
-	endAs                         string    // why the run is being stopped, for its end
-	ended                         bool
-	endedAt                       time.Time
-	result                        runReply
-	failCode                      string // the run never started: not_found, or the worker's code
+	id, page, name, label string
+	grant                 string // the id of the answer that lets it run
+	started               time.Time
+	stopNotice            bool
+	cancel                context.CancelFunc
+	startedCh             chan struct{} // closed once the PID is known or the run ended
+	pid                   int
+	tails                 [2]string // stdout, stderr: the last pageTailBytes of each
+	endAs                 string    // why the run is being stopped, for its end
+	ended                 bool
+	endedAt               time.Time
+	result                runReply
+	failCode              string // the run never started: not_found, or the worker's code
 }
 
 // pageSub is one tab's event stream.
@@ -173,8 +173,7 @@ func (p *pageScripts) call(ctx context.Context, page pagecall.Ref, body []byte) 
 		if p.a.sharedOn(path) {
 			return http.StatusOK, pageFail("shared_folder", pageSharedFolderText)
 		}
-		key, _ := p.grantKeyFor(path)
-		if row, ok := p.grants.Get(key); ok && row.Answer == pagegrants.AnswerNever {
+		if p.neverAny(path, p.sharedAnchor(path)) {
 			return http.StatusOK, pageFail("never", "")
 		}
 		return http.StatusOK, pageOK(nil)
@@ -207,16 +206,19 @@ func (p *pageScripts) run(ctx context.Context, page pagecall.Ref, path string, r
 	if !pageRunID.MatchString(id.ID) {
 		return pageFail("invalid", "")
 	}
-	r, ok := checkRun(raw, path)
+	r, ok := checkRun(raw, path, p.a.rt.home)
 	if !ok {
 		return pageFail("invalid", "")
 	}
 	r.args.Stream = true
-	if code, message := p.gate(ctx, page, path, commandLine(r.argv())); code != "" {
+	grant, code, message := p.gate(ctx, page, path, &r)
+	if code != "" {
 		return pageFail(code, message)
 	}
-	stopNotice := p.noteRun(path, r.args.Command)
-	run, code := p.start(path, id.ID, r, stopNotice)
+	// Only an any-command answer lets an edited page start a program the person
+	// never saw it run, so only that answer keeps count of them.
+	stopNotice := grant == pagegrants.IDFor(path) && p.noteRun(path, r.args.Command)
+	run, code := p.start(path, id.ID, grant, r, stopNotice)
 	if code != "" {
 		return pageFail(code, "")
 	}
@@ -257,132 +259,6 @@ func (p *pageScripts) noteRun(path, program string) bool {
 		})
 	}
 	return notice
-}
-
-// gate decides one run: the served folder's rule, then the page's own answer,
-// asking when there is none. code is "" when the run may start.
-func (p *pageScripts) gate(ctx context.Context, page pagecall.Ref, path, action string) (code, message string) {
-	if err := p.grants.Err(); err != nil {
-		p.a.rt.logger.Printf("Page commands: %v", err)
-		return "io_error", fmt.Sprintf(pageGrantsUnreadableText, p.grants.Path())
-	}
-	// An installed app runs commands through its own window and grant, never
-	// through a tab's (D10), on whichever route its page reached HTML Clay.
-	if _, ok := p.a.installedAppAtPath(path); ok {
-		return "invalid", pageInstalledAppText
-	}
-	// In a folder whose shared switch is on, someone else can change what runs
-	// under this page's answer: the page itself, a script beside it, or a
-	// sibling page that opens it and reads its token. So no page there runs
-	// commands until the person turns the switch off (design 2.10).
-	if p.a.sharedOn(path) {
-		return "shared_folder", pageSharedFolderText
-	}
-	key, folder := p.grantKeyFor(path)
-	row, hasRow := p.grants.Get(key)
-	if hasRow && row.Answer == pagegrants.AnswerNever {
-		return "never", ""
-	}
-	if page.Root != "" {
-		if code, message := p.a.pageGate().FolderGate(ctx, path, page.Root, pageCommandsNeed()); code != "" {
-			return code, message
-		}
-	}
-	sem := p.askSem(key)
-	select {
-	case sem <- struct{}{}:
-	case <-ctx.Done():
-		return "dismissed", ""
-	}
-	defer func() { <-sem }()
-	var seen tier.SeenRecord
-	if store := p.a.tierStore(); store != nil {
-		seen, _ = store.Seen(closedPath(path))
-	}
-	owner, mark, err := htmlfileapps.DecideOwner(path, seen)
-	if err != nil {
-		return "io_error", ""
-	}
-	if folder {
-		// A folder's answer covers every page at its address, so no one
-		// page's download mark can stand for it.
-		mark = ""
-	}
-	// Read the row again: another call may have answered while this one waited.
-	row, hasRow = p.grants.Get(key)
-	if hasRow && row.Answer == pagegrants.AnswerNever {
-		return "never", ""
-	}
-	if hasRow {
-		if row.Mark == mark {
-			return p.pinned(ctx, page, path, true)
-		}
-		// A new download replaced the page the person answered for.
-		if _, _, err := p.grants.Delete(row.ID); err != nil {
-			return "io_error", ""
-		}
-		p.a.changed()
-	}
-	p.mu.Lock()
-	until := p.quiet[key]
-	p.mu.Unlock()
-	if time.Now().Before(until) {
-		return "dismissed", ""
-	}
-	// A page that could never run commands is refused before it is asked
-	// about, judged by its script tags alone: nothing is fetched for a page the
-	// person has not allowed.
-	if code, message := p.pinned(ctx, page, path, false); code != "" {
-		return code, message
-	}
-	typed := owner == htmlfileapps.OwnerElsewhere
-	q := confirm.Ask{Kind: appcore.RequestAppFullAccess, Scope: "page-commands", Power: "full-access",
-		Document: path, Program: pagegrants.IDFor(key), Detail: filepath.Base(key),
-		Origin: ownerOrigin(owner), Owner: string(owner), Action: action, Typed: typed,
-		Answers: appcore.AnswersFor(appcore.RequestAppFullAccess), Raise: true}
-	if folder {
-		q.Folder, q.Path = filepath.Base(key), key
-	}
-	reg := p.a.registry()
-	reply, err := reg.Ask(ctx, q)
-	if err != nil {
-		return "dismissed", ""
-	}
-	reg.Close(reply.ID)
-	row = pagegrants.Row{Path: key, Name: filepath.Base(key), Owner: string(owner), Mark: mark,
-		At: time.Now().UTC().Format(time.RFC3339)}
-	switch {
-	case reply.Choice == "allow" && (!typed || confirm.PhraseOK(reply.Text)):
-		row.Answer, row.Typed = pagegrants.AnswerAllow, typed
-	case reply.Choice == "never":
-		row.Answer = pagegrants.AnswerNever
-	default:
-		p.mu.Lock()
-		p.quiet[key] = time.Now().Add(pageAskQuietFor)
-		p.mu.Unlock()
-		return "dismissed", ""
-	}
-	if err := p.grants.Put(row); err != nil {
-		p.a.rt.logger.Printf("Page commands: could not keep the answer for %s: %v", row.Name, err)
-		return "io_error", ""
-	}
-	p.a.changed()
-	if row.Answer == pagegrants.AnswerNever {
-		return "never", ""
-	}
-	return p.pinned(ctx, page, path, true)
-}
-
-// grantKeyFor names what a page's commands answer is kept under. A page that
-// shares a trusted folder's address answers for the whole folder, once: any
-// sibling page there can read its token, so an answer for one file alone
-// would mean nothing.
-func (p *pageScripts) grantKeyFor(path string) (key string, folder bool) {
-	if !p.a.onSharedTrustedAddress(path) {
-		return path, false
-	}
-	anchor, _ := p.a.trustedAnchor(path)
-	return canonicalPath(anchor), true
 }
 
 // pinned refuses a page with an outside script HTML Clay cannot keep a copy
@@ -478,9 +354,8 @@ func (a *app) allowedInSomeFolder(path string) bool {
 }
 
 // start records a run and starts it on the page's worker, starting the worker
-// if the page has none.
-func (p *pageScripts) start(path, id string, r runCall, stopNotice bool) (*pageRun, string) {
-	key, _ := p.grantKeyFor(path)
+// if the page has none. grant is the id of the answer that let it through.
+func (p *pageScripts) start(path, id, grant string, r runCall, stopNotice bool) (*pageRun, string) {
 	p.mu.Lock()
 	if p.closing {
 		p.mu.Unlock()
@@ -488,7 +363,7 @@ func (p *pageScripts) start(path, id string, r runCall, stopNotice bool) (*pageR
 	}
 	// Remove deletes the row before it stops the page's runs under p.mu, so a
 	// run its gate let through either sees the row gone or is stopped.
-	if row, ok := p.grants.Get(key); !ok || row.Answer != pagegrants.AnswerAllow {
+	if row, ok := p.grants.ByID(grant); !ok || !row.Allows() {
 		p.mu.Unlock()
 		return nil, "dismissed"
 	}
@@ -511,7 +386,7 @@ func (p *pageScripts) start(path, id string, r runCall, stopNotice bool) (*pageR
 		p.workers[path] = w
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	run := &pageRun{id: id, page: path, pageID: pagegrants.IDFor(key), name: filepath.Base(path),
+	run := &pageRun{id: id, page: path, grant: grant, name: filepath.Base(path),
 		label: commandLine(r.argv()), started: time.Now(), stopNotice: stopNotice, cancel: cancel,
 		startedCh: make(chan struct{})}
 	p.runs[pageRunKey(path, id)] = run
@@ -522,8 +397,7 @@ func (p *pageScripts) start(path, id string, r runCall, stopNotice bool) (*pageR
 	return run, ""
 }
 
-// execute runs one command to its end, retrying once with a fresh login PATH
-// when the command was not found, and tells the page's tabs how it ended.
+// execute runs one command to its end and tells the page's tabs how it ended.
 func (p *pageScripts) execute(ctx context.Context, w *pageWorker, run *pageRun, r runCall) {
 	defer p.live.Done()
 	defer run.cancel()
@@ -556,13 +430,7 @@ func (p *pageScripts) execute(ctx context.Context, w *pageWorker, run *pageRun, 
 		}
 		return "stopped"
 	}
-	e := r.op(runner.LoginEnv())
-	res, ok := w.execute(ctx, e, end, onPID, onChunk)
-	if ok && res.Code == appworker.CodeNotFound {
-		if fresh := r.op(runner.RefreshLoginEnv()); !slices.Equal(fresh.Env, e.Env) {
-			res, ok = w.execute(ctx, fresh, end, onPID, onChunk)
-		}
-	}
+	res, ok := w.execute(ctx, r.op(runner.LoginEnv()), end, onPID, onChunk)
 	p.mu.Lock()
 	reply, failCode := runReply{End: "host-gone"}, ""
 	switch {
@@ -648,12 +516,12 @@ func (p *pageScripts) kill(path, id, end string) bool {
 	return true
 }
 
-// stop is Running now's Stop for a page run.
-func (p *pageScripts) stop(pageID, id string) bool {
+// stop is Running now's Stop for a page run; grant is the run's AppID there.
+func (p *pageScripts) stop(grant, id string) bool {
 	p.mu.Lock()
 	var path string
 	for _, r := range p.runs {
-		if r.pageID == pageID && r.id == id && !r.ended {
+		if r.grant == grant && r.id == id && !r.ended {
 			path = r.page
 		}
 	}
@@ -661,14 +529,14 @@ func (p *pageScripts) stop(pageID, id string) bool {
 	return path != "" && p.kill(path, id, "stopped")
 }
 
-// revoke deletes the page's answer and stops its runs.
-func (p *pageScripts) revoke(pageID string) error {
-	if _, _, err := p.grants.Delete(pageID); err != nil {
+// revoke deletes one answer and stops the runs it let through.
+func (p *pageScripts) revoke(grant string) error {
+	if _, _, err := p.grants.Delete(grant); err != nil {
 		return err
 	}
 	p.mu.Lock()
 	for _, r := range p.runs {
-		if r.pageID == pageID && !r.ended {
+		if r.grant == grant && !r.ended {
 			r.endAs = "revoked"
 			r.cancel()
 		}
@@ -727,7 +595,7 @@ func (p *pageScripts) runningNow() []runningItem {
 	var out []runningItem
 	for _, r := range p.runs {
 		if !r.ended {
-			out = append(out, runningItem{ID: r.id, AppID: r.pageID, AppName: r.name, Kind: "command",
+			out = append(out, runningItem{ID: r.id, AppID: r.grant, AppName: r.name, Kind: "command",
 				Label: r.label, Started: r.started, StopNotice: r.stopNotice})
 		}
 	}
@@ -919,11 +787,16 @@ func (a *app) pageUnpinned(ctx context.Context, path, documentURL string, fetch 
 	return unpinned, true
 }
 
-// pageGrantFacts is the pages Settings lists under page commands.
+// pageGrantFacts is the answers about running commands that Settings lists.
 func (a *app) pageGrantFacts() []appcore.PageGrant {
 	out := []appcore.PageGrant{}
 	for _, r := range a.pageCommands().grants.Rows() {
-		out = append(out, appcore.PageGrant{ID: r.ID, Name: r.Name, Path: r.Path, Answer: r.Answer, Owner: r.Owner, Typed: r.Typed, At: r.At})
+		answer := pagegrants.AnswerNever
+		if r.Allows() {
+			answer = pagegrants.AnswerAllow
+		}
+		out = append(out, appcore.PageGrant{ID: r.ID, Name: r.Name, Path: r.Path, Answer: answer, Owner: r.Owner, Typed: r.Typed, At: r.At,
+			Command: commandText(r.Command), Folder: r.Folder, Tree: r.Tree})
 	}
 	return out
 }

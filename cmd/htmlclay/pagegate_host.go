@@ -2,9 +2,11 @@ package main
 
 import (
 	"context"
+	"path/filepath"
 
 	"github.com/panphora/htmlclay/internal/htmlfileapps"
 	"github.com/panphora/htmlclay/internal/pagegate"
+	"github.com/panphora/htmlclay/internal/session"
 	"github.com/panphora/htmlclay/internal/tier"
 )
 
@@ -76,10 +78,42 @@ func (a *app) pageGate() *pagegate.Gate {
 	return a.gate
 }
 
+// answerFolder names the folder that one answer about a page may cover, for a
+// background service or for one command: the served folder it is in (root), a
+// trusted folder above it, or else the folder holding it when that is a real
+// choice. tree marks a folder whose subfolders the answer covers too. It is
+// empty when there is no folder to offer.
+func (a *app) answerFolder(root, path string) (folder string, tree bool) {
+	home := canonicalPath(a.rt.home)
+	if root != "" {
+		return canonicalPath(root), true
+	}
+	if anchor, ok := a.trustedAnchor(path); ok {
+		if folder := canonicalPath(anchor); folder != home && !a.isMainFolder(folder) {
+			return folder, true
+		}
+	}
+	dir := canonicalPath(filepath.Dir(path))
+	if dir == "" || dir == home || dir == filepath.Dir(dir) {
+		return "", false
+	}
+	if _, ok := session.ContainWithinHome(a.rt.home, dir); !ok {
+		return "", false
+	}
+	// The folder is the page's own, so the pinned-folder rule applies: a folder
+	// inside Documents is fine, Documents itself or an ancestor of it is not.
+	if a.isMainFolder(dir) || a.rt.policy.RefuseOwnFolder(dir) {
+		return "", false
+	}
+	return dir, false
+}
+
 // relayBlockedDocument reports extra documents beyond installed HTML file apps
-// whose live-sync snapshot relay must stay off (agent-bound files in M1 and
-// active headless service callers in M5). Installed apps are checked by
-// wire.Core via AppInstalled so the app list is never walked twice.
+// whose live-sync snapshot relay must stay off: a file bound to an agent
+// session, one that may call a background service, and one that may run a
+// command. A snapshot is another tab's unsaved page, and here its code would
+// run with that power. Installed apps are checked by wire.Core via AppInstalled
+// so the app list is never walked twice.
 func (a *app) relayBlockedDocument(path string) bool {
-	return a.isSessionBound(path) || a.isServiceCallerActive(path)
+	return a.isSessionBound(path) || a.isServiceCallerActive(path) || a.pageCommands().grants.MayRun(canonicalPath(path))
 }

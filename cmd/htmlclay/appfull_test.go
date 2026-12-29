@@ -36,8 +36,8 @@ const fullAccessHTML = `<!DOCTYPE html><html><head><title>Journal</title>` +
 func TestCommandEnv(t *testing.T) {
 	login := []string{"PATH=/a", "HOME=/h", "SSH_AUTH_SOCK=/s", "HTMLCLAY_TOKEN=x", "htmlclay_port=1"}
 	extra := map[string]string{"PATH": "/b", "GIT_PAGER": "cat"}
-	want := []string{"HOME=/h", "SSH_AUTH_SOCK=/s", "GIT_PAGER=cat", "PATH=/b"}
-	if got := commandEnv(login, extra); !slices.Equal(got, want) {
+	want := []string{"HOME=/h", "SSH_AUTH_SOCK=/s", "GIT_PAGER=cat", "PATH=/b", "HTMLCLAY_FILE=/docs/a.html"}
+	if got := commandEnv(append(login, "HTMLCLAY_FILE=/stale"), extra, "/docs/a.html"); !slices.Equal(got, want) {
 		t.Fatalf("commandEnv = %q, want %q", got, want)
 	}
 }
@@ -374,22 +374,68 @@ func (r *bridgeRig) typedAnswer(kind, choice, text string) confirm.Ask {
 // TestCheckRunRefusesBadArguments: every malformed run call is refused before
 // any question. Bug that fails it: the env check running after the question.
 func TestCheckRunRefusesBadArguments(t *testing.T) {
-	doc := filepath.Join(t.TempDir(), "app.html")
+	home := t.TempDir()
+	doc := filepath.Join(home, "app.html")
 	bad := []string{
 		`{"command":""}`,
 		`{"command":"/bin/echo","args":["a\u0000b"]}`,
 		`{"command":"/bin/echo","env":{"HTMLCLAY_TOKEN":"x"}}`,
+		`{"command":"/bin/echo","env":{"HTMLCLAY_FILE":"/other.html"}}`,
 		`{"command":"/bin/echo","env":{"1BAD":"x"}}`,
 		`{"command":"/bin/echo","cwd":"relative"}`,
 		`{"command":"/bin/echo","timeoutMs":-1}`,
 	}
 	for _, raw := range bad {
-		if _, ok := checkRun(json.RawMessage(raw), doc); ok {
+		if _, ok := checkRun(json.RawMessage(raw), doc, home); ok {
 			t.Errorf("checkRun accepted %s", raw)
 		}
 	}
-	if _, ok := checkRun(json.RawMessage(`{"command":"/bin/echo","args":["hi"],"cwd":"/tmp"}`), doc); !ok {
+	if _, ok := checkRun(json.RawMessage(`{"command":"/bin/echo","args":["hi"],"cwd":"/tmp"}`), doc, home); !ok {
 		t.Error("checkRun refused a good call")
+	}
+}
+
+// TestCheckRunWritesOutTheHomeFolder: ~/ works for the program and the folder,
+// and an argument reaches the program as it was written. Bug that fails it: the
+// worker looking for a folder named ~ beside the HTML file, or an argument
+// changing, so an answer for one command line covers another.
+func TestCheckRunWritesOutTheHomeFolder(t *testing.T) {
+	home := t.TempDir()
+	r, ok := checkRun(json.RawMessage(`{"command":"~/bin/search","args":["~/notes","todo"],"cwd":"~/work"}`), filepath.Join(home, "a.html"), home)
+	if !ok {
+		t.Fatal("checkRun refused a command under ~/")
+	}
+	want := []string{filepath.Join(home, "bin", "search"), "~/notes", "todo"}
+	if got := r.argv(); !slices.Equal(got, want) || r.dir != filepath.Join(home, "work") {
+		t.Fatalf("the call runs %q in %s, want %q in %s", got, r.dir, want, filepath.Join(home, "work"))
+	}
+	if r, _ := checkRun(json.RawMessage(`{"command":"~sam/bin/search"}`), filepath.Join(home, "a.html"), home); r.args.Command != "~sam/bin/search" {
+		t.Fatalf("another user's folder became %q", r.args.Command)
+	}
+}
+
+// TestCommandTextShowsWhatWillRun: the question shows every argument apart and
+// nothing hidden. Bug that fails it: a character that turns text around, or a
+// line break, making one command read as another, or a Windows path shown with
+// doubled backslashes.
+func TestCommandTextShowsWhatWillRun(t *testing.T) {
+	for _, c := range []struct {
+		arg     string
+		windows bool
+		want    string
+	}{
+		{"todo", false, "todo"},
+		{"two words", false, `"two words"`},
+		{"", false, `""`},
+		{"a\nb", false, `"a\nb"`},
+		{"safe\u202etxt.sh", false, `"safe\u202etxt.sh"`},
+		{"say \"hi\"", false, `"say \"hi\""`},
+		{`C:\Program Files\tool.exe`, true, `"C:\Program Files\tool.exe"`},
+		{`C:\bin\tool.exe`, true, `C:\bin\tool.exe`},
+	} {
+		if got := shownArg(c.arg, c.windows); got != c.want {
+			t.Errorf("%q is shown as %s, want %s", c.arg, got, c.want)
+		}
 	}
 }
 

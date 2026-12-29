@@ -235,6 +235,40 @@ extension HostWireTests {
         XCTAssertEqual(app.serviceError, "Restarted once.")
     }
 
+    /// Guards: the one-command question and its Settings row reach the Mac app with
+    /// the command, the folder and every answer. Bug that fails it: the kind
+    /// unknown to the Mac app, so the page waits with no question on screen, or the
+    /// row losing its command and reading as any command.
+    func testOneCommandSurvivesHostSnapshotAdapter() throws {
+        var raw = try XCTUnwrap(JSONSerialization.jsonObject(with: try data("newPerson.snapshot.json")) as? [String: Any])
+        raw["requests"] = [[
+            "id": "req-run", "kind": "runCommand", "revision": 1,
+            "document": "/Users/sam/project/pages/list.html", "program": "page-0123456789abcdef", "folder": "project",
+            "path": "/Users/sam/project", "detail": "list.html", "typed": true,
+            "target": "clay-search", "action": "/opt/homebrew/bin/clay-search todo",
+            "answers": ["deny", "never", "allow-folder", "any-command"],
+        ]]
+        raw["pageGrants"] = [[
+            "id": "page-0123456789abcdef", "name": "project", "path": "/Users/sam/project", "answer": "allow", "owner": "yours",
+            "typed": false, "at": "2026-12-29T10:00:00Z", "command": "/opt/homebrew/bin/clay-search todo", "folder": true, "tree": true,
+        ]]
+        let decoded = try HostWireCoding.decoder().decode(WireSnapshot.self, from: JSONSerialization.data(withJSONObject: raw))
+        let snapshot = HostSnapshotAdapter.snapshot(from: decoded)
+
+        let request = try XCTUnwrap(snapshot.requests.first)
+        XCTAssertEqual(request.kind, .runCommand)
+        XCTAssertEqual(request.action, "/opt/homebrew/bin/clay-search todo")
+        XCTAssertEqual(request.target, "clay-search")
+        XCTAssertNil(RequestControls.choice(RequestAnswer.allowFile, in: request, isSample: false))
+        XCTAssertEqual(RequestControls.choice(RequestAnswer.allowFolder, in: request, isSample: false)?.title, "Allow for Folder project")
+        XCTAssertTrue(RequestControls.needsPhrase(request))
+        XCTAssertTrue(RequestControls.runCommandLines(request, isSample: false).contains(Strings.Request.runCommandWholeFolder("project")))
+
+        let grant = try XCTUnwrap(snapshot.pageGrants.first)
+        XCTAssertEqual(grant, PageGrant(id: "page-0123456789abcdef", name: "project", path: "/Users/sam/project", answer: "allow",
+                                        command: "/opt/homebrew/bin/clay-search todo", folder: true, tree: true))
+    }
+
     /// Guards: all seven service request fields survive HostSnapshotAdapter.snapshot(from:)
     /// so Mac dialogs render the downloaded-service trust prompt and full-access caller warning.
     /// Bug that fails it: HostSnapshotAdapter.request(_:) dropping wire.service or wire.preferFile.

@@ -35,6 +35,9 @@ public enum RequestAnswer {
     /// its folder.
     public static let allowFile = "allow-file"
     public static let allowFolder = "allow-folder"
+    /// The one-command question's way on to the question about any command. It
+    /// allows nothing by itself.
+    public static let anyCommand = "any-command"
 }
 
 /// One button the request window shows: the answer it sends and what it says.
@@ -230,6 +233,16 @@ public enum RequestControls {
                                           summary: cleanText(request.serviceSummary ?? ""))
     }
 
+    /// The lines under the one-command question, in order.
+    public static func runCommandLines(_ request: ProgramRequest, isSample: Bool) -> [String] {
+        var lines = [Strings.Request.runCommandBody]
+        if needsPhrase(request) { lines.insert(Strings.Request.runCommandElsewhere(callerName(request)), at: 0) }
+        if !offers(RequestAnswer.allowFile, in: request, isSample: isSample) {
+            lines.append(Strings.Request.runCommandWholeFolder(cleanText(request.folder)))
+        }
+        return lines + [Strings.Request.runCommandChange]
+    }
+
     /// Who asks to use the service: the calling HTML file's name.
     public static func callerName(_ request: ProgramRequest) -> String {
         let name = documentName(request)
@@ -284,6 +297,12 @@ public enum RequestControls {
         case (.serviceCaller, RequestAnswer.allowFile): return Strings.Request.serviceCallerAllowFile
         case (.serviceCaller, RequestAnswer.allowFolder):
             return Strings.Request.serviceCallerAllowFolder(cleanText(request.folder))
+        case (.runCommand, RequestAnswer.deny): return Strings.Request.notNow
+        case (.runCommand, RequestAnswer.never): return Strings.Request.runCommandNever
+        case (.runCommand, RequestAnswer.allowFile): return Strings.Request.serviceCallerAllowFile
+        case (.runCommand, RequestAnswer.allowFolder):
+            return Strings.Request.serviceCallerAllowFolder(cleanText(request.folder))
+        case (.runCommand, RequestAnswer.anyCommand): return Strings.Request.runCommandAny
         case (.appFullAccess, RequestAnswer.deny):
             return needsPhrase(request) ? Strings.Request.keepLimited : Strings.Request.notNow
         case (.appFullAccess, RequestAnswer.never):
@@ -372,6 +391,8 @@ public enum RequestControls {
             return [RequestAnswer.deny, RequestAnswer.fixScripts]
         case .serviceCaller:
             return [RequestAnswer.deny, RequestAnswer.never, RequestAnswer.allowFile, RequestAnswer.allowFolder]
+        case .runCommand:
+            return [RequestAnswer.deny, RequestAnswer.never, RequestAnswer.allowFile, RequestAnswer.allowFolder, RequestAnswer.anyCommand]
         }
     }
 
@@ -455,7 +476,7 @@ public enum RequestFlow {
               let request = snapshot.requests.first(where: { $0.id == item.subjectID }),
               request.kind == .installApp || request.kind == .appPower || request.kind == .appCodeChange
                 || request.kind == .appFullAccess || request.kind == .appUnpinned || request.kind == .claimDocument
-                || request.kind == .serviceCaller
+                || request.kind == .serviceCaller || request.kind == .runCommand
         else { return nil }
         return action(RequestAnswer.deny, request: request)
     }

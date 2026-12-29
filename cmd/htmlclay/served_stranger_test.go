@@ -199,7 +199,7 @@ func TestAllowTurnsCommandsOffAtOnce(t *testing.T) {
 	root := filepath.Dir(page)
 	broken := filepath.Join(root, "broken.html")
 	writeTestFile(t, broken, `<!doctype html><html><head><meta name="clay-signature" content="v1 key=k1 app=notes version=1.0.0 sig=AAAA"></head><body><script>go()</script></body></html>`)
-	asked := answerAsks(t, a, askStep{appcore.RequestAppFullAccess, "allow", ""})
+	asked := answerAsks(t, a, askStep{appcore.RequestRunCommand, "allow-file", ""})
 	if reply := runPage(t, a, page, root, "0000000000000001", "printf", "hi"); reply["ok"] != true {
 		t.Fatalf("the page's own command before the answer = %v", reply)
 	}

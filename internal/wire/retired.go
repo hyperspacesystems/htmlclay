@@ -16,7 +16,7 @@ const programsUnavailableText = "This HTML file's code needs updating to work in
 const aiToolsUnavailableText = "This HTML file's code needs updating. AI Editing can update it."
 
 // RelayBlockedText is live sync's refusal for an HTML file RelayBlocked reports.
-const RelayBlockedText = "live sync relay is off for installed HTML file apps and HTML files with wire helpers or linked agent sessions"
+const RelayBlockedText = "live sync relay is off for installed HTML file apps and HTML files with wire helpers, linked agent sessions, or permission to run commands or call services"
 
 type appInstalledPolicy interface {
 	AppInstalled(document string) bool

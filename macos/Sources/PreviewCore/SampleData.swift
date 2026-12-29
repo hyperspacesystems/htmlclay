@@ -210,6 +210,11 @@ public enum SampleData {
                                      serviceName: "local-search", serviceSummary: "Find your notes.",
                                      preferFile: true, serviceWarning: Strings.Request.serviceCallerFullAccessWarning)
             title = Strings.Request.serviceCallerTitle(caller: "focus-timer.htmlclay", service: "local-search")
+        case .runCommand:
+            request = ProgramRequest(id: "req-sample-runCommand", kind: kind, document: "~/htmlclay/workspace/todo.htmlclay", program: "", folder: "workspace", detail: "todo.htmlclay",
+                                     answers: [RequestAnswer.deny, RequestAnswer.never, RequestAnswer.allowFile, RequestAnswer.allowFolder, RequestAnswer.anyCommand],
+                                     target: "clay-search", action: "/opt/homebrew/bin/clay-search --json todo")
+            title = Strings.Request.runCommandTitle(caller: "todo.htmlclay", program: "clay-search")
         case .appUnpinned:
             request = ProgramRequest(id: "req-sample-appUnpinned", kind: kind, document: "~/htmlclay/workspace/focus-timer.htmlclay", program: "", detail: "Focus Timer",
                                      answers: [RequestAnswer.deny, RequestAnswer.fixScripts], origin: "mine",

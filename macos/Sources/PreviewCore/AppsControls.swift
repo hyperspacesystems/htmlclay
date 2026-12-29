@@ -370,7 +370,24 @@ public enum AppsControls {
 
     /// The line under a page in Settings, Apps: its answer and where it is.
     public static func pageSubtitle(_ page: PageGrant) -> String {
-        "\(page.answer == "never" ? Strings.Apps.pageNever : Strings.Apps.pageAllowed) · \(page.path)"
+        "\(pageAnswer(page)) · \(page.path)"
+    }
+
+    private static func pageAnswer(_ page: PageGrant) -> String {
+        let never = page.answer == "never"
+        guard let raw = page.command else { return never ? Strings.Apps.pageNever : Strings.Apps.pageAllowed }
+        let command = RequestControls.cleanText(raw)
+        guard page.folder == true else {
+            return never ? Strings.Apps.pageCommandNever(command) : Strings.Apps.pageCommandAllowed(command)
+        }
+        if never { return Strings.Apps.pageFolderNever(command) }
+        return page.tree == true ? Strings.Apps.pageTreeAllowed(command) : Strings.Apps.pageFolderAllowed(command)
+    }
+
+    /// What Remove does, under its question.
+    public static func pageRemoveBody(_ page: PageGrant?) -> String {
+        guard let command = page?.command else { return Strings.Apps.pageRemoveBody }
+        return Strings.Apps.pageRemoveCommandBody(RequestControls.cleanText(command))
     }
 
     /// Whether the host takes Remove for a page now.

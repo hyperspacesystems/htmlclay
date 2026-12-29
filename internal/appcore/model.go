@@ -120,6 +120,12 @@ type PageGrant struct {
 	Owner  string `json:"owner"`  // "yours" | "elsewhere"
 	Typed  bool   `json:"typed"`
 	At     string `json:"at"`
+	// Command is the one command line the answer is for, as a person reads it,
+	// or nothing when it is for any command. Folder says the answer covers the
+	// HTML files in the folder at Path, and Tree those in its subfolders too.
+	Command string `json:"command,omitempty"`
+	Folder  bool   `json:"folder,omitempty"`
+	Tree    bool   `json:"tree,omitempty"`
 }
 
 // ServiceGrant is one answer about a page or app calling a headless service,
@@ -442,6 +448,11 @@ const (
 	// RequestServiceCaller asks whether a page may call an installed headless
 	// service: for this file alone, or for every page in its folder.
 	RequestServiceCaller = "serviceCaller"
+	// RequestRunCommand asks whether an HTML file in a browser tab may run one
+	// exact command line (action, whose program is target): for this file, for
+	// the HTML files of a folder, or, with any-command, by going on to
+	// RequestAppFullAccess.
+	RequestRunCommand = "runCommand"
 )
 
 const (

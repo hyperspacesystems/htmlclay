@@ -217,3 +217,134 @@ func TestRebindFollowsHTMLClaysOwnRename(t *testing.T) {
 		t.Fatalf("%d rows after the renames, want 3: %+v", n, s.Rows())
 	}
 }
+
+// TestRebindMovesEveryAnswerOfAPageAndAFolder moves the answers about one
+// command with the page, and a folder's answer with the folder. Bug: only the
+// any-command answer following a rename, so an allowed tool asks again, or two
+// answers of one page landing on one id.
+func TestRebindMovesEveryAnswerOfAPageAndAFolder(t *testing.T) {
+	dir := t.TempDir()
+	s := Open(dir)
+	site := filepath.Join(dir, "site")
+	page, moved := filepath.Join(site, "a.html"), filepath.Join(site, "b.html")
+	search, build := []string{filepath.Join(dir, "bin", "search"), "todo"}, []string{filepath.Join(dir, "bin", "build")}
+	for _, r := range []Row{
+		{Path: page, Answer: AnswerNever},
+		{Path: page, Answer: AnswerAllowCommand, Command: search},
+		{Path: page, Answer: AnswerNeverCommand, Command: build},
+		{Path: moved, Answer: AnswerAllowCommand, Command: build},
+		{Path: site, Answer: AnswerAllowCommand, Command: search, Folder: true, Tree: true},
+	} {
+		if err := s.Put(r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.Rebind(page, moved); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Rebind(site, filepath.Join(dir, "kit")); err != nil {
+		t.Fatal(err)
+	}
+	s = Open(dir)
+	page = filepath.Join(dir, "kit", "b.html")
+	want := map[string]string{
+		IDFor(page):                                     AnswerNever,
+		IDForCommand(page, search):                      AnswerAllowCommand,
+		IDForCommand(page, build):                       AnswerNeverCommand,
+		IDForCommand(filepath.Join(dir, "kit"), search): AnswerAllowCommand,
+	}
+	if n := len(s.Rows()); n != len(want) {
+		t.Fatalf("%d rows after the renames, want %d: %+v", n, len(want), s.Rows())
+	}
+	for id, answer := range want {
+		if got, ok := s.ByID(id); !ok || got.Answer != answer {
+			t.Fatalf("row %s after the renames is %+v, want %s: %+v", id, got, answer, s.Rows())
+		}
+	}
+}
+
+// TestAnAllowForOneCommandIsNeverReadAsAnyCommand refuses a row that carries a
+// command under the any-command answer, and one whose id is not its own. Bug:
+// reading either as any command, which hands the page the whole computer.
+func TestAnAllowForOneCommandIsNeverReadAsAnyCommand(t *testing.T) {
+	dir := t.TempDir()
+	page := filepath.Join(dir, "a.html")
+	tool := filepath.Join(dir, "bin", "search")
+	line, _ := json.Marshal([]string{tool})
+	rows := []string{
+		`{"id":"` + IDForCommand(page, []string{tool}) + `","path":` + quoted(page) + `,"answer":"allow","command":` + string(line) + `}`,
+		`{"id":"` + IDFor(page) + `","path":` + quoted(page) + `,"answer":"allow-command","command":` + string(line) + `}`,
+		`{"id":"` + IDFor(page) + `","path":` + quoted(page) + `,"answer":"allow-command"}`,
+	}
+	path := filepath.Join(dir, "pages", "grants.json")
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(`{"version":1,"minReader":1,"pages":[`+strings.Join(rows, ",")+`]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s := Open(dir)
+	if err := s.Err(); err != nil {
+		t.Fatal(err)
+	}
+	for _, command := range [][]string{nil, {tool}} {
+		if row, ok := s.Decide(Query{Path: page, Command: command, Folders: true}); ok {
+			t.Fatalf("a malformed row answered %v: %+v", command, row)
+		}
+	}
+}
+
+func quoted(s string) string {
+	b, _ := json.Marshal(s)
+	return string(b)
+}
+
+// TestDecide is the precedence of the answers one run can meet. Each case names
+// the bug that fails it.
+func TestDecide(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "site")
+	sub := filepath.Join(root, "sub")
+	page, deep := filepath.Join(root, "a.html"), filepath.Join(sub, "b.html")
+	search := []string{filepath.Join(root, "bin", "search"), "todo"}
+	other := []string{search[0], "done"}
+	folder := func(path, answer string, tree bool) Row {
+		return Row{Path: path, Answer: answer, Command: search, Folder: true, Tree: tree}
+	}
+	file := func(answer string, command []string) Row { return Row{Path: page, Answer: answer, Command: command} }
+	for _, c := range []struct {
+		name, bug string
+		rows      []Row
+		q         Query
+		want      string
+	}{
+		{"exact command", "an allowed command asking again", []Row{file(AnswerAllowCommand, search)}, Query{Path: page, Command: search}, AnswerAllowCommand},
+		{"other arguments", "matching on the program alone", []Row{file(AnswerAllowCommand, search)}, Query{Path: page, Command: other}, ""},
+		{"no exact command", "a run with its own env passing as the allowed command", []Row{file(AnswerAllowCommand, search)}, Query{Path: page}, ""},
+		{"any command", "the older answer no longer counting", []Row{file(AnswerAllow, nil)}, Query{Path: page, Command: search}, AnswerAllow},
+		{"never beats the folder", "a folder's Allow overriding the file's Never", []Row{folder(root, AnswerAllowCommand, true), file(AnswerNeverCommand, search)}, Query{Path: page, Command: search, Folders: true}, AnswerNeverCommand},
+		{"never for any command beats the folder", "Never reaching only the exact command", []Row{folder(root, AnswerAllowCommand, true), file(AnswerNever, nil)}, Query{Path: page, Command: search, Folders: true}, AnswerNever},
+		{"never beats allow in one place", "the order rows were stored in deciding", []Row{file(AnswerAllow, nil), file(AnswerNeverCommand, search)}, Query{Path: page, Command: search}, AnswerNeverCommand},
+		{"direct folder", "a folder answer not reaching its own files", []Row{folder(root, AnswerAllowCommand, false)}, Query{Path: page, Command: search, Folders: true}, AnswerAllowCommand},
+		{"direct folder stops there", "a direct answer reaching a subfolder", []Row{folder(root, AnswerAllowCommand, false)}, Query{Path: deep, Command: search, Folders: true}, ""},
+		{"whole tree", "a tree answer stopping at its own files", []Row{folder(root, AnswerAllowCommand, true)}, Query{Path: deep, Command: search, Folders: true}, AnswerAllowCommand},
+		{"file from elsewhere", "a downloaded file using the folder's answer", []Row{folder(root, AnswerAllowCommand, true)}, Query{Path: page, Command: search}, ""},
+		{"trusted folder", "the trusted folder's answer not covering a page deep in it", []Row{folder(root, AnswerAllowCommand, true)}, Query{Path: deep, Command: search, Anchor: root}, AnswerAllowCommand},
+		{"trusted folder, any command", "the older whole-folder answer no longer counting", []Row{{Path: root, Answer: AnswerAllow}}, Query{Path: deep, Command: search, Anchor: root}, AnswerAllow},
+		{"trusted folder, one file's allow", "one page's Allow counting where every page can act as it", []Row{file(AnswerAllowCommand, search), file(AnswerAllow, nil)}, Query{Path: page, Command: search, Anchor: root}, ""},
+		{"trusted folder, narrower allow", "a subfolder's Allow counting at the shared address", []Row{folder(sub, AnswerAllowCommand, true)}, Query{Path: deep, Command: search, Anchor: root}, ""},
+		{"trusted folder, one file's never", "the folder's Allow overriding the file's Never", []Row{{Path: root, Answer: AnswerAllow}, file(AnswerNever, nil)}, Query{Path: page, Command: search, Anchor: root}, AnswerNever},
+		{"older folder answer outside a trusted folder", "a trusted folder's answer outliving the trust", []Row{{Path: root, Answer: AnswerAllow}}, Query{Path: page, Command: search, Folders: true}, ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			s := Open(t.TempDir())
+			for _, r := range c.rows {
+				if err := s.Put(r); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if got, _ := s.Decide(c.q); got.Answer != c.want {
+				t.Fatalf("answered %q, want %q (bug: %s)", got.Answer, c.want, c.bug)
+			}
+		})
+	}
+}

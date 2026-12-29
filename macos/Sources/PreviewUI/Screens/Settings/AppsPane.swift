@@ -234,7 +234,7 @@ struct AppsPane: View {
             }
             Button(Strings.Apps.pageRemoveCancel, role: .cancel) { removingPage = nil }
         } message: {
-            Text(Strings.Apps.pageRemoveBody)
+            Text(AppsControls.pageRemoveBody(removingPage))
         }
         .fileImporter(isPresented: Binding(get: { locating != nil }, set: { if !$0 { locating = nil } }),
                       allowedContentTypes: AppsControls.htmlTypes) { result in

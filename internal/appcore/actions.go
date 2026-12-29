@@ -208,6 +208,7 @@ var requestAnswers = map[string][]string{
 	RequestAppFullAccess:   {"deny", "never", "allow"},
 	RequestAppUnpinned:     {"deny"},
 	RequestServiceCaller:   {"deny", "never", "allow-file", "allow-folder"},
+	RequestRunCommand:      {"deny", "never", "allow-file", "allow-folder", "any-command"},
 }
 
 // appAskablePowers are the powers Settings' Allow Asking may turn back on

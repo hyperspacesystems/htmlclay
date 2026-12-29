@@ -304,7 +304,7 @@ func (a *app) buildSite(anchor, key string, trusted bool) *site {
 	// Page commands and background services reach every page: a page that
 	// shares a trusted folder's address is the person's own or one they vouched
 	// for, because a stranger's page runs on an origin of its own (ownOrigin).
-	// Such a page's commands answer is kept for the whole folder (grantKeyFor).
+	// Such a page's commands answer is kept for the whole folder (sharedAnchor).
 	hooks.PageCall, hooks.PageEvents = a.pageCall, a.pageEvents
 	hooks.ServiceCall, hooks.ServiceEvents = a.serviceCall, a.serviceEvents
 	srv.SetHooks(hooks)

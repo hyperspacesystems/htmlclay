@@ -25,10 +25,10 @@ import (
 
 // commandEnv is a full-access command's whole environment: the person's login
 // environment without HTML Clay's own HTMLCLAY_* names, then the page's env on
-// top. Nothing else is removed: the person's own app needs their SSH agent and
-// git settings (D18).
-func commandEnv(login []string, extra map[string]string) []string {
-	out := make([]string, 0, len(login)+len(extra))
+// top, then HTMLCLAY_FILE, the calling HTML file's real path. Nothing else is
+// removed: the person's own app needs their SSH agent and git settings (D18).
+func commandEnv(login []string, extra map[string]string, document string) []string {
+	out := make([]string, 0, len(login)+len(extra)+1)
 	for _, kv := range login {
 		name, _, _ := strings.Cut(kv, "=")
 		if hostOwnName(name) {
@@ -47,8 +47,12 @@ func commandEnv(login []string, extra map[string]string) []string {
 	for _, name := range slices.Sorted(maps.Keys(extra)) {
 		out = append(out, name+"="+extra[name])
 	}
-	return out
+	return append(out, callingFileEnv+"="+document)
 }
+
+// callingFileEnv is the name a command reads the calling HTML file's real path
+// under. A page cannot set it, because hostOwnName refuses the name.
+const callingFileEnv = "HTMLCLAY_FILE"
 
 func hostOwnName(name string) bool { return strings.HasPrefix(strings.ToUpper(name), "HTMLCLAY_") }
 
@@ -93,12 +97,42 @@ type runArgs struct {
 type runCall struct {
 	args runArgs
 	dir  string
+	// document is the real path of the HTML file that asked.
+	document string
+	// program is the full path HTML Clay found the command at before it asked
+	// (find). It is empty for an installed app, whose own worker finds it.
+	program string
 }
 
+// argv is the command as the page wrote it, with ~/ written out. Running now,
+// clay's running() and the log name a run this way.
 func (r runCall) argv() []string { return append([]string{r.args.Command}, r.args.Args...) }
 
+// command is the exact command line that runs, once find found the program.
+func (r runCall) command() []string { return append([]string{r.program}, r.args.Args...) }
+
+// find looks the command up as its worker would. When the cached login PATH
+// lacks it, it may be newly installed, so find looks again with a fresh one if
+// refresh allows it: that starts the person's login shell.
+func (r *runCall) find(refresh func() bool) bool {
+	env := commandEnv(runner.LoginEnv(), r.args.Env, r.document)
+	path, ok := appworker.Find(r.args.Command, r.dir, env)
+	if !ok && refresh() {
+		path, ok = appworker.Find(r.args.Command, r.dir, commandEnv(runner.RefreshLoginEnv(), r.args.Env, r.document))
+	}
+	if !ok || !filepath.IsAbs(path) {
+		return false
+	}
+	r.program = filepath.Clean(path)
+	return true
+}
+
 func (r runCall) op(login []string) *appworker.ExecOp {
-	return &appworker.ExecOp{Argv: r.argv(), Dir: r.dir, Env: commandEnv(login, r.args.Env),
+	argv := r.argv()
+	if r.program != "" {
+		argv = r.command()
+	}
+	return &appworker.ExecOp{Argv: argv, Dir: r.dir, Env: commandEnv(login, r.args.Env, r.document),
 		Stdin: r.args.Stdin, TimeoutMs: r.args.TimeoutMs, Stream: r.args.Stream}
 }
 
@@ -115,11 +149,16 @@ func (s *appSession) stopCommands(end string) {
 }
 
 // checkRun checks a run call before any question, so the question names the
-// command that will run. It reads nothing from disk: the worker finds the
-// command and enters the folder, as the app's own process.
-func checkRun(raw json.RawMessage, documentPath string) (runCall, bool) {
+// command that will run. It opens nothing on disk: the worker enters the
+// folder, as the app's own process. A command or a folder may start with ~/,
+// which is the person's home folder; the arguments stay exactly as given.
+func checkRun(raw json.RawMessage, documentPath, home string) (runCall, bool) {
 	var a runArgs
-	if json.Unmarshal(raw, &a) != nil || a.Command == "" || len(a.Command) > maxCommandBytes ||
+	if json.Unmarshal(raw, &a) != nil {
+		return runCall{}, false
+	}
+	a.Command, a.Cwd = fromHome(a.Command, home), fromHome(a.Cwd, home)
+	if a.Command == "" || len(a.Command) > maxCommandBytes ||
 		strings.ContainsRune(a.Command, 0) || len(a.Args) > maxArgs || len(a.Stdin) > maxStdin ||
 		a.TimeoutMs < 0 || a.TimeoutMs > maxTimeoutMs {
 		return runCall{}, false
@@ -144,7 +183,22 @@ func checkRun(raw json.RawMessage, documentPath string) (runCall, bool) {
 	if size > maxArgvEnvBytes || !filepath.IsAbs(dir) {
 		return runCall{}, false
 	}
-	return runCall{args: a, dir: filepath.Clean(dir)}, true
+	return runCall{args: a, dir: filepath.Clean(dir), document: canonicalPath(documentPath)}, true
+}
+
+// fromHome writes out a leading ~/ as the person's home folder, as a shell
+// does. Another user's ~name is left alone.
+func fromHome(path, home string) string {
+	if home == "" || path == "" || path[0] != '~' {
+		return path
+	}
+	if path == "~" {
+		return home
+	}
+	if path[1] == '/' || path[1] == filepath.Separator {
+		return filepath.Join(home, path[2:])
+	}
+	return path
 }
 
 type fileCallArgs struct {
@@ -196,7 +250,7 @@ func (s *appSession) fullAccessCall(ctx context.Context, c *appCall, f htmlfilea
 		target string
 	)
 	if f.Method == "run" {
-		if run, ok = checkRun(f.Args, rec.DocumentPath); !ok {
+		if run, ok = checkRun(f.Args, rec.DocumentPath, s.a.rt.home); !ok {
 			s.fail(c.id, "invalid")
 			return
 		}
@@ -519,22 +573,39 @@ func (s *appSession) sendWorker(op appworker.Op) bool {
 	return err == nil && s.send(htmlfileapps.Frame{Type: "worker", Data: data})
 }
 
-// commandLine is a command as Running now and the questions show it: the
-// arguments joined by spaces, each with a space or quote in it quoted, cut at
-// 300 characters.
+// commandLine is commandText cut at 300 characters, for Running now, the log
+// and the any-command question.
 func commandLine(argv []string) string {
-	parts := make([]string, len(argv))
-	for i, a := range argv {
-		if a == "" || strings.ContainsAny(a, " \t\n\"'\\") {
-			a = strconv.Quote(a)
-		}
-		parts[i] = a
-	}
-	line := strings.Join(parts, " ")
+	line := commandText(argv)
 	if r := []rune(line); len(r) > 300 {
 		line = string(r[:299]) + "…"
 	}
 	return line
+}
+
+// commandText is a whole command line for a person to read: the program and
+// its arguments joined by spaces, each quoted when it would read as something
+// else.
+func commandText(argv []string) string {
+	parts := make([]string, len(argv))
+	for i, a := range argv {
+		parts[i] = shownArg(a, runtime.GOOS == "windows")
+	}
+	return strings.Join(parts, " ")
+}
+
+// shownArg quotes an argument with a space or a quote in it, and writes out any
+// character that would not show, such as a line break or one that turns the
+// text around. backslashPaths leaves a backslash alone, as Windows paths have.
+func shownArg(a string, backslashPaths bool) string {
+	hidden := func(r rune) bool { return r == '"' || !strconv.IsPrint(r) }
+	switch {
+	case strings.ContainsFunc(a, hidden), !backslashPaths && strings.Contains(a, "\\"):
+		return strconv.Quote(a)
+	case a == "", strings.ContainsAny(a, " '"):
+		return `"` + a + `"`
+	}
+	return a
 }
 
 // cutArgv keeps the log's argv to 2 KiB in all (the design's limit).

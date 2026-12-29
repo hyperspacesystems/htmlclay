@@ -1,6 +1,7 @@
-// Package pagegrants keeps the person's answers about pages HTML Clay serves in
-// a browser tab running commands (page scripts P2): one row per page, keyed by
-// the page's real path. It decides nothing; HTML Clay's gate reads it.
+// Package pagegrants keeps the person's answers about HTML files running
+// commands from a browser tab. A row answers for one HTML file, or for the HTML
+// files of one folder, and for one exact command line or for any command. Decide
+// is the only place that says which row counts for a run.
 package pagegrants
 
 import (
@@ -16,33 +17,75 @@ import (
 	"sync"
 
 	"github.com/panphora/htmlclay/internal/jsonkeep"
+	"github.com/panphora/htmlclay/internal/pathtree"
 )
 
 const (
 	fileVersion = 1
 	AnswerAllow = "allow"
 	AnswerNever = "never"
+	// AnswerAllowCommand and AnswerNeverCommand answer for Row.Command only. An
+	// HTML Clay from before they existed keeps such a row and allows nothing
+	// from it, because it knows only the two answers above.
+	AnswerAllowCommand = "allow-command"
+	AnswerNeverCommand = "never-command"
 	// maxRan is how many programs a row remembers having run.
 	maxRan = 50
 )
 
-// Row is the answer for one page. Mark is the page's download-mark digest when
-// the person answered, so a new download over the page asks again. Code is the
-// page's code hash at its last run and Edited is an edit from outside HTML
-// Clay seen since the answer; Ran lists the programs run since.
+// Row is one answer. Path is an HTML file, or a folder when Folder is set, and
+// for an any-command answer about a trusted folder. Command is the program's full
+// path and then its exact arguments, or nothing when the answer is for any
+// command. Tree says a folder's answer reaches its subfolders too.
+//
+// Mark is the page's download-mark digest when the person answered, so a new
+// download over the page asks again. Code is the page's code hash at its last
+// run and Edited is an edit from outside HTML Clay seen since the answer; Ran
+// lists the programs run since. Only an any-command row carries those three.
 type Row struct {
-	ID     string   `json:"id"`
-	Path   string   `json:"path"`
-	Name   string   `json:"name"`
-	Answer string   `json:"answer"`
-	Owner  string   `json:"owner"`
-	Typed  bool     `json:"typed,omitempty"`
-	Mark   string   `json:"mark,omitempty"`
-	At     string   `json:"at"`
-	Code   string   `json:"code,omitempty"`
-	Edited bool     `json:"edited,omitempty"`
-	Ran    []string `json:"ran,omitempty"`
-	extra  map[string]json.RawMessage
+	ID      string   `json:"id"`
+	Path    string   `json:"path"`
+	Name    string   `json:"name"`
+	Answer  string   `json:"answer"`
+	Owner   string   `json:"owner"`
+	Typed   bool     `json:"typed,omitempty"`
+	Mark    string   `json:"mark,omitempty"`
+	At      string   `json:"at"`
+	Code    string   `json:"code,omitempty"`
+	Edited  bool     `json:"edited,omitempty"`
+	Ran     []string `json:"ran,omitempty"`
+	Command []string `json:"command,omitempty"`
+	Folder  bool     `json:"folder,omitempty"`
+	Tree    bool     `json:"tree,omitempty"`
+	extra   map[string]json.RawMessage
+}
+
+// Allows reports an answer that lets something run.
+func (r Row) Allows() bool { return r.Answer == AnswerAllow || r.Answer == AnswerAllowCommand }
+
+// valid reports a row this version understands in full. Anything else is kept
+// as it was and answers nothing.
+func (r Row) valid() bool {
+	if r.Path == "" || r.ID != IDForCommand(r.Path, r.Command) {
+		return false
+	}
+	switch r.Answer {
+	case AnswerAllow, AnswerNever:
+		return len(r.Command) == 0 && !r.Folder && !r.Tree
+	case AnswerAllowCommand, AnswerNeverCommand:
+		return len(r.Command) > 0 && filepath.IsAbs(r.Command[0]) && (r.Folder || !r.Tree)
+	}
+	return false
+}
+
+// holds reports whether a folder row's folder holds the HTML file at path.
+func (r Row) holds(path string) bool {
+	return r.Folder && (filepath.Dir(path) == r.Path || r.Tree && path != r.Path && pathtree.Inside(r.Path, path))
+}
+
+func (r Row) clone() Row {
+	r.Ran, r.Command = slices.Clone(r.Ran), slices.Clone(r.Command)
+	return r
 }
 
 func (r *Row) UnmarshalJSON(data []byte) error {
@@ -80,9 +123,19 @@ type Store struct {
 	err error
 }
 
-// IDFor is a page's id: "page-" and 16 hex digits of its path's SHA-256.
-func IDFor(path string) string {
-	sum := sha256.Sum256([]byte(path))
+// IDFor is the id of the any-command answer for path: "page-" and 16 hex digits
+// of the path's SHA-256.
+func IDFor(path string) string { return IDForCommand(path, nil) }
+
+// IDForCommand is the id of the answer for path about one command line, or
+// IDFor(path) when command is empty.
+func IDForCommand(path string, command []string) string {
+	key := []byte(path)
+	if len(command) > 0 {
+		line, _ := json.Marshal(command) // strings always marshal
+		key = append(append(key, 0), line...)
+	}
+	sum := sha256.Sum256(key)
 	return "page-" + hex.EncodeToString(sum[:8])
 }
 
@@ -108,7 +161,7 @@ func Open(configDir string) *Store {
 	}
 	for _, raw := range f.Pages {
 		var r Row
-		if json.Unmarshal(raw, &r) == nil && r.Path != "" && r.ID == IDFor(r.Path) && (r.Answer == AnswerAllow || r.Answer == AnswerNever) {
+		if json.Unmarshal(raw, &r) == nil && r.valid() {
 			s.rows = append(s.rows, r)
 		} else {
 			s.kept = append(s.kept, raw)
@@ -127,56 +180,136 @@ func (s *Store) Err() error {
 	return s.err
 }
 
-// Get is the row for the page at path.
-func (s *Store) Get(path string) (Row, bool) {
+// Get is the any-command row for path.
+func (s *Store) Get(path string) (Row, bool) { return s.ByID(IDFor(path)) }
+
+// ByID is the row with id.
+func (s *Store) ByID(id string) (Row, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if i := s.index(path); i >= 0 {
-		r := s.rows[i]
-		r.Ran = slices.Clone(r.Ran)
-		return r, true
+	if i := s.index(id); i >= 0 {
+		return s.rows[i].clone(), true
 	}
 	return Row{}, false
 }
 
-// Rows is every row, by name and then path.
+// Query is one HTML file about to run one command.
+type Query struct {
+	Path string
+	// Command is the program's full path and its arguments, or nothing for a run
+	// that only an any-command answer may cover.
+	Command []string
+	// Anchor is the trusted folder whose pages all share the page's address, or
+	// nothing. Pages at one address can act as each other, so there an Allow
+	// counts only when it is for the whole folder.
+	Anchor string
+	// Folders says an Allow for a folder may cover this HTML file. It is false
+	// for a file from elsewhere, which asks for itself.
+	Folders bool
+}
+
+// Decide is the row that answers q. The nearest place wins: the HTML file
+// itself, then its folder, then each folder above. In one place a Never beats an
+// Allow, and an answer for this command beats one for any command.
+func (s *Store) Decide(q Query) (Row, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	best := -1
+	for i, r := range s.rows {
+		if q.reads(r) && (best < 0 || beats(r, s.rows[best])) {
+			best = i
+		}
+	}
+	if best < 0 {
+		return Row{}, false
+	}
+	return s.rows[best].clone(), true
+}
+
+// beats compares two rows that both answer one query, so their paths are the
+// HTML file or folders above it, and the longer path is the nearer one.
+func beats(a, b Row) bool {
+	switch {
+	case len(a.Path) != len(b.Path):
+		return len(a.Path) > len(b.Path)
+	case a.Allows() != b.Allows():
+		return !a.Allows()
+	}
+	return len(a.Command) > 0 && len(b.Command) == 0
+}
+
+func (q Query) reads(r Row) bool {
+	switch {
+	case len(r.Command) > 0 && !slices.Equal(r.Command, q.Command):
+		return false
+	case r.Path == q.Path && !r.Folder:
+		return !r.Allows() || q.Anchor == ""
+	case len(r.Command) == 0:
+		return q.Anchor != "" && r.Path == q.Anchor
+	case !r.holds(q.Path):
+		return false
+	case !r.Allows():
+		return true
+	case q.Anchor != "":
+		return r.Tree && pathtree.Inside(r.Path, q.Anchor)
+	}
+	return q.Folders
+}
+
+// MayRun reports whether any Allow, for any command, could cover the HTML file
+// at path: its own, or one for a folder above it.
+func (s *Store) MayRun(path string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.ContainsFunc(s.rows, func(r Row) bool {
+		return r.Allows() && (r.Path == path || r.holds(path) || len(r.Command) == 0 && pathtree.Inside(r.Path, path))
+	})
+}
+
+// Rows is every row, by name, then path, then command.
 func (s *Store) Rows() []Row {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	out := make([]Row, len(s.rows))
 	for i, r := range s.rows {
-		r.Ran = slices.Clone(r.Ran)
-		out[i] = r
+		out[i] = r.clone()
 	}
 	slices.SortFunc(out, func(a, b Row) int {
 		if c := strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)); c != 0 {
 			return c
 		}
-		return strings.Compare(a.Path, b.Path)
+		if c := strings.Compare(a.Path, b.Path); c != 0 {
+			return c
+		}
+		return slices.Compare(a.Command, b.Command)
 	})
 	return out
 }
 
-// Put stores the answer r for r.Path, replacing the page's row.
+// Put stores the answer r, replacing the one for the same path and command.
 func (s *Store) Put(r Row) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.err != nil {
 		return s.err
 	}
-	r.ID = IDFor(r.Path)
+	r = r.clone()
+	r.ID = IDForCommand(r.Path, r.Command)
+	if !r.valid() {
+		return fmt.Errorf("pagegrants: %q is not an answer for %s", r.Answer, r.Path)
+	}
 	rows := slices.Clone(s.rows)
-	if i := s.index(r.Path); i >= 0 {
+	if i := s.index(r.ID); i >= 0 {
 		rows[i] = r
 	} else {
 		rows = append(rows, r)
 	}
-	// The person's new answer replaces a later version's row for the page too.
+	// The person's new answer replaces a later version's row for the same thing.
 	kept := slices.DeleteFunc(slices.Clone(s.kept), func(raw json.RawMessage) bool {
 		var k struct {
-			Path string `json:"path"`
+			ID string `json:"id"`
 		}
-		return json.Unmarshal(raw, &k) == nil && k.Path == r.Path
+		return json.Unmarshal(raw, &k) == nil && k.ID == r.ID
 	})
 	if err := s.writeAll(rows, kept); err != nil {
 		return err
@@ -186,8 +319,8 @@ func (s *Store) Put(r Row) error {
 }
 
 // Rebind moves the rows at or under from to the same place under to, when
-// HTML Clay itself renames or moves a page or a folder of pages. A row already
-// at the new path gives way to the moved one.
+// HTML Clay itself renames or moves a page or a folder of pages. Rows already at
+// a new path give way to the moved ones. A row's command keeps its program's path.
 func (s *Store) Rebind(from, to string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -210,7 +343,7 @@ func (s *Store) Rebind(from, to string) error {
 		switch {
 		case moved[i]:
 			r.Path = to + strings.TrimPrefix(r.Path, from)
-			r.ID, r.Name = IDFor(r.Path), filepath.Base(r.Path)
+			r.ID, r.Name = IDForCommand(r.Path, r.Command), filepath.Base(r.Path)
 		case movedTo[r.Path]:
 			continue
 		}
@@ -230,7 +363,7 @@ func (s *Store) Delete(id string) (Row, bool, error) {
 	if s.err != nil {
 		return Row{}, false, s.err
 	}
-	i := slices.IndexFunc(s.rows, func(r Row) bool { return r.ID == id })
+	i := s.index(id)
 	if i < 0 {
 		return Row{}, false, nil
 	}
@@ -253,12 +386,11 @@ func (s *Store) NoteRun(path, program, code string, ownWrite bool) (notice bool,
 	if s.err != nil {
 		return false, s.err
 	}
-	i := s.index(path)
+	i := s.index(IDFor(path))
 	if i < 0 {
 		return false, nil
 	}
-	r := s.rows[i]
-	r.Ran = slices.Clone(r.Ran)
+	r := s.rows[i].clone()
 	changed := false
 	if code != "" && code != r.Code {
 		if r.Code != "" && !ownWrite {
@@ -287,8 +419,8 @@ func (s *Store) NoteRun(path, program, code string, ownWrite bool) (notice bool,
 	return notice, nil
 }
 
-func (s *Store) index(path string) int {
-	return slices.IndexFunc(s.rows, func(r Row) bool { return r.Path == path })
+func (s *Store) index(id string) int {
+	return slices.IndexFunc(s.rows, func(r Row) bool { return r.ID == id })
 }
 
 func (s *Store) write(rows []Row) error {

@@ -17,6 +17,7 @@ import (
 	"sync"
 
 	"github.com/panphora/htmlclay/internal/jsonkeep"
+	"github.com/panphora/htmlclay/internal/pathtree"
 )
 
 const (
@@ -179,7 +180,7 @@ func (s *Store) MatchForPath(serviceID, canonPath string) (Row, bool) {
 			continue
 		}
 		dir, ok := strings.CutPrefix(r.CallerOrigin, "folder:")
-		if !ok || !inside(dir, canonPath) {
+		if !ok || !pathtree.Inside(dir, canonPath) {
 			continue
 		}
 		if best < 0 || len(filepath.Clean(dir)) > at {
@@ -339,7 +340,7 @@ func (s *Store) HasActiveGrantForPath(canonPath string) bool {
 		}
 		if dir, ok := strings.CutPrefix(r.CallerOrigin, "folder:"); ok {
 			if r.Recursive {
-				if inside(dir, canonPath) {
+				if pathtree.Inside(dir, canonPath) {
 					return true
 				}
 			} else if filepath.Clean(filepath.Dir(canonPath)) == filepath.Clean(dir) {
@@ -348,22 +349,6 @@ func (s *Store) HasActiveGrantForPath(canonPath string) bool {
 		}
 	}
 	return false
-}
-
-// inside reports whether path is at or under dir, so /a/bc is not inside /a/b.
-func inside(dir, path string) bool {
-	if dir == "" || path == "" {
-		return false
-	}
-	dir, path = filepath.Clean(dir), filepath.Clean(path)
-	if path == dir {
-		return true
-	}
-	rel, err := filepath.Rel(dir, path)
-	if err != nil {
-		return false
-	}
-	return rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
 func sorted(rows []Row) []Row {

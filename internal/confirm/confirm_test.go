@@ -543,6 +543,20 @@ func TestTypedAnswerNeedsThePhrase(t *testing.T) {
 		t.Fatalf("reply = %+v, %v", res.reply, res.err)
 	}
 
+	// One command for a file from elsewhere: both Allows need the phrase, and
+	// going on to the any-command question does not.
+	one := h.ask(context.Background(), Ask{Kind: "runCommand", Typed: true, Answers: []string{"deny", "allow-file", "allow-folder", "any-command"}})
+	c := h.awaitOne()
+	for _, choice := range []string{"allow-file", "allow-folder"} {
+		if err := h.r.Answer(c.ID, c.Revision, choice, "", ""); !errors.Is(err, ErrPhrase) {
+			t.Fatalf("%s without the phrase answered %v, want ErrPhrase", choice, err)
+		}
+	}
+	if err := h.r.Answer(c.ID, c.Revision, "any-command", "", ""); err != nil {
+		t.Fatalf("any-command: %v", err)
+	}
+	h.awaitAsk(one)
+
 	plain := h.ask(context.Background(), Ask{Kind: "appPower", Answers: []string{"deny", "allow"}})
 	q := h.awaitOne()
 	if err := h.r.Answer(q.ID, q.Revision, "allow", "", "words"); !errors.Is(err, ErrBadText) {

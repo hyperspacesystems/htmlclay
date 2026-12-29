@@ -67,7 +67,7 @@ public enum PanelControls {
     public static func waitingTitle(_ item: WaitingItem, request: ProgramRequest?, appsAvailable: Bool, programLine: String) -> String {
         if appsAvailable { return item.title }
         switch request?.kind {
-        case .installApp, .appPower, .appCodeChange, .appFullAccess, .appUnpinned, .claimDocument: return item.title
+        case .installApp, .appPower, .appCodeChange, .appFullAccess, .appUnpinned, .claimDocument, .runCommand: return item.title
         default: return programLine
         }
     }

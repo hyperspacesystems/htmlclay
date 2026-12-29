@@ -65,7 +65,10 @@ func pageRef(page, root string) pagecall.Ref {
 // callPage is one page call, decoded.
 func callPage(t *testing.T, a *app, ref pagecall.Ref, body string) map[string]any {
 	t.Helper()
-	status, raw := a.pageCall(context.Background(), ref, []byte(body))
+	// A question no test step answers ends the call as dismissed.
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	status, raw := a.pageCall(ctx, ref, []byte(body))
 	if status != 200 {
 		t.Fatalf("page call answered %d: %s", status, raw)
 	}
@@ -87,6 +90,16 @@ func runPage(t *testing.T, a *app, page, root, id string, argv ...string) map[st
 		t.Fatal(err)
 	}
 	return callPage(t, a, pageRef(page, root), string(body))
+}
+
+// onlyGrant is the id of the one answer Settings lists.
+func onlyGrant(t *testing.T, a *app) string {
+	t.Helper()
+	grants := a.pageGrantFacts()
+	if len(grants) != 1 {
+		t.Fatalf("Settings lists %+v, want one answer", grants)
+	}
+	return grants[0].ID
 }
 
 // pageEventsFor listens to the page's events until stop is called, and hands
@@ -202,7 +215,7 @@ func TestPageRunAsksOnceThenRunsAndStreams(t *testing.T) {
 	lines, stop := pageEventsFor(t, a, page)
 	defer stop()
 
-	asked := answerAsks(t, a, askStep{appcore.RequestAppFullAccess, "allow", ""})
+	asked := answerAsks(t, a, askStep{appcore.RequestRunCommand, "allow-file", ""})
 	reply := runPage(t, a, page, "", "0000000000000001", "printf", "hi")
 	if reply["ok"] != true {
 		t.Fatalf("run = %v, want ok", reply)
@@ -212,8 +225,8 @@ func TestPageRunAsksOnceThenRunsAndStreams(t *testing.T) {
 		t.Fatalf("run = %v, want the run id back", reply)
 	}
 	q := <-asked
-	if q.Program != pagegrants.IDFor(page) || q.Typed {
-		t.Fatalf("the question is %+v, want the page's id and no typed phrase", q)
+	if !filepath.IsAbs(strings.TrimSuffix(q.Action, " hi")) || q.Target != "printf" || q.Typed {
+		t.Fatalf("the question is %+v, want the program's full path with its arguments, and no typed phrase", q)
 	}
 
 	out := nextEvent(t, lines, "stdout")
@@ -234,27 +247,41 @@ func TestPageRunAsksOnceThenRunsAndStreams(t *testing.T) {
 		t.Fatalf("result = %v, want the stdout it printed", res)
 	}
 
-	second := runPage(t, a, page, "", "0000000000000002", "printf", "again")
+	second := runPage(t, a, page, "", "0000000000000002", "printf", "hi")
 	if second["ok"] != true {
 		t.Fatalf("the second run = %v, want it to run on the kept answer", second)
 	}
 	noQuestion(t, a)
 }
 
-// TestNeverRefusesWithoutAsking keeps a never answer.
+// TestNeverRefusesWithoutAsking keeps a never answer, for one command and for
+// any. Bug: a Never for one tool turning off the page's other tools, or a page
+// told it may ask when the person said never to all of them.
 func TestNeverRefusesWithoutAsking(t *testing.T) {
 	a, page := pageTestApp(t)
 
-	answerAsks(t, a, askStep{appcore.RequestAppFullAccess, "never", ""})
+	answerAsks(t, a, askStep{appcore.RequestRunCommand, "never", ""})
 	reply := runPage(t, a, page, "", "0000000000000001", "printf", "hi")
 	if reply["code"] != "never" {
 		t.Fatalf("run = %v, want never", reply)
 	}
-	if use := callPage(t, a, pageRef(page, ""), `{"method":"use"}`); use["code"] != "never" {
-		t.Fatalf("use = %v, want never", use)
+	if use := callPage(t, a, pageRef(page, ""), `{"method":"use"}`); use["ok"] != true {
+		t.Fatalf("use after a Never for one command = %v, want ok", use)
 	}
-	if third := runPage(t, a, page, "", "0000000000000002", "printf", "hi"); third["code"] != "never" {
-		t.Fatalf("the third run = %v, want never", third)
+	if again := runPage(t, a, page, "", "0000000000000002", "printf", "hi"); again["code"] != "never" {
+		t.Fatalf("the second run = %v, want never", again)
+	}
+	noQuestion(t, a)
+
+	answerAsks(t, a, askStep{appcore.RequestRunCommand, "any-command", ""}, askStep{appcore.RequestAppFullAccess, "never", ""})
+	if reply := runPage(t, a, page, "", "0000000000000003", "printf", "other"); reply["code"] != "never" {
+		t.Fatalf("run = %v, want never", reply)
+	}
+	if use := callPage(t, a, pageRef(page, ""), `{"method":"use"}`); use["code"] != "never" {
+		t.Fatalf("use after a Never for any command = %v, want never", use)
+	}
+	if third := runPage(t, a, page, "", "0000000000000004", "printf", "third"); third["code"] != "never" {
+		t.Fatalf("a third command = %v, want never", third)
 	}
 	noQuestion(t, a)
 }
@@ -265,7 +292,7 @@ func TestNeverRefusesWithoutAsking(t *testing.T) {
 // shared folder runs under the person's old answer.
 func TestASharedFolderSwitchTurnsPageCommandsOff(t *testing.T) {
 	a, page := pageTestApp(t)
-	answerAsks(t, a, askStep{appcore.RequestAppFullAccess, "allow", ""})
+	answerAsks(t, a, askStep{appcore.RequestRunCommand, "allow-file", ""})
 	if reply := runPage(t, a, page, "", "0000000000000001", "printf", "hi"); reply["ok"] != true {
 		t.Fatalf("run = %v, want ok", reply)
 	}
@@ -296,7 +323,7 @@ func TestADownloadedPageAsksTheTypedQuestion(t *testing.T) {
 	a, page := pageTestApp(t)
 	markDownloaded(t, page)
 
-	asked := answerAsks(t, a, askStep{appcore.RequestAppFullAccess, "allow", confirm.TypedPhrase})
+	asked := answerAsks(t, a, askStep{appcore.RequestRunCommand, "allow-file", confirm.TypedPhrase})
 	reply := runPage(t, a, page, "", "0000000000000001", "printf", "hi")
 	if reply["ok"] != true {
 		t.Fatalf("run = %v, want ok", reply)
@@ -311,13 +338,13 @@ func TestADownloadedPageAsksTheTypedQuestion(t *testing.T) {
 func TestANewDownloadOverAnAnsweredPageAsksAgain(t *testing.T) {
 	a, page := pageTestApp(t)
 
-	answerAsks(t, a, askStep{appcore.RequestAppFullAccess, "allow", ""})
+	answerAsks(t, a, askStep{appcore.RequestRunCommand, "allow-file", ""})
 	if reply := runPage(t, a, page, "", "0000000000000001", "printf", "hi"); reply["ok"] != true {
 		t.Fatalf("run = %v, want ok", reply)
 	}
 	markDownloaded(t, page)
 
-	asked := answerAsks(t, a, askStep{appcore.RequestAppFullAccess, "allow", confirm.TypedPhrase})
+	asked := answerAsks(t, a, askStep{appcore.RequestRunCommand, "allow-file", confirm.TypedPhrase})
 	if reply := runPage(t, a, page, "", "0000000000000002", "printf", "hi"); reply["ok"] != true {
 		t.Fatalf("run after a new download = %v, want ok", reply)
 	}
@@ -332,7 +359,7 @@ func TestARunOutlivesItsTabAndStopsAtQuit(t *testing.T) {
 	a, page := pageTestApp(t)
 	lines, stop := pageEventsFor(t, a, page)
 
-	answerAsks(t, a, askStep{appcore.RequestAppFullAccess, "allow", ""})
+	answerAsks(t, a, askStep{appcore.RequestRunCommand, "allow-file", ""})
 	argv := sleepCmd(t)
 	reply := runPage(t, a, page, "", "0000000000000001", argv...)
 	if reply["ok"] != true {
@@ -356,7 +383,7 @@ func TestARunOutlivesItsTabAndStopsAtQuit(t *testing.T) {
 	}
 	found := false
 	for _, now := range a.runningNowFacts() {
-		if now.AppID == pagegrants.IDFor(page) && now.ID == "0000000000000001" {
+		if now.AppID == onlyGrant(t, a) && now.ID == "0000000000000001" {
 			found = true
 		}
 	}
@@ -393,13 +420,13 @@ func TestStopInRunningNowStopsThePageRun(t *testing.T) {
 	lines, stop := pageEventsFor(t, a, page)
 	defer stop()
 
-	answerAsks(t, a, askStep{appcore.RequestAppFullAccess, "allow", ""})
+	answerAsks(t, a, askStep{appcore.RequestRunCommand, "allow-file", ""})
 	argv := sleepCmd(t)
 	if reply := runPage(t, a, page, "", "0000000000000001", argv...); reply["ok"] != true {
 		t.Fatalf("run = %v, want ok", reply)
 	}
 
-	if refusal := a.runAppEffect(appcore.Effect{Type: "app.stop", DocumentID: pagegrants.IDFor(page), Key: "0000000000000001"}); refusal != nil {
+	if refusal := a.runAppEffect(appcore.Effect{Type: "app.stop", DocumentID: onlyGrant(t, a), Key: "0000000000000001"}); refusal != nil {
 		t.Fatalf("app.stop for a page run refused: %+v", refusal)
 	}
 	exit := nextEvent(t, lines, "exit")
@@ -409,19 +436,24 @@ func TestStopInRunningNowStopsThePageRun(t *testing.T) {
 }
 
 // TestRemovingAPagesAnswerStopsItsRunsAndAsksAgain stops the runs and forgets
-// the answer.
+// the answer. Bug: a run starting on an answer that is already gone.
 func TestRemovingAPagesAnswerStopsItsRunsAndAsksAgain(t *testing.T) {
 	a, page := pageTestApp(t)
 	lines, stop := pageEventsFor(t, a, page)
 	defer stop()
 
-	answerAsks(t, a, askStep{appcore.RequestAppFullAccess, "allow", ""})
+	answerAsks(t, a, askStep{appcore.RequestRunCommand, "allow-file", ""})
 	argv := sleepCmd(t)
 	if reply := runPage(t, a, page, "", "0000000000000001", argv...); reply["ok"] != true {
 		t.Fatalf("run = %v, want ok", reply)
 	}
-	if err := a.pageCommands().revoke(pagegrants.IDFor(page)); err != nil {
+	grant := onlyGrant(t, a)
+	if err := a.pageCommands().revoke(grant); err != nil {
 		t.Fatalf("revoke: %v", err)
+	}
+	// A run the gate let through just before Remove starts nothing after it.
+	if _, code := a.pageCommands().start(page, "0000000000000009", grant, runCall{}, false); code != "dismissed" {
+		t.Fatalf("a run let through before Remove answered %q, want dismissed", code)
 	}
 	if exit := nextEvent(t, lines, "exit"); exit.End != "revoked" {
 		t.Fatalf("exit event = %+v, want end revoked", exit)
@@ -430,7 +462,7 @@ func TestRemovingAPagesAnswerStopsItsRunsAndAsksAgain(t *testing.T) {
 		t.Fatalf("Settings still lists %+v", grants)
 	}
 
-	asked := answerAsks(t, a, askStep{appcore.RequestAppFullAccess, "allow", ""})
+	asked := answerAsks(t, a, askStep{appcore.RequestRunCommand, "allow-file", ""})
 	if reply := runPage(t, a, page, "", "0000000000000002", "printf", "hi"); reply["ok"] != true {
 		t.Fatalf("run after Remove = %v, want ok", reply)
 	}
@@ -491,7 +523,7 @@ func TestAPageWithAnUnpinnableOutsideScriptCannotRunCommands(t *testing.T) {
 	if err := os.WriteFile(page, []byte(`<script src="https://clayjs.com/v1/clay.js?plugins=cms"></script><script src="lib.js"></script>`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	asked := answerAsks(t, a, askStep{appcore.RequestAppFullAccess, "allow", ""})
+	asked := answerAsks(t, a, askStep{appcore.RequestRunCommand, "allow-file", ""})
 	if reply := runPage(t, a, page, "", "0000000000000002", "printf", "hi"); reply["ok"] != true {
 		t.Fatalf("a run with ClayJS's tag and the page's own script = %v, want it to ask and run", reply)
 	}
@@ -574,7 +606,7 @@ func TestADownloadedPageInAServedFolderAsksToClaimItFirst(t *testing.T) {
 	a.pageGate().ClearQuiet()
 	asked = answerAsks(t, a,
 		askStep{appcore.RequestClaimDocument, "allow", confirm.TypedPhrase},
-		askStep{appcore.RequestAppFullAccess, "allow", ""},
+		askStep{appcore.RequestRunCommand, "allow-file", ""},
 	)
 	if reply := runPage(t, a, page, folder, "0000000000000003", "printf", "hi"); reply["ok"] != true {
 		t.Fatalf("run after claiming other.html = %v, want ok", reply)
@@ -584,13 +616,13 @@ func TestADownloadedPageInAServedFolderAsksToClaimItFirst(t *testing.T) {
 	}
 
 	markDownloaded(t, page)
-	if err := a.pageCommands().revoke(pagegrants.IDFor(page)); err != nil {
+	if err := a.pageCommands().revoke(onlyGrant(t, a)); err != nil {
 		t.Fatal(err)
 	}
 	a.pageGate().InvalidateFolders()
 	done := make(chan map[string]any, 1)
 	go func() { done <- runPage(t, a, page, folder, "0000000000000004", "printf", "hi") }()
-	pageAsk := answerAsks(t, a, askStep{appcore.RequestAppFullAccess, "allow", confirm.TypedPhrase})
+	pageAsk := answerAsks(t, a, askStep{appcore.RequestRunCommand, "allow-file", confirm.TypedPhrase})
 	select {
 	case reply := <-done:
 		if reply["ok"] != true {
@@ -642,7 +674,7 @@ func TestAnUnansweredPageFetchesNothing(t *testing.T) {
 	if err := os.WriteFile(page, []byte(`<script src="`+site.URL+`/lib.js"></script>`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	asked := answerAsks(t, a, askStep{appcore.RequestAppFullAccess, "deny", ""})
+	asked := answerAsks(t, a, askStep{appcore.RequestRunCommand, "deny", ""})
 	if reply := runPage(t, a, page, "", "0000000000000001", "printf", "hi"); reply["code"] != "dismissed" {
 		t.Fatalf("run = %v, want dismissed", reply)
 	}
@@ -661,7 +693,7 @@ func TestQuitSendsEachRunsExitBeforeTheStreamEnds(t *testing.T) {
 	lines, stop := pageEventsFor(t, a, page)
 	defer stop()
 
-	answerAsks(t, a, askStep{appcore.RequestAppFullAccess, "allow", ""})
+	answerAsks(t, a, askStep{appcore.RequestRunCommand, "allow-file", ""})
 	if reply := runPage(t, a, page, "", "0000000000000001", sleepCmd(t)...); reply["ok"] != true {
 		t.Fatalf("run = %v, want ok", reply)
 	}
