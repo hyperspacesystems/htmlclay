@@ -54,6 +54,9 @@ func (h *Host) DashboardAPI() http.Handler {
 				writeServiceUnavailable(w, r, "service-unavailable")
 			},
 		}
+		if r.URL.Path == "/api/events" {
+			keepStreamOpen(w)
+		}
 		proxy.ServeHTTP(w, r)
 	})
 }

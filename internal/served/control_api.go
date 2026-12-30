@@ -126,6 +126,20 @@ func (r *controlRoot) rememberPage(rel string) {
 	}
 }
 
+// noteHeard remembers bytes of a page that HTML Clay's app was told of.
+func (r *controlRoot) noteHeard(rel string, stored []byte) {
+	if r.commit == nil || r.commit.store == nil {
+		return
+	}
+	filePath, err := r.commit.resolveWrite(rel)
+	if err != nil {
+		return
+	}
+	if logical, err := logicalBytes(r.baseDir, rel, stored); err == nil {
+		r.commit.store.noteObserved(filePath, specwire.Etag(logical))
+	}
+}
+
 // observeOutside runs the service's observer on what the watcher saw, and
 // tells HTML Clay about a rebase it committed.
 func (r *controlRoot) observeOutside(event, rel string) {

@@ -1081,6 +1081,8 @@ func (d *dashboardApp) events(w http.ResponseWriter, r *http.Request) {
 	updates, unsubscribe := d.a.subscribe()
 	defer unsubscribe()
 
+	// The listener's write limit would end the stream after a minute.
+	_ = http.NewResponseController(w).SetWriteDeadline(time.Time{})
 	h := w.Header()
 	h.Set("Content-Type", "text/event-stream")
 	h.Set("Cache-Control", "no-store")

@@ -102,9 +102,9 @@ function removeAfterExit(t, child, dir) {
   });
 }
 
-async function startService(t, { attach = true, go = null, roots = [], env = {} } = {}) {
+async function startService(t, { attach = true, go = null, roots = [], env = {}, dataDir = null } = {}) {
   const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'htmlclay-roots-')));
-  const child = spawn(process.execPath, [MAIN, '--data-dir', path.join(tmp, 'data')], { stdio: ['pipe', 'pipe', 'inherit'], env: { ...process.env, ...env } });
+  const child = spawn(process.execPath, [MAIN, '--data-dir', dataDir ?? path.join(tmp, 'data')], { stdio: ['pipe', 'pipe', 'inherit'], env: { ...process.env, ...env } });
   removeAfterExit(t, child, tmp);
   let out = '';
   let buf = '';
@@ -156,7 +156,7 @@ async function startService(t, { attach = true, go = null, roots = [], env = {} 
     return dir;
   };
   const send = (message) => child.stdin.write(`${JSON.stringify(message)}\n`);
-  return { ready, secret, folder, tmp, send, line, output: () => out };
+  return { ready, secret, folder, tmp, send, line, output: () => out, child };
 }
 
 function call(s, method, pathname, { body, headers = {}, stream = false } = {}) {

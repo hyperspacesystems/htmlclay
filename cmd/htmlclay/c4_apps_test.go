@@ -1631,3 +1631,67 @@ func extractAttrValue(htmlText, attr string) string {
 	}
 	return rest[:end]
 }
+
+// Somebody has an app installed whose document is in a served folder, edits its code and opens it at once, for the first time
+// since HTML Clay started. Catches: the page load makes the served folder take the new code for what was there all along, so
+// the edit is never the person's own and the app asks about it, or keeps running the old code without a window.
+func TestAppEditedAndOpenedAtOnceIsAnOutsideEdit(t *testing.T) {
+	a, _, _ := htmlFileAppsTestApp(t)
+	t.Cleanup(a.closeHTMLFileApps)
+	dir := filepath.Join(a.rt.home, "served-at-once")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	a.served = served.NewHost(served.Options{
+		Assets:          assets.ProductFS(),
+		CompileTailwind: func(string) (string, error) { return "", nil },
+		InternalDir:     a.rt.configDir,
+		OnBeforeWrite:   a.noteBeforeOwnWrite,
+		OnExternalWrite: a.documentOutsideEdited,
+		AppServed:       a.appServed,
+		AppScripts:      a.projectAppScripts,
+	})
+	t.Cleanup(a.served.Close)
+	a.service.startControl()
+	if _, refusal, err := a.serveFolderNamed(dir, "servedatonce"); err != nil || refusal != nil {
+		t.Fatalf("serveFolderNamed: err=%v refusal=%+v", err, refusal)
+	}
+	doc := filepath.Join(dir, "stranger.htmlclay")
+	page := "<!DOCTYPE html><html><head><title>S</title><script>window.STEP = %d;</script></head><body><p>x</p></body></html>"
+	if err := os.WriteFile(doc, fmt.Appendf(nil, page, 1), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_ = stampExternalDownloadMark(t, doc, "dl-at-once")
+	a.served.Start()
+	a.startAppFileWatches()
+	go answerInstall(t, a, installAnswerInstall)
+	if err := a.installHTMLFileApp(doc); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(1500 * time.Millisecond)
+	rec, _ := a.htmlFileApps.store.ForDocument(doc)
+	docURL, refusal := a.documentURL(doc)
+	if refusal != nil {
+		t.Fatalf("documentURL: %+v", refusal)
+	}
+
+	next := fmt.Appendf(nil, page, 22222)
+	if err := os.WriteFile(doc, next, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(400 * time.Millisecond)
+	get := httptest.NewRequest(http.MethodGet, docURL, nil)
+	u, _ := url.Parse(docURL)
+	get.Host = u.Host
+	asAppWindow(a, get, rec.ID)
+	opened := httptest.NewRecorder()
+	a.serveHost(opened, get)
+	if opened.Code != http.StatusOK {
+		t.Fatalf("the app's page = %d", opened.Code)
+	}
+	code, _ := codeset.Of(next)
+	waitFor(t, "the edit to be the person's own", func() bool {
+		now, _ := a.htmlFileApps.store.Get(rec.ID)
+		return now.Code.Edited && slices.Contains(now.Code.Accepted, code.HashV2)
+	})
+}

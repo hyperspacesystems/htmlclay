@@ -12,8 +12,8 @@ import (
 // A proxied event stream outlives the listener's WriteTimeout: the host sets one,
 // and without keepStreamOpen the first write after it expires kills the connection.
 func TestKeepStreamOpenOutlivesWriteTimeout(t *testing.T) {
-	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		keepStreamOpen(w, r)
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		keepStreamOpen(w)
 		w.Header().Set("Content-Type", "text/event-stream")
 		for i := 0; i < 3; i++ {
 			if i > 0 {

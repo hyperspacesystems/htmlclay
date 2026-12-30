@@ -39,48 +39,59 @@ func nestedHost(t *testing.T, heard func(absPath string, data []byte)) (*Host, h
 	return host, handler, outer
 }
 
-// An installed app's own watch hears of an edit before the served folder does. Catches: the folder is not looked at, so
-// the app's new code is not asked about until the next full check, or the edit is told once more for each time it is heard.
-func TestLookAtHasTheServedFolderJudgeAnEdit(t *testing.T) {
+// An installed app's own watch hears of an edit before the served folder does. Catches: the folder is not looked at, so its
+// open tabs and the dashboard show the edit at the next full check; or the app is told of the edit once more for each
+// folder that serves the page; or an edit after it is taken for the one that was told.
+func TestLookAtHasTheServedFoldersShowAnEdit(t *testing.T) {
 	heard := make(chan string, 8)
 	host, _, dir := nestedHost(t, func(absPath string, data []byte) { heard <- filepath.Base(absPath) + " " + string(data) })
 	path := filepath.Join(dir, "apps", "calc.htmlclay")
-	if host.LookAt(path) {
-		t.Fatal("a host that watches nothing yet took over an edit")
-	}
 	host.Start()
 
-	next := "<!DOCTYPE html><html><body><p>two, and longer</p></body></html>"
-	watcherWrite(t, dir, "apps/calc.htmlclay", next)
-	select {
-	case got := <-heard:
-		t.Fatalf("the edit was heard with nobody asking: %s", got)
-	case <-time.After(2 * watchStability):
-	}
-	if !host.LookAt(path) || !host.LookAt(path) {
-		t.Fatal("a served page was not looked at")
-	}
-	told := 0
-	for wait := time.After(10 * time.Second); told < 2; told++ {
-		select {
-		case got := <-heard:
-			if got != "calc.htmlclay "+next {
-				t.Fatalf("heard %q", got)
+	next := []byte("<!DOCTYPE html><html><body><p>two, and longer</p></body></html>")
+	watcherWrite(t, dir, "apps/calc.htmlclay", string(next))
+	time.Sleep(2 * watchStability)
+	shown := func() (folders int) {
+		for _, root := range host.roots {
+			for _, rel := range []string{"calc.htmlclay", "apps/calc.htmlclay"} {
+				if hostRingHas(t, root.control.events, rel, "change") {
+					folders++
+				}
 			}
-		case <-wait:
-			t.Fatalf("the edit was heard %d times, want once from each folder that serves the page", told)
+		}
+		return folders
+	}
+	if shown() != 0 {
+		t.Fatal("the edit was found with nobody asking")
+	}
+	host.LookAt(path, next)
+	for deadline := time.Now().Add(10 * time.Second); shown() < 2; time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("%d of the 2 folders that serve the page show the edit", shown())
 		}
 	}
 	select {
 	case got := <-heard:
-		t.Fatalf("the edit was told again: %s", got)
+		t.Fatalf("the app was told again: %s", got)
 	case <-time.After(2 * watchStability):
+	}
+
+	host.LookAt(path, next)
+	watcherWrite(t, dir, "apps/calc.htmlclay", "<!DOCTYPE html><html><body><p>three, and longer still</p></body></html>")
+	host.LookAt(path, next)
+	for range 2 {
+		select {
+		case got := <-heard:
+			if !strings.Contains(got, "three") {
+				t.Fatalf("heard %q", got)
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatal("an edit right after the one that was told was not heard from both folders")
+		}
 	}
 
 	for _, other := range []string{filepath.Join(dir, "notes.txt"), filepath.Join(dir, ".git", "page.html"), filepath.Join(filepath.Dir(dir), "page.html")} {
-		if host.LookAt(other) {
-			t.Errorf("%s is no page of a served folder and was taken over", other)
-		}
+		host.LookAt(other, next)
 	}
 }
 

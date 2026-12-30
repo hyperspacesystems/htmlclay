@@ -25,24 +25,24 @@ const withDashboard = !process.argv.includes('--no-dashboard');
 
 const wait = (s) => new Promise((resolve) => setTimeout(resolve, s * 1000));
 
-// Every process as { pid, parent, seconds }. ps counts whole seconds on Linux, where a tick of /proc is 10 ms.
+// Every process as { pid, parent, name, seconds }. ps counts whole seconds on Linux, where a tick of /proc is 10 ms.
 const processes = {
   linux: () => readdirSync('/proc').filter((name) => /^\d+$/.test(name)).flatMap((name) => {
     try {
       const stat = readFileSync(`/proc/${name}/stat`, 'utf8');
       const field = stat.slice(stat.lastIndexOf(')') + 2).split(' ');
-      return [{ pid: Number(name), parent: Number(field[1]), seconds: (Number(field[11]) + Number(field[12])) / 100 }];
+      return [{ pid: Number(name), parent: Number(field[1]), name: stat.slice(stat.indexOf('(') + 1, stat.lastIndexOf(')')), seconds: (Number(field[11]) + Number(field[12])) / 100 }];
     } catch {
       return [];
     }
   }),
-  darwin: () => execFileSync('ps', ['-A', '-o', 'pid=,ppid=,time='], { encoding: 'utf8' }).trim().split('\n').map((line) => {
-    const [pid, parent, clock] = line.trim().split(/\s+/);
-    return { pid: Number(pid), parent: Number(parent), seconds: clock.split(/[:-]/).reduce((sum, part) => sum * 60 + Number(part), 0) };
+  darwin: () => execFileSync('ps', ['-A', '-o', 'pid=,ppid=,time=,comm='], { encoding: 'utf8' }).trim().split('\n').map((line) => {
+    const [pid, parent, clock, ...command] = line.trim().split(/\s+/);
+    return { pid: Number(pid), parent: Number(parent), name: path.basename(command.join(' ')), seconds: clock.split(/[:-]/).reduce((sum, part) => sum * 60 + Number(part), 0) };
   }),
   win32: () => JSON.parse(execFileSync('powershell', ['-NoProfile', '-Command',
-    'Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,KernelModeTime,UserModeTime | ConvertTo-Json -Compress'],
-  { encoding: 'utf8', maxBuffer: 64 << 20 })).map((p) => ({ pid: p.ProcessId, parent: p.ParentProcessId, seconds: (Number(p.KernelModeTime) + Number(p.UserModeTime)) / 1e7 })),
+    'Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,Name,KernelModeTime,UserModeTime | ConvertTo-Json -Compress'],
+  { encoding: 'utf8', maxBuffer: 64 << 20 })).map((p) => ({ pid: p.ProcessId, parent: p.ParentProcessId, name: p.Name, seconds: (Number(p.KernelModeTime) + Number(p.UserModeTime)) / 1e7 })),
 }[process.platform];
 
 function appProcesses(pid) {
@@ -62,9 +62,10 @@ async function measure(product, name) {
   const same = before.map((p) => p.pid).sort().join() === after.map((p) => p.pid).sort().join();
   const sum = (list) => list.reduce((total, p) => total + p.seconds, 0);
   const percent = (sum(after) - sum(before)) / elapsed * 100;
+  const each = after.map((p) => `${p.name} ${(p.seconds - (before.find((b) => b.pid === p.pid)?.seconds ?? 0)).toFixed(2)} s`).join(', ');
   const pass = percent < limit && same && after.length > (withDashboard ? 1 : 0);
   verdicts.push(pass);
-  console.log(`watcher-cpu ${process.platform} files=${files} folders=${folders} ${name}: ${percent.toFixed(3)}% of one core in ${after.length} processes over ${elapsed.toFixed(0)}s${same ? '' : ', a process started or ended'} ${pass ? 'PASS' : 'FAIL'}`);
+  console.log(`watcher-cpu ${process.platform} files=${files} folders=${folders} ${name}: ${percent.toFixed(3)}% of one core over ${elapsed.toFixed(0)}s (${each})${same ? '' : ', a process started or ended'} ${pass ? 'PASS' : 'FAIL'}`);
 }
 
 function request(product, address, headers) {

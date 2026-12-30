@@ -535,6 +535,7 @@ async function deleteRemote(engine, nodeId, entry, context) {
   if (!(await goneFromDisk(path.join(engine.syncFolder, rel)))) {
     return { action: A.NOOP, blocked: true };
   }
+  if (await engine.diskLeft(rel)) return { action: A.NOOP, blocked: true };
   // A folder is deleted against the version the decision was made from: the server refuses a
   // cascade when anything under the folder changed since.
   const decidedVersion = type === 'folder' && engine.protocol === 2 ? context.structureVersion : undefined;

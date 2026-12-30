@@ -188,7 +188,7 @@ module.exports = {
       // server: a node the local disk lost is downloaded instead. Nor may a pass
       // delete anything under a folder it is restoring, or under the root's
       // uploads folder: a missing attachment is always restored by download.
-      bootstrap: this.bootstrapPass === true || this.isUnderRestoredFolder(rel) || isUnderLockedFolder(rel) ||
+      bootstrap: this.bootstrapPass === true || this.isUnderRestoredFolder(rel) || isUnderLockedFolder(rel) || this.comesBack(rel) ||
         (key !== null && this.movedRemotely && this.movedRemotely.has(key)),
       recheck: this.recheckPass === true
     });
@@ -402,7 +402,7 @@ module.exports = {
         listed.add(nid);
         const remote = this.remoteViewOf(node);
         listedPaths.add(remote.path);
-        if (handled.has(nid)) continue;
+        if (handled.has(nid) || this.isAway(remote.path)) continue;
         const known = this.repo.get(nid);
         if (known && known.path && this.passLeavesToLiveJob(known.path)) continue;
 
@@ -419,7 +419,7 @@ module.exports = {
       // while we were offline, or a folder to forget (never to trash).
       if (this.lastSyncedAt) {
         for (const [nid, entry] of [...this.repo]) {
-          if (listed.has(nid) || !entry.path) continue;
+          if (listed.has(nid) || !entry.path || this.isAway(entry.path)) continue;
 
           if (typeFor(entry, entry.path) !== 'site') continue; // the upload pass owns uploads, the folder pass owns folders
 
@@ -507,7 +507,7 @@ module.exports = {
     // Its folder's move failed this pass: the file stays where it is until the folder moves.
     if (this.pathUnresolved && this.pathUnresolved.has(nid)) return;
     const entry = map.get(nid);
-    if (!entry || entry.path === relativePath) return;
+    if (!entry || entry.path === relativePath || this.isAway(relativePath)) return;
 
     const knownPath = entry.path;
     // A teammate moved a node this disk no longer has at its old path: restore, never delete.
@@ -695,7 +695,7 @@ module.exports = {
         listed.add(nid);
         const remote = this.remoteViewOf(node);
         listedPaths.add(remote.path);
-        if (handled.has(nid)) continue;
+        if (handled.has(nid) || this.isAway(remote.path)) continue;
         const known = this.repo.get(nid);
         if (known && known.path && this.passLeavesToLiveJob(known.path)) continue;
 
@@ -711,7 +711,7 @@ module.exports = {
 
       if (this.lastSyncedAt) {
         for (const [nid, entry] of [...this.repo]) {
-          if (listed.has(nid) || !entry.path) continue;
+          if (listed.has(nid) || !entry.path || this.isAway(entry.path)) continue;
           if (typeFor(entry, entry.path) !== 'upload') continue; // the site pass owns the rest
 
           plan.push(await this.decideNode({
@@ -804,6 +804,7 @@ module.exports = {
         if (this.pathUnresolved.has(String(nid))) continue;
         const entry = map.get(nid) || snapshot;
         // A folder under one this pass restores comes back with it, held or not.
+        if (this.isAway(entry.path)) continue;
         if (this.holdsPath(entry.path) && !restoring.some((parent) => entry.path.startsWith(parent + '/'))) continue;
         const node = listed.get(nid);
 
@@ -819,6 +820,7 @@ module.exports = {
         // A directory this disk no longer has is restored at the server's path with its subtree.
         const remotePath = relPathOf(node);
         if (remotePath !== entry.path) {
+          if (this.isAway(remotePath)) continue;
           const missing = (await this.localDirState(entry.path)) === 'absent' && (await this.localDirState(remotePath)) === 'absent';
           try {
             await this.applyRemotePath(nid, entry, this.remoteViewOf(node), true);
@@ -863,7 +865,7 @@ module.exports = {
           complete,
           bootstrap,
           firstPass,
-          remoteChanged: underRestore || underLocked || isLockedFolder(entry.path) || this.folderSubtreeChangedRemotely(entry.path, allServerNodes)
+          remoteChanged: underRestore || underLocked || this.comesBack(entry.path) || isLockedFolder(entry.path) || this.folderSubtreeChangedRemotely(entry.path, allServerNodes)
         });
         if (decision.action === A.DELETE_REMOTE) deleting.push(entry.path);
         if (decision.action === A.DOWNLOAD) restoring.push(entry.path);
@@ -923,6 +925,7 @@ module.exports = {
    * A recheck decides every path itself: what the job saw was measured against another folder.
    */
   passLeavesToLiveJob(rel) {
+    if (this.isAway(rel)) return true;
     if (this.recheckPass) return false;
     return this.holdsPath(rel) && !this.isUnderRestoredFolder(rel);
   },

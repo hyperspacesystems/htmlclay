@@ -618,23 +618,18 @@ func (h *Host) WroteLast(absPath string, data []byte) bool {
 	return false
 }
 
-// LookAt has the served folders that watch the document at absPath look at it now, and reports whether there is one. They
-// judge the edit and tell OnExternalWrite, so nobody else has to.
-func (h *Host) LookAt(absPath string) bool {
+// LookAt has every served folder that the document at absPath is in look at it now, because HTML Clay heard of an outside
+// edit itself. data is what it heard, so OnExternalWrite is not told of that again.
+func (h *Host) LookAt(absPath string, data []byte) {
 	if h == nil || absPath == "" {
-		return false
+		return
 	}
-	h.mu.Lock()
-	started := h.started
-	h.mu.Unlock()
-	watched := false
 	for root, rel := range h.holding(realOrSame(absPath)) {
-		if started && isDocumentName(rel) && !watcherIgnored(rel) {
+		if isDocumentName(rel) && !watcherIgnored(rel) {
+			root.control.noteHeard(rel, data)
 			root.control.watcher.lookNow(parentOf(rel))
-			watched = true
 		}
 	}
-	return watched
 }
 
 // holding is every served folder that target is in, with target's path in it. Served folders can be inside each

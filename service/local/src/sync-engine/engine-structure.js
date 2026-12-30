@@ -5,6 +5,7 @@
  */
 
 const path = require('upath');
+const fs = require('fs').promises;
 const fsSync = require('fs');
 const { snapshotDisk } = require('./reconcile/disk-snapshot');
 const { diffTree } = require('./reconcile/tree-diff');
@@ -36,8 +37,8 @@ module.exports = {
         wakeTimer: null,
         massDelete: null,
         recentDeletes: new Map(),
-        mounts: new Set(),
-        unmounted: new Set(),
+        mounts: new Map(),
+        away: new Set(),
         yielded: new Set(),
         occupiedNotice: null,
         refused: new Set(),
@@ -60,8 +61,8 @@ module.exports = {
   holdsPath(rel) {
     const state = this._structureState();
     const owns = (p) => p === '' || p === rel || rel.startsWith(`${p}/`);
-    for (const p of state.unmounted) if (owns(p)) return true;
-    if (state.yielded.has(rel) || [...state.yielded].some((p) => rel.startsWith(`${p}/`))) return false;
+    if (this.isAway(rel)) return true;
+    if (this.comesBack(rel)) return false;
     for (const p of state.dirty) if (owns(p)) return true;
     for (const key of state.held.keys()) {
       if (key.startsWith('missing:') && owns(key.slice('missing:'.length))) return true;
@@ -100,6 +101,7 @@ module.exports = {
     state.firstMarkAt = null;
     state.dirty.clear();
     state.held.clear();
+    state.mounts = new Map();
     state.massDelete = null;
     state.yielded.clear();
     state.occupiedNotice = null;
@@ -109,27 +111,62 @@ module.exports = {
   },
 
   /**
-   * A folder that a disk or a server is mounted on, such as a client's server through sshfs, looks empty when
-   * that goes away: nothing in it was deleted. The entry remembers the mount, also for a start without it, and
-   * holdsPath leaves everything in it alone until all that is known of it is there again, on whatever disk.
+   * A folder that a disk or a server is mounted on, such as a client's server through sshfs, looks empty when that
+   * goes away, and holds other pages when another one takes its place. Nobody deleted anything then. So only what goes
+   * missing while the same disk stays counts as deleted. When nothing that is known of the folder is there, its disk is
+   * away and everything in it is left alone (isAway). When a part is there, the rest is fetched again (comesBack). The
+   * entry remembers that it is a mount, for a start without it.
    */
-  async _noteMounts({ entries, mounts }) {
+  async _noteMounts({ entries, unreadable, mounts }) {
     const state = this._structureState();
-    // A download may have named a folder after the last look at the disk.
+    const { mounts: before, away: was } = state;
+    state.mounts = mounts;
     await this._rememberMounts();
     const known = [...this.repo.entries()].filter(([, e]) => e.path && !isIgnoredRel(e.path));
-    const gone = known.filter(([, e]) => e.mount && !mounts.has(e.path));
-    const waits = ([, e]) => known.some(([, inside]) => underOrAt(inside.path, e.path) && !entries.has(inside.path));
-    const was = state.unmounted;
-    state.mounts = mounts;
-    state.unmounted = new Set(gone.filter(waits).map(([, e]) => e.path));
-    for (const p of state.unmounted) {
-      if (!was.has(p)) console.warn(`[SYNC] The disk or server in ${p} is gone: nothing in it is synced until it is back`);
+    const hidden = (p) => [...unreadable].some((u) => underOrAt(p, u));
+    const away = new Set();
+    const missing = [];
+    const left = [];
+    for (const [id, e] of known) {
+      const stayed = mounts.has(e.path) && mounts.get(e.path) === before.get(e.path) && !was.has(e.path);
+      if (!e.mount || stayed) continue;
+      const inside = known.map(([, other]) => other.path).filter((p) => p.startsWith(`${e.path}/`));
+      const gone = inside.filter((p) => !entries.has(p));
+      if (gone.length > 0 && gone.length === inside.length) {
+        away.add(e.path);
+        continue;
+      }
+      missing.push(...gone.filter((p) => !hidden(p)));
+      if (!mounts.has(e.path)) left.push([id, e]);
+    }
+    state.away = away;
+    for (const p of missing) if (!this.isAway(p)) state.yielded.add(p);
+    for (const p of away) {
+      if (!was.has(p)) console.warn(`[SYNC] Nothing that is known of ${p} is there: its disk or server is away, and nothing in it is synced until it is back`);
     }
     // What changed online meanwhile was left alone too.
-    if ([...was].some((p) => !state.unmounted.has(p))) state.refreshDeferred = true;
-    await this._setMount(gone.filter((g) => !waits(g)), false);
-    await this._rememberMounts();
+    if (missing.length > 0 || [...was].some((p) => !away.has(p))) state.refreshDeferred = true;
+    await this._setMount(left, false);
+  },
+
+  /** A path in a folder whose disk or server is away. */
+  isAway(rel) {
+    return [...this._structureState().away].some((p) => underOrAt(rel, p));
+  },
+
+  /** A path that is missing here and is fetched again instead of being deleted online. */
+  comesBack(rel) {
+    return [...this._structureState().yielded].some((p) => underOrAt(rel, p));
+  },
+
+  /** Whether the disk that rel was on has gone since the last look at the whole folder. */
+  async diskLeft(rel) {
+    for (const [folder, disk] of this._structureState().mounts) {
+      if (!underOrAt(rel, folder)) continue;
+      const now = await fs.stat(path.join(this.syncFolder, folder), { bigint: true }).then((stat) => stat.dev, () => null);
+      if (now !== disk) return true;
+    }
+    return false;
   },
 
   _rememberMounts() {
@@ -155,23 +192,25 @@ module.exports = {
     if (gen !== this.generation) return;
     if (snapshot.unreadable.has('')) return;
     await this._noteMounts(snapshot);
+    for (const p of [...state.yielded]) {
+      if (snapshot.entries.has(p)) state.yielded.delete(p);
+    }
 
     const { ops, held, wakeAt } = diffTree({
       ledger: new Map([...this.repo.entries()].filter(([, e]) => !e.path || !isIgnoredRel(e.path))),
       disk: snapshot.entries,
-      unreadable: new Set([...snapshot.unreadable, ...state.unmounted]),
+      unreadable: new Set([...snapshot.unreadable, ...state.away, ...state.yielded]),
       mode: 'live',
       held: state.held,
       now: Date.now()
     });
     state.held = held;
-    for (const p of [...state.yielded]) {
-      if (snapshot.entries.has(p)) state.yielded.delete(p);
-    }
     const pending = state.massDelete;
-    const owned = (p) => (pending && pending.paths.some((m) => underOrAt(p, m)))
-      || [...state.yielded].some((y) => underOrAt(p, y));
-    const batch = ops.filter((o) => !((o.op === 'missing' || o.op === 'massDelete') && owned(o.path || (o.paths && o.paths[0]) || '')));
+    const owned = (p) => pending && pending.paths.some((m) => underOrAt(p, m));
+    const batch = ops.filter((o) => {
+      if (o.op === 'new') return !this.isAway(o.path);
+      return !((o.op === 'missing' || o.op === 'massDelete') && owned(o.path || (o.paths && o.paths[0]) || ''));
+    });
     this._scheduleStructureWake(wakeAt);
 
     this._structureLive = true;
@@ -204,6 +243,7 @@ module.exports = {
     if (gen !== this.generation) return;
     await this._rememberMounts();
     for (const p of marked) {
+      if (this.isAway(p)) continue;
       const tracked = this.repo.getByPath(p);
       const disk = snapshot.entries.get(p);
       if (!tracked || !disk || disk.type !== 'file' || tracked.entry.type === 'folder') continue;
@@ -230,7 +270,7 @@ module.exports = {
     const { ops } = diffTree({
       ledger: new Map([...this.repo.entries()].filter(([, e]) => !e.path || !isIgnoredRel(e.path))),
       disk: snapshot.entries,
-      unreadable: new Set([...snapshot.unreadable, ...this._structureState().unmounted]),
+      unreadable: new Set([...snapshot.unreadable, ...this._structureState().away]),
       mode: 'catchup',
       now: Date.now()
     });
@@ -426,6 +466,10 @@ module.exports = {
       // A teammate changed it after this device last synced: it comes back instead of being deleted.
       state.yielded.add(entry.path);
       this.requestReconcile();
+      return;
+    }
+    if (await this.diskLeft(op.path)) {
+      this.markDirty('');
       return;
     }
     if (changed === false) {

@@ -1,23 +1,28 @@
 'use strict';
 
-// Somebody serves a folder with sync on and has a client's server mounted in it, with sshfs for example. The
-// connection drops, or HTML Clay starts before the server is mounted again, and an empty folder is left.
-// Catches: sync takes every page in it for deleted and deletes them on hyperclay.com; or it fetches them all into
-// the empty folder, under the place where the server comes back; or the folder stays left alone when it is back.
+// Somebody serves a folder with sync on and has a client's server mounted in it, with sshfs for example, or a disk.
+// The connection drops, another disk takes the place, or HTML Clay starts before the server is mounted again.
+// Catches: what is missing is taken for deleted and deleted on hyperclay.com; or a page is put into the empty folder,
+// under the place where the server comes back; or the folder stays left alone when it is back or given up.
 
-const test = require('node:test');
+const { describe, test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { startService } = require('./harness.cjs');
-const { call, SKIP, FAKE, KEY, wait, until, recordingGo } = require('./sync-fixture.cjs');
+const { call, FAKE, KEY, wait, until, recordingGo } = require('./sync-fixture.cjs');
 
 const ROOT = 'd1d2d3d4d5d6d7d8';
 // A delete is held for 3 seconds before it is sent.
 const PAST_THE_HOLD = 5000;
+const EVERYTHING = ['1:index.html', '2:client', '3:page.html', '4:deep', '5:logo.png'];
 
-test('a server mounted in a synced folder goes away', { skip: SKIP }, async (t) => {
+const names = (dir, parent = '') => fs.readdirSync(path.join(dir, parent), { withFileTypes: true }).filter((e) => e.name !== '.other-disk')
+  .flatMap((e) => [`${parent}${e.name}`, ...(e.isDirectory() ? names(dir, `${parent}${e.name}/`) : [])]);
+
+// The folder Maya is synced, and the folder client in it is on another disk.
+async function mayasFolder(t) {
   const { startFakeSyncHttp } = require(FAKE);
   const fake = await startFakeSyncHttp({
     nodes: [
@@ -38,66 +43,174 @@ test('a server mounted in a synced folder goes away', { skip: SKIP }, async (t) 
   const client = path.join(folder, 'client');
   const server = path.join(base, 'server');
   fs.mkdirSync(client, { recursive: true });
-  fs.writeFileSync(path.join(client, '.other-disk'), '');
-
+  const onAnotherDisk = () => fs.writeFileSync(path.join(client, '.other-disk'), '');
+  onAnotherDisk();
   const go = await recordingGo(t, { [ROOT]: folder });
-  const s = await startService(t, {
-    go: go.url,
-    roots: [{ id: ROOT, path: folder, url: 'http://maya.htmlclay.localhost:1/' }],
-    env: { NODE_OPTIONS: `--require ${path.join(__dirname, 'other-disk.cjs')}` },
-  });
-  s.send({ sync: { v: 1, key: KEY, serverUrl: fake.url } });
-  await s.line('SYNC KEY HELD');
+
+  let s;
   const session = { id: 's-maya', rootId: ROOT, accountId: 5, kind: 'personal', cached: { username: 'maya', displayName: 'Maya', role: 'owner' }, paused: null, legacyMetaDir: null, enabled: true };
   const configure = (paused) => call(s, 'POST', '/sync/v1/configure', { body: { deviceId: 'device-1', paused, sessions: [session], roots: [{ id: ROOT, path: folder }] } });
   const idle = () => call(s, 'POST', '/sync/v1/idle', { body: { timeoutMs: 20000 } });
-  const inside = ['client/deep/logo.png', 'client/deep', 'client/page.html'];
-  const sent = (from) => fake.requests.slice(from).filter((r) => !['GET', 'HEAD'].includes(r.method)).map((r) => `${r.method} ${r.path}`);
-  const online = () => [2, 3, 4, 5].filter((id) => fake.server.get(id));
-  const unmount = () => { fs.renameSync(client, server); fs.mkdirSync(client); };
-  const mount = () => { fs.rmdirSync(client); fs.renameSync(server, client); };
+  const start = async () => {
+    s = await startService(t, {
+      go: go.url,
+      dataDir: path.join(base, 'data'),
+      roots: [{ id: ROOT, path: folder, url: 'http://maya.htmlclay.localhost:1/' }],
+      env: { NODE_OPTIONS: `--require ${path.join(__dirname, 'other-disk.cjs')}` },
+    });
+    s.send({ sync: { v: 1, key: KEY, serverUrl: fake.url } });
+    await s.line('SYNC KEY HELD');
+    await configure(false);
+    await until('the stream to open', () => fake.openStreams() === 1);
+    await idle();
+  };
+  const quit = async () => {
+    const gone = new Promise((resolve) => s.child.once('exit', resolve));
+    s.child.kill('SIGTERM');
+    await gone;
+    await until('the stream to close', () => fake.openStreams() === 0);
+  };
+  const pages = ['client/page.html', 'client/deep', 'client/deep/logo.png'];
+  const tell = (event, rels) => go.tell(ROOT, rels.map((rel) => [rel.includes('.') ? event : `${event}Dir`, rel]));
 
-  await configure(false);
+  await start();
   await until('the first download', () => fs.existsSync(path.join(client, 'deep', 'logo.png')) && fs.existsSync(path.join(client, 'page.html')));
   await idle();
+  // The first look after the download is the one that knows the pages and their disk.
+  tell('add', pages);
+  await wait(1500);
+  await idle();
+  const from = fake.requests.length;
+  return {
+    fake, folder, client, server, go, start, quit, idle, tell, onAnotherDisk,
+    unmount() {
+      fs.renameSync(client, server);
+      fs.mkdirSync(client);
+      tell('unlink', [...pages].reverse());
+    },
+    mount() {
+      fs.rmSync(client, { recursive: true });
+      fs.renameSync(server, client);
+      tell('add', pages);
+    },
+    online: () => [...fake.server.nodes.values()].map((node) => `${node.id}:${node.name}`).sort(),
+    deleted: () => fake.requests.slice(from).filter((request) => request.method === 'DELETE').map((request) => request.path),
+    sent: () => fake.requests.slice(from).filter((request) => !['GET', 'HEAD'].includes(request.method)).map((request) => `${request.method} ${request.path}`),
+    content: (rel) => fs.readFileSync(path.join(folder, rel), 'utf8'),
+  };
+}
 
-  let mark = fake.requests.length;
-  await t.test('while sync runs', async () => {
-    unmount();
-    go.tell(ROOT, inside.map((rel) => [rel.includes('.') ? 'unlink' : 'unlinkDir', rel]));
+describe('a server or a disk mounted in a synced folder', { concurrency: 4 }, () => {
+  test('goes away while sync runs, is away when it starts, and comes back', async (t) => {
+    const maya = await mayasFolder(t);
+    maya.unmount();
     await wait(PAST_THE_HOLD);
-    await fake.server.putNodeContent(null, 3, '<p>edited online</p>');
-    fake.push({ type: 'node-saved', nodeId: 3, nodeType: 'site' });
+    await maya.fake.server.putNodeContent(null, 3, '<p>edited online</p>');
+    maya.fake.push({ type: 'node-saved', nodeId: 3, nodeType: 'site' });
     await wait(1500);
-    assert.deepEqual(sent(mark), []);
-    assert.deepEqual(online(), [2, 3, 4, 5]);
-    assert.deepEqual(fs.readdirSync(client), [], 'something was written where the server is mounted');
-  });
-
-  await t.test('and sync starts without it', async () => {
-    await configure(true);
-    await configure(false);
-    await until('the stream to open again', () => fake.openStreams() === 1);
-    await idle();
+    await maya.quit();
+    await maya.start();
     await wait(PAST_THE_HOLD);
-    assert.deepEqual(sent(mark), []);
-    assert.deepEqual(online(), [2, 3, 4, 5]);
-    assert.deepEqual(fs.readdirSync(client), [], 'something was written where the server is mounted');
+    assert.deepEqual(maya.sent(), []);
+    assert.deepEqual(names(maya.client), [], 'something was written where the server is mounted');
+
+    maya.mount();
+    await until('the edit made online meanwhile', () => maya.content('client/page.html') === '<p>edited online</p>');
+    await maya.idle();
+    assert.deepEqual(maya.online(), EVERYTHING);
+    fs.rmSync(path.join(maya.client, 'page.html'));
+    maya.tell('unlink', ['client/page.html']);
+    await until('a page somebody deletes there to be deleted online', () => !maya.fake.server.get(3));
+    assert.deepEqual(maya.online(), EVERYTHING.filter((node) => node !== '3:page.html'));
   });
 
-  await t.test('it is back', async () => {
-    mount();
-    go.tell(ROOT, [...inside].reverse().map((rel) => [rel.includes('.') ? 'add' : 'addDir', rel]));
-    await until('the edit made online meanwhile', () => fs.readFileSync(path.join(client, 'page.html'), 'utf8') === '<p>edited online</p>');
-    await idle();
-    assert.deepEqual(online(), [2, 3, 4, 5]);
-    mark = fake.requests.length;
-    fs.rmSync(path.join(client, 'page.html'));
-    go.tell(ROOT, [['unlink', 'client/page.html']]);
-    await until('a page somebody deletes there to be deleted online', () => !fake.server.get(3));
-    assert.deepEqual(online(), [2, 4, 5]);
+  test('gets pages while it is away', async (t) => {
+    const maya = await mayasFolder(t);
+    maya.unmount();
+    await wait(PAST_THE_HOLD);
+    const made = await maya.fake.server.createNode(null, { type: 'site', name: 'new.html', parentId: 2, content: '<p>made online</p>' });
+    maya.fake.push({ type: 'node-saved', nodeId: made.id, nodeType: 'site' });
+    await maya.fake.server.moveNode(null, 1, 2, null);
+    maya.fake.push({ type: 'node-moved', nodeId: 1 });
+    await wait(2500);
+    assert.deepEqual(names(maya.client), [], 'a page was put where the server is mounted');
+    fs.writeFileSync(path.join(maya.client, 'mine.html'), '<p>mine</p>');
+    maya.tell('add', ['client/mine.html']);
+    await wait(2500);
+    await maya.idle();
+    assert.deepEqual(maya.sent(), [], 'a page that the server will hide was sent');
+
+    maya.mount();
+    await until('what came online meanwhile', () => ['client/new.html', 'client/index.html'].every((rel) => fs.existsSync(path.join(maya.folder, rel))));
+    await wait(PAST_THE_HOLD);
+    await maya.idle();
+    assert.deepEqual(maya.deleted(), []);
+    assert.deepEqual(maya.online(), [...EVERYTHING, `${made.id}:new.html`].sort());
   });
 
-  s.send({ sync: { v: 1, key: null } });
-  await s.line('SYNC KEY CLEARED');
+  test('has another one in its place', async (t) => {
+    const maya = await mayasFolder(t);
+    maya.unmount();
+    await wait(PAST_THE_HOLD);
+    maya.onAnotherDisk();
+    maya.tell('add', ['client']);
+    await wait(PAST_THE_HOLD);
+    await maya.quit();
+    fs.writeFileSync(path.join(maya.client, 'other.html'), '<p>other</p>');
+    await maya.start();
+    await wait(PAST_THE_HOLD);
+    assert.deepEqual(maya.sent(), []);
+
+    fs.writeFileSync(path.join(maya.client, 'page.html'), '<p>one</p>');
+    maya.tell('add', ['client/page.html']);
+    await until('the rest to be fetched', () => fs.existsSync(path.join(maya.client, 'deep', 'logo.png')));
+    await wait(PAST_THE_HOLD);
+    assert.deepEqual(maya.deleted(), []);
+  });
+
+  test('is given up for a normal folder that lacks one of the pages', async (t) => {
+    const maya = await mayasFolder(t);
+    maya.unmount();
+    await wait(PAST_THE_HOLD);
+    fs.writeFileSync(path.join(maya.client, 'page.html'), '<p>one</p>');
+    maya.tell('add', ['client/page.html']);
+    await until('the one that was left out', () => fs.existsSync(path.join(maya.client, 'deep', 'logo.png')));
+    await maya.idle();
+    fs.writeFileSync(path.join(maya.client, 'page.html'), '<p>edited here</p>');
+    maya.tell('change', ['client/page.html']);
+    await until('an edit to go online', () => String(maya.fake.server.get(3).content) === '<p>edited here</p>');
+    fs.rmSync(path.join(maya.client, 'page.html'));
+    maya.tell('unlink', ['client/page.html']);
+    await until('a deleted page to be deleted online', () => !maya.fake.server.get(3));
+    assert.deepEqual(maya.online(), EVERYTHING.filter((node) => node !== '3:page.html'));
+  });
+
+  test('goes away while sync compares at its start', async (t) => {
+    const maya = await mayasFolder(t);
+    await maya.quit();
+    await maya.fake.server.putNodeContent(null, 1, '<p>edited online while the app was off</p>');
+    const answer = maya.fake.server.getNodeContent.bind(maya.fake.server);
+    let dropped = false;
+    maya.fake.server.getNodeContent = async (connection, id) => {
+      if (id === 1 && !dropped) {
+        dropped = true;
+        maya.unmount();
+      }
+      return answer(connection, id);
+    };
+    await maya.start();
+    await wait(PAST_THE_HOLD);
+    assert.ok(dropped);
+    assert.deepEqual(maya.deleted(), []);
+    assert.deepEqual(maya.online(), EVERYTHING);
+  });
+
+  test('is emptied by somebody while it stays', async (t) => {
+    const maya = await mayasFolder(t);
+    fs.rmSync(path.join(maya.client, 'deep'), { recursive: true });
+    fs.rmSync(path.join(maya.client, 'page.html'));
+    maya.tell('unlink', ['client/deep/logo.png', 'client/deep', 'client/page.html']);
+    await until('everything in it to be deleted online', () => maya.online().length === 2);
+    assert.deepEqual(maya.online(), ['1:index.html', '2:client']);
+  });
 });

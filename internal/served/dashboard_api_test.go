@@ -12,8 +12,8 @@ import (
 
 // TestDashboardAPIForward is the dashboard's API on its way to the service: the
 // path under /v1/shell, Go's bearer, both epochs and the dashboard origin, no
-// client X-Trial-* header, Authorization or cookie, a stream that flushes, and
-// the recoverable 503 with no service.
+// client X-Trial-* header, Authorization or cookie, a stream that flushes and
+// outlives the listener's WriteTimeout, and the recoverable 503 with no service.
 func TestDashboardAPIForward(t *testing.T) {
 	var mu sync.Mutex
 	var seen []*http.Request
@@ -24,6 +24,9 @@ func TestDashboardAPIForward(t *testing.T) {
 		if r.URL.Path == "/v1/shell/api/events" {
 			w.Header().Set("Content-Type", "application/x-ndjson")
 			w.Write([]byte("{\"type\":\"roots\"}\n"))
+			w.(http.Flusher).Flush()
+			time.Sleep(400 * time.Millisecond)
+			w.Write([]byte("{\"type\":\"changed\"}\n"))
 			w.(http.Flusher).Flush()
 			<-r.Context().Done()
 			return
@@ -73,25 +76,32 @@ func TestDashboardAPIForward(t *testing.T) {
 		t.Fatalf("a client header reached the service: %v", got.Header)
 	}
 
-	server := httptest.NewServer(api)
+	server := httptest.NewUnstartedServer(api)
+	server.Config.WriteTimeout = 200 * time.Millisecond
+	server.Start()
 	t.Cleanup(server.Close)
 	res, err := http.Get(server.URL + "/api/events")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer res.Body.Close()
-	line := make(chan string, 1)
+	lines := make(chan string, 2)
 	go func() {
-		text, _ := bufio.NewReader(res.Body).ReadString('\n')
-		line <- text
-	}()
-	select {
-	case text := <-line:
-		if text != "{\"type\":\"roots\"}\n" {
-			t.Fatalf("the stream's first line = %q", text)
+		body := bufio.NewReader(res.Body)
+		for range 2 {
+			text, _ := body.ReadString('\n')
+			lines <- text
 		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("the event stream's first line did not arrive while the stream stayed open")
+	}()
+	for _, want := range []string{"{\"type\":\"roots\"}\n", "{\"type\":\"changed\"}\n"} {
+		select {
+		case text := <-lines:
+			if text != want {
+				t.Fatalf("the stream's next line = %q, want %q", text, want)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatalf("%q did not arrive while the stream stayed open", want)
+		}
 	}
 
 	host.DetachService()

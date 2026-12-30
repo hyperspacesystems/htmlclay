@@ -8,8 +8,8 @@ const byName = (a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
 async function snapshotDisk(root, { ignore = () => false } = {}) {
   const entries = new Map();
   const unreadable = new Set();
-  // The folders a disk or a server is mounted on.
-  const mounts = new Set();
+  // The folders a disk or a server is mounted on, each with the number of that disk.
+  const mounts = new Map();
 
   async function walk(rel, disk) {
     let dirents;
@@ -33,7 +33,7 @@ async function snapshotDisk(root, { ignore = () => false } = {}) {
       if (stat.isDirectory()) {
         if (isNestedSyncRoot(path.join(root, childRel))) continue;
         entries.set(childRel, { type: 'folder', inode: identityOf(stat) });
-        if (stat.dev !== disk) mounts.add(childRel);
+        if (stat.dev !== disk) mounts.set(childRel, stat.dev);
         await walk(childRel, stat.dev);
       } else if (stat.isFile()) {
         entries.set(childRel, {
