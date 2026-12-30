@@ -31,11 +31,10 @@ class SyncEngine extends EventEmitter {
     this.username = null;
     this.serverUrl = null;
     this.syncFolder = null;
-    this.observer = null; // RootObserver for this root (owned by the root, not by the engine)
+    this.observer = null; // the root's observer (owned by the root, not by the engine)
     this.localAuthority = null; // the app's one authority, injected by the manager
     this.documentHost = null; // built from opts on init; a restart rebuilds it
     this._disposeObserver = null; // unsubscribes from the observer's raw feed
-    this.privateObserver = null; // an observer this engine built itself, when none was passed
     this._subscribedObserver = null; // the observer whose raw feed this engine listens to
     this.isRunning = false;
     // Bumped by stop(); every async continuation that writes after an await
@@ -88,7 +87,7 @@ class SyncEngine extends EventEmitter {
     this.echoWindow = new EchoWindow(); // tracks recent SSE node-saved events for toast suppression in the watcher
     // Cascade suppression (S5-Q1, extended in Step 6): when a folder operation
     // (rename, move, or delete) is detected locally OR applied via SSE, we
-    // pre-mark the chokidar paths that will fire as a result so they get
+    // pre-mark the watched paths that will fire as a result so they get
     // silently consumed (no duplicate API calls, no nodeMap churn, no echo loops).
     this.cascade = new CascadeSuppression();
     this.lastSyncedAt = null; // Timestamp of last successful sync
@@ -307,7 +306,7 @@ class SyncEngine extends EventEmitter {
     //   live,        // createRootLive(root) from src/main/utils/root-live.js
     //   snapshots,   // { take(rel) } for this root, from server.js getAndClearSnapshot(rel, rootId)
     //   settlePage,  // async (rel): what people added to a page reaches its file (reconcile/kept-pages.js)
-    //   observer,    // RootObserver for this root (5.9)
+    //   observer,    // the root's observer (5.9)
     //   logger,      // a SyncLogger instance for this session
     //   rootId,      // settings root id, for the folder's marker (root-marker.js)
     //   rootMarker,  // identity.json's rootMarker: the folder must carry the marker
@@ -554,11 +553,6 @@ class SyncEngine extends EventEmitter {
       this._onObserverError = null;
     }
     this._subscribedObserver = null;
-    if (this.privateObserver) {
-      await this.privateObserver.stop();
-      this.privateObserver = null;
-      console.log('[SYNC] Watcher closed');
-    }
 
     // Clear all pending operations
     this.syncQueue.clear();

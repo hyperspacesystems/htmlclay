@@ -1,21 +1,17 @@
 /**
- * RootObserver — the one chokidar watcher for a served root.
+ * RootObserver judges what happened to the files of one served root. It watches nothing itself: the host's
+ * watcher, or whoever knows of a write, calls `poke`.
  *
- * Alive while the root is served or has a running session. It pushes external
- * disk edits to open tabs (an `external-change` frame plus the saved-lane
+ * It pushes external disk edits to open tabs (an `external-change` frame plus the saved-lane
  * broadcast), runs the data-loss guard on raw external writes, and holds a
- * truncate-then-write back until the file settles. The sync engine subscribes
- * to its `raw` feed instead of running a watcher of its own.
+ * truncate-then-write back until the file settles.
  *
- * Events (CONTRACTS §9a): `raw {event, rel}`, `change {rel, kind, html?, etag?}`,
- * `remove {rel}`, `lease-released {rel}`, `error`.
+ * Events (CONTRACTS §9a): `raw {event, rel}`, `change {rel, kind, html?, etag?}`, `remove {rel}`.
  */
 
 const { EventEmitter } = require('events');
-const chokidar = require('chokidar');
 const fs = require('fs').promises;
 const path = require('upath');
-const { SYNC_CONFIG } = require('../sync-engine/constants');
 const { documentEtag } = require('./spec-wire');
 const dataGuard = require('./data-loss-guard');
 const { withDocumentWrite, withStructureChange } = require('./utils/write-queue');
@@ -35,31 +31,17 @@ const EMPTY_QUIET_MS = 3000;
 // A program that puts the same file back each time would be answered without end: two computers that share a folder, say.
 const WRITE_BACK = { times: 5, ms: 10 * 60 * 1000 };
 
-// How long a changed script or stylesheet must stay quiet before open tabs hear about it, so an
-// editor that writes twice in a row sends one notice.
-const FILE_CHANGED_QUIET_MS = 300;
-const WATCHED_ASSET = /\.(m?js|css)$/i;
-const IGNORED = [
-  '**/node_modules/**', '**/sites-versions/**', '**/tailwindcss/**',
-  '**/.*', '**/.*/**', '**/.DS_Store', '**/Thumbs.db', '**/.trash/**',
-];
-
 /** The observed name no longer resolves to the document this event claimed. */
 class StaleObservationError extends Error {}
 
 class RootObserver extends EventEmitter {
-  // fileChanges: false leaves separate scripts and stylesheets to the host, as HTML Clay's Go
-  // watcher does.
-  constructor(root, { live, localAuthority = null, fileChanges = true }) {
+  constructor(root, { live, localAuthority = null }) {
     super();
     this.root = root;
     this.live = live;
     this.localAuthority = localAuthority;
-    this.fileChanges = fileChanges;
-    this.watcher = null;
     this.emptyTimers = new Map();
     this.retryTimers = new Set();
-    this.fileChangeTimers = new Map();
     this.isRemoteApply = () => false;
     this.documentHost = null;
     this.catchUpWriters = new Map();
@@ -76,29 +58,14 @@ class RootObserver extends EventEmitter {
     return this.documentHost;
   }
 
-  start() {
-    if (this.watcher) return;
-    this.watcher = chokidar.watch('**/*', {
-      cwd: this.root.path, persistent: true, ignoreInitial: true, followSymlinks: false,
-      ignored: IGNORED, awaitWriteFinish: SYNC_CONFIG.FILE_STABILIZATION,
-    });
-    for (const event of ['add', 'addDir', 'change', 'unlink', 'unlinkDir']) {
-      this.watcher.on(event, (rel) => this._raw(event, path.normalize(rel)));
-    }
-    this.watcher.on('error', (error) => this.emit('error', error));
-  }
-
   async stop() {
     for (const t of this.emptyTimers.values()) clearTimeout(t);
     this.emptyTimers.clear();
     for (const t of this.retryTimers) clearTimeout(t);
     this.retryTimers.clear();
-    for (const t of this.fileChangeTimers.values()) clearTimeout(t);
-    this.fileChangeTimers.clear();
-    if (this.watcher) { await this.watcher.close(); this.watcher = null; }
   }
 
-  // The engine's shims (_onAdd, _onChange, …) subscribe here. Returns a disposer.
+  // Returns a disposer.
   subscribe(listener) {
     this.on('raw', listener);
     return () => this.off('raw', listener);
@@ -107,20 +74,6 @@ class RootObserver extends EventEmitter {
   setRemoteApplyCheck(fn) { this.isRemoteApply = fn || (() => false); }
 
   emptyPending(rel) { return this.emptyTimers.has(rel); }
-
-  // CONTRACTS §9a. The watcher already covers the whole root, so a lease only keeps the observer
-  // alive (main's observers map counts leases) while a wire handler holds a file with no tab open.
-  lease(rel) {
-    this.leases = (this.leases || 0) + 1;
-    this.start();
-    let released = false;
-    return () => {
-      if (released) return;
-      released = true;
-      this.leases -= 1;
-      this.emit('lease-released', { rel });
-    };
-  }
 
   async poke(rel) {
     await this._raw('change', path.normalize(rel));
@@ -136,9 +89,6 @@ class RootObserver extends EventEmitter {
   }
 
   async _raw(event, rel, { settled = false, retried = false } = {}) {
-    if (this.fileChanges && WATCHED_ASSET.test(rel) && (event === 'add' || event === 'change' || event === 'unlink')) {
-      this._queueFileChanged(event, rel);
-    }
     if (this.localAuthority) {
       const handled = await this._observeUnderAuthority(event, rel, { settled, retried });
       if (handled) return;
@@ -506,27 +456,6 @@ class RootObserver extends EventEmitter {
     if (event === 'change') this._runDataGuard(rel, bytes);
   }
 
-  // A separate script or stylesheet changed. Once it has been quiet for a moment, every open
-  // document in this root hears about it, and ClayJS reloads the file in place or offers a reload.
-  _queueFileChanged(event, rel) {
-    clearTimeout(this.fileChangeTimers.get(rel));
-    this.fileChangeTimers.set(rel, setTimeout(() => {
-      this.fileChangeTimers.delete(rel);
-      this._sendFileChanged(event, rel).catch((error) => this._logObservation(rel, error));
-    }, FILE_CHANGED_QUIET_MS));
-  }
-
-  async _sendFileChanged(event, rel) {
-    let change = event;
-    let stamp = Date.now();
-    if (change !== 'unlink') {
-      const stat = await this._stat(path.join(this.root.path, rel));
-      if (stat) stamp = Math.trunc(Number(stat.mtimeMs));
-      else change = 'unlink';
-    }
-    this.live.notifyFileChanged(rel, { change, stamp: String(stamp) });
-  }
-
   _runDataGuard(rel, bytes) {
     dataGuard.runDataLossGuard({
       baseDir: this.root.path, name: rel, newHtml: bytes.toString('utf8'), prevContent: null, prov: 'external', live: this.live,
@@ -550,4 +479,4 @@ class RootObserver extends EventEmitter {
   }
 }
 
-module.exports = { RootObserver, EMPTY_QUIET_MS, FILE_CHANGED_QUIET_MS, IGNORED, MAX_EXTERNAL_HTML };
+module.exports = { RootObserver, EMPTY_QUIET_MS, MAX_EXTERNAL_HTML };

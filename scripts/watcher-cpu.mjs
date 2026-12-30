@@ -1,10 +1,11 @@
-// Idle CPU of the real app serving a large folder: risk 7 in the real-app meta plan.
-// Generates <files> files in <folders> folders under the home folder, serves it with
-// startProduct, waits for the first walk to settle, then reads the app's CPU time
-// before and after <seconds> of idle. Pass: under 2 percent of one core.
-//   node scripts/watcher-cpu.mjs --bin <htmlclay> [--files 50000] [--folders 2000] [--seconds 120]
+// What HTML Clay costs while nothing changes: the real app serves a large folder, and the processor time of the app and of
+// its service together is read before the dashboard is open, while it is, and after it is closed.
+//   node scripts/watcher-cpu.mjs --bin <htmlclay> [--files 100000] [--folders 4000] [--seconds 200] [--limit 0.5]
+// --bin needs the service in it (service/build.mjs, then go build -tags service_bundle). --no-dashboard measures a build
+// without it, and only the first part.
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { startProduct } from './served-product.mjs';
@@ -14,38 +15,149 @@ const arg = (name, fallback) => {
   return i >= 0 ? process.argv[i + 1] : fallback;
 };
 const bin = arg('bin');
-if (!bin) { console.error('usage: watcher-cpu.mjs --bin <htmlclay> [--files N] [--folders N] [--seconds N]'); process.exit(3); }
-const files = Number(arg('files', 50000));
-const folders = Number(arg('folders', 2000));
-const seconds = Number(arg('seconds', 120));
-const settle = Number(arg('settle', 15));
+if (!bin) { console.error('usage: watcher-cpu.mjs --bin <htmlclay> [--files N] [--folders N] [--seconds N] [--limit PERCENT] [--no-dashboard]'); process.exit(3); }
+const files = Number(arg('files', 100000));
+const folders = Number(arg('folders', 4000));
+const seconds = Number(arg('seconds', 200));
+const limit = Number(arg('limit', 0.5));
+const settle = Number(arg('settle', 20));
+const withDashboard = !process.argv.includes('--no-dashboard');
 
-const cpuSeconds = (pid) => {
-  const t = execFileSync('ps', ['-o', 'time=', '-p', String(pid)], { encoding: 'utf8' }).trim();
-  const [clock, frac = '0'] = t.replace(/^\d+-/, '').split('.');
-  const parts = clock.split(':').map(Number);
-  const whole = parts.reduce((sum, n) => sum * 60 + n, 0);
-  return whole + Number(`0.${frac}`);
-};
+const wait = (s) => new Promise((resolve) => setTimeout(resolve, s * 1000));
+
+// Every process as { pid, parent, seconds }. ps counts whole seconds on Linux, where a tick of /proc is 10 ms.
+const processes = {
+  linux: () => readdirSync('/proc').filter((name) => /^\d+$/.test(name)).flatMap((name) => {
+    try {
+      const stat = readFileSync(`/proc/${name}/stat`, 'utf8');
+      const field = stat.slice(stat.lastIndexOf(')') + 2).split(' ');
+      return [{ pid: Number(name), parent: Number(field[1]), seconds: (Number(field[11]) + Number(field[12])) / 100 }];
+    } catch {
+      return [];
+    }
+  }),
+  darwin: () => execFileSync('ps', ['-A', '-o', 'pid=,ppid=,time='], { encoding: 'utf8' }).trim().split('\n').map((line) => {
+    const [pid, parent, clock] = line.trim().split(/\s+/);
+    return { pid: Number(pid), parent: Number(parent), seconds: clock.split(/[:-]/).reduce((sum, part) => sum * 60 + Number(part), 0) };
+  }),
+  win32: () => JSON.parse(execFileSync('powershell', ['-NoProfile', '-Command',
+    'Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,KernelModeTime,UserModeTime | ConvertTo-Json -Compress'],
+  { encoding: 'utf8', maxBuffer: 64 << 20 })).map((p) => ({ pid: p.ProcessId, parent: p.ParentProcessId, seconds: (Number(p.KernelModeTime) + Number(p.UserModeTime)) / 1e7 })),
+}[process.platform];
+
+function appProcesses(pid) {
+  const all = processes();
+  const app = all.filter((p) => p.pid === pid);
+  for (const parent of app) app.push(...all.filter((p) => p.parent === parent.pid && !app.includes(p)));
+  return app;
+}
+
+const verdicts = [];
+async function measure(product, name) {
+  const before = appProcesses(product.pid);
+  const start = performance.now();
+  await wait(seconds);
+  const after = appProcesses(product.pid);
+  const elapsed = (performance.now() - start) / 1000;
+  const same = before.map((p) => p.pid).sort().join() === after.map((p) => p.pid).sort().join();
+  const sum = (list) => list.reduce((total, p) => total + p.seconds, 0);
+  const percent = (sum(after) - sum(before)) / elapsed * 100;
+  const pass = percent < limit && same && after.length > (withDashboard ? 1 : 0);
+  verdicts.push(pass);
+  console.log(`watcher-cpu ${process.platform} files=${files} folders=${folders} ${name}: ${percent.toFixed(3)}% of one core in ${after.length} processes over ${elapsed.toFixed(0)}s${same ? '' : ', a process started or ended'} ${pass ? 'PASS' : 'FAIL'}`);
+}
+
+function request(product, address, headers) {
+  const url = new URL(address);
+  return new Promise((resolve, reject) => {
+    http.get({ host: '127.0.0.1', port: product.port, path: url.pathname + url.search, headers: { Host: url.host, ...headers } }, (response) => {
+      resolve(response.setEncoding('utf8'));
+    }).on('error', reject);
+  });
+}
+
+async function textOf(response) {
+  let text = '';
+  for await (const chunk of response) text += chunk;
+  return text;
+}
+
+// Opens the served folder's own address as a person does, which leads to the dashboard, and answers how its page calls it.
+async function enterDashboard(product) {
+  const typed = { 'Sec-Fetch-Site': 'none', 'Sec-Fetch-Mode': 'navigate', 'Sec-Fetch-Dest': 'document', Accept: 'text/html' };
+  let address = `${product.url}/`;
+  let cookie = '';
+  for (let hop = 0; hop < 6; hop++) {
+    const response = await request(product, address, { ...typed, ...(cookie && { Cookie: cookie }) });
+    const text = await textOf(response);
+    cookie = response.headers['set-cookie']?.[0].split(';')[0] ?? cookie;
+    if (response.headers.location) {
+      address = new URL(response.headers.location, address).href;
+      continue;
+    }
+    const token = /<meta name="workspace-token" content="([^"]+)">/.exec(text)?.[1];
+    if (!token) break;
+    const origin = new URL(address).origin;
+    return async (pathname) => {
+      const answer = await request(product, origin + pathname, { 'X-Workspace-Token': token, 'Sec-Fetch-Site': 'same-origin', Cookie: cookie });
+      if (answer.statusCode !== 200) throw new Error(`the dashboard answered ${answer.statusCode} for ${pathname}`);
+      return answer;
+    };
+  }
+  throw new Error(`${address} is not the dashboard; is the service in this build?`);
+}
+
+// The list and the stream of changes, as the dashboard in a browser holds them.
+async function openDashboard(product) {
+  const call = await enterDashboard(product);
+  const stream = await call('/api/events');
+  let heard = '';
+  stream.on('data', (chunk) => { heard += chunk; });
+  stream.on('error', () => {});
+  const [served] = JSON.parse(await textOf(await call('/api/roots')));
+  const { entries } = JSON.parse(await textOf(await call(`/api/roots/${encodeURIComponent(served.id)}/tree`)));
+  if (entries.length < files) throw new Error(`the dashboard lists ${entries.length} names, want at least ${files}`);
+  return { hears: (name) => heard.includes(name), close: () => stream.destroy() };
+}
 
 const root = mkdtempSync(path.join(os.homedir(), 'watcher-cpu-'));
 let product;
+let dashboard;
+
+// An idle app that watches nothing costs nothing either, so the dashboard has to hear of a new file.
+async function hearsAnEdit(name) {
+  writeFileSync(path.join(root, 'd0001', name), 'new\n');
+  const start = performance.now();
+  while (!dashboard.hears(name)) {
+    if (performance.now() - start > 10000) throw new Error(`the dashboard did not hear of ${name} in 10 seconds`);
+    await wait(0.05);
+  }
+  console.log(`the dashboard heard of a new file after ${((performance.now() - start) / 1000).toFixed(1)}s`);
+}
+
 try {
   for (let i = 0; i < files; i++) {
     const dir = path.join(root, `d${String(i % folders).padStart(4, '0')}`);
     if (i < folders) mkdirSync(dir);
-    writeFileSync(path.join(dir, `f${i}.txt`), `file ${i}\n`);
+    if (i % 10) writeFileSync(path.join(dir, `f${i}.txt`), `file ${i}\n`);
+    else writeFileSync(path.join(dir, `f${i}.html`), `<!DOCTYPE html><html><body><p>${i}</p></body></html>\n`);
   }
   product = await startProduct({ bin, root, name: 'cpu', log: path.join(os.tmpdir(), `watcher-cpu-${process.pid}.log`) });
-  await new Promise((r) => setTimeout(r, settle * 1000));
-  const before = cpuSeconds(product.pid);
-  await new Promise((r) => setTimeout(r, seconds * 1000));
-  const used = cpuSeconds(product.pid) - before;
-  const percent = (used / seconds) * 100;
-  const verdict = percent < 2 ? 'PASS' : 'FAIL';
-  console.log(`watcher-cpu ${os.platform()} files=${files} folders=${folders} idle=${seconds}s cpu=${used.toFixed(2)}s ${percent.toFixed(2)}% of one core ${verdict}`);
-  process.exitCode = verdict === 'PASS' ? 0 : 1;
+  await wait(settle);
+  await measure(product, 'before the dashboard');
+  if (withDashboard) {
+    dashboard = await openDashboard(product);
+    await hearsAnEdit('first.txt');
+    await wait(settle);
+    await measure(product, 'dashboard open');
+    await hearsAnEdit('second.txt');
+    dashboard.close();
+    await wait(settle);
+    await measure(product, 'dashboard closed');
+  }
+  process.exitCode = verdicts.every(Boolean) ? 0 : 1;
 } finally {
+  dashboard?.close();
   if (product) await product.stop();
   rmSync(root, { recursive: true, force: true });
 }

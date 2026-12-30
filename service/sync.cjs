@@ -325,8 +325,7 @@ function createSync({ gate, service = null, dataDir = null }) {
       serverUrl: held.serverOrigin,
       getApiKey: () => (held ? held.key : null),
       settingsStore,
-      // The engine follows Go's event stream itself (engine-watcher.js); an observer it
-      // is given only stops it starting a file watcher of its own.
+      // The engine follows Go's event stream itself (engine-watcher.js).
       observerFor: (rootId) => {
         if (!observers.has(rootId)) observers.set(rootId, passiveObserver());
         return observers.get(rootId);

@@ -101,7 +101,6 @@ function createRootLive(root) {
     notify: (rel, payload, opts) => liveSync.notify(key(rel), projectNotice(payload), opts),
     markBrowserSave: (rel) => liveSync.markBrowserSave(key(rel)),
     wasBrowserSave: (rel) => liveSync.wasBrowserSave(key(rel)),
-    notifyFileChanged: (rel, data, skip) => notifyFileChanged(scope, rel, data, skip),
     // A notice Go sent about a file in this root. A file-changed notice names the changed file,
     // which no tab has open, so it reaches every document open in the root that Go does not skip.
     fromGo: (rel, payload) => (payload?.data?.kind === 'file-changed'

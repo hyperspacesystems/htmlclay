@@ -8,7 +8,7 @@
  * OWN in-flight mutations; EchoWindow tracks mutations coming IN from SSE.
  *
  * Entries auto-expire via a per-entry setTimeout (default 5s) — the window
- * in which the chokidar watcher is expected to observe the written file.
+ * in which the watcher is expected to observe the written file.
  */
 
 class EchoWindow {

@@ -1,9 +1,8 @@
 /**
  * Local filesystem changes and reaction to them.
  *
- * The chokidar watcher belongs to the root's RootObserver; this module
- * subscribes to its `raw` feed (building a private observer when the caller
- * passed none) and covers the raw event shims, the locked uploads folder's
+ * The host watches the folder; this module subscribes to its event stream and
+ * covers the raw event shims, the locked uploads folder's
  * rename-back, and the per-type handlers that forward into the queue. Adds,
  * unlinks and changes on untracked paths carry no structure decision: they
  * mark the path dirty for the structure job, which snapshots the disk and
@@ -22,7 +21,6 @@ const {
 const { calculateChecksum } = require('./utils');
 const { classifyPath } = require('./path-helpers');
 const { LOCKED_FOLDER } = require('./locked-folder');
-const { RootObserver } = require('../main/root-observer');
 const { restructureMove, documentHostFor } = require('./local-boundary');
 
 // C3.11: the states a session's feed is dropped in. What the user edits while a
@@ -38,14 +36,7 @@ module.exports = {
     // import, resume, a backoff restart) subscribe once between them.
     if (this._subscribedObserver) return;
 
-    let observer = this.observer;
-    if (!observer) {
-      observer = new RootObserver({ path: this.syncFolder }, { live: this.live, localAuthority: this.localAuthority });
-      observer.setRemoteApplyCheck((rel) => this.isRecentRemoteApply(rel));
-      observer.start();
-      this.privateObserver = observer;
-    }
-
+    const observer = this.observer;
     this._subscribedObserver = observer;
     this._disposeObserver = documentHostFor(this).events(null, ({ type, event, rel }) => {
       if (type === 'change') this._dispatchRaw(event, rel);

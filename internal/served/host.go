@@ -5,10 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"iter"
 	"net/http"
 	"path/filepath"
 	"regexp"
-	"strings"
+	"slices"
 	"sync"
 
 	"github.com/panphora/htmlclay/internal/logging"
@@ -593,85 +594,64 @@ func (h *Host) WroteLast(absPath string, data []byte) bool {
 		return false
 	}
 	target := realOrSame(absPath)
-	h.mu.Lock()
-	roots := append([]*rootServer(nil), h.roots...)
-	h.mu.Unlock()
-	for _, root := range roots {
-		rel, err := filepath.Rel(root.baseDir, target)
-		if err != nil || rel == "." || strings.HasPrefix(rel, "..") || root.commit == nil || root.commit.store == nil {
+	for root, rel := range h.holding(target) {
+		if root.commit == nil || root.commit.store == nil {
 			continue
 		}
 		record, ok := root.commit.store.etag(target)
 		if !ok || record.Writer != "save" || record.MtimeNs == nil {
-			return false
+			continue
 		}
 		// The same bytes written again later (an outside edit undone back to the
 		// saved version) are a new write, not this save's late event.
 		if now := mtimeNs(target); now == nil || *now != *record.MtimeNs {
-			return false
-		}
-		logical, lErr := logicalBytes(root.baseDir, filepath.ToSlash(rel), data)
-		if lErr != nil {
-			logical = data
-		}
-		return record.Etag == specwire.Etag(logical)
-	}
-	return false
-}
-
-// PublishExternalChange pushes a disk edit noticed by a direct file watcher
-// straight into live sync for the served root holding absPath, without waiting
-// for the root's 15-second scan. It reports whether absPath belonged to a
-// served root document.
-func (h *Host) PublishExternalChange(absPath string, data []byte) bool {
-	if h == nil || absPath == "" {
-		return false
-	}
-	target := realOrSame(absPath)
-	h.mu.Lock()
-	roots := append([]*rootServer(nil), h.roots...)
-	h.mu.Unlock()
-	for _, root := range roots {
-		rel, err := filepath.Rel(root.baseDir, target)
-		if err != nil || rel == "." || strings.HasPrefix(rel, "..") {
 			continue
-		}
-		rel = filepath.ToSlash(rel)
-		if watcherIgnored(rel) || !isDocumentName(rel) {
-			return false
 		}
 		logical, lErr := logicalBytes(root.baseDir, rel, data)
 		if lErr != nil {
 			logical = data
 		}
-		etag := specwire.Etag(logical)
-		if root.commit != nil && root.commit.store != nil {
-			root.commit.store.noteObserved(filepath.ToSlash(target), etag)
+		if record.Etag == specwire.Etag(logical) {
+			return true
 		}
-		fileContent := string(logical)
-		if root.commit != nil {
-			fileContent = root.commit.projectLiveHTML(rel, target, fileContent)
-		}
-		change := externalChange{Kind: "external-change", Sender: "file-system"}
-		if len(fileContent) <= maxExternalHTML {
-			change.HTML = fileContent
-			change.Etag = etag
-			change.HasHTML = true
-		}
-		root.hooks.Notify(rel, liveNotification{
-			MsgType: "warning",
-			Msg:     upathBase(rel) + " was updated on disk",
-			Action:  "reload",
-			Data:    change,
-		})
-		root.hooks.Broadcast(rel, liveMessage{HTML: fileContent, Sender: "file-system"}, broadcastOptions{Lane: "saved"})
-		if root.control != nil && root.control.events != nil {
-			root.control.events.changeFrame(root.id, "change", rel)
-		}
-		if root.service != nil && root.service.active() != nil {
-			go root.commit.observeOutside("change", rel)
-		}
-		return true
 	}
 	return false
+}
+
+// LookAt has the served folders that watch the document at absPath look at it now, and reports whether there is one. They
+// judge the edit and tell OnExternalWrite, so nobody else has to.
+func (h *Host) LookAt(absPath string) bool {
+	if h == nil || absPath == "" {
+		return false
+	}
+	h.mu.Lock()
+	started := h.started
+	h.mu.Unlock()
+	watched := false
+	for root, rel := range h.holding(realOrSame(absPath)) {
+		if started && isDocumentName(rel) && !watcherIgnored(rel) {
+			root.control.watcher.lookNow(parentOf(rel))
+			watched = true
+		}
+	}
+	return watched
+}
+
+// holding is every served folder that target is in, with target's path in it. Served folders can be inside each
+// other.
+func (h *Host) holding(target string) iter.Seq2[*rootServer, string] {
+	h.mu.Lock()
+	roots := slices.Clone(h.roots)
+	h.mu.Unlock()
+	return func(yield func(*rootServer, string) bool) {
+		for _, root := range roots {
+			rel, err := filepath.Rel(root.baseDir, target)
+			if err != nil || !filepath.IsLocal(rel) || rel == "." {
+				continue
+			}
+			if !yield(root, filepath.ToSlash(rel)) {
+				return
+			}
+		}
+	}
 }

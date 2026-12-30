@@ -531,20 +531,7 @@ func TestServedUnheardOutsideEditAndPageDataMerge(t *testing.T) {
 		t.Fatalf("after page save over unheard edit, external = %q, want v4 reported third", external)
 	}
 
-	// 4. PublishExternalChange updates observed state so observeOutside does not double-fire.
-	v6 := "<!DOCTYPE html><html><head><script>var v = 6;</script></head><body><p id=\"note\">six</p></body></html>"
-	if err := os.WriteFile(docPath, []byte(v6), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if !host.PublishExternalChange(docPath, []byte(v6)) {
-		t.Fatal("PublishExternalChange returned false for a served document")
-	}
-	host.byID["root-c4"].control.observeOutside("change", "app.htmlclay")
-	if len(external) != 3 {
-		t.Fatalf("observeOutside double-fired after PublishExternalChange: %d calls", len(external))
-	}
-
-	// 5. /_/appscript/<key>.js passes systemRoutes gate and serves cached JS in served folders.
+	// 4. /_/appscript/<key>.js passes systemRoutes gate and serves cached JS in served folders.
 	key := htmlfileapps.ScriptCacheKey("https://cdn.example/served-widget.js")
 	if _, err := htmlfileapps.WriteCachedScriptOnce(internalDir, key, "https://cdn.example/served-widget.js", []byte("window.SERVED_WIDGET = 1;")); err != nil {
 		t.Fatal(err)

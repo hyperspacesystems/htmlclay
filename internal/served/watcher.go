@@ -143,12 +143,13 @@ type rootWatcher struct {
 	// missing is the open pages that were not there at the last look.
 	missing map[string]bool
 
-	mu      sync.Mutex
-	open    map[string]int
-	opened  []string
-	views   int
-	screen  string
-	asked   bool
+	mu     sync.Mutex
+	open   map[string]int
+	opened []string
+	views  int
+	screen string
+	// asks is the folders to look at now.
+	asks    []string
 	reports []watchReport
 
 	wake    chan struct{}
@@ -173,8 +174,7 @@ func newRootWatcher(rootID, baseDir string, events *eventRing, guardLive guardLi
 	}
 }
 
-// start takes the root's current state without reporting it (chokidar's
-// ignoreInitial) and watches from there. It is a no-op on a running watcher.
+// start takes the root's current state without reporting it and watches from there. It is a no-op on a running watcher.
 func (w *rootWatcher) start() {
 	if w.halt != nil {
 		return
@@ -239,9 +239,9 @@ func (w *rootWatcher) turn(now time.Time) time.Duration {
 	for _, rel := range opened {
 		w.markKnown(parentOf(rel), false)
 	}
-	viewed, screen, asked := w.dashboard()
-	if asked {
-		w.markKnown(screen, false)
+	viewed, screen, asks := w.dashboard()
+	for _, dir := range asks {
+		w.markKnown(dir, false)
 	}
 	if viewed && !w.viewed {
 		w.viewAt = now
@@ -378,18 +378,26 @@ func (w *rootWatcher) watchList() func() {
 // showFolder has a folder looked at now, and makes it the one on the dashboard's screen.
 func (w *rootWatcher) showFolder(rel string) {
 	w.mu.Lock()
-	w.screen, w.asked = rel, true
+	w.screen = rel
+	w.mu.Unlock()
+	w.lookNow(rel)
+}
+
+// lookNow has a folder looked at now.
+func (w *rootWatcher) lookNow(rel string) {
+	w.mu.Lock()
+	w.asks = append(w.asks, rel)
 	w.mu.Unlock()
 	poke(w.wake)
 }
 
 // dashboard reports whether somebody looks at the list of a folder that nothing reports changes in, the folder on their
-// screen, and whether they asked for it since the last call.
-func (w *rootWatcher) dashboard() (viewed bool, screen string, asked bool) {
+// screen, and the folders somebody asked for since the last call.
+func (w *rootWatcher) dashboard() (viewed bool, screen string, asks []string) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	asked, w.asked = w.asked, false
-	return w.views > 0 && !w.informed(), w.screen, asked
+	asks, w.asks = w.asks, nil
+	return w.views > 0 && !w.informed(), w.screen, asks
 }
 
 // watchTree is every name of a served folder that was reported, and the cursor of the last frame that is in it.

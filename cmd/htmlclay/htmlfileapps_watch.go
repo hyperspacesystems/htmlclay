@@ -265,13 +265,13 @@ func (a *app) handleWatchedFileChanged(r htmlfileapps.Record, abs string) {
 		a.refreshAppBookmarks(r.ID, abs)
 		return
 	}
-	a.documentOutsideEdited(abs, data)
 	if a.rt.ls != nil {
 		a.rt.ls.Poke(abs)
 	}
-	if a.served != nil {
-		a.served.PublishExternalChange(abs, data)
+	if a.served.LookAt(abs) {
+		return
 	}
+	a.documentOutsideEdited(abs, data)
 }
 
 func (a *app) refreshAppBookmarks(appID, absPath string) {

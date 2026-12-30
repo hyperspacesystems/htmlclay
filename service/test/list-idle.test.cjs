@@ -21,11 +21,11 @@ function cpuSeconds(pid) {
 
 const wait = (seconds) => new Promise((resolve) => setTimeout(resolve, seconds * 1000));
 
-// Catches: the service watching or reading the listed files itself. With chokidar 3,000 files took 23% of a core, and
-// 96% on a folder of a real size.
+// Catches: the service watching or reading the listed files itself. With the watcher it had once, 3,000 files
+// took 23% of a core, and a folder of a real size took 96%.
 test('the file list costs under 2% of a core while nothing changes', { skip: process.platform !== 'darwin' && 'ps counts whole seconds elsewhere' }, async (t) => {
   const go = await watchingGo(t, {});
-  const s = await startService(t, { go: go.url, env: { NODE_OPTIONS: `--require ${path.join(__dirname, 'no-fsevents.cjs')}` } });
+  const s = await startService(t, { go: go.url });
   const dir = s.folder('notes');
   go.folders.notes = dir;
   for (let i = 0; i < FILES; i += 1) {

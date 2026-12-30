@@ -100,10 +100,9 @@ function mountWire(app, { hub, resolveBrowserTarget, resolveProcessTarget, onHan
       return res.status(503).type('text/plain').send('Service Unavailable');
     }
 
-    let release = () => {};
     if (wantHandler) {
       try {
-        release = await onHandlerAttach(key);
+        await onHandlerAttach(key);
       } catch {
         hub.remove(sub);
         return res.status(503).type('text/plain').send('Service Unavailable');
@@ -126,7 +125,6 @@ function mountWire(app, { hub, resolveBrowserTarget, resolveProcessTarget, onHan
     req.on('close', () => {
       clearInterval(keepAlive);
       hub.remove(sub);
-      release();
     });
   });
 

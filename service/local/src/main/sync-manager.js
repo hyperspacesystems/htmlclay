@@ -16,7 +16,6 @@ const { realpathNearestParent } = require('./utils/path-resolver');
 const { getServerBaseUrl } = require('./utils/utils');
 const { createRootLive } = require('./utils/root-live');
 const { withStructureChange } = require('./utils/write-queue');
-const { RootObserver } = require('./root-observer');
 const { load: loadConflicts, list: listConflicts } = require('../sync-engine/reconcile/conflicts');
 
 const FORWARDED = ['sync-start', 'sync-complete', 'sync-error', 'file-synced', 'sync-stats',
@@ -69,15 +68,14 @@ function isoOrNull(value) {
 }
 
 class SyncManager extends EventEmitter {
-  constructor({ userData, deviceId, serverUrl, getApiKey, settingsStore, observerFor = null, takeSnapshot = () => null, settlePage = async () => {}, localAuthority = null, logsDir = null, sealKey = null, holdRoot = () => false }) {
+  constructor({ userData, deviceId, serverUrl, getApiKey, settingsStore, observerFor, takeSnapshot = () => null, settlePage = async () => {}, localAuthority = null, logsDir = null, sealKey = null, holdRoot = () => false }) {
     super();
     // v1 settings never stored a server, so the manager falls back to the same default the
     // engine does; without it discovery asks `null/_/sync/accounts` and every session 428s.
     // holdRoot(rootId, path) names folders that never sync here: Hyperclay Local's
     // last release passes the folders that moved to HTML Clay, by id and by path.
     Object.assign(this, { userData, deviceId, serverUrl: getServerBaseUrl(serverUrl), getApiKey, settingsStore, takeSnapshot, settlePage, localAuthority, logsDir, sealKey, holdRoot });
-    this.ownObservers = new Map();
-    this.observerFor = observerFor || ((rootId) => this._ownObserver(rootId));
+    this.observerFor = observerFor;
     this.sessions = new Map();
     this.initialRunning = 0;
     this.initialWaiters = [];
@@ -466,21 +464,8 @@ class SyncManager extends EventEmitter {
 
   async stopAll() {
     for (const id of [...this.sessions.keys()]) await this.stop(id);
-    for (const obs of this.ownObservers.values()) await obs.stop();
-    this.ownObservers.clear();
   }
 
-  // Used only when no observerFor is injected (C6's plain-Node driver, tests).
-  _ownObserver(rootId) {
-    let obs = this.ownObservers.get(rootId);
-    if (!obs) {
-      const root = this.settingsStore.get().roots.find((r) => r.id === rootId);
-      obs = new RootObserver(root, { live: createRootLive(root), localAuthority: this.localAuthority });
-      obs.start();
-      this.ownObservers.set(rootId, obs);
-    }
-    return obs;
-  }
   get(sessionId) { return this.sessions.get(sessionId)?.engine || null; }
   forRoot(rootId) {
     for (const entry of this.sessions.values()) if (entry.root.id === rootId) return entry.engine;

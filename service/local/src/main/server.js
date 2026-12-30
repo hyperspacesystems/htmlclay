@@ -2160,11 +2160,7 @@ function createApp(ctxOrDir, devHooks = null, isKnownPath = null) {
       return path.normalize(rel);
     };
 
-    // A handler attaching takes a watch lease on the file before it answers
-    // anything: an agent editing a document no tab has open must still reach the
-    // pages, as an external change, and be versioned. The lease keeps the
-    // observer alive for as long as the handler holds the file (CONTRACTS 9a).
-    // The baseline backup comes first and is taken from what is on disk NOW, so
+    // The baseline backup comes before a handler gets its first answer, from what is on disk NOW, so
     // the version the user was looking at survives the first agent write
     // (wire.go:732-790, :872-887). A file that does not exist yet is admitted
     // with nothing to back up: an agent creating a document is exactly the case
@@ -2177,9 +2173,7 @@ function createApp(ctxOrDir, devHooks = null, isKnownPath = null) {
       } catch (err) {
         if (err.code !== 'ENOENT') throw err;
       }
-      if (content !== null) await createBackup(paths.baseReal, key, content, () => {}, null);
-      return ctx.observer ? ctx.observer.lease(key) : () => {};
-    };
+      if (content !== null) await createBackup(paths.baseReal, key, content, () => {}, null);    };
 
     // A process's terminal frame means the write is on disk, so that one file is
     // stat-and-compared at once rather than after the watcher's debounce.

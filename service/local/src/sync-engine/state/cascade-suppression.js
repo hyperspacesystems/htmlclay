@@ -1,14 +1,14 @@
 /**
- * CascadeSuppression — tracks chokidar events that should be silently consumed
+ * CascadeSuppression — tracks watcher events that should be silently consumed
  * because they're the aftermath of a folder-level operation already handled
  * via another path (SSE, or direct watcher correlation).
  *
  * When a folder is renamed/moved/deleted locally or by an SSE event, we mark
- * every relative path that will fire as a result so that the chokidar events
+ * every relative path that will fire as a result so that the watcher events
  * get swallowed instead of triggering duplicate API calls, nodeMap churn, or
  * echo loops.
  *
- * Entries auto-expire after ttlMs (default 3s) — the window in which chokidar
+ * Entries auto-expire after ttlMs (default 3s) — the window in which the watcher
  * is expected to fire its cascade events. Entries are also one-shot: consume()
  * removes the entry whether or not it was still live.
  *

@@ -1391,9 +1391,7 @@ function createTrialService({
     const root = { id: entry.id, path: canonical, port: Number(publicURL.port), origin: publicURL.origin };
     const live = createRootLive(root);
     const ctx = { root, live, localAuthority: authority, localCheckpoint: checkpoint, orderedRooms: roomRoutes };
-    // Go watches the folder's scripts and stylesheets and knows which documents are apps
-    // installed from somewhere else, so only Go sends their file-changed notices.
-    ctx.observer = new RootObserver(root, { live, localAuthority: authority, fileChanges: false });
+    ctx.observer = new RootObserver(root, { live, localAuthority: authority });
     // path is the folder as Go names it, the base of every location Go sends;
     // canonicalPath is where it resolves on disk. They differ when the saved path
     // has another letter case or a Windows short name, and a move checks both.
