@@ -84,6 +84,29 @@ func (w *rootWatcher) list(dir string) ([]watchName, error) {
 	return listed, err
 }
 
+// count counts the files in dir and below it whose name counts accepts. It does not wait for a look that is under way, which
+// can take long on a server.
+func (w *rootWatcher) count(dir string, counts func(name string) bool) (n int, known bool) {
+	if !w.index.TryLock() {
+		return 0, false
+	}
+	defer w.index.Unlock()
+	if w.folders[dir] == nil {
+		return 0, false
+	}
+	for rel, f := range w.folders {
+		if dir != "" && rel != dir && !strings.HasPrefix(rel, dir+"/") {
+			continue
+		}
+		for name, kid := range f.kids {
+			if kid.kind == watchFile && counts(name) {
+				n++
+			}
+		}
+	}
+	return n, true
+}
+
 // ignore ends the reports about a folder that is not in the index any more, or not at its path.
 func (w *rootWatcher) ignore(dir string) {
 	delete(w.unheard, dir)

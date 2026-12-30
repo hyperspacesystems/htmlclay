@@ -966,6 +966,29 @@ func TestCoreDocumentCount(t *testing.T) {
 	}
 }
 
+// Catches: an open dashboard has the whole served folder walked every 30 seconds, although its list is kept anyway.
+func TestCoreDocumentCountOfAServedFolder(t *testing.T) {
+	home := evalTempHome(t)
+	dir := filepath.Join(home, "proj")
+	writeTestFile(t, filepath.Join(dir, "a.html"), servedTestDocument)
+	writeTestFile(t, filepath.Join(dir, "sub", "b.htm"), servedTestDocument)
+	writeTestFile(t, filepath.Join(dir, "sub", "notes.txt"), "notes")
+	// The list leaves this one out, and a walk does not.
+	writeTestFile(t, filepath.Join(dir, "node_modules", "x", "c.html"), servedTestDocument)
+
+	a := newServedTestApp(t, home, t.TempDir())
+	if _, refusal, err := a.serveFolderNamed(dir, "counted"); err != nil || refusal != nil {
+		t.Fatalf("serveFolderNamed: %v, %+v", err, refusal)
+	}
+	a.served.Start()
+	if n := snapshotFolderAt(t, a.snapshot(), dir).DocumentCount; n != 2 {
+		t.Errorf("the served folder counts %d documents, want 2", n)
+	}
+	if n := a.documentCount(filepath.Join(dir, "sub"), time.Now()); n != 1 {
+		t.Errorf("the folder in it counts %d documents, want 1", n)
+	}
+}
+
 func TestCoreWatcherPublishesUnannouncedChange(t *testing.T) {
 	home := evalTempHome(t)
 	dir := filepath.Join(home, "proj")

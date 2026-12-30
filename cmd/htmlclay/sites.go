@@ -6,7 +6,6 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"strings"
 	"sync"
 	"sync/atomic"
 
@@ -384,11 +383,7 @@ func (a *app) allowedInServedFolder(absPath string, v tier.Verdict) bool {
 // page types as XML or unpacks them first, and finds scripts the code set
 // does not have.
 func answerRuns(path string, v tier.Verdict) bool {
-	switch strings.ToLower(filepath.Ext(path)) {
-	case ".html", ".htm", ".htmlclay":
-		return v.Code != ""
-	}
-	return false
+	return isHTMLFileName(path) && v.Code != ""
 }
 
 func (a *app) fromStranger(absPath string, v tier.Verdict) bool {

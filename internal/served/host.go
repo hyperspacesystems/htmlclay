@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strings"
 	"sync"
 
 	"github.com/panphora/htmlclay/internal/logging"
@@ -637,8 +638,21 @@ func (h *Host) LookAt(absPath string, data []byte) {
 	}
 }
 
-// holding is every served folder that target is in, with target's path in it. Served folders can be inside each
-// other.
+// CountDocuments counts the names that counts accepts in the served folder dir, or in a folder in one, from the list that is
+// kept of it. known is false while that list is not there or is being renewed.
+func (h *Host) CountDocuments(dir string, counts func(name string) bool) (n int, served, known bool) {
+	if h == nil {
+		return 0, false, false
+	}
+	for root, rel := range h.holding(realOrSame(dir)) {
+		n, known = root.control.watcher.count(strings.TrimPrefix(rel, "."), counts)
+		return n, true, known
+	}
+	return 0, false, false
+}
+
+// holding is every served folder that target is in, with target's path in it, "." for the folder itself. Served folders can
+// be inside each other.
 func (h *Host) holding(target string) iter.Seq2[*rootServer, string] {
 	h.mu.Lock()
 	roots := slices.Clone(h.roots)
@@ -646,7 +660,7 @@ func (h *Host) holding(target string) iter.Seq2[*rootServer, string] {
 	return func(yield func(*rootServer, string) bool) {
 		for _, root := range roots {
 			rel, err := filepath.Rel(root.baseDir, target)
-			if err != nil || !filepath.IsLocal(rel) || rel == "." {
+			if err != nil || !filepath.IsLocal(rel) {
 				continue
 			}
 			if !yield(root, filepath.ToSlash(rel)) {

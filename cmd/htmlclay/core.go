@@ -420,8 +420,7 @@ func countDocuments(dir string) int {
 			}
 			return nil
 		}
-		switch strings.ToLower(filepath.Ext(path)) {
-		case ".html", ".htm", ".htmlclay":
+		if isHTMLFileName(path) {
 			n++
 		}
 		return nil
@@ -429,17 +428,32 @@ func countDocuments(dir string) int {
 	return n
 }
 
+func isHTMLFileName(name string) bool {
+	switch strings.ToLower(filepath.Ext(name)) {
+	case ".html", ".htm", ".htmlclay":
+		return true
+	}
+	return false
+}
+
 // documentCount answers a folder's document count, walking it at most once every
 // docCountTTL.
 func (a *app) documentCount(path string, now time.Time) int {
 	a.initCore()
 	a.core.mu.Lock()
-	if cached, ok := a.core.countCache[path]; ok && now.Sub(cached.at) < docCountTTL {
-		a.core.mu.Unlock()
+	cached, counted := a.core.countCache[path]
+	a.core.mu.Unlock()
+	if counted && now.Sub(cached.at) < docCountTTL {
 		return cached.n
 	}
-	a.core.mu.Unlock()
-	n := countDocuments(path)
+	n, served, known := a.served.CountDocuments(path, isHTMLFileName)
+	switch {
+	case known:
+	case served && counted:
+		n = cached.n
+	default:
+		n = countDocuments(path)
+	}
 	a.core.mu.Lock()
 	a.core.countCache[path] = docCount{n: n, at: now}
 	a.core.mu.Unlock()
