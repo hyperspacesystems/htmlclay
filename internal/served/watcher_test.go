@@ -564,13 +564,28 @@ type testTreeSource struct {
 	silent atomic.Bool
 	doubts atomic.Int32
 	closed atomic.Int32
+	// watched is the folders the watcher wants reports about.
+	watched map[string]bool
+	// listing answers for Listing, nil means every folder gets reports.
+	listing func(rel string) bool
 }
 
 func (s *testTreeSource) Wake() <-chan struct{} { return s.wake }
 func (s *testTreeSource) Take() filewatch.Hints { return s.hints }
 func (s *testTreeSource) Live() bool            { return !s.silent.Load() }
 func (s *testTreeSource) Doubt()                { s.doubts.Add(1) }
-func (s *testTreeSource) Close()                { s.closed.Add(1) }
+func (s *testTreeSource) Forget(rel string)     { delete(s.watched, rel) }
+func (s *testTreeSource) Listing(rel string) bool {
+	if s.listing != nil && !s.listing(rel) {
+		return false
+	}
+	if s.watched == nil {
+		s.watched = make(map[string]bool)
+	}
+	s.watched[rel] = true
+	return true
+}
+func (s *testTreeSource) Close() { s.closed.Add(1) }
 
 // Catches: what the system reports is never taken, so with full checks ten minutes apart an edit is seen ten minutes late.
 func TestReportLeadsToALook(t *testing.T) {

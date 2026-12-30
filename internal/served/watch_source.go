@@ -29,6 +29,11 @@ type treeSource interface {
 	Live() bool
 	// Doubt says that a look found a change, so that a source that reported nothing tests itself.
 	Doubt()
+	// Listing comes before a folder is listed, so that nothing changes unnoticed after it. It is false for a folder that
+	// gets no reports.
+	Listing(rel string) bool
+	// Forget ends the reports about a folder.
+	Forget(rel string)
 	Close()
 }
 
@@ -62,6 +67,44 @@ func (w *rootWatcher) listen() {
 		return
 	}
 	w.source = source
+}
+
+// list lists a folder that the source reports about from now on. One that it cannot report about is noted in unheard.
+func (w *rootWatcher) list(dir string) ([]watchName, error) {
+	heard := w.source == nil || w.source.Listing(dir)
+	listed, err := listFolder(w.path(dir))
+	switch {
+	case err != nil && w.folders[dir] == nil:
+		w.ignore(dir)
+	case err != nil || heard:
+		delete(w.unheard, dir)
+	default:
+		w.unheard[dir] = true
+	}
+	return listed, err
+}
+
+// ignore ends the reports about a folder that is not in the index any more, or not at its path.
+func (w *rootWatcher) ignore(dir string) {
+	delete(w.unheard, dir)
+	if w.source != nil {
+		w.source.Forget(dir)
+	}
+}
+
+// lookAtUnheard looks at the folders the source reports nothing about, as often as at a whole served folder without a
+// source. It answers how long to rest after it.
+func (w *rootWatcher) lookAtUnheard(now time.Time) time.Duration {
+	w.mu.Lock()
+	viewed := w.views > 0
+	w.mu.Unlock()
+	start := time.Now()
+	for dir := range w.unheard {
+		w.mark(dir, false)
+	}
+	w.round(now)
+	took := time.Since(start)
+	return took + fullCheckWait(took, false, viewed)
 }
 
 func (w *rootWatcher) hangUp() {

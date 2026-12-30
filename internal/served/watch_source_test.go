@@ -3,6 +3,7 @@ package served
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -116,6 +117,120 @@ func TestReportsStartBeforeTheFolderIsListed(t *testing.T) {
 	site.watcher.learn()
 	if known := site.watcher.folders[""].kids["page.html"]; !known.same(edited) {
 		t.Fatal("an edit made just before the reports began is not in the index, and nobody will report it")
+	}
+}
+
+// On Linux every folder needs a watch of its own. Catches: the watch goes on after the folder was listed, so a page that was
+// saved between the two is found by the next full check, up to an hour later.
+func TestWatchGoesOnBeforeTheFolderIsListed(t *testing.T) {
+	site := controlTestRoot(t, "root-a")
+	watcherWrite(t, site.baseDir, "area/page.html", "<p>one</p>")
+	source := &testTreeSource{listing: func(rel string) bool {
+		if rel != "" {
+			watcherWrite(t, site.baseDir, rel+"/page.html", "<p>two!</p>")
+		}
+		return true
+	}}
+	watcher := site.watcher
+	watcher.source = source
+	watcher.learn()
+	base := time.Now()
+	watcher.fullAt = base.Add(time.Hour)
+	if err := os.Mkdir(filepath.Join(site.baseDir, "new"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	watcher.takeHints(filewatch.Hints{Folders: map[string]bool{"": false}})
+	turnAt(watcher, base)
+	source.listing = nil
+	for rel, known := range map[string]watchEntry{
+		"area/page.html": watcher.folders["area"].kids["page.html"],
+		"new/page.html":  watcher.folders["new"].pending["page.html"].entry,
+	} {
+		if written, err := lookAt(watcher.path(rel)); err != nil || !known.same(written) {
+			t.Errorf("%s was written just after the watch went on, and the listing does not have it", rel)
+		}
+	}
+}
+
+// Catches: the watch on a folder that is gone is kept, until Linux has none left for anybody; or the watches of a served
+// folder that was renamed stay on the folder at its new place.
+func TestWatchesEndWithTheirFolders(t *testing.T) {
+	site := controlTestRoot(t, "root-a")
+	watcherWrite(t, site.baseDir, "area/deep/page.html", "<p>one</p>")
+	source := &testTreeSource{}
+	watcher := site.watcher
+	watcher.source = source
+	watcher.learn()
+	now := time.Now()
+	at := func(rel string) string { return filepath.Join(site.baseDir, filepath.FromSlash(rel)) }
+	step := func(what string, change error, want ...string) {
+		t.Helper()
+		if change != nil {
+			t.Fatal(change)
+		}
+		watcher.fullAt = now
+		turnAt(watcher, now)
+		now = now.Add(watchStability)
+		if have := slices.Sorted(maps.Keys(source.watched)); !slices.Equal(have, want) {
+			t.Errorf("%s: watches on %q, want %q", what, have, want)
+		}
+	}
+	step("at the start", nil, "", "area", "area/deep")
+	watcherWrite(t, site.baseDir, "brief/inner/page.html", "<p>one</p>")
+	step("a new folder", nil, "", "area", "area/deep", "brief", "brief/inner")
+	step("it went before it was reported", os.RemoveAll(at("brief")), "", "area", "area/deep")
+	source.listing = func(rel string) bool { return rel != "flash" || os.Remove(at(rel)) == nil }
+	step("a new folder went before it was listed", os.Mkdir(at("flash"), 0o755), "", "area", "area/deep")
+	source.listing = nil
+	step("a folder was deleted a moment ago", os.RemoveAll(at("area")), "", "area", "area/deep")
+	step("a second later", nil, "")
+	watcherWrite(t, site.baseDir, "area/page.html", "<p>one</p>")
+	step("made again", nil, "", "area")
+	step("the served folder is gone", os.Rename(site.baseDir, site.baseDir+" away"))
+	step("the served folder is back", os.Rename(site.baseDir+" away", site.baseDir), "", "area")
+}
+
+// Somebody serves more folders than Linux lets them watch, or has a server mounted in one of them. Catches: a page in a folder
+// that gets no reports is looked at up to an hour later, or every folder is looked at as often as those few.
+func TestFolderThatGetsNoReports(t *testing.T) {
+	site := controlTestRoot(t, "root-a")
+	pages := []string{"far/deep/page.html", "far/page.html", "near/page.html"}
+	for _, page := range pages {
+		watcherWrite(t, site.baseDir, page, "<p>one</p>")
+	}
+	source := &testTreeSource{listing: func(rel string) bool { return !strings.HasPrefix(rel, "far") }}
+	watcher := site.watcher
+	watcher.source = source
+	watcher.learn()
+	base := time.Now()
+	watcher.fullAt = base.Add(time.Hour)
+	edit := func(text string) {
+		for _, page := range pages {
+			watcherWrite(t, site.baseDir, page, text)
+		}
+	}
+	later := func(after time.Duration) (rest time.Duration) {
+		base = base.Add(after)
+		return turnAt(watcher, base) - time.Until(base)
+	}
+	later(0)
+	if rest := later(watchPollMax); rest > watchPollMax {
+		t.Fatalf("the watcher rests %v while two folders get no reports", rest)
+	}
+	for _, text := range []string{"<p>two!</p>", "<p>three!</p>"} {
+		edit(text)
+		later(watchPollMax)
+		later(watchStability)
+	}
+	want := []string{"change far/deep/page.html", "change far/page.html", "change far/deep/page.html", "change far/page.html"}
+	if heard := watcherHeard(t, site.events); !slices.Equal(heard, want) {
+		t.Fatalf("heard %q, want the pages in far twice and the page in near never", heard)
+	}
+
+	source.listing = nil
+	later(watchPollMax)
+	if rest := later(watchPollMax); rest <= watchPollMax {
+		t.Errorf("every folder gets reports by now and the watcher rests only %v", rest)
 	}
 }
 

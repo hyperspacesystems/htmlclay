@@ -137,6 +137,9 @@ type rootWatcher struct {
 	// wasInformed is what informed said at the last turn.
 	wasInformed bool
 	viewAt      time.Time
+	// unheard is the folders the source cannot report about, which are looked at at unheardAt.
+	unheard   map[string]bool
+	unheardAt time.Time
 	// missing is the open pages that were not there at the last look.
 	missing map[string]bool
 
@@ -268,6 +271,8 @@ func (w *rootWatcher) turn(now time.Time) time.Duration {
 		w.viewAt = now.Add(w.took + watchViewed)
 	case viewed && !w.viewAt.After(now):
 		w.viewAt = now.Add(w.freshen(screen, now))
+	case len(w.unheard) > 0 && !w.unheardAt.After(now):
+		w.unheardAt = now.Add(w.lookAtUnheard(now))
 	default:
 		w.round(now)
 	}
@@ -280,6 +285,9 @@ func (w *rootWatcher) turn(now time.Time) time.Duration {
 	}
 	if viewed && !w.away && w.viewAt.Before(next) {
 		next = w.viewAt
+	}
+	if len(w.unheard) > 0 && !w.away && w.unheardAt.Before(next) {
+		next = w.unheardAt
 	}
 	for _, at := range w.due {
 		if at.Before(next) {
@@ -464,12 +472,13 @@ func (w *rootWatcher) learn() {
 	w.folders = make(map[string]*watchFolder)
 	w.dirty = make(map[string]bool)
 	w.due = make(map[string]time.Time)
+	w.unheard = make(map[string]bool)
 	w.away = !w.present()
 	for todo := []string{""}; len(todo) > 0 && !w.away; {
 		dir := todo[len(todo)-1]
 		todo = todo[:len(todo)-1]
 		mtime := w.timeOf(dir)
-		listed, err := listFolder(w.path(dir))
+		listed, err := w.list(dir)
 		if err != nil {
 			w.away = dir == ""
 			continue
@@ -557,6 +566,7 @@ func (w *rootWatcher) leave() {
 	clear(w.dirty)
 	clear(w.due)
 	for dir, f := range w.folders {
+		w.ignore(dir)
 		if !w.reported(dir) {
 			delete(w.folders, dir)
 			continue
@@ -581,7 +591,7 @@ func (w *rootWatcher) check(dir string, deep bool, now time.Time) {
 	f := w.folders[dir]
 	began := time.Now()
 	mtime := w.timeOf(dir)
-	listed, err := listFolder(w.path(dir))
+	listed, err := w.list(dir)
 	if err != nil {
 		switch {
 		case dir == "":
@@ -730,6 +740,7 @@ func (w *rootWatcher) forget(dir string) {
 	}
 	delete(w.folders, dir)
 	delete(w.due, dir)
+	w.ignore(dir)
 	for name, held := range f.pending {
 		if held.entry.kind == watchDir {
 			w.forget(childOf(dir, name))

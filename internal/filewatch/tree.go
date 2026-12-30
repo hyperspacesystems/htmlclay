@@ -2,6 +2,7 @@ package filewatch
 
 import (
 	"errors"
+	"strings"
 	"sync"
 	"sync/atomic"
 )
@@ -59,6 +60,26 @@ func (t *Tree) Live() bool { return t.live.Load() }
 // Doubt says that a look found a change. A source that has not reported anything lately then tests itself.
 func (t *Tree) Doubt() { t.system.doubt() }
 
+// folderSystem is a treeSystem that has to be told of every folder.
+type folderSystem interface {
+	listing(rel string) bool
+	forget(rel string)
+}
+
+// Listing says that a folder is about to be listed, so that every change after the listing is reported. It is false for a
+// folder that gets no reports, which has to be listed at intervals.
+func (t *Tree) Listing(rel string) bool {
+	system, ok := t.system.(folderSystem)
+	return !ok || system.listing(rel)
+}
+
+// Forget says that nobody wants reports about a folder any more.
+func (t *Tree) Forget(rel string) {
+	if system, ok := t.system.(folderSystem); ok {
+		system.forget(rel)
+	}
+}
+
 // Close ends the reports.
 func (t *Tree) Close() { t.system.close() }
 
@@ -77,6 +98,20 @@ func (t *Tree) noteAll() {
 	t.hints.All = true
 	t.mu.Unlock()
 	poke(t.wake)
+}
+
+func below(folder, path string) (rel string, inside bool) {
+	folder = strings.TrimSuffix(folder, "/")
+	path = strings.TrimSuffix(path, "/")
+	if path == folder {
+		return "", true
+	}
+	return strings.CutPrefix(path, folder+"/")
+}
+
+func isBelow(folder, path string) bool {
+	_, inside := below(folder, path)
+	return inside
 }
 
 func poke(signal chan<- struct{}) {

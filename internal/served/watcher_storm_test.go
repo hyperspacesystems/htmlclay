@@ -160,7 +160,14 @@ func TestWatcherStorm(t *testing.T) {
 				}
 				ring := newEventRing()
 				watcher := newRootWatcher("root-a", storm.base, ring, nil)
+				asked := &testTreeSource{}
+				asked.listing = func(rel string) bool {
+					folder, err := lookAt(watcher.path(rel))
+					return err == nil && folder.kind == watchDir
+				}
+				watcher.source = asked
 				if mode.system {
+					watcher.source = nil
 					watcher.useReports("")
 				}
 				watcher.learn()
@@ -206,18 +213,31 @@ func TestWatcherStorm(t *testing.T) {
 					look(time.Duration(storm.random.IntN(700))*time.Millisecond, false)
 				}
 				closePages()
-				for quiet := mode.system; quiet; {
-					select {
-					case <-watcher.source.Wake():
-						look(0, false)
-					case <-time.After(300 * time.Millisecond):
-						quiet = false
+				settle := func() {
+					for quiet := mode.system; quiet; {
+						select {
+						case <-watcher.source.Wake():
+							look(0, false)
+						case <-time.After(300 * time.Millisecond):
+							quiet = false
+						}
+					}
+					for i, after := range []time.Duration{0, watchStability, watchStability, watchEmptied, watchStability} {
+						look(after, mode.lost > 0 && i == 0)
 					}
 				}
-				for i, after := range []time.Duration{0, watchStability, watchStability, watchEmptied, watchStability} {
-					look(after, mode.lost > 0 && i == 0)
+				settle()
+				// Every folder that is left has to have kept its reports.
+				for rel := range watcher.folders {
+					if err := os.WriteFile(filepath.Join(watcher.path(rel), "last.html"), []byte("last"), 0o644); err != nil {
+						t.Fatal(err)
+					}
 				}
+				settle()
 				watcher.hangUp()
+				if want, known := slices.Sorted(maps.Keys(asked.watched)), slices.Sorted(maps.Keys(watcher.folders)); !mode.system && !slices.Equal(want, known) {
+					t.Fatalf("seed %d: the watcher wants reports about %q and knows %q", seed, want, known)
+				}
 
 				disk, index := stormDisk(t, storm.base), map[string]watchEntry{}
 				for dir, f := range watcher.folders {

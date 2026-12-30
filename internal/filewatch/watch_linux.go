@@ -4,6 +4,7 @@ package filewatch
 
 import (
 	"bytes"
+	"iter"
 	"os"
 	"path/filepath"
 	"time"
@@ -177,15 +178,23 @@ func (w *Watcher) runPlatform() {
 	}
 }
 
+// inotifyEvents is every event that one read of inotify returned, each with the name it is about.
+func inotifyEvents(raw []byte) iter.Seq2[*unix.InotifyEvent, string] {
+	return func(yield func(*unix.InotifyEvent, string) bool) {
+		for at := 0; at+unix.SizeofInotifyEvent <= len(raw); {
+			ev := (*unix.InotifyEvent)(unsafe.Pointer(&raw[at]))
+			start := at + unix.SizeofInotifyEvent
+			at = min(start+int(ev.Len), len(raw))
+			if !yield(ev, string(bytes.TrimRight(raw[start:at], "\x00"))) {
+				return
+			}
+		}
+	}
+}
+
 func (w *Watcher) parseInotify(raw []byte) {
 	base := filepath.Base(w.plat.path)
-	for at := 0; at+unix.SizeofInotifyEvent <= len(raw); {
-		ev := (*unix.InotifyEvent)(unsafe.Pointer(&raw[at]))
-		start := at + unix.SizeofInotifyEvent
-		end := min(start+int(ev.Len), len(raw))
-		name := string(bytes.TrimRight(raw[start:end], "\x00"))
-		at = end
-
+	for ev, name := range inotifyEvents(raw) {
 		if ev.Wd == w.plat.dirWD {
 			if ev.Mask&unix.IN_MOVED_FROM != 0 && name == base && ev.Cookie != 0 {
 				w.plat.movedCookie = ev.Cookie

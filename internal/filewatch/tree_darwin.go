@@ -9,7 +9,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 	"sync"
 	"time"
 
@@ -348,20 +347,6 @@ func (m *macTree) report(paths []string, flags []uint32) {
 			m.tree.note(rel, flags[i] != 0)
 		}
 	}
-}
-
-func below(folder, path string) (rel string, inside bool) {
-	folder = strings.TrimSuffix(folder, "/")
-	path = strings.TrimSuffix(path, "/")
-	if path == folder {
-		return "", true
-	}
-	return strings.CutPrefix(path, folder+"/")
-}
-
-func isBelow(folder, path string) bool {
-	_, inside := below(folder, path)
-	return inside
 }
 
 func (m *macTree) lastHeard() time.Time {
