@@ -656,7 +656,6 @@ func main() {
 
 	a.startRuntime()
 	a.finishUpgrade()
-	a.startWarming()
 
 	// The Mac app owns the login item and file types; a host it started, or any
 	// host inside its bundle, changes neither.
@@ -694,6 +693,7 @@ func main() {
 	a.startHTMLFileApps()
 	a.startSites()
 	a.startServed()
+	a.startWarming()
 	a.seedDefaultPlayground()
 	a.startFormerPorts()
 	if *shellStdin {
@@ -1045,7 +1045,7 @@ func (a *app) startWarming() {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	a.stopWarming = cancel
-	w := &mirror.Warmer{Fetch: a.rt.mirror.Fetch, Folders: a.warmFolders, Files: a.warmFiles, Off: a.rt.mirror.Off, Skip: a.warmSkips}
+	w := &mirror.Warmer{Fetch: a.rt.mirror.Fetch, Folders: a.warmFolders, Files: a.warmFiles, Off: a.rt.mirror.Off, Skip: a.warmSkips, Stands: a.served.ListStands}
 	a.warmer = w
 	go w.Run(ctx)
 }

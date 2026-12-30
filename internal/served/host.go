@@ -651,6 +651,21 @@ func (h *Host) CountDocuments(dir string, counts func(name string) bool) (n int,
 	return 0, false, false
 }
 
+// ListStands says where the list of the served folder that dir is, or is in, stands: it is another one after every change.
+// Empty when the folder is not served, or its list is not there or being renewed.
+func (h *Host) ListStands(dir string) string {
+	if h == nil {
+		return ""
+	}
+	for root, rel := range h.holding(realOrSame(dir)) {
+		if root.control.watcher.holds(strings.TrimPrefix(rel, ".")) {
+			return root.control.events.currentCursor()
+		}
+		return ""
+	}
+	return ""
+}
+
 // holding is every served folder that target is in, with target's path in it, "." for the folder itself. Served folders can
 // be inside each other.
 func (h *Host) holding(target string) iter.Seq2[*rootServer, string] {

@@ -48,9 +48,13 @@ type Warmer struct {
 	// under a network limit writes its own references, so warming them would
 	// fetch for it what its limit refuses.
 	Skip func(path string) bool
+	// Stands says where the list that is kept of a folder stands, empty when none is. A folder whose list did not move
+	// since the last pass is not walked.
+	Stands func(folder string) string
 
-	mu   sync.Mutex
-	seen map[string]fileStamp
+	mu    sync.Mutex
+	seen  map[string]fileStamp
+	stood map[string]string
 	// retries counts passes in a row a file failed; it stops being retried after
 	// maxWarmRetries until it changes.
 	retries map[string]int
@@ -81,6 +85,7 @@ func (w *Warmer) Run(ctx context.Context) {
 func (w *Warmer) Reset() {
 	w.mu.Lock()
 	w.seen = nil
+	w.stood = nil
 	w.retries = nil
 	w.mu.Unlock()
 }
@@ -94,8 +99,10 @@ func (w *Warmer) Pass(ctx context.Context) {
 	if w.seen == nil {
 		w.seen = map[string]fileStamp{}
 	}
+	last, stood := w.seen, w.stood
 	w.mu.Unlock()
 	now := map[string]fileStamp{}
+	stands := map[string]string{}
 	var changed []string
 	note := func(path string, info fs.FileInfo) {
 		if _, dup := now[path]; dup {
@@ -103,9 +110,7 @@ func (w *Warmer) Pass(ctx context.Context) {
 		}
 		stamp := fileStamp{info.Size(), info.ModTime().UnixNano()}
 		now[path] = stamp
-		w.mu.Lock()
-		old, had := w.seen[path]
-		w.mu.Unlock()
+		old, had := last[path]
 		if !had || old != stamp {
 			changed = append(changed, path)
 		}
@@ -125,6 +130,17 @@ func (w *Warmer) Pass(ctx context.Context) {
 		}
 	}
 	for _, root := range w.Folders() {
+		if w.Stands != nil {
+			stands[root] = w.Stands(root)
+		}
+		if stands[root] != "" && stands[root] == stood[root] {
+			for path, stamp := range last {
+				if _, dup := now[path]; !dup && strings.HasPrefix(path, root+string(filepath.Separator)) {
+					now[path] = stamp
+				}
+			}
+			continue
+		}
 		// Each folder gets its own budget, so one huge trusted folder cannot keep the
 		// folders after it from being warmed.
 		count, walked := 0, 0
@@ -161,7 +177,7 @@ func (w *Warmer) Pass(ctx context.Context) {
 	}
 	w.mu.Lock()
 	first := len(w.seen) == 0
-	w.seen = now
+	w.seen, w.stood = now, stands
 	w.mu.Unlock()
 	// A file whose references could not all be fetched (no network yet at login, a
 	// server error), or that this pass never reached, is forgotten so the next pass
@@ -193,6 +209,7 @@ func (w *Warmer) Pass(ctx context.Context) {
 func (w *Warmer) forget(paths []string) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	w.stood = nil
 	for _, p := range paths {
 		delete(w.seen, p)
 	}

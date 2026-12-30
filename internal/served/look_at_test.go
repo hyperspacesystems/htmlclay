@@ -96,6 +96,31 @@ func TestLookAtHasTheServedFoldersShowAnEdit(t *testing.T) {
 	}
 }
 
+// Catches: an edit in a served folder does not move what its list says of itself, so the page is not copied for offline use.
+func TestListStandsUntilSomethingChanges(t *testing.T) {
+	host, _, dir := nestedHost(t, nil)
+	host.Start()
+	inner := filepath.Join(dir, "apps")
+	before := host.ListStands(dir)
+	if before == "" || before != host.ListStands(dir) || host.ListStands(inner) == "" {
+		t.Fatalf("the list stands at %q, then %q", before, host.ListStands(dir))
+	}
+	if at := host.ListStands(filepath.Dir(dir)); at != "" {
+		t.Fatalf("a folder that is not served stands at %q", at)
+	}
+	path := filepath.Join(inner, "calc.htmlclay")
+	watcherWrite(t, inner, "calc.htmlclay", "<!DOCTYPE html><html><body><p>two, and longer</p></body></html>")
+	host.LookAt(path, nil)
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		if at := host.ListStands(dir); at != "" && at != before {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the list did not move after an edit")
+		}
+	}
+}
+
 // A program replaces the page of an installed app with one of the same length and time, as cp -p does, while a tab shows it.
 // Catches: what the app heard counts as what the tab shows, so the tab keeps the old page and saves over the new one.
 func TestLookAtTellsTheTabsOfAPageWithTheSameTime(t *testing.T) {

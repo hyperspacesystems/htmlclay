@@ -268,6 +268,54 @@ func TestStaticReferencesKeepsCommasInsideSrcsetURLs(t *testing.T) {
 
 // HTML Clay often starts at login before the network is up. A file whose references
 // could not be fetched then must be tried again on a later pass.
+// Catches: every five minutes the app walks through every file of a large folder in which nothing changed; or a page that
+// could not be warmed is forgotten because its folder did not change.
+func TestAFolderWhoseListStandsIsNotWalked(t *testing.T) {
+	cdn := newStandInCDN(t, map[string]struct{ kind, body string }{
+		"/lib/a.js": {"text/javascript", "window.a=1"},
+		"/lib/b.js": {"text/javascript", "window.b=1"},
+	})
+	script := func(path string) string {
+		return `<html><head><script src="` + cdn.url(path) + `"></script></head></html>`
+	}
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "page.html"), script("/lib/a.js"))
+	online := false
+	dial := allowOnly(cdn.addr())
+	stands := "1"
+	w := &mirror.Warmer{
+		Fetch: mirror.NewFetcher(openStore(t, mirror.DefaultLimits), func(ctx context.Context, network, addr string) (net.Conn, error) {
+			if !online {
+				return nil, errors.New("network is unreachable")
+			}
+			return dial(ctx, network, addr)
+		}),
+		Folders: func() []string { return []string{dir} },
+		Stands:  func(string) string { return stands },
+	}
+	ctx := context.Background()
+	w.Pass(ctx)
+	online = true
+	w.Pass(ctx)
+	if n := cdn.count("/lib/a.js"); n != 1 {
+		t.Fatalf("a page that failed while offline: %d requests once online, want 1", n)
+	}
+	// This pass finds nothing left to do, so the ones after it know where the list stood.
+	w.Pass(ctx)
+
+	writeFile(t, filepath.Join(dir, "new.html"), script("/lib/b.js"))
+	w.Pass(ctx)
+	if n := cdn.count("/lib/b.js"); n != 0 {
+		t.Fatal("a folder whose list did not move was walked")
+	}
+	for _, stands = range []string{"2", "2", ""} {
+		w.Pass(ctx)
+	}
+	if a, b := cdn.count("/lib/a.js"), cdn.count("/lib/b.js"); a != 1 || b != 1 {
+		t.Fatalf("after the list moved: %d and %d requests, want 1 and 1", a, b)
+	}
+}
+
 func TestAFileWarmedWhileOfflineIsTriedAgain(t *testing.T) {
 	cdn := newStandInCDN(t, map[string]struct{ kind, body string }{
 		"/lib/a.js": {"text/javascript", "window.a=1"},

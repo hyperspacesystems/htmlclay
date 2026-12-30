@@ -107,6 +107,15 @@ func (w *rootWatcher) count(dir string, counts func(name string) bool) (n int, k
 	return n, true
 }
 
+// holds reports whether dir is in the list, and no look at the folder is under way.
+func (w *rootWatcher) holds(dir string) bool {
+	if !w.index.TryLock() {
+		return false
+	}
+	defer w.index.Unlock()
+	return !w.away && w.folders[dir] != nil
+}
+
 // ignore ends the reports about a folder that is not in the index any more, or not at its path.
 func (w *rootWatcher) ignore(dir string) {
 	delete(w.unheard, dir)
