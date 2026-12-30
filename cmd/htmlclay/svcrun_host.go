@@ -561,7 +561,9 @@ func (b *servicePowerBridge) send(f htmlfileapps.Frame) bool {
 		if entry == nil {
 			return false
 		}
-		if entry.onEvent != nil {
+		// Service code hears stdout and stderr only: its runner takes any other
+		// event for stdout.
+		if entry.onEvent != nil && f.Name != "started" {
 			entry.onEvent(f.Name, f.Data)
 		}
 		return true

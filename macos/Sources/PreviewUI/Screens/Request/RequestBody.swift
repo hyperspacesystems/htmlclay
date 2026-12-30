@@ -379,11 +379,11 @@ struct RequestBody: View {
         }
     }
 
-    /// An HTML file in a browser tab asks to run one exact command, shown whole.
+    /// An HTML file, in a tab or in its own window, asks to run one exact command, shown whole.
     private var runCommandContent: some View {
         let lines = RequestControls.runCommandLines(request, isSample: isSample)
         return VStack(alignment: .leading, spacing: 0) {
-            titleLine(Strings.Request.runCommandTitle(caller: RequestControls.callerName(request),
+            titleLine(Strings.Request.runCommandTitle(caller: RequestControls.appName(request),
                                                       program: RequestControls.cleanText(request.target ?? String())))
             card(warn: false) {
                 Text(RequestControls.cleanText(request.action ?? String()))

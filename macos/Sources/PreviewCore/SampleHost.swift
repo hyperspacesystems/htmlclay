@@ -64,6 +64,7 @@ public enum SampleReducer {
         case let .setAIReadApps(on): next.preferences.aiReadApps = on
         case let .setDangerApps(on): next.preferences.dangerApps = on
         case .dismissProgramsRetiredNotice: next.programsRetiredNotice = false
+        case .dismissServicesRetiredNotice: next.servicesRetiredNotice = false
         case let .setOfflineCopies(on): next.preferences.offlineCopies = on; if !on { next.offline = OfflineState(available: true) }
         case let .setAgentSessions(on): next.preferences.agentSessions = on
         case let .unlinkAgentFile(id): next.linkedFiles.removeAll { $0.id == id }
@@ -220,6 +221,9 @@ public enum SampleReducer {
         case let .removeFolder(id, root):
             guard let i = next.installedApps.firstIndex(where: { $0.id == id }) else { return snapshot }
             next.installedApps[i].kept.removeAll { $0.root == root }
+        case let .removeCommand(id, key):
+            guard let i = next.installedApps.firstIndex(where: { $0.id == id }) else { return snapshot }
+            next.installedApps[i].commands?.removeAll { $0.id == key }
         case let .setAskAI(id, on):
             guard let i = next.installedApps.firstIndex(where: { $0.id == id }) else { return snapshot }
             if on {
@@ -236,6 +240,7 @@ public enum SampleReducer {
         case let .revokeAll(id):
             guard let i = next.installedApps.firstIndex(where: { $0.id == id }) else { return snapshot }
             next.installedApps[i].kept = []
+            next.installedApps[i].commands = []
         case let .revokePower(id, _):
             guard let i = next.installedApps.firstIndex(where: { $0.id == id }) else { return snapshot }
             next.installedApps[i].fullAccess = nil

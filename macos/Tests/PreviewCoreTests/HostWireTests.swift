@@ -127,7 +127,7 @@ final class HostWireTests: XCTestCase {
     func testActionListDecodes() throws {
         let list = try HostWireCoding.decoder().decode(WireActionList.self, from: try data("actions.json"))
         XCTAssertEqual(list.v, 1)
-        XCTAssertEqual(list.actions.count, 79)
+        XCTAssertEqual(list.actions.count, 80)
         let classes: Set<String> = ["safe", "revoke", "grant"]
         for action in list.actions {
             XCTAssertTrue(classes.contains(action.class), action.type)
@@ -252,6 +252,10 @@ extension HostWireTests {
             "id": "page-0123456789abcdef", "name": "project", "path": "/Users/sam/project", "answer": "allow", "owner": "yours",
             "typed": false, "at": "2026-12-29T10:00:00Z", "command": "/opt/homebrew/bin/clay-search todo", "dir": "/Users/sam/project/pages", "folder": true, "tree": true,
         ]]
+        raw["installedApps"] = [[
+            "id": "app-1", "name": "Notes", "path": "/Users/sam/notes.htmlclay", "missing": false, "origin": "mine",
+            "commands": [["id": "k1", "command": "git status", "dir": "/Users/sam", "answer": "never"]],
+        ]]
         let decoded = try HostWireCoding.decoder().decode(WireSnapshot.self, from: JSONSerialization.data(withJSONObject: raw))
         let snapshot = HostSnapshotAdapter.snapshot(from: decoded)
 
@@ -265,6 +269,7 @@ extension HostWireTests {
         XCTAssertTrue(RequestControls.runCommandLines(request, isSample: false).contains(Strings.Request.runCommandWholeFolder("project")))
         XCTAssertEqual(RequestControls.runCommandLines(request, isSample: false).first, "It starts in /Users/sam/project/pages.")
 
+        XCTAssertEqual(snapshot.installedApps.first?.commands, [AppCommand(id: "k1", command: "git status", dir: "/Users/sam", answer: "never")])
         let grant = try XCTUnwrap(snapshot.pageGrants.first)
         XCTAssertEqual(grant, PageGrant(id: "page-0123456789abcdef", name: "project", path: "/Users/sam/project", answer: "allow",
                                         command: "/opt/homebrew/bin/clay-search todo", dir: "/Users/sam/project/pages", folder: true, tree: true))

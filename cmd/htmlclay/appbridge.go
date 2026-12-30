@@ -88,6 +88,11 @@ type appCall struct {
 	run     string // Running now id, for Ask AI
 	cancel  context.CancelFunc
 	revoked bool
+	// command is the CommandScope of the one-command answer that let a run go,
+	// or "" when full access did: removing that answer stops the run.
+	command string
+	// label is a run's command line, for Running now and the page's running().
+	label string
 	// fullAccess marks an Ask AI call that only full access allows (a
 	// hand-configured engine or a read by path): revoking full access stops it.
 	fullAccess bool
@@ -396,6 +401,7 @@ func appErrorMessage(code string) string {
 type gateOut struct {
 	step    htmlfileapps.Step
 	code    string
+	message string // the refusal's own sentence, when it has one
 	url     string
 	reload  bool
 	rec     htmlfileapps.Record
@@ -463,12 +469,19 @@ func (s *appSession) noteDiskCode(rec htmlfileapps.Record, code string) {
 // says so. It loops because an answer changes the rows or the record, and the
 // file can change while a question is open; three rounds is plenty for a person.
 func (s *appSession) check(ctx context.Context, key, scope string) gateOut {
+	return s.checkCommand(ctx, key, scope, nil, "")
+}
+
+// checkCommand is check for a full-access call that runs one exact command line
+// started in dir, which an answer about that command alone may cover.
+func (s *appSession) checkCommand(ctx context.Context, key, scope string, command []string, dir string) gateOut {
 	for round := 0; round < 3; round++ {
 		rec, ok := s.record()
 		if !ok {
 			return gateOut{step: htmlfileapps.StepRefuse, code: "revoked"}
 		}
 		in, current := s.input(rec, key, scope)
+		in.Command, in.Dir = command, dir
 		if rec.Owner == htmlfileapps.OwnerYours && current != "" && !slices.Contains(rec.Code.Accepted, current) {
 			s.noteDiskCode(rec, current)
 			if updated, ok := s.record(); ok {
@@ -478,7 +491,7 @@ func (s *appSession) check(ctx context.Context, key, scope string) gateOut {
 		g := htmlfileapps.Judge(in, current)
 		switch g.Step {
 		case htmlfileapps.StepGo:
-			return gateOut{step: htmlfileapps.StepGo, rec: rec, in: in}
+			return gateOut{step: htmlfileapps.StepGo, rec: rec, in: in, verdict: g.Verdict}
 		case htmlfileapps.StepAskPower:
 			return gateOut{step: htmlfileapps.StepAskPower, rec: rec, in: in, verdict: g.Verdict}
 		case htmlfileapps.StepReload:
@@ -508,7 +521,10 @@ func (s *appSession) refuse(ctx context.Context, c *appCall, out gateOut) {
 		s.mu.Unlock()
 		s.pushReload()
 	}
-	s.send(htmlfileapps.Frame{Type: "reply", ID: c.id, Code: out.code, Message: appErrorMessage(out.code), URL: out.url})
+	if out.message == "" {
+		out.message = appErrorMessage(out.code)
+	}
+	s.send(htmlfileapps.Frame{Type: "reply", ID: c.id, Code: out.code, Message: out.message, URL: out.url})
 }
 
 // waitingCode is the code the code-change question is about: Pending, or else
@@ -631,7 +647,7 @@ func (s *appSession) ask(ctx context.Context, rec htmlfileapps.Record, q confirm
 	}
 	presenter.Close(reply.ID)
 	switch reply.Choice {
-	case "allow", "allow-follow", "never", "fix-scripts":
+	case "allow", "allow-follow", "allow-file", anyCommand, "never", "fix-scripts":
 		return reply.Choice, reply.Text
 	}
 	d.quietFor(rec.ID, q.Scope, pageAskQuietFor)
@@ -827,6 +843,10 @@ func (s *appSession) use(c *appCall, power string) {
 	v := htmlfileapps.Decide(in)
 	if v.Kind == htmlfileapps.Refused {
 		s.send(htmlfileapps.Frame{Type: "reply", ID: c.id, Code: v.Code, Message: appErrorMessage(v.Code), URL: v.URL})
+		return
+	}
+	if power == "full-access" {
+		s.ok(c.id, fullAccessHas)
 		return
 	}
 	s.ok(c.id, struct{}{})

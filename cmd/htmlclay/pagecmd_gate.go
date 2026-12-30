@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/panphora/htmlclay/internal/appcore"
+	"github.com/panphora/htmlclay/internal/appworker"
 	"github.com/panphora/htmlclay/internal/confirm"
 	"github.com/panphora/htmlclay/internal/htmlfileapps"
 	"github.com/panphora/htmlclay/internal/pagecall"
@@ -22,16 +23,37 @@ import (
 // about any command.
 const anyCommand = "any-command"
 
+// shown is what the question about any command says the page tried: a command
+// line, or a file operation with the path the page wrote in target.
+func (w fullWant) shown() (action, target string) {
+	if w.file != nil {
+		return w.file.Call, w.file.Path
+	}
+	argv := w.run.argv()
+	if w.run.program != "" {
+		argv = w.run.command()
+	}
+	return commandLine(argv), ""
+}
+
 // maxShownCommand is how long a command line the question shows whole. A longer
 // one is asked about as any command, because an answer for one exact command
 // means nothing when the person cannot read all of it.
 const maxShownCommand = 1000
 
-// gate decides one run: the served folder's rule, then the answers already
-// given, asking when there is none. It finds the program first, so the question
-// names the file that will run and a missing program asks nothing. grant is the
-// id of the answer that lets the run start; code is "" then.
-func (p *pageScripts) gate(ctx context.Context, page pagecall.Ref, path string, r *runCall) (grant, code, message string) {
+// fullWant is what a page asks full access for, in a tab or an app window: a
+// command, or one file operation. Exactly one is set.
+type fullWant struct {
+	run  *runCall
+	file *appworker.FSOp
+}
+
+// gate decides one run or file call: the served folder's rule, then the answers
+// already given, asking when there is none. It finds a run's program first, so
+// the question names the file that will run and a missing program asks nothing.
+// Only an answer about any command covers a file call. grant is the id of the
+// answer that lets the call go; code is "" then.
+func (p *pageScripts) gate(ctx context.Context, page pagecall.Ref, path string, want fullWant) (grant, code, message string) {
 	if err := p.grants.Err(); err != nil {
 		p.a.rt.logger.Printf("Page commands: %v", err)
 		return "", "io_error", fmt.Sprintf(pageGrantsUnreadableText, p.grants.Path())
@@ -53,19 +75,23 @@ func (p *pageScripts) gate(ctx context.Context, page pagecall.Ref, path string, 
 		return "", "never", ""
 	}
 	if page.Root != "" {
-		if code, message := p.a.pageGate().FolderGate(ctx, path, page.Root, pageCommandsNeed()); code != "" {
+		if code, message := p.a.pageGate().FolderGate(ctx, path, page.Root, pageCommandsNeed(want.file != nil)); code != "" {
 			return "", code, message
 		}
 	}
-	// Looking at a network path makes Windows sign in to that server, so nothing
-	// looks there until the person allows it. Such a run is asked about as any
-	// command, and the worker finds the program afterwards.
-	found := runtime.GOOS == "windows" && r.namesNetwork() || r.find(p.refreshPath)
-	command := oneCommand(*r)
+	// A file call's path is never looked at here, because looking at a network
+	// path makes Windows sign in to that server.
+	found := true
+	var command []string
+	var dir string
+	if r := want.run; r != nil {
+		found = r.look(p.refreshPath)
+		command, dir = oneCommand(*r), r.dir
+	}
 	if found {
 		// An answer that already covers this run never waits behind a question
 		// about another command.
-		if s, err := p.standing(path, anchor, command, r.dir); err != nil {
+		if s, err := p.standing(path, anchor, command, dir); err != nil {
 			return "", "io_error", ""
 		} else if s.answered {
 			return p.admit(ctx, page, path, s.row)
@@ -83,7 +109,7 @@ func (p *pageScripts) gate(ctx context.Context, page pagecall.Ref, path string, 
 	}
 	defer func() { <-sem }()
 	// Read the answers again: another call may have asked while this one waited.
-	s, err := p.standing(path, anchor, command, r.dir)
+	s, err := p.standing(path, anchor, command, dir)
 	if err != nil {
 		return "", "io_error", ""
 	}
@@ -107,7 +133,7 @@ func (p *pageScripts) gate(ctx context.Context, page pagecall.Ref, path string, 
 	if code, message := p.pinned(ctx, page, path, false); code != "" {
 		return "", code, message
 	}
-	row, answered := p.ask(ctx, page, path, anchor, command, *r, s)
+	row, answered := p.ask(ctx, page, path, anchor, command, want, s)
 	if !answered {
 		p.mu.Lock()
 		p.quiet[path] = time.Now().Add(pageAskQuietFor)
@@ -286,6 +312,13 @@ func scriptAt(path, dir string) bool {
 	return err == nil && info.Mode().IsRegular()
 }
 
+// look is find, except that nothing on a network path is looked at before the
+// person allows it, because looking makes Windows sign in to that server. Such a
+// run is asked about as any command, and the worker finds its program afterwards.
+func (r *runCall) look(refresh func() bool) bool {
+	return runtime.GOOS == "windows" && r.namesNetwork() || r.find(refresh)
+}
+
 // namesNetwork reports a run whose program, folder or PATH the page wrote as a
 // Windows network path.
 func (r runCall) namesNetwork() bool {
@@ -317,11 +350,11 @@ func programName(path string) string {
 	return name
 }
 
-// ask asks the person about a run no answer covers, and is the answer to keep.
+// ask asks the person about a call no answer covers, and is the answer to keep.
 // answered is false when they put the question away, or its tab went away. It
 // asks about the one command first; about any command only when an answer for one
 // command cannot cover the run, or when the person goes on to it.
-func (p *pageScripts) ask(ctx context.Context, page pagecall.Ref, path, anchor string, command []string, r runCall, s standing) (row pagegrants.Row, answered bool) {
+func (p *pageScripts) ask(ctx context.Context, page pagecall.Ref, path, anchor string, command []string, want fullWant, s standing) (row pagegrants.Row, answered bool) {
 	typed := s.owner == htmlfileapps.OwnerElsewhere
 	reg := p.a.registry()
 	put := func(q confirm.Ask) string {
@@ -340,6 +373,7 @@ func (p *pageScripts) ask(ctx context.Context, page pagecall.Ref, path, anchor s
 		return pagegrants.Row{Path: place, Name: filepath.Base(place), Owner: string(s.owner), At: time.Now().UTC().Format(time.RFC3339)}
 	}
 	if command != nil {
+		dir := want.run.dir
 		folder, tree := anchor, anchor != ""
 		if anchor == "" && s.mine {
 			folder, tree = p.a.answerFolder(page.Root, path)
@@ -351,7 +385,7 @@ func (p *pageScripts) ask(ctx context.Context, page pagecall.Ref, path, anchor s
 		if folder == "" {
 			answers = slices.DeleteFunc(answers, func(a string) bool { return a == "allow-folder" })
 		}
-		q := confirm.Ask{Kind: appcore.RequestRunCommand, Scope: "page-commands", Program: pagegrants.IDForCommand(path, command, r.dir), Dir: commandText([]string{r.dir}),
+		q := confirm.Ask{Kind: appcore.RequestRunCommand, Scope: "page-commands", Program: pagegrants.IDForCommand(path, command, dir), Dir: commandText([]string{dir}),
 			Detail: filepath.Base(path), Target: programName(command[0]), Action: commandText(command), Answers: answers}
 		if folder != "" {
 			q.Folder, q.Path = filepath.Base(folder), folder
@@ -365,7 +399,7 @@ func (p *pageScripts) ask(ctx context.Context, page pagecall.Ref, path, anchor s
 			row = at(path)
 			row.Mark = s.mark
 		}
-		row.Command, row.Dir = command, r.dir
+		row.Command, row.Dir = command, dir
 		switch choice {
 		case "allow-file", "allow-folder":
 			row.Answer, row.Typed = pagegrants.AnswerAllowCommand, typed
@@ -382,12 +416,9 @@ func (p *pageScripts) ask(ctx context.Context, page pagecall.Ref, path, anchor s
 	if anchor != "" {
 		place = anchor
 	}
-	shown := r.command()
-	if r.program == "" {
-		shown = r.argv()
-	}
+	action, target := want.shown()
 	q := confirm.Ask{Kind: appcore.RequestAppFullAccess, Scope: "page-commands", Power: "full-access", Program: pagegrants.IDFor(place),
-		Detail: filepath.Base(place), Action: commandLine(shown), Answers: appcore.AnswersFor(appcore.RequestAppFullAccess)}
+		Detail: filepath.Base(place), Action: action, Target: target, Answers: appcore.AnswersFor(appcore.RequestAppFullAccess)}
 	if anchor != "" {
 		q.Folder, q.Path = filepath.Base(anchor), anchor
 	}

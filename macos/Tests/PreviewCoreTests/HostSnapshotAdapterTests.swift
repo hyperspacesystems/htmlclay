@@ -89,13 +89,16 @@ final class HostSnapshotAdapterTests: XCTestCase {
         host["appsAvailable"] = true
         raw["host"] = host
         raw["programsRetiredNotice"] = true
+        raw["servicesRetiredNotice"] = true
         let json = try JSONSerialization.data(withJSONObject: raw)
         let withFields = HostSnapshotAdapter.snapshot(from: try HostWireCoding.decoder().decode(WireSnapshot.self, from: json))
         XCTAssertTrue(withFields.host.appsAvailable)
         XCTAssertTrue(withFields.programsRetiredNotice)
+        XCTAssertTrue(withFields.servicesRetiredNotice)
         let without = HostSnapshotAdapter.snapshot(from: try wire("newPerson"))
         XCTAssertFalse(without.host.appsAvailable)
         XCTAssertFalse(without.programsRetiredNotice)
+        XCTAssertFalse(without.servicesRetiredNotice)
     }
 
     func testServedFolderFixture() throws {

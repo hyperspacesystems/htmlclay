@@ -268,6 +268,7 @@ func (a *app) facts() appcore.Facts {
 	f.RecoveredChanges = int(a.recovered.n.Load())
 	f.DeniedDocuments = a.deniedDocumentFacts()
 	f.ProgramsRetiredNotice = a.shouldShowProgramsRetiredNotice()
+	f.ServicesRetiredNotice = a.shouldShowServicesRetiredNotice()
 	return f
 }
 
@@ -332,6 +333,16 @@ func (a *app) shouldShowProgramsRetiredNotice() bool {
 		return false
 	}
 	return len(a.rt.cfg.HelperProgramList()) > 0 || a.hasAIToolsFolders() || a.rt.cfg.RetiredProgramUsed()
+}
+
+// shouldShowServicesRetiredNotice is the background services banner's
+// condition: the person has a service installed and has not dismissed it.
+func (a *app) shouldShowServicesRetiredNotice() bool {
+	d := a.htmlFileApps
+	if d == nil || a.rt.cfg.ServicesRetiredNoticeDismissed() {
+		return false
+	}
+	return slices.ContainsFunc(d.store.List(), func(r htmlfileapps.Record) bool { return r.Windowless })
 }
 
 // folderFacts lists the trusted folders in config order, then any served folder

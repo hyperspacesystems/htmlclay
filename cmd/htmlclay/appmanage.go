@@ -326,19 +326,20 @@ func (a *app) revokeGrants(appID string, match func(htmlfileapps.Grant) bool, fo
 		return err
 	}
 	var powers []string
-	var dropPicks []string
+	var scopes []string
 	for _, g := range gone {
-		if g.Answer == htmlfileapps.AnswerAllow && !slices.Contains(powers, g.Power) {
+		oneCommand := g.Power == htmlfileapps.PowerCommand
+		if g.Answer == htmlfileapps.AnswerAllow && !oneCommand && !slices.Contains(powers, g.Power) {
 			powers = append(powers, g.Power)
 		}
-		if g.Power == "files" && g.Scope != "" {
-			dropPicks = append(dropPicks, g.Scope)
+		if oneCommand || g.Power == "files" && g.Scope != "" {
+			scopes = append(scopes, g.Scope)
 		}
 		root := ""
 		if g.Root != nil {
 			root = g.Root.Path
 		}
-		a.logApp(appID, htmlfileapps.Activity{Kind: "revoke", Power: g.Power, Code: g.Code, Root: root})
+		a.logApp(appID, htmlfileapps.Activity{Kind: "revoke", Power: g.Power, Code: g.Code, Root: root, Argv: cutArgv(g.Command)})
 	}
 	if forgetPicks {
 		// Revoke All takes back the powers that need no row too: Ask AI and the
@@ -386,24 +387,29 @@ func (a *app) revokeGrants(appID string, match func(htmlfileapps.Grant) bool, fo
 		}
 	}
 	if v, ok := d.sessions.Load(appID); ok {
-		v.(*appSession).revoke(powers, forgetPicks, dropPicks)
+		v.(*appSession).revoke(powers, forgetPicks, scopes)
 	}
 	return nil
 }
 
 // revoke stops this window's calls of powers, answering them revoked, and
-// tells the page through app.onRevoke. dropPicks are handle ids of removed kept
-// roots, forgotten even if this load picked them.
-func (s *appSession) revoke(powers []string, forgetPicks bool, dropPicks []string) {
-	if len(powers) == 0 {
+// tells the page through app.onRevoke. scopes are what else went away: handle
+// ids of removed kept roots, forgotten even if this load picked them, and
+// one-command answers, whose runs stop. The page is not told about those,
+// because it keeps full-access and asks again.
+func (s *appSession) revoke(powers []string, forgetPicks bool, scopes []string) {
+	if len(powers) == 0 && len(scopes) == 0 {
 		return
 	}
+	commands := slices.Contains(powers, htmlfileapps.PowerCommand)
+	powers = slices.DeleteFunc(slices.Clone(powers), func(p string) bool { return p == htmlfileapps.PowerCommand })
 	s.mu.Lock()
 	var stop []*appCall
 	for _, c := range s.calls {
 		readsRevoked := slices.Contains(powers, "files") && len(c.reads) > 0 &&
-			(forgetPicks || slices.ContainsFunc(c.reads, func(id string) bool { return slices.Contains(dropPicks, id) }))
-		if slices.Contains(powers, c.power) || c.fullAccess && slices.Contains(powers, "full-access") || readsRevoked {
+			(forgetPicks || slices.ContainsFunc(c.reads, func(id string) bool { return slices.Contains(scopes, id) }))
+		commandRevoked := c.command != "" && (commands || slices.Contains(scopes, c.command))
+		if commandRevoked || slices.Contains(powers, c.power) || c.fullAccess && slices.Contains(powers, "full-access") || readsRevoked {
 			c.revoked = true
 			stop = append(stop, c)
 		}
@@ -411,7 +417,7 @@ func (s *appSession) revoke(powers []string, forgetPicks bool, dropPicks []strin
 	if forgetPicks {
 		s.picks = map[string]htmlfileapps.Root{}
 	}
-	for _, id := range dropPicks {
+	for _, id := range scopes {
 		delete(s.picks, id)
 	}
 	s.mu.Unlock()
@@ -424,7 +430,9 @@ func (s *appSession) revoke(powers []string, forgetPicks bool, dropPicks []strin
 	for _, c := range stop {
 		c.cancel()
 	}
-	s.send(htmlfileapps.Frame{Type: "push", Name: "revoke", Powers: powers})
+	if len(powers) > 0 {
+		s.send(htmlfileapps.Frame{Type: "push", Name: "revoke", Powers: powers})
+	}
 }
 
 // dropOutsideWindow has the launcher drop the global shortcuts, the menu bar
@@ -609,4 +617,11 @@ func (a *app) askClaimApp(ctx context.Context, rec htmlfileapps.Record) bool {
 		return false
 	}
 	return true
+}
+
+// removeAppCommand removes one answer about one command line, by its scope.
+func (a *app) removeAppCommand(appID, scope string) error {
+	return a.revokeGrants(appID, func(g htmlfileapps.Grant) bool {
+		return g.Power == htmlfileapps.PowerCommand && g.Scope == scope
+	}, false)
 }

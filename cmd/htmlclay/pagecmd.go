@@ -49,15 +49,16 @@ const (
 
 const (
 	pageFolderWhyText        = "A page in this folder wants to run a command. Commands stay off here while the downloaded HTML file %s is in the folder. Confirm it is yours if you made it."
-	pageFolderManyText       = "Commands are off in this folder while it holds %d downloaded HTML files. Move them out, or keep the page in another folder."
-	pageFolderTooBigText     = "This folder is too big to check for downloaded HTML files, so its pages can't run commands. Move the page to a smaller folder."
-	pageFolderRefusedText    = "Commands are off in this folder while it holds a downloaded HTML file you did not confirm as yours."
-	pageFolderCannotAskText  = "Commands are off in this folder while it holds %s, a downloaded file HTML Clay cannot ask you about. Move it out of the folder to run commands here."
-	pageFolderAppText        = "Commands are off in this folder while it holds %s, an app you installed from elsewhere. Move it out of the folder to run commands here."
-	pageInstalledAppText     = "This HTML file is an installed app, so it runs commands only in its own window."
-	pageSharedFolderText     = "Commands are off for pages in this folder while HTML Clay asks before new code here runs, because someone else can change the files. Turn that off in Settings › Folders to run commands."
-	pageGrantsUnreadableText = "HTML Clay can't read its list of pages that can run commands, so commands are off. Move %s aside and HTML Clay will start a new list."
-	pageUnpinnedText         = "This page loads %s from another site in a way HTML Clay cannot keep a copy of, so it cannot run commands. Load it with a plain script tag from an https address, or save it beside the page."
+	pageFolderWhyFilesText   = "A page in this folder wants to open or change a file on this computer. That stays off here while the downloaded HTML file %s is in the folder. Confirm it is yours if you made it."
+	pageFolderManyText       = "Commands and file access are off in this folder while it holds %d downloaded HTML files. Move them out, or keep the page in another folder."
+	pageFolderTooBigText     = "This folder is too big to check for downloaded HTML files, so its pages can't run commands or use your files. Move the page to a smaller folder."
+	pageFolderRefusedText    = "Commands and file access are off in this folder while it holds a downloaded HTML file you did not confirm as yours."
+	pageFolderCannotAskText  = "Commands and file access are off in this folder while it holds %s, a downloaded file HTML Clay cannot ask you about. Move it out of the folder to use them here."
+	pageFolderAppText        = "Commands and file access are off in this folder while it holds %s, an app you installed from elsewhere. Move it out of the folder to use them here."
+	pageInstalledAppText     = "This HTML file is an installed app, so it runs commands and uses your files only in its own window."
+	pageSharedFolderText     = "Commands and file access are off for pages in this folder while HTML Clay asks before new code here runs, because someone else can change the files. Turn that off in Settings › Folders to use them."
+	pageGrantsUnreadableText = "HTML Clay can't read its list of pages that can run commands, so commands and file access are off. Move %s aside and HTML Clay will start a new list."
+	pageUnpinnedText         = "This page loads %s from another site in a way HTML Clay cannot keep a copy of, so it cannot run commands or use your files. Load it with a plain script tag from an https address, or save it beside the page."
 )
 
 // pageRunID is the id a tab picks for a run, so it can listen before the run
@@ -73,6 +74,7 @@ type pageScripts struct {
 
 	mu      sync.Mutex
 	workers map[string]*pageWorker       // by page path
+	files   map[string]*pageFiles        // by page path and answer, for file calls
 	runs    map[string]*pageRun          // by pageRunKey, live and recently ended
 	subs    map[string]map[*pageSub]bool // by page path
 	asking  map[string]chan struct{}     // one question per page (or trusted folder) at a time
@@ -109,7 +111,7 @@ func pageRunKey(page, id string) string { return page + "\x00" + id }
 func (a *app) pageCommands() *pageScripts {
 	a.pagesOnce.Do(func() {
 		a.pages = &pageScripts{a: a, grants: pagegrants.Open(a.rt.configDir),
-			workers: map[string]*pageWorker{}, runs: map[string]*pageRun{}, subs: map[string]map[*pageSub]bool{},
+			workers: map[string]*pageWorker{}, files: map[string]*pageFiles{}, runs: map[string]*pageRun{}, subs: map[string]map[*pageSub]bool{},
 			asking: map[string]chan struct{}{}, quiet: map[string]time.Time{},
 			done: make(chan struct{})}
 	})
@@ -158,7 +160,13 @@ func pageFail(code, message string) []byte {
 	return data
 }
 
-// call is one call from a page's tab: use, run, kill, running or result.
+// fullAccessHas is what clay.use("full-access") may count on, in a tab and in an
+// app window. An older HTML Clay answers without it, and there a tab has no file
+// methods and an app window no running().
+var fullAccessHas = map[string]bool{"files": true, "running": true}
+
+// call is one call from a page's tab: use, run, kill, running, result or one of
+// the file methods.
 func (p *pageScripts) call(ctx context.Context, page pagecall.Ref, body []byte) (int, []byte) {
 	var f pageCallFrame
 	if json.Unmarshal(body, &f) != nil {
@@ -176,7 +184,7 @@ func (p *pageScripts) call(ctx context.Context, page pagecall.Ref, body []byte) 
 		if p.neverAny(path, p.sharedAnchor(path)) {
 			return http.StatusOK, pageFail("never", "")
 		}
-		return http.StatusOK, pageOK(nil)
+		return http.StatusOK, pageOK(fullAccessHas)
 	case "run":
 		return http.StatusOK, p.run(ctx, page, path, f.Args)
 	case "kill":
@@ -192,6 +200,9 @@ func (p *pageScripts) call(ctx context.Context, page pagecall.Ref, body []byte) 
 		var a pageRunArg
 		json.Unmarshal(f.Args, &a)
 		return http.StatusOK, p.result(path, a.Run)
+	}
+	if _, ok := fullAccessMethods[f.Method]; ok {
+		return http.StatusOK, p.file(ctx, page, path, f.Method, f.Args)
 	}
 	return http.StatusOK, pageFail("invalid", "")
 }
@@ -211,7 +222,7 @@ func (p *pageScripts) run(ctx context.Context, page pagecall.Ref, path string, r
 		return pageFail("invalid", "")
 	}
 	r.args.Stream = true
-	grant, code, message := p.gate(ctx, page, path, &r)
+	grant, code, message := p.gate(ctx, page, path, fullWant{run: &r})
 	if code != "" {
 		return pageFail(code, message)
 	}
@@ -269,15 +280,20 @@ func (p *pageScripts) pinned(ctx context.Context, page pagecall.Ref, path string
 }
 
 // pageCommandsNeed is P2's admission policy for clay.use("full-access") in a
-// browser tab, with P2's exact refusal text.
-func pageCommandsNeed() pagegate.Need {
+// browser tab, with P2's exact refusal text. files words the folder question
+// for a file call.
+func pageCommandsNeed(files bool) pagegate.Need {
+	why := pageFolderWhyText
+	if files {
+		why = pageFolderWhyFilesText
+	}
 	return pagegate.Need{
 		Capability:          "commands",
 		RefuseApps:          true,
 		RefuseShared:        true,
 		FolderRule:          true,
 		AskFolderClaim:      true,
-		FolderWhyText:       pageFolderWhyText,
+		FolderWhyText:       why,
 		FolderManyText:      pageFolderManyText,
 		FolderTooBigText:    pageFolderTooBigText,
 		FolderRefusedText:   pageFolderRefusedText,
@@ -529,7 +545,7 @@ func (p *pageScripts) stop(grant, id string) bool {
 	return path != "" && p.kill(path, id, "stopped")
 }
 
-// revoke deletes one answer and stops the runs it let through.
+// revoke deletes one answer and stops the runs and file calls it let through.
 func (p *pageScripts) revoke(grant string) error {
 	if _, _, err := p.grants.Delete(grant); err != nil {
 		return err
@@ -541,6 +557,7 @@ func (p *pageScripts) revoke(grant string) error {
 			r.cancel()
 		}
 	}
+	p.revokeFilesLocked(grant)
 	p.mu.Unlock()
 	p.a.changed()
 	return nil
@@ -701,11 +718,15 @@ func (p *pageScripts) close() {
 	p.mu.Lock()
 	first := !p.closing
 	p.closing = true
-	workers := make([]*pageWorker, 0, len(p.workers))
+	workers := make([]*pageWorker, 0, len(p.workers)+len(p.files))
 	for _, w := range p.workers {
 		workers = append(workers, w)
 	}
 	p.workers = map[string]*pageWorker{}
+	for _, f := range p.files {
+		workers = append(workers, f.worker)
+	}
+	p.files = map[string]*pageFiles{}
 	for _, r := range p.runs {
 		if !r.ended {
 			r.endAs = "quit"

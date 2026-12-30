@@ -191,6 +191,24 @@ final class AppsControlsTests: XCTestCase {
         XCTAssertFalse(AppsControls.showsClaim(baseApp, in: disallowed))
     }
 
+    /// An app's answer about one exact command names the command, whether it may
+    /// run and the folder it starts in, in Settings and in the app's activity.
+    /// Bugs that fail it: a Never shown as allowed, or a record that says only
+    /// that some permission changed.
+    func testAnAnswerForOneCommandNamesTheCommand() {
+        let allowed = AppCommand(id: "k1", command: "git status", dir: "/tmp/notes", answer: "allow")
+        XCTAssertEqual(AppsControls.commandRow(allowed).title, "Can run git status")
+        XCTAssertEqual(AppsControls.commandRow(allowed).subtitle, "Starts in /tmp/notes")
+        var never = allowed
+        never.answer = "never"
+        XCTAssertEqual(AppsControls.commandRow(never).title, "Never runs git status")
+        let app = InstalledApp(id: "a1", name: "Notes", path: "/tmp/notes.htmlclay")
+        for (kind, line) in [("grant", "Allowed running git status"), ("never", "Chose Never for running git status"), ("revoke", "Removed permission to run git status")] {
+            let record = AppActivity(at: "2026-12-29T10:00:00Z", kind: kind, power: "command", argv: ["git", "status"])
+            XCTAssertTrue(AppsControls.activity(record, app: app).hasPrefix(line), AppsControls.activity(record, app: app))
+        }
+    }
+
     /// Behaviour guarded: `AppsControls.pageSubtitle` says which answer the
     /// person gave and where the page is, and `canRevokePage` offers Remove only
     /// when the host takes `page.revoke`. An answer for one command names it and

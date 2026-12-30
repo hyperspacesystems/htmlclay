@@ -21,7 +21,7 @@ func TestMain(m *testing.M) {
 		os.Exit(runFakeAppChild())
 	}
 	if len(os.Args) > 1 && os.Args[1] == appworker.PageArg {
-		os.Exit(appworker.PageMain())
+		os.Exit(pageWorkerMain())
 	}
 	if len(os.Args) > 1 && os.Args[1] == appworker.Arg {
 		appworker.Trash = workerTrash

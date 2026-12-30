@@ -107,6 +107,7 @@ public enum Strings {
     public enum Apps {
         public static let retiredBanner = "On the Mac, installed HTML file apps replace programs and AI tools in folders. To install one, open an HTML file and choose Install as app… in its menu. HTML Clay leaves your script files in ~/htmlclay/programs and keeps your old settings."
         public static let retiredDismiss = "Got it"
+        public static let servicesRetiredBanner = "Background services are being retired. The ones you installed keep working for now, but new ones can't be installed. HTML files can now run programs themselves, so ask the maker of each service for a version that does."
         public static let showInstall = "Allow HTML file apps"
         public static let showInstallSub = "When off, installed apps do not open, open app windows save and close, and background services stop."
         public static let aiRead = "Read apps from elsewhere with AI"
@@ -176,7 +177,6 @@ public enum Strings {
             duration.isEmpty ? "Background service" : "Background service · \(duration)"
         }
         public static let servicesTitle = "Background services"
-        public static let servicesEmpty = "Open an HTML file that provides a service and choose Install as service… in its menu."
         public static let serviceStatusRunning = "Running"
         public static let serviceStatusStopped = "Idle"
         public static let serviceStatusRestarting = "Restarting…"
@@ -185,7 +185,7 @@ public enum Strings {
         public static let serviceRestartButton = "Restart"
         public static let serviceOpenFile = "Open HTML File"
         public static func serviceUninstallTitle(_ name: String) -> String { "Uninstall \(name)?" }
-        public static let serviceUninstallBody = "This stops the service and removes its permissions and every allowed HTML file or folder. Your HTML file and its versions stay untouched on disk."
+        public static let serviceUninstallBody = "This stops the service and removes its permissions and every allowed HTML file or folder. It can't be installed again. Your HTML file and its versions stay untouched on disk."
         public static let serviceCallersTitle = "Allowed HTML files and folders"
         public static let serviceCallersEmpty = "No HTML files or folders allowed yet."
         public static func serviceCallerFolder(_ folder: String) -> String { "Every HTML file in \(folder)" }
@@ -226,7 +226,7 @@ public enum Strings {
         public static let revokeAllCancel = "Cancel"
         public static let revokeAllConfirm = "Revoke All"
         public static let pagesTitle = "Pages that can run commands"
-        public static let pageAllowed = "Can run commands on this Mac"
+        public static let pageAllowed = "Can run commands and change files on this Mac"
         public static let pageNever = "Never asks to run commands"
         public static func pageCommandAllowed(_ command: String) -> String { "Can run \(command)" }
         public static func pageCommandNever(_ command: String) -> String { "Never runs \(command)" }
@@ -237,7 +237,7 @@ public enum Strings {
         public static func pageRemoveCommandBody(_ command: String) -> String { "If \(command) is running, it stops now. The question comes back the next time." }
         public static let pageRemove = "Remove…"
         public static func pageRemoveTitle(_ page: String) -> String { "Remove \(page)?" }
-        public static let pageRemoveBody = "Commands it started stop now, and it asks again the next time it runs one."
+        public static let pageRemoveBody = "Commands it started stop now, and it asks again the next time it runs one or uses a file."
         public static let pageRemoveCancel = "Cancel"
         public static let pageRemoveConfirm = "Remove"
         public static let activityTitle = "Recent activity"
@@ -245,6 +245,12 @@ public enum Strings {
         public static let activityEmpty = "No activity yet."
         public static let activityInstall = "Installed as an HTML file app"
         public static func activityGrant(power: String, item: String = "") -> String { item.isEmpty ? "Allowed \(powerName(power))" : "Allowed keeping \(item)" }
+        public static func appCommandStarts(_ dir: String) -> String { "Starts in \(dir)" }
+        public static func activityCommandGrant(_ command: String, typed: Bool = false) -> String {
+            typed ? "Allowed running \(command) (typed I UNDERSTAND)" : "Allowed running \(command)"
+        }
+        public static func activityCommandNever(_ command: String) -> String { "Chose Never for running \(command)" }
+        public static func activityCommandRevoke(_ command: String) -> String { "Removed permission to run \(command)" }
         public static func activityNever(_ power: String) -> String { power == "ai" ? "Turned off Ask AI" : "Chose Never for \(powerName(power))" }
         public static func activityRevoke(power: String, item: String = "") -> String { item.isEmpty ? "Removed permission for \(powerName(power))" : "Removed access to \(item)" }
         public static let activityCodeChange = "Allowed updated code"
@@ -1241,7 +1247,7 @@ public enum Strings {
             case .appFullAccess: return "An app asks for full access"
             case .appUnpinned: return "An app\u{2019}s file loads unpinned scripts"
             case .serviceCaller: return "A page asks to use a background service"
-            case .runCommand: return "A page asks to run a command"
+            case .runCommand: return "An HTML file asks to run a command"
             }
         }
         public static func wouldOpen(_ name: String) -> String { "Build 1: this would open \(name) in your browser." }
@@ -1541,6 +1547,7 @@ extension Strings {
         public static let menuBar = "menu bar and background"
         public static let alwaysOnTop = "staying on top of other windows"
         public static let fullAccess = "full access to commands and files"
+        public static let command = "the exact commands you allowed"
         public static let aiHourly = "asking AI more than 60 times an hour"
         public static func name(_ power: String) -> String {
             if power.hasPrefix("service:") { return "\u{201c}\(power.dropFirst("service:".count))\u{201d}" }
@@ -1555,6 +1562,7 @@ extension Strings {
             case "menu-bar": return menuBar
             case "always-on-top": return alwaysOnTop
             case "full-access": return fullAccess
+            case "command": return command
             case "ai-hourly": return aiHourly
             default: return power
             }

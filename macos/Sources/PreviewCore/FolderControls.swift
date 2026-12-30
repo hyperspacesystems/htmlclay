@@ -32,6 +32,7 @@ public enum HostActionType {
     public static let appUninstall = "app.uninstall"
     public static let appLocate = "app.locate"
     public static let appRemoveFolder = "app.removeFolder"
+    public static let appRemoveCommand = "app.removeCommand"
     public static let appSetAskAI = "app.setAskAI"
     public static let appSetShared = "app.setShared"
     public static let appsSetDanger = "apps.setDanger"

@@ -196,9 +196,10 @@ func TestWaitingQuestionsMoveOutOfProgramsWhereAppsReplacedThem(t *testing.T) {
 		InstalledApps:         []InstalledApp{{ID: "a1", Name: "Timer", Path: "/Users/sam/Apps/timer.htmlclay"}},
 		Requests:              requests,
 		ProgramsRetiredNotice: true,
+		ServicesRetiredNotice: true,
 	})
-	if !s.Host.AppsAvailable || s.Host.AppsNeed != "Install WebKitGTK" || !s.ProgramsRetiredNotice {
-		t.Errorf("snapshot host.appsAvailable = %v, appsNeed = %q, programsRetiredNotice = %v", s.Host.AppsAvailable, s.Host.AppsNeed, s.ProgramsRetiredNotice)
+	if !s.Host.AppsAvailable || s.Host.AppsNeed != "Install WebKitGTK" || !s.ProgramsRetiredNotice || !s.ServicesRetiredNotice {
+		t.Errorf("snapshot host.appsAvailable = %v, appsNeed = %q, programsRetiredNotice = %v, servicesRetiredNotice = %v", s.Host.AppsAvailable, s.Host.AppsNeed, s.ProgramsRetiredNotice, s.ServicesRetiredNotice)
 	}
 	want := map[string]int{PaneApps: 2, PaneAI: 1, PaneFolders: 3}
 	for pane, n := range want {

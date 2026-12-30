@@ -59,6 +59,7 @@ type Question struct {
 	Power               string      `json:"power,omitempty"`
 	Target              string      `json:"target,omitempty"`
 	Action              string      `json:"action,omitempty"`
+	Dir                 string      `json:"dir,omitempty"`
 	Loads               []string    `json:"loads,omitempty"`
 	MayAskFor           []string    `json:"mayAskFor,omitempty"`
 	Addresses           []string    `json:"addresses,omitempty"`

@@ -20,6 +20,7 @@ func TestEveryRefusalCodeHasText(t *testing.T) {
 		RefuseNameRetired,
 		RefuseServedElsewhere,
 		RefuseFinishInSettings,
+		RefuseServicesRetired,
 		RefuseConfirmSyncStop,
 		RefuseConfirmPasskeyChanged,
 	}

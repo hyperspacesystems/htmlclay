@@ -55,6 +55,7 @@ func Build(f Facts) Snapshot {
 		Offline:          f.Offline,
 	}
 	s.ProgramsRetiredNotice = f.ProgramsRetiredNotice
+	s.ServicesRetiredNotice = f.ServicesRetiredNotice
 	if f.Notice != "" {
 		s.Notice = f.Notice
 	}

@@ -40,6 +40,7 @@ var implementedActions = []string{
 	"app.openSettings",
 	"app.rename",
 	"app.removeFolder",
+	"app.removeCommand",
 	"app.reveal",
 	"app.revealFile",
 	"app.revokeAll",
@@ -124,7 +125,7 @@ func (a *app) implemented() []string {
 			continue
 		}
 		if (typ == "app.open" || typ == "app.reveal" || typ == "app.revealFile" || typ == "app.rename" || typ == "app.uninstall" || typ == "app.locate" ||
-			typ == "app.removeFolder" || typ == "app.revokeAll" || typ == "app.allowAsking" || typ == "app.setAskAI" || typ == "app.setShared" || typ == "app.clearActivity" ||
+			typ == "app.removeFolder" || typ == "app.removeCommand" || typ == "app.revokeAll" || typ == "app.allowAsking" || typ == "app.setAskAI" || typ == "app.setShared" || typ == "app.clearActivity" ||
 			typ == "app.new" || typ == "app.newStop" ||
 			typ == "app.revokePower" || typ == "app.unfollow" || typ == "app.claimFile" || typ == "app.install" ||
 			typ == "app.stopService" || typ == "app.restartService") && a.htmlFileApps == nil {
@@ -357,7 +358,7 @@ func (a *app) runEffect(ctx context.Context, e appcore.Effect) *appcore.Refusal 
 		a.launchBrowser(entry)
 		return nil
 	case "app.open", "app.reveal", "app.revealFile", "app.rename", "app.uninstall", "app.locate",
-		"app.removeFolder", "app.revokeAll", "app.stop", "app.allowAsking", "app.setAskAI", "app.setShared", "app.clearActivity",
+		"app.removeFolder", "app.removeCommand", "app.revokeAll", "app.stop", "app.allowAsking", "app.setAskAI", "app.setShared", "app.clearActivity",
 		"app.revokePower", "app.unfollow", "app.claimFile":
 		return a.runAppEffect(e)
 	case "page.revoke":
@@ -748,6 +749,14 @@ func (a *app) setPreference(e appcore.Effect) *appcore.Refusal {
 		a.rt.cfg.SetProgramsRetiredNotice(dismissed)
 		a.saveConfig("preference programsRetiredNotice")
 		return nil
+	case "servicesRetiredNotice":
+		var dismissed bool
+		if json.Unmarshal(e.Value, &dismissed) != nil {
+			return &appcore.Refusal{Code: appcore.RefuseBadArguments, Field: "value"}
+		}
+		a.rt.cfg.SetServicesRetiredNotice(dismissed)
+		a.saveConfig("preference servicesRetiredNotice")
+		return nil
 	case "appearance":
 		var v string
 		if json.Unmarshal(e.Value, &v) != nil {
@@ -946,6 +955,8 @@ func (a *app) runAppEffect(e appcore.Effect) *appcore.Refusal {
 		return appRefusal(a.revokeGrants(r.ID, func(g htmlfileapps.Grant) bool {
 			return g.Power == "files" && g.Scope == e.Root
 		}, false))
+	case "app.removeCommand":
+		return appRefusal(a.removeAppCommand(r.ID, e.Key))
 	case "app.revokeAll":
 		return appRefusal(a.revokeGrants(r.ID, func(g htmlfileapps.Grant) bool {
 			return g.Answer == htmlfileapps.AnswerAllow

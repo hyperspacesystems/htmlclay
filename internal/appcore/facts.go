@@ -34,6 +34,7 @@ type Facts struct {
 	Offline               OfflineState   `json:"offline"`
 	DeniedDocuments       []string       `json:"deniedDocuments,omitempty"`
 	ProgramsRetiredNotice bool           `json:"programsRetiredNotice,omitempty"`
+	ServicesRetiredNotice bool           `json:"servicesRetiredNotice,omitempty"`
 	InstalledApps         []InstalledApp `json:"installedApps"`
 	RunningNow            []RunningItem  `json:"runningNow"`
 	LinkedFiles           []LinkedFile   `json:"linkedFiles,omitempty"`

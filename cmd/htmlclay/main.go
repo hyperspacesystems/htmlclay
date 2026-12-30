@@ -516,9 +516,9 @@ func main() {
 		os.Exit(appworker.Main())
 	}
 	// A page worker is this binary started by HTML Clay to run the commands of
-	// one page open in a browser tab (page scripts P2).
+	// one page open in a browser tab, or to touch files for it (page scripts P2).
 	if len(os.Args) > 1 && os.Args[1] == appworker.PageArg {
-		os.Exit(appworker.PageMain())
+		os.Exit(pageWorkerMain())
 	}
 	// An app window is this binary started by HTML Clay on Windows and Linux
 	// to show one installed app.

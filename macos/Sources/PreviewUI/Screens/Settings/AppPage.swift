@@ -32,6 +32,7 @@ struct AppPage: View {
                         askAISection(app)
                         sharedSection(app)
                         fullAccessSection(app)
+                        commandsSection(app)
                         allowedSection(app)
                         neverSection(app)
                         activitySection(app)
@@ -178,6 +179,22 @@ struct AppPage: View {
                     .foregroundStyle(kiln.muted)
             } trailing: {
                 Button(Strings.Apps.revoke) { model.send(.revokePower(id: app.id, key: "full-access")) }
+                    .buttonStyle(KilnButtonStyle(.plain))
+            }
+        }
+    }
+
+    /// The answers about one exact command, each with Remove. A command that is
+    /// running stops when its answer goes.
+    @ViewBuilder private func commandsSection(_ app: InstalledApp) -> some View {
+        ForEach(app.commands ?? []) { answer in
+            let row = AppsControls.commandRow(answer)
+            KilnRow(title: row.title, subtitle: row.subtitle) {
+                Image(systemName: "terminal")
+                    .font(.system(size: 13))
+                    .foregroundStyle(kiln.muted)
+            } trailing: {
+                Button(Strings.Apps.removeKept) { model.send(.removeCommand(id: app.id, key: answer.id)) }
                     .buttonStyle(KilnButtonStyle(.plain))
             }
         }

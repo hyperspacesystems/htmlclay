@@ -283,6 +283,9 @@ func TestNeverRefusesWithoutAsking(t *testing.T) {
 	if third := runPage(t, a, page, "", "0000000000000004", "printf", "third"); third["code"] != "never" {
 		t.Fatalf("a third command = %v, want never", third)
 	}
+	if reply := filePage(t, a, page, "", "readText", map[string]any{"path": page}); reply["code"] != "never" {
+		t.Fatalf("a file call = %v, want never", reply)
+	}
 	noQuestion(t, a)
 }
 
@@ -306,6 +309,9 @@ func TestASharedFolderSwitchTurnsPageCommandsOff(t *testing.T) {
 	}
 	if use := callPage(t, a, pageRef(page, ""), `{"method":"use"}`); use["code"] != "shared_folder" {
 		t.Fatalf("use with the switch on = %v, want shared_folder", use)
+	}
+	if reply := filePage(t, a, page, "", "readText", map[string]any{"path": page}); reply["code"] != "shared_folder" {
+		t.Fatalf("a file call with the switch on = %v, want shared_folder", reply)
 	}
 	noQuestion(t, a)
 
@@ -512,6 +518,9 @@ func TestAPageWithAnUnpinnableOutsideScriptCannotRunCommands(t *testing.T) {
 	if msg := fmt.Sprint(reply["message"]); !strings.Contains(msg, "https://example.invalid/x.js") {
 		t.Fatalf("message = %q, want it to name the address", msg)
 	}
+	if reply := filePage(t, a, page, "", "readText", map[string]any{"path": page}); reply["code"] != "unpinned_script" {
+		t.Fatalf("a file call = %v, want unpinned_script", reply)
+	}
 	noQuestion(t, a)
 
 	beside := filepath.Join(filepath.Dir(page), "lib.js")
@@ -598,6 +607,14 @@ func TestADownloadedPageInAServedFolderAsksToClaimItFirst(t *testing.T) {
 		t.Fatalf("a run right after = %v, want folder_downloads", refused)
 	}
 	noQuestion(t, a)
+	a.pageGate().ClearQuiet()
+	asked = answerAsks(t, a, askStep{appcore.RequestClaimDocument, "deny", ""})
+	if reply := filePage(t, a, page, folder, "readText", map[string]any{"path": other}); reply["code"] != "folder_downloads" {
+		t.Fatalf("a file call = %v, want folder_downloads", reply)
+	}
+	if q := <-asked; q.Action != fmt.Sprintf(pageFolderWhyFilesText, "other.html") {
+		t.Fatalf("the claim question for a file call says %q, want it to say the page wants a file", q.Action)
+	}
 
 	p := a.pageCommands()
 	p.mu.Lock()
@@ -768,6 +785,9 @@ func TestAnInstalledAppFromElsewhereNeverGetsTabCommands(t *testing.T) {
 	reply = refused(kanban, "0000000000000002")
 	if reply["code"] != "invalid" || reply["message"] != pageInstalledAppText {
 		t.Fatalf("a run from the installed app's own page = %v, want it refused", reply)
+	}
+	if reply := filePage(t, a, kanban, folder, "readText", map[string]any{"path": page}); reply["code"] != "invalid" || reply["message"] != pageInstalledAppText {
+		t.Fatalf("a file call from the installed app's own page = %v, want it refused", reply)
 	}
 	noQuestion(t, a)
 }

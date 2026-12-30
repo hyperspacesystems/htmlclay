@@ -62,6 +62,10 @@
       "class": "safe"
     },
     {
+      "type": "app.removeCommand",
+      "class": "revoke"
+    },
+    {
       "type": "app.removeFolder",
       "class": "revoke"
     },

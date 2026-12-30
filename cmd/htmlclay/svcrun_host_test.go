@@ -9,17 +9,15 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/panphora/htmlclay/internal/appcore"
-	"github.com/panphora/htmlclay/internal/confirm"
 	"github.com/panphora/htmlclay/internal/htmlfileapps"
 	"github.com/panphora/htmlclay/internal/server"
 	"github.com/panphora/htmlclay/internal/svcrun"
-	"github.com/panphora/htmlclay/internal/tier"
 )
 
 // serviceDoc is a headless service's HTML file: the declaration that makes it
@@ -61,46 +59,10 @@ func useRealServiceRunner(t *testing.T) {
 	t.Setenv("HTMLCLAY_SERVICE_CMD", "")
 }
 
-// answerInstallWithText answers the first install question with choice and text,
-// and answers the answers it offered.
-func answerInstallWithText(t *testing.T, a *app, choice, text string) ([]string, error) {
-	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
-	for time.Now().Before(deadline) {
-		for _, p := range a.registry().Pending() {
-			if p.Ask.Kind != appcore.RequestInstallApp {
-				continue
-			}
-			err := a.registry().Answer(p.ID, p.Revision, choice, "", text)
-			return slices.Clone(p.Ask.Answers), err
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	t.Errorf("no install question was asked")
-	return nil, nil
-}
-
-// pendingInstall answers the install question waiting now, without answering it.
-func pendingInstall(t *testing.T, a *app) confirm.Pending {
-	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
-	for time.Now().Before(deadline) {
-		for _, p := range a.registry().Pending() {
-			if p.Ask.Kind == appcore.RequestInstallApp {
-				return p
-			}
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	t.Fatal("no install question was asked")
-	return confirm.Pending{}
-}
-
-// A headless service installs with no desktop launcher at all: nothing lands in
-// the apps folder, a sweep leaves it alone, and a double-click opens the file in
-// the browser instead of a window. Bugs that fail it: building a launcher for a
-// windowless service, or sweeping it because its launcher path is empty.
-func TestHeadlessServiceInstallMakesNoLauncher(t *testing.T) {
+// An installed service has no desktop launcher: a sweep leaves it alone, and a
+// double-click opens the file in the browser instead of a window. Bug that
+// fails it: sweeping it because its launcher path is empty.
+func TestAnInstalledServiceHasNoLauncher(t *testing.T) {
 	a, _, opened := htmlFileAppsTestApp(t)
 	doc := filepath.Join(a.rt.home, "local-search.htmlclay")
 	if err := os.WriteFile(doc, []byte(serviceDoc(searchDeclaration, searchCode)), 0o644); err != nil {
@@ -109,10 +71,7 @@ func TestHeadlessServiceInstallMakesNoLauncher(t *testing.T) {
 	if offered := a.htmlFileAppOffer(doc, false); offered != server.AppOfferInstallService {
 		t.Fatalf("offer = %v, want install service", offered)
 	}
-	go answerInstallWithText(t, a, installAnswerInstall, "")
-	if err := a.installHTMLFileApp(doc); err != nil {
-		t.Fatalf("install: %v", err)
-	}
+	installServiceAsBefore(t, a, doc)
 	rec := installedFor(t, a, doc)
 	if !rec.Windowless || rec.ServiceName != "local-search" || rec.LauncherPath != "" {
 		t.Fatalf("record = %+v, want a windowless service with no launcher", rec)
@@ -139,87 +98,154 @@ func TestHeadlessServiceInstallMakesNoLauncher(t *testing.T) {
 	}
 }
 
-// A service from somewhere else installs only after the person makes the file
-// their own: the question offers Deny and This File Is Mine, asks for the typed
-// phrase, and installs the file as theirs and claimed. Bugs that fail it:
-// offering Install for a downloaded service, or installing one without the
-// claim.
-func TestHeadlessServiceFromElsewhereClaims(t *testing.T) {
-	a, _, _ := htmlFileAppsTestApp(t)
-	doc := filepath.Join(a.rt.home, "downloaded-search.htmlclay")
-	if err := os.WriteFile(doc, []byte(serviceDoc(searchDeclaration, searchCode)), 0o644); err != nil {
-		t.Fatal(err)
+// refusesNewService checks that installing doc as a background service is
+// refused at once with the message that says what to use instead, asks nothing
+// and records nothing.
+func refusesNewService(t *testing.T, a *app, doc string) {
+	t.Helper()
+	before := len(a.htmlFileApps.store.List())
+	want := appcore.RefusalText[appcore.RefuseServicesRetired]
+	var refusal server.ActionRefusal
+	if err := a.installHTMLFileApp(doc); !errors.As(err, &refusal) || refusal.Message != want {
+		t.Fatalf("the page menu's install = %v, want %q", err, want)
 	}
-	markDownloaded(t, doc)
-	done := make(chan error, 1)
-	go func() { done <- a.installHTMLFileApp(doc) }()
-	pending := pendingInstall(t, a)
-	if !slices.Equal(pending.Ask.Answers, []string{installAnswerDeny, installAnswerMine}) {
-		t.Fatalf("a downloaded service was offered %v, want Deny then This File Is Mine", pending.Ask.Answers)
+	if refused := a.installAppEffect(doc); refused == nil || refused.Code != appcore.RefuseServicesRetired {
+		t.Fatalf("app.install = %+v, want %s", refused, appcore.RefuseServicesRetired)
 	}
-	if !pending.Ask.Typed || pending.Ask.CodeChange == nil {
-		t.Fatalf("the question = %+v, want the typed phrase and the code it will run", pending.Ask)
+	if pending := a.registry().Pending(); len(pending) != 0 {
+		t.Fatalf("a refused service asked %+v", pending)
 	}
-	if !pending.Ask.Service || pending.Ask.ServiceName != "local-search" || !slices.Equal(pending.Ask.ServiceOps, []string{"Find"}) {
-		t.Fatalf("the question = %+v, want the service's name and ops", pending.Ask)
-	}
-	if err := a.registry().Answer(pending.ID, pending.Revision, installAnswerMine, "", "yes"); err != confirm.ErrPhrase {
-		t.Fatalf("answering without the phrase = %v, want ErrPhrase", err)
-	}
-	if err := a.registry().Answer(pending.ID, pending.Revision, installAnswerMine, "", confirm.TypedPhrase); err != nil {
-		t.Fatalf("answering with the phrase: %v", err)
-	}
-	if err := <-done; err != nil {
-		t.Fatalf("install: %v", err)
-	}
-	rec := installedFor(t, a, doc)
-	if rec.Owner != htmlfileapps.OwnerYours || !rec.Claimed || !rec.Windowless || rec.ServiceName != "local-search" {
-		t.Fatalf("record = %+v, want the claimed service", rec)
-	}
-	if v, _ := a.readTier(doc); v.Tier != tier.Mine {
-		t.Fatalf("the file's tier = %+v, want it the person's own", v)
+	if after := len(a.htmlFileApps.store.List()); after != before {
+		t.Fatalf("a refused service left %d records, want %d", after, before)
 	}
 }
 
-// Installing a service that provides a name an installed one provides replaces
-// it: one record, one worker, no leftovers.
-func TestHeadlessServiceReplacesByName(t *testing.T) {
+// Someone follows an old guide and installs a background service: HTML Clay
+// refuses and says what to use instead, for their own file, a downloaded one,
+// one that takes an installed service's name, and one they removed before.
+// Bugs that fail it: a question asked for a new service, a new file replacing
+// an installed service, or a removed service coming back.
+func TestNewBackgroundServicesAreRefused(t *testing.T) {
 	a, _, _ := htmlFileAppsTestApp(t)
-	first := filepath.Join(a.rt.home, "search-one.htmlclay")
-	if err := os.WriteFile(first, []byte(serviceDoc(searchDeclaration, searchCode)), 0o644); err != nil {
-		t.Fatal(err)
+	service := func(name string) string {
+		doc := filepath.Join(a.rt.home, name)
+		if err := os.WriteFile(doc, []byte(serviceDoc(searchDeclaration, searchCode)), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return doc
 	}
-	go answerInstallWithText(t, a, installAnswerInstall, "")
-	if err := a.installHTMLFileApp(first); err != nil {
-		t.Fatalf("first install: %v", err)
-	}
-	old := installedFor(t, a, first)
+	refusesNewService(t, a, service("mine.htmlclay"))
+	downloaded := service("downloaded.htmlclay")
+	markDownloaded(t, downloaded)
+	refusesNewService(t, a, downloaded)
 
-	second := filepath.Join(a.rt.home, "search-two.htmlclay")
-	if err := os.WriteFile(second, []byte(serviceDoc(searchDeclaration, searchCode)), 0o644); err != nil {
+	installed := service("installed.htmlclay")
+	rec := installServiceAsBefore(t, a, installed)
+	refusesNewService(t, a, service("same-name.htmlclay"))
+	if _, ok := a.htmlFileApps.store.Get(rec.ID); !ok {
+		t.Fatal("a refused service replaced the installed one")
+	}
+	if err := a.uninstallHTMLFileAppByID(rec.ID); err != nil {
 		t.Fatal(err)
 	}
+	refusesNewService(t, a, installed)
+}
+
+// An HTML file that becomes a background service while its install question is
+// open is refused after the answer. Bug that fails it: checking the file only
+// before the question.
+func TestAFileThatTurnsIntoAServiceIsNotInstalled(t *testing.T) {
+	a, doc, _ := htmlFileAppsTestApp(t)
+	done := make(chan error, 1)
+	go func() { done <- a.installHTMLFileApp(doc) }()
+	answerInstallAfter(t, a, installAnswerInstall, func() {
+		if err := os.WriteFile(doc, []byte(serviceDoc(searchDeclaration, searchCode)), 0o644); err != nil {
+			t.Error(err)
+		}
+	})
+	select {
+	case err := <-done:
+		if want := appcore.RefusalText[appcore.RefuseServicesRetired]; err == nil || err.Error() != want {
+			t.Fatalf("install = %v, want %q", err, want)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the install asked again instead of refusing")
+	}
+	if n := len(a.htmlFileApps.store.List()); n != 0 {
+		t.Fatalf("%d records, want none", n)
+	}
+}
+
+// Someone moves an installed service's HTML file while HTML Clay is closed and
+// chooses Install as service again: it is the service they have, so nothing is
+// refused and its record follows the file. Bug that fails it: looking for a
+// launcher, which a service never has, so the moved file counts as new.
+func TestAMovedServiceFileIsTheSameService(t *testing.T) {
+	a, _, _ := htmlFileAppsTestApp(t)
+	doc := filepath.Join(a.rt.home, "local-search.htmlclay")
+	html := strings.Replace(serviceDoc(searchDeclaration, searchCode), "<html>", `<html documentid="5e7c1c5a4f0b4d8f9a3b2c1d">`, 1)
+	if err := os.WriteFile(doc, []byte(html), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	rec := installServiceAsBefore(t, a, doc)
+	if rec.DocumentID == "" {
+		t.Fatal("the service's file has no document id, so nothing can follow it")
+	}
+	a.htmlFileApps.stopAllAppWatches()
+	moved := filepath.Join(a.rt.home, "moved-search.htmlclay")
+	if err := os.Rename(doc, moved); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.installHTMLFileApp(moved); err != nil {
+		t.Fatalf("installing the moved file = %v, want the installed service", err)
+	}
+	got, ok := a.htmlFileApps.store.Get(rec.ID)
+	if !ok || got.DocumentPath != canonicalPath(moved) {
+		t.Fatalf("record = %+v, want it to follow the file to %s", got, moved)
+	}
+}
+
+// An installed service that runs a command asks what it always asked, about
+// full access, and hears only the command's output. Bugs that fail it: asking a
+// service about one command, or passing on the event that says a command
+// started, which the service's runner takes for output.
+func TestAServiceKeepsItsFullAccessQuestion(t *testing.T) {
+	a, _, _ := htmlFileAppsTestApp(t)
+	rec := installBridgeService(t, a, "powered-search", poweredServiceDeclaration, bridgeServiceCode)
+	asked := make(chan string, 1)
 	go func() {
-		pending := pendingInstall(t, a)
-		if pending.Ask.ReplaceService == "" {
-			t.Errorf("the question does not say which service it replaces")
+		deadline := time.Now().Add(5 * time.Second)
+		for time.Now().Before(deadline) {
+			for _, p := range a.registry().Pending() {
+				asked <- string(p.Ask.Kind)
+				if err := a.registry().Answer(p.ID, p.Revision, "allow", "", ""); err != nil {
+					t.Errorf("answer: %v", err)
+				}
+				return
+			}
+			time.Sleep(10 * time.Millisecond)
 		}
-		if err := a.registry().Answer(pending.ID, pending.Revision, installAnswerInstall, "", ""); err != nil {
-			t.Errorf("answer: %v", err)
-		}
+		asked <- "nothing"
 	}()
-	if err := a.installHTMLFileApp(second); err != nil {
-		t.Fatalf("second install: %v", err)
+	var mu sync.Mutex
+	var events []string
+	reply := a.headlessPowerCall(context.Background(), rec.ID, svcrun.PowerCall{Power: "full-access", Method: "run",
+		Args: json.RawMessage(`{"command":"echo","args":["hi"],"cwd":"","env":{},"stdin":"","timeoutMs":0,"stream":true}`),
+		OnEvent: func(stream string, data json.RawMessage) {
+			mu.Lock()
+			events = append(events, stream+" "+string(data))
+			mu.Unlock()
+		}})
+	if kind := <-asked; kind != string(appcore.RequestAppFullAccess) {
+		t.Fatalf("the service was asked %q, want %q", kind, appcore.RequestAppFullAccess)
 	}
-	rec := installedFor(t, a, second)
-	if rec.ID == old.ID {
-		t.Fatal("the replacement kept the old record's id")
+	if !reply.OK {
+		t.Fatalf("run = %+v, want it to finish", reply)
 	}
-	if _, ok := a.htmlFileApps.store.Get(old.ID); ok {
-		t.Fatal("the replaced service is still installed")
-	}
-	if n := len(a.htmlFileApps.store.List()); n != 1 {
-		t.Fatalf("%d records, want one service", n)
+	mu.Lock()
+	defer mu.Unlock()
+	if len(events) != 1 || events[0] != `stdout "hi\n"` {
+		t.Fatalf("the service heard %q, want only its output", events)
 	}
 }
 
@@ -242,10 +268,7 @@ func TestHeadlessServiceCallAndOutsideEdit(t *testing.T) {
 	if err := os.WriteFile(doc, []byte(serviceDoc(searchDeclaration, searchCode)), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	go answerInstallWithText(t, a, installAnswerInstall, "")
-	if err := a.installHTMLFileApp(doc); err != nil {
-		t.Fatalf("install: %v", err)
-	}
+	installServiceAsBefore(t, a, doc)
 	rec := installedFor(t, a, doc)
 	rootID := "0123456789abcdef0123456789abcdef"
 	if err := a.htmlFileApps.grants.Put(htmlfileapps.Grant{AppID: rec.ID, Power: "files", Scope: rootID,
@@ -312,10 +335,7 @@ func TestHeadlessServiceConcurrentUseDoesNotRace(t *testing.T) {
 	if err := os.WriteFile(doc, []byte(serviceDoc(declaration, code)), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	go answerInstallWithText(t, a, installAnswerInstall, "")
-	if err := a.installHTMLFileApp(doc); err != nil {
-		t.Fatalf("install: %v", err)
-	}
+	installServiceAsBefore(t, a, doc)
 	out, err := a.callHeadlessService(context.Background(), "local-search", svcrun.CallRequest{Op: "race", Args: json.RawMessage(`{}`)})
 	if err != nil {
 		t.Fatalf("race: %v", err)
@@ -344,10 +364,7 @@ globalThis.clay.provide('added', async () => 'second');`
 	if err := os.WriteFile(doc, []byte(serviceDoc(before, code)), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	go answerInstallWithText(t, a, installAnswerInstall, "")
-	if err := a.installHTMLFileApp(doc); err != nil {
-		t.Fatalf("install: %v", err)
-	}
+	installServiceAsBefore(t, a, doc)
 	rec := installedFor(t, a, doc)
 	waitFor(t, "the keepRunning service to run", func() bool {
 		return a.htmlFileApps.svcMgr != nil && a.htmlFileApps.svcMgr.State(rec.ID).Status == svcrun.StatusRunning
@@ -388,10 +405,7 @@ func TestHeadlessServiceRenameLocateAndDuplicateInstall(t *testing.T) {
 	if err := os.WriteFile(doc, []byte(serviceDoc(searchDeclaration, searchCode)), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	go answerInstallWithText(t, a, installAnswerInstall, "")
-	if err := a.installHTMLFileApp(doc); err != nil {
-		t.Fatalf("install: %v", err)
-	}
+	installServiceAsBefore(t, a, doc)
 	rec := installedFor(t, a, doc)
 
 	if err := a.renameHTMLFileApp(rec.ID, "Renamed Search"); err != nil {

@@ -42,6 +42,9 @@ type Snapshot struct {
 	// ProgramsRetiredNotice is true while the one-time banner saying installed
 	// HTML file apps replaced programs is due.
 	ProgramsRetiredNotice bool `json:"programsRetiredNotice,omitempty"`
+	// ServicesRetiredNotice is true while the one-time banner saying background
+	// services are being retired shows to a person who has one installed.
+	ServicesRetiredNotice bool `json:"servicesRetiredNotice,omitempty"`
 	// InstalledApps is every installed HTML file app, always an array on the wire.
 	InstalledApps []InstalledApp `json:"installedApps"`
 	// RunningNow is what every app runs now, oldest first.
@@ -91,10 +94,12 @@ type InstalledApp struct {
 	Claimable bool `json:"claimable,omitempty"`
 	// Allowed are the smaller powers the app holds an allow row for, one per
 	// key and scope; Scope is a shortcut's key combination.
-	Allowed        []AllowedPower `json:"allowed,omitempty"`
-	Owner          string         `json:"owner,omitempty"`
-	CodeState      string         `json:"codeState,omitempty"`
-	ClipboardReads int            `json:"clipboardReads,omitempty"`
+	Allowed []AllowedPower `json:"allowed,omitempty"`
+	// Commands are the answers about one exact command, newest first.
+	Commands       []AppCommand `json:"commands,omitempty"`
+	Owner          string       `json:"owner,omitempty"`
+	CodeState      string       `json:"codeState,omitempty"`
+	ClipboardReads int          `json:"clipboardReads,omitempty"`
 	// Shared is the shared switch for the app file's folder (app.setShared):
 	// set when something shares that folder or a switch above it is on, so
 	// an app installed outside any listed folder has one too.
@@ -155,6 +160,15 @@ type KeptRoot struct {
 type AllowedPower struct {
 	Power string `json:"power"`
 	Scope string `json:"scope,omitempty"`
+}
+
+// AppCommand is one answer the person gave an app about one exact command.
+type AppCommand struct {
+	ID      string `json:"id"`      // for app.removeCommand
+	Command string `json:"command"` // the command line, as a person reads it
+	// Dir is the folder the command starts in, when it is not the app's own.
+	Dir    string `json:"dir,omitempty"`
+	Answer string `json:"answer"` // "allow" | "never"
 }
 
 // AppActivity is one record of an app's activity log, as Settings words it.

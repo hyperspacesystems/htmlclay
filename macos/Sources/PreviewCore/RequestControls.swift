@@ -236,7 +236,7 @@ public enum RequestControls {
     /// The lines under the one-command question, in order.
     public static func runCommandLines(_ request: ProgramRequest, isSample: Bool) -> [String] {
         var lines = [Strings.Request.runCommandBody]
-        if needsPhrase(request) { lines.insert(Strings.Request.runCommandElsewhere(callerName(request)), at: 0) }
+        if needsPhrase(request) { lines.insert(Strings.Request.runCommandElsewhere(appName(request)), at: 0) }
         if !offers(RequestAnswer.allowFile, in: request, isSample: isSample) {
             lines.append(Strings.Request.runCommandWholeFolder(cleanText(request.folder)))
         }

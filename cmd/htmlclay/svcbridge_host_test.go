@@ -40,19 +40,15 @@ globalThis.clay.provide('slow', async (args, api) => {
 // makes its caller question ask for a file only.
 const poweredServiceDeclaration = `{"window":"none","can":["full-access"],"provides":{"name":"powered-search","ops":{"find":{"label":"Find"}}}}`
 
-// installBridgeService installs a headless service whose declaration and code
-// are given, and returns its record.
+// installBridgeService records an installed headless service whose declaration
+// and code are given, and returns its record.
 func installBridgeService(t *testing.T, a *app, name, declaration, code string) htmlfileapps.Record {
 	t.Helper()
 	doc := filepath.Join(a.rt.home, name+".htmlclay")
 	if err := os.WriteFile(doc, []byte(serviceDoc(declaration, code)), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	go answerInstallWithText(t, a, installAnswerInstall, "")
-	if err := a.installHTMLFileApp(doc); err != nil {
-		t.Fatalf("install %s: %v", name, err)
-	}
-	return installedFor(t, a, doc)
+	return installServiceAsBefore(t, a, doc)
 }
 
 // rawServiceCall is one service call from a page's tab, decoded.

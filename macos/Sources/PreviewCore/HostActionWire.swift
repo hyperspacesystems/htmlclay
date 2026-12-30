@@ -76,6 +76,8 @@ public enum HostActionWire {
             return WireActionRequest(type: HostActionType.appLocate, args: ["id": .string(id), "path": .string(path)])
         case let .removeFolder(id, root):
             return WireActionRequest(type: HostActionType.appRemoveFolder, args: ["id": .string(id), "root": .string(root)])
+        case let .removeCommand(id, key):
+            return WireActionRequest(type: HostActionType.appRemoveCommand, args: ["id": .string(id), "key": .string(key)])
         case let .setAskAI(id, on):
             return WireActionRequest(type: HostActionType.appSetAskAI, args: ["id": .string(id), "on": .bool(on)])
         case let .setAppShared(id, on):
@@ -172,6 +174,8 @@ public enum HostActionWire {
             return WireActionRequest(type: HostActionType.appsSetDanger, args: ["on": .bool(on)])
         case .dismissProgramsRetiredNotice:
             return WireActionRequest(type: "prefs.set", args: ["key": .string("programsRetiredNotice"), "value": .bool(true)])
+        case .dismissServicesRetiredNotice:
+            return WireActionRequest(type: "prefs.set", args: ["key": .string("servicesRetiredNotice"), "value": .bool(true)])
         case let .setOfflineCopies(on):
             return WireActionRequest(type: "prefs.set", args: ["key": .string("offlineCopies"), "value": .bool(on)])
         case let .setAgentSessions(on):

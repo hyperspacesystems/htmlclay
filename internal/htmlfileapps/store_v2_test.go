@@ -152,6 +152,7 @@ func TestLocateDifferentFileDropsFullAccess(t *testing.T) {
 		{AppID: id, Power: "notifications", Answer: AnswerAllow, Code: "h1", At: at},
 		{AppID: id, Power: KeyClipboardRead, Answer: AnswerAllow, Code: "h1", At: at},
 		{AppID: id, Power: "ai", Answer: AnswerNever, At: at},
+		{AppID: id, Power: PowerCommand, Scope: "c1", Command: []string{"/bin/ls"}, Dir: "/x", Answer: AnswerAllow, At: at},
 	} {
 		if err := g.Put(row); err != nil {
 			t.Fatal(err)
@@ -170,8 +171,8 @@ func TestLocateDifferentFileDropsFullAccess(t *testing.T) {
 			t.Fatalf("own file at %s: record %+v", pick.Path, r)
 		}
 	}
-	if len(g.Rows(id)) != 5 {
-		t.Fatalf("own file kept %d grant rows, want 5", len(g.Rows(id)))
+	if len(g.Rows(id)) != 6 {
+		t.Fatalf("own file kept %d grant rows, want 6", len(g.Rows(id)))
 	}
 
 	before, _ := s.Get(id)
@@ -187,7 +188,7 @@ func TestLocateDifferentFileDropsFullAccess(t *testing.T) {
 	}
 
 	res, err := s.Locate(id, Pick{Path: "/x/other.html", DocumentID: "doc-2", Code: "h2", Owner: OwnerElsewhere, Mark: "m2", Reach: []string{"https://api.example.com"}}, drop)
-	if err != nil || res.Same || res.Owner != OwnerElsewhere || !reflect.DeepEqual(res.Dropped, []string{"clipboard-read", "files", "full-access"}) {
+	if err != nil || res.Same || res.Owner != OwnerElsewhere || !reflect.DeepEqual(res.Dropped, []string{"clipboard-read", PowerCommand, "files", "full-access"}) {
 		t.Fatalf("a different file: %+v, %v", res, err)
 	}
 	again, err := OpenStore(config)

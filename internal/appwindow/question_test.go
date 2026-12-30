@@ -3,6 +3,7 @@ package appwindow
 import (
 	"bufio"
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 
@@ -154,6 +155,30 @@ func TestQuestionWordsCopyAndFormatting(t *testing.T) {
 		if strings.Contains(line, "wasn't made") {
 			t.Fatalf("claimed full-access lines = %q, contradict the Made on this computer line", claimedQ.Lines)
 		}
+	}
+
+	// The one-command question shows the whole command line, keeps the way on to
+	// full access away from the Allow button, and makes only Allow wait for the
+	// typed words on a file from elsewhere (bug: a question of a kind the window
+	// does not know, which says only "Allow Runner?").
+	command := "/usr/bin/rg " + strings.Repeat("a", 900)
+	runQ := BuildQuestion(htmlfileapps.Question{
+		ID: "q-run", Revision: 1, Kind: "runCommand", AppName: "Runner", Target: "rg", Action: command, Dir: `C:\notes`,
+		Typed: true, Answers: []string{"deny", "never", "allow-file", "any-command"},
+	}, "windows", 1, 1)
+	checkQuestionCopy(t, "runCommand", runQ)
+	if runQ.Title != "Let Runner run rg?" || runQ.Lines[0] != command || !slices.Contains(runQ.Lines, `It starts in C:\notes.`) {
+		t.Fatalf("runCommand question = (%q, %q), want the whole command and its folder", runQ.Title, runQ.Lines)
+	}
+	var order []string
+	for _, b := range runQ.Buttons {
+		order = append(order, b.Answer)
+		if b.NeedsTyped != (b.Answer == "allow-file") || b.Label == b.Answer {
+			t.Errorf("runCommand button %+v: want its own label, and typing for Allow alone", b)
+		}
+	}
+	if want := []string{"any-command", "deny", "never", "allow-file"}; !slices.Equal(order, want) {
+		t.Fatalf("runCommand buttons = %v, want %v", order, want)
 	}
 
 	unpinnedQ := BuildQuestion(htmlfileapps.Question{

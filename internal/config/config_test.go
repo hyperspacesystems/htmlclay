@@ -1748,6 +1748,7 @@ func TestProgramsRetiredNoticeKeeps20Settings(t *testing.T) {
 		t.Fatalf("load error: %v", err)
 	}
 	cfg.SetProgramsRetiredNotice(true)
+	cfg.SetServicesRetiredNotice(true)
 	if err := cfg.Save(); err != nil {
 		t.Fatalf("save error: %v", err)
 	}
@@ -1770,6 +1771,9 @@ func TestProgramsRetiredNoticeKeeps20Settings(t *testing.T) {
 	}
 	if after["programsRetiredNotice"] != true {
 		t.Errorf("programsRetiredNotice = %v, want true", after["programsRetiredNotice"])
+	}
+	if after["servicesRetiredNotice"] != true {
+		t.Errorf("servicesRetiredNotice = %v, want true", after["servicesRetiredNotice"])
 	}
 
 	freshDir := t.TempDir()

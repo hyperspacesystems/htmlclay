@@ -167,6 +167,8 @@ func questionPowerPhrase(power string) string {
 		return "asking AI more than 60 times an hour"
 	case "full-access":
 		return "full access to commands and files"
+	case htmlfileapps.PowerCommand:
+		return "the exact commands you allowed"
 	case "notifications":
 		return "notifications"
 	case "clipboard":
@@ -467,6 +469,18 @@ func BuildQuestion(q htmlfileapps.Question, goos string, position, total int) wi
 			addLine("HTML Clay couldn't show the code for this version of the HTML file.")
 		}
 
+	case "runCommand":
+		out.Title = fmt.Sprintf("Let %s run %s?", app, cleanQuestionText(q.Target, 120))
+		addLine(cleanQuestionText(q.Action, questionCommandRunes))
+		if q.Typed {
+			addLine(fmt.Sprintf("%s wasn't made on %s.", app, thisPC))
+		}
+		if dir := cleanQuestionText(q.Dir, questionCommandRunes); dir != "" {
+			addLine(fmt.Sprintf("It starts in %s.", dir))
+		}
+		addLine("It can run this exact command any time it is open, and choose the text the command reads. HTML Clay does not limit what the program does.")
+		addLine("You can change this anytime in Settings › Apps.")
+
 	case "appUnpinned":
 		canFix := slices.Contains(q.Answers, "fix-scripts")
 		if q.Origin == "mine" {
@@ -534,6 +548,10 @@ func BuildQuestion(q htmlfileapps.Question, goos string, position, total int) wi
 	return out
 }
 
+// questionCommandRunes fits the longest command line HTML Clay asks about alone,
+// so the question always shows all of what an answer covers.
+const questionCommandRunes = 1000
+
 // questionHostRunes fits any origin a browser can reach (a 253-character host
 // name, its scheme and port), so a question never cuts off the part of a site
 // that says who owns it.
@@ -552,9 +570,14 @@ func cleanQuestionHosts(hosts []string) []string {
 }
 
 func buildQuestionButtons(q htmlfileapps.Question) []winapi.QuestionButton {
-	answers := q.Answers
+	answers := slices.Clone(q.Answers)
 	if len(answers) == 0 {
 		answers = []string{"deny"}
+	}
+	// The way on to full access stands apart from the answers, at the far end
+	// from the Allow button.
+	if i := slices.Index(answers, "any-command"); i > 0 {
+		answers = slices.Insert(slices.Delete(answers, i, i+1), 0, "any-command")
 	}
 	var out []winapi.QuestionButton
 	for _, ans := range answers {
@@ -565,11 +588,11 @@ func buildQuestionButtons(q htmlfileapps.Question) []winapi.QuestionButton {
 		switch ans {
 		case "deny", "deny-document":
 			role = winapi.QuestionRefuse
-		case "allow", "fix-scripts", "install":
+		case "allow", "allow-file", "fix-scripts", "install":
 			role = winapi.QuestionPrimary
 		}
 		delayed := IsGrantAnswer(ans)
-		needsTyped := q.Typed && ans == "allow"
+		needsTyped := q.Typed && (ans == "allow" || ans == "allow-file")
 		out = append(out, winapi.QuestionButton{
 			Answer:     ans,
 			Label:      questionButtonLabel(ans, q),
@@ -595,6 +618,17 @@ func questionButtonLabel(answer string, q htmlfileapps.Question) string {
 			return "Never for This App"
 		case "allow":
 			return "Allow Full Access"
+		}
+	case "runCommand":
+		switch answer {
+		case "deny":
+			return "Not Now"
+		case "never":
+			return "Never for This Command"
+		case "allow-file":
+			return "Allow This HTML File"
+		case "any-command":
+			return "Allow any command instead…"
 		}
 	case "appUnpinned":
 		switch answer {

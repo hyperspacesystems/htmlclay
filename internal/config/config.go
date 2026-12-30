@@ -184,8 +184,11 @@ type Config struct {
 	// ProgramsRetiredUsed is true once a page asked for a retired program or AI
 	// tools, so the retirement banner shows to everyone who used one.
 	ProgramsRetiredUsed bool `json:"programsRetiredUsed,omitempty"`
-	baseDir             string
-	writes              int
+	// ServicesRetiredNotice is true once the person dismissed the one-time
+	// banner saying background services are being retired.
+	ServicesRetiredNotice bool `json:"servicesRetiredNotice,omitempty"`
+	baseDir               string
+	writes                int
 }
 
 // TrustedFolder is one declared folder. Identity is the folder's device+inode
@@ -1341,6 +1344,22 @@ func (c *Config) SetProgramsRetiredNotice(v bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.ProgramsRetiredNotice = v
+}
+
+// ServicesRetiredNoticeDismissed reports whether the person dismissed the
+// background services retirement banner.
+func (c *Config) ServicesRetiredNoticeDismissed() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.ServicesRetiredNotice
+}
+
+// SetServicesRetiredNotice records whether the background services banner was
+// dismissed.
+func (c *Config) SetServicesRetiredNotice(v bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.ServicesRetiredNotice = v
 }
 
 // RetiredProgramUsed reports whether a page ever asked for a retired program.

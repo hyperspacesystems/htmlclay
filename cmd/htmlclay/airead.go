@@ -79,7 +79,7 @@ func (c *aiReadCache) finish(key [32]byte, entry *aiReadEntry, result htmlfileap
 // elsewhere. A headless service from elsewhere is left out: it installs only
 // after the person types that the file is theirs, with its whole code shown.
 func (a *app) aiReadApplies(facts *installFacts) bool {
-	return a.rt.cfg.AIReadAppsEnabled() && facts.owner == htmlfileapps.OwnerElsewhere && !facts.service
+	return a.rt.cfg.AIReadAppsEnabled() && facts.owner == htmlfileapps.OwnerElsewhere
 }
 
 // aiReadAdvice is the AI read the install question about absPath runs while

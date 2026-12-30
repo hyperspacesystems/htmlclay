@@ -1,6 +1,8 @@
 package htmlfileapps
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -41,17 +43,34 @@ const (
 // writing it.
 const KeyClipboardRead = "clipboard-read"
 
+// PowerCommand is the grant key of an answer about one exact command line: the
+// row's Command started in its Dir, with CommandScope of both as its Scope. It
+// is a power of its own, so an HTML Clay from before it keeps the row and lets
+// nothing run on it.
+const PowerCommand = "command"
+
+// CommandScope is the scope of a PowerCommand row.
+func CommandScope(command []string, dir string) string {
+	line, _ := json.Marshal([]any{dir, command}) // strings always marshal
+	sum := sha256.Sum256(line)
+	return hex.EncodeToString(sum[:8])
+}
+
 // Grant is one answer the person gave an app, stored in grants-v2.json.
 type Grant struct {
-	AppID  string                     `json:"appId"`
-	Power  string                     `json:"power"`           // a clay.use name, or clipboard-read
-	Scope  string                     `json:"scope,omitempty"` // command, key combination, or root id
-	Answer string                     `json:"answer"`          // "allow" | "never"
-	Typed  bool                       `json:"typed,omitempty"`
-	Root   *Root                      `json:"root,omitempty"` // files only
-	Code   string                     `json:"code,omitempty"` // version 2 hash when answered: shown, never matched
-	At     time.Time                  `json:"at"`
-	Extra  map[string]json.RawMessage `json:"-"`
+	AppID  string `json:"appId"`
+	Power  string `json:"power"`           // a clay.use name, or clipboard-read
+	Scope  string `json:"scope,omitempty"` // command, key combination, or root id
+	Answer string `json:"answer"`          // "allow" | "never"
+	Typed  bool   `json:"typed,omitempty"`
+	Root   *Root  `json:"root,omitempty"` // files only
+	// Command and Dir are a PowerCommand row's program, by its full path, with
+	// its arguments, and the folder it starts in.
+	Command []string                   `json:"command,omitempty"`
+	Dir     string                     `json:"dir,omitempty"`
+	Code    string                     `json:"code,omitempty"` // version 2 hash when answered: shown, never matched
+	At      time.Time                  `json:"at"`
+	Extra   map[string]json.RawMessage `json:"-"`
 }
 
 func (g *Grant) UnmarshalJSON(data []byte) error {
@@ -431,13 +450,14 @@ func (g *Grants) Delete(match func(Grant) bool) ([]Grant, error) {
 	return gone, nil
 }
 
-// DropForNewFile removes appID's allow rows for full access, for the folders
-// and files it keeps and for reading the clipboard, the grants Locate File on a
-// different file must not carry over, and returns the powers it removed,
-// sorted. Never rows stay.
+// DropForNewFile removes appID's allow rows for full access and for one command,
+// for the folders and files it keeps and for reading the clipboard, the grants
+// Locate File on a different file must not carry over, and returns the powers it
+// removed, sorted. Never rows stay.
 func (g *Grants) DropForNewFile(appID string) ([]string, error) {
 	gone, err := g.Delete(func(r Grant) bool {
-		return r.AppID == appID && r.Answer == AnswerAllow && (r.Power == "full-access" || r.Power == "files" || r.Power == KeyClipboardRead)
+		return r.AppID == appID && r.Answer == AnswerAllow &&
+			(r.Power == "full-access" || r.Power == PowerCommand || r.Power == "files" || r.Power == KeyClipboardRead)
 	})
 	var powers []string
 	for _, r := range gone {
@@ -485,15 +505,22 @@ const (
 // Verdict is Decide's answer.
 type Verdict struct {
 	Kind Kind
-	Code string // Refused: "not_declared", "never", "unpinned_script", "no_root"
-	URL  string // unpinned_script: the first outside script
+	// OneCommand is a full-access call Granted by the answer about its exact
+	// command line, not by full access.
+	OneCommand bool
+	Code       string // Refused: "not_declared", "never", "unpinned_script", "no_root"
+	URL        string // unpinned_script: the first outside script
 }
 
 // Input is everything Decide reads.
 type Input struct {
-	Rec      Record
-	Power    string
-	Scope    string
+	Rec   Record
+	Power string
+	Scope string
+	// Command and Dir are a full-access call's exact command line and the folder
+	// it starts in, or nothing when only full access may cover the call.
+	Command  []string
+	Dir      string
 	Rows     []Grant
 	Declared []string // the declaration's powers, re-read on every disk change
 	Unpinned []string // UnpinnedV2 of this window load, less siblings and HTML Clay's copies
@@ -567,6 +594,24 @@ func hasTypedAllow(rows []Grant, appID, power string) bool {
 	return false
 }
 
+// isAbout reports a row about the exact command line this call runs.
+func (in Input) isAbout(r Grant) bool {
+	return len(in.Command) > 0 && r.Power == PowerCommand && rowForApp(r, in.Rec.ID) &&
+		r.Dir == in.Dir && slices.Equal(r.Command, in.Command)
+}
+
+// orOneCommand is what a full-access call without full access gets: granted by
+// an Allow for its exact command line, which must be typed where full access
+// must be (ask is AskTyped), or else the question.
+func (in Input) orOneCommand(ask Kind) Verdict {
+	for _, r := range in.Rows {
+		if in.isAbout(r) && r.Answer == AnswerAllow && (r.Typed || ask == AskOnce) {
+			return Verdict{Kind: Granted, OneCommand: true}
+		}
+	}
+	return Verdict{Kind: ask}
+}
+
 // Decide is the nine-row permission table (design.md 2.4.1).
 func Decide(in Input) Verdict {
 	power := normalizePower(in.Power)
@@ -581,6 +626,9 @@ func Decide(in Input) Verdict {
 	for _, r := range in.Rows {
 		if rowForApp(r, in.Rec.ID) && r.Answer == AnswerNever &&
 			(r.Power == power || r.Power == decl) && (r.Scope == "" || r.Scope == in.Scope) {
+			return Verdict{Kind: Refused, Code: "never"}
+		}
+		if r.Answer == AnswerNever && in.isAbout(r) {
 			return Verdict{Kind: Refused, Code: "never"}
 		}
 	}
@@ -617,14 +665,14 @@ func Decide(in Input) Verdict {
 			if hasAllow(in.Rows, in.Rec.ID, "full-access", "", false) {
 				return Verdict{Kind: Granted}
 			}
-			return Verdict{Kind: AskOnce}
+			return in.orOneCommand(AskOnce)
 		}
 		return Verdict{Kind: Granted}
 	}
 	// 8. Yours and claimed, with no typed full-access allow row yet.
 	if owner == OwnerYours && in.Rec.Claimed {
 		if power == "full-access" {
-			return Verdict{Kind: AskTyped}
+			return in.orOneCommand(AskTyped)
 		}
 		return Verdict{Kind: Granted}
 	}
@@ -641,7 +689,7 @@ func Decide(in Input) Verdict {
 		if hasTypedAllow(in.Rows, in.Rec.ID, "full-access") {
 			return Verdict{Kind: Granted}
 		}
-		return Verdict{Kind: AskTyped}
+		return in.orOneCommand(AskTyped)
 	}
 	return Verdict{Kind: Refused, Code: "not_declared"}
 }

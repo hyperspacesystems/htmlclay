@@ -151,6 +151,9 @@ const (
 	// RefuseAppsOff is an app action refused because HTML file apps are turned
 	// off in Settings.
 	RefuseAppsOff = "apps-off"
+	// RefuseServicesRetired is an install of a background service. HTML Clay
+	// keeps running the ones already installed and installs no new ones.
+	RefuseServicesRetired = "services-retired"
 	// RefuseNoAITool is New app refused because no AI tool is set up.
 	RefuseNoAITool = "no-ai-tool"
 	// RefuseStillRunning is an action that is already running; the answer comes

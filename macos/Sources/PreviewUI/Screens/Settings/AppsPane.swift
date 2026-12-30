@@ -24,21 +24,12 @@ struct AppsPane: View {
                 .foregroundStyle(kiln.ink)
                 .padding(.bottom, 12)
             if model.snapshot.programsRetiredNotice {
-                KilnCard {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text(Strings.Apps.retiredBanner)
-                            .font(.system(size: 13))
-                            .foregroundStyle(kiln.ink)
-                            .fixedSize(horizontal: false, vertical: true)
-                        HStack {
-                            Spacer()
-                            Button(Strings.Apps.retiredDismiss) { model.send(.dismissProgramsRetiredNotice) }
-                                .buttonStyle(KilnButtonStyle(.primary))
-                        }
-                    }
-                    .padding(12)
-                }
-                .padding(.bottom, 12)
+                RetiredNotice(Strings.Apps.retiredBanner) { model.send(.dismissProgramsRetiredNotice) }
+                    .padding(.bottom, 12)
+            }
+            if model.snapshot.servicesRetiredNotice {
+                RetiredNotice(Strings.Apps.servicesRetiredBanner) { model.send(.dismissServicesRetiredNotice) }
+                    .padding(.bottom, 12)
             }
             WaitingRequestsGroup(pane: .apps, actions: actions)
             KilnCard {
@@ -131,14 +122,13 @@ struct AppsPane: View {
                     row(app)
                 }
             }
-            KilnGroupTitle(Strings.Apps.servicesTitle)
-            KilnCard {
-                if services.isEmpty {
-                    KilnNoteRow(Strings.Apps.servicesEmpty)
-                }
-                ForEach(Array(services.enumerated()), id: \.element.id) { index, app in
-                    if index > 0 { KilnRowDivider() }
-                    serviceRow(app)
+            if !services.isEmpty {
+                KilnGroupTitle(Strings.Apps.servicesTitle)
+                KilnCard {
+                    ForEach(Array(services.enumerated()), id: \.element.id) { index, app in
+                        if index > 0 { KilnRowDivider() }
+                        serviceRow(app)
+                    }
                 }
             }
             if !model.snapshot.serviceGrants.isEmpty {

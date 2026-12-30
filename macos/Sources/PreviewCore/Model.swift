@@ -789,6 +789,18 @@ public struct KeptRoot: Codable, Equatable, Identifiable, Sendable {
     }
 }
 
+/// The person's answer about one exact command an app's window may run: the
+/// command line, the folder it starts in, and "allow" or "never".
+public struct AppCommand: Codable, Equatable, Identifiable, Sendable {
+    public var id: String
+    public var command: String
+    public var dir: String
+    public var answer: String
+    public init(id: String, command: String, dir: String, answer: String) {
+        self.id = id; self.command = command; self.dir = dir; self.answer = answer
+    }
+}
+
 /// One record of an app's activity log, worded by Strings.
 public struct AppActivity: Codable, Equatable, Sendable {
     public var at: String
@@ -913,6 +925,8 @@ public struct InstalledApp: Codable, Equatable, Identifiable, Sendable {
     public var codeState: String?
     public var clipboardReads: Int?
     public var allowed: [AllowedPower]?
+    /// The answers about one exact command, newest first.
+    public var commands: [AppCommand]? = nil
     /// The switch for the folder that holds the app's file, when something shares it.
     public var shared: FolderShared? = nil
     /// True for a headless service: no window, no launcher, and serviceName is
@@ -978,6 +992,8 @@ public struct HostSnapshot: Codable, Equatable, Sendable {
     public var offline: OfflineState
     /// True when the host wants the one-time banner about programs retired for apps.
     public var programsRetiredNotice: Bool
+    /// True when the host wants the one-time banner about background services.
+    public var servicesRetiredNotice: Bool
     /// The HTML files linked to agent sessions, newest first.
     public var linkedFiles: [LinkedFile]
 
@@ -985,10 +1001,10 @@ public struct HostSnapshot: Codable, Equatable, Sendable {
         case documents, folders, programs, requests, waiting, sync, update, preferences,
              localMoveOffer, hostStopped, rev, epoch, host, hostCounts, moveFolders, moveBlockers,
              recoveredChanges, readAccess, deniedDocuments, installedApps, runningNow, pageGrants, serviceGrants, newApp, notice, offline,
-             programsRetiredNotice, linkedFiles
+             programsRetiredNotice, servicesRetiredNotice, linkedFiles
     }
 
-    public init(documents: [RecentDocument] = [], folders: [Folder] = [], programs: [Program] = [], requests: [ProgramRequest] = [], waiting: [WaitingItem] = [], sync: SyncState = SyncState(), update: UpdateState = UpdateState(), preferences: PreferenceState = PreferenceState(), localMoveOffer: Bool = false, hostStopped: Bool = false, rev: Int = 0, epoch: String = "", host: HostInfo = HostInfo(), hostCounts: WaitCounts? = nil, moveFolders: [MoveFolderInfo] = [], moveBlockers: MoveBlockers = MoveBlockers(), isSample: Bool = false, recoveredChanges: Int = 0, readAccess: [ReadAccess] = [], deniedDocuments: [String] = [], installedApps: [InstalledApp] = [], runningNow: [RunningItem] = [], pageGrants: [PageGrant] = [], serviceGrants: [ServiceGrant] = [], newApp: NewAppRun? = nil, notice: String? = nil, offline: OfflineState = OfflineState(), programsRetiredNotice: Bool = false, linkedFiles: [LinkedFile] = []) {
+    public init(documents: [RecentDocument] = [], folders: [Folder] = [], programs: [Program] = [], requests: [ProgramRequest] = [], waiting: [WaitingItem] = [], sync: SyncState = SyncState(), update: UpdateState = UpdateState(), preferences: PreferenceState = PreferenceState(), localMoveOffer: Bool = false, hostStopped: Bool = false, rev: Int = 0, epoch: String = "", host: HostInfo = HostInfo(), hostCounts: WaitCounts? = nil, moveFolders: [MoveFolderInfo] = [], moveBlockers: MoveBlockers = MoveBlockers(), isSample: Bool = false, recoveredChanges: Int = 0, readAccess: [ReadAccess] = [], deniedDocuments: [String] = [], installedApps: [InstalledApp] = [], runningNow: [RunningItem] = [], pageGrants: [PageGrant] = [], serviceGrants: [ServiceGrant] = [], newApp: NewAppRun? = nil, notice: String? = nil, offline: OfflineState = OfflineState(), programsRetiredNotice: Bool = false, servicesRetiredNotice: Bool = false, linkedFiles: [LinkedFile] = []) {
         self.documents = documents; self.folders = folders; self.programs = programs; self.requests = requests
         self.waiting = waiting; self.sync = sync; self.update = update; self.preferences = preferences
         self.localMoveOffer = localMoveOffer
@@ -1008,6 +1024,7 @@ public struct HostSnapshot: Codable, Equatable, Sendable {
         self.notice = notice
         self.offline = offline
         self.programsRetiredNotice = programsRetiredNotice
+        self.servicesRetiredNotice = servicesRetiredNotice
         self.linkedFiles = linkedFiles
     }
 
@@ -1041,6 +1058,7 @@ public struct HostSnapshot: Codable, Equatable, Sendable {
         notice = try container.decodeIfPresent(String.self, forKey: .notice)
         offline = try container.decodeIfPresent(OfflineState.self, forKey: .offline) ?? OfflineState()
         programsRetiredNotice = try container.decodeIfPresent(Bool.self, forKey: .programsRetiredNotice) ?? false
+        servicesRetiredNotice = try container.decodeIfPresent(Bool.self, forKey: .servicesRetiredNotice) ?? false
         linkedFiles = try container.decodeIfPresent([LinkedFile].self, forKey: .linkedFiles) ?? []
         isSample = false
     }
@@ -1076,6 +1094,7 @@ public enum HostAction: Equatable, Sendable {
     case setAIReadApps(Bool)
     case setDangerApps(Bool)
     case dismissProgramsRetiredNotice
+    case dismissServicesRetiredNotice
     case setOfflineCopies(Bool)
     case setAgentSessions(Bool)
     /// Clears one HTML file's agent session link.
@@ -1127,6 +1146,7 @@ public enum HostAction: Equatable, Sendable {
     case uninstallApp(id: String)
     case locateApp(id: String, path: String)
     case removeFolder(id: String, root: String)
+    case removeCommand(id: String, key: String)
     case setAskAI(id: String, on: Bool)
     case setAppShared(id: String, on: Bool)
     case allowAsking(id: String, power: String)

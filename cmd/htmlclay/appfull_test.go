@@ -79,6 +79,14 @@ func gone(t *testing.T, pid int, what string) {
 	}
 }
 
+// allowFull answers a run's one-command question with the way on to full
+// access, allows that, and is the full-access question.
+func (r *bridgeRig) allowFull() confirm.Ask {
+	r.t.Helper()
+	r.answer(appcore.RequestRunCommand, anyCommand)
+	return r.answer(appcore.RequestAppFullAccess, "allow")
+}
+
 // TestFullAccessAsksOnceForAFileThatIsMine: one question covers every command
 // and file call of that code version, and the answer's row is what lets the
 // next call go. Bug that fails it: askFullAccess writing the row with the
@@ -88,7 +96,7 @@ func TestFullAccessAsksOnceForAFileThatIsMine(t *testing.T) {
 	r := fullRig(t)
 	r.freshLoad()
 	r.call("1.1", "full-access", "run", map[string]any{"command": "/bin/echo", "args": []string{"hi"}})
-	ask := r.answer(appcore.RequestAppFullAccess, "allow")
+	ask := r.allowFull()
 	if ask.Typed || !slices.Equal(ask.Answers, []string{"deny", "never", "allow"}) {
 		t.Fatalf("the question = %+v, want one click without the retired follow checkbox", ask)
 	}
@@ -113,32 +121,39 @@ func TestFullAccessAsksOnceForAFileThatIsMine(t *testing.T) {
 
 // TestTypedWarningForSomeoneElsesFile: the typed warning is refused unless the
 // person typed the phrase, and the host checks it again itself, so even a
-// presenter that hands back any answer cannot settle a grant. Bug that fails
-// it: askFullAccess skipping its own PhraseOK check.
+// presenter that hands back any answer cannot settle a grant, for one command
+// and for full access. Bug that fails it: keepAnswer skipping its own PhraseOK
+// check, or a question with Typed left out.
 func TestTypedWarningForSomeoneElsesFile(t *testing.T) {
 	r := newElsewhereRig(t, fullAccessHTML)
 	r.startWorker()
 	r.freshLoad()
 	r.call("1.1", "full-access", "run", map[string]any{"command": "/bin/echo", "args": []string{"hi"}})
-	var ask confirm.Ask
-	deadline := time.Now().Add(5 * time.Second)
-	for time.Now().Before(deadline) && ask.Kind == "" {
-		for _, p := range r.a.registry().Pending() {
-			if p.Ask.Kind == appcore.RequestAppFullAccess {
-				ask = p.Ask
-				if err := r.a.registry().Answer(p.ID, p.Revision, "allow", "", "i understand"); err == nil {
-					t.Fatal("a lowercase phrase settled the warning")
+	refusesTheWrongWords := func(kind, allow string) {
+		t.Helper()
+		var ask confirm.Ask
+		deadline := time.Now().Add(5 * time.Second)
+		for time.Now().Before(deadline) && ask.Kind == "" {
+			for _, p := range r.a.registry().Pending() {
+				if p.Ask.Kind == kind {
+					ask = p.Ask
+					if err := r.a.registry().Answer(p.ID, p.Revision, allow, "", "i understand"); err == nil {
+						t.Fatal("a lowercase phrase settled the warning")
+					}
 				}
 			}
+			time.Sleep(2 * time.Millisecond)
 		}
-		time.Sleep(2 * time.Millisecond)
+		if ask.Kind == "" || !ask.Typed || !slices.Contains(ask.Answers, allow) {
+			t.Fatalf("the %s question = %+v, want the typed warning", kind, ask)
+		}
+		if len(r.rows()) != 0 {
+			t.Fatalf("a wrong phrase stored %+v", r.rows())
+		}
 	}
-	if ask.Kind == "" || !ask.Typed || !slices.Equal(ask.Answers, []string{"deny", "never", "allow"}) {
-		t.Fatalf("the question = %+v, want the typed warning", ask)
-	}
-	if len(r.rows()) != 0 {
-		t.Fatalf("a wrong phrase stored %+v", r.rows())
-	}
+	refusesTheWrongWords(appcore.RequestRunCommand, "allow-file")
+	r.answer(appcore.RequestRunCommand, anyCommand)
+	refusesTheWrongWords(appcore.RequestAppFullAccess, "allow")
 	r.answer(appcore.RequestAppFullAccess, "deny")
 	if reply := r.reply("1.1"); reply.Code != "dismissed" {
 		t.Fatalf("deny on typed warning = %+v, want dismissed", reply)
@@ -159,7 +174,7 @@ func TestAppFull(t *testing.T) {
 	yours.startWorker()
 	yours.freshLoad()
 	yours.call("1.1", "full-access", "run", map[string]any{"command": "/bin/echo", "args": []string{"yours"}})
-	if ask := yours.answer(appcore.RequestAppFullAccess, "allow"); ask.Typed {
+	if ask := yours.allowFull(); ask.Typed {
 		t.Fatalf("unclaimed yours full-access = %+v, want one-click (Typed false)", ask)
 	}
 	if reply := yours.reply("1.1"); !reply.OK {
@@ -175,6 +190,7 @@ func TestAppFull(t *testing.T) {
 	claimed.startWorker()
 	claimed.freshLoad()
 	claimed.call("1.1", "full-access", "run", map[string]any{"command": "/bin/echo", "args": []string{"claimed"}})
+	claimed.answer(appcore.RequestRunCommand, anyCommand)
 	ask := claimed.typedAnswer(appcore.RequestAppFullAccess, "allow", confirm.TypedPhrase)
 	if !ask.Typed {
 		t.Fatalf("claimed app first full-access = %+v, want Typed true", ask)
@@ -185,7 +201,7 @@ func TestAppFull(t *testing.T) {
 	claimed.rewrite(`<!DOCTYPE html><html><head><title>Journal</title><script type="text/x-clay-app">{"can":["full-access"]}</script><script>function mount() { return 2; }</script></head><body></body></html>`)
 	claimed.freshLoad()
 	claimed.call("1.2", "full-access", "run", map[string]any{"command": "/bin/echo", "args": []string{"again"}})
-	claimed.noQuestion(appcore.RequestAppFullAccess, 150*time.Millisecond)
+	claimed.noQuestion(appcore.RequestRunCommand, 150*time.Millisecond)
 	claimed.noQuestion(appcore.RequestAppCodeChange, 50*time.Millisecond)
 	if reply := claimed.reply("1.2"); !reply.OK {
 		t.Fatalf("claimed app after edit = %+v, want OK with no question", reply)
@@ -213,7 +229,7 @@ func TestUnpinnedRefusesFullAccess(t *testing.T) {
 		t.Fatalf("clay.use reply = %+v, want unpinned_script naming https://cdn.example/x.js with a sentence", use)
 	}
 	for _, p := range r.a.registry().Pending() {
-		if p.Ask.Kind == appcore.RequestAppFullAccess {
+		if p.Ask.Kind == appcore.RequestAppFullAccess || p.Ask.Kind == appcore.RequestRunCommand {
 			t.Fatal("the unpinned file opened the full-access question")
 		}
 	}
@@ -226,7 +242,7 @@ func TestStopEndsTheCommand(t *testing.T) {
 	r := fullRig(t)
 	r.freshLoad()
 	r.call("1.1", "full-access", "run", map[string]any{"command": "/bin/bash", "args": []string{"-c", "exec -a sleep-" + m + " /bin/sleep 300"}})
-	r.answer(appcore.RequestAppFullAccess, "allow")
+	r.allowFull()
 	pid := r.waitCommandStart("1.1")
 	if !r.a.stopRun(r.rec.ID, r.waitRunningID()) {
 		t.Fatal("Stop found no running command")
@@ -278,7 +294,7 @@ func TestReloadStopsTheOldLoadsCommands(t *testing.T) {
 	r := fullRig(t)
 	r.freshLoad()
 	r.call("1.1", "full-access", "run", map[string]any{"command": "/bin/bash", "args": []string{"-c", "exec -a sleep-" + m + " /bin/sleep 300"}})
-	r.answer(appcore.RequestAppFullAccess, "allow")
+	r.allowFull()
 	pid := r.waitCommandStart("1.1")
 	r.sess.Frame(htmlfileapps.Frame{Type: "page", ID: "2"})
 	reply := r.replyWithin("1.1", 20*time.Second)
@@ -298,7 +314,7 @@ func TestRevokingFullAccessStopsCommands(t *testing.T) {
 	r := fullRig(t)
 	r.freshLoad()
 	r.call("1.1", "full-access", "run", map[string]any{"command": "/bin/bash", "args": []string{"-c", "exec -a sleep-" + m + " /bin/sleep 300"}})
-	r.answer(appcore.RequestAppFullAccess, "allow")
+	r.allowFull()
 	pid := r.waitCommandStart("1.1")
 	if err := r.a.revokeGrants(r.rec.ID, func(g htmlfileapps.Grant) bool {
 		return g.Answer == htmlfileapps.AnswerAllow && g.Power == "full-access"
@@ -607,7 +623,7 @@ func TestStopNotice(t *testing.T) {
 
 	// 1. Run /bin/echo before any outside edit: recorded in Ran, no Stop notice.
 	r.call("1.1", "full-access", "run", map[string]any{"command": "/bin/echo", "args": []string{"known"}})
-	r.answer(appcore.RequestAppFullAccess, "allow")
+	r.allowFull()
 	if reply := r.reply("1.1"); !reply.OK {
 		t.Fatalf("pre-edit echo = %+v", reply)
 	}

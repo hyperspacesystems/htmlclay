@@ -103,6 +103,7 @@ var ActionClasses = map[string]Class{
 	"app.uninstall":           ClassRevoke,
 	"app.locate":              ClassGrant,
 	"app.removeFolder":        ClassRevoke,
+	"app.removeCommand":       ClassRevoke,
 	"app.revokeAll":           ClassRevoke,
 	"app.stop":                ClassRevoke,
 	"page.revoke":             ClassRevoke,
@@ -186,6 +187,7 @@ var preferenceKeys = map[string]string{
 	"aiReadApps":    "bool",
 
 	"programsRetiredNotice": "bool",
+	"servicesRetiredNotice": "bool",
 }
 
 // requestAnswers is what each request kind offers, the preview's request window
@@ -414,7 +416,7 @@ func Plan(f Facts, a Action) ([]Effect, *Refusal) {
 		}
 		return one(Effect{Type: a.Type, DocumentID: args.ID, Name: f.InstalledApps[i].Shared.Service, On: *args.On})
 	case "app.open", "app.reveal", "app.revealFile", "app.rename", "app.uninstall", "app.locate",
-		"app.removeFolder", "app.revokeAll", "app.stop", "app.allowAsking", "app.setAskAI", "app.clearActivity",
+		"app.removeFolder", "app.removeCommand", "app.revokeAll", "app.stop", "app.allowAsking", "app.setAskAI", "app.clearActivity",
 		"app.revokePower", "app.unfollow", "app.claimFile", "app.stopService", "app.restartService":
 		if args.ID == "" {
 			return bad("id")
@@ -436,7 +438,7 @@ func Plan(f Facts, a Action) ([]Effect, *Refusal) {
 				return bad("root")
 			}
 			e.Root = args.Root
-		case "app.revokePower":
+		case "app.revokePower", "app.removeCommand":
 			if args.Key == "" {
 				return bad("key")
 			}

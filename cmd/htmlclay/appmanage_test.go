@@ -284,6 +284,7 @@ func TestClaimFileMakesAnInstalledAppMine(t *testing.T) {
 	// Claimed app's first full-access question is still typed once (row 8),
 	// then silent afterwards (row 7).
 	r.call("1.3", "full-access", "run", map[string]any{"command": "/bin/echo", "args": []string{"hi"}})
+	r.answer(appcore.RequestRunCommand, anyCommand)
 	ask := r.answerTyped(appcore.RequestAppFullAccess, "allow", confirm.TypedPhrase)
 	if !ask.Typed || !slices.Equal(ask.Answers, []string{"deny", "never", "allow"}) {
 		t.Fatalf("the full-access question on a claimed app = %+v, want typed once", ask)

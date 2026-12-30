@@ -30,6 +30,7 @@ final class HostActionWireTests: XCTestCase {
         .setAIReadApps(true),
         .setDangerApps(true),
         .dismissProgramsRetiredNotice,
+        .dismissServicesRetiredNotice,
         .setOfflineCopies(false),
         .setOfflinePolicy(OfflinePolicy()),
         .clearOfflineCopies,
@@ -63,6 +64,7 @@ final class HostActionWireTests: XCTestCase {
         .uninstallApp(id: "a1"),
         .locateApp(id: "a1", path: "/tmp/picked.htmlclay"),
         .removeFolder(id: "a1", root: "r1"),
+        .removeCommand(id: "a1", key: "k1"),
         .setAskAI(id: "a1", on: false),
         .setAppShared(id: "a1", on: true),
         .allowAsking(id: "a1", power: "files"),
@@ -181,6 +183,9 @@ final class HostActionWireTests: XCTestCase {
         XCTAssertEqual(dismiss.type, "prefs.set")
         XCTAssertEqual(dismiss.args["key"], .string("programsRetiredNotice"))
         XCTAssertEqual(dismiss.args["value"], .bool(true))
+        let services = try XCTUnwrap(HostActionWire.wire(.dismissServicesRetiredNotice))
+        XCTAssertEqual(services.args["key"], .string("servicesRetiredNotice"))
+        XCTAssertEqual(services.args["value"], .bool(true))
     }
 
     func testNewAppActions() throws {

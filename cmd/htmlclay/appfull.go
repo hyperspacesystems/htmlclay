@@ -100,7 +100,7 @@ type runCall struct {
 	// document is the real path of the HTML file that asked.
 	document string
 	// program is the full path HTML Clay found the command at before it asked
-	// (find). It is empty for an installed app, whose own worker finds it.
+	// (find). When it is empty the worker finds the command.
 	program string
 }
 
@@ -243,27 +243,23 @@ func (s *appSession) fullAccessCall(ctx context.Context, c *appCall, f htmlfilea
 		s.fail(c.id, "revoked")
 		return
 	}
-	var (
-		run    runCall
-		fsop   *appworker.FSOp
-		action string
-		target string
-	)
+	var want fullWant
 	if f.Method == "run" {
-		if run, ok = checkRun(f.Args, rec.DocumentPath, s.a.rt.home); !ok {
+		run, ok := checkRun(f.Args, rec.DocumentPath, s.a.rt.home)
+		if !ok {
 			s.fail(c.id, "invalid")
 			return
 		}
-		action = commandLine(run.argv())
+		want.run = &run
 	} else {
-		var code string
-		if fsop, code = checkFile(f.Method, f.Args, s.a.rt.configDir); code != "" {
+		op, code := checkFile(f.Method, f.Args, s.a.rt.configDir)
+		if code != "" {
 			s.fail(c.id, code)
 			return
 		}
-		action, target = fsop.Call, fsop.Path
+		want.file = op
 	}
-	out := s.fullAccessGate(ctx, action, target)
+	out := s.fullAccessGate(ctx, want)
 	if out.step != htmlfileapps.StepGo {
 		if out.code == "unpinned_script" {
 			go s.offerScriptFix(rec)
@@ -271,75 +267,153 @@ func (s *appSession) fullAccessCall(ctx context.Context, c *appCall, f htmlfilea
 		s.refuse(ctx, c, out)
 		return
 	}
-	if fsop == nil {
-		s.runCommand(ctx, c, out, run)
+	if want.file != nil {
+		s.fullFile(ctx, c, out, f.Method, want.file)
 		return
 	}
-	s.fullFile(ctx, c, out, f.Method, fsop)
+	if out.verdict.OneCommand && !s.holdCommand(c, out.in) {
+		s.fail(c.id, "revoked")
+		return
+	}
+	s.runCommand(ctx, c, out, *want.run)
 }
 
-// fullAccessGate runs check and, when it says so, the full-access question,
-// until the call may go or is refused.
-func (s *appSession) fullAccessGate(ctx context.Context, action, target string) gateOut {
-	for round := 0; round < 3; round++ {
-		out := s.check(ctx, "full-access", "")
+// holdCommand ties a run to the answer about its one command, so removing that
+// answer stops the run. It is false when the answer went away since the gate:
+// Remove deletes the row before it looks for runs to stop.
+func (s *appSession) holdCommand(c *appCall, in htmlfileapps.Input) bool {
+	s.mu.Lock()
+	c.command = htmlfileapps.CommandScope(in.Command, in.Dir)
+	s.mu.Unlock()
+	in.Rows = s.a.htmlFileApps.grants.Rows(in.Rec.ID)
+	return htmlfileapps.Decide(in).Kind == htmlfileapps.Granted
+}
+
+// fullAccessGate runs check and, when it says so, asks: about the one command
+// first when an answer can be for it alone, or else about full access. It goes
+// on until the call may go or is refused. The program is looked for before the
+// question, so a missing one asks nothing, as in a tab. A background service
+// keeps its one question about full access.
+func (s *appSession) fullAccessGate(ctx context.Context, want fullWant) gateOut {
+	rec, _ := s.record()
+	found := want.run == nil || want.run.look(func() bool { return false })
+	for round := 0; round < 4; round++ {
+		var command []string
+		var dir string
+		if want.run != nil && found && !rec.IsService() {
+			command, dir = oneCommand(*want.run), want.run.dir
+		}
+		out := s.checkCommand(ctx, "full-access", "", command, dir)
 		if out.step != htmlfileapps.StepAskPower {
 			return out
 		}
-		next, again := s.askFullAccess(ctx, out, action, target)
-		if !again {
+		if !found {
+			if !userStarted(ctx) && s.a.htmlFileApps.isQuiet(out.rec.ID, "full-access") {
+				return gateOut{step: htmlfileapps.StepRefuse, code: "dismissed"}
+			}
+			if found = want.run.look(s.a.pageCommands().refreshPath); found {
+				continue // an answer may cover it, now that its program is known
+			}
+			return gateOut{step: htmlfileapps.StepRefuse, code: "invalid", message: commandNotFoundText()}
+		}
+		if next, again := s.askInTurn(ctx, out, want); !again {
 			return next
 		}
 	}
 	return gateOut{step: htmlfileapps.StepRefuse, code: "dismissed"}
 }
 
+// askInTurn asks the question a call needs once no other call of this app is
+// asking, and keeps the turn until the answer is written, so a call that waited
+// never asks what was just answered. again means check should run once more.
+func (s *appSession) askInTurn(ctx context.Context, out gateOut, want fullWant) (gateOut, bool) {
+	turn := s.a.htmlFileApps.answerSem(out.rec.ID)
+	select {
+	case turn <- struct{}{}:
+	case <-ctx.Done():
+		return gateOut{step: htmlfileapps.StepRefuse, code: "dismissed"}, false
+	}
+	defer func() { <-turn }()
+	in := out.in
+	in.Rows = s.a.htmlFileApps.grants.Rows(in.Rec.ID)
+	if kind := htmlfileapps.Decide(in).Kind; kind != htmlfileapps.AskOnce && kind != htmlfileapps.AskTyped {
+		return gateOut{}, true
+	}
+	if in.Command != nil {
+		return s.askOneCommand(ctx, out, want)
+	}
+	return s.askFullAccess(ctx, out, want)
+}
+
+// askOneCommand asks about the exact command line the app wants to run, with
+// the way on to full access. again means check should run once more.
+func (s *appSession) askOneCommand(ctx context.Context, out gateOut, want fullWant) (gateOut, bool) {
+	command, dir := out.in.Command, out.in.Dir
+	typed := out.verdict.Kind == htmlfileapps.AskTyped
+	choice, text := s.ask(ctx, out.rec, confirm.Ask{Kind: appcore.RequestRunCommand, Scope: "full-access",
+		Origin: ownerOrigin(out.rec.Owner), Owner: string(out.rec.Owner), Typed: typed,
+		Target: programName(command[0]), Action: commandText(command), Dir: commandText([]string{dir}),
+		Answers: []string{"deny", "never", "allow-file", anyCommand}})
+	if choice == anyCommand {
+		return s.askFullAccess(ctx, out, want)
+	}
+	return s.keepAnswer(out, htmlfileapps.Grant{Power: htmlfileapps.PowerCommand,
+		Scope: htmlfileapps.CommandScope(command, dir), Command: command, Dir: dir}, choice, text)
+}
+
 // askFullAccess asks the one question Decide chose: one click on your
 // unclaimed file, or the typed warning on an app from elsewhere or your claimed
-// file's first full-access call. action is the command line, or a file call's
-// name with its path in target. It writes the answer; again means check should
-// run once more.
-func (s *appSession) askFullAccess(ctx context.Context, out gateOut, action, target string) (gateOut, bool) {
-	d := s.a.htmlFileApps
+// file's first full-access call. again means check should run once more.
+func (s *appSession) askFullAccess(ctx context.Context, out gateOut, want fullWant) (gateOut, bool) {
 	rec := out.rec
-	typed := out.verdict.Kind == htmlfileapps.AskTyped
-	answers := []string{"deny", "never", "allow"}
+	action, target := want.shown()
 	q := confirm.Ask{Kind: appcore.RequestAppFullAccess, Scope: "full-access", Power: "full-access",
-		Origin: ownerOrigin(rec.Owner), Owner: string(rec.Owner), Action: action, Target: target, Typed: typed, Answers: answers,
+		Origin: ownerOrigin(rec.Owner), Owner: string(rec.Owner), Action: action, Target: target,
+		Typed: out.verdict.Kind == htmlfileapps.AskTyped, Answers: []string{"deny", "never", "allow"},
 		Service: rec.IsService()}
-	s.mu.Lock()
-	loadedHash := s.loaded.Hash
-	s.mu.Unlock()
-	snap, have := s.loadedCode(rec, loadedHash)
-	if have {
+	if snap, have := s.loadedCode(rec, out.in.Code); have {
 		whole := htmlfileapps.Compare(htmlfileapps.Snapshot{}, true, snap, nil)
 		q.CodeChange = &whole
 	}
 	choice, text := s.ask(ctx, rec, q)
+	return s.keepAnswer(out, htmlfileapps.Grant{Power: "full-access"}, choice, text)
+}
+
+// keepAnswer writes the person's answer to a full-access or one-command
+// question as row. again means check should run once more: the answer allows
+// the call, or whose app this is changed while the question was open.
+func (s *appSession) keepAnswer(out gateOut, row htmlfileapps.Grant, choice, text string) (gateOut, bool) {
+	rec, typed, code := out.rec, out.verdict.Kind == htmlfileapps.AskTyped, out.in.Code
 	recNow, ok := s.record()
 	if !ok {
 		return gateOut{step: htmlfileapps.StepRefuse, code: "revoked"}, false
 	}
 	if recNow.Owner != rec.Owner || recNow.Claimed != rec.Claimed {
-		return gateOut{}, true // ownership changed while the question was open: ask its new question
+		return gateOut{}, true
 	}
+	row.AppID = recNow.ID
+	act := htmlfileapps.Activity{Power: row.Power, Argv: cutArgv(row.Command), Code: code}
 	switch choice {
-	case "allow":
+	case "allow", "allow-file":
 		if typed && !confirm.PhraseOK(text) {
 			return gateOut{step: htmlfileapps.StepRefuse, code: "dismissed"}, false
 		}
-		if err := d.grants.Answer(recNow, "full-access", "", htmlfileapps.AnswerAllow, typed, loadedHash); err != nil {
+		row.Answer, row.Typed, row.Code = htmlfileapps.AnswerAllow, typed, code
+		if err := s.a.htmlFileApps.grants.Put(row); err != nil {
 			return gateOut{step: htmlfileapps.StepRefuse, code: "io_error"}, false
 		}
-		if have {
+		if snap, have := s.loadedCode(recNow, code); have {
 			s.a.saveSnapshot(recNow.ID, snap)
 		}
-		s.a.logApp(recNow.ID, htmlfileapps.Activity{Kind: "grant", Power: "full-access", Code: loadedHash, Typed: typed})
+		act.Kind, act.Typed = "grant", typed
+		s.a.logApp(recNow.ID, act)
 		s.a.changed()
 		return gateOut{}, true
 	case "never":
-		_ = d.grants.Answer(recNow, "full-access", "", htmlfileapps.AnswerNever, false, "")
-		s.a.logApp(recNow.ID, htmlfileapps.Activity{Kind: "never", Power: "full-access", Code: loadedHash})
+		row.Answer = htmlfileapps.AnswerNever
+		_ = s.a.htmlFileApps.grants.Put(row)
+		act.Kind = "never"
+		s.a.logApp(recNow.ID, act)
 		s.a.changed()
 		return gateOut{step: htmlfileapps.StepRefuse, code: "never"}, false
 	}
@@ -386,7 +460,8 @@ func (s *appSession) runCommand(ctx context.Context, c *appCall, out gateOut, r 
 			Detail: prog,
 		})
 	}
-	run := d.startRunWithNotice(rec, c, "command", "", commandLine(r.argv()), showStop)
+	c.label = commandLine(r.argv())
+	run := d.startRunWithNotice(rec, c, "command", "", c.label, showStop)
 	s.a.changed()
 	defer func() {
 		d.endRun(run)
@@ -471,6 +546,11 @@ func (s *appSession) execute(ctx context.Context, c *appCall, out gateOut, run s
 		case r := <-w.results:
 			if r.PID != 0 {
 				start(r.PID)
+				if e.Stream {
+					// What running() in the page says about the run.
+					data, _ := json.Marshal(map[string]any{"pid": r.PID, "command": c.label, "started": time.Now().UTC().Format(time.RFC3339Nano)})
+					s.send(htmlfileapps.Frame{Type: "event", ID: c.id, Name: "started", Data: data})
+				}
 			}
 			if r.Stream != "" && e.Stream {
 				data, _ := json.Marshal(strings.ToValidUTF8(string(r.Chunk), "\uFFFD"))
@@ -527,26 +607,16 @@ func (s *appSession) fullFile(ctx context.Context, c *appCall, out gateOut, meth
 	if op.Call == "write" {
 		s.a.noteAppWrite(op.Path, op.Data)
 	}
-	switch method {
-	case "readText", "readBytes":
-		var data []byte
-		json.Unmarshal(res.Value, &data)
-		if method == "readText" {
-			s.ok(c.id, strings.ToValidUTF8(string(data), "\uFFFD"))
-		} else {
-			s.ok(c.id, base64.StdEncoding.EncodeToString(data))
-		}
-	case "list", "stat":
-		s.send(htmlfileapps.Frame{Type: "reply", ID: c.id, OK: true, Value: res.Value})
-	default:
-		s.ok(c.id, nil)
-	}
+	s.ok(c.id, fileValue(method, res.Value))
 }
 
 // noteAppWrite records a full-access write onto an installed app's HTML file
 // on that app, so code an app wrote waits on an app from elsewhere.
 func (a *app) noteAppWrite(path string, data []byte) {
 	d := a.htmlFileApps
+	if d == nil {
+		return
+	}
 	d.recordOwnWrite(canonicalPath(path), data)
 	apps := d.installedAppsAt(path, true)
 	if len(apps) == 0 {

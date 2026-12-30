@@ -53,6 +53,7 @@ public enum HostSnapshotAdapter {
             notice: wire.notice,
             offline: wire.offline.map { OfflineState(available: $0.available, bytes: $0.bytes, files: $0.files) } ?? OfflineState(),
             programsRetiredNotice: wire.programsRetiredNotice ?? false,
+            servicesRetiredNotice: wire.servicesRetiredNotice ?? false,
             linkedFiles: (wire.linkedFiles ?? []).map {
                 LinkedFile(id: $0.id, path: $0.path, name: $0.name, kind: $0.kind,
                            programLabel: $0.programLabel, sessionLabel: $0.sessionLabel,
@@ -93,6 +94,7 @@ public enum HostSnapshotAdapter {
             serviceError: wire.serviceError
         )
         app.shared = wire.shared.map { FolderShared(service: $0.service, on: $0.on) }
+        app.commands = (wire.commands ?? []).map { AppCommand(id: $0.id, command: $0.command, dir: $0.dir, answer: $0.answer) }
         return app
     }
 

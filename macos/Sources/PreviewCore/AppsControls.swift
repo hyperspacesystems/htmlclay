@@ -95,6 +95,14 @@ public enum AppsControls {
         return isFromElsewhere(app) ? allowed : allowed.filter { $0.power != "ai" }
     }
 
+    /// One answer about an exact command: what it allows or stops, and the
+    /// folder the command starts in.
+    public static func commandRow(_ answer: AppCommand) -> (title: String, subtitle: String) {
+        let command = RequestControls.cleanText(answer.command)
+        return (answer.answer == "never" ? Strings.Apps.pageCommandNever(command) : Strings.Apps.pageCommandAllowed(command),
+                Strings.Apps.appCommandStarts(RequestControls.cleanText((answer.dir as NSString).abbreviatingWithTildeInPath)))
+    }
+
     /// A Running now row's SF Symbol.
     public static func runningIcon(_ run: RunningItem) -> String {
         switch run.kind {
@@ -217,6 +225,10 @@ public enum AppsControls {
             line = record.kind == "grant" ? Strings.Apps.activityCallerAllowed(caller)
                 : record.kind == "never" ? Strings.Apps.activityCallerNever(caller)
                 : Strings.Apps.activityCallerRemoved(caller)
+        case "grant" where record.power == "command":
+            line = Strings.Apps.activityCommandGrant(commandText(record), typed: record.typed == true)
+        case "never" where record.power == "command": line = Strings.Apps.activityCommandNever(commandText(record))
+        case "revoke" where record.power == "command": line = Strings.Apps.activityCommandRevoke(commandText(record))
         case "grant":
             let item = keptName(record.root)
             if record.power == "ai-hourly" {
@@ -258,9 +270,13 @@ public enum AppsControls {
 
     /// One command record: what started, or how it ended and how long it ran.
     public static func commandLine(_ record: AppActivity) -> String {
-        let command = RequestControls.cleanText((record.argv ?? []).joined(separator: " "))
+        let command = commandText(record)
         guard record.phase != "start" else { return Strings.Apps.activityCommandStart(command) }
         return Strings.Apps.activityCommandEnd(record.end ?? "", exitCode: record.exit, duration: seconds(record.ms), command: command)
+    }
+
+    private static func commandText(_ record: AppActivity) -> String {
+        RequestControls.cleanText((record.argv ?? []).joined(separator: " "))
     }
 
     /// A duration in milliseconds as the activity log writes it: "0.4s", "2.1s".

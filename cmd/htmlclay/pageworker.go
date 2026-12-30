@@ -18,6 +18,12 @@ import (
 // binary, whose TestMain serves --page-worker.
 var pageWorkerExecutable = os.Executable
 
+// pageWorkerMain is `htmlclay --page-worker`.
+func pageWorkerMain() int {
+	appworker.Trash = workerTrash
+	return appworker.PageMain()
+}
+
 // pageWorker is one page's htmlclay --page-worker process: ops go in on its
 // standard input, results come back on its standard output, matched to the
 // waiting call by op id.
@@ -143,26 +149,67 @@ func (w *pageWorker) send(op appworker.Op) bool {
 	return err == nil
 }
 
+// request sends one op and waits for its result, io_error when the worker goes
+// away first. ok is false when the op was never sent or ctx ended; the worker
+// still finishes an op it has.
+func (w *pageWorker) request(ctx context.Context, op appworker.Op) (res workerResult, ok bool) {
+	op.ID = newHandleID()
+	wt, forget := w.wait(op.ID, 1)
+	if forget == nil {
+		return workerResult{}, false
+	}
+	defer forget()
+	if !w.send(op) {
+		return workerResult{}, false
+	}
+	select {
+	case r := <-wt.results:
+		return r, true
+	case <-ctx.Done():
+		return workerResult{}, false
+	}
+}
+
+// wait registers the call waiting for an op's results, keeping room for that
+// many. forget is nil when the worker is gone.
+func (w *pageWorker) wait(id string, room int) (wt waiter, forget func()) {
+	wt = waiter{results: make(chan workerResult, room), gone: make(chan struct{})}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.closed {
+		return wt, nil
+	}
+	w.waiters[id] = wt
+	return wt, func() {
+		close(wt.gone)
+		w.mu.Lock()
+		delete(w.waiters, id)
+		w.mu.Unlock()
+	}
+}
+
+// gone reports a worker that ended.
+func (w *pageWorker) gone() bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.closed
+}
+
+// kill ends the worker at once, with whatever it is doing; read then fails
+// every waiting call.
+func (w *pageWorker) kill() { w.cmd.Process.Kill() }
+
 // execute sends one exec op and relays its results: the process ID, each
 // output chunk, then the Done. When ctx ends it asks the worker to stop the
 // command, naming end(), and still waits for the Done. ok is false when the
 // worker went away first.
 func (w *pageWorker) execute(ctx context.Context, e *appworker.ExecOp, end func() string, onPID func(int), onChunk func(stream string, chunk []byte)) (appworker.Result, bool) {
 	op := appworker.Op{ID: newHandleID(), Op: "exec", Exec: e}
-	wt := waiter{results: make(chan workerResult, 256), gone: make(chan struct{})}
-	w.mu.Lock()
-	if w.closed {
-		w.mu.Unlock()
+	wt, forget := w.wait(op.ID, 256)
+	if forget == nil {
 		return appworker.Result{}, false
 	}
-	w.waiters[op.ID] = wt
-	w.mu.Unlock()
-	defer func() {
-		close(wt.gone)
-		w.mu.Lock()
-		delete(w.waiters, op.ID)
-		w.mu.Unlock()
-	}()
+	defer forget()
 	if !w.send(op) {
 		return appworker.Result{}, false
 	}

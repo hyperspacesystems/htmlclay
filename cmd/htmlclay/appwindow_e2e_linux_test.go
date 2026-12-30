@@ -127,6 +127,7 @@ func answerAll(a *app, stop <-chan struct{}) func() []confirm.Ask {
 				choice := map[string]string{
 					appcore.RequestInstallApp:    installAnswerInstall,
 					appcore.RequestAppPower:      "allow",
+					appcore.RequestRunCommand:    anyCommand,
 					appcore.RequestAppFullAccess: "allow",
 				}[p.Ask.Kind]
 				if choice == "" {

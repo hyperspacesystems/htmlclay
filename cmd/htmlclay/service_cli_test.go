@@ -8,15 +8,13 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
+
+	"github.com/panphora/htmlclay/internal/appcore"
 )
 
 func newServiceCLITest(t *testing.T) (*app, *appSI, string) {
 	t.Helper()
 	a, doc, _ := htmlFileAppsTestApp(t)
-	savedPoll, savedWait := serviceInstallPoll, serviceInstallWait
-	serviceInstallPoll, serviceInstallWait = 10*time.Millisecond, 3*time.Second
-	t.Cleanup(func() { serviceInstallPoll, serviceInstallWait = savedPoll, savedWait })
 	svc := filepath.Join(filepath.Dir(doc), "search.htmlclay")
 	if err := os.WriteFile(svc, []byte(serviceDoc(searchDeclaration, searchCode)), 0o644); err != nil {
 		t.Fatal(err)
@@ -24,59 +22,37 @@ func newServiceCLITest(t *testing.T) (*app, *appSI, string) {
 	return a, &appSI{app: a}, svc
 }
 
-// runServiceAsync runs the command while the test answers its question.
-func runServiceAsync(si *appSI, args ...string) (<-chan int, *bytes.Buffer, *bytes.Buffer) {
+// A script that still installs a background service gets exit 3 and what to use
+// instead, and nothing is asked. Bug that fails it: the command leading to an
+// install question.
+func TestServiceInstallCommandRefusesANewService(t *testing.T) {
+	a, si, svc := newServiceCLITest(t)
 	var out, errOut bytes.Buffer
-	done := make(chan int, 1)
-	go func() { done <- runService(si, args, &out, &errOut) }()
-	return done, &out, &errOut
-}
-
-func waitCode(t *testing.T, done <-chan int) int {
-	t.Helper()
-	select {
-	case code := <-done:
-		return code
-	case <-time.After(10 * time.Second):
-		t.Fatal("htmlclay service install did not finish")
-		return -1
+	if code := runService(si, []string{"install", svc}, &out, &errOut); code != serveExitRefused {
+		t.Fatalf("exit = %d, stdout %q, stderr %q", code, &out, &errOut)
+	}
+	if want := appcore.RefusalText[appcore.RefuseServicesRetired]; !strings.Contains(out.String(), want) {
+		t.Fatalf("stdout %q, want %q", &out, want)
+	}
+	if pending := a.registry().Pending(); len(pending) != 0 {
+		t.Fatalf("a refused service asked %+v", pending)
+	}
+	if n := len(a.htmlFileApps.store.List()); n != 0 {
+		t.Fatalf("%d records, want none", n)
 	}
 }
 
-// htmlclay service install asks the usual install question, waits for the
-// answer and installs the service. Bugs that fail it: the command installing
-// without the question, or returning before the person answers.
-func TestServiceInstallCommandAsksThenInstalls(t *testing.T) {
+// A setup script that runs again for a service the person already has still
+// succeeds. Bug that fails it: refusing every service file, installed or not.
+func TestServiceInstallCommandAcceptsAnInstalledService(t *testing.T) {
 	a, si, svc := newServiceCLITest(t)
-	done, out, errOut := runServiceAsync(si, "install", svc)
-	answerInstallOffers(t, a, installAnswerInstall)
-	if code := waitCode(t, done); code != serveExitOK {
-		t.Fatalf("exit = %d, stdout %q, stderr %q", code, out, errOut)
+	installServiceAsBefore(t, a, svc)
+	var out, errOut bytes.Buffer
+	if code := runService(si, []string{"install", svc}, &out, &errOut); code != serveExitOK {
+		t.Fatalf("exit = %d, stdout %q, stderr %q", code, &out, &errOut)
 	}
-	if !strings.Contains(out.String(), "HTML Clay is asking whether to install search.htmlclay") {
-		t.Fatalf("stdout %q, want the asking line first", out)
-	}
-	if want := "Installed Local Search as the background service \"local-search\"."; !strings.Contains(out.String(), want) {
-		t.Fatalf("stdout %q, want %q", out, want)
-	}
-	if rec := installedFor(t, a, svc); !rec.Windowless || rec.ServiceName != "local-search" {
-		t.Fatalf("installed %+v, want the local-search service", rec)
-	}
-}
-
-// Cancel on the question installs nothing and exits 3.
-func TestServiceInstallCommandDeclined(t *testing.T) {
-	a, si, svc := newServiceCLITest(t)
-	done, out, errOut := runServiceAsync(si, "install", svc)
-	answerInstallOffers(t, a, installAnswerDeny)
-	if code := waitCode(t, done); code != serveExitRefused {
-		t.Fatalf("exit = %d, stdout %q, stderr %q", code, out, errOut)
-	}
-	if !strings.Contains(out.String(), textInstallDeclined) {
-		t.Fatalf("stdout %q, want %q", out, textInstallDeclined)
-	}
-	if _, ok := a.htmlFileApps.store.ForDocument(canonicalPath(svc)); ok {
-		t.Fatal("a declined install wrote a record")
+	if want := "Local Search is installed as the background service \"local-search\"."; !strings.Contains(out.String(), want) {
+		t.Fatalf("stdout %q, want %q", &out, want)
 	}
 }
 

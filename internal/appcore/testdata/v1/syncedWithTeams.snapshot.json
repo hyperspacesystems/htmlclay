@@ -25,6 +25,7 @@
       "app.open": false,
       "app.openRecoveredChanges": false,
       "app.openSettings": false,
+      "app.removeCommand": false,
       "app.removeFolder": false,
       "app.rename": false,
       "app.restartService": false,

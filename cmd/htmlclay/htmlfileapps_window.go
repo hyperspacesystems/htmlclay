@@ -526,6 +526,7 @@ var appWindowQuestionKinds = map[string]bool{
 	appcore.RequestAppPower:      true,
 	appcore.RequestAppCodeChange: true,
 	appcore.RequestAppFullAccess: true,
+	appcore.RequestRunCommand:    true,
 	appcore.RequestAppUnpinned:   true,
 }
 
@@ -611,6 +612,7 @@ func questionWireFromPending(p confirm.Pending) htmlfileapps.Question {
 		Power:               p.Ask.Power,
 		Target:              p.Ask.Target,
 		Action:              p.Ask.Action,
+		Dir:                 p.Ask.Dir,
 		Loads:               slices.Clone(p.Ask.Loads),
 		MayAskFor:           slices.Clone(p.Ask.MayAskFor),
 		Addresses:           slices.Clone(p.Ask.Addresses),

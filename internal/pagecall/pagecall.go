@@ -21,9 +21,9 @@ type Ref struct {
 	DocumentURL string
 }
 
-// CallLimit bounds one call's body: a run's command, arguments, environment
-// and standard input (16 MiB) with room.
-const CallLimit = 17 << 20
+// CallLimit bounds one call's body: a 16 MiB file write as base64, or a run's
+// command, arguments, environment and standard input, with room.
+const CallLimit = 24 << 20
 
 // ServiceCallLimit bounds one service call's body: its op and arguments, which
 // a service may allow up to 4 MiB of, with room.

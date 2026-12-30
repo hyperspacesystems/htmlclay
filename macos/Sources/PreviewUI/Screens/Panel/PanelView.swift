@@ -21,20 +21,10 @@ public struct PanelView: View {
         let _ = model.updaterRev
         VStack(alignment: .leading, spacing: 10) {
             if model.snapshot.programsRetiredNotice {
-                KilnCard {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text(Strings.Apps.retiredBanner)
-                            .font(.system(size: 13))
-                            .foregroundStyle(kiln.ink)
-                            .fixedSize(horizontal: false, vertical: true)
-                        HStack {
-                            Spacer()
-                            Button(Strings.Apps.retiredDismiss) { model.send(.dismissProgramsRetiredNotice) }
-                                .buttonStyle(KilnButtonStyle(.primary))
-                        }
-                    }
-                    .padding(12)
-                }
+                RetiredNotice(Strings.Apps.retiredBanner) { model.send(.dismissProgramsRetiredNotice) }
+            }
+            if model.snapshot.servicesRetiredNotice {
+                RetiredNotice(Strings.Apps.servicesRetiredBanner) { model.send(.dismissServicesRetiredNotice) }
             }
             ForEach(Self.topSections(model.snapshot, prepared: model.updater?.prepared,
                                      downloading: model.updater?.downloading), id: \.self) {

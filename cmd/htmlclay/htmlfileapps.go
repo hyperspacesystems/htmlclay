@@ -54,21 +54,17 @@ const (
 // share one question make one app. declinedAt holds when the person last said
 // Don't install, per document.
 type htmlFileAppsHost struct {
-	store      *htmlfileapps.Store
-	appsFolder string
-	template   string
-	hostApp    string
-	hostID     string
-	teamID     string
-	socketPath string
-	listener   net.Listener
-	building   sync.Mutex
-	declinedMu sync.Mutex
-	declinedAt map[string]time.Time
-	// installs holds how each install app.install started ended, per
-	// document, so `htmlclay service install` can report the answer.
-	installsMu   sync.Mutex
-	installs     map[string]installOutcome
+	store        *htmlfileapps.Store
+	appsFolder   string
+	template     string
+	hostApp      string
+	hostID       string
+	teamID       string
+	socketPath   string
+	listener     net.Listener
+	building     sync.Mutex
+	declinedMu   sync.Mutex
+	declinedAt   map[string]time.Time
 	server       *htmlfileapps.Server
 	sweepMu      sync.Mutex
 	trashMu      sync.Mutex
@@ -163,12 +159,21 @@ func (a *app) htmlFileAppOffer(absPath string, inApp bool) server.AppOffer {
 		}
 		return server.AppOfferOpen
 	}
-	if data, err := os.ReadFile(absPath); err == nil {
-		if decl, _ := htmlfileapps.ParseDeclaration(data); decl.IsService() {
-			return server.AppOfferInstallService
-		}
+	if declaresService(absPath) {
+		return server.AppOfferInstallService
 	}
 	return server.AppOfferInstall
+}
+
+// declaresService reports whether the HTML file at path declares itself a
+// background service.
+func declaresService(path string) bool {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return false
+	}
+	declaration, _ := htmlfileapps.ParseDeclaration(data)
+	return declaration.IsService()
 }
 
 func (a *app) isInstalledAppDocument(absPath string) bool {
@@ -202,11 +207,6 @@ func (a *app) installHTMLFileApp(absPath string) error {
 	if err != nil {
 		return err
 	}
-	if facts.service {
-		if _, ok := htmlfileapps.ExtractServiceScript(facts.data); !ok {
-			return server.ActionRefusal{Message: "This HTML file declares a background service but has no <script type=\"text/x-clay-service\"> code."}
-		}
-	}
 	if len(facts.ignored) > 0 {
 		a.rt.logger.Printf("HTML file apps: %s lists powers HTML Clay does not know: %s", filepath.Base(absPath), strings.Join(facts.ignored, ", "))
 	}
@@ -222,9 +222,6 @@ func (a *app) installHTMLFileApp(absPath string) error {
 			return nil
 		}
 		return a.openApp(record)
-	}
-	if facts.service {
-		return a.installHeadlessService(absPath, &facts, choice)
 	}
 	icns, err := launcherIcon(absPath, name)
 	if err != nil {
@@ -286,86 +283,20 @@ func (a *app) installHTMLFileApp(absPath string) error {
 	return a.openApp(record)
 }
 
-// installHeadlessService records a windowless service: no launcher, no window,
-// just the record that says what the service provides and the code it may run,
-// plus, when it asked to keep running, its worker. A service that provides a
-// name an installed one already provides replaces it.
-func (a *app) installHeadlessService(absPath string, facts *installFacts, choice string) error {
-	d := a.htmlFileApps
-	old, taken := d.store.ServiceNameTaken(facts.serviceName, "")
-	docPath := canonicalPath(absPath)
-	address, adopted := a.prepareAppInstallAddress(docPath)
-	record := htmlfileapps.Record{
-		ID:           htmlfileapps.NewID(),
-		Name:         facts.name,
-		DocumentPath: docPath,
-		DocumentID:   htmlutil.ReadHTMLClayID(facts.data),
-		InstalledAt:  time.Now().UTC(),
-		Address:      address,
-		Owner:        htmlfileapps.OwnerYours,
-		Mark:         facts.mark,
-		Windowless:   true,
-		ServiceName:  facts.serviceName,
-		Provides:     facts.provides,
-	}
-	if choice == installAnswerMine && facts.owner == htmlfileapps.OwnerElsewhere {
-		record.Claimed = true
-	}
-	record.Claimed = record.Claimed || facts.claimed
-	record.Code.Accept(facts.code)
-	record.Bookmark, record.FolderBookmark = a.bookmarksFor(record.DocumentPath)
-	if err := d.store.Put(record); err != nil {
-		a.rollbackAdoptedAppAddress(docPath, address, adopted)
-		return err
-	}
-	if taken {
-		a.stopServiceWorker(old.ID, "replaced")
-		a.forgetHTMLFileApp(old)
-	}
-	a.finishAppInstallAddress(record, adopted)
-	d.recordOwnWrite(record.DocumentPath, facts.data)
-	d.syncAppWatch(a, record)
-	if record.Claimed {
-		if err := a.claimDocument(absPath); err != nil {
-			a.rt.logger.Printf("Could not record %s as the person's own: %v", absPath, err)
-		}
-	}
-	if facts.code != "" {
-		if snap, err := htmlfileapps.TakeSnapshot(facts.data, facts.code, facts.powers); err == nil {
-			a.saveSnapshot(record.ID, snap)
-		}
-	}
-	a.logApp(record.ID, htmlfileapps.Activity{Kind: "install"})
-	a.rt.logger.Printf("Installed %s as the service %s", filepath.Base(absPath), facts.serviceName)
-	a.changed()
-	if facts.provides != nil && facts.provides.KeepRunning {
-		a.ensureServiceRunning(record)
-	}
-	return nil
-}
-
 // installFacts is what the install question shows and the record keeps, read
 // from the HTML file at one moment.
 type installFacts struct {
-	data            []byte
-	name            string
-	origin          string
-	owner           htmlfileapps.Owner
-	mark            string
-	claimed         bool
-	code            string
-	serviceCodeHash string
-	reach           []string
-	powers          []string
-	ignored         []string
-	// The fields below describe a windowless service: what it provides, the
-	// labels of its ops, and the service an install would replace.
-	service        bool
-	serviceName    string
-	serviceSummary string
-	serviceOps     []string
-	provides       *htmlfileapps.ServiceSpec
-	replaceService string
+	data    []byte
+	name    string
+	origin  string
+	owner   htmlfileapps.Owner
+	mark    string
+	claimed bool
+	code    string
+	reach   []string
+	powers  []string
+	ignored []string
+	service bool
 }
 
 func (a *app) readInstallFacts(absPath string) (installFacts, error) {
@@ -387,58 +318,36 @@ func (a *app) readInstallFacts(absPath string) (installFacts, error) {
 		claimed: claimed,
 		powers:  declaration.Powers(),
 		ignored: declaration.Ignored,
+		service: declaration.IsService(),
 	}
 	if set, err := codeset.Of(data); err == nil {
 		f.code = set.HashV2
 	}
 	f.reach = appReach(owner, data)
-	f.serviceCodeHash = htmlfileapps.ServiceCodeHash(data)
-	if declaration.IsService() {
-		f.service = true
-		f.serviceName = declaration.Provides.Name
-		f.serviceSummary = declaration.Provides.Summary
-		f.provides = declaration.Provides
-		names := make([]string, 0, len(declaration.Provides.Ops))
-		for name := range declaration.Provides.Ops {
-			names = append(names, name)
-		}
-		slices.Sort(names)
-		for _, name := range names {
-			f.serviceOps = append(f.serviceOps, declaration.Provides.Ops[name].Label)
-		}
-		if a.htmlFileApps != nil {
-			if old, taken := a.htmlFileApps.store.ServiceNameTaken(f.serviceName, ""); taken {
-				f.replaceService = old.Name
-			}
-		}
-	}
 	return f, nil
 }
 
 // sameAs reports whether what the person was asked about still holds: whose
 // app it is, its download mark, its code and the powers it declares.
 func (f installFacts) sameAs(g installFacts) bool {
-	return f.owner == g.owner && f.mark == g.mark && f.code == g.code && slices.Equal(f.powers, g.powers) &&
-		f.service == g.service && f.serviceName == g.serviceName && f.serviceCodeHash == g.serviceCodeHash
+	return f.owner == g.owner && f.mark == g.mark && f.code == g.code && slices.Equal(f.powers, g.powers) && f.service == g.service
 }
 
 // askInstall asks the install question about facts and returns the person's
 // choice once they install. The file is read again after they answer: when it
 // changed while the question was open, the question is asked again with what
 // it holds now, and facts becomes that; a file that changes during that
-// question too is not installed.
+// question too is not installed. A background service is refused without a
+// question: only the ones an earlier HTML Clay installed still run.
 func (a *app) askInstall(absPath string, facts *installFacts) (string, error) {
 	d := a.htmlFileApps
 	presenter := a.registry()
 	for asked := 0; ; asked++ {
+		if facts.service {
+			return "", server.ActionRefusal{Message: appcore.RefusalMessage(&appcore.Refusal{Code: appcore.RefuseServicesRetired})}
+		}
 		answers := []string{installAnswerDeny, installAnswerInstall}
-		// A headless service from elsewhere installs only after the person
-		// makes the file their own: Deny is the default button, and This File
-		// Is Mine asks for the typed phrase.
-		claimService := facts.service && facts.owner == htmlfileapps.OwnerElsewhere
-		if claimService {
-			answers = []string{installAnswerDeny, installAnswerMine}
-		} else if facts.owner == htmlfileapps.OwnerElsewhere {
+		if facts.owner == htmlfileapps.OwnerElsewhere {
 			answers = append(answers, installAnswerMine)
 		}
 		ask := confirm.Ask{
@@ -457,26 +366,11 @@ func (a *app) askInstall(absPath string, facts *installFacts) (string, error) {
 			ask.AIRead = a.aiReadRunningRead()
 			ask.Advise = a.aiReadAdvice(absPath, facts.data)
 		}
-		if facts.service {
-			ask.Service, ask.ServiceName, ask.ServiceSummary = true, facts.serviceName, facts.serviceSummary
-			ask.ServiceOps, ask.ReplaceService = facts.serviceOps, facts.replaceService
-			ask.Typed = claimService
-			if claimService {
-				if snap, err := htmlfileapps.TakeSnapshot(facts.data, facts.code, facts.powers); err == nil {
-					whole := htmlfileapps.Compare(htmlfileapps.Snapshot{}, true, snap, nil)
-					ask.CodeChange = &whole
-				}
-			}
-		}
 		reply, err := presenter.Ask(context.Background(), ask)
 		if err != nil {
 			return "", err
 		}
 		presenter.Close(reply.ID)
-		if claimService && (reply.Choice != installAnswerMine || !confirm.PhraseOK(reply.Text)) {
-			d.declined(absPath)
-			return "", server.ActionRefusal{Message: textInstallDeclined}
-		}
 		if reply.Choice != installAnswerInstall && reply.Choice != installAnswerMine {
 			d.declined(absPath)
 			return "", server.ActionRefusal{Message: textInstallDeclined}
@@ -524,16 +418,16 @@ func (a *app) installAppEffect(path string) *appcore.Refusal {
 	if a.rt.guard != nil && a.rt.guard(filepath.Dir(abs)) {
 		return &appcore.Refusal{Code: appcore.RefuseProtectedFolder, Field: "path"}
 	}
+	if _, installed := a.findHTMLFileApp(abs, false); !installed && declaresService(abs) {
+		return &appcore.Refusal{Code: appcore.RefuseServicesRetired, Field: "path"}
+	}
 	d.declinedMu.Lock()
 	delete(d.declinedAt, abs)
 	d.declinedMu.Unlock()
-	d.startInstall(abs)
 	go func() {
-		err := a.installHTMLFileApp(abs)
-		if err != nil {
+		if err := a.installHTMLFileApp(abs); err != nil {
 			a.rt.logger.Printf("HTML file apps: %s was not installed: %v", filepath.Base(abs), err)
 		}
-		d.finishInstall(abs, err)
 	}()
 	return nil
 }
@@ -868,9 +762,12 @@ func (a *app) findHTMLFileApp(path string, follow bool) (htmlfileapps.Record, bo
 		if r.DocumentID != id {
 			continue
 		}
-		r, ok := a.healLauncher(r)
-		if !ok && !appWindowsInProcess {
-			continue
+		if !r.Windowless {
+			healed, ok := a.healLauncher(r)
+			if !ok && !appWindowsInProcess {
+				continue
+			}
+			r = healed
 		}
 		if moved := a.relocateByBookmark(r); fileExists(moved.DocumentPath) {
 			if sameResolvedPath(moved.DocumentPath, abs) {
@@ -1754,6 +1651,7 @@ func (a *app) installedAppFacts() []appcore.InstalledApp {
 			app.Folder, app.Rel = owner.FolderID, owner.RelativePath
 		}
 		app.Kept, app.Never = d.keptAndNever(r.ID)
+		app.Commands = d.appCommands(r)
 		for _, g := range d.grants.Rows(r.ID) {
 			// One row per power; only shortcuts name their combinations.
 			allowed := appcore.AllowedPower{Power: g.Power}
@@ -1793,6 +1691,9 @@ func (d *htmlFileAppsHost) keptAndNever(appID string) ([]appcore.KeptRoot, []str
 	never := []string{}
 	seen := map[string]bool{}
 	for _, r := range d.grants.Rows(appID) {
+		if r.Power == htmlfileapps.PowerCommand {
+			continue
+		}
 		if r.Answer == htmlfileapps.AnswerNever {
 			name := r.Power
 			if r.Power == "ai" && r.Scope == htmlfileapps.ScopeAIHourly {
@@ -1811,6 +1712,22 @@ func (d *htmlFileAppsHost) keptAndNever(appID string) ([]appcore.KeptRoot, []str
 	}
 	slices.SortStableFunc(never, func(a, b string) int { return strings.Compare(a, b) })
 	return kept, never
+}
+
+// appCommands lists the answers about one exact command, newest first.
+func (d *htmlFileAppsHost) appCommands(r htmlfileapps.Record) []appcore.AppCommand {
+	var out []appcore.AppCommand
+	for _, g := range slices.Backward(d.grants.Rows(r.ID)) {
+		if g.Power != htmlfileapps.PowerCommand {
+			continue
+		}
+		dir := g.Dir
+		if dir == filepath.Dir(r.DocumentPath) {
+			dir = ""
+		}
+		out = append(out, appcore.AppCommand{ID: g.Scope, Command: commandText(g.Command), Dir: dir, Answer: g.Answer})
+	}
+	return out
 }
 
 // sweepSoon runs one sweep now, or once the last one is ten seconds old. A call
