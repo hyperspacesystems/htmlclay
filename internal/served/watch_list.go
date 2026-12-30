@@ -52,6 +52,8 @@ type watchEntry struct {
 	id uint64
 	// remote is a file whose bytes are not on this disk: reading it would download it.
 	remote bool
+	// owed is a change that was reported while the bytes were away, so nobody has judged it yet.
+	owed bool
 }
 
 // same reports whether nothing happened to a name between two looks. A folder is the same while it is a folder: what is in

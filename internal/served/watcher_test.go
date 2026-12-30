@@ -365,12 +365,14 @@ func TestEditThatKeepsTheOldTime(t *testing.T) {
 func TestOnlineOnlyIsNotAnEdit(t *testing.T) {
 	here := watchEntry{kind: watchFile, size: 10, mtime: 1, ctime: 1}
 	evicted := watchEntry{kind: watchFile, size: 10, mtime: 1, ctime: 2, remote: true}
+	// Without a change time, as on Windows.
+	arrived := watchEntry{kind: watchFile, size: 10, mtime: 1}
 	fetched := watchEntry{kind: watchFile, size: 10, mtime: 1, ctime: 3}
 	edited := watchEntry{kind: watchFile, size: 12, mtime: 4, ctime: 4, remote: true}
 	if !here.same(evicted) {
 		t.Error("a file whose bytes went was taken for an edited one")
 	}
-	if evicted.same(fetched) || !evicted.touched(fetched) {
+	if evicted.same(fetched) || evicted.same(arrived) {
 		t.Error("a file whose bytes arrived is not read, so an edit from another computer stays unseen")
 	}
 	if here.same(fetched) {
@@ -601,6 +603,12 @@ func TestNameThatCannotBeLookedAt(t *testing.T) {
 		watcher.clock = func() time.Time { return base.Add(after) }
 		watcher.compare("", f, listed, false, base.Add(after))
 	}
+	f.pending = map[string]watchPending{"mount": {entry: watchEntry{kind: watchFile}, since: base}}
+	watcher.due = map[string]time.Time{}
+	watcher.compare("", f, listed, false, base)
+	if watcher.due[""].IsZero() {
+		t.Error("a name that changed and could not be looked at again waits for the next full check")
+	}
 	watcher.publishFound()
 	if heard := watcherHeard(t, site.events); !slices.Equal(heard, []string{"change page.html"}) {
 		t.Fatalf("beside a name that cannot be looked at the watcher reported %v, want the edit", heard)
@@ -642,56 +650,172 @@ func TestListingHoldsANameThatCannotBeLookedAt(t *testing.T) {
 // whose bytes are not on this disk is read, which downloads it.
 func TestPageThatMovedOnIsNotJudged(t *testing.T) {
 	site := controlTestRoot(t, "root-a")
-	path := watcherWrite(t, site.baseDir, "page.html", "<p>one</p>")
+	server := controlTestServer(t, site)
+	whole := watcherDocument("alpha", "bravo")
+	watcherCommit(t, server, "a1a1a1a1a1a1a1a1", "browser-save", "page.html", whole)
 	watcher := site.watcher
-	seen, err := lookAt(path)
-	if err != nil {
-		t.Fatal(err)
-	}
 	judged := 0
 	watcher.observe = func(string, string) { judged++ }
+	look := func() watchEntry {
+		t.Helper()
+		seen, err := lookAt(filepath.Join(site.baseDir, "page.html"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return seen
+	}
 
-	watcher.judgeReport(watchReport{event: "add", rel: "page.html", entry: seen})
+	full := look()
+	watcher.judgeReport(watchReport{event: "change", rel: "page.html", entry: full})
 	if judged != 1 {
 		t.Fatal("a page that is as it was reported was not judged")
 	}
-	remote := seen
+	remote := full
 	remote.remote = true
-	if (watchReport{entry: seen}).stands(remote) {
+	if (watchReport{entry: full}).stands(remote) {
 		t.Error("a page whose bytes are not on this disk would be read")
 	}
+
+	watcherWrite(t, site.baseDir, "page.html", watcherDocument("alpha"))
+	watcher.judgeReport(watchReport{event: "change", rel: "page.html", entry: full})
+	if judged != 1 || lossRaised(t, site, "page.html") {
+		t.Error("a page that moved on before it was read was judged")
+	}
 	watcher.differs = func(string, []byte) bool {
-		watcherWrite(t, site.baseDir, "page.html", "<p>halfway through the next wr")
+		watcherWrite(t, site.baseDir, "page.html", whole)
 		return true
 	}
-	watcher.judgeReport(watchReport{event: "change", rel: "page.html", entry: seen, touched: true})
-	if judged != 1 {
+	watcher.judgeReport(watchReport{event: "change", rel: "page.html", entry: look(), touched: true})
+	if judged != 1 || lossRaised(t, site, "page.html") {
 		t.Error("a page that was written while it was read was judged")
-	}
-	watcher.judgeReport(watchReport{event: "add", rel: "page.html", entry: seen})
-	if judged != 1 {
-		t.Error("a page that moved on before it was read was judged")
 	}
 }
 
-// An agent makes a folder with a page in it and opens the page at once. Catches: the page waits for the next full check,
-// because its folder is not known yet.
-func TestPageOpenedInANewFolder(t *testing.T) {
+// An agent makes a folder with a page in it and opens the page at once, or the system names only the new folder. Catches:
+// the page waits for the next full check, because its folder is not known yet.
+func TestPageInAFolderNobodyKnows(t *testing.T) {
+	for name, tell := range map[string]func(*rootWatcher){
+		"opened":   func(w *rootWatcher) { w.watchPages([]string{"new/deeper/app.html"}) },
+		"reported": func(w *rootWatcher) { w.takeHints(filewatch.Hints{Folders: map[string]bool{"new/deeper": false}}) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			site := controlTestRoot(t, "root-a")
+			watcher := site.watcher
+			watcher.learn()
+			base := time.Now()
+			watcher.fullAt = base.Add(time.Hour)
+
+			watcherWrite(t, site.baseDir, "new/deeper/app.html", "<p>one</p>")
+			tell(watcher)
+			for after := time.Duration(0); after <= 3*watchStability; after += watchOpenLook {
+				turnAt(watcher, base.Add(after))
+			}
+			if heard := watcherHeard(t, site.events); !slices.Contains(heard, "add new/deeper/app.html") {
+				t.Fatalf("after 3 s the page was reported as %v", heard)
+			}
+		})
+	}
+}
+
+// Catches: a tab that opens does not wake the watcher, or the watcher's rest forgets the open page, so an edit shows only
+// after the next full check.
+func TestOpenPageWakesTheWatcher(t *testing.T) {
+	site := controlTestRoot(t, "root-a")
+	watcherWrite(t, site.baseDir, "area/page.html", "<p>one</p>")
+	watcher := site.watcher
+	watcher.source = &testTreeSource{wake: make(chan struct{})}
+	watcher.start()
+	defer watcher.stop()
+	time.Sleep(2 * watchPollInterval)
+
+	defer watcher.watchPages([]string{"area/page.html"})()
+	time.Sleep(2 * watchOpenLook)
+	watcherWrite(t, site.baseDir, "area/page.html", "<p>two!</p>")
+	for deadline := time.Now().Add(10 * time.Second); len(watcherFrames(t, site.events, "area/page.html", "change")) == 0; {
+		if time.Now().After(deadline) {
+			t.Fatal("the open page's edit was not reported")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+// Somebody edits a page on another computer, and its new size shows here before its bytes do. Catches: nobody hears of the
+// edit when the bytes arrive, because by then nothing about the page looks new.
+func TestEditWhoseBytesArriveLater(t *testing.T) {
+	site := controlTestRoot(t, "root-a")
+	watcherWrite(t, site.baseDir, "page.html", "<p>one</p>")
+	watcher := site.watcher
+	watcher.learn()
+	judged := 0
+	watcher.observe = func(string, string) { judged++ }
+	base := time.Now()
+	list := func(after time.Duration, remote bool) {
+		t.Helper()
+		listed, err := listFolder(site.baseDir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i := range listed {
+			listed[i].remote = remote
+		}
+		watcher.clock = func() time.Time { return base.Add(after) }
+		watcher.compare("", watcher.folders[""], listed, false, base.Add(after))
+		watcher.publishFound()
+	}
+
+	watcherWrite(t, site.baseDir, "page.html", "<p>two!</p>")
+	list(0, true)
+	list(2*time.Second, true)
+	list(3*time.Second, true)
+	if len(watcher.reports) != 1 {
+		t.Fatalf("%d reports before the bytes arrived, want 1", len(watcher.reports))
+	}
+	watcher.reports = nil
+	list(4*time.Second, false)
+	list(6*time.Second, false)
+	watcher.judgeWaiting(nil)
+	if judged != 1 {
+		t.Fatalf("the edit was judged %d times when its bytes arrived, want once", judged)
+	}
+
+	list(8*time.Second, true)
+	list(10*time.Second, true)
+	list(12*time.Second, false)
+	list(14*time.Second, false)
+	watcher.judgeWaiting(nil)
+	if judged != 1 {
+		t.Fatal("bytes that went away and came back were taken for an edit")
+	}
+}
+
+// An unzip tool makes a folder and opens its permissions a moment later. Catches: its pages wait for the next full check.
+func TestNewFolderThatCannotBeListedYet(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("needs a folder this user may not read")
+	}
 	site := controlTestRoot(t, "root-a")
 	watcher := site.watcher
 	watcher.learn()
 	base := time.Now()
 	watcher.fullAt = base.Add(time.Hour)
 
-	watcherWrite(t, site.baseDir, "new/deeper/app.html", "<p>one</p>")
-	defer watcher.watchPages([]string{"new/deeper/app.html"})()
-	turnAt(watcher, base)
-	watcherWrite(t, site.baseDir, "new/deeper/app.html", "<p>two!</p>")
-	for after := watchOpenLook; after <= 3*watchStability; after += watchOpenLook {
+	watcherWrite(t, site.baseDir, "area/page.html", "<p>one</p>")
+	area := filepath.Join(site.baseDir, "area")
+	if err := os.Chmod(area, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(area, 0o755) })
+	watcher.takeHints(filewatch.Hints{Folders: map[string]bool{"": false}})
+	for after := time.Duration(0); after <= 6*watchRetry; after += watchRetry {
+		if after == 3*watchRetry {
+			if err := os.Chmod(area, 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
 		turnAt(watcher, base.Add(after))
 	}
-	if heard := watcherHeard(t, site.events); !slices.Contains(heard, "add new/deeper/app.html") {
-		t.Fatalf("3 s after it was opened the page was reported as %v", heard)
+	if heard := watcherHeard(t, site.events); !slices.Contains(heard, "add area/page.html") {
+		t.Fatalf("the folder's page was reported as %v", heard)
 	}
 }
 

@@ -442,9 +442,10 @@ func (w *rootWatcher) check(dir string, deep bool, now time.Time) {
 		switch {
 		case dir == "":
 			w.leave()
-		case f == nil:
 		case nothingThere(err):
-			w.mark(parentOf(dir), false)
+			if f != nil {
+				w.mark(parentOf(dir), false)
+			}
 		default:
 			w.lookAgain(dir, now.Add(watchRetry))
 		}
@@ -462,6 +463,9 @@ func (w *rootWatcher) compare(dir string, f *watchFolder, listed []watchName, de
 	for _, seen := range listed {
 		here[seen.name] = true
 		if seen.unread {
+			if _, waiting := f.pending[seen.name]; waiting {
+				w.lookAgain(dir, now.Add(watchRetry))
+			}
 			continue
 		}
 		w.look(dir, f, seen.name, seen.watchEntry, now)
@@ -500,6 +504,7 @@ func (w *rootWatcher) look(dir string, f *watchFolder, name string, seen watchEn
 	if known.same(seen) {
 		delete(f.pending, name)
 		if seen.kind != watchNothing {
+			seen.owed = known.owed
 			f.kids[name] = seen
 		}
 		return
@@ -534,12 +539,11 @@ func (w *rootWatcher) lookAgain(dir string, at time.Time) {
 }
 
 func (w *rootWatcher) accept(f *watchFolder, name, child string, known, seen watchEntry) {
+	touched := known.kind == seen.kind && known.size == seen.size && known.mtime == seen.mtime && !known.owed
+	seen.owed = seen.remote && !touched
 	if known.kind == seen.kind {
 		f.kids[name] = seen
-		w.found = append(w.found, watchReport{
-			event: "change", rel: child, entry: seen,
-			touched: known.size == seen.size && known.mtime == seen.mtime,
-		})
+		w.found = append(w.found, watchReport{event: "change", rel: child, entry: seen, touched: touched})
 		return
 	}
 	if known.kind != watchNothing {
