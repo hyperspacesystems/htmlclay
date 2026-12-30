@@ -781,7 +781,9 @@ module.exports = {
 
     let allServerNodes = inventory || await this.fetchAndCacheServerNodes(0);
     // A recheck sends nothing: a local rename is paired once the folder is proven.
-    if (!this.recheckPass && await this.runStructureCatchupInLane(allServerNodes)) {
+    if (this.recheckPass) {
+      await this.lookForMounts();
+    } else if (await this.runStructureCatchupInLane(allServerNodes)) {
       allServerNodes = await this.fetchAndCacheServerNodes(0);
     }
     const complete = this.serverNodesComplete === true || (Array.isArray(allServerNodes) && allServerNodes.complete === true);

@@ -5,6 +5,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -92,6 +93,54 @@ func TestLookAtHasTheServedFoldersShowAnEdit(t *testing.T) {
 
 	for _, other := range []string{filepath.Join(dir, "notes.txt"), filepath.Join(dir, ".git", "page.html"), filepath.Join(filepath.Dir(dir), "page.html")} {
 		host.LookAt(other, next)
+	}
+}
+
+// A program replaces the page of an installed app with one of the same length and time, as cp -p does, while a tab shows it.
+// Catches: what the app heard counts as what the tab shows, so the tab keeps the old page and saves over the new one.
+func TestLookAtTellsTheTabsOfAPageWithTheSameTime(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("a folder listing on Windows carries no change time")
+	}
+	heard := make(chan string, 8)
+	host, handler, dir := nestedHost(t, func(_ string, data []byte) { heard <- string(data) })
+	get := httptest.NewRequest(http.MethodGet, "http://"+guardV2Host+"/apps/calc.htmlclay", nil)
+	get.Host = guardV2Host
+	handler.ServeHTTP(httptest.NewRecorder(), get)
+	told := make(chan string, 8)
+	for _, root := range host.roots {
+		if observe := root.control.watcher.observe; root.baseDir == dir {
+			root.control.watcher.observe = func(event, rel string) {
+				observe(event, rel)
+				told <- event + " " + rel
+			}
+		}
+	}
+	host.Start()
+
+	path := filepath.Join(dir, "apps", "calc.htmlclay")
+	before, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	next := []byte("<!DOCTYPE html><html><body><p>two</p></body></html>")
+	watcherWrite(t, dir, "apps/calc.htmlclay", string(next))
+	if err := os.Chtimes(path, before.ModTime(), before.ModTime()); err != nil {
+		t.Fatal(err)
+	}
+	host.LookAt(path, next)
+	select {
+	case got := <-told:
+		if got != "change apps/calc.htmlclay" {
+			t.Fatalf("the tabs were told %q", got)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the tabs were not told of the edit")
+	}
+	select {
+	case got := <-heard:
+		t.Fatalf("the app was told again: %s", got)
+	default:
 	}
 }
 

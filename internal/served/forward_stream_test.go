@@ -1,54 +1,55 @@
 package served
 
 import (
-	"bufio"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
 )
 
-// A proxied event stream outlives the listener's WriteTimeout: the host sets one,
-// and without keepStreamOpen the first write after it expires kills the connection.
-func TestKeepStreamOpenOutlivesWriteTimeout(t *testing.T) {
-	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		keepStreamOpen(w)
+// Catches: the listener's write limit, a minute in the app, cuts a tab's live stream, and every tab connects again.
+func TestForwardedStreamOutlivesTheWriteLimit(t *testing.T) {
+	service := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")
-		for i := 0; i < 3; i++ {
-			if i > 0 {
-				time.Sleep(250 * time.Millisecond)
-			}
-			if _, err := w.Write([]byte(": keepalive\n\n")); err != nil {
-				return
-			}
+		for _, line := range []string{": one\n\n", ": two\n\n", "data: done\n\n"} {
+			io.WriteString(w, line)
 			http.NewResponseController(w).Flush()
+			time.Sleep(250 * time.Millisecond)
 		}
-		w.Write([]byte("data: done\n\n"))
 	}))
-	srv.Config.WriteTimeout = 200 * time.Millisecond
-	srv.Config.ReadTimeout = 200 * time.Millisecond
-	srv.Start()
-	defer srv.Close()
-
-	req, _ := http.NewRequest(http.MethodGet, srv.URL, nil)
-	req.Header.Set("Accept", "text/event-stream")
-	res, err := http.DefaultClient.Do(req)
+	t.Cleanup(service.Close)
+	host := switchTestHost(t)
+	dir := consultTestRoot(t)
+	consultWriteFile(t, dir, "page.html", []byte(consultSavePage))
+	handler, err := host.AddRoot(RootSpec{ID: "stream", Path: dir, PublicHost: guardV2Host})
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer res.Body.Close()
-	var lines []string
-	sc := bufio.NewScanner(res.Body)
-	for sc.Scan() {
-		if line := sc.Text(); line != "" {
-			lines = append(lines, line)
-		}
+	if err := host.SetServicePeer(service.URL, strings.Repeat("ab", 32), "0123456789abcdef"); err != nil {
+		t.Fatal(err)
 	}
-	if err := sc.Err(); err != nil {
-		t.Fatalf("stream cut after %q: %v", lines, err)
+	server := httptest.NewUnstartedServer(handler)
+	server.Config.WriteTimeout = 200 * time.Millisecond
+	server.Config.ReadTimeout = 200 * time.Millisecond
+	server.Start()
+	t.Cleanup(server.Close)
+
+	get, err := http.NewRequest(http.MethodGet, server.URL+"/_/sync?document-url="+url.QueryEscape("http://"+guardV2Host+"/page.html"), nil)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if got := strings.Join(lines, "|"); got != ": keepalive|: keepalive|: keepalive|data: done" {
-		t.Fatalf("stream carried %q", got)
+	get.Host = guardV2Host
+	get.Header.Set("Accept", "text/event-stream")
+	get.Header.Set("Sec-Fetch-Site", "same-origin")
+	answer, err := http.DefaultClient.Do(get)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer answer.Body.Close()
+	if stream, err := io.ReadAll(answer.Body); err != nil || string(stream) != ": one\n\n: two\n\ndata: done\n\n" {
+		t.Fatalf("the stream carried %q, then %v", stream, err)
 	}
 }

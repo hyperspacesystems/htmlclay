@@ -335,6 +335,23 @@ func TestM3DashboardWithoutService(t *testing.T) {
 		if next.Preferences.Appearance != "dark" {
 			t.Fatalf("the change on the stream is %q", next.Preferences.Appearance)
 		}
+
+		// Catches: an open dashboard holds up every quit for the whole shutdown budget.
+		c.app.shutdown()
+		ended := time.After(time.Second)
+		for open := true; open; {
+			select {
+			case _, open = <-events:
+			case <-ended:
+				t.Fatal("the event stream is still open after quit")
+			}
+		}
+		late, _ := c.app.subscribe()
+		select {
+		case <-late:
+		default:
+			t.Fatal("a stream that opens during the quit stays open")
+		}
 	})
 
 	t.Run("folder.trust is refused and the config is unchanged", func(t *testing.T) {

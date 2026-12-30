@@ -77,6 +77,8 @@ async function measure(product, name) {
   const sum = (list) => list.reduce((total, p) => total + p.seconds, 0);
   const percent = (sum(after) - sum(before)) / elapsed * 100;
   const each = after.map((p) => `${p.name} ${(p.seconds - (before.find((b) => b.pid === p.pid)?.seconds ?? 0)).toFixed(2)} s`).join(', ');
+  // A virtual machine on a busy computer stands still for minutes, and what it does then costs more than it says.
+  if (elapsed > seconds * 1.2) throw new Error(`${seconds} seconds took ${elapsed.toFixed(0)}: this computer is too busy to measure on`);
   const pass = percent < limit && same && after.length > (withDashboard ? 1 : 0);
   verdicts.push(pass);
   console.log(`watcher-cpu ${process.platform} files=${files} folders=${folders} ${name}: ${percent.toFixed(3)}% of one core over ${elapsed.toFixed(0)}s (${each})${same ? '' : ', a process started or ended'} ${pass ? 'PASS' : 'FAIL'}`);
@@ -125,14 +127,13 @@ async function enterDashboard(product) {
 // The list and the stream of changes, as the dashboard in a browser holds them.
 async function openDashboard(product) {
   const call = await enterDashboard(product);
-  const stream = await call('/api/events');
+  const streams = [await call('/api/events'), await call('/api/app/events')];
   let heard = '';
-  stream.on('data', (chunk) => { heard += chunk; });
-  stream.on('error', () => {});
+  for (const stream of streams) stream.on('data', (chunk) => { heard += chunk; }).on('error', () => {});
   const [served] = JSON.parse(await textOf(await call('/api/roots')));
   const { entries } = JSON.parse(await textOf(await call(`/api/roots/${encodeURIComponent(served.id)}/tree`)));
   if (entries.length < files) throw new Error(`the dashboard lists ${entries.length} names, want at least ${files}`);
-  return { hears: (name) => heard.includes(name), close: () => stream.destroy() };
+  return { hears: (name) => heard.includes(name), close: () => streams.forEach((stream) => stream.destroy()) };
 }
 
 const root = mkdtempSync(path.join(os.homedir(), 'watcher-cpu-'));

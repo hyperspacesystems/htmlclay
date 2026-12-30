@@ -765,6 +765,7 @@ func (a *app) shutdownNow() {
 	a.service.close()
 	// Tell the Mac app bye only now: what the service held is saved, or logged as lost.
 	a.endShellStreams()
+	a.endSubscriptions()
 	a.servedMu.RLock()
 	mounts := make([]*servedMount, 0, len(a.servedByName))
 	for _, m := range a.servedByName {

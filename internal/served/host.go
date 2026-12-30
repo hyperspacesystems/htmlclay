@@ -598,7 +598,12 @@ func (h *Host) WroteLast(absPath string, data []byte) bool {
 		if root.commit == nil || root.commit.store == nil {
 			continue
 		}
-		record, ok := root.commit.store.etag(target)
+		// The records are named by the path a save writes to, which has forward slashes on Windows.
+		written, err := root.commit.resolveWrite(rel)
+		if err != nil {
+			continue
+		}
+		record, ok := root.commit.store.etag(written)
 		if !ok || record.Writer != "save" || record.MtimeNs == nil {
 			continue
 		}

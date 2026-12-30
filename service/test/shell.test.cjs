@@ -227,12 +227,14 @@ test('a large list is asked for again less often than a small one', async (t) =>
   const dashboard = await openDashboard(s);
   go.extra = Array.from({ length: 60000 }, (_, i) => [`page-${i}.html`, 'f', 5, 1700000000000]);
   await listed(s);
+  const start = Date.now();
   for (let i = 0; i < 20; i += 1) {
     go.push({ event: 'change', rel: 'index.html', size: i, mtime: 1700000000000 });
     await wait(50);
   }
   const told = dashboard.heard.length;
-  assert.ok(told >= 1 && told <= 4, `the dashboard was told ${told} times in a second`);
+  const seconds = (Date.now() - start) / 1000;
+  assert.ok(told >= 1 && told <= 2 * seconds + 2, `the dashboard was told ${told} times in ${seconds} seconds`);
   go.push({ event: 'add', rel: 'last.html', size: 5, mtime: 1700000000000 });
   await until(() => dashboard.changed(), (names) => names.includes('last.html'), 'the last change is told too');
 });

@@ -17,6 +17,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -45,6 +46,8 @@ type controlRoot struct {
 	watcher         *rootWatcher
 	wirePolicy      wire.Policy
 	onExternalWrite func(absPath string, data []byte)
+	// heardOf holds the etag of the outside edit that HTML Clay's app heard of itself, by file path.
+	heardOf sync.Map
 }
 
 func newControlRoot(id, baseDir string, registry *consentRegistry, host *commitHost, events *eventRing) *controlRoot {
@@ -126,9 +129,9 @@ func (r *controlRoot) rememberPage(rel string) {
 	}
 }
 
-// noteHeard remembers bytes of a page that HTML Clay's app was told of.
+// noteHeard remembers bytes of a page that HTML Clay's app heard of itself. The open tabs are still told of them.
 func (r *controlRoot) noteHeard(rel string, stored []byte) {
-	if r.commit == nil || r.commit.store == nil {
+	if r.commit == nil {
 		return
 	}
 	filePath, err := r.commit.resolveWrite(rel)
@@ -136,7 +139,7 @@ func (r *controlRoot) noteHeard(rel string, stored []byte) {
 		return
 	}
 	if logical, err := logicalBytes(r.baseDir, rel, stored); err == nil {
-		r.commit.store.noteObserved(filePath, specwire.Etag(logical))
+		r.heardOf.Store(filePath, specwire.Etag(logical))
 	}
 }
 
@@ -172,6 +175,9 @@ func (r *controlRoot) observeOutside(event, rel string) {
 			r.commit.store.noteObserved(filePath, curEtag)
 		}
 		unlock()
+		if etag, ok := r.heardOf.LoadAndDelete(filePath); ok && etag == curEtag {
+			return
+		}
 		r.onExternalWrite(realOrSame(filePath), stored)
 	}
 }

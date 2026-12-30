@@ -242,6 +242,38 @@ describe('a server or a disk mounted in a synced folder', { concurrency: 4 }, ()
     assert.ok(reads() - before <= 5, `five edits made ${reads() - before} requests`);
   });
 
+  test('is away while the synced folder is put back from a copy', async (t) => {
+    const maya = await mayasFolder(t);
+    maya.unmount();
+    await wait(PAST_THE_HOLD);
+    await maya.quit();
+    fs.renameSync(maya.folder, `${maya.folder} old`);
+    fs.cpSync(`${maya.folder} old`, maya.folder, { recursive: true, preserveTimestamps: true });
+    await maya.start();
+    await wait(PAST_THE_HOLD);
+    assert.deepEqual(names(maya.client), [], 'a page was put where the server is mounted');
+    assert.deepEqual(maya.sent(), []);
+    maya.mount();
+    await wait(PAST_THE_HOLD);
+    assert.deepEqual(maya.online(), EVERYTHING);
+  });
+
+  test('has only folders on it when another one takes its place', async (t) => {
+    const maya = await mayasFolder(t);
+    fs.rmSync(path.join(maya.client, 'page.html'));
+    fs.rmSync(path.join(maya.client, 'deep', 'logo.png'));
+    maya.tell('unlink', ['client/page.html', 'client/deep/logo.png']);
+    await until('the pages to be deleted online', () => String(maya.online()) === '1:index.html,2:client,4:deep');
+    await maya.idle();
+    fs.renameSync(maya.client, maya.server);
+    fs.mkdirSync(path.join(maya.client, 'deep'), { recursive: true });
+    maya.onAnotherDisk();
+    fs.writeFileSync(path.join(maya.client, 'deep', 'private.html'), '<p>another client</p>');
+    maya.tell('add', ['client/deep', 'client/deep/private.html']);
+    await wait(PAST_THE_HOLD);
+    assert.deepEqual(maya.online(), ['1:index.html', '2:client', '4:deep'], 'a page of another client was sent');
+  });
+
   test('is renamed online while it is away', async (t) => {
     const maya = await mayasFolder(t);
     maya.unmount();

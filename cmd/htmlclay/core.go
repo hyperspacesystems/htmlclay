@@ -62,6 +62,7 @@ type coreState struct {
 	nextSub     int
 	pending     *time.Timer       // coalescing timer, nil when idle
 	stopped     bool              // true once shutdown stops publishing
+	ended       bool              // true once every stream of snapshots has ended
 	publishWG   sync.WaitGroup    // tracks in-flight publish() calls
 	requests    *confirm.Registry // the questions waiting for the person
 
@@ -963,6 +964,17 @@ func (a *app) stopCore() {
 	a.core.publishWG.Wait()
 }
 
+// endSubscriptions ends every stream of snapshots, so that shutdown does not wait for an open dashboard.
+func (a *app) endSubscriptions() {
+	a.core.mu.Lock()
+	defer a.core.mu.Unlock()
+	a.core.ended = true
+	for id, ch := range a.core.subs {
+		delete(a.core.subs, id)
+		close(ch)
+	}
+}
+
 // publish is the coalescing timer's body: one new revision, one snapshot, one
 // send per subscriber.
 func (a *app) publish() {
@@ -1043,6 +1055,11 @@ func (a *app) subscribe() (<-chan appcore.Snapshot, func()) {
 	id := a.core.nextSub
 	a.core.nextSub++
 	ch := make(chan appcore.Snapshot, 1)
+	if a.core.ended {
+		a.core.mu.Unlock()
+		close(ch)
+		return ch, func() {}
+	}
 	a.core.subs[id] = ch
 	start := !a.core.watching
 	if start {

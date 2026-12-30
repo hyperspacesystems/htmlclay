@@ -189,7 +189,7 @@ module.exports = {
       const there = await calculateFileChecksum(path.join(this.syncFolder, e.path)).catch(() => null);
       if (localChecksum && there === localChecksum) unchanged += 1;
     }
-    if (unchanged * 2 >= files.length) {
+    if (files.length > 0 && unchanged * 2 >= files.length) {
       strangers.delete(folder);
       return true;
     }
@@ -311,13 +311,20 @@ module.exports = {
     }
   },
 
+  /** What is on the disk now, null when the synced folder cannot be read. */
+  async lookForMounts() {
+    const snapshot = await snapshotDisk(this.syncFolder, { ignore: isIgnoredRel });
+    if (snapshot.unreadable.has('')) return null;
+    await this._noteMounts(snapshot);
+    return snapshot;
+  },
+
   async runStructureCatchupInLane(inventory) {
     const gen = this.generation;
     let relocated = 0;
     if (!fsSync.existsSync(this.syncFolder)) return relocated;
-    const snapshot = await snapshotDisk(this.syncFolder, { ignore: isIgnoredRel });
-    if (snapshot.unreadable.has('')) return relocated;
-    await this._noteMounts(snapshot);
+    const snapshot = await this.lookForMounts();
+    if (!snapshot) return relocated;
     const serverPathById = new Map();
     for (const node of inventory || []) serverPathById.set(String(node.id), relPathOf(node));
 
