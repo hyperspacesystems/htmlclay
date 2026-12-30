@@ -981,7 +981,7 @@ func (w *worker) stop(reason string) {
 	w.markReady()
 	w.waitExit(stopGrace)
 	w.mu.Lock()
-	w.status = StatusStopped
+	w.status, w.pid = StatusStopped, 0
 	w.mu.Unlock()
 	w.mgr.logf("svcrun: %s stopped (%s)", w.spec.Name, reason)
 	m := w.mgr
