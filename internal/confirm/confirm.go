@@ -100,6 +100,8 @@ type Ask struct {
 	// do, for the full-access question.
 	Typed  bool
 	Action string
+	// Dir is the folder a one-command question's command starts in.
+	Dir string
 	// Service, ServiceName, ServiceSummary, ServiceOps and ReplaceService
 	// describe a headless service's install question: what it provides, the
 	// ops it offers, and the service it replaces.

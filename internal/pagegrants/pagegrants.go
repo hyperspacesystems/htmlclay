@@ -36,7 +36,8 @@ const (
 // Row is one answer. Path is an HTML file, or a folder when Folder is set, and
 // for an any-command answer about a trusted folder. Command is the program's full
 // path and then its exact arguments, or nothing when the answer is for any
-// command. Tree says a folder's answer reaches its subfolders too.
+// command, and Dir is the folder it starts in, because `make` or a relative path
+// means another program in another folder. Tree says a folder's answer reaches its subfolders too.
 //
 // Mark is the page's download-mark digest when the person answered, so a new
 // download over the page asks again. Code is the page's code hash at its last
@@ -55,6 +56,7 @@ type Row struct {
 	Edited  bool     `json:"edited,omitempty"`
 	Ran     []string `json:"ran,omitempty"`
 	Command []string `json:"command,omitempty"`
+	Dir     string   `json:"dir,omitempty"`
 	Folder  bool     `json:"folder,omitempty"`
 	Tree    bool     `json:"tree,omitempty"`
 	extra   map[string]json.RawMessage
@@ -66,14 +68,14 @@ func (r Row) Allows() bool { return r.Answer == AnswerAllow || r.Answer == Answe
 // valid reports a row this version understands in full. Anything else is kept
 // as it was and answers nothing.
 func (r Row) valid() bool {
-	if r.Path == "" || r.ID != IDForCommand(r.Path, r.Command) {
+	if r.Path == "" || r.ID != IDForCommand(r.Path, r.Command, r.Dir) {
 		return false
 	}
 	switch r.Answer {
 	case AnswerAllow, AnswerNever:
-		return len(r.Command) == 0 && !r.Folder && !r.Tree
+		return len(r.Command) == 0 && r.Dir == "" && !r.Folder && !r.Tree
 	case AnswerAllowCommand, AnswerNeverCommand:
-		return len(r.Command) > 0 && filepath.IsAbs(r.Command[0]) && (r.Folder || !r.Tree)
+		return len(r.Command) > 0 && filepath.IsAbs(r.Command[0]) && filepath.IsAbs(r.Dir) && (r.Folder || !r.Tree)
 	}
 	return false
 }
@@ -125,14 +127,14 @@ type Store struct {
 
 // IDFor is the id of the any-command answer for path: "page-" and 16 hex digits
 // of the path's SHA-256.
-func IDFor(path string) string { return IDForCommand(path, nil) }
+func IDFor(path string) string { return IDForCommand(path, nil, "") }
 
-// IDForCommand is the id of the answer for path about one command line, or
-// IDFor(path) when command is empty.
-func IDForCommand(path string, command []string) string {
+// IDForCommand is the id of the answer for path about one command line started
+// in dir, or IDFor(path) when command is empty.
+func IDForCommand(path string, command []string, dir string) string {
 	key := []byte(path)
 	if len(command) > 0 {
-		line, _ := json.Marshal(command) // strings always marshal
+		line, _ := json.Marshal([]any{dir, command}) // strings always marshal
 		key = append(append(key, 0), line...)
 	}
 	sum := sha256.Sum256(key)
@@ -199,6 +201,8 @@ type Query struct {
 	// Command is the program's full path and its arguments, or nothing for a run
 	// that only an any-command answer may cover.
 	Command []string
+	// Dir is the folder the command starts in.
+	Dir string
 	// Anchor is the trusted folder whose pages all share the page's address, or
 	// nothing. Pages at one address can act as each other, so there an Allow
 	// counts only when it is for the whole folder.
@@ -240,7 +244,7 @@ func beats(a, b Row) bool {
 
 func (q Query) reads(r Row) bool {
 	switch {
-	case len(r.Command) > 0 && !slices.Equal(r.Command, q.Command):
+	case len(r.Command) > 0 && (r.Dir != q.Dir || !slices.Equal(r.Command, q.Command)):
 		return false
 	case r.Path == q.Path && !r.Folder:
 		return !r.Allows() || q.Anchor == ""
@@ -257,12 +261,12 @@ func (q Query) reads(r Row) bool {
 }
 
 // MayRun reports whether any Allow, for any command, could cover the HTML file
-// at path: its own, or one for a folder above it.
-func (s *Store) MayRun(path string) bool {
+// at path: its own, or with folders one for a folder above it.
+func (s *Store) MayRun(path string, folders bool) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return slices.ContainsFunc(s.rows, func(r Row) bool {
-		return r.Allows() && (r.Path == path || r.holds(path) || len(r.Command) == 0 && pathtree.Inside(r.Path, path))
+		return r.Allows() && (r.Path == path || folders && (r.holds(path) || len(r.Command) == 0 && pathtree.Inside(r.Path, path)))
 	})
 }
 
@@ -281,7 +285,10 @@ func (s *Store) Rows() []Row {
 		if c := strings.Compare(a.Path, b.Path); c != 0 {
 			return c
 		}
-		return slices.Compare(a.Command, b.Command)
+		if c := slices.Compare(a.Command, b.Command); c != 0 {
+			return c
+		}
+		return strings.Compare(a.Dir, b.Dir)
 	})
 	return out
 }
@@ -294,7 +301,7 @@ func (s *Store) Put(r Row) error {
 		return s.err
 	}
 	r = r.clone()
-	r.ID = IDForCommand(r.Path, r.Command)
+	r.ID = IDForCommand(r.Path, r.Command, r.Dir)
 	if !r.valid() {
 		return fmt.Errorf("pagegrants: %q is not an answer for %s", r.Answer, r.Path)
 	}
@@ -343,7 +350,10 @@ func (s *Store) Rebind(from, to string) error {
 		switch {
 		case moved[i]:
 			r.Path = to + strings.TrimPrefix(r.Path, from)
-			r.ID, r.Name = IDForCommand(r.Path, r.Command), filepath.Base(r.Path)
+			if rest, ok := strings.CutPrefix(r.Dir, from); ok && (rest == "" || rest[0] == filepath.Separator) {
+				r.Dir = to + rest
+			}
+			r.ID, r.Name = IDForCommand(r.Path, r.Command, r.Dir), filepath.Base(r.Path)
 		case movedTo[r.Path]:
 			continue
 		}

@@ -284,6 +284,7 @@ public struct WirePageGrant: Codable, Equatable, Sendable {
     public var typed: Bool
     public var at: String
     public var command: String?
+    public var dir: String?
     public var folder: Bool?
     public var tree: Bool?
 }
@@ -546,6 +547,7 @@ public struct WireRequest: Codable, Equatable, Sendable {
     public var codeChange: CodeChange?
     public var typed: Bool?
     public var action: String?
+    public var dir: String? = nil
     public var fixes: [ScriptFix]?
     public var service: Bool?
     public var serviceName: String?
@@ -558,7 +560,7 @@ public struct WireRequest: Codable, Equatable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case id, kind, revision, documentID, document, program, folder, path, detail, answers, attention, origin, owner,
-             mayAskFor, addresses, clipboardBackground, power, target, loads, codeChange, typed, action, fixes,
+             mayAskFor, addresses, clipboardBackground, power, target, loads, codeChange, typed, action, dir, fixes,
              service, serviceName, serviceSummary, serviceOps, replaceService, preferFile, serviceWarning, aiRead
     }
 
@@ -586,6 +588,7 @@ public struct WireRequest: Codable, Equatable, Sendable {
         try container.encodeIfPresent(codeChange, forKey: .codeChange)
         try container.encodeIfPresent(typed, forKey: .typed)
         try container.encodeIfPresent(action, forKey: .action)
+        try container.encodeIfPresent(dir, forKey: .dir)
         try container.encodeIfPresent(fixes, forKey: .fixes)
         try container.encodeIfPresent(service, forKey: .service)
         try container.encodeIfPresent(serviceName, forKey: .serviceName)

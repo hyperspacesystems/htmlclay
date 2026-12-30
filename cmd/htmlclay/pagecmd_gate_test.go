@@ -13,6 +13,7 @@ import (
 
 	"github.com/panphora/htmlclay/internal/appcore"
 	"github.com/panphora/htmlclay/internal/confirm"
+	"github.com/panphora/htmlclay/internal/platform"
 	"github.com/panphora/htmlclay/internal/runner"
 )
 
@@ -101,7 +102,7 @@ func TestAPageAllowedOneCommandCannotRunAnother(t *testing.T) {
 		{"a program of the same name, by a relative path", appcore.RequestRunCommand, map[string]any{"command": "sub/search", "args": []string{"todo"}}},
 		{"a link to the program", appcore.RequestRunCommand, map[string]any{"command": link, "args": []string{"todo"}}},
 		{"an environment variable", appcore.RequestAppFullAccess, map[string]any{"command": tool, "args": []string{"todo"}, "env": map[string]string{"BASH_ENV": other}}},
-		{"another folder", appcore.RequestAppFullAccess, map[string]any{"command": tool, "args": []string{"todo"}, "cwd": filepath.Join(home, "site", "sub")}},
+		{"another folder", appcore.RequestRunCommand, map[string]any{"command": tool, "args": []string{"todo"}, "cwd": filepath.Join(home, "site", "sub")}},
 	} {
 		clearQuiet(a)
 		answerAsks(t, a, askStep{c.kind, "deny", ""})
@@ -208,7 +209,7 @@ func TestAFolderAnswerCoversTheFolderThePageIsIn(t *testing.T) {
 			if !served {
 				answerAsks(t, a, askStep{appcore.RequestRunCommand, "deny", ""})
 			}
-			reply := runPage(t, a, other, root, "000000000000001"+string(rune('0'+i)), "printf", "hi")
+			reply := runWith(t, a, other, root, "000000000000001"+string(rune('0'+i)), map[string]any{"command": "printf", "args": []string{"hi"}, "cwd": filepath.Dir(page)})
 			if served && reply["ok"] != true || !served && reply["code"] != "dismissed" {
 				t.Fatalf("served %v: %s = %v", served, filepath.Base(other), reply)
 			}
@@ -308,7 +309,9 @@ func TestLiveSyncKeepsSnapshotsFromPagesThatRunCommands(t *testing.T) {
 // about as any command. Bug that fails it: "Allow /bin/sh" once, then any script
 // through its input.
 func TestOneCommandLeavesOutWhatThePersonCannotRead(t *testing.T) {
-	page := "/site/a.html"
+	dir := t.TempDir()
+	writeTool(t, filepath.Join(dir, "tool.py"))
+	writeTool(t, filepath.Join(dir, "tool.mjs"))
 	for line, want := range map[string]bool{
 		"/bin/sh":                                           false,
 		"/bin/bash -s one":                                  false,
@@ -317,13 +320,89 @@ func TestOneCommandLeavesOutWhatThePersonCannotRead(t *testing.T) {
 		"/usr/bin/python3 -u tool.py":                       true,
 		"/bin/sh -c ls":                                     true,
 		"/usr/local/bin/node tool.mjs":                      true,
+		"/usr/local/bin/node missing.mjs":                   false,
+		"/usr/local/bin/bun run tool.mjs":                   true,
+		"/usr/bin/osascript -l JavaScript":                  false,
+		"/bin/bash -o pipefail -s":                          false,
+		"/bin/bash /dev/stdin":                              false,
+		"/usr/bin/python3 -W tool.py":                       false,
+		"/usr/bin/python3 -i tool.py":                       false,
+		"/opt/homebrew/bin/deno run -A -":                   false,
+		"/usr/bin/env bash":                                 false,
+		"/bin/zsh-5.9":                                      false,
+		"/usr/bin/ssh nas":                                  false,
 		"/opt/homebrew/bin/clay-search":                     true,
 		"/bin/echo " + strings.Repeat("a", maxShownCommand): false,
 	} {
 		parts := strings.Fields(line)
-		r := runCall{program: parts[0], dir: "/site", args: runArgs{Command: parts[0], Args: parts[1:]}}
-		if got := oneCommand(r, page) != nil; got != want {
+		r := runCall{program: parts[0], dir: dir, args: runArgs{Command: parts[0], Args: parts[1:]}}
+		if got := oneCommand(r) != nil; got != want {
 			t.Errorf("one answer for %.60q: %v, want %v", line, got, want)
+		}
+	}
+}
+
+// TestAFolderAnswerLeavesOutAPageWithABrokenSignature: a page whose signature
+// does not count is a stranger's even with no download mark, so it asks for
+// itself. Bug that fails it: judging the page by its download mark alone.
+func TestAFolderAnswerLeavesOutAPageWithABrokenSignature(t *testing.T) {
+	a, page := pageTestApp(t)
+	a.tierStore().SetDeveloper(false)
+	signed := filepath.Join(filepath.Dir(page), "signed.html")
+	writeTestFile(t, signed, strings.Replace(tierTestPage, "<head>", `<head><meta name="clay-signature" content="v1 key=k1 app=notes version=1.0.0 sig=AAAA">`, 1))
+	if !a.stranger(signed) {
+		t.Fatal("precondition: the signed page is a stranger's")
+	}
+	answerAsks(t, a, askStep{appcore.RequestRunCommand, "allow-folder", ""})
+	if reply := runPage(t, a, page, "", "0000000000000001", "printf", "hi"); reply["ok"] != true {
+		t.Fatalf("run = %v, want ok", reply)
+	}
+	asked := answerAsks(t, a, askStep{appcore.RequestRunCommand, "deny", ""})
+	if reply := runPage(t, a, signed, "", "0000000000000002", "printf", "hi"); reply["code"] != "dismissed" {
+		t.Fatalf("the stranger's page = %v, want it to ask for itself", reply)
+	}
+	if q := <-asked; slices.Contains(q.Answers, "allow-folder") {
+		t.Fatalf("the question offers a stranger's page the folder: %+v", q)
+	}
+	if a.pageCommands().grants.MayRun(signed, !a.stranger(signed)) {
+		t.Fatal("scripts would be fetched for a page nobody allowed")
+	}
+}
+
+// TestLiveSyncStaysOnInATrustedFolder keeps unsaved edits moving between tabs in
+// a trusted folder, whose pages share one address and its answers. Bug that
+// fails it: one Allow turning live sync off for every page of the project.
+func TestLiveSyncStaysOnInATrustedFolder(t *testing.T) {
+	a, page := pageTestApp(t)
+	folder := filepath.Dir(page)
+	a.rt.cfg.AddTrustedFolder(folder, platform.DirIdentity(folder))
+	a.rt.cfg.SetTrustedOwnAddress(folder, true)
+	answerAsks(t, a, askStep{appcore.RequestRunCommand, "allow-folder", ""})
+	if reply := runPage(t, a, page, "", "0000000000000001", "printf", "hi"); reply["ok"] != true {
+		t.Fatalf("run = %v, want ok", reply)
+	}
+	if a.relayBlockedDocument(page) {
+		t.Fatal("an answer for a trusted folder turned live sync off")
+	}
+}
+
+// TestNetworkPathsAreNamed finds the run arguments that would make Windows sign
+// in to a server when HTML Clay looks for the program. Bug that fails it: a page
+// sending the person's login to a server before any question.
+func TestNetworkPathsAreNamed(t *testing.T) {
+	for _, c := range []struct {
+		args runArgs
+		want bool
+	}{
+		{runArgs{Command: `\\server\share\tool.exe`}, true},
+		{runArgs{Command: `//server/share/tool.exe`}, true},
+		{runArgs{Command: `\??\UNC\server\share\tool.exe`}, true},
+		{runArgs{Command: "tool", Cwd: `\/server\share`}, true},
+		{runArgs{Command: "tool", Env: map[string]string{"Path": `C:\bin;\\server\share`}}, true},
+		{runArgs{Command: `C:\bin\tool.exe`, Cwd: `C:\work`, Env: map[string]string{"PATH": `C:\bin`}}, false},
+	} {
+		if got := (runCall{args: c.args}).namesNetwork(); got != c.want {
+			t.Errorf("%+v names a network path: %v, want %v", c.args, got, c.want)
 		}
 	}
 }

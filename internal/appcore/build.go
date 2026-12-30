@@ -172,6 +172,7 @@ func Build(f Facts) Snapshot {
 			CodeChange:          r.CodeChange,
 			Typed:               r.Typed,
 			Action:              r.Action,
+			Dir:                 r.Dir,
 			Fixes:               r.Fixes,
 			Service:             r.Service,
 			ServiceName:         r.ServiceName,

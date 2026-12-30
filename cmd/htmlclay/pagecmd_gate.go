@@ -3,7 +3,9 @@ package main
 import (
 	"context"
 	"fmt"
+	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -55,12 +57,15 @@ func (p *pageScripts) gate(ctx context.Context, page pagecall.Ref, path string, 
 			return "", code, message
 		}
 	}
-	found := r.find(p.refreshPath)
-	command := oneCommand(*r, path)
+	// Looking at a network path makes Windows sign in to that server, so nothing
+	// looks there until the person allows it. Such a run is asked about as any
+	// command, and the worker finds the program afterwards.
+	found := runtime.GOOS == "windows" && r.namesNetwork() || r.find(p.refreshPath)
+	command := oneCommand(*r)
 	if found {
 		// An answer that already covers this run never waits behind a question
 		// about another command.
-		if s, err := p.standing(path, anchor, command); err != nil {
+		if s, err := p.standing(path, anchor, command, r.dir); err != nil {
 			return "", "io_error", ""
 		} else if s.answered {
 			return p.admit(ctx, page, path, s.row)
@@ -78,7 +83,7 @@ func (p *pageScripts) gate(ctx context.Context, page pagecall.Ref, path string, 
 	}
 	defer func() { <-sem }()
 	// Read the answers again: another call may have asked while this one waited.
-	s, err := p.standing(path, anchor, command)
+	s, err := p.standing(path, anchor, command, r.dir)
 	if err != nil {
 		return "", "io_error", ""
 	}
@@ -113,7 +118,7 @@ func (p *pageScripts) gate(ctx context.Context, page pagecall.Ref, path string, 
 		p.a.rt.logger.Printf("Page commands: could not keep the answer for %s: %v", row.Name, err)
 		return "", "io_error", ""
 	}
-	row.ID = pagegrants.IDForCommand(row.Path, row.Command)
+	row.ID = pagegrants.IDForCommand(row.Path, row.Command, row.Dir)
 	p.a.changed()
 	return p.admit(ctx, page, path, row)
 }
@@ -150,12 +155,12 @@ type standing struct {
 	answered bool
 	owner    htmlfileapps.Owner
 	mark     string // the page's download mark, which an answer for this file is tied to
-	mine     bool   // the person made the file, or said so with This File Is Mine
+	mine     bool   // the person's own file, or one they vouched for, so a folder's Allow covers it
 }
 
 // standing reads the answer that covers a run, dropping an Allow for this file
 // that was given before a new download replaced it.
-func (p *pageScripts) standing(path, anchor string, command []string) (standing, error) {
+func (p *pageScripts) standing(path, anchor string, command []string, dir string) (standing, error) {
 	store := p.a.tierStore()
 	var seen tier.SeenRecord
 	if store != nil {
@@ -170,9 +175,11 @@ func (p *pageScripts) standing(path, anchor string, command []string) (standing,
 	if err != nil {
 		return standing{}, err
 	}
-	s.mine = owner == htmlfileapps.OwnerYours
+	// A page whose signature does not count is a stranger's too, with no
+	// download mark to say so.
+	s.mine = owner == htmlfileapps.OwnerYours && !p.a.stranger(path)
 	for {
-		s.row, s.answered = p.grants.Decide(pagegrants.Query{Path: path, Command: command, Anchor: anchor, Folders: s.mine})
+		s.row, s.answered = p.grants.Decide(pagegrants.Query{Path: path, Command: command, Dir: dir, Anchor: anchor, Folders: s.mine})
 		if !s.answered || !s.row.Allows() || s.row.Path != path || s.row.Mark == s.mark {
 			return s, nil
 		}
@@ -202,42 +209,102 @@ func (p *pageScripts) sharedAnchor(path string) string {
 
 // oneCommand is the exact command line an answer can be for, or nothing when
 // only an any-command answer may cover the run: the page set an environment
-// variable or another folder, the line is too long to show whole, or the
-// program takes its orders from its standard input.
-func oneCommand(r runCall, path string) []string {
+// variable, the line is too long to show whole, or the program may take its
+// orders from its standard input.
+func oneCommand(r runCall) []string {
 	command := r.command()
-	if r.program == "" || len(r.args.Env) > 0 || r.dir != filepath.Dir(path) || runsItsInput(command) ||
+	if r.program == "" || len(r.args.Env) > 0 || runsItsInput(command, r.dir) ||
 		len([]rune(commandText(command))) > maxShownCommand {
 		return nil
 	}
 	return command
 }
 
-// inputRunners are the shells and interpreters that run whatever text they
-// read when they are started with no script.
-var inputRunners = map[string]bool{
-	"sh": true, "bash": true, "zsh": true, "dash": true, "ksh": true, "fish": true, "csh": true, "tcsh": true,
-	"cmd": true, "powershell": true, "pwsh": true, "osascript": true,
-	"python": true, "pypy": true, "node": true, "bun": true, "deno": true, "ruby": true, "perl": true, "php": true, "lua": true,
+// inlineCode is every shell and interpreter HTML Clay knows, with the options
+// that give one its code on the command line.
+var inlineCode = map[string][]string{
+	"sh": {"-c"}, "bash": {"-c"}, "zsh": {"-c"}, "dash": {"-c"}, "ksh": {"-c"}, "fish": {"-c"}, "csh": {"-c"}, "tcsh": {"-c"},
+	"cmd": nil, "powershell": {"-c", "-command"}, "pwsh": {"-c", "-command"}, "osascript": {"-e"},
+	"python": {"-c"}, "pythonw": {"-c"}, "pypy": {"-c"}, "ruby": {"-e"}, "perl": {"-e"}, "lua": {"-e"}, "php": {"-r"},
+	"node": {"-e", "-p", "--eval", "--print"}, "bun": {"-e", "-p", "--eval", "--print"}, "deno": nil,
 }
 
-// runsItsInput reports a shell or an interpreter started with no script and no
-// inline code. The page chooses the input of every run, so an answer for that
-// one command line would be an answer for any command.
-func runsItsInput(command []string) bool {
-	name := strings.TrimRight(strings.ToLower(programName(command[0])), "0123456789.")
-	if !inputRunners[name] {
+// startsOthers are programs that start whatever program they are given, or run
+// what they read somewhere else.
+var startsOthers = map[string]bool{
+	"env": true, "xargs": true, "ssh": true, "sudo": true, "doas": true, "nohup": true, "nice": true, "time": true,
+	"timeout": true, "gtimeout": true, "script": true, "expect": true, "busybox": true, "wsl": true, "parallel": true,
+}
+
+// plainOptions are the options before a script that take no value and never
+// make a program read its input. Any other option there is asked about as any
+// command, because its value can be mistaken for the script.
+var plainOptions = map[string]bool{
+	"-u": true, "-B": true, "-e": true, "-x": true, "-eu": true, "-ex": true, "-eux": true, "-A": true, "--allow-all": true, "--no-warnings": true,
+}
+
+// runsItsInput reports a command that may run the text it reads: a shell or an
+// interpreter with neither inline code nor a script that exists, or a program
+// that starts another. The page chooses the input of every run, so an answer
+// for that one command line would be an answer for any command.
+func runsItsInput(command []string, dir string) bool {
+	name := strings.TrimRight(strings.ToLower(programName(command[0])), "0123456789.-")
+	if startsOthers[name] {
+		return true
+	}
+	inline, known := inlineCode[name]
+	if !known {
 		return false
 	}
-	for _, arg := range command[1:] {
-		if arg == "-" || arg == "-s" {
+	for i, arg := range command[1:] {
+		switch {
+		case i == 0 && arg == "run" && (name == "bun" || name == "deno"):
+		case slices.Contains(inline, strings.ToLower(arg)):
+			return i+2 >= len(command) || command[i+2] == "-"
+		case !strings.HasPrefix(arg, "-"):
+			return !scriptAt(arg, dir)
+		case !plainOptions[arg]:
 			return true
-		}
-		if !strings.HasPrefix(arg, "-") {
-			return false
 		}
 	}
 	return true
+}
+
+// scriptAt reports a script that is a plain file on this computer.
+func scriptAt(path, dir string) bool {
+	if !filepath.IsAbs(path) {
+		path = filepath.Join(dir, path)
+	}
+	if runtime.GOOS == "windows" && networkPath(path) {
+		return false
+	}
+	path = filepath.Clean(path)
+	if strings.HasPrefix(path, "/dev/") || strings.HasPrefix(path, "/proc/") {
+		return false
+	}
+	info, err := os.Stat(path)
+	return err == nil && info.Mode().IsRegular()
+}
+
+// namesNetwork reports a run whose program, folder or PATH the page wrote as a
+// Windows network path.
+func (r runCall) namesNetwork() bool {
+	if networkPath(r.args.Command) || networkPath(r.args.Cwd) {
+		return true
+	}
+	for name, value := range r.args.Env {
+		if strings.EqualFold(name, "PATH") && networkPath(value) {
+			return true
+		}
+	}
+	return false
+}
+
+// networkPath reports text that holds a Windows network or device path, such as
+// \\server\share, with either slash.
+func networkPath(s string) bool {
+	s = strings.ReplaceAll(s, "/", `\`)
+	return strings.Contains(s, `\\`) || strings.Contains(s, `\??\`)
 }
 
 // programName is a program's name without the ending Windows adds.
@@ -284,7 +351,7 @@ func (p *pageScripts) ask(ctx context.Context, page pagecall.Ref, path, anchor s
 		if folder == "" {
 			answers = slices.DeleteFunc(answers, func(a string) bool { return a == "allow-folder" })
 		}
-		q := confirm.Ask{Kind: appcore.RequestRunCommand, Scope: "page-commands", Program: pagegrants.IDForCommand(path, command),
+		q := confirm.Ask{Kind: appcore.RequestRunCommand, Scope: "page-commands", Program: pagegrants.IDForCommand(path, command, r.dir), Dir: commandText([]string{r.dir}),
 			Detail: filepath.Base(path), Target: programName(command[0]), Action: commandText(command), Answers: answers}
 		if folder != "" {
 			q.Folder, q.Path = filepath.Base(folder), folder
@@ -298,7 +365,7 @@ func (p *pageScripts) ask(ctx context.Context, page pagecall.Ref, path, anchor s
 			row = at(path)
 			row.Mark = s.mark
 		}
-		row.Command = command
+		row.Command, row.Dir = command, r.dir
 		switch choice {
 		case "allow-file", "allow-folder":
 			row.Answer, row.Typed = pagegrants.AnswerAllowCommand, typed
@@ -315,8 +382,12 @@ func (p *pageScripts) ask(ctx context.Context, page pagecall.Ref, path, anchor s
 	if anchor != "" {
 		place = anchor
 	}
+	shown := r.command()
+	if r.program == "" {
+		shown = r.argv()
+	}
 	q := confirm.Ask{Kind: appcore.RequestAppFullAccess, Scope: "page-commands", Power: "full-access", Program: pagegrants.IDFor(place),
-		Detail: filepath.Base(place), Action: commandLine(r.command()), Answers: appcore.AnswersFor(appcore.RequestAppFullAccess)}
+		Detail: filepath.Base(place), Action: commandLine(shown), Answers: appcore.AnswersFor(appcore.RequestAppFullAccess)}
 	if anchor != "" {
 		q.Folder, q.Path = filepath.Base(anchor), anchor
 	}

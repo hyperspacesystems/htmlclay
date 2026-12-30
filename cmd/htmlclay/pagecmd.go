@@ -795,7 +795,14 @@ func (a *app) pageGrantFacts() []appcore.PageGrant {
 		if r.Allows() {
 			answer = pagegrants.AnswerAllow
 		}
-		out = append(out, appcore.PageGrant{ID: r.ID, Name: r.Name, Path: r.Path, Answer: answer, Owner: r.Owner, Typed: r.Typed, At: r.At,
+		dir, place := r.Dir, r.Path
+		if !r.Folder {
+			place = filepath.Dir(place)
+		}
+		if dir == place {
+			dir = ""
+		}
+		out = append(out, appcore.PageGrant{Dir: dir, ID: r.ID, Name: r.Name, Path: r.Path, Answer: answer, Owner: r.Owner, Typed: r.Typed, At: r.At,
 			Command: commandText(r.Command), Folder: r.Folder, Tree: r.Tree})
 	}
 	return out

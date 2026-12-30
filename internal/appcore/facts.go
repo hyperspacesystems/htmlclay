@@ -136,6 +136,7 @@ type RequestFact struct {
 	CodeChange          *htmlfileapps.Change     `json:"codeChange,omitempty"`
 	Typed               bool                     `json:"typed,omitempty"`
 	Action              string                   `json:"action,omitempty"`
+	Dir                 string                   `json:"dir,omitempty"`
 	Fixes               []htmlfileapps.ScriptFix `json:"fixes,omitempty"`
 	Service             bool                     `json:"service,omitempty"`
 	ServiceName         string                   `json:"serviceName,omitempty"`

@@ -208,6 +208,9 @@ final class AppsControlsTests: XCTestCase {
         let one = PageGrant(id: "page-02", name: "a.html", path: "/Users/sam/a.html", answer: "allow", command: command)
         XCTAssertEqual(AppsControls.pageSubtitle(one), "Can run " + command + " · /Users/sam/a.html")
         XCTAssertTrue(AppsControls.pageRemoveBody(one).contains(command))
+        var elsewhere = one
+        elsewhere.dir = "/Users/sam/tools"
+        XCTAssertEqual(AppsControls.pageSubtitle(elsewhere), "Can run " + command + ", started in /Users/sam/tools · /Users/sam/a.html")
         let folder = PageGrant(id: "page-03", name: "site", path: "/Users/sam/site", answer: "allow", command: command, folder: true, tree: true)
         XCTAssertEqual(AppsControls.pageSubtitle(folder), "HTML files in this folder and its subfolders can run " + command + " · /Users/sam/site")
         var snapshot = HostSnapshot()

@@ -240,6 +240,7 @@ public enum RequestControls {
         if !offers(RequestAnswer.allowFile, in: request, isSample: isSample) {
             lines.append(Strings.Request.runCommandWholeFolder(cleanText(request.folder)))
         }
+        if let dir = request.dir, !dir.isEmpty { lines.insert(Strings.Request.runCommandStarts(cleanText(dir)), at: 0) }
         return lines + [Strings.Request.runCommandChange]
     }
 

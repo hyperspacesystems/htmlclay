@@ -397,6 +397,8 @@ public struct ProgramRequest: Codable, Equatable, Identifiable, Sendable {
     /// and the unpinned refusal panel's scripts.
     public var typed: Bool?
     public var action: String?
+    /// The folder a one-command question's command starts in.
+    public var dir: String?
     public var fixes: [ScriptFix]?
     /// How many times somebody asked for this question to be shown. The Mac app
     /// raises its window when the count goes up; nothing else about the
@@ -416,9 +418,9 @@ public struct ProgramRequest: Codable, Equatable, Identifiable, Sendable {
     /// The install question's AI read of an app from elsewhere. Older hosts,
     /// and a host with the read off, send none.
     public var aiRead: AIRead?
-    public init(id: String, kind: Kind, document: String, program: String, folder: String = "", path: String = "", detail: String = "", revision: Int = 0, answers: [String] = [], documentID: String? = nil, attention: Int? = nil, origin: String? = nil, owner: String? = nil, mayAskFor: [String]? = nil, addresses: [String]? = nil, clipboardBackground: Bool? = nil, power: String? = nil, target: String? = nil, loads: [String]? = nil, codeChange: CodeChange? = nil, typed: Bool? = nil, action: String? = nil, fixes: [ScriptFix]? = nil, service: Bool? = nil, serviceName: String? = nil, serviceSummary: String? = nil, serviceOps: [String]? = nil, replaceService: String? = nil, preferFile: Bool? = nil, serviceWarning: String? = nil, aiRead: AIRead? = nil) {
+    public init(id: String, kind: Kind, document: String, program: String, folder: String = "", path: String = "", detail: String = "", revision: Int = 0, answers: [String] = [], documentID: String? = nil, attention: Int? = nil, origin: String? = nil, owner: String? = nil, mayAskFor: [String]? = nil, addresses: [String]? = nil, clipboardBackground: Bool? = nil, power: String? = nil, target: String? = nil, loads: [String]? = nil, codeChange: CodeChange? = nil, typed: Bool? = nil, action: String? = nil, dir: String? = nil, fixes: [ScriptFix]? = nil, service: Bool? = nil, serviceName: String? = nil, serviceSummary: String? = nil, serviceOps: [String]? = nil, replaceService: String? = nil, preferFile: Bool? = nil, serviceWarning: String? = nil, aiRead: AIRead? = nil) {
         self.power = power; self.target = target; self.loads = loads; self.codeChange = codeChange
-        self.typed = typed; self.action = action; self.fixes = fixes
+        self.typed = typed; self.action = action; self.dir = dir; self.fixes = fixes
         self.id = id; self.kind = kind; self.document = document; self.program = program; self.folder = folder
         self.path = path; self.detail = detail; self.revision = revision; self.answers = answers
         self.documentID = documentID; self.attention = attention
@@ -844,13 +846,16 @@ public struct PageGrant: Codable, Equatable, Identifiable, Sendable {
     public var answer: String
     /// The one command line the answer is for, or nil when it is for any command.
     public var command: String?
+    /// The folder the command starts in, when it is not the one at path or
+    /// holding the file there.
+    public var dir: String?
     /// The answer covers the HTML files in the folder at path, and with tree
     /// those in its subfolders too.
     public var folder: Bool?
     public var tree: Bool?
-    public init(id: String, name: String, path: String, answer: String, command: String? = nil, folder: Bool? = nil, tree: Bool? = nil) {
+    public init(id: String, name: String, path: String, answer: String, command: String? = nil, dir: String? = nil, folder: Bool? = nil, tree: Bool? = nil) {
         self.id = id; self.name = name; self.path = path; self.answer = answer
-        self.command = command; self.folder = folder; self.tree = tree
+        self.command = command; self.dir = dir; self.folder = folder; self.tree = tree
     }
 }
 

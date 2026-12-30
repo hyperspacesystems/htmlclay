@@ -377,6 +377,7 @@ public enum AppsControls {
         let never = page.answer == "never"
         guard let raw = page.command else { return never ? Strings.Apps.pageNever : Strings.Apps.pageAllowed }
         let command = RequestControls.cleanText(raw)
+            + (page.dir.map { Strings.Apps.pageCommandStarts(RequestControls.cleanText($0)) } ?? String())
         guard page.folder == true else {
             return never ? Strings.Apps.pageCommandNever(command) : Strings.Apps.pageCommandAllowed(command)
         }

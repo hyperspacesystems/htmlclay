@@ -233,6 +233,7 @@ public enum Strings {
         public static func pageFolderAllowed(_ command: String) -> String { "HTML files in this folder can run \(command)" }
         public static func pageTreeAllowed(_ command: String) -> String { "HTML files in this folder and its subfolders can run \(command)" }
         public static func pageFolderNever(_ command: String) -> String { "HTML files in this folder never run \(command)" }
+        public static func pageCommandStarts(_ dir: String) -> String { ", started in \(dir)" }
         public static func pageRemoveCommandBody(_ command: String) -> String { "If \(command) is running, it stops now. The question comes back the next time." }
         public static let pageRemove = "Remove…"
         public static func pageRemoveTitle(_ page: String) -> String { "Remove \(page)?" }
@@ -913,6 +914,7 @@ public enum Strings {
         public static let serviceCallerNever = "Never"
         public static func runCommandTitle(caller: String, program: String) -> String { "Let \(caller) run \(program)?" }
         public static func runCommandElsewhere(_ caller: String) -> String { "\(caller) wasn't made on this Mac." }
+        public static func runCommandStarts(_ dir: String) -> String { "It starts in \(dir)." }
         public static let runCommandBody = "It can run this exact command any time it is open, and choose the text the command reads. HTML Clay does not limit what the program does."
         public static func runCommandWholeFolder(_ folder: String) -> String { "Your answer is for every HTML file in \(folder), because you trust the whole folder." }
         public static let runCommandChange = "You can change this anytime in Settings \u{203a} Apps."

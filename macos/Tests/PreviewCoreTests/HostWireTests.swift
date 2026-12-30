@@ -245,12 +245,12 @@ extension HostWireTests {
             "id": "req-run", "kind": "runCommand", "revision": 1,
             "document": "/Users/sam/project/pages/list.html", "program": "page-0123456789abcdef", "folder": "project",
             "path": "/Users/sam/project", "detail": "list.html", "typed": true,
-            "target": "clay-search", "action": "/opt/homebrew/bin/clay-search todo",
+            "target": "clay-search", "action": "/opt/homebrew/bin/clay-search todo", "dir": "/Users/sam/project/pages",
             "answers": ["deny", "never", "allow-folder", "any-command"],
         ]]
         raw["pageGrants"] = [[
             "id": "page-0123456789abcdef", "name": "project", "path": "/Users/sam/project", "answer": "allow", "owner": "yours",
-            "typed": false, "at": "2026-12-29T10:00:00Z", "command": "/opt/homebrew/bin/clay-search todo", "folder": true, "tree": true,
+            "typed": false, "at": "2026-12-29T10:00:00Z", "command": "/opt/homebrew/bin/clay-search todo", "dir": "/Users/sam/project/pages", "folder": true, "tree": true,
         ]]
         let decoded = try HostWireCoding.decoder().decode(WireSnapshot.self, from: JSONSerialization.data(withJSONObject: raw))
         let snapshot = HostSnapshotAdapter.snapshot(from: decoded)
@@ -263,10 +263,11 @@ extension HostWireTests {
         XCTAssertEqual(RequestControls.choice(RequestAnswer.allowFolder, in: request, isSample: false)?.title, "Allow for Folder project")
         XCTAssertTrue(RequestControls.needsPhrase(request))
         XCTAssertTrue(RequestControls.runCommandLines(request, isSample: false).contains(Strings.Request.runCommandWholeFolder("project")))
+        XCTAssertEqual(RequestControls.runCommandLines(request, isSample: false).first, "It starts in /Users/sam/project/pages.")
 
         let grant = try XCTUnwrap(snapshot.pageGrants.first)
         XCTAssertEqual(grant, PageGrant(id: "page-0123456789abcdef", name: "project", path: "/Users/sam/project", answer: "allow",
-                                        command: "/opt/homebrew/bin/clay-search todo", folder: true, tree: true))
+                                        command: "/opt/homebrew/bin/clay-search todo", dir: "/Users/sam/project/pages", folder: true, tree: true))
     }
 
     /// Guards: all seven service request fields survive HostSnapshotAdapter.snapshot(from:)

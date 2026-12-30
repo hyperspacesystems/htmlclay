@@ -124,8 +124,11 @@ type PageGrant struct {
 	// or nothing when it is for any command. Folder says the answer covers the
 	// HTML files in the folder at Path, and Tree those in its subfolders too.
 	Command string `json:"command,omitempty"`
-	Folder  bool   `json:"folder,omitempty"`
-	Tree    bool   `json:"tree,omitempty"`
+	// Dir is the folder the command starts in, when it is not the one at Path or
+	// holding the file there.
+	Dir    string `json:"dir,omitempty"`
+	Folder bool   `json:"folder,omitempty"`
+	Tree   bool   `json:"tree,omitempty"`
 }
 
 // ServiceGrant is one answer about a page or app calling a headless service,
@@ -490,9 +493,11 @@ type Request struct {
 	CodeChange *htmlfileapps.Change `json:"codeChange,omitempty"`
 	// Typed asks for the typed phrase, Action is what the app is trying to do,
 	// and Fixes are the unpinned scripts the refusal panel lists.
-	Typed  bool                     `json:"typed,omitempty"`
-	Action string                   `json:"action,omitempty"`
-	Fixes  []htmlfileapps.ScriptFix `json:"fixes,omitempty"`
+	Typed  bool   `json:"typed,omitempty"`
+	Action string `json:"action,omitempty"`
+	// Dir is the folder a one-command question's command starts in.
+	Dir   string                   `json:"dir,omitempty"`
+	Fixes []htmlfileapps.ScriptFix `json:"fixes,omitempty"`
 	// Service, ServiceName, ServiceSummary, ServiceOps and ReplaceService
 	// describe a headless service's install question.
 	Service        bool     `json:"service,omitempty"`

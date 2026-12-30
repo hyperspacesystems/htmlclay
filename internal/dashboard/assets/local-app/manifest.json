@@ -3,7 +3,7 @@
   "protocol": 1,
   "package": "0.22.0",
   "entry": {
-    "javascript": "main-77AULVB3.js",
+    "javascript": "main-RSSPYRXG.js",
     "css": [
       "main-HGFNNUMH.css"
     ]
@@ -55,14 +55,14 @@
       "sha256": "6e4f2958c3a7c4a80acde4e5a679abe7e01bc1e30b92be3c7a8b696ef401d101"
     },
     {
-      "path": "main-77AULVB3.js",
-      "bytes": 1976058,
-      "sha256": "563109e02cd94bc075eb400bfdbcd4121a9b4d4f070031aae71d24373d8383d5"
-    },
-    {
       "path": "main-HGFNNUMH.css",
       "bytes": 427173,
       "sha256": "ace7881c7e4913d1978907528cf2397a56ad51d7d459965d380830496130e853"
+    },
+    {
+      "path": "main-RSSPYRXG.js",
+      "bytes": 1976217,
+      "sha256": "5c26f9f2dc9fa2bc1638ff4e5fb0b97f4a1cd46d108d4b7d8d73862b21fa9c9b"
     }
   ]
 }

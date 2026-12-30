@@ -115,5 +115,18 @@ func (a *app) answerFolder(root, path string) (folder string, tree bool) {
 // run with that power. Installed apps are checked by wire.Core via AppInstalled
 // so the app list is never walked twice.
 func (a *app) relayBlockedDocument(path string) bool {
-	return a.isSessionBound(path) || a.isServiceCallerActive(path) || a.pageCommands().grants.MayRun(canonicalPath(path))
+	return a.isSessionBound(path) || a.isServiceCallerActive(path) || a.runsCommandsAlone(canonicalPath(path))
+}
+
+// runsCommandsAlone reports a page with an Allow for commands that a tab without
+// one could reach through a snapshot. In a trusted folder that is not served,
+// every page at the folder's address already shares its answers and nobody else's
+// page is there, so a snapshot gives a page nothing new. A served folder can hold
+// a download at the same address.
+func (a *app) runsCommandsAlone(path string) bool {
+	if !a.pageCommands().grants.MayRun(path, true) {
+		return false
+	}
+	owner, err := a.ResolveDocument(path)
+	return err != nil || owner.Kind == OwnerServed || !a.onSharedTrustedAddress(path)
 }

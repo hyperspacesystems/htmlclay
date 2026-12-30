@@ -501,7 +501,8 @@ func (a *app) projectAppScripts(ctx context.Context, absPath string, served []by
 			return a.pinOutsideScripts(ctx, served, documentURL, allowURL, &rec)
 		}
 	}
-	if a.pageCommands().grants.MayRun(path) && !a.onSharedTrustedAddress(path) {
+	// A folder's Allow does not cover a stranger's page, so nothing is fetched for one.
+	if !a.onSharedTrustedAddress(path) && a.pageCommands().grants.MayRun(path, !a.stranger(path)) {
 		return a.pinOutsideScripts(ctx, served, documentURL, httpsScript, nil)
 	}
 	if a.serviceGrants().HasActiveGrantForPath(path) {

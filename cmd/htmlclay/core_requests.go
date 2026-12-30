@@ -54,6 +54,7 @@ func (a *app) requestFacts() []appcore.RequestFact {
 			ReplaceService:      p.Ask.ReplaceService,
 			PreferFile:          p.Ask.PreferFile,
 			ServiceWarning:      p.Ask.ServiceWarning,
+			Dir:                 p.Ask.Dir,
 			AIRead:              p.Ask.AIRead,
 		})
 	}

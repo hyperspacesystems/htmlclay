@@ -230,10 +230,10 @@ func TestRebindMovesEveryAnswerOfAPageAndAFolder(t *testing.T) {
 	search, build := []string{filepath.Join(dir, "bin", "search"), "todo"}, []string{filepath.Join(dir, "bin", "build")}
 	for _, r := range []Row{
 		{Path: page, Answer: AnswerNever},
-		{Path: page, Answer: AnswerAllowCommand, Command: search},
-		{Path: page, Answer: AnswerNeverCommand, Command: build},
-		{Path: moved, Answer: AnswerAllowCommand, Command: build},
-		{Path: site, Answer: AnswerAllowCommand, Command: search, Folder: true, Tree: true},
+		{Path: page, Answer: AnswerAllowCommand, Command: search, Dir: site},
+		{Path: page, Answer: AnswerNeverCommand, Command: build, Dir: dir},
+		{Path: moved, Answer: AnswerAllowCommand, Command: build, Dir: dir},
+		{Path: site, Answer: AnswerAllowCommand, Command: search, Dir: site, Folder: true, Tree: true},
 	} {
 		if err := s.Put(r); err != nil {
 			t.Fatal(err)
@@ -246,12 +246,13 @@ func TestRebindMovesEveryAnswerOfAPageAndAFolder(t *testing.T) {
 		t.Fatal(err)
 	}
 	s = Open(dir)
-	page = filepath.Join(dir, "kit", "b.html")
+	kit := filepath.Join(dir, "kit")
+	page = filepath.Join(kit, "b.html")
 	want := map[string]string{
-		IDFor(page):                                     AnswerNever,
-		IDForCommand(page, search):                      AnswerAllowCommand,
-		IDForCommand(page, build):                       AnswerNeverCommand,
-		IDForCommand(filepath.Join(dir, "kit"), search): AnswerAllowCommand,
+		IDFor(page):                     AnswerNever,
+		IDForCommand(page, search, kit): AnswerAllowCommand,
+		IDForCommand(page, build, dir):  AnswerNeverCommand,
+		IDForCommand(kit, search, kit):  AnswerAllowCommand,
 	}
 	if n := len(s.Rows()); n != len(want) {
 		t.Fatalf("%d rows after the renames, want %d: %+v", n, len(want), s.Rows())
@@ -271,9 +272,11 @@ func TestAnAllowForOneCommandIsNeverReadAsAnyCommand(t *testing.T) {
 	page := filepath.Join(dir, "a.html")
 	tool := filepath.Join(dir, "bin", "search")
 	line, _ := json.Marshal([]string{tool})
+	in := `,"dir":` + quoted(dir)
 	rows := []string{
-		`{"id":"` + IDForCommand(page, []string{tool}) + `","path":` + quoted(page) + `,"answer":"allow","command":` + string(line) + `}`,
-		`{"id":"` + IDFor(page) + `","path":` + quoted(page) + `,"answer":"allow-command","command":` + string(line) + `}`,
+		`{"id":"` + IDForCommand(page, []string{tool}, dir) + `","path":` + quoted(page) + `,"answer":"allow","command":` + string(line) + in + `}`,
+		`{"id":"` + IDForCommand(page, []string{tool}, "") + `","path":` + quoted(page) + `,"answer":"allow-command","command":` + string(line) + `}`,
+		`{"id":"` + IDFor(page) + `","path":` + quoted(page) + `,"answer":"allow-command","command":` + string(line) + in + `}`,
 		`{"id":"` + IDFor(page) + `","path":` + quoted(page) + `,"answer":"allow-command"}`,
 	}
 	path := filepath.Join(dir, "pages", "grants.json")
@@ -288,7 +291,7 @@ func TestAnAllowForOneCommandIsNeverReadAsAnyCommand(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, command := range [][]string{nil, {tool}} {
-		if row, ok := s.Decide(Query{Path: page, Command: command, Folders: true}); ok {
+		if row, ok := s.Decide(Query{Path: page, Command: command, Dir: dir, Folders: true}); ok {
 			t.Fatalf("a malformed row answered %v: %+v", command, row)
 		}
 	}
@@ -308,9 +311,15 @@ func TestDecide(t *testing.T) {
 	search := []string{filepath.Join(root, "bin", "search"), "todo"}
 	other := []string{search[0], "done"}
 	folder := func(path, answer string, tree bool) Row {
-		return Row{Path: path, Answer: answer, Command: search, Folder: true, Tree: tree}
+		return Row{Path: path, Answer: answer, Command: search, Dir: root, Folder: true, Tree: tree}
 	}
-	file := func(answer string, command []string) Row { return Row{Path: page, Answer: answer, Command: command} }
+	file := func(answer string, command []string) Row {
+		r := Row{Path: page, Answer: answer, Command: command}
+		if command != nil {
+			r.Dir = root
+		}
+		return r
+	}
 	for _, c := range []struct {
 		name, bug string
 		rows      []Row
@@ -320,6 +329,7 @@ func TestDecide(t *testing.T) {
 		{"exact command", "an allowed command asking again", []Row{file(AnswerAllowCommand, search)}, Query{Path: page, Command: search}, AnswerAllowCommand},
 		{"other arguments", "matching on the program alone", []Row{file(AnswerAllowCommand, search)}, Query{Path: page, Command: other}, ""},
 		{"no exact command", "a run with its own env passing as the allowed command", []Row{file(AnswerAllowCommand, search)}, Query{Path: page}, ""},
+		{"started in another folder", "a folder's `make` running another folder's Makefile", []Row{folder(root, AnswerAllowCommand, true)}, Query{Path: deep, Command: search, Dir: sub, Anchor: root}, ""},
 		{"any command", "the older answer no longer counting", []Row{file(AnswerAllow, nil)}, Query{Path: page, Command: search}, AnswerAllow},
 		{"never beats the folder", "a folder's Allow overriding the file's Never", []Row{folder(root, AnswerAllowCommand, true), file(AnswerNeverCommand, search)}, Query{Path: page, Command: search, Folders: true}, AnswerNeverCommand},
 		{"never for any command beats the folder", "Never reaching only the exact command", []Row{folder(root, AnswerAllowCommand, true), file(AnswerNever, nil)}, Query{Path: page, Command: search, Folders: true}, AnswerNever},
@@ -341,6 +351,9 @@ func TestDecide(t *testing.T) {
 				if err := s.Put(r); err != nil {
 					t.Fatal(err)
 				}
+			}
+			if c.q.Command != nil && c.q.Dir == "" {
+				c.q.Dir = root
 			}
 			if got, _ := s.Decide(c.q); got.Answer != c.want {
 				t.Fatalf("answered %q, want %q (bug: %s)", got.Answer, c.want, c.bug)

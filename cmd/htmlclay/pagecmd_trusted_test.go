@@ -14,7 +14,8 @@ import (
 
 // TestTrustedFolderAsksOnceForCommands runs a command from one page in a
 // trusted folder that shares the folder's address, answers the one question,
-// then runs the same command from a page in another of its folders. The answer is
+// then runs the same command, started in the same folder, from a page in another
+// of its folders. Started in that page's own folder it asks again. The answer is
 // kept for the whole trusted folder, so the second page runs without a question,
 // and the question never offers an answer for the one file. Bug that fails it:
 // the answer kept for the one file or its own folder, so other pages ask again.
@@ -45,10 +46,15 @@ func TestTrustedFolderAsksOnceForCommands(t *testing.T) {
 	if q.Folder != "project" || slices.Contains(q.Answers, "allow-file") {
 		t.Fatalf("the question is %+v, want it to name the folder and offer no answer for one file", q)
 	}
-	if reply := runPage(t, a, sibling, "", "0000000000000002", "printf", "hi"); reply["ok"] != true {
+	started := map[string]any{"command": "printf", "args": []string{"hi"}, "cwd": filepath.Dir(page)}
+	if reply := runWith(t, a, sibling, "", "0000000000000002", started); reply["ok"] != true {
 		t.Fatalf("the sibling's run = %v, want it to run on the folder's answer", reply)
 	}
 	noQuestion(t, a)
+	answerAsks(t, a, askStep{appcore.RequestRunCommand, "deny", ""})
+	if reply := runPage(t, a, sibling, "", "0000000000000003", "printf", "hi"); reply["code"] != "dismissed" {
+		t.Fatalf("the sibling's run in its own folder = %v, want it to ask", reply)
+	}
 }
 
 // TestTrustedFolderSiteOffersCommands builds the site a trusted folder's pages
