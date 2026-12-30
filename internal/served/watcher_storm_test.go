@@ -21,7 +21,7 @@ type watchStorm struct {
 	disk   map[string]watchEntry
 }
 
-var stormNames = []string{"index.html", "Index.html", "notes.html", "style.css", "caf\u00e9.html", "a", "b", "c", "node_modules", ".hidden"}
+var stormNames = []string{"index.html", "Index.html", "notes.html", "style.css", "caf\u00e9", "cafe\u0301", "a", "b", "c", "node_modules", ".hidden"}
 
 func (s *watchStorm) pick() string {
 	rel := ""
@@ -65,9 +65,16 @@ func (s *watchStorm) reports(t *testing.T) map[string]bool {
 	before, after := s.disk, stormDisk(t, s.base)
 	s.disk = after
 	folders := map[string]bool{}
+	same := func(rel string) bool {
+		was, is := before[rel], after[rel]
+		if was.kind == watchDir && is.kind == watchDir {
+			return was.id == is.id && !was.moved(is)
+		}
+		return was == is
+	}
 	note := func(rel string) {
 		dir := parentOf(rel)
-		if before[rel] != after[rel] && (dir == "" || before[dir].kind == watchDir && before[dir] == after[dir]) {
+		if !same(rel) && (dir == "" || before[dir].kind == watchDir && before[dir].id == after[dir].id) {
 			folders[dir] = false
 		}
 	}
@@ -140,7 +147,8 @@ func TestWatcherStorm(t *testing.T) {
 		name     string
 		reported bool
 		lost     float64
-	}{{"full checks", false, 0}, {"reports", true, 0}, {"reports, a third of them lost", true, 0.33}} {
+		system   bool
+	}{{name: "full checks"}, {name: "reports", reported: true}, {name: "reports, a third of them lost", reported: true, lost: 0.33}, {name: "reports from the system", system: true}} {
 		t.Run(mode.name, func(t *testing.T) {
 			for seed := range uint64(20) {
 				storm := &watchStorm{random: rand.New(rand.NewPCG(seed, 7)), base: filepath.Join(t.TempDir(), "root")}
@@ -152,7 +160,13 @@ func TestWatcherStorm(t *testing.T) {
 				}
 				ring := newEventRing()
 				watcher := newRootWatcher("root-a", storm.base, ring, nil)
+				if mode.system {
+					watcher.useReports("")
+				}
 				watcher.learn()
+				if mode.system && watcher.source == nil {
+					t.Skip("this system reports nothing yet")
+				}
 				storm.reports(t)
 				names := map[string]watchKind{}
 				for rel, entry := range storm.disk {
@@ -161,9 +175,13 @@ func TestWatcherStorm(t *testing.T) {
 				closePages := watcher.watchPages([]string{"index.html", "a/index.html", "a/b/notes.html"})
 
 				now := time.Now()
-				look := func(after time.Duration) {
+				look := func(after time.Duration, lost bool) {
 					now = now.Add(after)
 					watcher.fullAt = now
+					if mode.system {
+						watcher.fullAt = now.Add(time.Hour)
+						watcher.takeHints(watcher.source.Take())
+					}
 					if mode.reported {
 						watcher.fullAt = now.Add(time.Hour)
 						folders := storm.reports(t)
@@ -172,7 +190,7 @@ func TestWatcherStorm(t *testing.T) {
 								delete(folders, dir)
 							}
 						}
-						watcher.takeHints(filewatch.Hints{Folders: folders})
+						watcher.takeHints(filewatch.Hints{Folders: folders, All: lost})
 					}
 					turnAt(watcher, now)
 				}
@@ -185,15 +203,21 @@ func TestWatcherStorm(t *testing.T) {
 					for range storm.random.IntN(4) {
 						storm.change()
 					}
-					look(time.Duration(storm.random.IntN(700)) * time.Millisecond)
+					look(time.Duration(storm.random.IntN(700))*time.Millisecond, false)
 				}
 				closePages()
-				if mode.lost > 0 {
-					watcher.takeHints(filewatch.Hints{All: true})
+				for quiet := mode.system; quiet; {
+					select {
+					case <-watcher.source.Wake():
+						look(0, false)
+					case <-time.After(300 * time.Millisecond):
+						quiet = false
+					}
 				}
-				for _, after := range []time.Duration{0, watchStability, watchStability, watchEmptied, watchStability} {
-					look(after)
+				for i, after := range []time.Duration{0, watchStability, watchStability, watchEmptied, watchStability} {
+					look(after, mode.lost > 0 && i == 0)
 				}
+				watcher.hangUp()
 
 				disk, index := stormDisk(t, storm.base), map[string]watchEntry{}
 				for dir, f := range watcher.folders {

@@ -71,14 +71,6 @@ const (
 	watchViewedCost  = 20
 )
 
-// treeSource reports the folders something may have happened in. Wake receives
-// when there is something to take. A nil source means the system reports
-// nothing here, and full checks find everything.
-type treeSource interface {
-	Wake() <-chan struct{}
-	Take() filewatch.Hints
-}
-
 // watchPending is what a name has looked like since it stopped matching the index.
 type watchPending struct {
 	entry watchEntry
@@ -90,6 +82,8 @@ type watchFolder struct {
 	pending map[string]watchPending
 	// mtime is the folder's own time when it was last listed. It moves when a name in it comes, goes or is replaced.
 	mtime int64
+	// restUntil keeps a large folder that changes all the time from being listed all the time.
+	restUntil time.Time
 }
 
 // watchReport is one change that has been published and may still have to be judged.
@@ -118,9 +112,12 @@ type rootWatcher struct {
 	// differs reports whether a page's bytes are not the ones this host last served, wrote or
 	// observed; nil when nothing remembers them.
 	differs func(rel string, stored []byte) bool
-	source  treeSource
-	// clock is time.Now, or a test's own time.
-	clock func() time.Time
+	// openSource opens what reports changes in the folder, nil when nothing does. source is what it opened.
+	openSource func() (treeSource, error)
+	source     treeSource
+	logf       func(format string, args ...any)
+	// clock is time.Now, or a test's own time. wall goes on while the computer sleeps, which Go's own clock does not.
+	clock, wall func() time.Time
 
 	// The index. The goroutine that watches holds it for as long as it looks and publishes, so whoever else takes it reads
 	// what the stream has told so far.
@@ -159,7 +156,9 @@ func newRootWatcher(rootID, baseDir string, events *eventRing, guardLive guardLi
 		baseDir:   baseDir,
 		events:    events,
 		guardLive: guardLive,
+		logf:      log.Printf,
 		clock:     time.Now,
+		wall:      func() time.Time { return time.Now().Round(0) },
 		missing:   make(map[string]bool),
 		open:      make(map[string]int),
 		wake:      make(chan struct{}, 1),
@@ -189,6 +188,7 @@ func (w *rootWatcher) stop() {
 	}
 	close(w.halt)
 	w.running.Wait()
+	w.hangUp()
 	w.halt = nil
 }
 
@@ -200,28 +200,29 @@ func poke(signal chan<- struct{}) {
 }
 
 func (w *rootWatcher) watch(halt <-chan struct{}) {
-	var reported <-chan struct{}
-	if w.source != nil {
-		reported = w.source.Wake()
-	}
-	w.fullAt = time.Now().Add(fullCheckWait(0, w.source != nil, false))
-	timer := time.NewTimer(watchPollInterval)
+	w.fullAt = time.Now().Add(fullCheckWait(0, w.informed(), false))
+	rest := watchPollInterval
+	timer := time.NewTimer(rest)
 	defer timer.Stop()
 	for {
+		overslept := w.wall().Add(rest + watchSlept)
 		var hints filewatch.Hints
 		select {
 		case <-halt:
 			return
-		case <-reported:
+		case <-w.wakes():
 			hints = w.source.Take()
 		case <-w.wake:
 		case <-timer.C:
 		}
 		w.index.Lock()
 		w.takeHints(hints)
-		wait := w.turn(time.Now())
+		if w.wall().After(overslept) {
+			w.slept()
+		}
+		rest = min(w.turn(time.Now()), watchNap)
 		w.index.Unlock()
-		timer.Reset(wait)
+		timer.Reset(rest)
 	}
 }
 
@@ -255,7 +256,7 @@ func (w *rootWatcher) turn(now time.Time) time.Duration {
 	switch {
 	case !w.fullAt.After(now):
 		w.took = w.examine(now)
-		w.fullAt = time.Now().Add(fullCheckWait(w.took, w.source != nil, viewed))
+		w.fullAt = time.Now().Add(fullCheckWait(w.took, w.informed(), viewed))
 		w.viewAt = now.Add(w.took + watchViewed)
 	case viewed && !w.viewAt.After(now):
 		w.viewAt = now.Add(w.freshen(screen, now))
@@ -315,28 +316,6 @@ func (w *rootWatcher) timeOf(dir string) int64 {
 	return info.ModTime().UnixNano()
 }
 
-// takeHints marks the folders a source named.
-func (w *rootWatcher) takeHints(hints filewatch.Hints) {
-	if hints.All {
-		w.mark("", true)
-	}
-	for rel, deep := range hints.Folders {
-		if watcherIgnored(rel) {
-			continue
-		}
-		w.markKnown(rel, deep)
-	}
-}
-
-// markKnown marks a folder. One the index does not know is new, or named in another way than on the disk, so its nearest
-// known parent is looked at and finds it.
-func (w *rootWatcher) markKnown(dir string, deep bool) {
-	for dir != "" && w.folders[dir] == nil {
-		dir = parentOf(dir)
-	}
-	w.mark(dir, deep)
-}
-
 // watchPages has the pages a live stream shows looked at on their own, until the returned function is called.
 func (w *rootWatcher) watchPages(pages []string) func() {
 	w.mu.Lock()
@@ -394,7 +373,7 @@ func (w *rootWatcher) dashboard() (viewed bool, screen string, asked bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	asked, w.asked = w.asked, false
-	return w.views > 0 && w.source == nil, w.screen, asked
+	return w.views > 0 && !w.informed(), w.screen, asked
 }
 
 // watchTree is every name of a served folder that was reported, and the cursor of the last frame that is in it.
@@ -473,6 +452,7 @@ func (w *rootWatcher) lookAtPages(pages []string, now time.Time) {
 
 // learn takes the folder as it is, reporting nothing.
 func (w *rootWatcher) learn() {
+	w.listen()
 	w.folders = make(map[string]*watchFolder)
 	w.dirty = make(map[string]bool)
 	w.due = make(map[string]time.Time)
@@ -519,7 +499,7 @@ func (w *rootWatcher) round(now time.Time) {
 			clear(w.dirty)
 			return
 		}
-		log.Printf("watch %s: the folder is back", w.baseDir)
+		w.logf("watch %s: the folder is back", w.baseDir)
 		if w.folders[""] == nil {
 			w.learn()
 			if !w.away {
@@ -563,7 +543,7 @@ func (w *rootWatcher) present() bool {
 // what changed meanwhile and nothing else. Change times and folder ids are forgotten, because a drive that is plugged in
 // again may number its files anew.
 func (w *rootWatcher) leave() {
-	log.Printf("watch %s: the folder is gone; nothing in it is reported as deleted, and it is looked for every %v", w.baseDir, watchRetry)
+	w.logf("watch %s: the folder is gone; nothing in it is reported as deleted, and it is looked for every %v", w.baseDir, watchRetry)
 	w.events.folderFrame(w.rootID, false)
 	w.away = true
 	clear(w.dirty)
@@ -591,6 +571,7 @@ func (w *rootWatcher) check(dir string, deep bool, now time.Time) {
 		return
 	}
 	f := w.folders[dir]
+	began := time.Now()
 	mtime := w.timeOf(dir)
 	listed, err := listFolder(w.path(dir))
 	if err != nil {
@@ -612,6 +593,7 @@ func (w *rootWatcher) check(dir string, deep bool, now time.Time) {
 	}
 	f.mtime = mtime
 	w.compare(dir, f, listed, deep, now)
+	f.restUntil = w.clock().Add(min(watchBusyCost*time.Since(began), watchBusyMax))
 }
 
 func (w *rootWatcher) compare(dir string, f *watchFolder, listed []watchName, deep bool, now time.Time) {
@@ -652,7 +634,7 @@ func (w *rootWatcher) look(dir string, f *watchFolder, name string, seen watchEn
 	}
 	child := childOf(dir, name)
 	switch {
-	case seen.kind == watchDir && (before.kind != watchDir || before.id != seen.id || w.folders[child] == nil):
+	case seen.kind == watchDir && (before.kind != watchDir || before.id != seen.id || before.moved(seen) || w.folders[child] == nil):
 		w.mark(child, true)
 	case seen.kind != watchDir && known.kind != watchDir && before.kind == watchDir:
 		w.forget(child)
@@ -776,6 +758,9 @@ func (w *rootWatcher) reported(dir string) bool {
 func (w *rootWatcher) publishFound() {
 	found := w.found
 	w.found = nil
+	if len(found) > 0 {
+		w.doubt()
+	}
 	slices.SortFunc(found, func(a, b watchReport) int {
 		if a.gone() != b.gone() {
 			if a.gone() {

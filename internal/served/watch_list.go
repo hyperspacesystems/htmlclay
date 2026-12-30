@@ -74,6 +74,12 @@ func (e watchEntry) touched(o watchEntry) bool {
 	return !o.remote && (e.remote || e.ctime != 0 && o.ctime != 0 && e.ctime != o.ctime)
 }
 
+// moved is a folder whose record changed without a change of the names in it, which set both times. It may have been away
+// and back since the last look, with an edit in between that no report named.
+func (e watchEntry) moved(o watchEntry) bool {
+	return e.ctime != o.ctime && o.ctime != o.mtime
+}
+
 type watchName struct {
 	name string
 	watchEntry
@@ -84,7 +90,7 @@ type watchName struct {
 func watchEntryOf(info fs.FileInfo) watchEntry {
 	ctime, id, remote := watchDetails(info)
 	if info.IsDir() {
-		return watchEntry{kind: watchDir, id: id}
+		return watchEntry{kind: watchDir, mtime: info.ModTime().UnixNano(), ctime: ctime, id: id}
 	}
 	return watchEntry{
 		kind: watchFile, size: info.Size(), mtime: info.ModTime().UnixNano(), ctime: ctime, remote: remote,

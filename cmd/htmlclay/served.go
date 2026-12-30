@@ -80,6 +80,7 @@ func (a *app) newServedHost() *served.Host {
 		OnBeforeWrite:   a.noteBeforeOwnWrite,
 		OnExternalWrite: a.documentOutsideEdited,
 		OnPageTokens:    a.keptTokensChanged,
+		Logf:            a.rt.logger.Printf,
 		HTMLFileApp: func(absPath string, inApp bool) string {
 			switch a.htmlFileAppOffer(absPath, inApp) {
 			case server.AppOfferInstall:

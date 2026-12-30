@@ -147,6 +147,8 @@ type Options struct {
 	// OnExternalWrite hears the bytes a program or sync wrote into a served
 	// document. Nil ignores them.
 	OnExternalWrite func(absPath string, data []byte)
+	// Logf writes one line to the app's log. Nil uses the standard logger.
+	Logf func(format string, args ...any)
 	// OnPageTokens hears every change to what PageTokens returns for any root:
 	// removed is a token that ended. It is called with a lock held, so it must
 	// not block or take a lock. Nil hears nothing.
@@ -220,6 +222,7 @@ func NewHost(o Options) *Host {
 		agentSend:       o.AgentSend,
 		serviceCall:     o.ServiceCall,
 		serviceEvents:   o.ServiceEvents,
+		logf:            o.Logf,
 		events:          newEventRing(),
 	}
 	if o.Service {
@@ -249,6 +252,10 @@ func (h *Host) AddRoot(spec RootSpec) (http.Handler, error) {
 	if server.control != nil {
 		server.control.wirePolicy = spec.WirePolicy
 		server.control.onExternalWrite = h.cfg.onExternalWrite
+		server.control.watcher.useReports(h.cfg.internalDir)
+		if h.cfg.logf != nil {
+			server.control.watcher.logf = h.cfg.logf
+		}
 	}
 	server.internalDir = h.cfg.internalDir
 	if spec.WirePolicy != nil {

@@ -1,4 +1,4 @@
-//go:build darwin
+//go:build darwin && cgo
 
 // Package macfs is the few Foundation and Launch Services calls HTML Clay needs
 // for installed apps: bookmarks that follow a moved file, finding an app by its

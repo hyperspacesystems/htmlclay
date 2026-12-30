@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -558,12 +559,18 @@ func TestOpenPageIsJudgedBeforeTheOthers(t *testing.T) {
 }
 
 type testTreeSource struct {
-	wake  chan struct{}
-	hints filewatch.Hints
+	wake   chan struct{}
+	hints  filewatch.Hints
+	silent atomic.Bool
+	doubts atomic.Int32
+	closed atomic.Int32
 }
 
 func (s *testTreeSource) Wake() <-chan struct{} { return s.wake }
 func (s *testTreeSource) Take() filewatch.Hints { return s.hints }
+func (s *testTreeSource) Live() bool            { return !s.silent.Load() }
+func (s *testTreeSource) Doubt()                { s.doubts.Add(1) }
+func (s *testTreeSource) Close()                { s.closed.Add(1) }
 
 // Catches: what the system reports is never taken, so with full checks ten minutes apart an edit is seen ten minutes late.
 func TestReportLeadsToALook(t *testing.T) {

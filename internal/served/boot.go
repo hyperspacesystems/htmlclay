@@ -96,6 +96,8 @@ type config struct {
 	serviceEvents func(ctx context.Context, page pagecall.Ref, send func(line []byte) bool)
 	// internalDir is the app's own data folder (Options.InternalDir).
 	internalDir string
+	// logf writes to the app's log (Options.Logf).
+	logf func(format string, args ...any)
 	// events is the process's one frame stream: every root's commits and
 	// watcher observations land in it, and the control listener reads it.
 	events *eventRing
