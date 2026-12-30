@@ -111,7 +111,7 @@ func newestVersionFiles(baseDir, name string) ([]string, error) {
 	if err := AssertVersionsChain(baseDir, dir); err != nil {
 		return nil, nil
 	}
-	entries, err := os.ReadDir(dir)
+	entries, err := readDir(dir)
 	if err != nil {
 		return nil, nil
 	}

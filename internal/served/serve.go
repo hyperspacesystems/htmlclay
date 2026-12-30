@@ -627,7 +627,7 @@ func (s *rootServer) serveDirListing(w http.ResponseWriter, r *http.Request, dir
 // readListingEntries reads a folder the way fs.readdir answers: libuv sorts the
 // entries by name with strcmp, so the listing is in name order too.
 func readListingEntries(dirPath string) ([]listingEntry, error) {
-	raw, err := os.ReadDir(dirPath)
+	raw, err := readDir(dirPath)
 	if err != nil {
 		return nil, err
 	}

@@ -359,7 +359,7 @@ func newestVersionIn(baseDir, versionsDir, base string) string {
 	if err := assertRealDirChain(canonical, chain); err != nil {
 		return ""
 	}
-	entries, err := os.ReadDir(dir)
+	entries, err := readDir(dir)
 	if err != nil {
 		return ""
 	}

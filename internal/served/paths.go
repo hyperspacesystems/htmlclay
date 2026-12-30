@@ -337,7 +337,7 @@ func (r *consentRegistry) walk(dir string, depth int, count *int, found *[]strin
 	if depth > maxConsentDepth || *count >= maxConsentEntries {
 		return
 	}
-	entries, err := os.ReadDir(dir)
+	entries, err := readDir(dir)
 	if err != nil {
 		return
 	}

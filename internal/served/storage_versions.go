@@ -264,7 +264,7 @@ type versionPlan struct {
 func planVersionName(dir string, candidateDate time.Time) versionPlan {
 	plan := versionPlan{stamp: GenerateTimestamp(candidateDate)}
 
-	names, err := os.ReadDir(dir)
+	names, err := readDir(dir)
 	if err != nil {
 		return plan
 	}
@@ -388,14 +388,7 @@ func writeAndSync(handle *os.File, content []byte) error {
 // fsyncDir fsyncs a directory so a freshly linked/renamed entry survives a
 // crash. Best-effort: unsupported on some platforms, and never allowed to fail
 // a save.
-func fsyncDir(dir string) {
-	handle, err := os.Open(dir)
-	if err != nil {
-		return
-	}
-	handle.Sync()
-	handle.Close()
-}
+func fsyncDir(dir string) { _ = syncDirectory(dir) }
 
 // PublishRecoveredCopy writes a recovered copy under .hyperclay/recovered/,
 // refusing a path that escapes or names anything but a document.
@@ -473,7 +466,7 @@ func moveHistoryPath(baseDir, store, fromBase, toBase string, isDir bool) error 
 	if !isDir {
 		return moveHistoryFiles(from, to)
 	}
-	children, err := os.ReadDir(from)
+	children, err := readDir(from)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			return nil
@@ -513,7 +506,7 @@ func moveHistoryDir(from, to string) error {
 // the same name (notes/ beside notes.html), which did not move. Files to already
 // holds are set aside first.
 func moveHistoryFiles(from, to string) error {
-	entries, err := os.ReadDir(from)
+	entries, err := readDir(from)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			return nil
@@ -551,7 +544,7 @@ func setAsideHistory(dir string) error {
 // setAsideHistoryFiles is setAsideHistory for the files directly in dir only,
 // leaving the history directories of the documents inside a folder of that name.
 func setAsideHistoryFiles(dir string) error {
-	entries, err := os.ReadDir(dir)
+	entries, err := readDir(dir)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			return nil
@@ -803,7 +796,7 @@ func PruneSiteVersions(baseDir, siteVersionsDir string, now time.Time, obs *Vers
 		return pruneRefused(obs, siteVersionsDir, err)
 	}
 
-	names, err := os.ReadDir(siteVersionsDir)
+	names, err := readDir(siteVersionsDir)
 	if err != nil {
 		return empty
 	}
@@ -922,7 +915,7 @@ func PruneAllVersions(baseDir string, now time.Time, obs *VersionObserver) Prune
 
 	var walk func(dir string)
 	walk = func(dir string) {
-		entries, err := os.ReadDir(dir)
+		entries, err := readDir(dir)
 		if err != nil {
 			return
 		}
@@ -981,7 +974,7 @@ func recentVersionsHold(dir, content string) bool {
 // recentVersionHolding is the name of the newest of those few versions that
 // holds exactly content, or "" when none does.
 func recentVersionHolding(dir, content string) string {
-	entries, err := os.ReadDir(dir)
+	entries, err := readDir(dir)
 	if err != nil {
 		return ""
 	}

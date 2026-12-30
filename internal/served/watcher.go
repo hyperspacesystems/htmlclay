@@ -917,7 +917,7 @@ func (w *rootWatcher) judgePage(report watchReport) bool {
 	if report.event != "change" {
 		return true
 	}
-	stored, err := os.ReadFile(path)
+	stored, err := readPage(path)
 	news := !report.touched || err == nil && w.differs != nil && w.differs(report.rel, stored)
 	if !settled() {
 		return false

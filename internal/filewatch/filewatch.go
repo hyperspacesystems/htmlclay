@@ -241,24 +241,3 @@ func inTrashPath(path string) bool {
 		strings.Contains(slashed, "/.Trash-") ||
 		strings.Contains(low, "/$recycle.bin/")
 }
-
-// windowsOverlappedRecovery decides how watch_windows recovers after a
-// GetOverlappedResult error: always close and re-open the folder handle after a
-// settle (never continuing without arming a settle timer), and mark overflow on
-// ERROR_NOTIFY_ENUM_DIR so the post-settle inspect emits Changed even when the
-// file's metadata stamp looks unchanged.
-type windowsOverlappedRecovery struct {
-	closeDir       bool
-	reopenAfter    bool
-	markOverflow   bool
-	armSettleTimer bool
-}
-
-func planWindowsOverlappedError(isOverflow bool) windowsOverlappedRecovery {
-	return windowsOverlappedRecovery{
-		closeDir:       true,
-		reopenAfter:    true,
-		markOverflow:   isOverflow,
-		armSettleTimer: true,
-	}
-}

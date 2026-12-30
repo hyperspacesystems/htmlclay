@@ -300,7 +300,7 @@ func (h *commitHost) emptyTrash() structureResult {
 	if !info.IsDir() {
 		return structureAnswer(0, &os.PathError{Op: "lstat", Path: trash, Err: errTrashNotFolder})
 	}
-	names, err := os.ReadDir(trash)
+	names, err := readDir(trash)
 	if err != nil {
 		return structureAnswer(0, err)
 	}
@@ -481,7 +481,7 @@ func copyStructure(from, to string) error {
 		if err := os.Chmod(to, mode); err != nil {
 			return err
 		}
-		names, err := os.ReadDir(from)
+		names, err := readDir(from)
 		if err != nil {
 			return err
 		}
@@ -581,7 +581,7 @@ func copyTreeExclusive(from, to string) error {
 	if err := os.Mkdir(to, info.Mode().Perm()); err != nil {
 		return err
 	}
-	names, err := os.ReadDir(from)
+	names, err := readDir(from)
 	if err != nil {
 		return err
 	}

@@ -6,7 +6,6 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -65,7 +64,7 @@ func TestHostFollowsTheSystemsReports(t *testing.T) {
 			t.Fatal("the edit was not reported in 10 seconds")
 		}
 	}
-	if err := os.Rename(dir, dir+" away"); err != nil {
+	if err := renameSoon(t, dir, dir+" away"); err != nil {
 		t.Fatal(err)
 	}
 	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(20 * time.Millisecond) {
@@ -78,6 +77,22 @@ func TestHostFollowsTheSystemsReports(t *testing.T) {
 		if time.Now().After(deadline) {
 			t.Fatal("the app's log does not say that the folder is gone")
 		}
+	}
+}
+
+// renameSoon tries for a second. Right after an outside edit HTML Clay keeps a copy of the page in its folder, and Windows
+// refuses to rename the folder until the copy is written.
+func renameSoon(t *testing.T, from, to string) error {
+	t.Helper()
+	for tries := 0; ; tries++ {
+		err := os.Rename(from, to)
+		if err == nil || tries == 100 {
+			if tries > 0 {
+				t.Logf("%s: refused %d times", filepath.Base(from), tries)
+			}
+			return err
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 }
 
@@ -278,9 +293,6 @@ func TestServedFolderThatAppearsLater(t *testing.T) {
 // Somebody moves a folder out, edits a page in it and moves it back, all before the watcher looks. Catches: the folder looks
 // the same as before, so the edit is found by the next full check, up to an hour later.
 func TestFolderThatCameBackBeforeAnybodyLooked(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("a folder listing on Windows carries no change time")
-	}
 	site := controlTestRoot(t, "root-a")
 	watcherWrite(t, site.baseDir, "area/deep/page.html", "<p>one</p>")
 	watcher := site.watcher
@@ -361,10 +373,13 @@ func TestFolderThatKeepsChangingRests(t *testing.T) {
 	base := time.Now()
 	watcher.fullAt = base.Add(time.Hour)
 	report := filewatch.Hints{Folders: map[string]bool{"dist": false}}
-	watcher.takeHints(report)
-	turnAt(watcher, base)
-	dist := watcher.folders["dist"]
-	rest := dist.restUntil.Sub(base)
+	dist, rest := watcher.folders["dist"], time.Duration(0)
+	// On Windows the clock moves in steps of half a millisecond, and a listing can fall between two.
+	for tries := 0; tries < 1000 && rest <= 0; tries++ {
+		watcher.takeHints(report)
+		turnAt(watcher, base)
+		rest = dist.restUntil.Sub(base)
+	}
 	if rest < time.Millisecond || rest > watchBusyMax {
 		t.Fatalf("a folder of 1,000 files rests %v", rest)
 	}

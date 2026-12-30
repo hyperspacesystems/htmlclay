@@ -18,11 +18,9 @@ import "os"
 // both halves of that. The only fix for the save path is to stop holding a handle
 // on a file we intend to replace; sharing mode cannot rescue it.
 //
-// Because of that limit nothing calls this any more: live-sync's identity anchor
-// was the one caller and now goes through platform.Anchor, which holds no handle
-// on Windows at all. It stays because its tests are the measurement the Anchor
-// comments cite, and because the warning above is worth having written down
-// somewhere before the next person reaches for a long-lived handle.
+// Because of that limit live-sync's identity anchor goes through platform.Anchor,
+// which holds no handle on Windows at all. What is opened here is a folder, for as
+// long as it is listed or flushed: with os.Open nobody could rename it meanwhile.
 func OpenShared(path string) (*os.File, error) {
 	return openShared(path)
 }

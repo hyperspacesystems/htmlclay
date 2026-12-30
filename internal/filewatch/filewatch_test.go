@@ -185,7 +185,7 @@ func TestWatchFollowsRenameAndStopsAtTrashOrDelete(t *testing.T) {
 // a newly located file without firing a spurious event on switch, hears saves
 // at that new file, and Close wakes the OS wait immediately and closes Events.
 // Bugs that fail it: SetPath leaving the old stamp so the switch fires Changed
-// before any edit, or Close hanging in Kevent/Poll/WaitForMultipleObjects.
+// before any edit, or Close hanging in Kevent, Poll or the drive.
 func TestWatchSetPathAndCloseEndCleanly(t *testing.T) {
 	dir := t.TempDir()
 	first := canonicalWatchPath(filepath.Join(dir, "a.htmlclay"))
@@ -228,22 +228,5 @@ func TestWatchSetPathAndCloseEndCleanly(t *testing.T) {
 	}
 	if _, ok := <-w.Events(); ok {
 		t.Fatal("Events channel stayed open after Close")
-	}
-}
-
-// TestWindowsOverlappedErrorRecoveryPlan guards watch_windows's recovery after
-// a GetOverlappedResult error (including ERROR_NOTIFY_ENUM_DIR): the loop must
-// arm a settle timer to re-open the folder handle instead of continuing with a
-// closed handle and an infinite wait, and buffer overflow must flag overflow so
-// inspectWindows emits Changed. Bug that fails it: closing dirHandle and
-// continuing without arming settle, or dropping notifyOverflow.
-func TestWindowsOverlappedErrorRecoveryPlan(t *testing.T) {
-	overflow := planWindowsOverlappedError(true)
-	if !overflow.closeDir || !overflow.reopenAfter || !overflow.markOverflow || !overflow.armSettleTimer {
-		t.Fatalf("overflow recovery = %+v, want closeDir+reopenAfter+markOverflow+armSettleTimer", overflow)
-	}
-	gone := planWindowsOverlappedError(false)
-	if !gone.closeDir || !gone.reopenAfter || gone.markOverflow || !gone.armSettleTimer {
-		t.Fatalf("folder-error recovery = %+v, want closeDir+reopenAfter+armSettleTimer without overflow", gone)
 	}
 }

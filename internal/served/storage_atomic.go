@@ -110,7 +110,7 @@ func tempStem(base string) string {
 
 // syncDirectory fsyncs a directory so a rename into it survives a crash.
 func syncDirectory(dir string) error {
-	handle, err := os.Open(dir)
+	handle, err := platform.OpenShared(dir)
 	if err != nil {
 		return err
 	}

@@ -153,7 +153,7 @@ func isoTimestamp(ms int64) string {
 // name carries a zone), so two versions written either side of a DST fall-back
 // still order correctly.
 func listVersionEntries(dir string, recovered bool) []versionHistoryEntry {
-	raw, err := os.ReadDir(dir)
+	raw, err := readDir(dir)
 	if err != nil {
 		return nil
 	}
