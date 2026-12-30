@@ -1,17 +1,21 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"mime/multipart"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"path"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/panphora/htmlclay/internal/appcore"
 	"github.com/panphora/htmlclay/internal/service"
@@ -420,6 +424,36 @@ func TestM3DashboardFolders(t *testing.T) {
 		if status != http.StatusServiceUnavailable || !strings.Contains(body, "service-unavailable") {
 			t.Fatalf("a write route for the folder = %d %s, want the service's own unavailable error", status, body)
 		}
+
+		// The watcher waits a second before it reports a file, so of one that is gone at once only the upload can tell.
+		if status, body = folderUpload(t, c, served.ID, "", "photo", true, "photo.png"); status != http.StatusOK {
+			t.Fatalf("uploading photo.png = %d %s", status, body)
+		}
+		if err := os.Remove(filepath.Join(dir, "photo.png")); err != nil {
+			t.Fatal(err)
+		}
+		events := httptest.NewServer(a.served.ControlHandler("secret"))
+		defer events.Close()
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		r, err := http.NewRequestWithContext(ctx, http.MethodGet, events.URL+"/v1/events?since="+a.served.Epoch()+":0", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.Header.Set("Authorization", "Bearer secret")
+		res, err := http.DefaultClient.Do(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		for lines := bufio.NewScanner(res.Body); ; {
+			if !lines.Scan() {
+				t.Fatal("the dashboard's list is not told of an upload")
+			}
+			if strings.Contains(lines.Text(), `"rel":"photo.png","size":5`) {
+				break
+			}
+		}
 	})
 
 	t.Run("an upload lands in a trusted folder, keeps unknown provenance doubt, and never replaces a file", func(t *testing.T) {
@@ -467,6 +501,7 @@ func TestM3DashboardFolders(t *testing.T) {
 		if data, err := os.ReadFile(filepath.Join(dir, "hello-2.htmlclay")); err != nil || string(data) != "<!doctype html><p>second</p>" {
 			t.Fatalf("the second upload = %q, %v", data, err)
 		}
+
 	})
 
 	t.Run("an upload with a hidden name or no token is refused", func(t *testing.T) {

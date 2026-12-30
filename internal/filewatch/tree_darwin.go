@@ -8,6 +8,7 @@ import (
 	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -88,8 +89,8 @@ func watchMac(root string, o TreeOptions, pace macPace, system macSystem) (*Tree
 	if err := unix.Statfs(real, &disk); err != nil {
 		return nil, err
 	}
-	if disk.Flags&unix.MNT_LOCAL == 0 {
-		return nil, fmt.Errorf("%w, because it is on a network drive (%s)", ErrNoReports, unix.ByteSliceToString(disk.Fstypename[:]))
+	if kind := unix.ByteSliceToString(disk.Fstypename[:]); disk.Flags&unix.MNT_LOCAL == 0 || !reportingDisk(kind) {
+		return nil, fmt.Errorf("%w, because it is on a network drive or another disk that macOS does not watch (%s)", ErrNoReports, kind)
 	}
 	canary := o.Canary
 	if canary != "" {
@@ -109,6 +110,12 @@ func watchMac(root string, o TreeOptions, pace macPace, system macSystem) (*Tree
 	err = m.open(pace.first)
 	go m.tend(err)
 	return m.tree, nil
+}
+
+// reportingDisk leaves out a server or cloud drive that is mounted as if it were local: what others change there is never
+// reported, and the canary, which is on this Mac's own disk, would not tell.
+func reportingDisk(kind string) bool {
+	return slices.Contains([]string{"apfs", "hfs", "exfat", "msdos"}, kind)
 }
 
 // diskPath is a folder's path without links and spelled as on the disk. Reading the folder first also has macOS ask the
@@ -202,6 +209,9 @@ func (m *macTree) prove() error {
 		return fmt.Errorf("the folder was moved and is now %s", real)
 	}
 	if m.canary == "" {
+		m.mu.Lock()
+		m.heard = time.Now()
+		m.mu.Unlock()
 		return nil
 	}
 	for _, limit := range m.pace.answer {
@@ -322,13 +332,13 @@ func (m *macTree) report(paths []string, flags []uint32) {
 	for i, path := range paths {
 		rel, inside := below(real, path)
 		switch {
+		case flags[i]&flagLost != 0:
+			m.tree.noteAll()
 		case m.canary != "" && isBelow(m.canary, path):
 			poke(m.chirped)
 		case flags[i]&flagRootMoved != 0:
 			m.tree.noteAll()
 			poke(m.moved)
-		case flags[i]&flagLost != 0:
-			m.tree.noteAll()
 		case !inside:
 			m.tree.note("", true)
 		case !m.skip(rel):

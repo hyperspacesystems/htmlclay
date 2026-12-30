@@ -440,6 +440,9 @@ func (d *dashboardApp) upload(w http.ResponseWriter, r *http.Request, id string)
 				}
 			}
 		}
+		if folder.served {
+			d.a.served.Announce(folder.id, relPath, info)
+		}
 		uploaded = append(uploaded, item)
 	}
 	writeDashboardJSON(w, http.StatusOK, map[string]any{"uploaded": uploaded})

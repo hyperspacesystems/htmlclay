@@ -523,6 +523,17 @@ func (h *Host) controlRootList() []*controlRoot {
 	return sites
 }
 
+// Announce tells the dashboard's list of a file the app itself just wrote into a served folder, a second before the watcher
+// is sure of it. The watcher's own report follows and changes nothing in the list.
+func (h *Host) Announce(rootID, rel string, info fs.FileInfo) {
+	if h == nil {
+		return
+	}
+	if root, ok := h.controlRoot(rootID); ok && !watcherIgnored(rel) {
+		root.events.changeFrame(rootID, "add", rel, kv{Key: "size", Value: info.Size()}, kv{Key: "mtime", Value: info.ModTime().UnixMilli()})
+	}
+}
+
 func (h *Host) Epoch() string {
 	return h.cfg.events.epoch
 }
@@ -551,8 +562,13 @@ func (h *Host) Close() {
 		h.stopSweep = nil
 	}
 	roots := append([]*rootServer(nil), h.roots...)
+	// Together, because each may wait a second for a system that does not answer.
+	var stopping sync.WaitGroup
 	for _, root := range roots {
-		root.control.watcher.stop()
+		stopping.Go(root.control.watcher.stop)
+	}
+	stopping.Wait()
+	for _, root := range roots {
 		if root.wire != nil {
 			root.wire.Shutdown()
 		}

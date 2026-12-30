@@ -1,6 +1,7 @@
 package served
 
 import (
+	"fmt"
 	"path/filepath"
 	"strings"
 	"time"
@@ -41,7 +42,7 @@ func (w *rootWatcher) useReports(internalDir string) {
 		tree, err := filewatch.WatchTree(w.baseDir, filewatch.TreeOptions{
 			Canary: canary,
 			Skip:   watcherIgnored,
-			Logf:   func(format string, args ...any) { w.logf("watch "+w.baseDir+": "+format, args...) },
+			Logf:   func(format string, args ...any) { w.logf("watch %s: %s", w.baseDir, fmt.Sprintf(format, args...)) },
 		})
 		if err != nil {
 			return nil, err
@@ -92,13 +93,16 @@ func (w *rootWatcher) slept() {
 	w.doubt()
 }
 
-// takeHints marks the folders a source named.
+// takeHints marks the folders a source named. A system that is overloaded loses reports again and again, so full checks for
+// that rest watchBusyCost times as long as the last one took.
 func (w *rootWatcher) takeHints(hints filewatch.Hints) {
-	if hints.All {
-		w.fullAt = time.Time{}
+	if hints.All || hints.Folders[""] {
+		if at := w.checkedAt.Add(min(watchBusyCost*w.took, watchPollMax)); at.Before(w.fullAt) {
+			w.fullAt = at
+		}
 	}
 	for rel, deep := range hints.Folders {
-		if !watcherIgnored(rel) {
+		if !watcherIgnored(rel) && !(rel == "" && deep) {
 			w.markKnown(rel, deep)
 		}
 	}

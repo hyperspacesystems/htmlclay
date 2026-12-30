@@ -130,9 +130,11 @@ type rootWatcher struct {
 	found   []watchReport
 	fullAt  time.Time
 	took    time.Duration
-	openAt  time.Time
-	viewed  bool
-	viewAt  time.Time
+	// checkedAt is when the last full check ended.
+	checkedAt time.Time
+	openAt    time.Time
+	viewed    bool
+	viewAt    time.Time
 	// missing is the open pages that were not there at the last look.
 	missing map[string]bool
 
@@ -256,7 +258,8 @@ func (w *rootWatcher) turn(now time.Time) time.Duration {
 	switch {
 	case !w.fullAt.After(now):
 		w.took = w.examine(now)
-		w.fullAt = time.Now().Add(fullCheckWait(w.took, w.informed(), viewed))
+		w.checkedAt = time.Now()
+		w.fullAt = w.checkedAt.Add(fullCheckWait(w.took, w.informed(), viewed))
 		w.viewAt = now.Add(w.took + watchViewed)
 	case viewed && !w.viewAt.After(now):
 		w.viewAt = now.Add(w.freshen(screen, now))

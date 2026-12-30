@@ -280,6 +280,7 @@ func TestTreeInDoubt(t *testing.T) {
 	mac := &macStandIn{}
 	pace := macPaceTest()
 	pace.doubt = 300 * time.Millisecond
+	pace.answer = []time.Duration{400 * time.Millisecond, 400 * time.Millisecond}
 	tree, _ := openTestTree(t, root, pace, mac.system())
 	settle(tree)
 	put(t, root, "page.html")
@@ -296,7 +297,7 @@ func TestTreeInDoubt(t *testing.T) {
 	settle(tree)
 	time.Sleep(pace.doubt)
 	tree.Doubt()
-	time.Sleep(200 * time.Millisecond)
+	time.Sleep(time.Second)
 	if opened, _, _ := mac.counts(); opened != 2 || !tree.Live() {
 		t.Fatalf("%d streams were opened, want 2: a stream that works was replaced", opened)
 	}
@@ -326,6 +327,7 @@ func TestTreeThatLostReports(t *testing.T) {
 		{real + "/area/", everythingBelow, Hints{Folders: map[string]bool{"area": true}}},
 		{real + "/", everythingBelow | daemonLost, Hints{All: true}},
 		{"/", everythingBelow | systemLost, Hints{All: true}},
+		{tree.system.(*macTree).canary + "/", everythingBelow | systemLost, Hints{All: true}},
 		{"/another/name/for/it/", 0, Hints{Folders: map[string]bool{"": true}}},
 	} {
 		mac.say([]string{said.path}, []uint32{said.flag})
@@ -406,5 +408,41 @@ func TestTreeOnAnIdleMac(t *testing.T) {
 	_, _, after := mac.counts()
 	if tests := after - before; tests < 1 || tests > 4 {
 		t.Fatalf("%d tests in 4 idle seconds with one due every 2 seconds, want 1 to 4", tests)
+	}
+}
+
+// Catches: the change number or the end of a stream is asked for without a time limit, so a daemon that hangs an hour after
+// the start holds up the app when it quits.
+func TestTreeWhenTheDaemonHangsLater(t *testing.T) {
+	mac := &macStandIn{}
+	pace := macPaceTest()
+	pace.first, pace.call, pace.silent = 200*time.Millisecond, 20*time.Millisecond, 50*time.Millisecond
+	tree, _ := openTestTree(t, t.TempDir(), pace, mac.system())
+	settle(tree)
+	hang := make(chan struct{})
+	mac.set(func() { mac.hang = hang })
+	time.Sleep(500 * time.Millisecond)
+
+	system := tree.system
+	tree.system = noSystem{}
+	closed := make(chan struct{})
+	go func() {
+		system.close()
+		close(closed)
+	}()
+	select {
+	case <-closed:
+	case <-time.After(2 * time.Second):
+		t.Error("closing waits for a daemon that hangs")
+	}
+	close(hang)
+	<-closed
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		if _, open, _ := mac.counts(); open == 0 {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the stream is still open")
+		}
 	}
 }

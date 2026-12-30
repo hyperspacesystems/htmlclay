@@ -118,6 +118,7 @@ test('the list follows what Go reports', async (t) => {
   go.push({ event: 'addDir', rel: 'made', size: 0, mtime: 1700000000000 });
   go.push({ event: 'add', rel: 'made/new.html', size: 5, mtime: 1700000000000 });
   go.push({ event: 'add', rel: 'link.html', link: true });
+  go.push({ event: 'add', rel: 'assets\\logo.html', size: 5, mtime: 1700000000000 });
   go.push({ event: 'change', rel: 'index.html', size: 7, mtime: 1700000000123 });
   go.push({ event: 'unlink', rel: 'sub/b.html' });
   go.push({ event: 'unlinkDir', rel: 'sub' });
@@ -133,6 +134,13 @@ test('the list follows what Go reports', async (t) => {
   assert.equal((await listed(s))[0].size, 7);
   go.push({ event: 'change', rel: 'index.html', link: true });
   await until(() => listed(s), (rows) => !paths(rows).includes('index.html'), 'a page that became a link leaves the list');
+
+  go.extra = [['assets\\logo.html', 'f', 5, 1700000000000]];
+  go.gap();
+  await until(() => listed(s), (rows) => paths(rows).includes('sub'), 'the list is loaded again');
+  assert.deepEqual(paths(await listed(s)), ['index.html', 'sub', 'sub/b.html'], 'a name with a backslash, which the dashboard cannot take, is left out');
+  go.push({ event: 'add', rel: 'again/deep/page.html', size: 5, mtime: 1700000000000 });
+  await until(() => listed(s), (rows) => paths(rows).join() === 'again,again/deep,again/deep/page.html,index.html,sub,sub/b.html', 'a folder that was made again is listed with its page');
 });
 
 // Catches: a list that stays as it was after Go lost changes, started again, or found the whole folder gone or back.
@@ -182,6 +190,7 @@ test('Go is told when a dashboard is open and which folder it shows', async (t) 
 
   dashboard.close();
   await until(views, (open) => open === '', 'the view ends with the dashboard');
+  assert.equal(followed(go)[0].since, 'e0000001:1', 'the list goes on from the last frame it heard');
   go.push({ event: 'add', rel: 'second.html', size: 5, mtime: 1700000000000 });
   await until(() => listed(s), (rows) => paths(rows).join() === 'first.html,index.html,second.html,sub,sub/b.html', 'no change was lost');
 });
@@ -256,11 +265,14 @@ test('commands not switched on answer 501, and a request must come through Go fo
 });
 
 test('a root Go stops serving leaves the workspace', async (t) => {
-  const { s } = await servedNotes(t);
+  const { s, go } = await servedNotes(t);
+  await listed(s);
+  await until(() => followed(go), (open) => open.length === 1, 'the list follows Go');
   assert.equal((await shell(s, '/api/roots')).body.length, 1);
   await call(s, 'POST', '/v1/roots', { body: { remove: ['notes'] } });
   assert.deepEqual((await shell(s, '/api/roots')).body, []);
   assert.equal((await shell(s, '/api/roots/notes/tree')).status, 404);
+  await until(() => followed(go), (open) => open.length === 0, 'nothing follows a folder that is not served');
 });
 
 test('a template preview comes through Go for the dashboard\'s cards', async (t) => {

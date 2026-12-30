@@ -6,10 +6,14 @@ const DOCUMENT = /\.(?:html|htmlclay)$/i;
 const HIDDEN = new Set(['node_modules', 'sites-versions', 'tailwindcss', '.trash', '.hyperclay']);
 const collator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
 
+const RELOAD_RETRY_MS = 1000;
+
+const parentOf = rel => rel.slice(0, Math.max(rel.lastIndexOf('/'), 0));
 const byPath = (a, b) => collator.compare(a.path, b.path);
 
 function visible(rel) {
-  return rel.split('/').every(part => part && !part.startsWith('.') && !HIDDEN.has(part));
+  // The dashboard refuses a whole list with a backslash in it, which a name can have on a Mac and on Linux.
+  return !rel.includes('\\') && rel.split('/').every(part => part && !part.startsWith('.') && !HIDDEN.has(part));
 }
 
 function entryOf(rel, isFolder, size, mtimeMs) {
@@ -62,7 +66,7 @@ class RootTree {
   async load() {
     const { cursor, entries } = await this.source.load();
     if (this.closed) return;
-    const rows = entries.map(([rel, kind, size, mtime]) => entryOf(rel, kind === 'd', size, mtime));
+    const rows = entries.filter(([rel]) => visible(rel)).map(([rel, kind, size, mtime]) => entryOf(rel, kind === 'd', size, mtime));
     // Kept in the order of the list: what is nearly sorted is sorted again ten times faster.
     this.entries = new Map(rows.sort(byPath).map(entry => [entry.path, entry]));
     this.touched();
@@ -96,21 +100,28 @@ class RootTree {
   }
 
   take(frame) {
-    if (frame.type !== 'change') {
-      this.reload().catch(error => console.error(`[workspace] listing ${this.root.id}: ${error.message}`));
-      return;
-    }
+    if (frame.type !== 'change') return this.catchUp();
     const { event, rel, size, mtime, link } = frame;
     this.cursor = frame.cursor;
+    if (!visible(rel)) return;
     if (event === 'unlink' || event === 'unlinkDir' || link) {
       if (!this.entries.delete(rel)) return;
     } else if (mtime !== undefined) {
       const entry = entryOf(rel, event === 'addDir', size, mtime);
       if (event !== 'change' && sameEntry(entry, this.entries.get(rel))) return;
       this.entries.set(rel, entry);
+      // A folder the dashboard removed and something made again at once is still the same folder to the host.
+      for (let dir = parentOf(rel); dir && !this.entries.has(dir); dir = parentOf(dir)) this.entries.set(dir, entryOf(dir, true, 0, mtime));
     }
     this.touched();
     this.changed(this.root.id, rel);
+  }
+
+  catchUp() {
+    this.reload().catch(error => {
+      console.error(`[workspace] listing ${this.root.id}: ${error.message}`);
+      if (!this.closed) setTimeout(() => this.catchUp(), RELOAD_RETRY_MS).unref();
+    });
   }
 
   touched() {

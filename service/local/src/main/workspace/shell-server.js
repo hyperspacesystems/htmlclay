@@ -20,9 +20,10 @@ const fold = text => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLoc
 const ENTRY_TTL_MS = 60_000;
 
 // Every `changed` makes an open dashboard ask for the whole list again, so the next one waits at
-// least this long, and at least CHANGED_COST times what the last list took to make.
+// least this long, and at least CHANGED_COST times what the last list took to make, up to CHANGED_MAX_MS.
 const CHANGED_MS = 35;
 const CHANGED_COST = 20;
+const CHANGED_MAX_MS = 2000;
 
 // What serveApi answers for a path under /api/ that no route takes.
 const NOT_AN_API_ROUTE = Symbol('not an api route');
@@ -168,7 +169,7 @@ function createShellServer({ authority, rootPool, treeSourceFor, settings, appVe
       indexes.get(rootId)?.update(rel);
     }
     if (changedTimer) return;
-    const rested = changedAt + CHANGED_COST * (trees.get(rootId)?.answerMs ?? 0) - performance.now();
+    const rested = changedAt + Math.min(CHANGED_COST * (trees.get(rootId)?.answerMs ?? 0), CHANGED_MAX_MS) - performance.now();
     changedTimer = setTimeout(() => {
       changedTimer = null;
       changedAt = performance.now();

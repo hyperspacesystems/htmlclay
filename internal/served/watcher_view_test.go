@@ -203,9 +203,21 @@ func TestWatcherViewKeepsTheListFresh(t *testing.T) {
 	watcher.took = time.Second
 	watcher.fullAt = base.Add(time.Hour)
 
+	woken := func(what string) {
+		t.Helper()
+		select {
+		case <-watcher.wake:
+		default:
+			t.Errorf("the watcher sleeps on after %s", what)
+		}
+	}
 	closeList := watcher.watchList()
+	woken("a dashboard opened")
 	watcher.showFolder("shown")
-	turnAt(watcher, base)
+	woken("a folder was opened in it")
+	if wait := turnAt(watcher, base); wait > watchViewed+time.Second {
+		t.Errorf("with a dashboard open the next look is %v away", wait)
+	}
 	watcherWrite(t, site.baseDir, "area/deep/new.html", "<p>new</p>")
 	watcherWrite(t, site.baseDir, "shown/page.html", "<p>two!</p>")
 	watcherWrite(t, site.baseDir, "other/page.html", "<p>two!</p>")

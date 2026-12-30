@@ -48,7 +48,10 @@ func TestHostFollowsTheSystemsReports(t *testing.T) {
 	control := handler.(*rootServer).control
 	host.Start()
 
-	_, unsupported := filewatch.WatchTree(dir, filewatch.TreeOptions{Skip: watcherIgnored, Logf: t.Logf})
+	tree, unsupported := filewatch.WatchTree(dir, filewatch.TreeOptions{Skip: watcherIgnored, Logf: t.Logf})
+	if tree != nil {
+		tree.Close()
+	}
 	mu.Lock()
 	explained := strings.Contains(said.String(), filewatch.ErrNoReports.Error())
 	mu.Unlock()
@@ -73,6 +76,28 @@ func TestHostFollowsTheSystemsReports(t *testing.T) {
 		}
 		if time.Now().After(deadline) {
 			t.Fatal("the app's log does not say that the folder is gone")
+		}
+	}
+}
+
+// A Mac that is overloaded loses reports many times a second. Catches: a large folder is checked in full each time, one check
+// after the other, on a computer that is too busy already; or the first loss waits for the next full check.
+func TestLostReportsDoNotKeepTheDiskBusy(t *testing.T) {
+	site := controlTestRoot(t, "root-a")
+	watcher := site.watcher
+	watcher.learn()
+	for _, lost := range []filewatch.Hints{{All: true}, {Folders: map[string]bool{"": true}}} {
+		now := time.Now()
+		watcher.took = 400 * time.Millisecond
+		watcher.checkedAt, watcher.fullAt = now.Add(-time.Minute), now.Add(time.Hour)
+		watcher.takeHints(lost)
+		if watcher.fullAt.After(now) {
+			t.Errorf("%+v: the first full check waits %v", lost, watcher.fullAt.Sub(now))
+		}
+		watcher.checkedAt, watcher.fullAt = now, now.Add(time.Hour)
+		watcher.takeHints(lost)
+		if rest := watcher.fullAt.Sub(now); rest != 4*time.Second || len(watcher.dirty) != 0 {
+			t.Errorf("%+v: the next full check comes after %v, want 4s; folders to look at now: %v", lost, rest, watcher.dirty)
 		}
 	}
 }
