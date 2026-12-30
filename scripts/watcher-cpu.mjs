@@ -52,6 +52,20 @@ function appProcesses(pid) {
   return app;
 }
 
+// After its start the app reads every HTML file once, for the offline copies: 90 seconds for 10,000 of them on Windows.
+async function startWork(product) {
+  const start = performance.now();
+  for (;;) {
+    const before = appProcesses(product.pid);
+    const at = performance.now();
+    await wait(20);
+    const spent = appProcesses(product.pid).reduce((sum, p) => sum + p.seconds - (before.find((b) => b.pid === p.pid)?.seconds ?? 0), 0);
+    const passed = (performance.now() - start) / 1000;
+    if (spent / (performance.now() - at) * 1e5 < limit * 2) return console.log(`the work after the start was over within ${passed.toFixed(0)}s`);
+    if (passed > 300) return console.log('the app is still busy 5 minutes after its start');
+  }
+}
+
 const verdicts = [];
 async function measure(product, name) {
   const before = appProcesses(product.pid);
@@ -145,6 +159,7 @@ try {
   }
   product = await startProduct({ bin, root, name: 'cpu', log: path.join(os.tmpdir(), `watcher-cpu-${process.pid}.log`) });
   await wait(settle);
+  await startWork(product);
   await measure(product, 'before the dashboard');
   if (withDashboard) {
     dashboard = await openDashboard(product);

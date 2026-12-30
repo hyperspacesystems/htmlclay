@@ -20,6 +20,7 @@ test('changes lost during a reconcile are reconciled again', async () => {
     _onHostGap: engineWatcher._onHostGap,
     async reconcileAll() {
       reconciles += 1;
+      if (reconciles > 5) throw new Error('it compares again and again');
       if (reconciles === 1) this._onHostGap();
     },
   };
