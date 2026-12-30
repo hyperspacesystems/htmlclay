@@ -52,17 +52,19 @@ function appProcesses(pid) {
   return app;
 }
 
-// After its start the app reads every HTML file once, for the offline copies: 90 seconds for 10,000 of them on Windows.
+// After its start the app reads every HTML file once, for the offline copies: 90 seconds for 10,000 of them on Windows, with
+// breaks. So it is over when a whole minute was quiet.
 async function startWork(product) {
   const start = performance.now();
-  for (;;) {
+  for (let quiet = 0; ;) {
     const before = appProcesses(product.pid);
     const at = performance.now();
     await wait(20);
     const spent = appProcesses(product.pid).reduce((sum, p) => sum + p.seconds - (before.find((b) => b.pid === p.pid)?.seconds ?? 0), 0);
     const passed = (performance.now() - start) / 1000;
-    if (spent / (performance.now() - at) * 1e5 < limit * 2) return console.log(`the work after the start was over within ${passed.toFixed(0)}s`);
-    if (passed > 300) return console.log('the app is still busy 5 minutes after its start');
+    quiet = spent / (performance.now() - at) * 1e5 < limit * 2 ? quiet + 1 : 0;
+    if (quiet === 3) return console.log(`the work after the start was over within ${passed.toFixed(0)}s`);
+    if (passed > 600) return console.log('the app is still busy 10 minutes after its start');
   }
 }
 
@@ -71,6 +73,7 @@ async function measure(product, name) {
   const before = appProcesses(product.pid);
   const start = performance.now();
   await wait(seconds);
+  const waited = (performance.now() - start) / 1000;
   const after = appProcesses(product.pid);
   const elapsed = (performance.now() - start) / 1000;
   const same = before.map((p) => p.pid).sort().join() === after.map((p) => p.pid).sort().join();
@@ -78,7 +81,7 @@ async function measure(product, name) {
   const percent = (sum(after) - sum(before)) / elapsed * 100;
   const each = after.map((p) => `${p.name} ${(p.seconds - (before.find((b) => b.pid === p.pid)?.seconds ?? 0)).toFixed(2)} s`).join(', ');
   // A virtual machine on a busy computer stands still for minutes, and what it does then costs more than it says.
-  if (elapsed > seconds * 1.2) throw new Error(`${seconds} seconds took ${elapsed.toFixed(0)}: this computer is too busy to measure on`);
+  if (waited > seconds * 1.2) throw new Error(`${seconds} seconds took ${waited.toFixed(0)}: this computer is too busy to measure on`);
   const pass = percent < limit && same && after.length > (withDashboard ? 1 : 0);
   verdicts.push(pass);
   console.log(`watcher-cpu ${process.platform} files=${files} folders=${folders} ${name}: ${percent.toFixed(3)}% of one core over ${elapsed.toFixed(0)}s (${each})${same ? '' : ', a process started or ended'} ${pass ? 'PASS' : 'FAIL'}`);
