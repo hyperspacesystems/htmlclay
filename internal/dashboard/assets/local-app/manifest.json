@@ -3,7 +3,7 @@
   "protocol": 1,
   "package": "0.22.0",
   "entry": {
-    "javascript": "main-RSSPYRXG.js",
+    "javascript": "main-HWBZPBX3.js",
     "css": [
       "main-HGFNNUMH.css"
     ]
@@ -60,9 +60,9 @@
       "sha256": "ace7881c7e4913d1978907528cf2397a56ad51d7d459965d380830496130e853"
     },
     {
-      "path": "main-RSSPYRXG.js",
-      "bytes": 1976217,
-      "sha256": "5c26f9f2dc9fa2bc1638ff4e5fb0b97f4a1cd46d108d4b7d8d73862b21fa9c9b"
+      "path": "main-HWBZPBX3.js",
+      "bytes": 1977697,
+      "sha256": "09aae6edf5adcd7bdd6d6f5f21346c5ad1da28ff41399c3a6f707665387fafa9"
     }
   ]
 }
