@@ -25,14 +25,17 @@ func TestServedFolderCanBeRenamed(t *testing.T) {
 	top := filepath.Join(t.TempDir(), "My web pages")
 	dir := filepath.Join(top, "Site of the month", "Home page")
 	edits := 0
-	edit := func(dir string) {
+	both := []string{"page.html", "closed.html"}
+	// An edit in an open page leads to a look at its folder, so only an edit in the other one needs a report.
+	closed := both[1:]
+	edit := func(dir string, names []string) {
 		t.Helper()
 		edits++
-		for _, name := range []string{"page.html", "closed.html"} {
+		for _, name := range names {
 			watcherWrite(t, dir, name, fmt.Sprintf("<p>edit %0*d</p>", edits, edits))
 		}
 	}
-	edit(dir)
+	edit(dir, both)
 	var gone atomic.Int32
 	host := NewHost(Options{
 		Assets:          assets.ProductFS(),
@@ -64,14 +67,14 @@ func TestServedFolderCanBeRenamed(t *testing.T) {
 			}
 		}
 	}
-	reported := func(what string, act func()) {
+	reported := func(what string, names []string, act func()) {
 		t.Helper()
 		before := len(watcherHeard(t, control.events))
 		act()
 		until(what, func() bool {
 			heard := watcherHeard(t, control.events)
 			heard = heard[min(before, len(heard)):]
-			return slices.Contains(heard, "change page.html") && slices.Contains(heard, "change closed.html")
+			return !slices.ContainsFunc(names, func(name string) bool { return !slices.Contains(heard, "change "+name) })
 		})
 	}
 	ren := func(path, name string) error {
@@ -97,21 +100,21 @@ func TestServedFolderCanBeRenamed(t *testing.T) {
 			t.Fatalf("%s: %v", test.name, err)
 		}
 		until(test.name+" went and HTML Clay does not know", func() bool { return gone.Load() > before })
-		edit(filepath.Join(aside, strings.TrimPrefix(dir, test.folder)))
-		reported(test.name+" is back with an edit", func() {
+		edit(filepath.Join(aside, strings.TrimPrefix(dir, test.folder)), both)
+		reported(test.name+" is back with an edit", both, func() {
 			if err := test.rename(t, aside, test.folder); err != nil {
 				t.Fatalf("%s, back: %v", test.name, err)
 			}
 		})
-		reported("an edit after "+test.name+" came back", func() { edit(dir) })
+		reported("an edit after "+test.name+" came back", closed, func() { edit(dir, closed) })
 	}
 
 	for _, folder := range []string{dir, filepath.Dir(dir)} {
 		if err := ren(folder, strings.ToUpper(filepath.Base(folder))); err != nil {
 			t.Fatalf("other letter case: %v", err)
 		}
-		reported("an edit after "+folder+" was given capitals", func() { edit(dir) })
-		reported("a second one, which no check after the rename can find", func() { edit(dir) })
+		reported("an edit after "+folder+" was given capitals", both, func() { edit(dir, both) })
+		reported("a second one, which no check after the rename can find", closed, func() { edit(dir, closed) })
 	}
 
 	before := gone.Load()
@@ -119,7 +122,7 @@ func TestServedFolderCanBeRenamed(t *testing.T) {
 		t.Fatalf("delete: %v", err)
 	}
 	until("the folder was deleted and HTML Clay does not know", func() bool { return gone.Load() > before })
-	reported("the folder was made again", func() { edit(dir) })
+	reported("the folder was made again", both, func() { edit(dir, both) })
 	for _, heard := range watcherHeard(t, control.events) {
 		if strings.HasPrefix(heard, "unlink") {
 			t.Errorf("a folder that went was reported as %s", heard)
