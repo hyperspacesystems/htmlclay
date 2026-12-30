@@ -18,10 +18,12 @@ static FSEventStreamRef stream_open(char **paths, int n, uintptr_t handle, dispa
 	CFMutableArrayRef list = CFArrayCreateMutable(NULL, n, &kCFTypeArrayCallBacks);
 	for (int i = 0; i < n; i++) {
 		CFStringRef path = CFStringCreateWithFileSystemRepresentation(NULL, paths[i]);
-		if (path) {
-			CFArrayAppendValue(list, path);
-			CFRelease(path);
+		if (!path) {
+			CFRelease(list);
+			return NULL;
 		}
+		CFArrayAppendValue(list, path);
+		CFRelease(path);
 	}
 	FSEventStreamContext context = {0, (void *)handle, NULL, NULL, NULL};
 	FSEventStreamRef stream = FSEventStreamCreate(NULL, stream_report, &context, list, kFSEventStreamEventIdSinceNow, 0.05,

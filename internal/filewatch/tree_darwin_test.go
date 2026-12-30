@@ -196,13 +196,19 @@ func TestTreeNamesTheFolder(t *testing.T) {
 	settle(tree)
 
 	put(t, root, "node_modules", "x.js")
+	time.Sleep(300 * time.Millisecond)
+	if len(tree.Wake()) != 0 {
+		t.Error("a change in an ignored folder wakes the watcher")
+	}
 	put(t, root, "area", "page.html")
 	hints := hintsUntil(t, tree, "a page was written", names("area"))
 	put(t, root, "area", ".page.tmp")
 	move(t, filepath.Join(root, "area", ".page.tmp"), filepath.Join(root, "area", "page.html"))
-	hintsUntil(t, tree, "a page was saved by rename", names("area"))
-	if want := map[string]bool{"area": false}; hints.All || !maps.Equal(hints.Folders, want) {
-		t.Errorf("one edit was reported as %+v, want %v", hints, want)
+	renamed := hintsUntil(t, tree, "a page was saved by rename", names("area"))
+	for _, hints := range []Hints{hints, renamed} {
+		if want := map[string]bool{"area": false}; hints.All || !maps.Equal(hints.Folders, want) {
+			t.Errorf("one edit was reported as %+v, want %v", hints, want)
+		}
 	}
 	put(t, root, "new", "deeper", "page.html")
 	hintsUntil(t, tree, "a new folder", names(""))
@@ -317,7 +323,7 @@ func TestTreeThatLostReports(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const everythingBelow, daemonLost, systemLost = 0x1, 0x2, 0x4
+	const everythingBelow, daemonLost, systemLost, numbersWrapped = 0x1, 0x2, 0x4, 0x8
 	for _, said := range []struct {
 		path string
 		flag uint32
@@ -328,6 +334,7 @@ func TestTreeThatLostReports(t *testing.T) {
 		{real + "/", everythingBelow | daemonLost, Hints{All: true}},
 		{"/", everythingBelow | systemLost, Hints{All: true}},
 		{tree.system.(*macTree).canary + "/", everythingBelow | systemLost, Hints{All: true}},
+		{real + "/", numbersWrapped, Hints{All: true}},
 		{"/another/name/for/it/", 0, Hints{Folders: map[string]bool{"": true}}},
 	} {
 		mac.say([]string{said.path}, []uint32{said.flag})

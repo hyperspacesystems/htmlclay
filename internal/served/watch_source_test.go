@@ -292,7 +292,6 @@ func TestSilentSourceMeansFullChecks(t *testing.T) {
 			w.start()
 			time.Sleep(time.Minute)
 			source.silent.Store(true)
-			source.hints = filewatch.Hints{All: true}
 			source.wake <- struct{}{}
 			time.Sleep(time.Second)
 			edit()
@@ -321,6 +320,9 @@ func TestDashboardWhileTheSourceIsSilent(t *testing.T) {
 // A laptop is opened in the morning. Catches: Go's clock stood still all night, so the next full check is still most of an
 // hour away, and nothing tests whether reports survived the night.
 func TestComputerThatSlept(t *testing.T) {
+	if strings.Contains(controlTestRoot(t, "root-a").watcher.wall().String(), " m=") {
+		t.Error("the watcher's clock stands still while the computer sleeps")
+	}
 	synctest.Test(t, func(t *testing.T) {
 		var asleep atomic.Int64
 		var source *testTreeSource

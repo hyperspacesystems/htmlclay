@@ -191,7 +191,7 @@ func (m *macTree) rest() bool {
 // stirred reports whether anything but a canary changed on this Mac since the last canary was heard.
 func (m *macTree) stirred() bool {
 	before := m.number
-	return !m.count() || m.number != before
+	return !m.count() || m.number == 0 || m.number != before
 }
 
 func (m *macTree) count() bool {
@@ -213,6 +213,9 @@ func (m *macTree) prove() error {
 		m.heard = time.Now()
 		m.mu.Unlock()
 		return nil
+	}
+	if len(m.calling) != 0 {
+		return errors.New("fseventsd does not answer")
 	}
 	for _, limit := range m.pace.answer {
 		asked := time.Now()

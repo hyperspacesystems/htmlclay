@@ -134,7 +134,9 @@ type rootWatcher struct {
 	checkedAt time.Time
 	openAt    time.Time
 	viewed    bool
-	viewAt    time.Time
+	// wasInformed is what informed said at the last turn.
+	wasInformed bool
+	viewAt      time.Time
 	// missing is the open pages that were not there at the last look.
 	missing map[string]bool
 
@@ -240,11 +242,14 @@ func (w *rootWatcher) turn(now time.Time) time.Duration {
 	}
 	if viewed && !w.viewed {
 		w.viewAt = now
-		if at := now.Add(fullCheckWait(w.took, false, true)); at.Before(w.fullAt) {
+	}
+	informed := w.informed()
+	if viewed && !w.viewed || !informed && w.wasInformed {
+		if at := now.Add(fullCheckWait(w.took, informed, viewed)); at.Before(w.fullAt) {
 			w.fullAt = at
 		}
 	}
-	w.viewed = viewed
+	w.viewed, w.wasInformed = viewed, informed
 	for dir, at := range w.due {
 		if !at.After(now) {
 			delete(w.due, dir)
