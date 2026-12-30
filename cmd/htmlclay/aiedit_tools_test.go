@@ -58,6 +58,25 @@ func TestCustomCommandBecomesTheTool(t *testing.T) {
 	}
 }
 
+// Catches: an open dashboard has the whole PATH searched for AI tools every two seconds.
+func TestAIEditToolComesFromTheKeptList(t *testing.T) {
+	a := newTestApp(t, t.TempDir())
+	tools := t.TempDir()
+	writeTestProgram(t, tools, "codex", 0o755)
+	a.aiToolsEnv = []string{"PATH=" + tools}
+	if got := a.aiEditTool(); got != "codex" {
+		t.Fatalf("aiEditTool() = %q, want codex", got)
+	}
+	a.aiToolsEnv = []string{"PATH=" + t.TempDir()}
+	if got := a.aiEditTool(); got != "codex" {
+		t.Fatalf("aiEditTool() = %q right after, want codex from the kept list", got)
+	}
+	a.forgetAITools()
+	if got := a.aiEditTool(); got != "claude" {
+		t.Fatalf("aiEditTool() = %q with no tool installed, want claude", got)
+	}
+}
+
 // TestAIEditToolAppearsAfterItIsInstalled guards that a person who installs a
 // tool while HTML Clay runs sees it without a restart: the first lookup against
 // the login PATH finds nothing, and the background refresh resolves that PATH

@@ -92,12 +92,18 @@ func (a *app) forgetAITools() {
 }
 
 // aiEditTool is the engine AI editing uses when a request names none. With no
-// choice saved, that is the one aiedit.Run picks.
+// choice saved, that is the one aiedit.Run picks, read from the kept list: the
+// snapshot asks for it every two seconds.
 func (a *app) aiEditTool() string {
 	if name, _ := a.rt.cfg.AIEditEngines(); name != "" {
 		return name
 	}
-	return aiedit.FirstFound(a.aiToolsEnv)
+	for _, t := range a.aiEditTools() {
+		if t.Found && !t.Custom {
+			return t.ID
+		}
+	}
+	return "claude"
 }
 
 func (a *app) setAIEditModel(e appcore.Effect) *appcore.Refusal {
