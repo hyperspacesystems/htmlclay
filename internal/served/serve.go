@@ -328,7 +328,7 @@ func (s *rootServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if pages := streamedPages(r, urlPath); len(pages) > 0 {
-		defer s.control.watcher.watchPages(pages)()
+		defer s.control.showPages(pages)()
 	}
 	if s.service.active() != nil {
 		if r.Method == http.MethodPost && relayAddress(urlPath) && s.relayTargetBlocked(r) {

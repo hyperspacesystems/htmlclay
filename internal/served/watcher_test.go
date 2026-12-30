@@ -420,11 +420,13 @@ func TestOpenPageRenamedToAnotherCase(t *testing.T) {
 	base := time.Now()
 	watcher.fullAt = base.Add(time.Hour)
 	defer watcher.watchPages([]string{"index.html"})()
+	turnAt(watcher, base)
 
 	if err := os.Rename(page, filepath.Join(site.baseDir, "Index.html")); err != nil {
 		t.Fatal(err)
 	}
-	for after := time.Duration(0); after <= 2*watchStability; after += watchOpenLook {
+	watcher.takeHints(filewatch.Hints{Folders: map[string]bool{"": false}})
+	for after := watchOpenLook; after <= 3*watchStability; after += watchOpenLook {
 		turnAt(watcher, base.Add(after))
 	}
 	if heard := watcherHeard(t, site.events); !slices.Equal(heard, []string{"unlink index.html", "add Index.html"}) {
@@ -850,24 +852,82 @@ func TestTouchedPageNobodyServedYet(t *testing.T) {
 	}
 
 	item := "\n      <li>bravo</li>"
-	wiped := strings.Replace(before, item, strings.Repeat(" ", len(item)), 1)
-	for i, edit := range []string{wiped, strings.Replace(wiped, "alpha", "ALPHA", 1)} {
-		if i == 1 {
-			defer site.watcher.watchPages([]string{"page.html"})()
-		}
-		watcherWrite(t, site.baseDir, "page.html", edit)
-		if err := os.Chtimes(page, time.Time{}, info.ModTime()); err != nil {
-			t.Fatal(err)
-		}
-		at := base.Add(time.Duration(i+1) * 4 * time.Second)
-		lookAndJudge(site.watcher, at)
-		lookAndJudge(site.watcher, at.Add(2*time.Second))
-		if !lossRaised(t, site, "page.html") {
-			t.Fatal("the item that was lost raised no data-loss event")
-		}
-		if observed != i {
-			t.Fatalf("with %d open tabs the edit was told %d times", i, observed)
-		}
+	watcherWrite(t, site.baseDir, "page.html", strings.Replace(before, item, strings.Repeat(" ", len(item)), 1))
+	if err := os.Chtimes(page, time.Time{}, info.ModTime()); err != nil {
+		t.Fatal(err)
+	}
+	lookAndJudge(site.watcher, base.Add(4*time.Second))
+	lookAndJudge(site.watcher, base.Add(6*time.Second))
+	if !lossRaised(t, site, "page.html") {
+		t.Error("the item that was lost raised no data-loss event")
+	}
+	if observed != 0 {
+		t.Error("a page no tab shows was told to the tabs")
+	}
+}
+
+// A page in the dashboard comes from the service, so this host never served it. Catches: a Finder tag on it makes the tab
+// say that the page was updated on disk, or an edit that kept its size and time is not told.
+func TestTouchedPageInTheDashboard(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("a folder listing on Windows carries no change time")
+	}
+	site := controlTestRoot(t, "root-a")
+	page := watcherWrite(t, site.baseDir, "page.html", watcherDocument("alpha"))
+	site.watcher.learn()
+	observed := 0
+	site.watcher.observe = func(string, string) { observed++ }
+	defer site.showPages([]string{"page.html"})()
+	info, err := os.Stat(page)
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := time.Now()
+
+	if err := os.Chmod(page, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	lookAndJudge(site.watcher, base)
+	lookAndJudge(site.watcher, base.Add(2*time.Second))
+	if observed != 0 {
+		t.Fatal("a new permission was taken for an edit")
+	}
+	watcherWrite(t, site.baseDir, "page.html", watcherDocument("ALPHA"))
+	if err := os.Chtimes(page, time.Time{}, info.ModTime()); err != nil {
+		t.Fatal(err)
+	}
+	lookAndJudge(site.watcher, base.Add(4*time.Second))
+	lookAndJudge(site.watcher, base.Add(6*time.Second))
+	if observed != 1 {
+		t.Fatalf("the open tab was told %d times of the edit, want once", observed)
+	}
+}
+
+// A clean build deletes a folder and writes it again seconds later while a page in it is open. Catches: the page that is
+// back waits for the next full check.
+func TestOpenPageThatComesBack(t *testing.T) {
+	site := controlTestRoot(t, "root-a")
+	watcherWrite(t, site.baseDir, "dist/app.html", "<p>one</p>")
+	watcher := site.watcher
+	watcher.learn()
+	base := time.Now()
+	watcher.fullAt = base.Add(time.Hour)
+	defer watcher.watchPages([]string{"dist/app.html"})()
+	turnAt(watcher, base)
+
+	if err := os.RemoveAll(filepath.Join(site.baseDir, "dist")); err != nil {
+		t.Fatal(err)
+	}
+	for after := watchOpenLook; after < 3*watchStability; after += watchOpenLook {
+		turnAt(watcher, base.Add(after))
+	}
+	watcherWrite(t, site.baseDir, "dist/app.html", "<p>two!</p>")
+	for after := 3 * watchStability; after <= 5*watchStability; after += watchOpenLook {
+		turnAt(watcher, base.Add(after))
+	}
+	want := []string{"unlink dist/app.html", "unlinkDir dist", "addDir dist", "add dist/app.html"}
+	if heard := watcherHeard(t, site.events); !slices.Equal(heard, want) {
+		t.Fatalf("the rebuilt page was reported as %v, want %v", heard, want)
 	}
 }
 

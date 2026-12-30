@@ -125,7 +125,7 @@ func stormReplay(t *testing.T, ring *eventRing, names map[string]watchKind) {
 				t.Fatalf("frame %d changes %s, which is %v", i, rel, kind)
 			}
 		default:
-			if !there || (kind == watchDir) != (event == "unlinkDir") {
+			if parent := parentOf(rel); !there || (kind == watchDir) != (event == "unlinkDir") || parent != "" && names[parent] != watchDir {
 				t.Fatalf("frame %d is %s %s, which is %v", i, event, rel, kind)
 			}
 			delete(names, rel)

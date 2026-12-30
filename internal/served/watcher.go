@@ -120,6 +120,8 @@ type rootWatcher struct {
 	found   []watchReport
 	fullAt  time.Time
 	openAt  time.Time
+	// missing is the open pages that were not there at the last look.
+	missing map[string]bool
 
 	mu      sync.Mutex
 	open    map[string]int
@@ -139,6 +141,7 @@ func newRootWatcher(rootID, baseDir string, events *eventRing, guardLive guardLi
 		events:    events,
 		guardLive: guardLive,
 		clock:     time.Now,
+		missing:   make(map[string]bool),
 		open:      make(map[string]int),
 		wake:      make(chan struct{}, 1),
 		toJudge:   make(chan struct{}, 1),
@@ -254,10 +257,11 @@ func (w *rootWatcher) takeHints(hints filewatch.Hints) {
 	}
 }
 
-// markKnown marks a folder. One the index does not know is new, so its nearest known parent is looked at and finds it.
+// markKnown marks a folder. One the index does not know is new, or named in another way than on the disk, so its nearest
+// known parent is looked at and finds it.
 func (w *rootWatcher) markKnown(dir string, deep bool) {
 	for dir != "" && w.folders[dir] == nil {
-		dir, deep = parentOf(dir), false
+		dir = parentOf(dir)
 	}
 	w.mark(dir, deep)
 }
@@ -285,13 +289,6 @@ func (w *rootWatcher) watchPages(pages []string) func() {
 	}
 }
 
-// isOpen reports whether a live stream shows the page now.
-func (w *rootWatcher) isOpen(rel string) bool {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	return w.open[rel] > 0
-}
-
 func (w *rootWatcher) openPages() (pages, opened []string) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -300,23 +297,27 @@ func (w *rootWatcher) openPages() (pages, opened []string) {
 }
 
 // lookAtPages looks at each open page on its own. A page that is not there is left to a look at its folder, which can tell
-// a page that went from a whole folder that did.
+// a page that went from a whole folder that did, and so is one that is back.
 func (w *rootWatcher) lookAtPages(pages []string, now time.Time) {
 	for _, rel := range pages {
+		if w.away || watcherIgnored(rel) {
+			continue
+		}
 		dir, name := parentOf(rel), nameOf(rel)
-		f := w.folders[dir]
-		if w.away || f == nil || f.kids[name].kind != watchFile {
-			continue
-		}
-		if held, ok := f.pending[name]; ok && held.entry.kind != watchFile {
-			continue
-		}
 		seen, err := lookAt(w.path(rel))
 		if err != nil {
 			continue
 		}
-		if seen.kind != watchFile {
-			w.mark(dir, false)
+		if there := seen.kind == watchFile; there == w.missing[rel] {
+			w.missing[rel] = !there
+			w.markKnown(dir, false)
+			continue
+		}
+		f := w.folders[dir]
+		if w.missing[rel] || f == nil || f.kids[name].kind != watchFile {
+			continue
+		}
+		if held, ok := f.pending[name]; ok && held.entry.kind != watchFile {
 			continue
 		}
 		w.look(dir, f, name, seen, now)

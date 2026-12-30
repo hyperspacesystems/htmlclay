@@ -79,7 +79,7 @@ func newControlRoot(id, baseDir string, registry *consentRegistry, host *commitH
 }
 
 // differsFromObserved reports whether stored is another version of the page than the one this host last served, wrote or
-// observed. Of a page it never touched it cannot know, so an open tab is reason enough to tell.
+// observed. A page it never touched has no open tab to tell (showPages).
 func (r *controlRoot) differsFromObserved(rel string, stored []byte) bool {
 	filePath, err := r.commit.resolveWrite(rel)
 	if err != nil || r.commit.store == nil {
@@ -90,10 +90,39 @@ func (r *controlRoot) differsFromObserved(rel string, stored []byte) bool {
 		return false
 	}
 	etag, seen := r.commit.store.lastObserved(filePath)
-	if !seen {
-		return r.watcher.isOpen(rel)
+	return seen && etag != specwire.Etag(logical)
+}
+
+// showPages has the pages a live stream shows looked at on their own, until the returned function is called. A page this
+// host did not serve itself, such as one in the dashboard or in a tab from before a restart, is remembered as it is now, so
+// that a later edit can be told from a new tag or permission.
+func (r *controlRoot) showPages(pages []string) func() {
+	if r.commit != nil && r.commit.store != nil {
+		for _, rel := range pages {
+			r.rememberPage(rel)
+		}
 	}
-	return etag != specwire.Etag(logical)
+	return r.watcher.watchPages(pages)
+}
+
+func (r *controlRoot) rememberPage(rel string) {
+	filePath, err := r.commit.resolveWrite(rel)
+	if err != nil || !isDocumentName(rel) {
+		return
+	}
+	if _, seen := r.commit.store.lastObserved(filePath); seen {
+		return
+	}
+	if entry, err := lookAt(filePath); err != nil || entry.kind != watchFile || entry.remote {
+		return
+	}
+	stored, err := os.ReadFile(filePath)
+	if err != nil {
+		return
+	}
+	if logical, err := logicalBytes(r.baseDir, rel, stored); err == nil {
+		r.commit.store.seedObserved(filePath, specwire.Etag(logical))
+	}
 }
 
 // observeOutside runs the service's observer on what the watcher saw, and
