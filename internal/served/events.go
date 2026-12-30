@@ -123,14 +123,26 @@ func (r *eventRing) dropOldLocked(now time.Time) {
 	}
 }
 
-// changeFrame is one watcher observation, in chokidar's event names.
-func (r *eventRing) changeFrame(root, event, rel string) string {
+// changeFrame is one watcher observation, in chokidar's event names, and what is known of the name now.
+func (r *eventRing) changeFrame(root, event, rel string, known ...kv) string {
 	return r.append(func(cursor string) orderedObject {
-		return orderedObject{
+		frame := orderedObject{
 			{Key: "type", Value: "change"},
 			{Key: "root", Value: root},
 			{Key: "event", Value: event},
 			{Key: "rel", Value: rel},
+		}
+		return append(append(frame, known...), kv{Key: "cursor", Value: cursor})
+	})
+}
+
+// folderFrame tells the dashboard's list that a served folder is gone or is back.
+func (r *eventRing) folderFrame(root string, present bool) string {
+	return r.append(func(cursor string) orderedObject {
+		return orderedObject{
+			{Key: "type", Value: "folder"},
+			{Key: "root", Value: root},
+			{Key: "present", Value: present},
 			{Key: "cursor", Value: cursor},
 		}
 	})

@@ -1,13 +1,17 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -74,6 +78,38 @@ func (c *dashboardClient) api(method, target string, body any) (int, string) {
 func (c *dashboardClient) command(rootID string, body map[string]any) (int, string) {
 	c.t.Helper()
 	return c.api(http.MethodPost, "/api/roots/"+url.PathEscape(rootID)+"/commands", body)
+}
+
+// events is a dashboard's open event stream: it receives once for every `changed`.
+func (c *dashboardClient) events() <-chan string {
+	c.t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	c.t.Cleanup(cancel)
+	r, err := http.NewRequestWithContext(ctx, http.MethodGet, c.server.URL+"/api/events", nil)
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	r.Host = c.host
+	for name, value := range map[string]string{"X-Workspace-Token": c.token, "Sec-Fetch-Site": "same-origin"} {
+		r.Header.Set(name, value)
+	}
+	res, err := http.DefaultClient.Do(r)
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	if res.StatusCode != http.StatusOK {
+		c.t.Fatalf("the event stream = %d", res.StatusCode)
+	}
+	changed := make(chan string, 1000)
+	go func() {
+		defer res.Body.Close()
+		for lines := bufio.NewScanner(res.Body); lines.Scan(); {
+			if strings.Contains(lines.Text(), `"type":"changed"`) {
+				changed <- lines.Text()
+			}
+		}
+	}()
+	return changed
 }
 
 // openDashboard enters the dashboard of an app whose service is running.
@@ -161,6 +197,77 @@ func TestDashboardForward(t *testing.T) {
 
 	if status, _ := c.do(http.MethodGet, "/api/bootstrap", nil, map[string]string{"Sec-Fetch-Site": "same-origin"}); status != http.StatusForbidden {
 		t.Fatalf("the API without the token = %d", status)
+	}
+}
+
+// TestDashboardListFollowsTheFolder changes a served folder behind the app's back
+// while the dashboard is open: the open dashboard hears of each change within
+// seconds, and the list says what is on disk. Bugs that fail it: Go and the
+// service naming a field of the list or of a change differently; a list that
+// answers from its first load for ever.
+func TestDashboardListFollowsTheFolder(t *testing.T) {
+	serviceRepoTarget(t)
+	home := evalTempHome(t)
+	dir := filepath.Join(home, "notes")
+	page := filepath.Join(dir, "index.html")
+	writeTestFile(t, page, servedTestDocument)
+	writeTestFile(t, filepath.Join(dir, "old", "gone.html"), servedTestDocument)
+
+	a := newServiceTestApp(t, home, t.TempDir())
+	serveThroughDo(t, a, "serve-1", dir, "notes")
+	waitForServiceState(t, a, appcore.ServiceRunning, 20*time.Second)
+	c := openDashboard(t, a)
+	tree := "/api/roots/" + url.PathEscape(c.rootIDOf()) + "/tree"
+	changed := c.events()
+
+	list := func() map[string]string {
+		t.Helper()
+		status, body := c.api(http.MethodGet, tree, nil)
+		var answer struct {
+			Entries []struct {
+				Path, UpdatedAt string
+				Size            *int64
+			} `json:"entries"`
+		}
+		if status != http.StatusOK || json.Unmarshal([]byte(body), &answer) != nil {
+			t.Fatalf("tree = %d %s", status, body)
+		}
+		rows := map[string]string{}
+		for _, entry := range answer.Entries {
+			if rows[entry.Path] = "folder"; entry.Size != nil {
+				rows[entry.Path] = fmt.Sprint(*entry.Size, " ", entry.UpdatedAt)
+			}
+		}
+		return rows
+	}
+	row := func(path string) string {
+		t.Helper()
+		info, err := os.Stat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return fmt.Sprint(info.Size(), " ", info.ModTime().UTC().Format("2006-01-02T15:04:05.000Z"))
+	}
+	if rows, want := list(), map[string]string{"index.html": row(page), "old": "folder", "old/gone.html": row(filepath.Join(dir, "old", "gone.html"))}; !maps.Equal(rows, want) {
+		t.Fatalf("the first list is %v, want %v", rows, want)
+	}
+
+	writeTestFile(t, page, servedTestDocument+"<!-- edited -->")
+	made := filepath.Join(dir, "made", "new.html")
+	writeTestFile(t, made, servedTestDocument)
+	if err := os.RemoveAll(filepath.Join(dir, "old")); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{"index.html": row(page), "made": "folder", "made/new.html": row(made)}
+	for deadline := time.After(10 * time.Second); ; {
+		select {
+		case <-changed:
+		case <-deadline:
+			t.Fatalf("ten seconds after the changes the list is %v, want %v", list(), want)
+		}
+		if maps.Equal(list(), want) {
+			return
+		}
 	}
 }
 

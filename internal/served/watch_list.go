@@ -54,6 +54,8 @@ type watchEntry struct {
 	remote bool
 	// owed is a change that was reported while the bytes were away, so nobody has judged it yet.
 	owed bool
+	// link is a link, a pipe or a device, which the dashboard's list leaves out.
+	link bool
 }
 
 // same reports whether nothing happened to a name between two looks. A folder is the same while it is a folder: what is in
@@ -84,7 +86,11 @@ func watchEntryOf(info fs.FileInfo) watchEntry {
 	if info.IsDir() {
 		return watchEntry{kind: watchDir, id: id}
 	}
-	return watchEntry{kind: watchFile, size: info.Size(), mtime: info.ModTime().UnixNano(), ctime: ctime, remote: remote}
+	return watchEntry{
+		kind: watchFile, size: info.Size(), mtime: info.ModTime().UnixNano(), ctime: ctime, remote: remote,
+		// Not "irregular": on Windows every file of a cloud folder is that.
+		link: info.Mode()&(fs.ModeSymlink|fs.ModeNamedPipe|fs.ModeSocket|fs.ModeDevice) != 0,
+	}
 }
 
 // nothingThere is an error that says a path does not exist, rather than that it could not be read.

@@ -119,7 +119,7 @@ async function executeCommand({ root, authority, engine, request, tree, moved, c
       if (!(await fs.stat(parentPath)).isDirectory()) throw refusal('forbidden', 'Parent is not a folder', 403);
       await files.mkdir(destination, { root, rel });
       authority?.setAdmission(token, { rootId: root.id, logicalPath: rel, canonicalPath: destination, active: true, prefix: true });
-      await tree.refresh([rel]);
+      await tree.scan(rel);
       changed(root.id, [rel]);
       return { path: rel };
     }

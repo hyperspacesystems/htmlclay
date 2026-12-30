@@ -60,6 +60,15 @@ const (
 	// watchRetry is how often a served folder that is gone, or a folder in it that
 	// cannot be read any more, is tried again.
 	watchRetry = time.Second
+
+	// While somebody has the dashboard open and nothing reports changes, every
+	// folder whose own time moved and the folder on screen are listed again after
+	// watchViewed, or after watchViewedNames times as long as that took, so a slow
+	// network drive is not flooded. Full checks then rest watchViewedCost times as
+	// long as one took.
+	watchViewed      = 2 * time.Second
+	watchViewedNames = 10
+	watchViewedCost  = 20
 )
 
 // treeSource reports the folders something may have happened in. Wake receives
@@ -79,6 +88,8 @@ type watchPending struct {
 type watchFolder struct {
 	kids    map[string]watchEntry
 	pending map[string]watchPending
+	// mtime is the folder's own time when it was last listed. It moves when a name in it comes, goes or is replaced.
+	mtime int64
 }
 
 // watchReport is one change that has been published and may still have to be judged.
@@ -111,7 +122,9 @@ type rootWatcher struct {
 	// clock is time.Now, or a test's own time.
 	clock func() time.Time
 
-	// The index. Only the goroutine that watches touches it.
+	// The index. The goroutine that watches holds it for as long as it looks and publishes, so whoever else takes it reads
+	// what the stream has told so far.
+	index   sync.Mutex
 	folders map[string]*watchFolder
 	root    watchEntry
 	away    bool
@@ -119,13 +132,19 @@ type rootWatcher struct {
 	due     map[string]time.Time
 	found   []watchReport
 	fullAt  time.Time
+	took    time.Duration
 	openAt  time.Time
+	viewed  bool
+	viewAt  time.Time
 	// missing is the open pages that were not there at the last look.
 	missing map[string]bool
 
 	mu      sync.Mutex
 	open    map[string]int
 	opened  []string
+	views   int
+	screen  string
+	asked   bool
 	reports []watchReport
 
 	wake    chan struct{}
@@ -154,7 +173,9 @@ func (w *rootWatcher) start() {
 	if w.halt != nil {
 		return
 	}
+	w.index.Lock()
 	w.learn()
+	w.index.Unlock()
 	halt := make(chan struct{})
 	w.halt = halt
 	w.running.Go(func() { w.watch(halt) })
@@ -183,19 +204,24 @@ func (w *rootWatcher) watch(halt <-chan struct{}) {
 	if w.source != nil {
 		reported = w.source.Wake()
 	}
-	w.fullAt = time.Now().Add(fullCheckWait(0, w.source != nil))
+	w.fullAt = time.Now().Add(fullCheckWait(0, w.source != nil, false))
 	timer := time.NewTimer(watchPollInterval)
 	defer timer.Stop()
 	for {
+		var hints filewatch.Hints
 		select {
 		case <-halt:
 			return
 		case <-reported:
-			w.takeHints(w.source.Take())
+			hints = w.source.Take()
 		case <-w.wake:
 		case <-timer.C:
 		}
-		timer.Reset(w.turn(time.Now()))
+		w.index.Lock()
+		w.takeHints(hints)
+		wait := w.turn(time.Now())
+		w.index.Unlock()
+		timer.Reset(wait)
 	}
 }
 
@@ -205,6 +231,17 @@ func (w *rootWatcher) turn(now time.Time) time.Duration {
 	for _, rel := range opened {
 		w.markKnown(parentOf(rel), false)
 	}
+	viewed, screen, asked := w.dashboard()
+	if asked {
+		w.markKnown(screen, false)
+	}
+	if viewed && !w.viewed {
+		w.viewAt = now
+		if at := now.Add(fullCheckWait(w.took, false, true)); at.Before(w.fullAt) {
+			w.fullAt = at
+		}
+	}
+	w.viewed = viewed
 	for dir, at := range w.due {
 		if !at.After(now) {
 			delete(w.due, dir)
@@ -215,11 +252,15 @@ func (w *rootWatcher) turn(now time.Time) time.Duration {
 		w.lookAtPages(pages, now)
 		w.openAt = now.Add(watchOpenLook)
 	}
-	if w.fullAt.After(now) {
+	switch {
+	case !w.fullAt.After(now):
+		w.took = w.examine(now)
+		w.fullAt = time.Now().Add(fullCheckWait(w.took, w.source != nil, viewed))
+		w.viewAt = now.Add(w.took + watchViewed)
+	case viewed && !w.viewAt.After(now):
+		w.viewAt = now.Add(w.freshen(screen, now))
+	default:
 		w.round(now)
-	} else {
-		took := w.examine(now)
-		w.fullAt = time.Now().Add(fullCheckWait(took, w.source != nil))
 	}
 	if w.away {
 		w.fullAt = now.Add(watchRetry)
@@ -227,6 +268,9 @@ func (w *rootWatcher) turn(now time.Time) time.Duration {
 	next := w.fullAt
 	if len(pages) > 0 && !w.away && w.openAt.Before(next) {
 		next = w.openAt
+	}
+	if viewed && !w.away && w.viewAt.Before(next) {
+		next = w.viewAt
 	}
 	for _, at := range w.due {
 		if at.Before(next) {
@@ -237,11 +281,38 @@ func (w *rootWatcher) turn(now time.Time) time.Duration {
 }
 
 // fullCheckWait is how long to wait after a full check that took took.
-func fullCheckWait(took time.Duration, reported bool) time.Duration {
+func fullCheckWait(took time.Duration, reported, viewed bool) time.Duration {
 	if reported {
 		return min(max(took*watchReportedCost, watchReportedMin), watchReportedMax)
 	}
-	return min(max(took*watchWalkCost, watchPollInterval), watchPollMax)
+	wait := min(max(took*watchWalkCost, watchPollInterval), watchPollMax)
+	if viewed {
+		wait = min(wait, max(took*watchViewedCost, watchViewed))
+	}
+	return wait
+}
+
+// freshen looks at every folder whose own time moved and at the folder on screen. It answers how long to rest after it.
+func (w *rootWatcher) freshen(screen string, now time.Time) time.Duration {
+	start := time.Now()
+	for dir, f := range w.folders {
+		if w.timeOf(dir) != f.mtime {
+			w.mark(dir, false)
+		}
+	}
+	w.markKnown(screen, false)
+	w.round(now)
+	took := time.Since(start)
+	return took + max(took*watchViewedNames, watchViewed)
+}
+
+// timeOf is a folder's own time, zero when it cannot be looked at.
+func (w *rootWatcher) timeOf(dir string) int64 {
+	info, err := os.Lstat(w.path(dir))
+	if err != nil {
+		return 0
+	}
+	return info.ModTime().UnixNano()
 }
 
 // takeHints marks the folders a source named.
@@ -296,6 +367,82 @@ func (w *rootWatcher) openPages() (pages, opened []string) {
 	return slices.Collect(maps.Keys(w.open)), opened
 }
 
+// watchList keeps the dashboard's list of this folder fresh, until the returned function is called.
+func (w *rootWatcher) watchList() func() {
+	w.mu.Lock()
+	w.views++
+	w.mu.Unlock()
+	poke(w.wake)
+	return func() {
+		w.mu.Lock()
+		defer w.mu.Unlock()
+		w.views--
+	}
+}
+
+// showFolder has a folder looked at now, and makes it the one on the dashboard's screen.
+func (w *rootWatcher) showFolder(rel string) {
+	w.mu.Lock()
+	w.screen, w.asked = rel, true
+	w.mu.Unlock()
+	poke(w.wake)
+}
+
+// dashboard reports whether somebody looks at the list of a folder that nothing reports changes in, the folder on their
+// screen, and whether they asked for it since the last call.
+func (w *rootWatcher) dashboard() (viewed bool, screen string, asked bool) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	asked, w.asked = w.asked, false
+	return w.views > 0 && w.source == nil, w.screen, asked
+}
+
+// watchTree is every name of a served folder that was reported, and the cursor of the last frame that is in it.
+type watchTree struct {
+	Root    string `json:"root"`
+	Cursor  string `json:"cursor"`
+	Missing bool   `json:"missing"`
+	// Entries are path, "d" or "f", size and time in milliseconds.
+	Entries [][4]any `json:"entries"`
+}
+
+// tree is the index as the stream has told it. Links are left out.
+func (w *rootWatcher) tree() watchTree {
+	w.index.Lock()
+	defer w.index.Unlock()
+	tree := watchTree{Root: w.rootID, Cursor: w.events.currentCursor(), Missing: w.away || w.folders[""] == nil, Entries: [][4]any{}}
+	if tree.Missing {
+		return tree
+	}
+	for dir, f := range w.folders {
+		for name, kid := range f.kids {
+			if kid.link {
+				continue
+			}
+			rel, kind := childOf(dir, name), "f"
+			if kid.kind == watchDir {
+				kind = "d"
+			}
+			size, mtime := w.sizeAndTime(rel, kid)
+			tree.Entries = append(tree.Entries, [4]any{rel, kind, size, mtime})
+		}
+	}
+	return tree
+}
+
+// sizeAndTime is what the dashboard's list shows of a name, the time in milliseconds.
+func (w *rootWatcher) sizeAndTime(rel string, entry watchEntry) (size, mtime int64) {
+	mtime = entry.mtime
+	if entry.kind == watchDir {
+		if f := w.folders[rel]; f != nil {
+			mtime = f.mtime
+		} else {
+			mtime = w.timeOf(rel)
+		}
+	}
+	return entry.size, mtime / int64(time.Millisecond)
+}
+
 // lookAtPages looks at each open page on its own. A page that is not there is left to a look at its folder, which can tell
 // a page that went from a whole folder that did, and so is one that is back.
 func (w *rootWatcher) lookAtPages(pages []string, now time.Time) {
@@ -333,12 +480,13 @@ func (w *rootWatcher) learn() {
 	for todo := []string{""}; len(todo) > 0 && !w.away; {
 		dir := todo[len(todo)-1]
 		todo = todo[:len(todo)-1]
+		mtime := w.timeOf(dir)
 		listed, err := listFolder(w.path(dir))
 		if err != nil {
 			w.away = dir == ""
 			continue
 		}
-		f := &watchFolder{kids: make(map[string]watchEntry, len(listed))}
+		f := &watchFolder{kids: make(map[string]watchEntry, len(listed)), mtime: mtime}
 		w.folders[dir] = f
 		for _, seen := range listed {
 			if seen.unread {
@@ -374,9 +522,13 @@ func (w *rootWatcher) round(now time.Time) {
 		log.Printf("watch %s: the folder is back", w.baseDir)
 		if w.folders[""] == nil {
 			w.learn()
+			if !w.away {
+				w.events.folderFrame(w.rootID, true)
+			}
 			return
 		}
 		w.away = false
+		w.events.folderFrame(w.rootID, true)
 		w.mark("", true)
 	}
 	for len(w.dirty) > 0 {
@@ -412,6 +564,7 @@ func (w *rootWatcher) present() bool {
 // again may number its files anew.
 func (w *rootWatcher) leave() {
 	log.Printf("watch %s: the folder is gone; nothing in it is reported as deleted, and it is looked for every %v", w.baseDir, watchRetry)
+	w.events.folderFrame(w.rootID, false)
 	w.away = true
 	clear(w.dirty)
 	clear(w.due)
@@ -438,6 +591,7 @@ func (w *rootWatcher) check(dir string, deep bool, now time.Time) {
 		return
 	}
 	f := w.folders[dir]
+	mtime := w.timeOf(dir)
 	listed, err := listFolder(w.path(dir))
 	if err != nil {
 		switch {
@@ -456,6 +610,7 @@ func (w *rootWatcher) check(dir string, deep bool, now time.Time) {
 		f = &watchFolder{kids: make(map[string]watchEntry, len(listed))}
 		w.folders[dir] = f
 	}
+	f.mtime = mtime
 	w.compare(dir, f, listed, deep, now)
 }
 
@@ -655,10 +810,22 @@ func isWatchedAssetName(rel string) bool {
 	return false
 }
 
+// shownOf is what a change's frame says for the dashboard's list.
+func (w *rootWatcher) shownOf(report watchReport) []kv {
+	if report.gone() {
+		return nil
+	}
+	if report.entry.link {
+		return []kv{{Key: "link", Value: true}}
+	}
+	size, mtime := w.sizeAndTime(report.rel, report.entry)
+	return []kv{{Key: "size", Value: size}, {Key: "mtime", Value: mtime}}
+}
+
 // publish appends the change's frame at once and leaves the slow part, telling
 // open tabs and judging a page somebody else wrote, to judge.
 func (w *rootWatcher) publish(report watchReport) {
-	w.events.changeFrame(w.rootID, report.event, report.rel)
+	w.events.changeFrame(w.rootID, report.event, report.rel, w.shownOf(report)...)
 	if report.entry.kind != watchFile || !isDocumentName(report.rel) && !isWatchedAssetName(report.rel) {
 		return
 	}
@@ -666,6 +833,12 @@ func (w *rootWatcher) publish(report watchReport) {
 	w.reports = append(w.reports, report)
 	w.mu.Unlock()
 	poke(w.toJudge)
+}
+
+// shownLocked reports whether an open tab may show what changed: its page, or any script or stylesheet. The caller holds
+// the lock.
+func (w *rootWatcher) shownLocked(report watchReport) bool {
+	return w.open[report.rel] > 0 || len(w.open) > 0 && isWatchedAssetName(report.rel)
 }
 
 func (w *rootWatcher) judge(halt <-chan struct{}) {
@@ -679,7 +852,8 @@ func (w *rootWatcher) judge(halt <-chan struct{}) {
 	}
 }
 
-// judgeWaiting judges every report that waits, in the order they were published.
+// judgeWaiting judges every report that waits: first what an open tab shows, then the rest, each in the order they were
+// published. With the service one page takes about 20 ms, so behind 2,000 pages a tab would wait 40 seconds for its own.
 func (w *rootWatcher) judgeWaiting(halt <-chan struct{}) {
 	for {
 		select {
@@ -692,7 +866,9 @@ func (w *rootWatcher) judgeWaiting(halt <-chan struct{}) {
 			w.mu.Unlock()
 			return
 		}
-		report := w.reports[0]
+		next := max(slices.IndexFunc(w.reports, w.shownLocked), 0)
+		report := w.reports[next]
+		copy(w.reports[1:next+1], w.reports[:next])
 		w.reports = w.reports[1:]
 		w.mu.Unlock()
 		w.judgeReport(report)

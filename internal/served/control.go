@@ -145,14 +145,16 @@ func (a *controlAPI) serveReconciled(w http.ResponseWriter, r *http.Request, lin
 }
 
 // serveLook is POST /v1/look: the service wants to judge a page nobody watched,
-// or one it could not judge before, as if the watcher had just seen it.
+// or one it could not judge before, as if the watcher had just seen it. With a
+// folder it is the one on the dashboard's screen, which is looked at now.
 func (a *controlAPI) serveLook(w http.ResponseWriter, r *http.Request, link *serviceLink) {
 	if noService(w, link) {
 		return
 	}
 	var body struct {
-		Root string `json:"root"`
-		Name string `json:"name"`
+		Root   string  `json:"root"`
+		Name   string  `json:"name"`
+		Folder *string `json:"folder"`
 	}
 	if !decodeControlJSON(w, r, &body) {
 		return
@@ -161,7 +163,11 @@ func (a *controlAPI) serveLook(w http.ResponseWriter, r *http.Request, link *ser
 	if !ok {
 		return
 	}
-	root.observeOutside("look", body.Name)
+	if body.Folder != nil {
+		root.watcher.showFolder(*body.Folder)
+	} else {
+		root.observeOutside("look", body.Name)
+	}
 	writeControlJSON(w, http.StatusOK, orderedObject{{Key: "ok", Value: true}})
 }
 

@@ -3,7 +3,7 @@ const fs = require('fs').promises;
 const http = require('http');
 const path = require('upath');
 const { getConsentRegistry, resolveReadPath } = require('../utils/path-resolver');
-const { RootTree, entryFor } = require('./tree');
+const { RootTree, entryFor, collator } = require('./tree');
 const { executeCommand, safePath, refusal } = require('./commands');
 const { createAutoNamer } = require('./auto-name');
 const { createRootDocumentHost } = require('../document-host');
@@ -15,10 +15,14 @@ const TEMPLATE_CARDS = TEMPLATE_ROWS.filter(item => item.listed)
   .map(({ id, name, description, thumbnail, bytes, startsPrivate }) => ({ id, name, description, sizeBytes: bytes, startsPrivate: Boolean(startsPrivate), thumbnail: thumbnail ? `/templates/${id}.svg` : null }));
 
 const MIME = { '.js': 'text/javascript', '.css': 'text/css', '.woff': 'font/woff', '.woff2': 'font/woff2' };
-const collator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
 const fold = text => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase();
 
 const ENTRY_TTL_MS = 60_000;
+
+// Every `changed` makes an open dashboard ask for the whole list again, so the next one waits at
+// least this long, and at least CHANGED_COST times what the last list took to make.
+const CHANGED_MS = 35;
+const CHANGED_COST = 20;
 
 // What serveApi answers for a path under /api/ that no route takes.
 const NOT_AN_API_ROUTE = Symbol('not an api route');
@@ -78,9 +82,13 @@ function cookieOf(req, name) {
   return null;
 }
 
-function sendJson(res, status, value) {
+function sendBody(res, status, body) {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
-  res.end(JSON.stringify(value));
+  res.end(body);
+}
+
+function sendJson(res, status, value) {
+  sendBody(res, status, JSON.stringify(value));
 }
 
 async function readBody(req) {
@@ -92,7 +100,7 @@ async function readBody(req) {
   try { return JSON.parse(text); } catch { throw refusal('forbidden', 'Invalid JSON', 400); }
 }
 
-function createShellServer({ authority, rootPool, observerFor, settings, appVersion, connection = () => ({}),
+function createShellServer({ authority, rootPool, treeSourceFor, settings, appVersion, connection = () => ({}),
   syncManager = () => null, rootTitleFor = root => path.basename(root.path), appDataPath = null, checkpoint = null,
   onFlushResult = () => false, onFlushClientGone = () => {},
   // A host that serves the workspace itself (HTML Clay) gives its fixed origin, the
@@ -129,6 +137,7 @@ function createShellServer({ authority, rootPool, observerFor, settings, appVers
   let manifest = givenManifest;
   let assetDir = null;
   let changedTimer = null;
+  let changedAt = 0;
 
   const roots = () => (settings().roots || []).map(root => {
     const session = (settings().syncSessions || []).find(item => item.rootId === root.id);
@@ -159,11 +168,13 @@ function createShellServer({ authority, rootPool, observerFor, settings, appVers
       indexes.get(rootId)?.update(rel);
     }
     if (changedTimer) return;
+    const rested = changedAt + CHANGED_COST * (trees.get(rootId)?.answerMs ?? 0) - performance.now();
     changedTimer = setTimeout(() => {
       changedTimer = null;
+      changedAt = performance.now();
       for (const [id, names] of changedPaths) if (names.size) emit({ type: 'changed', rootId: id, paths: [...names].sort() });
       changedPaths.clear();
-    }, 35);
+    }, Math.max(CHANGED_MS, rested));
     changedTimer.unref?.();
   }
 
@@ -185,20 +196,23 @@ function createShellServer({ authority, rootPool, observerFor, settings, appVers
   async function treeFor(root) {
     let tree = trees.get(root.id);
     if (!tree) {
-      const observer = observerFor(root.id);
-      tree = new RootTree(root, observer, changed);
-      const host = observer ? createRootDocumentHost({ ctx: { root, localAuthority: authority }, getObserver: () => observer }) : null;
-      if (autoNamer && host) tree.unsubscribeAutoName = host.events(null, ({ type, event, rel }) => {
-        if (type !== 'change') return;
-        autoNamer.observe(root, event, rel).catch(error => console.error(`[auto-name] observer: ${error.message}`));
-      });
-      if (host) tree.unsubscribeSearch = host.events(null, ({ type, rel }) => {
-        if (type === 'change') indexes.get(root.id)?.update(rel);
-      });
+      tree = new RootTree(root, treeSourceFor(root), changed);
+      tree.view(subscribers.size > 0);
+      if (autoNamer) {
+        const host = createRootDocumentHost({ ctx: { root, localAuthority: authority } });
+        tree.unsubscribeAutoName = host.events(null, ({ type, event, rel }) => {
+          if (type !== 'change') return;
+          autoNamer.observe(root, event, rel).catch(error => console.error(`[auto-name] observer: ${error.message}`));
+        });
+      }
       trees.set(root.id, tree);
     }
     await tree.start();
     return tree;
+  }
+
+  function viewed() {
+    for (const tree of trees.values()) tree.view(subscribers.size > 0);
   }
 
   function admitted(req) {
@@ -269,6 +283,7 @@ function createShellServer({ authority, rootPool, observerFor, settings, appVers
       res.writeHead(200, { 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
       res.write(': connected\n');
       subscribers.add(res);
+      viewed();
       const client = url.searchParams.get('flush') === '1' ? String(nextFlushClient++) : null;
       if (client) {
         flushClients.set(client, res);
@@ -279,6 +294,7 @@ function createShellServer({ authority, rootPool, observerFor, settings, appVers
       req.on('close', () => {
         clearInterval(heartbeat);
         subscribers.delete(res);
+        viewed();
         if (client && flushClients.delete(client)) onFlushClientGone(client);
       });
       return;
@@ -308,7 +324,7 @@ function createShellServer({ authority, rootPool, observerFor, settings, appVers
     }
     if (req.method !== 'GET') throw refusal('unsupported', 'Method is not available', 405);
     const tree = await treeFor(root);
-    if (route === 'tree') return sendJson(res, 200, { entries: tree.all().sort((a, b) => collator.compare(a.path, b.path)) });
+    if (route === 'tree') return sendBody(res, 200, tree.body());
     if (route === 'list') {
       const parent = url.searchParams.get('parent') || '';
       if (parent) {
@@ -318,7 +334,9 @@ function createShellServer({ authority, rootPool, observerFor, settings, appVers
       }
       const sort = url.searchParams.get('sort') || 'name';
       if (!['name', 'updated', 'size'].includes(sort)) throw refusal('forbidden', 'Invalid sort', 400);
-      const items = tree.all().filter(item => path.dirname(item.path) === (parent || '.') && item.path !== parent);
+      tree.look(parent);
+      const prefix = parent ? `${parent}/` : '';
+      const items = tree.all().filter(item => item.path.startsWith(prefix) && !item.path.includes('/', prefix.length));
       items.sort((a, b) => sort === 'name' ? collator.compare(a.name, b.name) || collator.compare(a.path, b.path)
         : sort === 'updated' ? b.updatedAt.localeCompare(a.updatedAt) || collator.compare(a.path, b.path)
         : (b.size || 0) - (a.size || 0) || collator.compare(a.path, b.path));
@@ -457,7 +475,7 @@ function createShellServer({ authority, rootPool, observerFor, settings, appVers
       const current = new Map((settings().roots || []).map(root => [root.id, root.path]));
       for (const [id, tree] of trees) {
         if (current.get(id) !== tree.root.path) {
-          tree.unsubscribeAutoName?.(); tree.unsubscribeSearch?.(); tree.close(); trees.delete(id);
+          tree.unsubscribeAutoName?.(); tree.close(); trees.delete(id);
           indexes.get(id)?.close().catch(() => {}); indexes.delete(id);
           if (!current.has(id)) autoNamer?.removeRoot(id).catch(error => console.error(`[auto-name] root: ${error.message}`));
         }
@@ -481,7 +499,7 @@ function createShellServer({ authority, rootPool, observerFor, settings, appVers
       if (starting) await starting.catch(() => {});
       if (changedTimer) clearTimeout(changedTimer);
       changedPaths.clear();
-      for (const tree of trees.values()) { tree.unsubscribeAutoName?.(); tree.unsubscribeSearch?.(); tree.close(); }
+      for (const tree of trees.values()) { tree.unsubscribeAutoName?.(); tree.close(); }
       trees.clear();
       await Promise.all([...indexes.values()].map(index => index.close()));
       indexes.clear();

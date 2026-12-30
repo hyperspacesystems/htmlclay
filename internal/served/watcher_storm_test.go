@@ -176,7 +176,12 @@ func TestWatcherStorm(t *testing.T) {
 					}
 					turnAt(watcher, now)
 				}
-				for range 120 {
+				var tree watchTree
+				listedAt := storm.random.IntN(120)
+				for step := range 120 {
+					if step == listedAt {
+						tree = watcher.tree()
+					}
 					for range storm.random.IntN(4) {
 						storm.change()
 					}
@@ -205,6 +210,7 @@ func TestWatcherStorm(t *testing.T) {
 					t.Fatalf("seed %d: %d names on disk and %d in the index", seed, len(disk), len(index))
 				}
 				stormReplay(t, ring, names)
+				checkStormList(t, seed, ring, tree, storm.base)
 				told := map[string]watchKind{}
 				for rel, entry := range index {
 					told[rel] = entry.kind

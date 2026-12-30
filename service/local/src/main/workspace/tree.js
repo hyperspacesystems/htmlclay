@@ -1,117 +1,131 @@
 const fs = require('fs').promises;
 const path = require('upath');
-const { documentEtag } = require('../spec-wire');
 
 const PAGE_LIMIT = 50;
 const DOCUMENT = /\.(?:html|htmlclay)$/i;
 const HIDDEN = new Set(['node_modules', 'sites-versions', 'tailwindcss', '.trash', '.hyperclay']);
+const collator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
+
+const byPath = (a, b) => collator.compare(a.path, b.path);
 
 function visible(rel) {
   return rel.split('/').every(part => part && !part.startsWith('.') && !HIDDEN.has(part));
 }
 
-function kindOf(name, stat) {
-  return stat.isDirectory() ? 'folder' : DOCUMENT.test(name) ? 'document' : 'upload';
+function entryOf(rel, isFolder, size, mtimeMs) {
+  const name = rel.slice(rel.lastIndexOf('/') + 1);
+  return {
+    path: rel, kind: isFolder ? 'folder' : DOCUMENT.test(name) ? 'document' : 'upload', name,
+    updatedAt: new Date(Math.floor(mtimeMs)).toISOString(),
+    size: isFolder ? null : size, etag: null, replication: 'local-only', nodeId: null,
+  };
+}
+
+function sameEntry(a, b) {
+  return a?.kind === b?.kind && a?.size === b?.size && a?.updatedAt === b?.updatedAt;
 }
 
 async function entryFor(root, rel) {
   if (!visible(rel)) return null;
-  const file = path.join(root.path, rel);
-  const stat = await fs.lstat(file).catch(error => {
+  const stat = await fs.lstat(path.join(root.path, rel)).catch(error => {
     if (error.code === 'ENOENT') return null;
     throw error;
   });
-  if (!stat || stat.isSymbolicLink() || (!stat.isDirectory() && !stat.isFile())) return null;
-  const kind = kindOf(rel, stat);
-  const bytes = kind === 'document' ? await fs.readFile(file).catch(error => {
-    if (error.code === 'ENOENT') return null;
-    throw error;
-  }) : null;
-  if (kind === 'document' && !bytes) return null;
-  const etag = bytes ? documentEtag(bytes) : null;
-  return {
-    path: rel, kind, name: path.basename(rel), updatedAt: stat.mtime.toISOString(),
-    size: stat.isFile() ? stat.size : null, etag, replication: 'local-only', nodeId: null,
-  };
+  if (!stat || (!stat.isDirectory() && !stat.isFile())) return null;
+  return entryOf(rel, stat.isDirectory(), stat.size, stat.mtimeMs);
 }
 
+// One folder's list. The host that watches the folder answers it whole and then streams what
+// changes (`source`: load, follow and look); the dashboard's own commands show at once, and the
+// stream says the same of them a second later.
 class RootTree {
-  constructor(root, observer, changed) {
+  constructor(root, source, changed) {
     this.root = root;
-    this.observer = observer;
+    this.source = source;
     this.changed = changed;
     this.entries = new Map();
     this.generation = 0;
-    this.pending = [];
-    this.ready = null;
+    this.answerMs = 0;
+    this.viewed = false;
     this.closed = false;
-    this.ignore = new Map();
-    this.updateChain = Promise.resolve();
+    this.ready = null;
   }
 
   start() {
-    if (this.ready) return this.ready;
-    this.unsubscribe = this.observer?.subscribe(({ event, rel }) => {
-      if (!visible(rel)) return;
-      const ignoredUntil = this.ignore.get(rel);
-      if (ignoredUntil && ignoredUntil > Date.now() && event !== 'change') return;
-      if (this.scanning) this.pending.push({ event, rel });
-      else this.updateChain = this.updateChain.then(() => this.apply(event, rel)).catch(() => {});
+    this.ready ??= this.load().catch(error => {
+      this.ready = null;
+      throw error;
     });
-    this.scanning = true;
-    this.observer?.start?.();
-    this.ready = (async () => {
-      try {
-        await this.walk('');
-        while (this.pending.length) {
-          const batch = this.pending.splice(0);
-          for (const { event, rel } of batch) await this.apply(event, rel);
-        }
-        this.scanning = false;
-        return this;
-      } catch (error) {
-        this.unsubscribe?.();
-        this.unsubscribe = null;
-        this.ready = null;
-        this.scanning = false;
-        throw error;
-      }
-    })();
     return this.ready;
+  }
+
+  async load() {
+    const { cursor, entries } = await this.source.load();
+    if (this.closed) return;
+    const rows = entries.map(([rel, kind, size, mtime]) => entryOf(rel, kind === 'd', size, mtime));
+    // Kept in the order of the list: what is nearly sorted is sorted again ten times faster.
+    this.entries = new Map(rows.sort(byPath).map(entry => [entry.path, entry]));
+    this.touched();
+    this.cursor = cursor;
+    this.follow();
+  }
+
+  async reload() {
+    const before = this.entries;
+    this.ready = null;
+    await this.start();
+    const paths = [...before.keys()].filter(rel => !this.entries.has(rel));
+    for (const [rel, entry] of this.entries) if (!sameEntry(entry, before.get(rel))) paths.push(rel);
+    this.changed(this.root.id, paths);
+  }
+
+  follow() {
+    this.unfollow?.();
+    this.unfollow = this.source.follow(this.cursor, this.viewed, frame => this.take(frame));
+  }
+
+  // Somebody has the dashboard open, or nobody has.
+  view(viewed) {
+    if (this.viewed === viewed) return;
+    this.viewed = viewed;
+    if (this.unfollow) this.follow();
+  }
+
+  look(folder) {
+    this.source.look(folder).catch(() => {});
+  }
+
+  take(frame) {
+    if (frame.type !== 'change') {
+      this.reload().catch(error => console.error(`[workspace] listing ${this.root.id}: ${error.message}`));
+      return;
+    }
+    const { event, rel, size, mtime, link } = frame;
+    this.cursor = frame.cursor;
+    if (event === 'unlink' || event === 'unlinkDir' || link) {
+      if (!this.entries.delete(rel)) return;
+    } else if (mtime !== undefined) {
+      const entry = entryOf(rel, event === 'addDir', size, mtime);
+      if (event !== 'change' && sameEntry(entry, this.entries.get(rel))) return;
+      this.entries.set(rel, entry);
+    }
+    this.touched();
+    this.changed(this.root.id, rel);
+  }
+
+  touched() {
+    this.generation++;
+    this.sorted = null;
+    this.answer = null;
   }
 
   async walk(parent) {
     const dir = path.join(this.root.path, parent);
-    const children = await fs.readdir(dir, { withFileTypes: true }).catch(error => {
+    const names = await fs.readdir(dir).catch(error => {
       if (error.code === 'ENOENT') return [];
       throw error;
     });
-    for (const child of children) {
-      const rel = parent ? `${parent}/${child.name}` : child.name;
-      if (!visible(rel) || child.isSymbolicLink()) continue;
-      const entry = await entryFor(this.root, rel);
-      if (entry) this.entries.set(rel, entry);
-      if (child.isDirectory()) await this.walk(rel);
-    }
-  }
-
-  async apply(event, rel) {
-    if (this.closed) return;
-    if (event === 'unlink' || event === 'unlinkDir') {
-      for (const key of this.entries.keys()) {
-        if (key === rel || key.startsWith(`${rel}/`)) this.entries.delete(key);
-      }
-    } else {
-      const entry = await entryFor(this.root, rel);
-      if (entry) this.entries.set(rel, entry);
-      else this.entries.delete(rel);
-    }
-    this.generation++;
-    this.changed(this.root.id, rel);
-  }
-
-  async refresh(paths) {
-    for (const rel of paths) await this.apply('change', rel);
+    for (const name of names) await this.scan(`${parent}/${name}`);
   }
 
   async scan(rel) {
@@ -119,22 +133,33 @@ class RootTree {
     if (!entry) return;
     this.entries.set(rel, entry);
     if (entry.kind === 'folder') await this.walk(rel);
-    this.generation++;
+    this.touched();
   }
 
   moved(from, to) {
-    this.ignore.set(from, Date.now() + 1500);
-    this.ignore.set(to, Date.now() + 1500);
     const moved = [...this.entries].filter(([key]) => key === from || key.startsWith(`${from}/`));
     for (const [key] of moved) this.entries.delete(key);
     for (const [key, entry] of moved) {
       const newPath = to + key.slice(from.length);
       if (visible(newPath)) this.entries.set(newPath, { ...entry, path: newPath, name: path.basename(newPath) });
     }
-    this.generation++;
+    this.touched();
   }
 
-  all() { return [...this.entries.values()]; }
+  all() {
+    this.sorted ??= [...this.entries.values()].sort(byPath);
+    return this.sorted;
+  }
+
+  // The whole list as the dashboard gets it, kept until something changes.
+  body() {
+    if (!this.answer) {
+      const from = performance.now();
+      this.answer = Buffer.from(JSON.stringify({ entries: this.all() }));
+      this.answerMs = performance.now() - from;
+    }
+    return this.answer;
+  }
 
   page(items, cursor, key) {
     let offset = 0;
@@ -154,7 +179,7 @@ class RootTree {
       ? Buffer.from(JSON.stringify({ g: this.generation, k: key, o: end })).toString('base64url') : null };
   }
 
-  close() { this.closed = true; this.unsubscribe?.(); }
+  close() { this.closed = true; this.unfollow?.(); }
 }
 
-module.exports = { RootTree, PAGE_LIMIT, entryFor, visible };
+module.exports = { RootTree, entryFor, collator };

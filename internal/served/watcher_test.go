@@ -526,6 +526,37 @@ func TestSlowJudgingDoesNotHoldBackTheNextChange(t *testing.T) {
 	}
 }
 
+// Catches: an open tab that shows an edit only after thousands of other pages are judged, when an agent changes them all.
+// With the real service 2,000 pages held it back for 38 seconds.
+func TestOpenPageIsJudgedBeforeTheOthers(t *testing.T) {
+	site := controlTestRoot(t, "root-a")
+	judged := []string{}
+	site.watcher.observe = func(event, rel string) { judged = append(judged, event+" "+rel) }
+	site.watcher.fileChanged = func(event, rel string, _ watchEntry) { judged = append(judged, event+" "+rel) }
+	defer site.watcher.watchPages([]string{"open.html"})()
+	add := func(event, rel string) {
+		entry := watchEntry{}
+		if event != "unlink" {
+			watcherWrite(t, site.baseDir, rel, rel)
+			var err error
+			if entry, err = lookAt(site.watcher.path(rel)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		entry.kind = watchFile
+		site.watcher.publish(watchReport{event: event, rel: rel, entry: entry})
+	}
+	for _, rel := range []string{"a.html", "b.html", "style.css", "open.html"} {
+		add("add", rel)
+	}
+	add("unlink", "open.html")
+	site.watcher.judgeWaiting(nil)
+	want := []string{"add style.css", "add open.html", "unlink open.html", "add a.html", "add b.html"}
+	if !slices.Equal(judged, want) {
+		t.Fatalf("judged in the order %v, want %v", judged, want)
+	}
+}
+
 type testTreeSource struct {
 	wake  chan struct{}
 	hints filewatch.Hints
@@ -963,21 +994,26 @@ func TestFullCheckWaitScalesWithTheCheck(t *testing.T) {
 	cases := []struct {
 		took     time.Duration
 		reported bool
+		viewed   bool
 		want     time.Duration
 	}{
-		{0, false, watchPollInterval},
-		{time.Millisecond, false, 150 * time.Millisecond},
-		{100 * time.Microsecond, false, watchPollInterval},
-		{10 * time.Millisecond, false, 1500 * time.Millisecond},
-		{50 * time.Millisecond, false, 7500 * time.Millisecond},
-		{time.Second, false, watchPollMax},
-		{time.Millisecond, true, 10 * time.Minute},
-		{300 * time.Millisecond, true, 30 * time.Minute},
-		{time.Second, true, time.Hour},
+		{0, false, false, watchPollInterval},
+		{time.Millisecond, false, false, 150 * time.Millisecond},
+		{100 * time.Microsecond, false, false, watchPollInterval},
+		{10 * time.Millisecond, false, false, 1500 * time.Millisecond},
+		{50 * time.Millisecond, false, false, 7500 * time.Millisecond},
+		{time.Second, false, false, watchPollMax},
+		{time.Millisecond, false, true, 150 * time.Millisecond},
+		{50 * time.Millisecond, false, true, 2 * time.Second},
+		{400 * time.Millisecond, false, true, 8 * time.Second},
+		{time.Second, false, true, watchPollMax},
+		{time.Millisecond, true, false, 10 * time.Minute},
+		{300 * time.Millisecond, true, false, 30 * time.Minute},
+		{time.Second, true, true, time.Hour},
 	}
 	for _, c := range cases {
-		if got := fullCheckWait(c.took, c.reported); got != c.want {
-			t.Errorf("fullCheckWait(%v, %v) = %v, want %v", c.took, c.reported, got, c.want)
+		if got := fullCheckWait(c.took, c.reported, c.viewed); got != c.want {
+			t.Errorf("fullCheckWait(%v, %v, %v) = %v, want %v", c.took, c.reported, c.viewed, got, c.want)
 		}
 	}
 }

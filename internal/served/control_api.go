@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -232,6 +233,8 @@ func (a *controlAPI) route(r *http.Request) http.HandlerFunc {
 		return a.serveOp
 	case r.URL.Path == "/v1/events" && (r.Method == http.MethodGet || r.Method == http.MethodHead):
 		return a.serveEvents
+	case r.URL.Path == "/v1/tree" && r.Method == http.MethodGet:
+		return a.serveTree
 	}
 	return nil
 }
@@ -964,7 +967,22 @@ func (a *controlAPI) serveOp(w http.ResponseWriter, r *http.Request) {
 	writeControlJSON(w, http.StatusOK, answer)
 }
 
-// serveEvents is GET /v1/events: the process's commit and watcher frames.
+// serveEvents is GET /v1/events: the process's commit and watcher frames. While a stream with `view` is open, somebody is
+// looking at that root's list.
 func (a *controlAPI) serveEvents(w http.ResponseWriter, r *http.Request) {
+	if root, ok := a.roots.controlRoot(r.URL.Query().Get("view")); ok {
+		defer root.watcher.watchList()()
+	}
 	a.events.serveEvents(w, r)
+}
+
+// serveTree is GET /v1/tree: every name of a served folder, and the cursor its events go on from.
+func (a *controlAPI) serveTree(w http.ResponseWriter, r *http.Request) {
+	root, ok := a.root(w, r.URL.Query().Get("root"))
+	if !ok {
+		return
+	}
+	tree := root.watcher.tree()
+	slices.SortFunc(tree.Entries, func(a, b [4]any) int { return strings.Compare(a[0].(string), b[0].(string)) })
+	writeControlJSON(w, http.StatusOK, tree)
 }

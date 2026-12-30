@@ -410,8 +410,9 @@ function createGoDocumentHost({ ctx, checkpointClaim = serviceMode ? serviceMode
   // One newline-delimited stream of the host's frames, resumed from the last
   // cursor it delivered after a drop, a restart or a failed connection. A feed
   // that reconnects before any frame gave it a cursor cannot tell what it
-  // missed, so it reports a gap.
-  function events(since, listener) {
+  // missed, so it reports a gap. `view` says that somebody looks at this root's
+  // list for as long as the stream is open.
+  function events(since, listener, { view = false } = {}) {
     let cursor = since ?? null;
     let connected = false;
     let served = null;
@@ -442,8 +443,8 @@ function createGoDocumentHost({ ctx, checkpointClaim = serviceMode ? serviceMode
         return;
       }
       if (frame.root !== undefined && frame.root !== served) return;
-      if (frame.type === 'change') {
-        listener({ type: 'change', event: frame.event, rel: frame.rel });
+      if (frame.type === 'change' || frame.type === 'folder') {
+        listener(frame);
         return;
       }
       if (frame.type === 'commit' && frame.outcome === 'committed' && !countedCommits.has(frame.cursor)) {
@@ -464,6 +465,7 @@ function createGoDocumentHost({ ctx, checkpointClaim = serviceMode ? serviceMode
       }
       const url = new URL('/v1/events', connection.url);
       if (cursor !== null) url.searchParams.set('since', cursor);
+      if (view) url.searchParams.set('view', served);
       const req = http.request(url, {
         method: 'GET',
         headers: { authorization: `Bearer ${connection.secret}`, accept: 'application/x-ndjson' },

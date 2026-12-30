@@ -437,7 +437,7 @@ released after a newer save installs nothing. `held` answers how many compiles o
 { "held": 1 }
 ```
 
-## `GET /v1/events?since=<cursor>`
+## `GET /v1/events?since=<cursor>&view=<root id>`
 
 Newline-delimited JSON frames. A cursor is `<epoch>:<seq>`: the epoch is 16
 random hex characters made once at process start, and `seq` counts frames from
@@ -447,14 +447,21 @@ Frames, in the order they happened:
 
 ```json
 { "type": "change", "root": "root-0", "event": "add" | "addDir" | "change" | "unlink" | "unlinkDir",
-  "rel": "a.html", "cursor": "<epoch>:<seq>" }
+  "rel": "a.html", "size": 4096, "mtime": 1798563657864, "cursor": "<epoch>:<seq>" }
+{ "type": "folder", "root": "root-0", "present": false | true, "cursor": "<epoch>:<seq>" }
 { "type": "commit", "root": "root-0", "kind": "browser-save", "rel": "a.html",
   "outcome": "committed" | "refused" | "indeterminate",
   "checksum": null | "…", "opId": "…", "cursor": "<epoch>:<seq>" }
 { "type": "gap", "cursor": "<epoch>:<seq>" }
 ```
 
-- `change` frames are the watcher's observations of a served root.
+- `change` frames are the watcher's observations of a served root. `size` and
+  `mtime` (milliseconds) are what the name's row in `/v1/tree` says now, on
+  `add`, `addDir` and `change`. A link, a pipe or a device has `"link": true`
+  instead, because it has no row. A `change` with neither is an edit that another
+  part of the app told of; the watcher's own frame follows.
+- `folder` frames say that the served folder itself is gone, or is there (again).
+  Only the dashboard's list needs them.
 - `commit` frames are every write that reached the commit core, from any route:
   `/v1/commit` with the caller's opId, and HTTP writes (`/_/save`, a version
   restore, a guard restore, and every later writer) with an opId Go made up. The
@@ -476,6 +483,24 @@ Every `change` and `commit` frame names its `root` (the READY line's id), and it
 `rel` is relative to that root. The ring is one per process, so a client for one
 root ignores frames whose `root` is another's.
 
+`view` names the root whose list somebody is looking at, for as long as the stream
+is open ("The watcher").
+
+## `GET /v1/tree?root=<id>`
+
+Every name of a served folder that was reported, for the dashboard's list:
+
+```json
+{ "root": "root-0", "cursor": "<epoch>:<seq>", "missing": false,
+  "entries": [["area", "d", 0, 1798563657864], ["area/page.html", "f", 4096, 1798563657864]] }
+```
+
+An entry is path, `d` or `f`, size, and modified time in milliseconds, by path.
+Links, pipes, devices and the ignored names are left out, and no file is opened. The
+rows are what the frames up to `cursor` add up to, so `/v1/events?since=<cursor>` goes
+on from them. While the folder itself is gone `missing` is true and there are no
+entries. The answer waits for a full check that is running.
+
 ## The watcher
 
 Every root is checked in full every 100 ms (`SYNC_CONFIG.FILE_STABILIZATION`), and
@@ -492,6 +517,15 @@ read.
 When the served folder itself is gone (renamed, moved, or on a drive that was
 unplugged) nothing in it is reported. It is looked for every second, and when it is
 back a full check reports what changed meanwhile.
+
+While a stream names the root as its `view`, the folders whose own time moved and
+the folder on the screen are listed every 2 seconds, and the rest between full
+checks is cut to 20 times what the last one took, or to 2 seconds when that is
+longer: about 9 seconds with 100,000 files. `POST /v1/look {root, folder}` names the
+folder on the screen, the empty name for the top one, and has it looked at now.
+
+Changed pages are judged one by one, and first those an open tab shows: its page, or
+any script or stylesheet.
 
 The ignored paths are Local's
 `IGNORED`: any leading-dot file or folder anywhere (`.hyperclay`, `.trash`,
@@ -587,7 +621,8 @@ caller to answer.
 `POST /v1/look {root, name}` asks for the same judgement of a page nobody saw
 change: one that was rewritten while the app was closed, or one the service could
 not judge before. It answers `{"ok":true}` once the page is judged and, when it had
-to be, written.
+to be, written. With `folder` in place of `name` it is about the dashboard's list
+("The watcher") and answers at once.
 
 `/v1/artifact-lines {html}` goes the other way: before Go shows a page that names
 `claude` or `storage`, the service answers it with the tag for its data and the

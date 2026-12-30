@@ -15,9 +15,7 @@ const http = require('http');
 const path = require('path');
 const { randomBytes } = require('crypto');
 const { Readable } = require('stream');
-const chokidar = require('chokidar');
 const { createShellServer } = require('./local/src/main/workspace/shell-server.js');
-const { IGNORED } = require('./local/src/main/root-observer.js');
 
 const PREFIX = '/v1/shell';
 const READ = /^\/api\/(bootstrap|roots|events|roots\/[^/]+\/(tree|list|search|document|source|versions|version|download|consents))$/;
@@ -38,35 +36,6 @@ function readManifest() {
   ].find((file) => fs.existsSync(file));
   if (!found) throw new Error('the workspace manifest is missing');
   return JSON.parse(fs.readFileSync(found, 'utf8'));
-}
-
-// A read-only watcher feeding one root's file tree (RootTree calls subscribe and
-// start). The room observer is not used: in the service it never watches, because
-// Go watches the folders and reconciles through it.
-function treeWatcher(root) {
-  const listeners = new Set();
-  let watcher = null;
-  return {
-    subscribe(listener) {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-    start() {
-      if (watcher) return;
-      watcher = chokidar.watch('**/*', { cwd: root.path, ignoreInitial: true, followSymlinks: false, ignored: IGNORED });
-      for (const event of ['add', 'addDir', 'change', 'unlink', 'unlinkDir']) {
-        watcher.on(event, (rel) => {
-          for (const listener of listeners) listener({ event, rel: rel.split(path.sep).join('/') });
-        });
-      }
-      watcher.on('error', (error) => console.error(`[htmlclay-service] watching ${root.id}: ${error.message}`));
-    },
-    close() {
-      const closing = watcher?.close();
-      watcher = null;
-      return closing ?? Promise.resolve();
-    },
-  };
 }
 
 // Reads a request's body and answers it with a copy of the request that can be
@@ -141,7 +110,6 @@ function refuse(res, status, reason, error) {
 // Mounts the workspace routes on `service` (createTrialService). Answers close().
 function mountShell(service, { appVersion }) {
   const manifest = readManifest();
-  const watchers = new Map();
   let shell = null;
   let origin = null;
 
@@ -150,11 +118,12 @@ function mountShell(service, { appVersion }) {
     roots: [...service.roots.values()].map((item) => ({ id: item.id, kind: 'local', path: item.path })),
     syncSessions: [],
   });
-  const observerFor = (id) => {
-    if (!record(id)) return null;
-    if (!watchers.has(id)) watchers.set(id, treeWatcher(record(id)));
-    return watchers.get(id);
-  };
+  // Go watches the folders, so a root's file list and what changes in it come from Go.
+  const treeSourceFor = (root) => ({
+    load: () => service.goCall('GET', `/v1/tree?root=${encodeURIComponent(root.id)}`),
+    follow: (since, view, listener) => record(root.id).goHost.events(since, listener, { view }),
+    look: (folder) => service.goCall('POST', '/v1/look', { root: root.id, folder }),
+  });
 
   // The writes Local's commands make outside the document host, made by Go.
   const restructure = async (id, kind, steps) => {
@@ -199,7 +168,7 @@ function mountShell(service, { appVersion }) {
   const create = () => createShellServer({
     authority: null,
     rootPool: { get: (id) => (record(id) ? { state: 'running', deps: {} } : null) },
-    observerFor, settings, appVersion, origin, manifest,
+    treeSourceFor, settings, appVersion, origin, manifest,
     connection: () => ({ online: true, account: { signedIn: false, username: null } }),
     rootTitleFor: (root) => path.basename(root.path),
     rootOriginFor: (root) => new URL(record(root.id).origin).origin,
@@ -211,15 +180,7 @@ function mountShell(service, { appVersion }) {
   // handed out that id for that document (shell-server.js frame).
   service.frames((rootId, rel, wireId) => (shell ? shell.frame(rootId, rel, wireId) : null));
 
-  const stopRoots = service.onRoots(() => {
-    shell?.rootsChanged();
-    for (const [id, watcher] of watchers) {
-      if (!record(id)) {
-        watchers.delete(id);
-        watcher.close().catch(() => {});
-      }
-    }
-  });
+  const stopRoots = service.onRoots(() => shell?.rootsChanged());
 
   service.mount(`${PREFIX}/`, async (req, res) => {
     const publicOrigin = String(req.headers['x-trial-public-origin'] ?? '');
@@ -253,8 +214,6 @@ function mountShell(service, { appVersion }) {
       stopRoots();
       service.frames(null);
       await shell?.stop();
-      await Promise.all([...watchers.values()].map((watcher) => watcher.close()));
-      watchers.clear();
     },
   };
 }
