@@ -8,8 +8,10 @@ const byName = (a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
 async function snapshotDisk(root, { ignore = () => false } = {}) {
   const entries = new Map();
   const unreadable = new Set();
+  // The folders a disk or a server is mounted on.
+  const mounts = new Set();
 
-  async function walk(rel) {
+  async function walk(rel, disk) {
     let dirents;
     try {
       dirents = await fs.readdir(path.join(root, rel), { withFileTypes: true });
@@ -31,7 +33,8 @@ async function snapshotDisk(root, { ignore = () => false } = {}) {
       if (stat.isDirectory()) {
         if (isNestedSyncRoot(path.join(root, childRel))) continue;
         entries.set(childRel, { type: 'folder', inode: identityOf(stat) });
-        await walk(childRel);
+        if (stat.dev !== disk) mounts.add(childRel);
+        await walk(childRel, stat.dev);
       } else if (stat.isFile()) {
         entries.set(childRel, {
           type: 'file',
@@ -43,8 +46,15 @@ async function snapshotDisk(root, { ignore = () => false } = {}) {
     }
   }
 
-  await walk('');
-  return { entries, unreadable };
+  let top;
+  try {
+    top = await fs.stat(root, { bigint: true });
+  } catch (err) {
+    if (err.code !== 'ENOENT') unreadable.add('');
+    return { entries, unreadable, mounts };
+  }
+  await walk('', top.dev);
+  return { entries, unreadable, mounts };
 }
 
 module.exports = { snapshotDisk };

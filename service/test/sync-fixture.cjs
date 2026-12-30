@@ -58,6 +58,7 @@ function decode(bytes) {
 function recordingGo(t, folders, { consult = false, deadlineMs = 2000 } = {}) {
   const folderOf = typeof folders === 'string' ? () => folders : (root) => folders[root];
   const calls = [];
+  const streams = new Set();
   const consults = [];
   let service = null;
   const file = (name, root) => path.join(folderOf(root), ...name.split('/'));
@@ -153,6 +154,8 @@ function recordingGo(t, folders, { consult = false, deadlineMs = 2000 } = {}) {
     if (req.url.startsWith('/v1/events')) {
       res.writeHead(200, { 'content-type': 'application/x-ndjson' });
       res.flushHeaders();
+      streams.add(res);
+      res.on('close', () => streams.delete(res));
       return;
     }
     const chunks = [];
@@ -168,7 +171,15 @@ function recordingGo(t, folders, { consult = false, deadlineMs = 2000 } = {}) {
   });
   t.after(() => server.closeAllConnections() || server.close());
   const attach = (s) => { service = s; };
-  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve({ url: `http://127.0.0.1:${server.address().port}`, calls, consults, attach })));
+  // tell reports outside changes, as Go's own watcher does.
+  let told = 0;
+  const tell = (root, changes) => {
+    for (const [event, name] of changes) {
+      told += 1;
+      for (const res of streams) res.write(`${JSON.stringify({ type: 'change', root, event, rel: name, cursor: `e0000001:${told}` })}\n`);
+    }
+  };
+  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve({ url: `http://127.0.0.1:${server.address().port}`, calls, consults, attach, tell })));
 }
 
 

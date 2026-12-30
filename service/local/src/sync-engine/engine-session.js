@@ -212,6 +212,7 @@ module.exports = {
       await this.performInitialSync();
       if (this.staleWork(generation, signal, work)) return;
       await this.performInitialUploadSync();
+      await this._rememberMounts();
     } finally {
       this.bootstrapPass = false;
       this.movedRemotely = new Set();

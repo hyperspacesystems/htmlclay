@@ -36,6 +36,8 @@ module.exports = {
         wakeTimer: null,
         massDelete: null,
         recentDeletes: new Map(),
+        mounts: new Set(),
+        unmounted: new Set(),
         yielded: new Set(),
         occupiedNotice: null,
         refused: new Set(),
@@ -58,6 +60,7 @@ module.exports = {
   holdsPath(rel) {
     const state = this._structureState();
     const owns = (p) => p === '' || p === rel || rel.startsWith(`${p}/`);
+    for (const p of state.unmounted) if (owns(p)) return true;
     if (state.yielded.has(rel) || [...state.yielded].some((p) => rel.startsWith(`${p}/`))) return false;
     for (const p of state.dirty) if (owns(p)) return true;
     for (const key of state.held.keys()) {
@@ -105,6 +108,42 @@ module.exports = {
     if (forgetDeletes) state.recentDeletes.clear();
   },
 
+  /**
+   * A folder that a disk or a server is mounted on, such as a client's server through sshfs, looks empty when
+   * that goes away: nothing in it was deleted. The entry remembers the mount, also for a start without it, and
+   * holdsPath leaves everything in it alone until all that is known of it is there again, on whatever disk.
+   */
+  async _noteMounts({ entries, mounts }) {
+    const state = this._structureState();
+    // A download may have named a folder after the last look at the disk.
+    await this._rememberMounts();
+    const known = [...this.repo.entries()].filter(([, e]) => e.path && !isIgnoredRel(e.path));
+    const gone = known.filter(([, e]) => e.mount && !mounts.has(e.path));
+    const waits = ([, e]) => known.some(([, inside]) => underOrAt(inside.path, e.path) && !entries.has(inside.path));
+    const was = state.unmounted;
+    state.mounts = mounts;
+    state.unmounted = new Set(gone.filter(waits).map(([, e]) => e.path));
+    for (const p of state.unmounted) {
+      if (!was.has(p)) console.warn(`[SYNC] The disk or server in ${p} is gone: nothing in it is synced until it is back`);
+    }
+    // What changed online meanwhile was left alone too.
+    if ([...was].some((p) => !state.unmounted.has(p))) state.refreshDeferred = true;
+    await this._setMount(gone.filter((g) => !waits(g)), false);
+    await this._rememberMounts();
+  },
+
+  _rememberMounts() {
+    const { mounts } = this._structureState();
+    return this._setMount([...this.repo.entries()].filter(([, e]) => e.type === 'folder' && !e.mount && mounts.has(e.path)), true);
+  },
+
+  async _setMount(folders, mount) {
+    if (folders.length === 0) return;
+    await this.repo.apply(async (map) => {
+      for (const [id, e] of folders) map.set(id, { ...e, mount });
+    });
+  },
+
   async runStructureJobInLane() {
     const state = this._structureState();
     const gen = this.generation;
@@ -115,11 +154,12 @@ module.exports = {
     const snapshot = await snapshotDisk(this.syncFolder, { ignore: isIgnoredRel });
     if (gen !== this.generation) return;
     if (snapshot.unreadable.has('')) return;
+    await this._noteMounts(snapshot);
 
     const { ops, held, wakeAt } = diffTree({
       ledger: new Map([...this.repo.entries()].filter(([, e]) => !e.path || !isIgnoredRel(e.path))),
       disk: snapshot.entries,
-      unreadable: snapshot.unreadable,
+      unreadable: new Set([...snapshot.unreadable, ...state.unmounted]),
       mode: 'live',
       held: state.held,
       now: Date.now()
@@ -162,6 +202,7 @@ module.exports = {
     }
 
     if (gen !== this.generation) return;
+    await this._rememberMounts();
     for (const p of marked) {
       const tracked = this.repo.getByPath(p);
       const disk = snapshot.entries.get(p);
@@ -182,13 +223,14 @@ module.exports = {
     if (!fsSync.existsSync(this.syncFolder)) return relocated;
     const snapshot = await snapshotDisk(this.syncFolder, { ignore: isIgnoredRel });
     if (snapshot.unreadable.has('')) return relocated;
+    await this._noteMounts(snapshot);
     const serverPathById = new Map();
     for (const node of inventory || []) serverPathById.set(String(node.id), relPathOf(node));
 
     const { ops } = diffTree({
       ledger: new Map([...this.repo.entries()].filter(([, e]) => !e.path || !isIgnoredRel(e.path))),
       disk: snapshot.entries,
-      unreadable: snapshot.unreadable,
+      unreadable: new Set([...snapshot.unreadable, ...this._structureState().unmounted]),
       mode: 'catchup',
       now: Date.now()
     });
