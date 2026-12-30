@@ -271,6 +271,12 @@ module.exports = {
     const remote = node ? this.remoteViewOf(node) : null;
     // The comparison that follows when the disk is back takes it.
     if (remote && this.isAway(remote.path)) return null;
+    for (const rel of [entry && entry.path, remote && remote.path]) {
+      if (!rel || !(await this.diskLeft(rel))) continue;
+      this._structureState().refreshDeferred = true;
+      this.markDirty(rel);
+      return null;
+    }
     const isFolder = (remote && remote.type === 'folder') || (entry && entry.type === 'folder');
 
     if (entry && remote && entry.path && remote.path !== entry.path) {

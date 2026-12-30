@@ -16,6 +16,8 @@ const { call, FAKE, KEY, wait, until, recordingGo } = require('./sync-fixture.cj
 const ROOT = 'd1d2d3d4d5d6d7d8';
 // A delete is held for 3 seconds before it is sent.
 const PAST_THE_HOLD = 5000;
+// The watcher tells of a change a second later.
+const HEARD_AFTER = 1000;
 const EVERYTHING = ['1:index.html', '2:client', '3:page.html', '4:deep', '5:logo.png'];
 
 const names = (dir, parent = '') => fs.readdirSync(path.join(dir, parent), { withFileTypes: true }).filter((e) => e.name !== '.other-disk')
@@ -86,12 +88,16 @@ async function mayasFolder(t) {
     unmount() {
       fs.renameSync(client, server);
       fs.mkdirSync(client);
-      tell('unlink', [...pages].reverse());
+      setTimeout(() => tell('unlink', [...pages].reverse()), HEARD_AFTER);
     },
     mount() {
       fs.rmSync(client, { recursive: true });
       fs.renameSync(server, client);
-      tell('add', pages);
+      setTimeout(() => tell('add', pages), HEARD_AFTER);
+    },
+    async save(content) {
+      await fake.server.putNodeContent(null, 3, content);
+      fake.push({ type: 'node-saved', nodeId: 3, nodeType: 'site' });
     },
     online: () => [...fake.server.nodes.values()].map((node) => `${node.id}:${node.name}`).sort(),
     deleted: () => fake.requests.slice(from).filter((request) => request.method === 'DELETE').map((request) => request.path),
@@ -105,8 +111,7 @@ describe('a server or a disk mounted in a synced folder', { concurrency: 4 }, ()
     const maya = await mayasFolder(t);
     maya.unmount();
     await wait(PAST_THE_HOLD);
-    await maya.fake.server.putNodeContent(null, 3, '<p>edited online</p>');
-    maya.fake.push({ type: 'node-saved', nodeId: 3, nodeType: 'site' });
+    await maya.save('<p>edited online</p>');
     await wait(1500);
     await maya.quit();
     await maya.start();
@@ -166,6 +171,47 @@ describe('a server or a disk mounted in a synced folder', { concurrency: 4 }, ()
     await until('the rest to be fetched', () => fs.existsSync(path.join(maya.client, 'deep', 'logo.png')));
     await wait(PAST_THE_HOLD);
     assert.deepEqual(maya.deleted(), []);
+  });
+
+  test('has another client in its place, within a second and with a page of the same name', async (t) => {
+    const maya = await mayasFolder(t);
+    maya.unmount();
+    maya.onAnotherDisk();
+    fs.writeFileSync(path.join(maya.client, 'page.html'), '<p>client B</p>');
+    fs.writeFileSync(path.join(maya.client, 'other.html'), '<p>client B</p>');
+    maya.tell('add', ['client/page.html', 'client/other.html']);
+    await wait(PAST_THE_HOLD + 2000);
+    assert.deepEqual(maya.sent(), [], "a client's pages were changed online");
+    assert.deepEqual(names(maya.client), ['other.html', 'page.html'], "a client's pages were written on the other's server");
+  });
+
+  test('is saved online as it goes and as it comes back', async (t) => {
+    const maya = await mayasFolder(t);
+    maya.unmount();
+    await wait(300);
+    await maya.save('<p>two</p>');
+    await wait(PAST_THE_HOLD + 2000);
+    assert.deepEqual(names(maya.client), [], 'something was written where the server is mounted');
+    await maya.fake.server.putNodeContent(null, 5, 'new logo');
+    maya.fake.push({ type: 'node-saved', nodeId: 5, nodeType: 'upload' });
+    await wait(1000);
+    maya.mount();
+    await maya.save('<p>three</p>');
+    await until('what was saved online', () => maya.content('client/page.html') === '<p>three</p>' && maya.content('client/deep/logo.png') === 'new logo');
+    assert.deepEqual(maya.online(), EVERYTHING);
+  });
+
+  test('is renamed online while it is away', async (t) => {
+    const maya = await mayasFolder(t);
+    maya.unmount();
+    await wait(PAST_THE_HOLD);
+    await maya.fake.server.renameNode(null, 2, 'customer');
+    maya.fake.push({ type: 'node-renamed', nodeId: 2, nodeType: 'folder' });
+    await wait(2500);
+    maya.mount();
+    await wait(PAST_THE_HOLD + 3000);
+    const paths = [...maya.fake.server.nodes.keys()].map((id) => maya.fake.server.relPathOf(id)).sort();
+    assert.deepEqual(paths, ['customer', 'customer/deep', 'customer/deep/logo.png', 'customer/page.html', 'index.html'], 'it is there twice');
   });
 
   test('is given up for a normal folder that lacks one of the pages', async (t) => {

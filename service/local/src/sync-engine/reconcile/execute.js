@@ -453,7 +453,11 @@ async function download(engine, nodeId, entry, context, gen) {
 
   const seenBefore = Date.now();
   const written = await writeLocal(engine, rel, response.content, { modifiedAt: response.modifiedAt, gen, expectLocal, claim, explicitCreate: !entry || entry.path === rel, blockeditorRecord });
-  if (written.refused === STALE) return { action: A.DOWNLOAD, stale: true };
+  if (written.refused === STALE) {
+    // The service may not have heard yet that the file's disk is back: compared again after the next look.
+    engine._structureState().refreshDeferred = true;
+    return { action: A.DOWNLOAD, stale: true };
+  }
   if (written.refused === CHANGED) {
     return conflicted(engine, nodeId, entry, context, {
       conflictKind: expectLocal === null ? store.KINDS.UNBOUND : store.KINDS.BOTH_EDITED,

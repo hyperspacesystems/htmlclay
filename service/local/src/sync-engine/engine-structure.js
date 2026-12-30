@@ -7,7 +7,8 @@
 const path = require('upath');
 const fs = require('fs').promises;
 const fsSync = require('fs');
-const { snapshotDisk } = require('./reconcile/disk-snapshot');
+const { snapshotDisk, diskOf, identityOfDisk } = require('./reconcile/disk-snapshot');
+const { calculateFileChecksum } = require('./utils');
 const { diffTree } = require('./reconcile/tree-diff');
 const { isIgnoredRel } = require('./ignored-paths');
 const { restoreNode } = require('./api-client');
@@ -39,6 +40,7 @@ module.exports = {
         recentDeletes: new Map(),
         mounts: new Map(),
         away: new Set(),
+        strangers: new Map(),
         yielded: new Set(),
         occupiedNotice: null,
         refused: new Set(),
@@ -102,6 +104,7 @@ module.exports = {
     state.dirty.clear();
     state.held.clear();
     state.mounts = new Map();
+    state.strangers.clear();
     state.massDelete = null;
     state.yielded.clear();
     state.occupiedNotice = null;
@@ -112,10 +115,11 @@ module.exports = {
 
   /**
    * A folder that a disk or a server is mounted on, such as a client's server through sshfs, looks empty when that
-   * goes away, and holds other pages when another one takes its place. Nobody deleted anything then. So only what goes
-   * missing while the same disk stays counts as deleted. When nothing that is known of the folder is there, its disk is
-   * away and everything in it is left alone (isAway). When a part is there, the rest is fetched again (comesBack). The
-   * entry remembers that it is a mount, for a start without it.
+   * goes away, and holds another client's pages when another one takes its place. Nobody deleted or edited anything
+   * then. So only what goes missing while the same disk stays counts as deleted. The entry remembers which disk it was
+   * (mount), also over a restart. While that one is not there, or nothing that is known is on it, everything in the
+   * folder is left alone (isAway), unless the folder holds a copy of it. What a disk that is back lacks is fetched
+   * again (comesBack).
    */
   async _noteMounts({ entries, unreadable, mounts }) {
     const state = this._structureState();
@@ -126,27 +130,51 @@ module.exports = {
     const hidden = (p) => [...unreadable].some((u) => underOrAt(p, u));
     const away = new Set();
     const missing = [];
-    const left = [];
+    const adopted = [];
     for (const [id, e] of known) {
-      const stayed = mounts.has(e.path) && mounts.get(e.path) === before.get(e.path) && !was.has(e.path);
-      if (!e.mount || stayed) continue;
-      const inside = known.map(([, other]) => other.path).filter((p) => p.startsWith(`${e.path}/`));
-      const gone = inside.filter((p) => !entries.has(p));
-      if (gone.length > 0 && gone.length === inside.length) {
+      if (!e.mount) continue;
+      const disk = mounts.get(e.path);
+      const same = disk !== undefined && identityOfDisk(disk) === e.mount;
+      if (same && disk === before.get(e.path) && !was.has(e.path)) continue;
+      const inside = known.map(([, other]) => other).filter((other) => other.path.startsWith(`${e.path}/`));
+      const gone = inside.map((other) => other.path).filter((p) => !entries.has(p));
+      if (inside.length > 0 && (gone.length === inside.length || (!same && !(await this._holdsACopy(e.path, inside, entries))))) {
         away.add(e.path);
         continue;
       }
       missing.push(...gone.filter((p) => !hidden(p)));
-      if (!mounts.has(e.path)) left.push([id, e]);
+      if (!same) adopted.push([id, e]);
     }
     state.away = away;
     for (const p of missing) if (!this.isAway(p)) state.yielded.add(p);
     for (const p of away) {
-      if (!was.has(p)) console.warn(`[SYNC] Nothing that is known of ${p} is there: its disk or server is away, and nothing in it is synced until it is back`);
+      if (!was.has(p)) console.warn(`[SYNC] What is known of ${p} is not there: its disk or server is away or another one is there, and nothing in it is synced until it is back`);
     }
     // What changed online meanwhile was left alone too.
     if (missing.length > 0 || [...was].some((p) => !away.has(p))) state.refreshDeferred = true;
-    await this._setMount(left, false);
+    await this._setMount(adopted);
+  },
+
+  /** Whether at least half of the known files of a folder are there as sync last saw them. */
+  async _holdsACopy(folder, inside, entries) {
+    const { strangers } = this._structureState();
+    const files = inside.filter((e) => e.type !== 'folder');
+    const seen = files.map(({ path: p }) => (entries.has(p) ? `${entries.get(p).size} ${entries.get(p).mtimeMs}` : '')).join();
+    // The files of a disk that was found to be another one are not read at every look.
+    if (strangers.get(folder) === seen) return false;
+    let unchanged = 0;
+    for (const e of files) {
+      if (!entries.has(e.path)) continue;
+      const { localChecksum } = nodeMap.readBaseline(e);
+      const there = await calculateFileChecksum(path.join(this.syncFolder, e.path)).catch(() => null);
+      if (localChecksum && there === localChecksum) unchanged += 1;
+    }
+    if (unchanged * 2 >= files.length) {
+      strangers.delete(folder);
+      return true;
+    }
+    strangers.set(folder, seen);
+    return false;
   },
 
   /** A path in a folder whose disk or server is away. */
@@ -163,7 +191,7 @@ module.exports = {
   async diskLeft(rel) {
     for (const [folder, disk] of this._structureState().mounts) {
       if (!underOrAt(rel, folder)) continue;
-      const now = await fs.stat(path.join(this.syncFolder, folder), { bigint: true }).then((stat) => stat.dev, () => null);
+      const now = await fs.stat(path.join(this.syncFolder, folder), { bigint: true }).then(diskOf, () => null);
       if (now !== disk) return true;
     }
     return false;
@@ -171,13 +199,14 @@ module.exports = {
 
   _rememberMounts() {
     const { mounts } = this._structureState();
-    return this._setMount([...this.repo.entries()].filter(([, e]) => e.type === 'folder' && !e.mount && mounts.has(e.path)), true);
+    return this._setMount([...this.repo.entries()].filter(([, e]) => e.type === 'folder' && !e.mount && mounts.has(e.path)));
   },
 
-  async _setMount(folders, mount) {
+  async _setMount(folders) {
     if (folders.length === 0) return;
+    const { mounts } = this._structureState();
     await this.repo.apply(async (map) => {
-      for (const [id, e] of folders) map.set(id, { ...e, mount });
+      for (const [id, e] of folders) map.set(id, { ...e, mount: mounts.has(e.path) && identityOfDisk(mounts.get(e.path)) });
     });
   },
 

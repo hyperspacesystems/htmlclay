@@ -178,8 +178,15 @@ module.exports = {
       ? (this.pathUnresolved && this.pathUnresolved.has(key)) || (this.caseHeld && this.caseHeld.has(key))
       : !entry && this.caseHeldPaths && this.caseHeldPaths.has(rel);
     const seenBefore = Date.now();
-    const local = localPresent && !deferred ? await this.localView(rel) : null;
-    const decision = deferred ? { action: A.DEFER } : decide({
+    let unread = false;
+    // A page that a build removes or a program locks while the session starts is no reason to end the session.
+    const local = localPresent && !deferred ? await this.localView(rel).catch((err) => {
+      if (!err.syscall) throw err;
+      console.warn(`[SYNC] Could not read ${rel}, it is left for later:`, err.message);
+      unread = true;
+      return null;
+    }) : null;
+    const decision = deferred || unread ? { action: A.DEFER } : decide({
       baseline,
       local,
       remote: remote ? { etag: remote.etag } : null,
@@ -507,7 +514,7 @@ module.exports = {
     // Its folder's move failed this pass: the file stays where it is until the folder moves.
     if (this.pathUnresolved && this.pathUnresolved.has(nid)) return;
     const entry = map.get(nid);
-    if (!entry || entry.path === relativePath || this.isAway(relativePath)) return;
+    if (!entry || entry.path === relativePath || this.isAway(relativePath) || this.isAway(entry.path)) return;
 
     const knownPath = entry.path;
     // A teammate moved a node this disk no longer has at its old path: restore, never delete.
