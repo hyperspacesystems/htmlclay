@@ -28,7 +28,7 @@ final class SeededProfileTests: XCTestCase {
         XCTAssertEqual(folder.name, "Notes", "the folder kept the sample's name")
         XCTAssertEqual(folder.fullPath, host.home.appendingPathComponent("Documents/Notes").path)
         XCTAssertEqual(folder.origin, .local, "a trusted folder made here belongs to nobody else")
-        XCTAssertFalse(folder.served, "trusting a folder did not serve it")
+        XCTAssertTrue(folder.served, "trusting a folder serves it")
         XCTAssertEqual(folder.can?.stopTrusting, true, "the folder is trusted")
         XCTAssertEqual(folder.documentCount, created, "the folder holds the \(created) documents the seed wrote")
     }

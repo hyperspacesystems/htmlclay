@@ -129,8 +129,6 @@ final class MergeFlowTests: XCTestCase {
         _ = try done(await model.submit(.trustFolder(name: "journal", path: journal.path)),
                      "trusting journal was refused")
         let journalID = try XCTUnwrap(model.snapshot.folders.first { $0.fullPath == journal.path }?.id)
-        _ = try done(await model.submit(.setServed(folderID: journalID, on: true)),
-                     "serving journal was refused")
         _ = try done(await model.submit(.setServed(folderID: journalID, on: false)),
                      "stopping journal's address was refused")
         _ = try done(await model.submit(.trustFolder(name: "notes", path: notes.path)),

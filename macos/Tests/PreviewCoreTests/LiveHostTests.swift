@@ -394,6 +394,8 @@ final class LiveHostTests: XCTestCase {
         let trusted = try done(await host.client.perform(.trustFolder(name: "notes", path: notes.path)),
                                "trusting notes was refused")
         let folder = try XCTUnwrap(trusted.folders.first { $0.fullPath == notes.path })
+        _ = try done(await host.client.perform(.setServed(folderID: folder.id, on: false)),
+                     "stopping the address of notes was refused")
         try FileManager.default.removeItem(at: notes)
 
         let next = try done(await host.client.perform(.setAIEditing(false)),

@@ -29,6 +29,10 @@ final class TrustInsideTrustedLiveTests: XCTestCase {
             return XCTFail("trusting notes was refused")
         }
         let notesID = try XCTUnwrap(model.snapshot.folders.first { $0.fullPath == notes.path }?.id)
+        // A served folder's documents keep its address, so only a trusted folder that is not served warns.
+        guard case .done = await model.submit(.setServed(folderID: notesID, on: false)) else {
+            return XCTFail("stopping the address of notes was refused")
+        }
 
         guard case let .refused(refusal) = await host.client.perform(.trustFolder(name: "drafts", path: drafts.path)) else {
             return XCTFail("the host trusted a folder inside a trusted folder with nothing accepted")

@@ -275,16 +275,16 @@ final class SettingsTests: XCTestCase {
         }
     }
 
-    /// Behaviour guarded: `AppsPane` in `SettingsView(pane: .apps)` lays out at
-    /// `>= 840` pt width, renders `codeState`, `clipboardReads` (only when
-    /// `> 0`), the `stopNotice` warning card, and `claimSection` ONLY when
+    /// Behaviour guarded: the Apps pane and one app's page lay out at `>= 840` pt
+    /// width. The pane renders the `stopNotice` warning card. The app's page renders
+    /// `codeState`, `clipboardReads` (only when `> 0`), and `claimSection` ONLY when
     /// `AppsControls.showsClaim` is true (an `"elsewhere"` app with
     /// `claimable: true` adds vertical height for the claim row, whereas a
     /// `"yours"` app with `claimable: true` adds zero height), and submitting
     /// `.claimFile` and `.stopRun` sends the exact `app.claimFile` and
     /// `app.stop` wire actions.
-    /// Bugs that fail it: omitting `codeStateSection`, `clipboardReadsSection`,
-    /// or `stopNoticeRuns` in `AppsPane.swift`, rendering `clipboardReads` when
+    /// Bugs that fail it: omitting `codeStateSection`, `clipboardReadsSection` or `commandsSection` in
+    /// `AppPage.swift` or `stopNoticeRuns` in `AppsPane.swift`, rendering `clipboardReads` when
     /// `0`, or gating `claimSection` on `app.claimable == true` alone so a
     /// `"yours"` app renders `"I made this…"`.
     func testAppsPaneRendersTrustFactsStopCardAndSendsClaimAction() async throws {
@@ -302,12 +302,14 @@ final class SettingsTests: XCTestCase {
             func subscribe(_ onChange: @escaping @MainActor (HostSnapshot) -> Void) -> HostSubscription { HostSubscription {} }
         }
 
-        func paneSize(_ snapshot: HostSnapshot) -> NSSize {
+        func size(_ snapshot: HostSnapshot, at route: SettingsRoute) -> NSSize {
             let model = AppModel(host: RecordingHost(snapshot), initial: snapshot)
-            let hosting = NSHostingView(rootView: KilnRoot { SettingsView(pane: .apps) }.environment(model))
+            let hosting = NSHostingView(rootView: KilnRoot { SettingsView(route: route) }.environment(model))
             hosting.layoutSubtreeIfNeeded()
             return hosting.fittingSize
         }
+        func paneSize(_ snapshot: HostSnapshot) -> NSSize { size(snapshot, at: .pane(.apps)) }
+        func pageSize(_ snapshot: HostSnapshot) -> NSSize { size(snapshot, at: .app("app-1")) }
 
         var base = SampleData.snapshot(for: .newPerson)
         base.isSample = false
@@ -322,38 +324,51 @@ final class SettingsTests: XCTestCase {
                          origin: "mine", launcher: "~/Applications/HTML Clay Apps/Daily Notes.app",
                          owner: "yours"),
         ]
-        let bareSize = paneSize(base)
+        // Enough apps, and commands below, that both screens are taller than the window's least height, so a new row shows in their size.
+        base.installedApps += (2...6).map {
+            InstalledApp(id: "app-\($0)", name: "Notes \($0)", path: "~/Notes/\($0).htmlclay",
+                         origin: "mine", launcher: "~/Applications/HTML Clay Apps/Notes \($0).app",
+                         owner: "yours")
+        }
+        XCTAssertGreaterThanOrEqual(paneSize(base).width, 840)
+        let withoutCommands = pageSize(base)
+        base.installedApps[0].commands = (1...12).map {
+            AppCommand(id: "command-\($0)", command: "/usr/bin/make step\($0)", dir: "/Users/me/Notes", answer: "always")
+        }
+        let bareSize = pageSize(base)
+        XCTAssertGreaterThan(bareSize.height, withoutCommands.height + 35,
+                             "each command answer must render a row in commandsSection")
         XCTAssertGreaterThanOrEqual(bareSize.width, 840)
 
         var withZeroReads = base
         withZeroReads.installedApps[0].clipboardReads = 0
-        XCTAssertEqual(paneSize(withZeroReads).height, bareSize.height, accuracy: 1,
+        XCTAssertEqual(pageSize(withZeroReads).height, bareSize.height, accuracy: 1,
                        "0 clipboard reads must not add a row")
 
         var withReads = base
         withReads.installedApps[0].clipboardReads = 4
-        XCTAssertGreaterThan(paneSize(withReads).height, bareSize.height + 25,
+        XCTAssertGreaterThan(pageSize(withReads).height, bareSize.height + 25,
                              "clipboardReads > 0 must render clipboardReadsSection")
 
         var withPendingCode = base
         withPendingCode.installedApps[0].codeState = "pending"
-        XCTAssertGreaterThan(paneSize(withPendingCode).height, bareSize.height + 35,
+        XCTAssertGreaterThan(pageSize(withPendingCode).height, bareSize.height + 35,
                              "pending codeState must render codeStateSection with its subtitle")
 
         var yoursMarkedClaimable = base
         yoursMarkedClaimable.installedApps[0].claimable = true
-        XCTAssertEqual(paneSize(yoursMarkedClaimable).height, bareSize.height, accuracy: 1,
+        XCTAssertEqual(pageSize(yoursMarkedClaimable).height, bareSize.height, accuracy: 1,
                        "an app whose owner is yours must never render I made this")
 
         var elsewhereUnclaimable = base
         elsewhereUnclaimable.installedApps[0].owner = "elsewhere"
         elsewhereUnclaimable.installedApps[0].origin = "unknown"
         elsewhereUnclaimable.installedApps[0].claimable = false
-        let elsewhereBaseSize = paneSize(elsewhereUnclaimable)
+        let elsewhereBaseSize = pageSize(elsewhereUnclaimable)
 
         var elsewhereClaimable = elsewhereUnclaimable
         elsewhereClaimable.installedApps[0].claimable = true
-        XCTAssertGreaterThan(paneSize(elsewhereClaimable).height, elsewhereBaseSize.height + 35,
+        XCTAssertGreaterThan(pageSize(elsewhereClaimable).height, elsewhereBaseSize.height + 35,
                              "a claimable app from elsewhere must render claimSection")
 
         var withPlainRun = base
