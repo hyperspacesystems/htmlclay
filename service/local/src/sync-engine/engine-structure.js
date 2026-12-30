@@ -20,6 +20,8 @@ const { LOCKED_FOLDER } = require('./locked-folder');
 
 const QUIET_MS = 500;
 const CAP_MS = 5000;
+const UNREAD_WAIT_MS = 60 * 1000;
+const UNREAD_WAIT_MAX_MS = 60 * 60 * 1000;
 const RECENT_DELETE_MS = 7 * 24 * 60 * 60 * 1000;
 const dirOf = (rel) => (rel.includes('/') ? rel.slice(0, rel.lastIndexOf('/')) : '');
 const baseOf = (rel) => rel.slice(rel.lastIndexOf('/') + 1);
@@ -36,6 +38,8 @@ module.exports = {
         timer: null,
         firstMarkAt: null,
         wakeTimer: null,
+        unreadTimer: null,
+        unreadWait: UNREAD_WAIT_MS,
         massDelete: null,
         recentDeletes: new Map(),
         mounts: new Map(),
@@ -83,6 +87,18 @@ module.exports = {
     });
   },
 
+  /** A page that could not be read, because a program locks it for example, is compared later, and less often each time. */
+  compareUnreadLater() {
+    const state = this._structureState();
+    if (state.unreadTimer) return;
+    state.unreadTimer = setTimeout(() => {
+      state.unreadTimer = null;
+      this.requestReconcile();
+    }, state.unreadWait);
+    state.unreadTimer.unref?.();
+    state.unreadWait = Math.min(state.unreadWait * 2, UNREAD_WAIT_MAX_MS);
+  },
+
   _scheduleStructureWake(wakeAt) {
     const state = this._structureState();
     if (state.wakeTimer) clearTimeout(state.wakeTimer);
@@ -98,8 +114,10 @@ module.exports = {
     const state = this._structureState();
     if (state.timer) clearTimeout(state.timer);
     if (state.wakeTimer) clearTimeout(state.wakeTimer);
+    if (state.unreadTimer) clearTimeout(state.unreadTimer);
     state.timer = null;
     state.wakeTimer = null;
+    state.unreadTimer = null;
     state.firstMarkAt = null;
     state.dirty.clear();
     state.held.clear();
@@ -137,7 +155,9 @@ module.exports = {
       const same = disk !== undefined && identityOfDisk(disk) === e.mount;
       if (same && disk === before.get(e.path) && !was.has(e.path)) continue;
       const inside = known.map(([, other]) => other).filter((other) => other.path.startsWith(`${e.path}/`));
-      const gone = inside.map((other) => other.path).filter((p) => !entries.has(p));
+      const inodes = new Set(same ? [...entries].filter(([p]) => p.startsWith(`${e.path}/`)).map(([, there]) => there.inode) : []);
+      // What was renamed on the same disk is there under its new name.
+      const gone = inside.filter((other) => !entries.has(other.path) && !inodes.has(other.inode)).map((other) => other.path);
       if (inside.length > 0 && (gone.length === inside.length || (!same && !(await this._holdsACopy(e.path, inside, entries))))) {
         away.add(e.path);
         continue;
@@ -187,10 +207,15 @@ module.exports = {
     return [...this._structureState().yielded].some((p) => underOrAt(rel, p));
   },
 
-  /** Whether the disk that rel was on has gone since the last look at the whole folder. */
+  /** Whether a disk that is away belongs in the folder rel. Nobody deleted what is on it by deleting the folder here. */
+  holdsAway(rel) {
+    return [...this._structureState().away].some((p) => p.startsWith(`${rel}/`));
+  },
+
+  /** Whether the disk that rel was on, or one in it, has gone since the last look at the whole folder. */
   async diskLeft(rel) {
     for (const [folder, disk] of this._structureState().mounts) {
-      if (!underOrAt(rel, folder)) continue;
+      if (!underOrAt(rel, folder) && !underOrAt(folder, rel)) continue;
       const now = await fs.stat(path.join(this.syncFolder, folder), { bigint: true }).then(diskOf, () => null);
       if (now !== disk) return true;
     }
@@ -489,7 +514,7 @@ module.exports = {
     const state = this._structureState();
     if (fsSync.existsSync(path.join(this.syncFolder, op.path))) return;
     const entry = this.repo.get(op.id);
-    if (!entry) return;
+    if (!entry || this.holdsAway(entry.path)) return;
     const changed = await this._remoteChangedSince(op.id, entry, op.kind);
     if (changed === true) {
       // A teammate changed it after this device last synced: it comes back instead of being deleted.

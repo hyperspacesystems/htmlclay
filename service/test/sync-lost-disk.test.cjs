@@ -23,13 +23,14 @@ const EVERYTHING = ['1:index.html', '2:client', '3:page.html', '4:deep', '5:logo
 const names = (dir, parent = '') => fs.readdirSync(path.join(dir, parent), { withFileTypes: true }).filter((e) => e.name !== '.other-disk')
   .flatMap((e) => [`${parent}${e.name}`, ...(e.isDirectory() ? names(dir, `${parent}${e.name}/`) : [])]);
 
-// The folder Maya is synced, and the folder client in it is on another disk.
-async function mayasFolder(t) {
+// The folder Maya is synced, and the folder client in it, or in a folder in it, is on another disk.
+async function mayasFolder(t, within = '') {
   const { startFakeSyncHttp } = require(FAKE);
   const fake = await startFakeSyncHttp({
     nodes: [
       { id: 1, type: 'site', name: 'index.html', parentId: 0, content: '<p>home</p>' },
-      { id: 2, type: 'folder', name: 'client', parentId: 0 },
+      ...(within ? [{ id: 6, type: 'folder', name: within, parentId: 0 }] : []),
+      { id: 2, type: 'folder', name: 'client', parentId: within ? 6 : 0 },
       { id: 3, type: 'site', name: 'page.html', parentId: 2, content: '<p>one</p>' },
       { id: 4, type: 'folder', name: 'deep', parentId: 2 },
       { id: 5, type: 'upload', name: 'logo.png', parentId: 4, content: 'logo' },
@@ -42,7 +43,7 @@ async function mayasFolder(t) {
   const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'htmlclay-lost-disk-')));
   t.after(() => fs.rmSync(base, { recursive: true, force: true }));
   const folder = path.join(base, 'Maya');
-  const client = path.join(folder, 'client');
+  const client = path.join(folder, within, 'client');
   const server = path.join(base, 'server');
   fs.mkdirSync(client, { recursive: true });
   const onAnotherDisk = () => fs.writeFileSync(path.join(client, '.other-disk'), '');
@@ -72,7 +73,7 @@ async function mayasFolder(t) {
     await gone;
     await until('the stream to close', () => fake.openStreams() === 0);
   };
-  const pages = ['client/page.html', 'client/deep', 'client/deep/logo.png'];
+  const pages = ['client/page.html', 'client/deep', 'client/deep/logo.png'].map((rel) => path.posix.join(within, rel));
   const tell = (event, rels) => go.tell(ROOT, rels.map((rel) => [rel.includes('.') ? event : `${event}Dir`, rel]));
 
   await start();
@@ -199,6 +200,46 @@ describe('a server or a disk mounted in a synced folder', { concurrency: 4 }, ()
     await maya.save('<p>three</p>');
     await until('what was saved online', () => maya.content('client/page.html') === '<p>three</p>' && maya.content('client/deep/logo.png') === 'new logo');
     assert.deepEqual(maya.online(), EVERYTHING);
+  });
+
+  test('is away while somebody deletes the folder it is in', async (t) => {
+    const maya = await mayasFolder(t, 'work');
+    maya.unmount();
+    await wait(PAST_THE_HOLD);
+    fs.rmSync(path.join(maya.folder, 'work'), { recursive: true });
+    maya.tell('unlink', ['work/client', 'work']);
+    await wait(PAST_THE_HOLD);
+    assert.deepEqual(maya.deleted(), [], 'what is still on the server was deleted online');
+    await maya.quit();
+    await maya.start();
+    await wait(PAST_THE_HOLD);
+    assert.deepEqual(maya.deleted(), [], 'what is still on the server was deleted online after a start');
+  });
+
+  test('has other names for everything when the app starts', async (t) => {
+    const maya = await mayasFolder(t);
+    await maya.quit();
+    fs.renameSync(path.join(maya.client, 'page.html'), path.join(maya.client, 'start.html'));
+    fs.renameSync(path.join(maya.client, 'deep'), path.join(maya.client, 'images'));
+    await maya.start();
+    await until('the new names online', () => String(maya.online()) === '1:index.html,2:client,3:start.html,4:images,5:logo.png');
+    await maya.save('<p>edited online</p>');
+    await until('an edit made online', () => maya.content('client/start.html') === '<p>edited online</p>');
+    assert.deepEqual(names(maya.client).sort(), ['images', 'images/logo.png', 'start.html']);
+  });
+
+  test('is edited online again and again while it is away', async (t) => {
+    const maya = await mayasFolder(t);
+    maya.unmount();
+    await wait(PAST_THE_HOLD);
+    const reads = () => maya.fake.requests.filter((request) => request.method === 'GET').length;
+    const before = reads();
+    for (let i = 0; i < 5; i += 1) {
+      await maya.save(`<p>${i}</p>`);
+      await wait(800);
+    }
+    await wait(2000);
+    assert.ok(reads() - before <= 5, `five edits made ${reads() - before} requests`);
   });
 
   test('is renamed online while it is away', async (t) => {

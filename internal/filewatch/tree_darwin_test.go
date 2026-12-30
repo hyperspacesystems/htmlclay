@@ -3,6 +3,7 @@
 package filewatch
 
 import (
+	"errors"
 	"maps"
 	"os"
 	"path/filepath"
@@ -146,6 +147,22 @@ func TestTreeNamesTheFolder(t *testing.T) {
 	}
 	put(t, root, "new", "deeper", "page.html")
 	hintsUntil(t, tree, "a new folder", names(""))
+}
+
+// A client's server is mounted in the served folder. Catches: it is taken for a folder whose changes macOS reports, and an
+// edit on it is seen only by the next full check. macOS mounts its own network folder /home on the data disk of every Mac.
+func TestTreeOnADiskThatIsNotHeard(t *testing.T) {
+	const disk = "/System/Volumes/Data"
+	if _, reports, err := diskReports(disk + "/home"); err != nil || reports {
+		t.Skipf("/home is not a network folder on this Mac: %v", err)
+	}
+	if _, err := watchMac(disk+"/home", TreeOptions{}, macPaceTest(), fsevents); !errors.Is(err, ErrNoReports) {
+		t.Errorf("a network folder is taken for a disk that reports: %v", err)
+	}
+	tree := &Tree{system: &macTree{root: disk}}
+	if !tree.Listing("") || !tree.Listing("Users") || tree.Listing("home") {
+		t.Error("the disk reports nothing, or the network folder on it does")
+	}
 }
 
 // Catches: after the served folder was away and back, as on a drive that is plugged in again, or was renamed only in letter

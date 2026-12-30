@@ -263,13 +263,14 @@ module.exports = {
     const node = (inventory || []).find((n) => String(n.id) === id);
     if (!node) await this.markDeletedConflicts(inventory || []);
     let entry = this.repo.get(id) || null;
+    // The comparison that follows when the disk is back takes it.
+    if (entry && entry.path && this.isAway(entry.path)) return null;
     if (entry && entry.path && this.passLeavesToLiveJob(entry.path)) {
       this._structureState().refreshDeferred = true;
       this.markDirty(entry.path);
       return null;
     }
     const remote = node ? this.remoteViewOf(node) : null;
-    // The comparison that follows when the disk is back takes it.
     if (remote && this.isAway(remote.path)) return null;
     for (const rel of [entry && entry.path, remote && remote.path]) {
       if (!rel || !(await this.diskLeft(rel))) continue;

@@ -84,11 +84,11 @@ func watchMac(root string, o TreeOptions, pace macPace, system macSystem) (*Tree
 	if err != nil {
 		return nil, err
 	}
-	var disk unix.Statfs_t
-	if err := unix.Statfs(real, &disk); err != nil {
+	kind, reports, err := diskReports(real)
+	if err != nil {
 		return nil, err
 	}
-	if kind := unix.ByteSliceToString(disk.Fstypename[:]); disk.Flags&unix.MNT_LOCAL == 0 || !reportingDisk(kind) {
+	if !reports {
 		return nil, fmt.Errorf("%w, because it is on a network drive or another disk that macOS does not watch (%s)", ErrNoReports, kind)
 	}
 	canary := o.Canary
@@ -110,6 +110,23 @@ func watchMac(root string, o TreeOptions, pace macPace, system macSystem) (*Tree
 	go m.tend(err)
 	return m.tree, nil
 }
+
+func diskReports(path string) (kind string, reports bool, err error) {
+	var disk unix.Statfs_t
+	if err := unix.Statfs(path, &disk); err != nil {
+		return "", false, err
+	}
+	kind = unix.ByteSliceToString(disk.Fstypename[:])
+	return kind, disk.Flags&unix.MNT_LOCAL != 0 && reportingDisk(kind), nil
+}
+
+// listing leaves out a server or cloud drive that is mounted in the folder.
+func (m *macTree) listing(rel string) bool {
+	_, reports, err := diskReports(filepath.Join(m.root, rel))
+	return err != nil || reports
+}
+
+func (m *macTree) forget(string) {}
 
 // reportingDisk leaves out a server or cloud drive that is mounted as if it were local: what others change there is never
 // reported, and the canary, which is on this Mac's own disk, would not tell.

@@ -184,6 +184,8 @@ module.exports = {
       if (!err.syscall) throw err;
       console.warn(`[SYNC] Could not read ${rel}, it is left for later:`, err.message);
       unread = true;
+      // The watcher tells what became of a page that is gone.
+      if (err.code !== 'ENOENT') this.compareUnreadLater();
       return null;
     }) : null;
     const decision = deferred || unread ? { action: A.DEFER } : decide({
