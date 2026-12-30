@@ -271,22 +271,23 @@ func (s *appSession) fullAccessCall(ctx context.Context, c *appCall, f htmlfilea
 		s.fullFile(ctx, c, out, f.Method, want.file)
 		return
 	}
-	if out.verdict.OneCommand && !s.holdCommand(c, out.in) {
+	if !s.holdCommand(c, out.in) {
 		s.fail(c.id, "revoked")
 		return
 	}
 	s.runCommand(ctx, c, out, *want.run)
 }
 
-// holdCommand ties a run to the answer about its one command, so removing that
-// answer stops the run. It is false when the answer went away since the gate:
-// Remove deletes the row before it looks for runs to stop.
+// holdCommand ties a run to the answer that allows it, so removing that answer
+// stops the run. It is false when the answer went away since the gate: Remove
+// deletes the row before it looks for runs to stop.
 func (s *appSession) holdCommand(c *appCall, in htmlfileapps.Input) bool {
 	s.mu.Lock()
-	c.command = htmlfileapps.CommandScope(in.Command, in.Dir)
-	s.mu.Unlock()
+	defer s.mu.Unlock()
 	in.Rows = s.a.htmlFileApps.grants.Rows(in.Rec.ID)
-	return htmlfileapps.Decide(in).Kind == htmlfileapps.Granted
+	v := htmlfileapps.Decide(in)
+	c.in, c.command = in, v.Command
+	return v.Kind == htmlfileapps.Granted
 }
 
 // fullAccessGate runs check and, when it says so, asks: about the one command
@@ -298,12 +299,11 @@ func (s *appSession) fullAccessGate(ctx context.Context, want fullWant) gateOut 
 	rec, _ := s.record()
 	found := want.run == nil || want.run.look(func() bool { return false })
 	for round := 0; round < 4; round++ {
-		var command []string
-		var dir string
-		if want.run != nil && found && !rec.IsService() {
-			command, dir = oneCommand(*want.run), want.run.dir
+		var run *runCall
+		if found && !rec.IsService() {
+			run = want.run
 		}
-		out := s.checkCommand(ctx, "full-access", "", command, dir)
+		out := s.checkCommand(ctx, "full-access", "", run)
 		if out.step != htmlfileapps.StepAskPower {
 			return out
 		}
@@ -339,7 +339,7 @@ func (s *appSession) askInTurn(ctx context.Context, out gateOut, want fullWant) 
 	if kind := htmlfileapps.Decide(in).Kind; kind != htmlfileapps.AskOnce && kind != htmlfileapps.AskTyped {
 		return gateOut{}, true
 	}
-	if in.Command != nil {
+	if !in.AnyOnly && in.Command != nil {
 		return s.askOneCommand(ctx, out, want)
 	}
 	return s.askFullAccess(ctx, out, want)
@@ -525,6 +525,9 @@ func (s *appSession) execute(ctx context.Context, c *appCall, out gateOut, run s
 		delete(s.waiters, op.ID)
 		s.mu.Unlock()
 	}()
+	if ctx.Err() != nil {
+		return appworker.Result{Done: true, End: s.endOf(c)}, true // stopped before it started
+	}
 	if !s.sendWorker(op) {
 		return appworker.Result{}, false
 	}
@@ -567,13 +570,7 @@ func (s *appSession) execute(ctx context.Context, c *appCall, out gateOut, run s
 			}
 		case <-done:
 			done = nil
-			end := "stopped"
-			s.mu.Lock()
-			if c.revoked {
-				end = "revoked"
-			}
-			s.mu.Unlock()
-			if !s.sendWorker(appworker.Op{ID: newHandleID(), Op: "kill", Kill: &appworker.KillOp{Run: op.ID, End: end}}) {
+			if !s.sendWorker(appworker.Op{ID: newHandleID(), Op: "kill", Kill: &appworker.KillOp{Run: op.ID, End: s.endOf(c)}}) {
 				return appworker.Result{}, false
 			}
 			late = time.After(killWait)
@@ -581,6 +578,16 @@ func (s *appSession) execute(ctx context.Context, c *appCall, out gateOut, run s
 			return appworker.Result{}, false
 		}
 	}
+}
+
+// endOf is how a call whose context ended is said to end.
+func (s *appSession) endOf(c *appCall) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if c.revoked {
+		return "revoked"
+	}
+	return "stopped"
 }
 
 // fullFile runs one full-access file operation through the worker.

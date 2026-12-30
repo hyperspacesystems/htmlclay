@@ -329,6 +329,8 @@ func TestDecide(t *testing.T) {
 		{"exact command", "an allowed command asking again", []Row{file(AnswerAllowCommand, search)}, Query{Path: page, Command: search}, AnswerAllowCommand},
 		{"other arguments", "matching on the program alone", []Row{file(AnswerAllowCommand, search)}, Query{Path: page, Command: other}, ""},
 		{"no exact command", "a run with its own env passing as the allowed command", []Row{file(AnswerAllowCommand, search)}, Query{Path: page}, ""},
+		{"never, with its own env", "a page adding an environment variable to get past Never", []Row{file(AnswerAllow, nil), file(AnswerNeverCommand, search)}, Query{Path: page, Command: search, AnyOnly: true}, AnswerNeverCommand},
+		{"allowed, with its own env", "a run with its own env passing as the allowed command", []Row{file(AnswerAllowCommand, search)}, Query{Path: page, Command: search, AnyOnly: true}, ""},
 		{"started in another folder", "a folder's `make` running another folder's Makefile", []Row{folder(root, AnswerAllowCommand, true)}, Query{Path: deep, Command: search, Dir: sub, Anchor: root}, ""},
 		{"any command", "the older answer no longer counting", []Row{file(AnswerAllow, nil)}, Query{Path: page, Command: search}, AnswerAllow},
 		{"never beats the folder", "a folder's Allow overriding the file's Never", []Row{folder(root, AnswerAllowCommand, true), file(AnswerNeverCommand, search)}, Query{Path: page, Command: search, Folders: true}, AnswerNeverCommand},
@@ -359,5 +361,67 @@ func TestDecide(t *testing.T) {
 				t.Fatalf("answered %q, want %q (bug: %s)", got.Answer, c.want, c.bug)
 			}
 		})
+	}
+}
+
+// TestLetterCaseNamesTheSameFile asks for a page, its folder and a program in
+// other letter case on a disk that ignores it. Bug that fails it: /A.HTML
+// running the folder's command though a.html is set to Never.
+func TestLetterCaseNamesTheSameFile(t *testing.T) {
+	if runtime.GOOS != "darwin" && runtime.GOOS != "windows" {
+		t.Skip("letter case names different files here")
+	}
+	root := filepath.Join(t.TempDir(), "site")
+	page := filepath.Join(root, "a.html")
+	search := []string{filepath.Join(root, "bin", "search"), "todo"}
+	s := Open(t.TempDir())
+	for _, r := range []Row{
+		{Path: page, Answer: AnswerNeverCommand, Command: search, Dir: root},
+		{Path: root, Answer: AnswerAllowCommand, Command: search, Dir: root, Folder: true, Tree: true},
+	} {
+		if err := s.Put(r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	upper := []string{strings.ToUpper(search[0]), "todo"}
+	q := Query{Path: filepath.Join(root, "A.HTML"), Command: upper, Dir: strings.ToUpper(root), Folders: true}
+	if got, _ := s.Decide(q); got.Answer != AnswerNeverCommand {
+		t.Fatalf("A.HTML is answered %q, want the Never of a.html", got.Answer)
+	}
+	if !s.MayRun(strings.ToUpper(filepath.Join(root, "b.html")), true) {
+		t.Fatal("a page in the folder, in other letter case, is said to have no Allow")
+	}
+}
+
+// TestRebindJoinsAnswersThatBecomeOne renames a page over another, and a folder
+// so that two answers become one. Bug that fails it: an answer Settings no
+// longer lists still counting, or an Allow coming back over a Never.
+func TestRebindJoinsAnswersThatBecomeOne(t *testing.T) {
+	dir := t.TempDir()
+	s := Open(dir)
+	site, kit := filepath.Join(dir, "site"), filepath.Join(dir, "kit")
+	page, over := filepath.Join(site, "a.html"), filepath.Join(site, "b.html")
+	build := []string{filepath.Join(dir, "bin", "build")}
+	put := func(r Row) {
+		t.Helper()
+		if err := s.Put(r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put(Row{Path: page, Answer: AnswerAllowCommand, Command: build, Dir: site})
+	put(Row{Path: over, Answer: AnswerAllow})
+	ids, err := s.Rebind(page, over)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if id, ok := ids[IDFor(over)]; !ok || id != "" {
+		t.Fatalf("the replaced page's answer is mapped to %q (%v), want it named as gone", id, ok)
+	}
+	put(Row{Path: over, Answer: AnswerNeverCommand, Command: build, Dir: kit})
+	if _, err := s.Rebind(site, kit); err != nil {
+		t.Fatal(err)
+	}
+	if rows := s.Rows(); len(rows) != 1 || rows[0].Answer != AnswerNeverCommand {
+		t.Fatalf("answers after the folder's rename: %+v, want the one Never", rows)
 	}
 }

@@ -16,6 +16,7 @@ import (
 	"github.com/panphora/htmlclay/internal/htmlfileapps"
 	"github.com/panphora/htmlclay/internal/pagecall"
 	"github.com/panphora/htmlclay/internal/pagegrants"
+	"github.com/panphora/htmlclay/internal/pathtree"
 	"github.com/panphora/htmlclay/internal/tier"
 )
 
@@ -67,10 +68,10 @@ func (p *pageScripts) gate(ctx context.Context, page pagecall.Ref, path string, 
 	// under this page's answer: the page itself, a script beside it, or a
 	// sibling page that opens it and reads its token. So no page there runs
 	// commands until the person turns the switch off (design 2.10).
-	if p.a.sharedOn(path) {
+	anchor := p.sharedAnchor(path)
+	if p.sharedNear(path, anchor, page.Root) {
 		return "", "shared_folder", pageSharedFolderText
 	}
-	anchor := p.sharedAnchor(path)
 	if p.neverAny(path, anchor) {
 		return "", "never", ""
 	}
@@ -82,16 +83,17 @@ func (p *pageScripts) gate(ctx context.Context, page pagecall.Ref, path string, 
 	// A file call's path is never looked at here, because looking at a network
 	// path makes Windows sign in to that server.
 	found := true
-	var command []string
-	var dir string
+	var q pagegrants.Query
+	var command []string // what one answer can be for
 	if r := want.run; r != nil {
 		found = r.look(p.refreshPath)
-		command, dir = oneCommand(*r), r.dir
+		q.Command, q.AnyOnly = r.judged()
+		q.Dir, command = r.dir, oneCommand(*r)
 	}
 	if found {
 		// An answer that already covers this run never waits behind a question
 		// about another command.
-		if s, err := p.standing(path, anchor, command, dir); err != nil {
+		if s, err := p.standing(path, anchor, q); err != nil {
 			return "", "io_error", ""
 		} else if s.answered {
 			return p.admit(ctx, page, path, s.row)
@@ -109,7 +111,7 @@ func (p *pageScripts) gate(ctx context.Context, page pagecall.Ref, path string, 
 	}
 	defer func() { <-sem }()
 	// Read the answers again: another call may have asked while this one waited.
-	s, err := p.standing(path, anchor, command, dir)
+	s, err := p.standing(path, anchor, q)
 	if err != nil {
 		return "", "io_error", ""
 	}
@@ -186,7 +188,7 @@ type standing struct {
 
 // standing reads the answer that covers a run, dropping an Allow for this file
 // that was given before a new download replaced it.
-func (p *pageScripts) standing(path, anchor string, command []string, dir string) (standing, error) {
+func (p *pageScripts) standing(path, anchor string, q pagegrants.Query) (standing, error) {
 	store := p.a.tierStore()
 	var seen tier.SeenRecord
 	if store != nil {
@@ -203,10 +205,15 @@ func (p *pageScripts) standing(path, anchor string, command []string, dir string
 	}
 	// A page whose signature does not count is a stranger's too, with no
 	// download mark to say so.
-	s.mine = owner == htmlfileapps.OwnerYours && !p.a.stranger(path)
+	stranger := p.a.stranger(path)
+	if stranger {
+		s.owner = htmlfileapps.OwnerElsewhere
+	}
+	s.mine = owner == htmlfileapps.OwnerYours && !stranger
+	q.Path, q.Anchor, q.Folders = path, anchor, s.mine
 	for {
-		s.row, s.answered = p.grants.Decide(pagegrants.Query{Path: path, Command: command, Dir: dir, Anchor: anchor, Folders: s.mine})
-		if !s.answered || !s.row.Allows() || s.row.Path != path || s.row.Mark == s.mark {
+		s.row, s.answered = p.grants.Decide(q)
+		if !s.answered || !s.row.Allows() || !pathtree.Same(s.row.Path, path) || s.row.Mark == s.mark {
 			return s, nil
 		}
 		if _, _, err := p.grants.Delete(s.row.ID); err != nil {
@@ -214,6 +221,26 @@ func (p *pageScripts) standing(path, anchor string, command []string, dir string
 		}
 		p.a.changed()
 	}
+}
+
+// sharedNear reports a page whose code someone else can reach: its folder's
+// shared switch is on, or that of a folder below whose pages have its address
+// and so can act as it.
+func (p *pageScripts) sharedNear(path, anchor, root string) bool {
+	if p.a.sharedOn(path) {
+		return true
+	}
+	return slices.ContainsFunc(p.a.rt.cfg.SharedFoldersOn(), func(dir string) bool {
+		inside := filepath.Join(dir, "page.html")
+		if root != "" {
+			return pathtree.Inside(canonicalPath(root), canonicalPath(dir))
+		}
+		if anchor == "" || !pathtree.Inside(anchor, canonicalPath(dir)) {
+			return false
+		}
+		other, ok := p.a.trustedAnchor(inside)
+		return ok && pathtree.Same(canonicalPath(other), anchor)
+	})
 }
 
 // neverAny reports a Never for every command the page could run.
@@ -246,13 +273,22 @@ func oneCommand(r runCall) []string {
 	return command
 }
 
+// judged is the command line the answers are read for, and whether only an
+// any-command answer may allow it. A Never for the command counts either way.
+func (r runCall) judged() (command []string, anyOnly bool) {
+	if r.program == "" {
+		return nil, true
+	}
+	return r.command(), oneCommand(r) == nil
+}
+
 // inlineCode is every shell and interpreter HTML Clay knows, with the options
 // that give one its code on the command line.
 var inlineCode = map[string][]string{
 	"sh": {"-c"}, "bash": {"-c"}, "zsh": {"-c"}, "dash": {"-c"}, "ksh": {"-c"}, "fish": {"-c"}, "csh": {"-c"}, "tcsh": {"-c"},
-	"cmd": nil, "powershell": {"-c", "-command"}, "pwsh": {"-c", "-command"}, "osascript": {"-e"},
-	"python": {"-c"}, "pythonw": {"-c"}, "pypy": {"-c"}, "ruby": {"-e"}, "perl": {"-e", "-E"}, "lua": {"-e"}, "php": {"-r"},
-	"node": {"-e", "-p", "--eval", "--print"}, "bun": {"-e", "-p", "--eval", "--print"}, "deno": nil,
+	"powershell": {"-c", "-command"}, "pwsh": {"-c", "-command"}, "osascript": {"-e"},
+	"python": {"-c"}, "pythonw": {"-c"}, "pypy": {"-c"}, "py": {"-c"}, "ruby": {"-e"}, "perl": {"-e", "-E"}, "lua": {"-e"}, "luajit": {"-e"}, "php": {"-r"},
+	"node": {"-e", "-p", "--eval", "--print"}, "nodejs": {"-e", "-p", "--eval", "--print"}, "bun": {"-e", "-p", "--eval", "--print"}, "deno": nil,
 }
 
 // startsOthers are programs that start whatever program they are given, or run
@@ -260,8 +296,17 @@ var inlineCode = map[string][]string{
 var startsOthers = map[string]bool{
 	"env": true, "xargs": true, "ssh": true, "sudo": true, "doas": true, "nohup": true, "nice": true, "time": true,
 	"timeout": true, "gtimeout": true, "script": true, "expect": true, "busybox": true, "wsl": true, "parallel": true,
-	"sqlite": true, "psql": true, "mysql": true, "mariadb": true, // their input can hold a shell command
+	"arch": true, "xcrun": true, "caffeinate": true, "sandbox-exec": true, "setsid": true, "stdbuf": true, "taskset": true,
+	"ionice": true, "chrt": true, "unshare": true, "at": true, "batch": true, "crontab": true,
+	"cmd": true, "conhost": true, "forfiles": true, "cscript": true, "wscript": true, "mshta": true, "rundll": true,
+	// Their input can hold a shell command.
+	"sqlite": true, "psql": true, "mysql": true, "mariadb": true, "duckdb": true, "ed": true, "ex": true, "vi": true, "vim": true,
+	"lldb": true, "gdb": true, "m" /* m4 */ : true, "irb": true, "tclsh": true,
 }
+
+// readsOrders are programs that take their orders from a file an argument
+// names, which can be their input.
+var readsOrders = map[string]bool{"make": true, "gmake": true, "awk": true, "gawk": true, "mawk": true, "nawk": true}
 
 // plainOptions are the options before a script that take no value and never
 // make a program read its input. Any other option there is asked about as any
@@ -275,16 +320,32 @@ var plainOptions = map[string]bool{
 // that starts another. The page chooses the input of every run, so an answer
 // for that one command line would be an answer for any command.
 func runsItsInput(command []string, dir string) bool {
-	name := strings.TrimRight(strings.ToLower(programName(command[0])), "0123456789.-")
+	program := command[0]
+	if namedRunsItsInput(program, command[1:], dir) {
+		return true
+	}
+	if runtime.GOOS == "windows" && networkPath(program) {
+		return false
+	}
+	// A link can give a shell any name.
+	real, err := filepath.EvalSymlinks(program)
+	return err == nil && namedRunsItsInput(real, command[1:], dir)
+}
+
+func namedRunsItsInput(program string, args []string, dir string) bool {
+	name := strings.TrimRight(strings.ToLower(programName(program)), "0123456789.-")
 	if startsOthers[name] {
 		return true
+	}
+	if readsOrders[name] {
+		return namesInput(dir+"/") || slices.ContainsFunc(args, namesInput)
 	}
 	inline, known := inlineCode[name]
 	if !known {
 		return false
 	}
 	anyCase := name == "powershell" || name == "pwsh"
-	for i, arg := range command[1:] {
+	for i, arg := range args {
 		option := arg
 		if anyCase {
 			option = strings.ToLower(arg)
@@ -292,8 +353,9 @@ func runsItsInput(command []string, dir string) bool {
 		switch {
 		case i == 0 && arg == "run" && (name == "bun" || name == "deno"):
 		case slices.Contains(inline, option):
-			rest := command[i+2:]
-			return len(rest) == 0 || slices.ContainsFunc(rest, readsInput)
+			// Anything beside the code can make the program read its input too.
+			rest := args[i+1:]
+			return len(rest) != 1 || strings.HasPrefix(rest[0], "-")
 		case !strings.HasPrefix(arg, "-"):
 			return !scriptAt(arg, dir)
 		case !plainOptions[arg]:
@@ -303,11 +365,10 @@ func runsItsInput(command []string, dir string) bool {
 	return true
 }
 
-// readsInput reports an argument that makes an interpreter given inline code
-// run its input as well.
-func readsInput(arg string) bool {
-	return arg == "-" || arg == "-i" || arg == "-a" || arg == "--interactive" ||
-		strings.HasPrefix(arg, "/dev/") || strings.HasPrefix(arg, "/proc/")
+// namesInput reports an argument that can name a program's own input.
+func namesInput(arg string) bool {
+	arg = strings.ToLower(arg)
+	return strings.HasSuffix(arg, "-") || strings.Contains(arg, "dev/") || strings.Contains(arg, "proc/")
 }
 
 // scriptAt reports a script that is a plain file on this computer.

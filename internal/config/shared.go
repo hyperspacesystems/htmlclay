@@ -58,6 +58,19 @@ func (c *Config) SharedFolderFor(dir string, identity func(string) string) (Shar
 	return SharedFolder{}, false
 }
 
+// SharedFoldersOn is the last known path of every folder whose switch is on.
+func (c *Config) SharedFoldersOn() []string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	var on []string
+	for _, f := range c.SharedFolders {
+		if f.On {
+			on = append(on, f.Path)
+		}
+	}
+	return on
+}
+
 // SharedOn reports whether the nearest folder holding documentPath that has a
 // switch has it on. A folder renamed since keeps its switch, and its recorded
 // path follows it.

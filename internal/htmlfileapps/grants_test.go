@@ -62,6 +62,7 @@ func TestDecideV2(t *testing.T) {
 	}
 	filesOnly := runs(yours, command(AnswerAllow, true))
 	filesOnly.Command, filesOnly.Dir = nil, ""
+	withEnv := func(in Input) Input { in.AnyOnly = true; return in }
 
 	cases := []struct {
 		name string
@@ -70,15 +71,17 @@ func TestDecideV2(t *testing.T) {
 	}{
 		// One exact command line: its answer covers that run alone, is typed where
 		// full access must be, and waits on changed code as full access does.
-		{"one command allowed on yours", runs(yours, command(AnswerAllow, false)), Verdict{Kind: Granted, OneCommand: true}},
+		{"one command allowed on yours", runs(yours, command(AnswerAllow, false)), Verdict{Kind: Granted, Command: CommandScope(search, "/n")}},
 		{"one command never covers a call that runs no one command", filesOnly, Verdict{Kind: AskOnce}},
 		{"one command untyped is not enough on a claimed app", runs(claimed, command(AnswerAllow, false)), Verdict{Kind: AskTyped}},
-		{"one command typed on a claimed app", runs(claimed, command(AnswerAllow, true)), Verdict{Kind: Granted, OneCommand: true}},
+		{"one command typed on a claimed app", runs(claimed, command(AnswerAllow, true)), Verdict{Kind: Granted, Command: CommandScope(search, "/n")}},
 		{"one command untyped is not enough on an app from elsewhere", runs(elsewhere, command(AnswerAllow, false)), Verdict{Kind: AskTyped}},
-		{"one command typed on an app from elsewhere", runs(elsewhere, command(AnswerAllow, true)), Verdict{Kind: Granted, OneCommand: true}},
+		{"one command typed on an app from elsewhere", runs(elsewhere, command(AnswerAllow, true)), Verdict{Kind: Granted, Command: CommandScope(search, "/n")}},
 		{"one command waits while an app from elsewhere has new code", runs(pending, command(AnswerAllow, true)), Verdict{Kind: AskCodeChange}},
 		{"full access speaks before one command", runs(yours, command(AnswerAllow, false), allow("full-access", "", false)), Verdict{Kind: Granted}},
 		{"never for one command beats full access", runs(yours, allow("full-access", "", false), command(AnswerNever, false)), Verdict{Kind: Refused, Code: "never"}},
+		{"never for one command holds when the run sets its environment", withEnv(runs(yours, allow("full-access", "", false), command(AnswerNever, false))), Verdict{Kind: Refused, Code: "never"}},
+		{"one command never allows a run that sets its environment", withEnv(runs(yours, command(AnswerAllow, false))), Verdict{Kind: AskOnce}},
 		{"never for full access beats one command", runs(yours, never("full-access", ""), command(AnswerAllow, false)), Verdict{Kind: Refused, Code: "never"}},
 
 		// Row 1: not declared (app and ai need no declaration; clipboard-read checks clipboard).

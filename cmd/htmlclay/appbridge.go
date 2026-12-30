@@ -91,6 +91,8 @@ type appCall struct {
 	// command is the CommandScope of the one-command answer that let a run go,
 	// or "" when full access did: removing that answer stops the run.
 	command string
+	// in is what the gate judged a run by, to judge it again when an answer goes.
+	in htmlfileapps.Input
 	// label is a run's command line, for Running now and the page's running().
 	label string
 	// fullAccess marks an Ask AI call that only full access allows (a
@@ -469,19 +471,22 @@ func (s *appSession) noteDiskCode(rec htmlfileapps.Record, code string) {
 // says so. It loops because an answer changes the rows or the record, and the
 // file can change while a question is open; three rounds is plenty for a person.
 func (s *appSession) check(ctx context.Context, key, scope string) gateOut {
-	return s.checkCommand(ctx, key, scope, nil, "")
+	return s.checkCommand(ctx, key, scope, nil)
 }
 
-// checkCommand is check for a full-access call that runs one exact command line
-// started in dir, which an answer about that command alone may cover.
-func (s *appSession) checkCommand(ctx context.Context, key, scope string, command []string, dir string) gateOut {
+// checkCommand is check for a full-access call that runs one exact command
+// line, which an answer about that command alone may cover.
+func (s *appSession) checkCommand(ctx context.Context, key, scope string, run *runCall) gateOut {
 	for round := 0; round < 3; round++ {
 		rec, ok := s.record()
 		if !ok {
 			return gateOut{step: htmlfileapps.StepRefuse, code: "revoked"}
 		}
 		in, current := s.input(rec, key, scope)
-		in.Command, in.Dir = command, dir
+		if run != nil {
+			in.Command, in.AnyOnly = run.judged()
+			in.Dir = run.dir
+		}
 		if rec.Owner == htmlfileapps.OwnerYours && current != "" && !slices.Contains(rec.Code.Accepted, current) {
 			s.noteDiskCode(rec, current)
 			if updated, ok := s.record(); ok {

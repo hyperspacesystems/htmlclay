@@ -3,7 +3,7 @@
   "protocol": 1,
   "package": "0.22.0",
   "entry": {
-    "javascript": "main-HWBZPBX3.js",
+    "javascript": "main-AQM73EZV.js",
     "css": [
       "main-HGFNNUMH.css"
     ]
@@ -55,14 +55,14 @@
       "sha256": "6e4f2958c3a7c4a80acde4e5a679abe7e01bc1e30b92be3c7a8b696ef401d101"
     },
     {
+      "path": "main-AQM73EZV.js",
+      "bytes": 1977952,
+      "sha256": "d152dca935b7ffb428660224d4d67894585bed2b0666fbdc7c38b6df2c83cffe"
+    },
+    {
       "path": "main-HGFNNUMH.css",
       "bytes": 427173,
       "sha256": "ace7881c7e4913d1978907528cf2397a56ad51d7d459965d380830496130e853"
-    },
-    {
-      "path": "main-HWBZPBX3.js",
-      "bytes": 1977697,
-      "sha256": "09aae6edf5adcd7bdd6d6f5f21346c5ad1da28ff41399c3a6f707665387fafa9"
     }
   ]
 }

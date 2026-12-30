@@ -403,20 +403,26 @@ func (s *appSession) revoke(powers []string, forgetPicks bool, scopes []string) 
 	}
 	commands := slices.Contains(powers, htmlfileapps.PowerCommand)
 	powers = slices.DeleteFunc(slices.Clone(powers), func(p string) bool { return p == htmlfileapps.PowerCommand })
+	rows := s.a.htmlFileApps.grants.Rows(s.id)
 	s.mu.Lock()
 	var stop []*appCall
 	kept := false
 	for _, c := range s.calls {
 		readsRevoked := slices.Contains(powers, "files") && len(c.reads) > 0 &&
 			(forgetPicks || slices.ContainsFunc(c.reads, func(id string) bool { return slices.Contains(scopes, id) }))
-		if c.command != "" {
-			// A one-command answer let this run go, so only removing that answer stops it.
-			if commands || slices.Contains(scopes, c.command) {
-				c.revoked = true
-				stop = append(stop, c)
-			} else {
-				kept = true
+		if c.in.Command != nil {
+			// Another answer may still allow this run, and then it goes on.
+			if commands || slices.Contains(powers, "full-access") || slices.Contains(scopes, c.command) {
+				c.in.Rows = rows
+				v := htmlfileapps.Decide(c.in)
+				if v.Kind != htmlfileapps.Granted {
+					c.revoked = true
+					stop = append(stop, c)
+					continue
+				}
+				c.command = v.Command
 			}
+			kept = true
 			continue
 		}
 		if slices.Contains(powers, c.power) || c.fullAccess && slices.Contains(powers, "full-access") || readsRevoked {

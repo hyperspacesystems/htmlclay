@@ -502,6 +502,9 @@ func (s *appSession) workerOpFor(ctx context.Context, op appworker.Op, wait time
 		delete(s.waiters, op.ID)
 		s.mu.Unlock()
 	}()
+	if ctx.Err() != nil {
+		return workerResult{}, "stopped"
+	}
 	data, err := json.Marshal(op)
 	if err != nil || !s.send(htmlfileapps.Frame{Type: "worker", Data: data}) {
 		return workerResult{}, "io_error"

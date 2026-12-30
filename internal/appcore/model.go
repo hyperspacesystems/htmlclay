@@ -166,8 +166,9 @@ type AllowedPower struct {
 type AppCommand struct {
 	ID      string `json:"id"`      // for app.removeCommand
 	Command string `json:"command"` // the command line, as a person reads it
-	// Dir is the folder the command starts in, when it is not the app's own.
-	Dir    string `json:"dir,omitempty"`
+	// Dir is the folder the command starts in. The Mac app reads no snapshot
+	// that lacks it, so it is always sent.
+	Dir    string `json:"dir"`
 	Answer string `json:"answer"` // "allow" | "never"
 }
 

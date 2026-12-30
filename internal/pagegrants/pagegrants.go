@@ -82,7 +82,7 @@ func (r Row) valid() bool {
 
 // holds reports whether a folder row's folder holds the HTML file at path.
 func (r Row) holds(path string) bool {
-	return r.Folder && (filepath.Dir(path) == r.Path || r.Tree && path != r.Path && pathtree.Inside(r.Path, path))
+	return r.Folder && (pathtree.Same(filepath.Dir(path), r.Path) || r.Tree && !pathtree.Same(path, r.Path) && pathtree.Inside(r.Path, path))
 }
 
 func (r Row) clone() Row {
@@ -201,6 +201,9 @@ type Query struct {
 	// Command is the program's full path and its arguments, or nothing for a run
 	// that only an any-command answer may cover.
 	Command []string
+	// AnyOnly says only an any-command answer may allow this run, such as one that
+	// sets an environment variable. A Never for the command still stops it.
+	AnyOnly bool
 	// Dir is the folder the command starts in.
 	Dir string
 	// Anchor is the trusted folder whose pages all share the page's address, or
@@ -244,12 +247,12 @@ func beats(a, b Row) bool {
 
 func (q Query) reads(r Row) bool {
 	switch {
-	case len(r.Command) > 0 && (r.Dir != q.Dir || !slices.Equal(r.Command, q.Command)):
+	case len(r.Command) > 0 && (!pathtree.Same(r.Dir, q.Dir) || !pathtree.SameCommand(r.Command, q.Command) || q.AnyOnly && r.Allows()):
 		return false
-	case r.Path == q.Path && !r.Folder:
+	case pathtree.Same(r.Path, q.Path) && !r.Folder:
 		return !r.Allows() || q.Anchor == ""
 	case len(r.Command) == 0:
-		return q.Anchor != "" && r.Path == q.Anchor
+		return q.Anchor != "" && pathtree.Same(r.Path, q.Anchor)
 	case !r.holds(q.Path):
 		return false
 	case !r.Allows():
@@ -266,7 +269,7 @@ func (s *Store) MayRun(path string, folders bool) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return slices.ContainsFunc(s.rows, func(r Row) bool {
-		return r.Allows() && (r.Path == path || folders && (r.holds(path) || len(r.Command) == 0 && pathtree.Inside(r.Path, path)))
+		return r.Allows() && (pathtree.Same(r.Path, path) || folders && (r.holds(path) || len(r.Command) == 0 && pathtree.Inside(r.Path, path)))
 	})
 }
 
@@ -328,7 +331,8 @@ func (s *Store) Put(r Row) error {
 // Rebind moves the rows at or under from to the same place under to, when
 // HTML Clay itself renames or moves a page or a folder of pages. Rows already at
 // a new path give way to the moved ones. A row's command keeps its program's path.
-// ids maps each moved row's old id to its new one.
+// ids maps each moved row's old id to its new one, and to nothing the id of a
+// row that gave way.
 func (s *Store) Rebind(from, to string) (ids map[string]string, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -359,6 +363,14 @@ func (s *Store) Rebind(from, to string) (ids map[string]string, err error) {
 			r.ID, r.Name = IDForCommand(r.Path, r.Command, r.Dir), filepath.Base(r.Path)
 			ids[old] = r.ID
 		case movedTo[r.Path]:
+			ids[r.ID] = ""
+			continue
+		}
+		if j := slices.IndexFunc(rows, func(o Row) bool { return o.ID == r.ID }); j >= 0 {
+			// Two answers became one. The Never stays.
+			if rows[j].Allows() {
+				rows[j] = r
+			}
 			continue
 		}
 		rows = append(rows, r)

@@ -159,7 +159,7 @@ func (w *pageWorker) request(ctx context.Context, op appworker.Op) (res workerRe
 		return workerResult{}, false
 	}
 	defer forget()
-	if !w.send(op) {
+	if ctx.Err() != nil || !w.send(op) {
 		return workerResult{}, false
 	}
 	select {
@@ -210,6 +210,9 @@ func (w *pageWorker) execute(ctx context.Context, e *appworker.ExecOp, end func(
 		return appworker.Result{}, false
 	}
 	defer forget()
+	if ctx.Err() != nil {
+		return appworker.Result{Done: true, End: end()}, true // stopped before it started
+	}
 	if !w.send(op) {
 		return appworker.Result{}, false
 	}

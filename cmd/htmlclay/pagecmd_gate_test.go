@@ -3,9 +3,12 @@
 package main
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -14,6 +17,7 @@ import (
 	"github.com/panphora/htmlclay/internal/appcore"
 	"github.com/panphora/htmlclay/internal/appworker"
 	"github.com/panphora/htmlclay/internal/confirm"
+	"github.com/panphora/htmlclay/internal/htmlfileapps"
 	"github.com/panphora/htmlclay/internal/platform"
 	"github.com/panphora/htmlclay/internal/runner"
 )
@@ -339,6 +343,18 @@ func TestOneCommandLeavesOutWhatThePersonCannotRead(t *testing.T) {
 		"/usr/bin/perl -E 1":                                true,
 		"/usr/bin/pwsh -Command ls":                         true,
 		"/usr/bin/sqlite3 notes.db":                         false,
+		"/usr/bin/cmd tool.py":                              false,
+		"/usr/local/bin/node -e 1 --require=/dev/stdin":     false,
+		"/usr/local/bin/lua -e 1 /tmp/../dev/stdin":         false,
+		"/usr/local/bin/node -p -i":                         false,
+		"/usr/bin/pwsh -Command -":                          false,
+		"/usr/bin/arch /bin/sh":                             false,
+		"/usr/bin/xcrun python3":                            false,
+		"/usr/bin/nodejs":                                   false,
+		"/usr/local/bin/py":                                 false,
+		"/usr/bin/awk -f -":                                 false,
+		"/usr/bin/make -f/dev/stdin":                        false,
+		"/usr/bin/make build":                               true,
 		"/bin/zsh-5.9":                                      false,
 		"/usr/bin/ssh nas":                                  false,
 		"/opt/homebrew/bin/clay-search":                     true,
@@ -454,3 +470,153 @@ func TestRemoveStopsARunOfARenamedPage(t *testing.T) {
 		t.Fatalf("exit event = %+v, want end revoked", exit)
 	}
 }
+
+// TestALinkToAShellIsAShell gives a shell another name through a link. Bug that
+// fails it: a page allowed to run "check-notes" sending it any command.
+func TestALinkToAShellIsAShell(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("a link needs a setting on Windows")
+	}
+	dir := t.TempDir()
+	link, tool := filepath.Join(dir, "check-notes"), filepath.Join(dir, "tool-link")
+	if err := os.Symlink("/bin/sh", link); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(writeTool(t, filepath.Join(dir, "tool")), tool); err != nil {
+		t.Fatal(err)
+	}
+	if oneCommand(runCall{program: link, dir: dir}) != nil {
+		t.Fatal("one answer covers a link to a shell")
+	}
+	if oneCommand(runCall{program: tool, dir: dir}) == nil {
+		t.Fatal("one answer does not cover a link to a plain program")
+	}
+}
+
+// TestNeverForOneCommandHoldsWithAnEnvironment refuses a command, allows any
+// command for the page's other runs, and tries the first with an environment
+// variable. Bug that fails it: { env: { X: "1" } } getting past Never.
+func TestNeverForOneCommandHoldsWithAnEnvironment(t *testing.T) {
+	a, page := pageTestApp(t)
+	answerAsks(t, a, askStep{appcore.RequestRunCommand, "never", ""})
+	if reply := runPage(t, a, page, "", "0000000000000001", "printf", "no"); reply["code"] != "never" {
+		t.Fatalf("run = %v, want never", reply)
+	}
+	answerAsks(t, a, askStep{appcore.RequestRunCommand, anyCommand, ""}, askStep{appcore.RequestAppFullAccess, "allow", ""})
+	if reply := runPage(t, a, page, "", "0000000000000002", "printf", "yes"); reply["ok"] != true {
+		t.Fatalf("run = %v, want ok", reply)
+	}
+	args := map[string]any{"command": "printf", "args": []string{"no"}, "env": map[string]string{"X": "1"}}
+	if reply := runWith(t, a, page, "", "0000000000000003", args); reply["code"] != "never" {
+		t.Fatalf("the refused command with an environment variable = %v, want never", reply)
+	}
+}
+
+// TestAPageWithABrokenSignatureAsksTheTypedQuestion opens a page whose signature
+// does not count and that has no download mark. Bug that fails it: a changed
+// page from a git clone said to be made on this computer, allowed by one click.
+func TestAPageWithABrokenSignatureAsksTheTypedQuestion(t *testing.T) {
+	a, page := pageTestApp(t)
+	a.tierStore().SetDeveloper(false)
+	signed := filepath.Join(filepath.Dir(page), "signed.html")
+	writeTestFile(t, signed, strings.Replace(tierTestPage, "<head>", `<head><meta name="clay-signature" content="v1 key=k1 app=notes version=1.0.0 sig=AAAA">`, 1))
+	asked := answerAsks(t, a, askStep{appcore.RequestRunCommand, "deny", ""})
+	if reply := runPage(t, a, signed, "", "0000000000000001", "printf", "hi"); reply["code"] != "dismissed" {
+		t.Fatalf("run = %v, want dismissed", reply)
+	}
+	if q := <-asked; !q.Typed || q.Origin != ownerOrigin(htmlfileapps.OwnerElsewhere) {
+		t.Fatalf("the question = %+v, want the typed one for a page from elsewhere", q)
+	}
+}
+
+// TestASharedFolderBelowTurnsCommandsOff turns the shared switch on for a folder
+// inside a trusted folder, whose pages have the same address. Bug that fails it:
+// a teammate's page there acting as the person's own page above it.
+func TestASharedFolderBelowTurnsCommandsOff(t *testing.T) {
+	a, page := pageTestApp(t)
+	folder := filepath.Dir(page)
+	team := filepath.Dir(writePage(t, filepath.Join(folder, "team", "preview.html")))
+	a.rt.cfg.AddTrustedFolder(folder, platform.DirIdentity(folder))
+	a.rt.cfg.SetTrustedOwnAddress(folder, true)
+	answerAsks(t, a, askStep{appcore.RequestRunCommand, "allow-folder", ""})
+	if reply := runPage(t, a, page, "", "0000000000000001", "printf", "hi"); reply["ok"] != true {
+		t.Fatalf("run = %v, want ok", reply)
+	}
+	set := func(on bool) {
+		t.Helper()
+		if err := a.rt.cfg.SetShared(team, "git", on, platform.DirIdentity); err != nil {
+			t.Fatal(err)
+		}
+	}
+	set(true)
+	if reply := runPage(t, a, page, "", "0000000000000002", "printf", "hi"); reply["code"] != "shared_folder" {
+		t.Fatalf("run beside a shared folder = %v, want shared_folder", reply)
+	}
+	if use := callPage(t, a, pageRef(page, ""), `{"method":"use"}`); use["code"] != "shared_folder" {
+		t.Fatalf("use beside a shared folder = %v, want shared_folder", use)
+	}
+	if !a.pageCommands().sharedNear(page, "", folder) {
+		t.Fatal("a served folder's page is not held back by a shared folder below it")
+	}
+	set(false)
+	if reply := runPage(t, a, page, "", "0000000000000003", "printf", "hi"); reply["ok"] != true {
+		t.Fatalf("run with the switch off = %v, want ok on the kept answer", reply)
+	}
+}
+
+// TestRenamingOverAPageStopsItsRuns renames one page over another that runs a
+// command. Bug that fails it: a command going on that Settings cannot remove.
+func TestRenamingOverAPageStopsItsRuns(t *testing.T) {
+	a, page := pageTestApp(t)
+	other := writePage(t, filepath.Join(filepath.Dir(page), "other.html"))
+	lines, stop := pageEventsFor(t, a, page)
+	defer stop()
+	answerAsks(t, a, askStep{appcore.RequestRunCommand, "allow-file", ""})
+	if reply := runPage(t, a, page, "", "0000000000000001", sleepCmd(t)...); reply["ok"] != true {
+		t.Fatalf("run = %v, want ok", reply)
+	}
+	answerAsks(t, a, askStep{appcore.RequestRunCommand, "allow-file", ""})
+	if reply := runPage(t, a, other, "", "0000000000000002", "printf", "hi"); reply["ok"] != true {
+		t.Fatalf("run = %v, want ok", reply)
+	}
+	if err := a.pageCommands().rebind(other, page); err != nil {
+		t.Fatal(err)
+	}
+	if exit := nextEvent(t, lines, "exit"); exit.End != "revoked" {
+		t.Fatalf("exit event = %+v, want end revoked", exit)
+	}
+}
+
+// TestAStoppedCallSendsNothingToItsWorker ends a call before its worker hears of
+// it. Bug that fails it: a file deleted after the person removed the answer.
+func TestAStoppedCallSendsNothingToItsWorker(t *testing.T) {
+	var sent sentOps
+	w := &pageWorker{in: &sent, waiters: map[string]waiter{}}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, ok := w.request(ctx, appworker.Op{Op: "fs", FS: &appworker.FSOp{Call: "remove", Path: "/x"}}); ok {
+		t.Fatal("a stopped file call has a result")
+	}
+	if sent.Len() != 0 {
+		t.Fatalf("the worker was sent %s", sent.String())
+	}
+	// With the bug the worker is asked to run it, and nothing here ends the wait.
+	ended := make(chan appworker.Result, 1)
+	go func() {
+		res, _ := w.execute(ctx, &appworker.ExecOp{Argv: []string{"x"}}, func() string { return "revoked" }, func(int) {}, func(string, []byte) {})
+		ended <- res
+	}()
+	select {
+	case res := <-ended:
+		if res.End != "revoked" || sent.Len() != 0 {
+			t.Fatalf("a stopped run ended %+v and sent %q, want revoked and nothing", res, sent.String())
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("a stopped run was sent to the worker")
+	}
+}
+
+// sentOps is a worker's input that only remembers.
+type sentOps struct{ bytes.Buffer }
+
+func (*sentOps) Close() error { return nil }

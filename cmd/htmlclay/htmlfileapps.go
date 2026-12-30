@@ -1721,11 +1721,7 @@ func (d *htmlFileAppsHost) appCommands(r htmlfileapps.Record) []appcore.AppComma
 		if g.Power != htmlfileapps.PowerCommand {
 			continue
 		}
-		dir := g.Dir
-		if dir == filepath.Dir(r.DocumentPath) {
-			dir = ""
-		}
-		out = append(out, appcore.AppCommand{ID: g.Scope, Command: commandText(g.Command), Dir: dir, Answer: g.Answer})
+		out = append(out, appcore.AppCommand{ID: g.Scope, Command: commandText(g.Command), Dir: g.Dir, Answer: g.Answer})
 	}
 	return out
 }

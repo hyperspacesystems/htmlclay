@@ -14,6 +14,7 @@ import (
 
 	"github.com/panphora/htmlclay/internal/codeset"
 	"github.com/panphora/htmlclay/internal/jsonkeep"
+	"github.com/panphora/htmlclay/internal/pathtree"
 )
 
 const (
@@ -505,11 +506,11 @@ const (
 // Verdict is Decide's answer.
 type Verdict struct {
 	Kind Kind
-	// OneCommand is a full-access call Granted by the answer about its exact
-	// command line, not by full access.
-	OneCommand bool
-	Code       string // Refused: "not_declared", "never", "unpinned_script", "no_root"
-	URL        string // unpinned_script: the first outside script
+	// Command is the scope of the answer about its exact command line that
+	// Granted a full-access call, or "" when full access did.
+	Command string
+	Code    string // Refused: "not_declared", "never", "unpinned_script", "no_root"
+	URL     string // unpinned_script: the first outside script
 }
 
 // Input is everything Decide reads.
@@ -519,8 +520,11 @@ type Input struct {
 	Scope string
 	// Command and Dir are a full-access call's exact command line and the folder
 	// it starts in, or nothing when only full access may cover the call.
-	Command  []string
-	Dir      string
+	Command []string
+	Dir     string
+	// AnyOnly says only full access may allow the call. A Never for the command
+	// still stops it.
+	AnyOnly  bool
 	Rows     []Grant
 	Declared []string // the declaration's powers, re-read on every disk change
 	Unpinned []string // UnpinnedV2 of this window load, less siblings and HTML Clay's copies
@@ -597,7 +601,7 @@ func hasTypedAllow(rows []Grant, appID, power string) bool {
 // isAbout reports a row about the exact command line this call runs.
 func (in Input) isAbout(r Grant) bool {
 	return len(in.Command) > 0 && r.Power == PowerCommand && rowForApp(r, in.Rec.ID) &&
-		r.Dir == in.Dir && slices.Equal(r.Command, in.Command)
+		pathtree.Same(r.Dir, in.Dir) && pathtree.SameCommand(r.Command, in.Command)
 }
 
 // orOneCommand is what a full-access call without full access gets: granted by
@@ -605,8 +609,8 @@ func (in Input) isAbout(r Grant) bool {
 // must be (ask is AskTyped), or else the question.
 func (in Input) orOneCommand(ask Kind) Verdict {
 	for _, r := range in.Rows {
-		if in.isAbout(r) && r.Answer == AnswerAllow && (r.Typed || ask == AskOnce) {
-			return Verdict{Kind: Granted, OneCommand: true}
+		if !in.AnyOnly && in.isAbout(r) && r.Answer == AnswerAllow && (r.Typed || ask == AskOnce) {
+			return Verdict{Kind: Granted, Command: r.Scope}
 		}
 	}
 	return Verdict{Kind: ask}

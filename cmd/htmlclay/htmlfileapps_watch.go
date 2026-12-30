@@ -11,6 +11,7 @@ import (
 
 	"github.com/panphora/htmlclay/internal/filewatch"
 	"github.com/panphora/htmlclay/internal/htmlfileapps"
+	"github.com/panphora/htmlclay/internal/pathtree"
 	"github.com/panphora/htmlclay/internal/session"
 	"github.com/panphora/htmlclay/internal/versions"
 )
@@ -42,7 +43,7 @@ func (d *htmlFileAppsHost) recordOwnWrite(absPath string, data []byte) {
 	if d.ownWrites == nil {
 		d.ownWrites = map[string]ownWriteEcho{}
 	}
-	d.ownWrites[absPath] = ownWriteEcho{sum: sum, at: time.Now()}
+	d.ownWrites[pathtree.Fold(absPath)] = ownWriteEcho{sum: sum, at: time.Now()}
 	d.watchMu.Unlock()
 }
 
@@ -51,7 +52,7 @@ func (d *htmlFileAppsHost) clearOwnWrite(absPath string) {
 		return
 	}
 	d.watchMu.Lock()
-	delete(d.ownWrites, absPath)
+	delete(d.ownWrites, pathtree.Fold(absPath))
 	d.watchMu.Unlock()
 }
 
@@ -61,8 +62,8 @@ func (d *htmlFileAppsHost) clearOwnWriteIf(absPath string, data []byte) {
 	}
 	sum := sha256.Sum256(data)
 	d.watchMu.Lock()
-	if prev, ok := d.ownWrites[absPath]; ok && prev.sum == sum {
-		delete(d.ownWrites, absPath)
+	if prev, ok := d.ownWrites[pathtree.Fold(absPath)]; ok && prev.sum == sum {
+		delete(d.ownWrites, pathtree.Fold(absPath))
 	}
 	d.watchMu.Unlock()
 }
@@ -75,12 +76,12 @@ func (d *htmlFileAppsHost) isOwnWrite(absPath string, data []byte) bool {
 	now := time.Now()
 	d.watchMu.Lock()
 	defer d.watchMu.Unlock()
-	prev, ok := d.ownWrites[absPath]
+	prev, ok := d.ownWrites[pathtree.Fold(absPath)]
 	if !ok {
 		return false
 	}
 	if now.Sub(prev.at) > ownWriteEchoTTL {
-		delete(d.ownWrites, absPath)
+		delete(d.ownWrites, pathtree.Fold(absPath))
 		return false
 	}
 	return prev.sum == sum

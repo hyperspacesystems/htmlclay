@@ -178,10 +178,11 @@ func (p *pageScripts) call(ctx context.Context, page pagecall.Ref, body []byte) 
 		if _, ok := p.a.installedAppAtPath(path); ok {
 			return http.StatusOK, pageFail("invalid", pageInstalledAppText)
 		}
-		if p.a.sharedOn(path) {
+		anchor := p.sharedAnchor(path)
+		if p.sharedNear(path, anchor, page.Root) {
 			return http.StatusOK, pageFail("shared_folder", pageSharedFolderText)
 		}
-		if p.neverAny(path, p.sharedAnchor(path)) {
+		if p.neverAny(path, anchor) {
 			return http.StatusOK, pageFail("never", "")
 		}
 		return http.StatusOK, pageOK(fullAccessHas)
@@ -551,14 +552,27 @@ func (p *pageScripts) rebind(from, to string) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	ids, err := p.grants.Rebind(from, to)
+	// An answer that gave way to another page's, or to a Never, stops what it let go.
+	allows := func(id string) bool {
+		row, ok := p.grants.ByID(id)
+		return ok && row.Allows()
+	}
 	for _, r := range p.runs {
-		if id, ok := ids[r.grant]; ok {
+		id, ok := ids[r.grant]
+		switch {
+		case !ok || r.ended:
+		case allows(id):
 			r.grant = id
+		default:
+			r.endAs = "revoked"
+			r.cancel()
 		}
 	}
 	for _, f := range p.files {
-		if id, ok := ids[f.grant]; ok {
+		if id, ok := ids[f.grant]; ok && allows(id) {
 			f.grant = id
+		} else if ok {
+			p.revokeFilesLocked(f.grant)
 		}
 	}
 	return err

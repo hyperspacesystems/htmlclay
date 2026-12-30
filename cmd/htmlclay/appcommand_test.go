@@ -3,14 +3,18 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/panphora/htmlclay/internal/appcore"
+	"github.com/panphora/htmlclay/internal/appworker"
 	"github.com/panphora/htmlclay/internal/confirm"
 	"github.com/panphora/htmlclay/internal/htmlfileapps"
 )
@@ -178,7 +182,7 @@ func TestRemovingAOneCommandAnswerStopsItsRunOnly(t *testing.T) {
 	sleep("1.2", "301")
 	first := r.rows()[0]
 	listed := r.a.installedAppFacts()[0].Commands
-	if len(listed) != 2 || listed[1].Command != commandText(first.Command) || listed[1].Dir != "" || listed[1].Answer != "allow" {
+	if len(listed) != 2 || listed[1].Command != commandText(first.Command) || listed[1].Dir != first.Dir || first.Dir == "" || listed[1].Answer != "allow" {
 		t.Fatalf("Settings lists %+v, want both commands, newest first", listed)
 	}
 	if refused := r.a.runAppEffect(appcore.Effect{Type: "app.removeCommand", DocumentID: r.rec.ID, Key: listed[1].ID}); refused != nil {
@@ -236,6 +240,94 @@ func TestRemovingFullAccessLeavesAOneCommandRun(t *testing.T) {
 	}
 	if n := len(r.a.htmlFileApps.runningNow()); n != 1 {
 		t.Fatalf("%d commands run, want the one with its own answer", n)
+	}
+}
+
+// TestRemovingFullAccessKeepsARunItsOwnAnswerAllows starts a command the person
+// allowed by itself while full access is on too, then removes full access. Bug
+// that fails it: a backup Settings still allows stopping halfway.
+func TestRemovingFullAccessKeepsARunItsOwnAnswerAllows(t *testing.T) {
+	m := markerFor(t)
+	r := fullRig(t)
+	r.freshLoad()
+	run := func(id string) {
+		r.call(id, "full-access", "run", map[string]any{"command": "/bin/bash", "args": []string{"-c", "exec -a sleep-" + m + " /bin/sleep 300"}})
+	}
+	running := func(n int) {
+		waitFor(t, "the commands to start", func() bool { return len(r.a.htmlFileApps.runningNow()) == n })
+	}
+	run("1.1")
+	r.answer(appcore.RequestRunCommand, "allow-file")
+	running(1)
+	if err := r.a.htmlFileApps.grants.Answer(r.rec, "full-access", "", htmlfileapps.AnswerAllow, true, ""); err != nil {
+		t.Fatal(err)
+	}
+	run("1.2")
+	running(2)
+	if err := r.a.revokeGrants(r.rec.ID, func(g htmlfileapps.Grant) bool { return g.Power == "full-access" }, false); err != nil {
+		t.Fatal(err)
+	}
+	r.sess.mu.Lock()
+	for id, c := range r.sess.calls {
+		if c.revoked {
+			t.Errorf("run %s was stopped, though its own answer allows it", id)
+		}
+	}
+	r.sess.mu.Unlock()
+	if err := r.a.revokeGrants(r.rec.ID, func(g htmlfileapps.Grant) bool { return g.Power == htmlfileapps.PowerCommand }, false); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"1.1", "1.2"} {
+		var out runReply
+		json.Unmarshal(r.replyWithin(id, 20*time.Second).Value, &out)
+		if out.End != "revoked" {
+			t.Fatalf("run %s = %+v, want revoked with its last answer", id, out)
+		}
+	}
+}
+
+// TestAnAppCommandAlwaysNamesItsFolder is what the Mac app needs to read a
+// snapshot at all. Bug that fails it: one answered command freezing the panel.
+func TestAnAppCommandAlwaysNamesItsFolder(t *testing.T) {
+	data, err := json.Marshal(appcore.AppCommand{ID: "x"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), `"dir":`) {
+		t.Fatalf("an answer without its folder is sent as %s", data)
+	}
+}
+
+// TestAStoppedAppCallSendsNothingToItsWorker ends a call before its worker hears
+// of it. Bug that fails it: a file deleted after the person removed full access.
+func TestAStoppedAppCallSendsNothingToItsWorker(t *testing.T) {
+	sent := 0
+	s := &appSession{waiters: map[string]waiter{}, send: func(htmlfileapps.Frame) bool { sent++; return true }}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, code := s.workerOp(ctx, appworker.Op{Op: "fs", FS: &appworker.FSOp{Call: "remove", Path: "/x"}}); code != "stopped" {
+		t.Fatalf("a stopped file call answers %q, want stopped", code)
+	}
+	res, ok := s.execute(ctx, &appCall{revoked: true}, gateOut{}, "", &appworker.ExecOp{Argv: []string{"x"}})
+	if !ok || res.End != "revoked" {
+		t.Fatalf("a stopped run ended %+v (%v), want revoked", res, ok)
+	}
+	if sent != 0 {
+		t.Fatalf("the worker was sent %d operations of stopped calls", sent)
+	}
+}
+
+// TestAWriteInOtherLetterCaseIsOurs writes an app's file under another spelling
+// of its name. Bug that fails it: the file watcher taking the write for the
+// person's own edit, so new code in an app from elsewhere runs unasked.
+func TestAWriteInOtherLetterCaseIsOurs(t *testing.T) {
+	if runtime.GOOS != "darwin" && runtime.GOOS != "windows" {
+		t.Skip("letter case names different files here")
+	}
+	d := &htmlFileAppsHost{}
+	d.recordOwnWrite("/Apps/focustimer.htmlclay", []byte("new"))
+	if !d.isOwnWrite("/Apps/FocusTimer.htmlclay", []byte("new")) {
+		t.Fatal("HTML Clay's write is read as someone else's edit")
 	}
 }
 
