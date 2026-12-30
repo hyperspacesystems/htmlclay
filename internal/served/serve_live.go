@@ -1,11 +1,13 @@
 package served
 
 import (
+	"cmp"
 	"io/fs"
 	"math"
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -251,6 +253,29 @@ func startEventStream(w http.ResponseWriter, cacheControl string) *liveWriter {
 	rc := http.NewResponseController(w)
 	_ = rc.Flush()
 	return &liveWriter{w: w, rc: rc}
+}
+
+// streamedPages is the documents a live stream is opened for, in either form of
+// the request. The stream lasts as long as a tab shows them, whether this host or
+// the service answers it.
+func streamedPages(r *http.Request, urlPath string) []string {
+	if r.Method != http.MethodGet || urlPath != "/sync" && urlPath != "/live-sync/stream" {
+		return nil
+	}
+	query := r.URL.Query()
+	hrefs := []string{cmp.Or(query.Get("document-url"), query.Get("page-url"))}
+	for _, value := range query["s"][:min(len(query["s"]), maxSharedSubs)] {
+		if entry, ok := parseSharedEntry(value); ok {
+			hrefs = append(hrefs, entry.href)
+		}
+	}
+	var pages []string
+	for _, href := range hrefs {
+		if page := resolveResourceFromHref(href); href != "" && page != "" && !slices.Contains(pages, page) {
+			pages = append(pages, page)
+		}
+	}
+	return pages
 }
 
 // serveLiveStream is Local's app.get(['/live-sync/stream', '/sync']).

@@ -42,6 +42,7 @@ class SessionRunner extends EventEmitter {
     this.invalidations = Promise.resolve();
     this.pendingNodes = new Map();
     this.lastError = null;
+    this.missedChanges = false;
   }
 
   async start() {
@@ -102,6 +103,7 @@ class SessionRunner extends EventEmitter {
       const readyData = await withTimeout(readyFrame, READY_TIMEOUT_MS, 'sync-ready timeout');
       if (gen !== this.generation) return;
       if (!readyData.sync?.enabled) return this.pause(readyData.sync?.reason || 'forbidden');
+      this.missedChanges = false;
       this.#set('reconciling');
       const inventory = await this.api.listNodes({ signal: this.abort.signal });
       if (gen !== this.generation) return;
@@ -113,6 +115,7 @@ class SessionRunner extends EventEmitter {
       for (const nodeId of invalidated) await this.engine.refreshNode(nodeId, { generation: gen });
       if (gen !== this.generation) return;
       this.backoffIndex = 0;
+      if (this.missedChanges) return this.start();
       this.#set('live');
     } catch (error) {
       this.#onError(gen, error);

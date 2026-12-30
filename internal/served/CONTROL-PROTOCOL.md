@@ -464,8 +464,12 @@ Frames, in the order they happened:
   (a different process) or a sequence older than the ring still holds. Its
   `cursor` is where the stream stands when the client reconnects, and the
   frames that follow start from the oldest one the ring still holds.
+- A `gap` also comes later in the stream, where a connected client read so slowly
+  that the ring dropped frames it had not been sent. Its `cursor` is the last
+  frame that was lost, and the next frame is the one after it.
 
-The ring keeps the last 10,000 frames. An idle stream writes `{}` every 25
+The ring keeps the last 10,000 frames, and every frame of the last minute up to
+250,000. An idle stream writes `{}` every 25
 seconds. The stream ends when the client disconnects or the process stops.
 
 Every `change` and `commit` frame names its `root` (the READY line's id), and its
@@ -474,9 +478,22 @@ root ignores frames whose `root` is another's.
 
 ## The watcher
 
-Every root is polled every 100 ms (`SYNC_CONFIG.FILE_STABILIZATION`), and a path
-is reported only after it has looked the same for 1000 ms, which is
-`awaitWriteFinish` in Local's `root-observer.js`. The ignored paths are Local's
+Every root is checked in full every 100 ms (`SYNC_CONFIG.FILE_STABILIZATION`), and
+less often when a check takes longer: a folder of 100,000 files every 15 seconds.
+A page with a live stream open is looked at on its own every 250 ms, whatever the
+size of the folder. A path is reported only after it has looked the same for
+1000 ms, which is `awaitWriteFinish` in Local's `root-observer.js`. A name that is
+gone waits as long, so a file that is moved aside while it is saved is one
+`change`, and a file that was emptied waits 10 seconds for its content. A folder's
+`addDir` comes before anything in it and its `unlinkDir` after. A file whose bytes
+are not on this disk (`online-only`) is reported from its size and time and never
+read.
+
+When the served folder itself is gone (renamed, moved, or on a drive that was
+unplugged) nothing in it is reported. It is looked for every second, and when it is
+back a full check reports what changed meanwhile.
+
+The ignored paths are Local's
 `IGNORED`: any leading-dot file or folder anywhere (`.hyperclay`, `.trash`,
 `.DS_Store`), `node_modules`, `sites-versions`, `tailwindcss` and `Thumbs.db`.
 
@@ -563,7 +580,7 @@ own writes cause included: the service judges its own confirmed writes `none`
 from the authority's stamp, so Go keeps no record of them. A `rebase` answer
 runs the `external-rebase` lane under the same lock with `expected` the
 snapshot's `checksum`, so an edit that landed meanwhile refuses `changed` and is
-observed on its own next poll. An unconfirmed document is skipped (the service
+observed on its own at the next look. An unconfirmed document is skipped (the service
 reconciles it from a fresh read), and a failure is logged: the watcher has no
 caller to answer.
 

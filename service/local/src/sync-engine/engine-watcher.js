@@ -97,9 +97,11 @@ module.exports = {
   },
 
   // A host that lost its event cursor may have missed changes. A live session runs its own
-  // start again: one fresh inventory and one full reconcile. A session that is not live
-  // already reconciles on its way back to live.
+  // start again: one fresh inventory and one full reconcile. One that reconciles now may have
+  // read the folder before the change that was missed, so it reconciles once more. Every other
+  // session reconciles on its way back to live.
   _onHostGap() {
+    if (this.runner?.state === 'reconciling') this.runner.missedChanges = true;
     if (!this.runner || this.runner.state !== 'live') return;
     Promise.resolve(this.runner.start()).catch((error) => {
       console.error('[SYNC] Reconcile after a host event gap failed:', error);

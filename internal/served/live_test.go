@@ -5,8 +5,10 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -225,6 +227,27 @@ func TestLiveParseSharedEntry(t *testing.T) {
 	for _, bad := range []string{"", "saved", "saved:", "saved:1", "live:x:a", "other:1:a", "live:-1:a"} {
 		if _, ok := parseSharedEntry(bad); ok {
 			t.Errorf("%q was accepted", bad)
+		}
+	}
+}
+
+// Catches: the page of a tab is not looked at on its own, because its stream names it in a form nobody read.
+func TestLiveStreamedPages(t *testing.T) {
+	const origin = "http://notes.htmlclay.localhost:1212"
+	shared := func(lane, page string) string { return "s=" + url.QueryEscape(lane+":0:"+origin+page) }
+	for _, c := range []struct {
+		name, method, path, query string
+		want                      []string
+	}{
+		{"one page", http.MethodGet, "/live-sync/stream", "document-url=" + url.QueryEscape(origin+"/area/a%20b.html"), []string{"area/a b.html"}},
+		{"the older name", http.MethodGet, "/sync", "page-url=" + url.QueryEscape(origin+"/"), []string{"index.html"}},
+		{"one stream for several tabs", http.MethodGet, "/sync", shared("live", "/a.html") + "&" + shared("saved", "/a.html") + "&" + shared("live", "/b.html"), []string{"a.html", "b.html"}},
+		{"not a stream", http.MethodGet, "/area/a.html", "document-url=" + url.QueryEscape(origin+"/a.html"), nil},
+		{"a save sent to the same address", http.MethodPost, "/sync", "document-url=" + url.QueryEscape(origin+"/a.html"), nil},
+	} {
+		request := httptest.NewRequest(c.method, origin+"/_"+c.path+"?"+c.query, nil)
+		if got := streamedPages(request, c.path); !slices.Equal(got, c.want) {
+			t.Errorf("%s: the stream shows %v, want %v", c.name, got, c.want)
 		}
 	}
 }

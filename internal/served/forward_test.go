@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -194,7 +195,8 @@ func TestForwardStreamCarriesPrivateHeaders(t *testing.T) {
 }
 
 // TestForwardStreamFlushesAndCancels proves the answer reaches the client while
-// the service is still writing, and the upstream request ends with the client.
+// the service is still writing, the watcher looks at the tab's page for as long
+// as the stream lasts, and the upstream request ends with the client.
 func TestForwardStreamFlushesAndCancels(t *testing.T) {
 	gone := make(chan struct{})
 	fake := newForwardService(t, func(w http.ResponseWriter, r *http.Request) {
@@ -210,7 +212,7 @@ func TestForwardStreamFlushesAndCancels(t *testing.T) {
 		case <-time.After(5 * time.Second):
 		}
 	})
-	server, _, _, _ := forwardRoot(t, fake.peer())
+	server, root, _, _ := forwardRoot(t, fake.peer())
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -247,6 +249,9 @@ func TestForwardStreamFlushesAndCancels(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("the stream never delivered its first frame")
 	}
+	if pages, _ := root.control.watcher.openPages(); !slices.Equal(pages, []string{"page.html"}) {
+		t.Fatalf("while the tab is open the watcher looks at %v, want page.html", pages)
+	}
 
 	cancel()
 	response.Body.Close()
@@ -254,6 +259,15 @@ func TestForwardStreamFlushesAndCancels(t *testing.T) {
 	case <-gone:
 	case <-time.After(2 * time.Second):
 		t.Fatal("the service never saw its request end")
+	}
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+		pages, _ := root.control.watcher.openPages()
+		if len(pages) == 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("after the tab closed the watcher still looks at %v", pages)
+		}
 	}
 }
 

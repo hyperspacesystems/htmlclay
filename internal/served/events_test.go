@@ -2,6 +2,8 @@ package served
 
 import (
 	"bufio"
+	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -9,8 +11,11 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 )
 
 // eventFrames is every frame the ring currently holds, decoded.
@@ -59,6 +64,126 @@ func eventLine(t *testing.T, server *httptest.Server, since string) map[string]a
 			t.Fatalf("the stream wrote %q, which is not JSON: %v", line, err)
 		}
 		return frame
+	}
+}
+
+// slowEventReader is a client that stops reading after the first line until it is released.
+type slowEventReader struct {
+	header   http.Header
+	mu       sync.Mutex
+	got      bytes.Buffer
+	stuck    chan struct{}
+	released chan struct{}
+}
+
+func newSlowEventReader() *slowEventReader {
+	return &slowEventReader{header: http.Header{}, stuck: make(chan struct{}), released: make(chan struct{})}
+}
+
+func (s *slowEventReader) Header() http.Header { return s.header }
+func (s *slowEventReader) WriteHeader(int)     {}
+func (s *slowEventReader) Write(line []byte) (int, error) {
+	s.mu.Lock()
+	first := s.got.Len() == 0
+	s.got.Write(line)
+	s.mu.Unlock()
+	if first {
+		close(s.stuck)
+		<-s.released
+	}
+	return len(line), nil
+}
+
+// lines waits until the reader has the frame with the cursor last, and answers every frame it read.
+func (s *slowEventReader) lines(t *testing.T, last string) []map[string]any {
+	t.Helper()
+	for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+		s.mu.Lock()
+		text := s.got.String()
+		s.mu.Unlock()
+		if strings.HasSuffix(text, "\n") && strings.Contains(text, "\"cursor\":\""+last+"\"") {
+			frames := []map[string]any{}
+			for line := range strings.Lines(text) {
+				frame := map[string]any{}
+				if err := json.Unmarshal([]byte(line), &frame); err != nil {
+					t.Fatalf("the stream wrote %q: %v", line, err)
+				}
+				frames = append(frames, frame)
+			}
+			return frames
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the reader never got the frame %s", last)
+		}
+	}
+}
+
+// Catches: a client that is a moment behind when a large folder is unpacked loses the changes the ring dropped, and is not
+// told, so sync and the dashboard miss them for good.
+func TestSlowEventReader(t *testing.T) {
+	const burst = 2*eventRingFrames + 5
+	for _, c := range []struct {
+		name string
+		late bool
+		want int
+	}{{"a moment behind", false, burst + 1}, {"minutes behind", true, eventRingFrames}} {
+		t.Run(c.name, func(t *testing.T) {
+			ring := newEventRing()
+			reader := newSlowEventReader()
+			ctx, cancel := context.WithCancel(context.Background())
+			served := make(chan struct{})
+			go func() {
+				defer close(served)
+				ring.serveEvents(reader, httptest.NewRequest(http.MethodGet, "/v1/events", nil).WithContext(ctx))
+			}()
+			defer func() { cancel(); <-served }()
+			for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(time.Millisecond) {
+				ring.changeFrame("root-a", "add", "first.html")
+				select {
+				case <-reader.stuck:
+				default:
+					if time.Now().Before(deadline) {
+						continue
+					}
+					t.Fatal("the stream never wrote")
+				}
+				break
+			}
+			last := ""
+			for range burst {
+				last = ring.changeFrame("root-a", "add", "page.html")
+			}
+			if c.late {
+				ring.mu.Lock()
+				for i := range ring.frames {
+					ring.frames[i].at = ring.frames[i].at.Add(-2 * eventRingKeep)
+				}
+				ring.mu.Unlock()
+				last = ring.changeFrame("root-a", "add", "page.html")
+			}
+			close(reader.released)
+
+			missed, next := uint64(0), uint64(0)
+			for _, frame := range reader.lines(t, last) {
+				_, raw, _ := strings.Cut(frame["cursor"].(string), ":")
+				seq, err := strconv.ParseUint(raw, 10, 64)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if frame["type"] == "gap" {
+					missed += seq + 1 - next
+				} else if next != 0 && seq != next {
+					t.Fatalf("frame %d came after frame %d and nothing said what was lost", seq, next-1)
+				}
+				next = seq + 1
+			}
+			if told := missed > 0; told != c.late {
+				t.Fatalf("the reader was told it lost %d frames; late: %v", missed, c.late)
+			}
+			if held := len(ring.heldFrames()); held < c.want {
+				t.Fatalf("the ring holds %d frames, want at least %d", held, c.want)
+			}
+		})
 	}
 }
 

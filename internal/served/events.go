@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -18,9 +19,15 @@ import (
 // cursor from a previous process is recognisably not this one's.
 
 const (
-	// eventRingFrames is how many frames the ring holds and how many op outcomes
+	// eventRingFrames is how many frames the ring always holds and how many op outcomes
 	// it keeps.
 	eventRingFrames = 10000
+
+	// eventRingKeep is how long a frame past eventRingFrames is kept, up to
+	// eventRingMax frames in all, so a burst (a folder of 50,000 files unpacked) is
+	// not lost to a reader that is a moment behind.
+	eventRingKeep = time.Minute
+	eventRingMax  = 250000
 
 	// eventKeepAlive is how often an idle stream writes a line, so a proxy or a
 	// socket that died is noticed.
@@ -35,6 +42,7 @@ const (
 type ringFrame struct {
 	seq  uint64
 	body []byte
+	at   time.Time
 }
 
 // opRecord is what one opId became: its state, the checksum the write landed,
@@ -99,13 +107,20 @@ func (r *eventRing) append(build func(cursor string) orderedObject) string {
 	if err != nil {
 		body = []byte("{}")
 	}
-	r.frames = append(r.frames, ringFrame{seq: r.seq, body: body})
-	if len(r.frames) > eventRingFrames {
-		r.frames = append([]ringFrame(nil), r.frames[len(r.frames)-eventRingFrames:]...)
-	}
+	now := time.Now()
+	r.frames = append(r.frames, ringFrame{seq: r.seq, body: body, at: now})
+	r.dropOldLocked(now)
 	close(r.waiters)
 	r.waiters = make(chan struct{})
 	return cursor
+}
+
+// dropOldLocked drops the oldest frames past what the ring holds. The caller holds the lock.
+func (r *eventRing) dropOldLocked(now time.Time) {
+	for len(r.frames) > eventRingFrames && (len(r.frames) > eventRingMax || now.Sub(r.frames[0].at) > eventRingKeep) {
+		r.frames[0] = ringFrame{}
+		r.frames = r.frames[1:]
+	}
 }
 
 // changeFrame is one watcher observation, in chokidar's event names.
@@ -305,7 +320,8 @@ func (r *eventRing) heldFrames() []string {
 }
 
 // serveEvents is GET /v1/events: newline-delimited JSON, a gap frame first when
-// the cursor cannot be resumed, and a keepalive line while nothing happens.
+// the cursor cannot be resumed, one wherever the client read too slowly and lost
+// frames, and a keepalive line while nothing happens.
 func (r *eventRing) serveEvents(w http.ResponseWriter, req *http.Request) {
 	flusher, _ := w.(http.Flusher)
 	flush := func() {
@@ -320,20 +336,10 @@ func (r *eventRing) serveEvents(w http.ResponseWriter, req *http.Request) {
 
 	r.mu.Lock()
 	replay, next, gap := r.backlogLocked(req.URL.Query().Get("since"))
-	gapBody := []byte(nil)
-	if gap {
-		body, err := jsonStringify(orderedObject{
-			{Key: "type", Value: "gap"},
-			{Key: "cursor", Value: r.cursor(r.seq)},
-		})
-		if err == nil {
-			gapBody = body
-		}
-	}
-	wait := r.waiters
+	cursor := r.cursor(r.seq)
 	r.mu.Unlock()
 
-	if gapBody != nil && !writeFrame(w, gapBody) {
+	if gap && !writeGap(w, cursor) {
 		return
 	}
 	for _, frame := range replay {
@@ -347,22 +353,23 @@ func (r *eventRing) serveEvents(w http.ResponseWriter, req *http.Request) {
 	defer keepalive.Stop()
 	for {
 		r.mu.Lock()
-		var fresh []ringFrame
-		for _, frame := range r.frames {
-			if frame.seq >= next {
-				fresh = append(fresh, frame)
-				next = frame.seq + 1
-			}
-		}
-		wait = r.waiters
+		r.dropOldLocked(time.Now())
+		oldest := r.seq + 1 - uint64(len(r.frames))
+		gap := next < oldest
+		fresh := slices.Clone(r.frames[min(max(next, oldest), r.seq+1)-oldest:])
+		next = max(next, r.seq+1)
+		wait := r.waiters
 		r.mu.Unlock()
 
+		if gap && !writeGap(w, r.cursor(oldest-1)) {
+			return
+		}
 		for _, frame := range fresh {
 			if !writeFrame(w, frame.body) {
 				return
 			}
 		}
-		if len(fresh) > 0 {
+		if gap || len(fresh) > 0 {
 			flush()
 		}
 
@@ -377,6 +384,15 @@ func (r *eventRing) serveEvents(w http.ResponseWriter, req *http.Request) {
 			flush()
 		}
 	}
+}
+
+// writeGap tells the client that every frame it has not seen up to cursor is lost.
+func writeGap(w http.ResponseWriter, cursor string) bool {
+	body, err := jsonStringify(orderedObject{
+		{Key: "type", Value: "gap"},
+		{Key: "cursor", Value: cursor},
+	})
+	return err == nil && writeFrame(w, body)
 }
 
 // writeFrame writes one line and reports whether the client is still there.

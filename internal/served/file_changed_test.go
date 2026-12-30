@@ -111,15 +111,15 @@ func TestWatcherReportsChangedScriptsAndStylesheets(t *testing.T) {
 	watcher.fileChanged = func(event, rel string, entry watchEntry) {
 		got = append(got, event+" "+rel)
 	}
-	watcher.known = watcher.snapshot()
+	watcher.learn()
 	for _, name := range []string{"app.js", "Theme.CSS", "page.html", "notes.txt"} {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(name), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
 	base := time.Now()
-	watcher.examine(base)
-	watcher.examine(base.Add(watchStability + time.Millisecond))
+	lookAndJudge(watcher, base)
+	lookAndJudge(watcher, base.Add(watchStability+time.Millisecond))
 	sort.Strings(got)
 	if strings.Join(got, ",") != "add Theme.CSS,add app.js" {
 		t.Fatalf("watcher reported %v", got)
@@ -129,7 +129,8 @@ func TestWatcherReportsChangedScriptsAndStylesheets(t *testing.T) {
 	if err := os.Remove(filepath.Join(dir, "app.js")); err != nil {
 		t.Fatal(err)
 	}
-	watcher.examine(base.Add(3 * watchStability))
+	lookAndJudge(watcher, base.Add(3*watchStability))
+	lookAndJudge(watcher, base.Add(4*watchStability))
 	if strings.Join(got, ",") != "unlink app.js" {
 		t.Fatalf("removal reported %v", got)
 	}

@@ -327,6 +327,9 @@ func (s *rootServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.wireMux.ServeHTTP(w, r)
 		return
 	}
+	if pages := streamedPages(r, urlPath); len(pages) > 0 {
+		defer s.control.watcher.watchPages(pages)()
+	}
 	if s.service.active() != nil {
 		if r.Method == http.MethodPost && relayAddress(urlPath) && s.relayTargetBlocked(r) {
 			relayError(w, r, http.StatusForbidden, wire.RelayBlockedText)

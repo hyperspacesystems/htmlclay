@@ -64,6 +64,7 @@ func newControlRoot(id, baseDir string, registry *consentRegistry, host *commitH
 	}
 	if host != nil {
 		watcher.observe = root.observeOutside
+		watcher.differs = root.differsFromObserved
 	}
 	if live := rootLiveOf(host); live != nil {
 		watcher.fileChanged = func(event, rel string, entry watchEntry) {
@@ -75,6 +76,24 @@ func newControlRoot(id, baseDir string, registry *consentRegistry, host *commitH
 		}
 	}
 	return root
+}
+
+// differsFromObserved reports whether stored is another version of the page than the one this host last served, wrote or
+// observed. Of a page it never touched it cannot know, so an open tab is reason enough to tell.
+func (r *controlRoot) differsFromObserved(rel string, stored []byte) bool {
+	filePath, err := r.commit.resolveWrite(rel)
+	if err != nil || r.commit.store == nil {
+		return false
+	}
+	logical, err := logicalBytes(r.baseDir, rel, stored)
+	if err != nil {
+		return false
+	}
+	etag, seen := r.commit.store.lastObserved(filePath)
+	if !seen {
+		return r.watcher.isOpen(rel)
+	}
+	return etag != specwire.Etag(logical)
 }
 
 // observeOutside runs the service's observer on what the watcher saw, and

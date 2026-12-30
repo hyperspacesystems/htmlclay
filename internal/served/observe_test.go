@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/panphora/htmlclay/internal/served/assets"
 	"github.com/panphora/htmlclay/internal/specwire"
@@ -396,12 +397,13 @@ func TestWatcherPublishesToObserve(t *testing.T) {
 	})
 	_, handler, dir := observeServer(t, consultSavePeer(t, script))
 	consultWriteFile(t, dir, "page.html", []byte(consultSavePage))
-	consultWriteFile(t, dir, "sub/kept.txt", []byte("kept"))
 	watcher := handler.control.watcher
-	known := watcher.snapshot()
-
-	watcher.publish("change", "page.html", known["page.html"])
-	watcher.publish("addDir", "sub", known["sub"])
+	watcher.learn()
+	consultWriteFile(t, dir, "page.html", []byte(consultSavePage+"\n"))
+	consultWriteFile(t, dir, "sub/kept.txt", []byte("kept"))
+	base := time.Now()
+	lookAndJudge(watcher, base)
+	lookAndJudge(watcher, base.Add(watchStability))
 
 	if count := script.count("/v1/observe"); count != 1 {
 		t.Fatalf("observe was called %d times, want once", count)
