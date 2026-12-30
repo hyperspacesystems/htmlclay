@@ -60,4 +60,13 @@ func listFolder(dir string) ([]watchName, error) {
 	return listed, nil
 }
 
+// folderTime is a folder's own time.
+func folderTime(path string) (int64, error) {
+	info, err := os.Lstat(path)
+	if err != nil {
+		return 0, err
+	}
+	return info.ModTime().UnixNano(), nil
+}
+
 func readPage(path string) ([]byte, error) { return os.ReadFile(path) }

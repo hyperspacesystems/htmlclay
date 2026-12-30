@@ -3,10 +3,12 @@
 package filewatch
 
 import (
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
+	"unsafe"
 
 	"golang.org/x/sys/windows"
 )
@@ -15,11 +17,20 @@ import (
 const fileRetry = 500 * time.Millisecond
 
 type winStamp struct {
-	vol       uint32
-	idxHigh   uint32
-	idxLow    uint32
+	file      fileID
 	size      int64
 	mtimeNano int64
+}
+
+// fileID is Windows' FILE_ID_INFO, the number of a file on its disk.
+type fileID struct {
+	disk   uint64
+	number [2]uint64
+}
+
+// known is false for a disk that numbers no files, which says 0 or all ones for each of them.
+func (id fileID) known() bool {
+	return id.number != [2]uint64{} && id.number[0] != math.MaxUint64
 }
 
 // platformState holds no handle of its own: one in the page's folder would keep every folder above it from being renamed.
@@ -122,7 +133,7 @@ func (w *Watcher) inspect(burst time.Time) time.Duration {
 		w.enqueue(Event{Kind: Changed, Path: path})
 		return 0
 	}
-	if name, now := renamedTo(path, was); name != "" {
+	if name, now := w.renamedTo(path, was); name != "" {
 		w.plat.path, w.plat.stamp = name, now
 		w.setCurrentPath(name)
 		w.enqueue(Event{Kind: Moved, Path: name, OldPath: path})
@@ -132,17 +143,32 @@ func (w *Watcher) inspect(burst time.Time) time.Duration {
 	return 0
 }
 
-// renamedTo finds the page under another name in its folder.
-func renamedTo(path string, was winStamp) (string, winStamp) {
+// renamedTo finds the page under another name in its folder. A file with two names is not followed, because either could be
+// meant.
+func (w *Watcher) renamedTo(path string, was winStamp) (renamed string, now winStamp) {
+	if !was.file.known() {
+		return "", winStamp{}
+	}
 	dir := filepath.Dir(path)
 	entries, _ := os.ReadDir(dir)
 	for _, entry := range entries {
+		select {
+		case <-w.stopCh:
+			return "", winStamp{}
+		default:
+		}
+		if entry.Type()&(os.ModeDir|os.ModeSymlink) != 0 {
+			continue
+		}
 		name := filepath.Join(dir, entry.Name())
-		if is := stampOf(name); is.vol == was.vol && is.idxHigh == was.idxHigh && is.idxLow == was.idxLow && is != (winStamp{}) {
-			return name, is
+		if is := stampOf(name); is.file == was.file {
+			if renamed != "" {
+				return "", winStamp{}
+			}
+			renamed, now = name, is
 		}
 	}
-	return "", winStamp{}
+	return renamed, now
 }
 
 // stampOf is what a page looks like now, zero when it is not there or in the Recycle Bin.
@@ -161,10 +187,12 @@ func stampOf(path string) winStamp {
 	if err := windows.GetFileInformationByHandle(page, &info); err != nil || info.FileAttributes&windows.FILE_ATTRIBUTE_DIRECTORY != 0 {
 		return winStamp{}
 	}
+	var id fileID
+	if windows.GetFileInformationByHandleEx(page, windows.FileIdInfo, (*byte)(unsafe.Pointer(&id)), uint32(unsafe.Sizeof(id))) != nil {
+		id = fileID{disk: uint64(info.VolumeSerialNumber), number: [2]uint64{uint64(info.FileIndexHigh)<<32 | uint64(info.FileIndexLow)}}
+	}
 	return winStamp{
-		vol:       info.VolumeSerialNumber,
-		idxHigh:   info.FileIndexHigh,
-		idxLow:    info.FileIndexLow,
+		file:      id,
 		size:      int64(info.FileSizeHigh)<<32 | int64(info.FileSizeLow),
 		mtimeNano: info.LastWriteTime.Nanoseconds(),
 	}

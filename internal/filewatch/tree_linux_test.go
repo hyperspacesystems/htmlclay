@@ -62,6 +62,7 @@ func TestTreeNamesTheFolder(t *testing.T) {
 	base := t.TempDir()
 	root := filepath.Join(base, "My Site")
 	put(t, root, "area", "page.html")
+	put(t, root, "area", "old.html")
 	link := filepath.Join(base, "link")
 	if err := os.Symlink(root, link); err != nil {
 		t.Fatal(err)
@@ -83,6 +84,11 @@ func TestTreeNamesTheFolder(t *testing.T) {
 		"a page was written":         func() { put(t, root, "area", "page.html") },
 		"a page was saved by rename": func() { move(t, filepath.Join(root, "area", ".page.tmp"), filepath.Join(root, "area", "page.html")) },
 		"the log was closed":         func() { log.Close() },
+		"a page was deleted": func() {
+			if err := os.Remove(filepath.Join(root, "area", "old.html")); err != nil {
+				t.Fatal(err)
+			}
+		},
 		"a page has its old time back": func() {
 			if err := os.Chtimes(filepath.Join(root, "area", "page.html"), time.Unix(1, 0), time.Unix(1, 0)); err != nil {
 				t.Fatal(err)
@@ -187,7 +193,8 @@ func TestTreeWithAFolderMadeAgain(t *testing.T) {
 }
 
 // Somebody serves a folder with more folders than Linux allows. Catches: HTML Clay takes every watch there is, so an editor or
-// a build tool does not start; or a folder without a watch is said to have one; or it never gets one when others are gone.
+// a build tool does not start; or two served folders take a share each; or a folder without a watch is said to have one; or it
+// never gets one when others are gone.
 func TestTreeBeyondTheLimit(t *testing.T) {
 	root := t.TempDir()
 	tree, said := openLinuxTree(t, root, 2)
@@ -207,6 +214,27 @@ func TestTreeBeyondTheLimit(t *testing.T) {
 	}
 	if now := watched(t, tree); now != 2 {
 		t.Errorf("there are %d watches, want 2", now)
+	}
+
+	other := t.TempDir()
+	second, err := watchLinux(other, TreeOptions{Logf: said.add}, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(second.Close)
+	if second.Listing("") {
+		t.Error("a second served folder takes watches of its own beyond the limit for both")
+	}
+	tree.Close()
+	if !second.Listing("") {
+		t.Error("the first served folder is closed and its watches are not free")
+	}
+	setting, err := os.ReadFile("/proc/sys/fs/inotify/max_user_watches")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if limit, _ := strconv.Atoi(strings.TrimSpace(string(setting))); linuxShare() != limit/2 {
+		t.Errorf("HTML Clay takes %d of %d watches, want half", linuxShare(), limit)
 	}
 }
 

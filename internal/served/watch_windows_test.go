@@ -28,7 +28,9 @@ func TestServedFolderCanBeRenamed(t *testing.T) {
 	edit := func(dir string) {
 		t.Helper()
 		edits++
-		watcherWrite(t, dir, "page.html", fmt.Sprintf("<p>edit %0*d</p>", edits, edits))
+		for _, name := range []string{"page.html", "closed.html"} {
+			watcherWrite(t, dir, name, fmt.Sprintf("<p>edit %0*d</p>", edits, edits))
+		}
 	}
 	edit(dir)
 	var gone atomic.Int32
@@ -68,7 +70,8 @@ func TestServedFolderCanBeRenamed(t *testing.T) {
 		act()
 		until(what, func() bool {
 			heard := watcherHeard(t, control.events)
-			return slices.Contains(heard[min(before, len(heard)):], "change page.html")
+			heard = heard[min(before, len(heard)):]
+			return slices.Contains(heard, "change page.html") && slices.Contains(heard, "change closed.html")
 		})
 	}
 	ren := func(path, name string) error {
@@ -108,6 +111,7 @@ func TestServedFolderCanBeRenamed(t *testing.T) {
 			t.Fatalf("other letter case: %v", err)
 		}
 		reported("an edit after "+folder+" was given capitals", func() { edit(dir) })
+		reported("a second one, which no check after the rename can find", func() { edit(dir) })
 	}
 
 	before := gone.Load()
@@ -136,6 +140,7 @@ func TestFolderIsRenamedDuringALook(t *testing.T) {
 		{"site", "", windows.FILE_LIST_DIRECTORY},
 		{"site/page.html", "site/page.html", windows.FILE_READ_ATTRIBUTES},
 		{"site/page.html", "", windows.FILE_READ_ATTRIBUTES},
+		{"site/page.html", "", windows.GENERIC_READ},
 	} {
 		l, err := beginLook(filepath.Join(top, test.looked), test.access, 0)
 		if err != nil {

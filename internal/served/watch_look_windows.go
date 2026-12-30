@@ -36,7 +36,7 @@ type look struct {
 // looks keeps them off the stack, because Windows writes into a look until it is over.
 var looks = sync.Pool{New: func() any { return new(look) }}
 
-// entry is what Windows says of one name. id is the disk's number for it, zero where the disk has none. A file's change
+// entry is what Windows says of one name. id is the disk's number for it, zero or all ones where the disk has none. A file's change
 // time is left out: cloud clients, backup and security programs write their own marks into a file's record, and each mark
 // would look like an edit.
 func (r *folderRow) entry(id uint64) watchEntry {
@@ -51,9 +51,8 @@ func (r *folderRow) entry(id uint64) watchEntry {
 	if r.attributes&windows.FILE_ATTRIBUTE_DIRECTORY == 0 || link {
 		return watchEntry{kind: watchFile, size: r.size, mtime: r.written.Nanoseconds(), remote: r.attributes&away != 0, link: link}
 	}
-	if id == 0 {
-		id = uint64(r.created.Nanoseconds())
-	}
+	// Two disks can give two folders the same number, and a disk without numbers gives every folder the same one.
+	id ^= uint64(r.created.Nanoseconds())
 	changed := r.changed
 	if changed == (windows.Filetime{}) {
 		// exFAT keeps none. A listing gives the modified time instead, and a direct look nothing.
@@ -142,6 +141,19 @@ func lookAt(path string) (watchEntry, error) {
 	return row.entry(uint64(record.FileIndexHigh)<<32 | uint64(record.FileIndexLow)), nil
 }
 
+// folderTime is a folder's own time. It opens nothing, where os.Lstat opens a cloud drive's folder and lets nobody else in.
+func folderTime(path string) (int64, error) {
+	name, err := windows.UTF16PtrFromString(path)
+	if err != nil {
+		return 0, err
+	}
+	var record windows.Win32FileAttributeData
+	if err := windows.GetFileAttributesEx(name, windows.GetFileExInfoStandard, (*byte)(unsafe.Pointer(&record))); err != nil {
+		return 0, err
+	}
+	return record.LastWriteTime.Nanoseconds(), nil
+}
+
 // listFolder is every name in one folder that is not ignored. An error means the listing cannot be believed, so no name may
 // be taken as gone.
 func listFolder(dir string) ([]watchName, error) {
@@ -155,12 +167,12 @@ func listFolder(dir string) ([]watchName, error) {
 	listed := []watchName{}
 	for first := true; ; first = false {
 		err := ask(l, class, &l.rows)
-		if err == windows.ERROR_NO_MORE_FILES || err == windows.ERROR_FILE_NOT_FOUND {
-			return listed, nil
-		}
 		if err != nil && first {
 			class, idAt, nameAt = windows.FileFullDirectoryInfo, 0, 68
 			err = ask(l, class, &l.rows)
+		}
+		if err == windows.ERROR_NO_MORE_FILES || err == windows.ERROR_FILE_NOT_FOUND {
+			return listed, nil
 		}
 		if err == windows.ERROR_INVALID_PARAMETER {
 			return nil, syscall.ENOTDIR
@@ -193,15 +205,21 @@ func readPage(path string) ([]byte, error) {
 		return nil, err
 	}
 	defer l.end()
+	// Without an event of its own, the end of a read cannot be told from the end of the promise.
+	arrived, err := windows.CreateEvent(nil, 1, 0, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer windows.CloseHandle(arrived)
 	for page := []byte{}; ; {
 		page = slices.Grow(page, 64<<10)
-		l.read = windows.Overlapped{Offset: uint32(len(page)), OffsetHigh: uint32(len(page) >> 32)}
+		l.read = windows.Overlapped{Offset: uint32(len(page)), OffsetHigh: uint32(len(page) >> 32), HEvent: arrived}
 		var n uint32
-		err := windows.ReadFile(l.file, page[len(page):cap(page)], nil, &l.read)
+		err := windows.ReadFile(l.file, page[len(page):cap(page)], &n, &l.read)
 		if err == nil || err == windows.ERROR_IO_PENDING {
 			err = windows.GetOverlappedResult(l.file, &l.read, &n, true)
 		}
-		if err == windows.ERROR_HANDLE_EOF {
+		if err == windows.ERROR_HANDLE_EOF || err == nil && n == 0 {
 			return page, nil
 		}
 		if err != nil {

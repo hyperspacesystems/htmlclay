@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"golang.org/x/sys/unix"
@@ -34,7 +35,7 @@ type linuxTree struct {
 	root string
 	skip func(rel string) bool
 	logf func(format string, args ...any)
-	// most is how many folders are watched at most.
+	// most is how many folders all trees together watch at most.
 	most int
 
 	inotify, mounts, halt int
@@ -47,6 +48,9 @@ type linuxTree struct {
 	names   map[int32][]string
 	short   bool
 }
+
+// linuxWatched is how many folders are watched now, by every tree together.
+var linuxWatched atomic.Int64
 
 // WatchTree opens the reports about root. The error is ErrNoReports for a disk that others can change without this Linux.
 func WatchTree(root string, o TreeOptions) (*Tree, error) {
@@ -196,7 +200,7 @@ func (l *linuxTree) listing(rel string) bool {
 		l.watchAbove()
 	}
 	old, had := l.watches[rel]
-	if !had && len(l.names) >= l.most {
+	if !had && linuxWatched.Load() >= int64(l.most) {
 		l.sayShort()
 		return false
 	}
@@ -217,6 +221,7 @@ func (l *linuxTree) listing(rel string) bool {
 			_, _ = unix.InotifyRmWatch(l.inotify, uint32(watch))
 			return false
 		}
+		linuxWatched.Add(1)
 	}
 	l.watches[rel] = watch
 	l.names[watch] = append(l.names[watch], rel)
@@ -254,6 +259,7 @@ func (l *linuxTree) drop(rel string) {
 	l.names[watch] = slices.DeleteFunc(l.names[watch], func(name string) bool { return name == rel })
 	if len(l.names[watch]) == 0 {
 		delete(l.names, watch)
+		linuxWatched.Add(-1)
 		_, _ = unix.InotifyRmWatch(l.inotify, uint32(watch))
 	}
 }
@@ -264,6 +270,7 @@ func (l *linuxTree) doubt() {}
 func (l *linuxTree) close() {
 	_, _ = unix.Write(l.halt, []byte{1, 0, 0, 0, 0, 0, 0, 0})
 	<-l.done
+	linuxWatched.Add(-int64(len(l.names)))
 	for _, fd := range []int{l.inotify, l.mounts, l.halt} {
 		_ = unix.Close(fd)
 	}

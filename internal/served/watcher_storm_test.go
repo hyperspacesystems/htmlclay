@@ -227,7 +227,27 @@ func TestWatcherStorm(t *testing.T) {
 					}
 				}
 				settle()
-				// Every folder that is left has to have kept its reports.
+				agree := func(when string) map[string]watchEntry {
+					t.Helper()
+					disk, index := stormDisk(t, storm.base), map[string]watchEntry{}
+					for dir, f := range watcher.folders {
+						for name, entry := range f.kids {
+							index[childOf(dir, name)] = entry
+						}
+					}
+					for rel, entry := range disk {
+						if known := index[rel]; !known.same(entry) {
+							t.Fatalf("seed %d, %s: %s is %+v on disk and %+v in the index", seed, when, rel, entry, known)
+						}
+					}
+					if len(index) != len(disk) {
+						t.Fatalf("seed %d, %s: %d names on disk and %d in the index", seed, when, len(disk), len(index))
+					}
+					return index
+				}
+				agree("after the storm")
+				// Every folder that is left has to have kept its reports. The new page has each of them looked at again, which
+				// would hide what the storm left wrong.
 				for rel := range watcher.folders {
 					if err := os.WriteFile(filepath.Join(watcher.path(rel), "last.html"), []byte("last"), 0o644); err != nil {
 						t.Fatal(err)
@@ -239,20 +259,7 @@ func TestWatcherStorm(t *testing.T) {
 					t.Fatalf("seed %d: the watcher wants reports about %q and knows %q", seed, want, known)
 				}
 
-				disk, index := stormDisk(t, storm.base), map[string]watchEntry{}
-				for dir, f := range watcher.folders {
-					for name, entry := range f.kids {
-						index[childOf(dir, name)] = entry
-					}
-				}
-				for rel, entry := range disk {
-					if known := index[rel]; !known.same(entry) {
-						t.Fatalf("seed %d: %s is %+v on disk and %+v in the index", seed, rel, entry, known)
-					}
-				}
-				if len(index) != len(disk) {
-					t.Fatalf("seed %d: %d names on disk and %d in the index", seed, len(disk), len(index))
-				}
+				index := agree("after one more page in each folder")
 				stormReplay(t, ring, names)
 				checkStormList(t, seed, ring, tree, storm.base)
 				told := map[string]watchKind{}

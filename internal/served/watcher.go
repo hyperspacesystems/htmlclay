@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"log"
 	"maps"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -325,11 +324,8 @@ func (w *rootWatcher) freshen(screen string, now time.Time) time.Duration {
 
 // timeOf is a folder's own time, zero when it cannot be looked at.
 func (w *rootWatcher) timeOf(dir string) int64 {
-	info, err := os.Lstat(w.path(dir))
-	if err != nil {
-		return 0
-	}
-	return info.ModTime().UnixNano()
+	mtime, _ := folderTime(w.path(dir))
+	return mtime
 }
 
 // watchPages has the pages a live stream shows looked at on their own, until the returned function is called.
@@ -536,16 +532,38 @@ func (w *rootWatcher) round(now time.Time) {
 		w.events.folderFrame(w.rootID, true)
 		w.mark("", true)
 	}
-	for len(w.dirty) > 0 {
+	// A server that cannot be reached lets each look at it wait, so it gets watchRetry in each round and not that for every
+	// folder on it.
+	lost := map[string]time.Duration{}
+	for len(w.dirty) > 0 && !w.halted() {
 		marked := w.dirty
 		w.dirty = make(map[string]bool)
 		for _, dir := range slices.Sorted(maps.Keys(marked)) {
 			deep := marked[dir] || w.dirty[dir]
 			delete(w.dirty, dir)
-			w.check(dir, deep, now)
+			server := ""
+			if w.unheard[dir] {
+				server = w.serverOf(dir)
+			}
+			if w.halted() || server != "" && lost[server] >= watchRetry {
+				continue
+			}
+			began := time.Now()
+			if !w.check(dir, deep, now) && server != "" {
+				lost[server] += time.Since(began)
+			}
 		}
 	}
 	w.publishFound()
+}
+
+func (w *rootWatcher) halted() bool {
+	select {
+	case <-w.halt:
+		return true
+	default:
+		return false
+	}
 }
 
 // present reports whether the served folder is at its path. An empty folder that is not the one that was there is a mount
@@ -587,14 +605,15 @@ func (w *rootWatcher) leave() {
 	}
 }
 
-// check looks at one folder and at every name in it, and with deep at every folder below it.
-func (w *rootWatcher) check(dir string, deep bool, now time.Time) {
+// check looks at one folder and at every name in it, and with deep at every folder below it. It is false when the folder
+// could not be listed.
+func (w *rootWatcher) check(dir string, deep bool, now time.Time) bool {
 	if w.away || !w.shown(dir) {
-		return
+		return true
 	}
 	if dir == "" && !w.present() {
 		w.leave()
-		return
+		return true
 	}
 	f := w.folders[dir]
 	began := time.Now()
@@ -608,10 +627,10 @@ func (w *rootWatcher) check(dir string, deep bool, now time.Time) {
 			if f != nil {
 				w.mark(parentOf(dir), false)
 			}
-		default:
+		case !w.unheard[dir]:
 			w.lookAgain(dir, now.Add(watchRetry))
 		}
-		return
+		return false
 	}
 	if f == nil {
 		f = &watchFolder{kids: make(map[string]watchEntry, len(listed))}
@@ -620,6 +639,7 @@ func (w *rootWatcher) check(dir string, deep bool, now time.Time) {
 	f.mtime = mtime
 	w.compare(dir, f, listed, deep, now)
 	f.restUntil = w.clock().Add(min(watchBusyCost*time.Since(began), watchBusyMax))
+	return true
 }
 
 func (w *rootWatcher) compare(dir string, f *watchFolder, listed []watchName, deep bool, now time.Time) {

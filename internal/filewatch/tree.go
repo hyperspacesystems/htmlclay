@@ -22,9 +22,10 @@ type TreeOptions struct {
 
 // Tree turns the system's reports about one folder and everything below it into Hints. WatchTree opens one.
 type Tree struct {
-	system treeSystem
-	wake   chan struct{}
-	live   atomic.Bool
+	closing sync.Once
+	system  treeSystem
+	wake    chan struct{}
+	live    atomic.Bool
 
 	mu    sync.Mutex
 	hints Hints
@@ -81,7 +82,7 @@ func (t *Tree) Forget(rel string) {
 }
 
 // Close ends the reports.
-func (t *Tree) Close() { t.system.close() }
+func (t *Tree) Close() { t.closing.Do(t.system.close) }
 
 func (t *Tree) note(rel string, deep bool) {
 	t.mu.Lock()

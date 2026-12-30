@@ -3,6 +3,7 @@ package filewatch
 import (
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -249,6 +250,7 @@ func (w *winTree) hear(action uint32, path []uint16) {
 			// The watched folder or one above it came, went or has another name. What is new in one has a report of its own.
 			if folder.is(path) && action != windows.FILE_ACTION_MODIFIED {
 				w.learnShortNames()
+				w.tree.note("", false)
 				w.tree.noteAll()
 			}
 			return
@@ -357,10 +359,11 @@ func locate(root string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	// A folder reached through a junction or through a drive letter that stands for a folder is on a second path too, and
-	// no report about the first one says when that changes. EvalSymlinks leaves both of them and changes only the spelling.
+	// A folder reached through a link, a junction or a drive letter that stands for a folder is on a second path too, and no
+	// report about the first one says when that changes. EvalSymlinks follows only the links; it leaves the other two, and
+	// changes the spelling.
 	given, err := filepath.EvalSymlinks(root)
-	if err != nil || !strings.EqualFold(given, path) {
+	if err != nil || linked(root) || !strings.EqualFold(given, path) {
 		return "", noReports("the folder is on a network drive or reached through a link or a drive letter that stands for a folder")
 	}
 	top := filepath.VolumeName(path) + `\`
@@ -379,6 +382,20 @@ func locate(root string) (string, error) {
 		return "", noReports("another disk is mounted there")
 	}
 	return path, nil
+}
+
+// linked reports whether path or a folder above it is a symbolic link.
+func linked(path string) bool {
+	for {
+		if info, err := os.Lstat(path); err != nil || info.Mode()&os.ModeSymlink != 0 {
+			return true
+		}
+		above := filepath.Dir(path)
+		if above == path {
+			return false
+		}
+		path = above
+	}
 }
 
 func capitals(name string) []uint16 {

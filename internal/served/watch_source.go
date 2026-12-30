@@ -76,7 +76,7 @@ func (w *rootWatcher) list(dir string) ([]watchName, error) {
 	switch {
 	case err != nil && w.folders[dir] == nil:
 		w.ignore(dir)
-	case err != nil || heard:
+	case heard:
 		delete(w.unheard, dir)
 	default:
 		w.unheard[dir] = true
@@ -93,7 +93,7 @@ func (w *rootWatcher) ignore(dir string) {
 }
 
 // lookAtUnheard looks at the folders the source reports nothing about, as often as at a whole served folder without a
-// source. It answers how long to rest after it.
+// source. It answers how long to rest after it. One that cannot be looked at stays among them.
 func (w *rootWatcher) lookAtUnheard(now time.Time) time.Duration {
 	w.mu.Lock()
 	viewed := w.views > 0
@@ -105,6 +105,14 @@ func (w *rootWatcher) lookAtUnheard(now time.Time) time.Duration {
 	w.round(now)
 	took := time.Since(start)
 	return took + fullCheckWait(took, false, viewed)
+}
+
+// serverOf is the highest folder without reports that dir is in: where a server is mounted, for example.
+func (w *rootWatcher) serverOf(dir string) string {
+	for dir != "" && w.unheard[parentOf(dir)] {
+		dir = parentOf(dir)
+	}
+	return dir
 }
 
 func (w *rootWatcher) hangUp() {

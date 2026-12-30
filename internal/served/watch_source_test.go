@@ -6,7 +6,9 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -474,4 +476,73 @@ func TestComputerThatSlept(t *testing.T) {
 			t.Fatalf("the source was doubted %d times, want once for the night and once for the edit nobody reported", source.doubts.Load())
 		}
 	})
+}
+
+// Somebody has a server mounted in a served folder and loses the network, so every look at it waits. Catches: each folder on
+// the server waits in turn, again and again, and edits in the rest of the folder, or on another server, are not found
+// meanwhile; or the server is forgotten and not looked at any more when it is back.
+func TestUnreachableServerHoldsUpNothing(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("a folder that cannot be listed needs a user who can be refused")
+	}
+	site := controlTestRoot(t, "root-a")
+	for i := range 10 {
+		watcherWrite(t, site.baseDir, fmt.Sprintf("client/%d/page.html", i), "<p>one</p>")
+	}
+	watcherWrite(t, site.baseDir, "other/page.html", "<p>one</p>")
+	unreachable := false
+	watcher := site.watcher
+	watcher.source = &testTreeSource{listing: func(rel string) bool {
+		client := strings.HasPrefix(rel, "client/")
+		if client && unreachable {
+			time.Sleep(watchRetry)
+		}
+		return rel != "client" && !client && rel != "other"
+	}}
+	watcher.learn()
+	defer watcher.hangUp()
+	reach := func(mode os.FileMode) {
+		unreachable = mode == 0
+		for i := range 10 {
+			if err := os.Chmod(filepath.Join(site.baseDir, "client", strconv.Itoa(i)), mode); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	found := func(rel string) bool {
+		_, held := watcher.folders[parentOf(rel)].pending[nameOf(rel)]
+		return held
+	}
+
+	reach(0)
+	t.Cleanup(func() { reach(0o755) })
+	watcherWrite(t, site.baseDir, "other/page.html", "<p>two!</p>")
+	began := time.Now()
+	watcher.lookAtUnheard(began)
+	if took := time.Since(began); took > 4*watchRetry {
+		t.Errorf("one look at everything without reports took %v", took)
+	}
+	if !found("other/page.html") {
+		t.Error("an edit on the other server was not found")
+	}
+	for dir := range watcher.due {
+		if dir != "other" {
+			t.Errorf("%s is tried again in a second", dir)
+		}
+	}
+
+	reach(0o755)
+	watcherWrite(t, site.baseDir, "client/7/page.html", "<p>two!</p>")
+	watcher.lookAtUnheard(time.Now())
+	if !found("client/7/page.html") {
+		t.Error("the server is back and is not looked at")
+	}
+
+	watcherWrite(t, site.baseDir, "client/3/page.html", "<p>two!</p>")
+	watcher.halt = make(chan struct{})
+	close(watcher.halt)
+	watcher.lookAtUnheard(time.Now())
+	if found("client/3/page.html") {
+		t.Error("the watcher was told to stop and went on looking")
+	}
 }

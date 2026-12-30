@@ -220,6 +220,12 @@ func TestFoldersWithoutReports(t *testing.T) {
 		defer exec.Command("subst", "Q:", "/D").Run()
 		folders = append(folders, `Q:\site`, `Q:\`)
 	}
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(real, link); err != nil {
+		t.Logf("only an administrator or a developer makes links: %v", err)
+	} else {
+		folders = append(folders, link, filepath.Join(link, "site"))
+	}
 	for _, folder := range folders {
 		tree, err := WatchTree(folder, TreeOptions{Skip: func(string) bool { return false }, Logf: t.Logf})
 		if tree != nil {
