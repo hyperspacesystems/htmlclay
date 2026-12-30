@@ -20,11 +20,11 @@ const pageFilesIdle = 10 * time.Second
 // is never the worker that runs the page's commands, so a file that never
 // opens cannot hold up a command's Stop, and ending it ends no command.
 type pageFiles struct {
-	page, grant string
-	worker      *pageWorker
-	calls       int
-	revoked     bool
-	idle        *time.Timer
+	key, page, grant string
+	worker           *pageWorker
+	calls            int
+	revoked          bool
+	idle             *time.Timer
 }
 
 // file is one file call from a page's tab: the checks an app window's call
@@ -82,7 +82,7 @@ func (p *pageScripts) fileOp(ctx context.Context, path, grant string, op *appwor
 			p.a.rt.logger.Printf("Page files: could not start a worker for %s: %v", filepath.Base(path), err)
 			return workerResult{}, "io_error"
 		}
-		f = &pageFiles{page: path, grant: grant, worker: w}
+		f = &pageFiles{key: key, page: path, grant: grant, worker: w}
 		p.files[key] = f
 	}
 	f.calls++
@@ -98,8 +98,19 @@ func (p *pageScripts) fileOp(ctx context.Context, path, grant string, op *appwor
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	f.calls--
-	if f.calls == 0 && p.files[key] == f {
-		f.idle = time.AfterFunc(pageFilesIdle, func() { p.endIdleFiles(key, f) })
+	if !ok && ctx.Err() != nil && p.files[key] == f {
+		// The tab went away while the worker may still be on its file, so the
+		// page's next call gets a worker of its own.
+		delete(p.files, key)
+		f.key = key + "\x00" + newHandleID()
+		p.files[f.key] = f
+	}
+	if f.calls == 0 && p.files[f.key] == f {
+		wait := pageFilesIdle
+		if f.key != key {
+			wait = workerWait
+		}
+		f.idle = time.AfterFunc(wait, func() { p.endIdleFiles(f) })
 	}
 	switch {
 	case f.revoked:
@@ -114,11 +125,11 @@ func (p *pageScripts) fileOp(ctx context.Context, path, grant string, op *appwor
 	return res, "io_error"
 }
 
-func (p *pageScripts) endIdleFiles(key string, f *pageFiles) {
+func (p *pageScripts) endIdleFiles(f *pageFiles) {
 	p.mu.Lock()
-	idle := f.calls == 0 && p.files[key] == f
+	idle := f.calls == 0 && p.files[f.key] == f
 	if idle {
-		delete(p.files, key)
+		delete(p.files, f.key)
 	}
 	p.mu.Unlock()
 	if idle {

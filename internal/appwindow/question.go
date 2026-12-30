@@ -476,9 +476,9 @@ func BuildQuestion(q htmlfileapps.Question, goos string, position, total int) wi
 			addLine(fmt.Sprintf("%s wasn't made on %s.", app, thisPC))
 		}
 		if dir := cleanQuestionText(q.Dir, questionCommandRunes); dir != "" {
-			addLine(fmt.Sprintf("It starts in %s.", dir))
+			addLine(fmt.Sprintf("The program starts in %s.", dir))
 		}
-		addLine("It can run this exact command any time it is open, and choose the text the command reads. HTML Clay does not limit what the program does.")
+		addLine("This HTML file can run this exact command any time it is open and send any text to the program. HTML Clay does not limit what the program does.")
 		addLine("You can change this anytime in Settings › Apps.")
 
 	case "appUnpinned":

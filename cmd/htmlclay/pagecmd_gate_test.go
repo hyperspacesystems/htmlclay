@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/panphora/htmlclay/internal/appcore"
+	"github.com/panphora/htmlclay/internal/appworker"
 	"github.com/panphora/htmlclay/internal/confirm"
 	"github.com/panphora/htmlclay/internal/platform"
 	"github.com/panphora/htmlclay/internal/runner"
@@ -329,6 +330,15 @@ func TestOneCommandLeavesOutWhatThePersonCannotRead(t *testing.T) {
 		"/usr/bin/python3 -i tool.py":                       false,
 		"/opt/homebrew/bin/deno run -A -":                   false,
 		"/usr/bin/env bash":                                 false,
+		"/bin/bash -C /dev/stdin":                           false,
+		"/bin/zsh -C /dev/stdin":                            false,
+		"/usr/bin/ruby -E UTF-8":                            false,
+		"/usr/local/bin/node -e 1 -i":                       false,
+		"/usr/local/bin/node -e 1 -r /dev/stdin":            false,
+		"/usr/local/bin/node -e 1":                          true,
+		"/usr/bin/perl -E 1":                                true,
+		"/usr/bin/pwsh -Command ls":                         true,
+		"/usr/bin/sqlite3 notes.db":                         false,
 		"/bin/zsh-5.9":                                      false,
 		"/usr/bin/ssh nas":                                  false,
 		"/opt/homebrew/bin/clay-search":                     true,
@@ -399,10 +409,48 @@ func TestNetworkPathsAreNamed(t *testing.T) {
 		{runArgs{Command: `\??\UNC\server\share\tool.exe`}, true},
 		{runArgs{Command: "tool", Cwd: `\/server\share`}, true},
 		{runArgs{Command: "tool", Env: map[string]string{"Path": `C:\bin;\\server\share`}}, true},
+		{runArgs{Command: "tool", Env: map[string]string{"PATH": `\"\server\share`}}, true},
 		{runArgs{Command: `C:\bin\tool.exe`, Cwd: `C:\work`, Env: map[string]string{"PATH": `C:\bin`}}, false},
 	} {
 		if got := (runCall{args: c.args}).namesNetwork(); got != c.want {
 			t.Errorf("%+v names a network path: %v, want %v", c.args, got, c.want)
 		}
+	}
+}
+
+// TestTheQuestionWritesOutHiddenCharactersInAPath: a path in the question about
+// any command reads as what it is. Bug that fails it: a character that turns the
+// text around making one file read as another.
+func TestTheQuestionWritesOutHiddenCharactersInAPath(t *testing.T) {
+	_, target := fullWant{file: &appworker.FSOp{Call: "read", Path: "/tmp/\u202etxt.exe"}}.shown()
+	if strings.ContainsRune(target, '\u202e') || !strings.Contains(target, `\u202e`) {
+		t.Fatalf("the question shows %q", target)
+	}
+}
+
+// TestRemoveStopsARunOfARenamedPage renames a page while its command runs, then
+// removes its answer. Bug that fails it: the run keeping the answer's old id, so
+// Remove finds nothing to stop.
+func TestRemoveStopsARunOfARenamedPage(t *testing.T) {
+	a, page := pageTestApp(t)
+	lines, stop := pageEventsFor(t, a, page)
+	defer stop()
+	answerAsks(t, a, askStep{appcore.RequestRunCommand, "allow-file", ""})
+	if reply := runPage(t, a, page, "", "0000000000000001", sleepCmd(t)...); reply["ok"] != true {
+		t.Fatalf("run = %v, want ok", reply)
+	}
+	before := onlyGrant(t, a)
+	if err := a.pageCommands().rebind(page, filepath.Join(filepath.Dir(page), "renamed.html")); err != nil {
+		t.Fatal(err)
+	}
+	after := onlyGrant(t, a)
+	if after == before {
+		t.Fatal("precondition: the rename gives the answer a new id")
+	}
+	if err := a.pageCommands().revoke(after); err != nil {
+		t.Fatal(err)
+	}
+	if exit := nextEvent(t, lines, "exit"); exit.End != "revoked" {
+		t.Fatalf("exit event = %+v, want end revoked", exit)
 	}
 }

@@ -107,7 +107,7 @@ public enum Strings {
     public enum Apps {
         public static let retiredBanner = "On the Mac, installed HTML file apps replace programs and AI tools in folders. To install one, open an HTML file and choose Install as app… in its menu. HTML Clay leaves your script files in ~/htmlclay/programs and keeps your old settings."
         public static let retiredDismiss = "Got it"
-        public static let servicesRetiredBanner = "Background services are being retired. The ones you installed keep working for now, but new ones can't be installed. HTML files can now run programs themselves, so ask the maker of each service for a version that does."
+        public static let servicesRetiredBanner = "Background services will be removed in a later release. Yours keep working for now, and new ones can't be installed. HTML files can now run programs themselves, so ask each service's maker for a version that does."
         public static let showInstall = "Allow HTML file apps"
         public static let showInstallSub = "When off, installed apps do not open, open app windows save and close, and background services stop."
         public static let aiRead = "Read apps from elsewhere with AI"
@@ -185,7 +185,7 @@ public enum Strings {
         public static let serviceRestartButton = "Restart"
         public static let serviceOpenFile = "Open HTML File"
         public static func serviceUninstallTitle(_ name: String) -> String { "Uninstall \(name)?" }
-        public static let serviceUninstallBody = "This stops the service and removes its permissions and every allowed HTML file or folder. It can't be installed again. Your HTML file and its versions stay untouched on disk."
+        public static let serviceUninstallBody = "Uninstalling stops the service and removes its permissions and access for allowed HTML files and folders. It can't be installed again. Your HTML file and its versions stay untouched on disk."
         public static let serviceCallersTitle = "Allowed HTML files and folders"
         public static let serviceCallersEmpty = "No HTML files or folders allowed yet."
         public static func serviceCallerFolder(_ folder: String) -> String { "Every HTML file in \(folder)" }
@@ -234,10 +234,10 @@ public enum Strings {
         public static func pageTreeAllowed(_ command: String) -> String { "HTML files in this folder and its subfolders can run \(command)" }
         public static func pageFolderNever(_ command: String) -> String { "HTML files in this folder never run \(command)" }
         public static func pageCommandStarts(_ dir: String) -> String { ", started in \(dir)" }
-        public static func pageRemoveCommandBody(_ command: String) -> String { "If \(command) is running, it stops now. The question comes back the next time." }
+        public static func pageRemoveCommandBody(_ command: String) -> String { "If \(command) is running, it stops now. HTML Clay asks again the next time it runs." }
         public static let pageRemove = "Remove…"
         public static func pageRemoveTitle(_ page: String) -> String { "Remove \(page)?" }
-        public static let pageRemoveBody = "Commands it started stop now, and it asks again the next time it runs one or uses a file."
+        public static let pageRemoveBody = "Commands it started stop now, and HTML Clay asks again the next time it runs a command or uses a file."
         public static let pageRemoveCancel = "Cancel"
         public static let pageRemoveConfirm = "Remove"
         public static let activityTitle = "Recent activity"
@@ -920,9 +920,9 @@ public enum Strings {
         public static let serviceCallerNever = "Never"
         public static func runCommandTitle(caller: String, program: String) -> String { "Let \(caller) run \(program)?" }
         public static func runCommandElsewhere(_ caller: String) -> String { "\(caller) wasn't made on this Mac." }
-        public static func runCommandStarts(_ dir: String) -> String { "It starts in \(dir)." }
-        public static let runCommandBody = "It can run this exact command any time it is open, and choose the text the command reads. HTML Clay does not limit what the program does."
-        public static func runCommandWholeFolder(_ folder: String) -> String { "Your answer is for every HTML file in \(folder), because you trust the whole folder." }
+        public static func runCommandStarts(_ dir: String) -> String { "The program starts in \(dir)." }
+        public static let runCommandBody = "This HTML file can run this exact command any time it is open and send any text to the program. HTML Clay does not limit what the program does."
+        public static func runCommandWholeFolder(_ folder: String) -> String { "Your answer is for every HTML file in \(folder) and its subfolders, because you trust the whole folder." }
         public static let runCommandChange = "You can change this anytime in Settings \u{203a} Apps."
         public static let runCommandNever = "Never for This Command"
         public static let runCommandAny = "Allow any command instead\u{2026}"

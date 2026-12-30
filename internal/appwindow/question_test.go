@@ -167,7 +167,7 @@ func TestQuestionWordsCopyAndFormatting(t *testing.T) {
 		Typed: true, Answers: []string{"deny", "never", "allow-file", "any-command"},
 	}, "windows", 1, 1)
 	checkQuestionCopy(t, "runCommand", runQ)
-	if runQ.Title != "Let Runner run rg?" || runQ.Lines[0] != command || !slices.Contains(runQ.Lines, `It starts in C:\notes.`) {
+	if runQ.Title != "Let Runner run rg?" || runQ.Lines[0] != command || !slices.Contains(runQ.Lines, `The program starts in C:\notes.`) {
 		t.Fatalf("runCommand question = (%q, %q), want the whole command and its folder", runQ.Title, runQ.Lines)
 	}
 	var order []string

@@ -204,6 +204,41 @@ func TestRemovingAOneCommandAnswerStopsItsRunOnly(t *testing.T) {
 	r.answer(appcore.RequestRunCommand, "deny")
 }
 
+// TestRemovingFullAccessLeavesAOneCommandRun removes full access while a run its
+// own answer allowed goes on. Bug that fails it: a backup the person still
+// allows stopping halfway.
+func TestRemovingFullAccessLeavesAOneCommandRun(t *testing.T) {
+	m := markerFor(t)
+	r := fullRig(t)
+	r.freshLoad()
+	run := func(id, n string) {
+		r.call(id, "full-access", "run", map[string]any{"command": "/bin/bash", "args": []string{"-c", "exec -a sleep-" + m + " /bin/sleep " + n}})
+	}
+	running := func(n int) {
+		waitFor(t, "the commands to start", func() bool { return len(r.a.htmlFileApps.runningNow()) == n })
+	}
+	run("1.1", "300")
+	r.answer(appcore.RequestRunCommand, "allow-file")
+	running(1)
+	if err := r.a.htmlFileApps.grants.Answer(r.rec, "full-access", "", htmlfileapps.AnswerAllow, true, ""); err != nil {
+		t.Fatal(err)
+	}
+	run("1.2", "301")
+	running(2)
+	if err := r.a.revokeGrants(r.rec.ID, func(g htmlfileapps.Grant) bool { return g.Power == "full-access" }, false); err != nil {
+		t.Fatal(err)
+	}
+	reply := r.replyWithin("1.2", 20*time.Second)
+	var out runReply
+	json.Unmarshal(reply.Value, &out)
+	if out.End != "revoked" {
+		t.Fatalf("the full-access run = %+v, want revoked", reply)
+	}
+	if n := len(r.a.htmlFileApps.runningNow()); n != 1 {
+		t.Fatalf("%d commands run, want the one with its own answer", n)
+	}
+}
+
 // TestATypedAnswerIsForOneCommand allows one command on an app from elsewhere
 // with the typed words, once. Bug that fails it: the answer stored as untyped,
 // so the app asks again.

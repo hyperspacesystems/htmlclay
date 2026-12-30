@@ -196,7 +196,7 @@ func (a *app) noteServedStructure(rootID, from, to string, isDir bool) {
 	}
 	// A page's answer about running commands follows HTML Clay's own rename.
 	oldPage := filepath.Join(canonicalPath(filepath.Dir(fromPath)), filepath.Base(fromPath))
-	if err := a.pageCommands().grants.Rebind(oldPage, canonicalPath(toPath)); err != nil {
+	if err := a.pageCommands().rebind(oldPage, canonicalPath(toPath)); err != nil {
 		a.rt.logger.Printf("Could not move the command answers of %s to %s: %v", fromPath, toPath, err)
 	} else {
 		a.changed()

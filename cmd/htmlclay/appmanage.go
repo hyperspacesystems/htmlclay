@@ -405,11 +405,21 @@ func (s *appSession) revoke(powers []string, forgetPicks bool, scopes []string) 
 	powers = slices.DeleteFunc(slices.Clone(powers), func(p string) bool { return p == htmlfileapps.PowerCommand })
 	s.mu.Lock()
 	var stop []*appCall
+	kept := false
 	for _, c := range s.calls {
 		readsRevoked := slices.Contains(powers, "files") && len(c.reads) > 0 &&
 			(forgetPicks || slices.ContainsFunc(c.reads, func(id string) bool { return slices.Contains(scopes, id) }))
-		commandRevoked := c.command != "" && (commands || slices.Contains(scopes, c.command))
-		if commandRevoked || slices.Contains(powers, c.power) || c.fullAccess && slices.Contains(powers, "full-access") || readsRevoked {
+		if c.command != "" {
+			// A one-command answer let this run go, so only removing that answer stops it.
+			if commands || slices.Contains(scopes, c.command) {
+				c.revoked = true
+				stop = append(stop, c)
+			} else {
+				kept = true
+			}
+			continue
+		}
+		if slices.Contains(powers, c.power) || c.fullAccess && slices.Contains(powers, "full-access") || readsRevoked {
 			c.revoked = true
 			stop = append(stop, c)
 		}
@@ -421,7 +431,7 @@ func (s *appSession) revoke(powers []string, forgetPicks bool, scopes []string) 
 		delete(s.picks, id)
 	}
 	s.mu.Unlock()
-	if slices.Contains(powers, "full-access") {
+	if slices.Contains(powers, "full-access") && !kept {
 		s.stopCommands("revoked")
 	}
 	if slices.Contains(powers, "menu-bar") {

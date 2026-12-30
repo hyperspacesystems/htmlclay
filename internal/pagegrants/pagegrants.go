@@ -328,11 +328,12 @@ func (s *Store) Put(r Row) error {
 // Rebind moves the rows at or under from to the same place under to, when
 // HTML Clay itself renames or moves a page or a folder of pages. Rows already at
 // a new path give way to the moved ones. A row's command keeps its program's path.
-func (s *Store) Rebind(from, to string) error {
+// ids maps each moved row's old id to its new one.
+func (s *Store) Rebind(from, to string) (ids map[string]string, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.err != nil {
-		return s.err
+		return nil, s.err
 	}
 	from, to = filepath.Clean(from), filepath.Clean(to)
 	movedTo := map[string]bool{}
@@ -343,8 +344,9 @@ func (s *Store) Rebind(from, to string) error {
 		}
 	}
 	if len(movedTo) == 0 {
-		return nil
+		return nil, nil
 	}
+	ids = map[string]string{}
 	var rows []Row
 	for i, r := range s.rows {
 		switch {
@@ -353,17 +355,19 @@ func (s *Store) Rebind(from, to string) error {
 			if rest, ok := strings.CutPrefix(r.Dir, from); ok && (rest == "" || rest[0] == filepath.Separator) {
 				r.Dir = to + rest
 			}
+			old := r.ID
 			r.ID, r.Name = IDForCommand(r.Path, r.Command, r.Dir), filepath.Base(r.Path)
+			ids[old] = r.ID
 		case movedTo[r.Path]:
 			continue
 		}
 		rows = append(rows, r)
 	}
 	if err := s.write(rows); err != nil {
-		return err
+		return nil, err
 	}
 	s.rows = rows
-	return nil
+	return ids, nil
 }
 
 // Delete removes the row with id. ok is false when there is none.

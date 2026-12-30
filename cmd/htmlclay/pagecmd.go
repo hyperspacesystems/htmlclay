@@ -49,16 +49,16 @@ const (
 
 const (
 	pageFolderWhyText        = "A page in this folder wants to run a command. Commands stay off here while the downloaded HTML file %s is in the folder. Confirm it is yours if you made it."
-	pageFolderWhyFilesText   = "A page in this folder wants to open or change a file on this computer. That stays off here while the downloaded HTML file %s is in the folder. Confirm it is yours if you made it."
-	pageFolderManyText       = "Commands and file access are off in this folder while it holds %d downloaded HTML files. Move them out, or keep the page in another folder."
-	pageFolderTooBigText     = "This folder is too big to check for downloaded HTML files, so its pages can't run commands or use your files. Move the page to a smaller folder."
+	pageFolderWhyFilesText   = "An HTML file in this folder wants to read or change a file on this computer. That stays off while the downloaded HTML file %s is here. Confirm it is yours if you made it, or move it out."
+	pageFolderManyText       = "Commands and file access are off in this folder while it holds %d downloaded HTML files. Move them out, or move this HTML file to another folder."
+	pageFolderTooBigText     = "This folder is too big to check for downloaded HTML files, so HTML files here can't run commands or use your files. Move this HTML file to a smaller folder."
 	pageFolderRefusedText    = "Commands and file access are off in this folder while it holds a downloaded HTML file you did not confirm as yours."
 	pageFolderCannotAskText  = "Commands and file access are off in this folder while it holds %s, a downloaded file HTML Clay cannot ask you about. Move it out of the folder to use them here."
 	pageFolderAppText        = "Commands and file access are off in this folder while it holds %s, an app you installed from elsewhere. Move it out of the folder to use them here."
 	pageInstalledAppText     = "This HTML file is an installed app, so it runs commands and uses your files only in its own window."
-	pageSharedFolderText     = "Commands and file access are off for pages in this folder while HTML Clay asks before new code here runs, because someone else can change the files. Turn that off in Settings › Folders to use them."
-	pageGrantsUnreadableText = "HTML Clay can't read its list of pages that can run commands, so commands and file access are off. Move %s aside and HTML Clay will start a new list."
-	pageUnpinnedText         = "This page loads %s from another site in a way HTML Clay cannot keep a copy of, so it cannot run commands or use your files. Load it with a plain script tag from an https address, or save it beside the page."
+	pageSharedFolderText     = "Commands and file access are off for HTML files in this folder while HTML Clay asks before new code here runs. Move this HTML file, or turn that off in Settings › Folders if only you change files here."
+	pageGrantsUnreadableText = "HTML Clay can't read its list of HTML files that can run commands, so commands and file access are off. Move %s aside and HTML Clay will start a new list."
+	pageUnpinnedText         = "This HTML file loads %s from another site in a way HTML Clay cannot keep a copy of, so it cannot run commands or use your files. Load the script with a plain script tag from an https address, or save it beside the HTML file."
 )
 
 // pageRunID is the id a tab picks for a run, so it can listen before the run
@@ -543,6 +543,25 @@ func (p *pageScripts) stop(grant, id string) bool {
 	}
 	p.mu.Unlock()
 	return path != "" && p.kill(path, id, "stopped")
+}
+
+// rebind moves the answers of a renamed page or folder. What already runs on one
+// follows it, so Remove still finds it.
+func (p *pageScripts) rebind(from, to string) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	ids, err := p.grants.Rebind(from, to)
+	for _, r := range p.runs {
+		if id, ok := ids[r.grant]; ok {
+			r.grant = id
+		}
+	}
+	for _, f := range p.files {
+		if id, ok := ids[f.grant]; ok {
+			f.grant = id
+		}
+	}
+	return err
 }
 
 // revoke deletes one answer and stops the runs and file calls it let through.

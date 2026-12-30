@@ -3,6 +3,7 @@
 package main
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"maps"
@@ -165,4 +166,46 @@ func TestRemovingAnAnswerEndsAFileCall(t *testing.T) {
 	if reply := filePage(t, a, page, "", "readText", map[string]any{"path": note}); reply["code"] != "dismissed" {
 		t.Fatalf("readText after Remove = %v, want it to ask again", reply)
 	}
+}
+
+// TestAReloadLeavesAStuckFileCallBehind ends a call on a file that never opens
+// by closing its tab, and reads another file at once. Remove still ends the
+// stuck worker. Bug that fails it: the next call waiting behind the stuck one.
+func TestAReloadLeavesAStuckFileCallBehind(t *testing.T) {
+	a, page := pageTestApp(t)
+	note := filepath.Join(filepath.Dir(page), "note.txt")
+	pipe := filepath.Join(filepath.Dir(page), "pipe")
+	if err := syscall.Mkfifo(pipe, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	answerAsks(t, a, askStep{appcore.RequestAppFullAccess, "allow", ""})
+	if reply := filePage(t, a, page, "", "writeText", map[string]any{"path": note, "text": "one"}); reply["ok"] != true {
+		t.Fatalf("writeText = %v, want ok", reply)
+	}
+	p, grant := a.pageCommands(), onlyGrant(t, a)
+	stuck, _ := checkFile("readText", json.RawMessage(`{"path":"`+pipe+`"}`), a.rt.configDir)
+	ctx, cancel := context.WithTimeout(t.Context(), 300*time.Millisecond)
+	defer cancel()
+	if _, code := p.fileOp(ctx, page, grant, stuck); code != "stopped" {
+		t.Fatalf("the closed tab's call answered %q, want stopped", code)
+	}
+	p.mu.Lock()
+	var left *pageFiles
+	for _, f := range p.files {
+		left = f
+	}
+	p.mu.Unlock()
+	if left == nil {
+		t.Fatal("Remove and quit have lost the stuck worker")
+	}
+	next, cancelNext := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancelNext()
+	read, _ := checkFile("readText", json.RawMessage(`{"path":"`+note+`"}`), a.rt.configDir)
+	if _, code := p.fileOp(next, page, grant, read); code != "" {
+		t.Fatalf("the next call answered %q, want the file", code)
+	}
+	if err := p.revoke(grant); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the stuck worker to end", left.worker.gone)
 }

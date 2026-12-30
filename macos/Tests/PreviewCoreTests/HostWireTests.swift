@@ -267,7 +267,7 @@ extension HostWireTests {
         XCTAssertEqual(RequestControls.choice(RequestAnswer.allowFolder, in: request, isSample: false)?.title, "Allow for Folder project")
         XCTAssertTrue(RequestControls.needsPhrase(request))
         XCTAssertTrue(RequestControls.runCommandLines(request, isSample: false).contains(Strings.Request.runCommandWholeFolder("project")))
-        XCTAssertEqual(RequestControls.runCommandLines(request, isSample: false).first, "It starts in /Users/sam/project/pages.")
+        XCTAssertEqual(RequestControls.runCommandLines(request, isSample: false).first, "The program starts in /Users/sam/project/pages.")
 
         XCTAssertEqual(snapshot.installedApps.first?.commands, [AppCommand(id: "k1", command: "git status", dir: "/Users/sam", answer: "never")])
         let grant = try XCTUnwrap(snapshot.pageGrants.first)

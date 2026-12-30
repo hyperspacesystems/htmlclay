@@ -200,10 +200,10 @@ func TestRebindFollowsHTMLClaysOwnRename(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := s.Rebind(filepath.Join(site, "a.html"), filepath.Join(site, "renamed.html")); err != nil {
+	if _, err := s.Rebind(filepath.Join(site, "a.html"), filepath.Join(site, "renamed.html")); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Rebind(filepath.Join(site, "tools"), filepath.Join(site, "kit")); err != nil {
+	if _, err := s.Rebind(filepath.Join(site, "tools"), filepath.Join(site, "kit")); err != nil {
 		t.Fatal(err)
 	}
 	s = Open(dir)
@@ -239,10 +239,10 @@ func TestRebindMovesEveryAnswerOfAPageAndAFolder(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := s.Rebind(page, moved); err != nil {
+	if _, err := s.Rebind(page, moved); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Rebind(site, filepath.Join(dir, "kit")); err != nil {
+	if _, err := s.Rebind(site, filepath.Join(dir, "kit")); err != nil {
 		t.Fatal(err)
 	}
 	s = Open(dir)

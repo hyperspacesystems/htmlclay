@@ -27,7 +27,7 @@ const anyCommand = "any-command"
 // line, or a file operation with the path the page wrote in target.
 func (w fullWant) shown() (action, target string) {
 	if w.file != nil {
-		return w.file.Call, w.file.Path
+		return w.file.Call, commandText([]string{w.file.Path})
 	}
 	argv := w.run.argv()
 	if w.run.program != "" {
@@ -251,7 +251,7 @@ func oneCommand(r runCall) []string {
 var inlineCode = map[string][]string{
 	"sh": {"-c"}, "bash": {"-c"}, "zsh": {"-c"}, "dash": {"-c"}, "ksh": {"-c"}, "fish": {"-c"}, "csh": {"-c"}, "tcsh": {"-c"},
 	"cmd": nil, "powershell": {"-c", "-command"}, "pwsh": {"-c", "-command"}, "osascript": {"-e"},
-	"python": {"-c"}, "pythonw": {"-c"}, "pypy": {"-c"}, "ruby": {"-e"}, "perl": {"-e"}, "lua": {"-e"}, "php": {"-r"},
+	"python": {"-c"}, "pythonw": {"-c"}, "pypy": {"-c"}, "ruby": {"-e"}, "perl": {"-e", "-E"}, "lua": {"-e"}, "php": {"-r"},
 	"node": {"-e", "-p", "--eval", "--print"}, "bun": {"-e", "-p", "--eval", "--print"}, "deno": nil,
 }
 
@@ -260,6 +260,7 @@ var inlineCode = map[string][]string{
 var startsOthers = map[string]bool{
 	"env": true, "xargs": true, "ssh": true, "sudo": true, "doas": true, "nohup": true, "nice": true, "time": true,
 	"timeout": true, "gtimeout": true, "script": true, "expect": true, "busybox": true, "wsl": true, "parallel": true,
+	"sqlite": true, "psql": true, "mysql": true, "mariadb": true, // their input can hold a shell command
 }
 
 // plainOptions are the options before a script that take no value and never
@@ -282,11 +283,17 @@ func runsItsInput(command []string, dir string) bool {
 	if !known {
 		return false
 	}
+	anyCase := name == "powershell" || name == "pwsh"
 	for i, arg := range command[1:] {
+		option := arg
+		if anyCase {
+			option = strings.ToLower(arg)
+		}
 		switch {
 		case i == 0 && arg == "run" && (name == "bun" || name == "deno"):
-		case slices.Contains(inline, strings.ToLower(arg)):
-			return i+2 >= len(command) || command[i+2] == "-"
+		case slices.Contains(inline, option):
+			rest := command[i+2:]
+			return len(rest) == 0 || slices.ContainsFunc(rest, readsInput)
 		case !strings.HasPrefix(arg, "-"):
 			return !scriptAt(arg, dir)
 		case !plainOptions[arg]:
@@ -294,6 +301,13 @@ func runsItsInput(command []string, dir string) bool {
 		}
 	}
 	return true
+}
+
+// readsInput reports an argument that makes an interpreter given inline code
+// run its input as well.
+func readsInput(arg string) bool {
+	return arg == "-" || arg == "-i" || arg == "-a" || arg == "--interactive" ||
+		strings.HasPrefix(arg, "/dev/") || strings.HasPrefix(arg, "/proc/")
 }
 
 // scriptAt reports a script that is a plain file on this computer.
@@ -334,9 +348,10 @@ func (r runCall) namesNetwork() bool {
 }
 
 // networkPath reports text that holds a Windows network or device path, such as
-// \\server\share, with either slash.
+// \\server\share, with either slash. Quotes are left out first, because Windows
+// leaves them out of each folder in PATH.
 func networkPath(s string) bool {
-	s = strings.ReplaceAll(s, "/", `\`)
+	s = strings.NewReplacer("/", `\`, `"`, "").Replace(s)
 	return strings.Contains(s, `\\`) || strings.Contains(s, `\??\`)
 }
 
