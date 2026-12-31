@@ -3585,3 +3585,209 @@ footer[data-hyper-footer] {
 /* Bottom caption bar separated by a single 1px hairline */
 /* Stack source under app on tablets and phones, down to 320px */
 /* Coarse pointers & narrow screens: 44px tap targets and compact gutters at 320px */
+
+/* Claude artifact page */
+.ca-header .lede {
+  max-width: 46ch;
+  text-wrap: pretty;
+}
+
+.ca-header h1,
+.ca-close h2 {
+  text-wrap: balance;
+}
+
+.ca-actions {
+  justify-content: flex-start;
+}
+
+.ca-figure {
+  margin: 0;
+  min-width: 0;
+}
+
+.ca-inert {
+  pointer-events: none;
+}
+
+.ca-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) 34px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+}
+
+.ca-arrow {
+  width: 34px;
+  color: var(--accent);
+}
+
+.ca-body {
+  padding: 16px 18px 18px;
+}
+
+.ca-title {
+  display: block;
+  font: 600 16px/1.3 var(--display);
+  margin-bottom: 10px;
+}
+
+.ca-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.ca-rows li {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 0;
+  border-top: 1px solid var(--border);
+}
+
+.ca-box {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  background: var(--surface);
+}
+
+.ca-box-on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--btn-ink);
+}
+
+.ca-box svg {
+  width: 11px;
+  height: 11px;
+}
+
+.ca-file {
+  position: relative;
+}
+
+.ca-file > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: var(--surface);
+  stroke: var(--border-strong);
+}
+
+.ca-file > div {
+  position: relative;
+  padding: 44px 14px 14px;
+}
+
+.ca-file .fname {
+  display: block;
+  margin-top: 12px;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+
+.ca-rows-small {
+  font-size: 12.5px;
+}
+
+.ca-steps {
+  list-style: none;
+  counter-reset: ca-step;
+  margin: 0;
+  padding: 0;
+}
+
+.ca-steps h3::before {
+  counter-increment: ca-step;
+  content: counter(ca-step) ". ";
+}
+
+.ca-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.ca-pair .ui-stage-title {
+  display: block;
+  margin-bottom: 8px;
+}
+
+.ca-pair .fname {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ca-new .ca-title,
+.ca-new .ca-cols {
+  color: var(--pill-synced-ink);
+}
+
+.ca-new .ca-rows b {
+  margin-left: auto;
+  font-weight: 500;
+}
+
+.ca-new .ca-cols,
+.ca-new .ca-cols b {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.ca-ask {
+  width: fit-content;
+  max-width: 100%;
+  margin: 16px auto 0;
+  padding: 9px 15px;
+  border: 1px solid var(--border-strong);
+  border-radius: 14px;
+  background: var(--surface);
+  font-size: 14.5px;
+  line-height: 1.4;
+}
+
+.ca-shot img {
+  aspect-ratio: 1740 / 860;
+  object-fit: cover;
+  object-position: top;
+}
+
+.ca-limits,
+.ca-close {
+  margin-bottom: 0;
+}
+
+.ca-limits ul {
+  margin: 18px 0;
+  padding-left: 20px;
+  color: var(--ink-2);
+  text-wrap: pretty;
+}
+
+.ca-limits li + li {
+  margin-top: 8px;
+}
+
+@media (max-width: 560px) {
+  .ca-hero,
+  .ca-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ca-arrow {
+    justify-self: center;
+    transform: rotate(90deg);
+  }
+}
