@@ -650,6 +650,9 @@ func (a *app) serveFolder(path, name string) (config.ServedFolder, *appcore.Refu
 	}
 
 	facts, refusal := a.serveFacts(resolved, name)
+	if refusal == nil {
+		refusal = a.unsavedInside(facts.Path)
+	}
 	if refusal != nil {
 		return config.ServedFolder{}, refusal, nil
 	}
@@ -696,6 +699,9 @@ func (a *app) resumeServedFolder(entry config.ServedFolder) (config.ServedFolder
 	}
 
 	facts, refusal := a.serveFactsFor(entry.Path, entry)
+	if refusal == nil {
+		refusal = a.unsavedInside(facts.Path)
+	}
 	if refusal != nil {
 		return config.ServedFolder{}, refusal, nil
 	}
@@ -805,6 +811,15 @@ func (a *app) closeSitesForServed(p string) {
 		a.rt.ls.DropSubscribers(d)
 	}
 	a.rt.logger.Printf("Closed %d older site(s) for %s: its files are served at its own address now", len(older), p)
+}
+
+// unsavedInside refuses a change of address for p while an open page of it holds edits
+// that it could not save at its old address afterwards.
+func (a *app) unsavedInside(p string) *appcore.Refusal {
+	if names := a.unsavedTabsUnder(p); len(names) > 0 {
+		return &appcore.Refusal{Code: appcore.RefuseUnsavedEdits, Documents: names}
+	}
+	return nil
 }
 
 // leaveToServed takes every file inside p from the sites that stay open, such as the

@@ -906,6 +906,12 @@ func (a *app) relinkFolder(e appcore.Effect) *appcore.Refusal {
 		if _, refusal := a.serveFactsFor(canonical, served); refusal != nil {
 			return refusal
 		}
+		if served.Serving {
+			if refusal := a.unsavedInside(canonical); refusal != nil {
+				refusal.SubjectID = entry.ID
+				return refusal
+			}
+		}
 	}
 	for _, warning := range a.relinkWarnings(canonical, a.relinkPin(entry)) {
 		if !slices.Contains(e.Acknowledged, warning.Code) {
@@ -940,6 +946,10 @@ func (a *app) relinkFolder(e appcore.Effect) *appcore.Refusal {
 	}
 	a.rt.logger.Printf("Folder relinked: id=%s from=%s to=%s", entry.ID, entry.Path, canonical)
 
+	if isServed && served.Serving {
+		a.closeSitesForServed(canonical)
+		a.leaveToServed(canonical)
+	}
 	a.bringLive(canonical)
 	if isServed {
 		served.Path, served.Identity = canonical, identity

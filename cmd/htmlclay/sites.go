@@ -96,8 +96,8 @@ func (a *app) anchorFor(absPath string) (anchor string, trusted bool) {
 }
 
 // trustedAnchor returns the live trusted folder that owns absPath's origin: the
-// DEEPEST one that keeps its own address or belongs to a team, else the BROADEST
-// of the rest.
+// DEEPEST one that keeps its own address, is served, or belongs to a team, else
+// the BROADEST of the rest.
 //
 // Deepest with an address, because a folder already answering at an address keeps
 // it when a folder around it is trusted (see trustFolder): what the browser stored
@@ -131,6 +131,9 @@ func (a *app) trustedAnchor(absPath string) (string, bool) {
 			broadest = tf.Path
 		}
 		owns := tf.OwnAddress
+		if served, ok := a.rt.cfg.ServedFolderForPath(tf.Path); ok && served.Serving {
+			owns = true
+		}
 		if !owns && (deepest == "" || len(tf.Path) >= len(deepest)) {
 			// Only a folder that could still win is worth the record read.
 			owns = a.teamFolderScope(tf.Path)
