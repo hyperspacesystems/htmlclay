@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en" autosave opens-in="edit">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Notepad</title>
+  <!--
+    A notepad in one HTML file. The notes are the HTML inside <article id="notes">.
+    Opened in HTML Clay (https://htmlclay.com), the file saves itself as you type. Opened as a plain
+    .html file, the browser keeps your typing and "Download a copy" writes it into a new file.
+  -->
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: light-dark(#FAF8F3, #17181C);
+      --bar: light-dark(#F4F2EC, #1E2025);
+      --ink: light-dark(#1A1C23, #E9E7E1);
+      --soft: light-dark(#5F6373, #A5A8B3);
+      --line: light-dark(#DFD9CB, #34363D);
+      --hover: light-dark(#EAE6DC, #2A2C33);
+      --link: light-dark(#8F4F06, #F0B355);
+    }
+    :root[data-theme="light"] { color-scheme: light; }
+    :root[data-theme="dark"] { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; background: var(--bg); color: var(--ink); font: 17px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; }
+    .bar { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 6px max(16px, calc(50% - 360px)); background: var(--bar); border-bottom: 1px solid var(--line); color: var(--soft); font-size: 13.5px; }
+    .count { margin-right: auto; font-variant-numeric: tabular-nums; }
+    button { min-height: 32px; padding: 0 12px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); color: var(--ink); font: inherit; cursor: pointer; }
+    button:hover { background: var(--hover); }
+    :focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+    #notes { flex: 1; width: 100%; max-width: 760px; margin: 0 auto; padding: 28px 20px 40vh; outline: none; overflow-wrap: break-word; }
+    #notes > :first-child { margin-top: 0; }
+    #notes h1 { margin: 1.2em 0 .4em; font-size: 1.75em; line-height: 1.2; }
+    #notes h2 { margin: 1.3em 0 .4em; font-size: 1.3em; line-height: 1.3; }
+    #notes h3 { margin: 1.3em 0 .4em; font-size: 1.05em; }
+    #notes p, #notes ul, #notes ol, #notes blockquote { margin: 0 0 .8em; }
+    #notes ul, #notes ol { padding-left: 1.5em; }
+    #notes a { color: var(--link); }
+    #notes ul[data-checklist] { list-style: none; padding-left: 0; }
+    #notes ul[data-checklist] li { display: flex; align-items: baseline; gap: 10px; padding: 3px 0; }
+    #notes ul[data-checklist] li > input { flex: none; width: 16px; height: 16px; margin: 0; translate: 0 2px; accent-color: var(--link); }
+    #notes ul[data-checklist] li:has(> input:checked) { color: var(--soft); text-decoration: line-through; }
+    @media (max-width: 600px) { button { min-height: 44px; } }
+    @media print { .bar { display: none; } #notes { max-width: none; padding: 0; } }
+  </style>
+  <script src="https://clayjs.com/v1/clay.js?plugins=undo,menu"></script>
+</head>
+<body>
+  <header class="bar" clay="editor-ui">
+    <span class="count" role="status"></span>
+    <button type="button" data-do="theme">Light or dark</button>
+    <button type="button" data-do="copy">Download a copy</button>
+  </header>
+
+  <article id="notes" editable>
+    <h1>Notes</h1>
+    <p>Click here and type. Select some text to make it bold, a heading or a list.</p>
+    <ul data-checklist="">
+      <li><input type="checkbox" checked=""> Download the notepad</li>
+      <li><input type="checkbox"> Write the first note</li>
+    </ul>
+  </article>
+
+  <script>
+    (() => {
+      const root = document.documentElement;
+      const notes = document.getElementById('notes');
+      const count = document.querySelector('.count');
+      const copy = document.querySelector('[data-do="copy"]');
+      const onDisk = location.protocol === 'file:';
+
+      // With no internet ClayJS cannot load, so the browser's own editing takes over.
+      if (!window.clay && onDisk) notes.contentEditable = 'true';
+
+      const countWords = () => {
+        const words = (notes.innerText.match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu) || []).length;
+        count.textContent = words === 1 ? '1 word' : words + ' words';
+      };
+      new MutationObserver(countWords).observe(notes, { childList: true, characterData: true, subtree: true });
+      countWords();
+
+      notes.addEventListener('click', event => {
+        const box = event.target;
+        if (box.matches('input[type="checkbox"]')) box.toggleAttribute('checked', box.checked);
+      });
+
+      document.querySelector('[data-do="theme"]').addEventListener('click', () => {
+        const dark = root.dataset.theme ? root.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+        root.dataset.theme = dark ? 'light' : 'dark';
+      });
+
+      const wholeFile = () => {
+        if (window.clay?.getHTML) return clay.getHTML();
+        const page = root.cloneNode(true);
+        page.querySelector('#notes').removeAttribute('contenteditable');
+        page.querySelector('.count').textContent = '';
+        return '<!DOCTYPE html>\n' + page.outerHTML + '\n';
+      };
+      copy.addEventListener('click', () => {
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(new Blob([wholeFile()], { type: 'text/html' }));
+        link.download = onDisk ? 'notepad.html' : 'notepad.htmlclay';
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+      });
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://htmlclay.com/sitemap.xml
+Sitemap: https://htmlclay.com/docs/sitemap.xml

@@ -2,8 +2,8 @@
 // Builds htmlclay.com's shared header/footer chrome, syncs starter apps from
 // One HTML File (`../onehtmlfile/copy.json`), stamps content-hash `?v=<hash>`
 // query strings onto local CSS, JS, SVG, and WebP assets so browsers never
-// serve stale files from cache, and rebuilds both `website/changelog.html` and
-// `website/changelog/index.html`.
+// serve stale files from cache, writes `website/sitemap.xml`, and rebuilds both
+// `website/changelog.html` and `website/changelog/index.html`.
 //
 // Pass `--check` to exit 1 if any committed website file is out of sync.
 
@@ -23,9 +23,24 @@ const PAGES = [
   { file: 'apps/index.html', active: '/apps/' },
   { file: 'security/index.html', active: '/security/' },
   { file: 'download/index.html', active: '/download/' },
-  { file: 'save-claude-artifact/index.html', active: '' },
+  { file: 'save-claude-artifact/index.html', active: '/save-claude-artifact/' },
+  { file: 'open-html-file/index.html', active: '/open-html-file/', guide: true },
+  { file: 'save-html-file/index.html', active: '/save-html-file/', guide: true },
+  { file: 'edit-html-file/index.html', active: '/edit-html-file/', guide: true },
+  { file: 'create-html-file/index.html', active: '/create-html-file/', guide: true },
+  { file: 'htm-file/index.html', active: '/htm-file/', guide: true },
+  { file: 'mhtml-file/index.html', active: '/mhtml-file/', guide: true },
+  { file: 'edit-any-web-page/index.html', active: '/edit-any-web-page/', guide: true },
+  { file: 'browser-notepad/index.html', active: '/browser-notepad/', guide: true },
+  { file: 'html-to-exe/index.html', active: '/html-to-exe/', guide: true },
   { file: 'changelog.template.html', active: '/changelog' },
 ];
+
+// The docs have their own sitemap at /docs/sitemap.xml, written by hyperclay-docs.
+function renderSitemap() {
+  const urls = PAGES.map(({ active }) => `  <url><loc>https://htmlclay.com${active}</loc></url>`).join('\n');
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`;
+}
 
 const SHOT_FILE_BY_SLUG = {
   blockeditor: 'blockeditor.webp',
@@ -111,7 +126,25 @@ function renderHeader(activePath) {
   </header>`;
 }
 
-function renderFooter(isHome) {
+// The guides link to each other in their own footer. The home page and the other main pages do not
+// list them: David, December 30, 2026.
+const GUIDE_LINKS = `        <div class="footer-col">
+          <h3>Guides</h3>
+          <ul>
+            <li><a href="/open-html-file/">Open an HTML file</a></li>
+            <li><a href="/save-html-file/">Save an HTML file</a></li>
+            <li><a href="/edit-html-file/">Edit an HTML file</a></li>
+            <li><a href="/create-html-file/">Create an HTML file</a></li>
+            <li><a href="/htm-file/">HTM vs HTML files</a></li>
+            <li><a href="/mhtml-file/">MHTML to HTML converter</a></li>
+            <li><a href="/edit-any-web-page/">Edit any web page</a></li>
+            <li><a href="/browser-notepad/">Browser notepad file</a></li>
+            <li><a href="/html-to-exe/">HTML to EXE</a></li>
+          </ul>
+        </div>
+`;
+
+function renderFooter(isHome, isGuide = false) {
   const shaAttrs = isHome ? ' data-hv-goal="download" data-hv-where="index" data-hv-os="unknown"' : '';
   const markUrl = versionedUrl('/assets/htmlclay-mark.svg');
   return `  <footer class="site-footer">
@@ -144,7 +177,7 @@ function renderFooter(isHome) {
             <li><a href="/docs/llms.txt">llms.txt</a></li>
           </ul>
         </div>
-        <div class="footer-col">
+${isGuide ? GUIDE_LINKS : ''}        <div class="footer-col">
           <h3>Trust &amp; Source</h3>
           <ul>
             <li><a href="/security/">Security &amp; Trust</a></li>
@@ -158,7 +191,6 @@ function renderFooter(isHome) {
           <ul>
             <li><a href="https://hyperclay.com">Hyperclay</a></li>
             <li><a href="https://clayjs.com">ClayJS</a></li>
-            <li><a href="https://hyperclaylocal.com">Hyperclay Local</a></li>
             <li><a href="https://onehtmlfile.com/">One HTML File</a></li>
           </ul>
         </div>
@@ -341,7 +373,7 @@ async function main() {
     }
 
     next = next.replace(/^[ \t]*<header class="site-header">[\s\S]*?<\/header>/m, renderHeader(page.active));
-    next = next.replace(/^[ \t]*<footer class="site-footer">[\s\S]*?<\/footer>/m, renderFooter(page.active === '/'));
+    next = next.replace(/^[ \t]*<footer class="site-footer">[\s\S]*?<\/footer>/m, renderFooter(page.active === '/', page.guide));
 
     if (apps && page.file === 'index.html') {
       next = replaceMarked(next, '<!-- onehtmlfile:home-apps:start -->', '<!-- onehtmlfile:home-apps:end -->', renderHomeAppsBlock(apps), page.file);
@@ -360,6 +392,18 @@ async function main() {
       } else {
         console.error(`website/${page.file} is out of sync: run node scripts/build-website.mjs`);
       }
+    }
+  }
+
+  const sitemapPath = join(WEBSITE_DIR, 'sitemap.xml');
+  const sitemap = renderSitemap();
+  if (!existsSync(sitemapPath) || readFileSync(sitemapPath, 'utf8') !== sitemap) {
+    stale = true;
+    if (!check) {
+      writeFileSync(sitemapPath, sitemap, 'utf8');
+      console.log('wrote website/sitemap.xml');
+    } else {
+      console.error('website/sitemap.xml is stale: run node scripts/build-website.mjs');
     }
   }
 
