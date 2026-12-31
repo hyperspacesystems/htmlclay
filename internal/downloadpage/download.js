@@ -11,7 +11,7 @@ async function start() {
   const answer = await fetch(page, { cache: "no-store", credentials: "same-origin", headers: { "Clay-Source": "1", "Clay-Lines": "1" } });
   if (!answer.ok) throw new Error("the page answered " + answer.status);
   const name = documentName(page.pathname) + (/\.htmlclay$/i.test(page.pathname) ? ".htmlclay" : ".html");
-  await downloadCopy({ html: await answer.arrayBuffer(), name, address: page.href, say: (text) => { said.textContent = text; } });
+  await downloadCopy({ html: await answer.arrayBuffer(), name, address: page.href, release: new URL(runtime, location.href).href, say: (text) => { said.textContent = text; } });
 }
 
 start().catch((error) => {

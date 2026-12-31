@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/panphora/htmlclay/internal/clayruntime"
 )
 
 func packed(kind, from, contents string) string {
@@ -61,6 +63,24 @@ func TestCodeOfADownloadedFile(t *testing.T) {
 	named, inside := bodySet(t, `<script src="`+clayJS+`"></script>`), bodySet(t, changed(script(clayJS, "boot()")))
 	if inside.Hash != named.Hash || inside.HashV2 != named.HashV2 || len(inside.UnpinnedV2) != 0 {
 		t.Errorf("ClayJS in the file counts as code of the app: %q", inside.UnpinnedV2)
+	}
+	// Catches: a stranger's code that passes as ClayJS, because the question about code reads its address in another way than
+	// the host does, which then runs what is in the file.
+	for _, from := range []string{"https%3A%2F%2Fcl%61yjs.com%2Fv1%2Fclay.js%3Fplugins%3Dmenu", "https%3A%2F%2Fclayjs.com%2Fv1%2Fclay.js%3Fplugins%3Dmenu"} {
+		page := `<!doctype html><script src="data:text/javascript;charset=utf-8;from=` + from + `;base64,` + base64Draw + `"></script>`
+		served := clayruntime.ProjectRuntimeHTML([]byte(page), clayruntime.Options{Releases: clayruntime.Releases, SelectedVersion: clayruntime.Selected}).HTML
+		runs := strings.Contains(served, base64Draw)
+		set, err := Of([]byte(page))
+		if err != nil {
+			t.Fatal(err)
+		}
+		plain, err := Of([]byte(`<!doctype html><script src="` + clayJS + `"></script>`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if passes := set.HashV2 == plain.HashV2 || set.Hash == plain.Hash; passes == runs {
+			t.Errorf("%s: runs what is in the file: %v, passes as ClayJS: %v", from, runs, passes)
+		}
 	}
 	// Catches: a file that has all its scripts and is still refused full access, because one of them "loads from another site".
 	for _, page := range []string{script(chartJS, "draw()"), changed(script(chartJS, "draw()"))} {

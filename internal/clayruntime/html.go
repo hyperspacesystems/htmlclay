@@ -455,10 +455,11 @@ func resolvePage(source []byte, opts Options) ([]resolved, []string, *Unavailabl
 // way to the address it came from, where this host answers with its own release. A page that
 // ProjectRuntimeHTML leaves alone runs what is in the file, so it comes back untouched.
 func WithHostClayJS(source []byte) []byte {
-	if !bytes.Contains(source, []byte(";from=")) || !utf8.Valid(source) {
+	opts := Options{Releases: Releases, SelectedVersion: Selected}
+	if !bytes.Contains(source, []byte(";from=")) || !utf8.Valid(source) || !mayProject(source, opts) {
 		return source
 	}
-	items, _, unavailable := resolvePage(source, Options{Releases: Releases, SelectedVersion: Selected})
+	items, _, unavailable := resolvePage(source, opts)
 	if unavailable != nil {
 		return source
 	}
