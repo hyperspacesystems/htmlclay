@@ -10,6 +10,7 @@ Releases before 1.9.0 are recorded in the ecosystem changelog at
 
 ### Changed
 - Scripts inside an HTML file no longer count as loading from other websites. HTML Clay reads the code in the file, asks once before new scripts from somebody else run, and shows that code in "Show what changed".
+- HTML Clay opens a downloaded HTML file with its own ClayJS instead of the one in the file. Saving writes https://clayjs.com/v1/ back, so the file needs HTML Clay or internet again. "Download as one HTML file…" makes a file that works without internet anywhere.
 
 ## [2.4.0] - 2026-12-25
 
