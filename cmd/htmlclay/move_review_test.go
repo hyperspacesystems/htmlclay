@@ -63,6 +63,37 @@ func TestM5ReviewNestedTrustedStaysWithLocal(t *testing.T) {
 	}
 }
 
+// A Local folder inside a folder this app trusts moves: it is served and synced
+// here, and the folder around it stays trusted and is not served.
+func TestMoveOfAFolderInsideATrustedFolder(t *testing.T) {
+	a, userData, _ := moveReviewApp(t)
+	around := filepath.Join(a.rt.home, "Work")
+	inner := filepath.Join(around, "Pages")
+	writeTestFile(t, filepath.Join(around, "note.html"), "<p>note</p>")
+	writeTestFile(t, filepath.Join(inner, "index.html"), "<p>home</p>")
+	if err := a.trustFolderOnlyForTest(around); err != nil {
+		t.Fatal(err)
+	}
+	writeTestFile(t, filepath.Join(userData, "settings.json"), fmt.Sprintf(`{"settingsVersion":2,"deviceId":"d","roots":[{"id":"r-personal","kind":"personal","path":%q,"port":%d}],`+
+		`"syncSessions":[{"id":"s-personal","rootId":"r-personal","accountId":null,"kind":"personal","legacyMetaDir":"3f9a1c2b4d5e"}]}`, inner, freeLoopbackPort(t)))
+	writeTestFile(t, filepath.Join(userData, "sync-meta", "3f9a1c2b4d5e", "node-map.json"), `{}`)
+	if refusal := moveThroughDo(t, a, "m1"); refusal != nil {
+		t.Fatalf("the move refused: %+v", refusal)
+	}
+	if entry, ok := a.rt.cfg.ServedFolderForPath(inner); !ok || !entry.Serving {
+		t.Fatalf("the inner folder is not served: %+v", entry)
+	}
+	if entry, ok := a.rt.cfg.ServedFolderForPath(around); ok && entry.Serving {
+		t.Fatal("the folder around it is served")
+	}
+	if _, listed := a.trustedEntry(around); !listed {
+		t.Fatal("the folder around it is no longer trusted")
+	}
+	if rows := savedSync(t, a).SyncSessions; len(rows) != 1 {
+		t.Fatalf("sync.json holds %+v", rows)
+	}
+}
+
 // Review finding 6: a personal session from before Local's version 2 has no
 // account id. It moves into the connected person's own account.
 func TestM5ReviewLegacyPersonalSessionMoves(t *testing.T) {

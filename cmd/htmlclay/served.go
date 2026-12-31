@@ -446,14 +446,22 @@ func (a *app) startServed() {
 // HTML Clay is trusted and served together (David, 2026-11-30). It runs after
 // every trust and, at launch, for each trusted folder trusted before this. A
 // folder the serve rules refuse (the home folder or one outside it, a protected
-// folder, one nested in another trusted folder, one Hyperclay Local still holds
-// or another HTML Clay serves) stays trusted only, and the log says why.
+// folder, one around another trusted folder, one Hyperclay Local still holds
+// or another HTML Clay serves) stays trusted only, and the log says why. A folder
+// inside a trusted folder is served only when a person asks for it, because its
+// documents answer at the outer folder's address until then.
 func (a *app) serveTrustedFolder(path string) {
 	if a.served == nil {
 		return
 	}
 	if entry, ok := a.rt.cfg.ServedFolderForPath(path); ok && entry.Serving {
 		return
+	}
+	for _, tf := range a.rt.cfg.TrustedFolderList() {
+		if tf.Path != path && pathrel.SameOrBelow(path, tf.Path) {
+			a.rt.logger.Printf("Trusted folder %s stays at the address of %s until it is served", path, tf.Path)
+			return
+		}
 	}
 	entry, refusal, err := a.serveFolderNamed(path, "")
 	switch {
@@ -664,6 +672,7 @@ func (a *app) serveFolder(path, name string) (config.ServedFolder, *appcore.Refu
 		return config.ServedFolder{}, nil, err
 	}
 	a.saveConfig("serve " + name)
+	a.leaveToServed(facts.Path)
 
 	if err := a.mountServedHeld(entry, lock); err != nil {
 		lock.Release()
@@ -678,7 +687,7 @@ func (a *app) serveFolder(path, name string) (config.ServedFolder, *appcore.Refu
 // the config with Serving false. It keeps the entry's name, which a requested name
 // never replaces, and it asks the same rules as a first serve: the entry is left
 // out of the served folders the rules see, so it does not overlap itself, while a
-// folder that has since become nested in a trusted folder or bound to Hyperclay
+// folder that has since come to hold a trusted folder or been bound to Hyperclay
 // Local sync is still refused. An entry whose folder was replaced is refused
 // naming the old entry, and nothing new is recorded.
 func (a *app) resumeServedFolder(entry config.ServedFolder) (config.ServedFolder, *appcore.Refusal, error) {
@@ -707,6 +716,7 @@ func (a *app) resumeServedFolder(entry config.ServedFolder) (config.ServedFolder
 	}
 	entry.Serving = true
 	a.saveConfig("serve " + entry.Name)
+	a.leaveToServed(facts.Path)
 
 	if err := a.mountServedHeld(entry, lock); err != nil {
 		lock.Release()
@@ -744,6 +754,8 @@ var errNoServedFolder = errors.New("no served folder has that name")
 // half-written while its origin is torn down is the very race this is here to
 // prevent. The served host's own writes are atomic, so a save that outlives the
 // wait leaves a whole file either way.
+//
+// The site of a trusted folder around p stays: leaveToServed takes p's files from it.
 func (a *app) closeSitesForServed(p string) {
 	a.mu.Lock()
 	var older []*site
@@ -757,6 +769,9 @@ func (a *app) closeSitesForServed(p string) {
 		}
 		regs := s.sessions.Registrations()
 		if len(regs) == 0 {
+			continue
+		}
+		if s.trusted {
 			continue
 		}
 		inside := true
@@ -790,6 +805,34 @@ func (a *app) closeSitesForServed(p string) {
 		a.rt.ls.DropSubscribers(d)
 	}
 	a.rt.logger.Printf("Closed %d older site(s) for %s: its files are served at its own address now", len(older), p)
+}
+
+// leaveToServed takes every file inside p from the sites that stay open, such as the
+// one of a trusted folder around p. Their addresses redirect those pages to the served
+// address and no longer save them. It runs once the config says p is served, because
+// from then on no site registers a file inside it again.
+func (a *app) leaveToServed(p string) {
+	left := make(map[string]*site)
+	a.mu.Lock()
+	for _, s := range a.sites {
+		for _, reg := range s.sessions.Registrations() {
+			if pathrel.SameOrBelow(reg.Path, p) && s.sessions.Unregister(reg.Path) {
+				left[reg.Path] = s
+			}
+		}
+	}
+	a.mu.Unlock()
+	if len(left) == 0 {
+		return
+	}
+	if !a.waitWritesIdle(5 * time.Second) {
+		a.rt.logger.Printf("Serving %s while a write to its files was still in progress", p)
+	}
+	for path, s := range left {
+		s.srv.Core.Forget(path)
+		a.rt.ls.DropSubscribers(path)
+	}
+	a.rt.logger.Printf("%d open files of %s answer at its served address now", len(left), p)
 }
 
 // stopServing stops serving a folder but keeps it trusted and keeps its config

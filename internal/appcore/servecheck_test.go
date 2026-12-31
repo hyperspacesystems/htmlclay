@@ -135,12 +135,10 @@ func TestCheckServe(t *testing.T) {
 			code: RefuseBoundToLocalSync,
 		},
 		{
-			name: "nested trusted: asked folder inside a trusted folder",
+			name: "a folder inside a trusted folder may be served",
 			facts: with(func(f *ServeFacts) {
 				f.Trusted = []OtherFolder{{Relation: pathrel.Inside, Path: trusted}}
 			}),
-			code:      RefuseNestedTrusted,
-			otherPath: trusted,
 		},
 		{
 			name: "nested trusted: trusted folder inside the asked folder",

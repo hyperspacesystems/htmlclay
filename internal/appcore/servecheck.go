@@ -263,8 +263,11 @@ func CheckServe(f ServeFacts) *Refusal {
 	if boundToLocalSync(f) {
 		return &Refusal{Code: RefuseBoundToLocalSync, Field: "path"}
 	}
+	// A folder inside a trusted folder may be served: its files go to the served
+	// address, and the folder around it keeps the rest. A folder around trusted
+	// folders may not, because serving it would take their files.
 	for _, other := range f.Trusted {
-		if other.Relation == pathrel.Contains || other.Relation == pathrel.Inside {
+		if other.Relation == pathrel.Contains {
 			return &Refusal{Code: RefuseNestedTrusted, OtherPath: other.Path, OtherName: other.Name, Field: "path"}
 		}
 	}
