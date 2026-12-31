@@ -23,6 +23,7 @@ const PAGES = [
   { file: 'apps/index.html', active: '/apps/' },
   { file: 'security/index.html', active: '/security/' },
   { file: 'download/index.html', active: '/download/' },
+  { file: 'save-claude-artifact/index.html', active: '' },
   { file: 'changelog.template.html', active: '/changelog' },
 ];
 
@@ -128,6 +129,7 @@ function renderFooter(isHome) {
           <ul>
             <li><a href="/features/">Features</a></li>
             <li><a href="/apps/">Starter Apps</a></li>
+            <li><a href="/save-claude-artifact/">Claude artifacts</a></li>
             <li><a href="/download/">Download</a></li>
             <li><a href="/changelog">Changelog</a></li>
           </ul>
