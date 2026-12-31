@@ -1,11 +1,8 @@
 package codeset
 
 import (
-	"bytes"
 	"strconv"
 	"strings"
-
-	"golang.org/x/net/html"
 )
 
 // Readable returns each code part Of hashes, in document order, as text a
@@ -14,7 +11,7 @@ import (
 // does not change; this is only what HTML Clay shows and diffs when an app's
 // code changes.
 func Readable(data []byte) ([]string, error) {
-	doc, err := html.Parse(bytes.NewReader(data))
+	doc, err := parsePage(data)
 	if err != nil {
 		return nil, err
 	}
@@ -33,7 +30,7 @@ func PartsV2(data []byte) ([]string, error) {
 	if IsUTF16(data) {
 		return nil, ErrUTF16
 	}
-	doc, err := html.Parse(bytes.NewReader(data))
+	doc, err := parsePage(data)
 	if err != nil {
 		return nil, err
 	}

@@ -44,9 +44,23 @@ func TestCodeOfADownloadedFile(t *testing.T) {
 		t.Error("the pictures in a file count as code")
 	}
 	// Catches: other code under an address people trust, which passes as the code they allowed.
-	good, bad := bodySet(t, script("https://clayjs.com/v1/clay.js", "draw()")), bodySet(t, script("https://clayjs.com/v1/clay.js", "steal()"))
-	if good.Hash == bad.Hash || good.HashV2 == bad.HashV2 {
-		t.Error("the bytes of a script in the file do not count")
+	// HTML Clay has no clayjs.com/v1/evil.js to put in its place, so what is in the file runs, the whole page of it.
+	const clayJS = "https://clayjs.com/v1/clay.js?plugins=menu"
+	for _, pair := range [][2]string{
+		{script(chartJS, "draw()"), script(chartJS, "steal()")},
+		{script("https://clayjs.com/v1/evil.js", "draw()"), script("https://clayjs.com/v1/evil.js", "steal()")},
+		{script("https://clayjs.com/v1/evil.js", "a()") + script(clayJS, "draw()"), script("https://clayjs.com/v1/evil.js", "a()") + script(clayJS, "steal()")},
+	} {
+		good, bad := bodySet(t, pair[0]), bodySet(t, pair[1])
+		if good.Hash == bad.Hash || good.HashV2 == bad.HashV2 {
+			t.Errorf("the bytes of a script in the file do not count: %s", pair[1])
+		}
+	}
+	// Catches: an app that asks again after its first save, or shows a megabyte of ClayJS as its code, because a download put
+	// ClayJS into the file. HTML Clay serves its own ClayJS there, and a save writes the address back.
+	named, inside := bodySet(t, `<script src="`+clayJS+`"></script>`), bodySet(t, changed(script(clayJS, "boot()")))
+	if inside.Hash != named.Hash || inside.HashV2 != named.HashV2 || len(inside.UnpinnedV2) != 0 {
+		t.Errorf("ClayJS in the file counts as code of the app: %q", inside.UnpinnedV2)
 	}
 	// Catches: a file that has all its scripts and is still refused full access, because one of them "loads from another site".
 	for _, page := range []string{script(chartJS, "draw()"), changed(script(chartJS, "draw()"))} {

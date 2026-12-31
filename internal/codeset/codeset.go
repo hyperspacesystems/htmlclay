@@ -20,6 +20,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/panphora/htmlclay/internal/clayruntime"
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
 )
@@ -83,12 +84,19 @@ type Set struct {
 // as UTF-8 would hash different code from the code that runs.
 var ErrUTF16 = errors.New("codeset: the file starts with a UTF-16 byte order mark")
 
+// parsePage reads data the way a browser reads what HTML Clay serves of it. ClayJS that a download
+// put into the file never runs here: HTML Clay serves its own in its place, so the page counts as one
+// that names ClayJS by its address.
+func parsePage(data []byte) (*html.Node, error) {
+	return html.Parse(bytes.NewReader(clayruntime.WithHostClayJS(data)))
+}
+
 // Of reads data as HTML the way a browser does and returns its code set.
 func Of(data []byte) (Set, error) {
 	if IsUTF16(data) {
 		return Set{}, ErrUTF16
 	}
-	doc, err := html.Parse(bytes.NewReader(data))
+	doc, err := parsePage(data)
 	if err != nil {
 		return Set{}, err
 	}
