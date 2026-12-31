@@ -194,7 +194,8 @@ func Reach(data []byte) []string {
 // Policy is the Content-Security-Policy of an app from somewhere else at
 // documentURL: every fetch directive, form-action and frame-src allow the app's
 // own address and reach, nothing else. It is its own header, so a full-access
-// app's script policy still applies beside it. An entry that is not a plain
+// app's script policy still applies beside it. A script or a style sheet that a
+// download put into the file reaches nothing, so "data:" is allowed. An entry that is not a plain
 // origin is dropped, so a stored list can never add a directive.
 func Policy(documentURL string, reach []string) string {
 	base, err := url.Parse(documentURL)
@@ -214,8 +215,8 @@ func Policy(documentURL string, reach []string) string {
 	}
 	return strings.Join([]string{
 		"default-src " + sources,
-		"script-src " + sources + " blob: 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'",
-		"style-src " + sources + " 'unsafe-inline'",
+		"script-src " + sources + " data: blob: 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'",
+		"style-src " + sources + " data: 'unsafe-inline'",
 		"img-src " + sources + " data: blob:",
 		"font-src " + sources + " data:",
 		"media-src " + sources + " data: blob:",

@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"golang.org/x/net/html"
@@ -82,20 +83,30 @@ var packedStart = regexp.MustCompile(`^data:[\w.+-]+/[\w.+-]+(?:;charset=[\w-]+)
 
 // authored is the address a packed one stands for, read, and as the page wrote it, "&amp;" and all.
 // ClayJS inside a file counts as the address it came from, so this host serves its own release and
-// never a second or an older copy.
-func authored(value string) (address, written string, ok bool) {
+// never a second or an older copy. One that would end its own attribute there is no such address.
+func authored(value string, quote byte) (address, written string, ok bool) {
 	match := packedStart.FindStringSubmatch(value)
 	if match == nil {
 		return "", "", false
 	}
 	written, err := url.PathUnescape(match[1])
-	if err != nil || strings.ContainsAny(written, "\"<>`") {
+	if err != nil || !fits(quote, written) {
 		return "", "", false
 	}
 	tokenizer := html.NewTokenizer(strings.NewReader(`<p title="` + written + `">`))
 	tokenizer.Next()
 	address, ok = attribute(tokenizer.Token(), "title")
 	return address, written, ok
+}
+
+// fits reports whether an address can stand inside quote, or inside no quote at all, and end where it
+// ends (src/pack/form.js).
+func fits(quote byte, address string) bool {
+	return !strings.HasSuffix(address, "\\") && !strings.ContainsFunc(address, func(char rune) bool {
+		return strings.ContainsRune("\"<>`", char) || unicode.IsControl(char) ||
+			quote != '"' && char == '\'' ||
+			quote == 0 && (char == '(' || char == ')' || char == '\ufeff' || unicode.IsSpace(char))
+	})
 }
 
 func attribute(token html.Token, name string) (string, bool) {
@@ -260,7 +271,7 @@ func scan(source []byte) ([]candidate, []descriptorSpan) {
 				continue
 			}
 			written := text[at+attrStart+from : at+attrStart+to]
-			address, addressWritten, packed := authored(value)
+			address, addressWritten, packed := authored(value, quote)
 			if packed {
 				value, written = address, addressWritten
 			}

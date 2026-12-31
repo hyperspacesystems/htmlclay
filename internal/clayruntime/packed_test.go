@@ -48,6 +48,18 @@ func TestClayJSInAFileGivesWayToThisHosts(t *testing.T) {
 	}
 }
 
+// Catches: a file whose packed address ends the attribute it stands in, so that the page HTML Clay serves runs a handler that
+// the file does not show.
+func TestAnAddressThatEndsItsAttributeIsNone(t *testing.T) {
+	const clay = "https://clayjs.com/v1/clay.js"
+	for quote, tail := range map[string]string{`"`: `" onload="steal()`, `'`: `?a' onload='steal()`, "": `?a onload=steal()`} {
+		page := "<!doctype html><script src=" + quote + strings.ReplaceAll(packedClay(clay+tail), "+", "%20") + quote + "></script>"
+		if projection := ProjectRuntimeHTML([]byte(page), selected()); projection.HTML != page || string(WithHostClayJS([]byte(page))) != page {
+			t.Errorf("%s", projection.HTML)
+		}
+	}
+}
+
 // Catches: half of a page's ClayJS from the file and half from this host, when the file has a release that this host lacks.
 func TestClayJSInAFileStaysWhenThisHostHasNoneForIt(t *testing.T) {
 	for _, other := range []string{"https://clayjs.com/v9/clay.js", "https://clayjs.com/1.0.1/clay.js", "https://clayjs.com/v1/evil.js"} {
