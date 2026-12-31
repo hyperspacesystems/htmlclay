@@ -62,7 +62,7 @@ func TestScriptPolicy(t *testing.T) {
 		"https://a.example/x.js;script-src *",
 		"https://u:p@a.example/x.js",
 	}
-	want := "script-src 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' " + origin + "/_/clayjs/ " +
+	want := "script-src 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' data: " + origin + "/_/clayjs/ " +
 		origin + "/_/offline/boot.js https://cdn.example/lib@1.2.3/lib.min.js" +
 		"; worker-src " + origin + "/_/sync/worker.js " + origin + "/_/sync/data-worker.js " + origin + "/_/offline/sw.js" +
 		"; object-src 'none'; base-uri 'self'"

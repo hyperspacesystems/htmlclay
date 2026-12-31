@@ -138,7 +138,8 @@ func offlineBoot(base *url.URL, src string) bool {
 }
 
 // ScriptPolicy is the Content-Security-Policy of a full-access app window:
-// inline code runs, ClayJS runs from the host's copy, live sync's workers run,
+// inline code runs, and so does a script that a download put into the file, which
+// counts as code of the file (codeset/packed.go). ClayJS runs from the host's copy, live sync's workers run,
 // and an outside script runs only from the exact address of a tag that pins its
 // hash, so the browser enforces each tag's integrity. When reachPrefix is
 // non-empty, the app's sibling reach folder (origin + reachPrefix) is also
@@ -149,7 +150,7 @@ func ScriptPolicy(documentURL string, pinned []string, reachPrefix ...string) st
 		return "script-src 'none'; object-src 'none'; base-uri 'none'"
 	}
 	origin := base.Scheme + "://" + base.Host
-	sources := []string{"'unsafe-inline'", "'unsafe-eval'", "'wasm-unsafe-eval'", origin + RuntimePrefix, origin + OfflineBootPath}
+	sources := []string{"'unsafe-inline'", "'unsafe-eval'", "'wasm-unsafe-eval'", "data:", origin + RuntimePrefix, origin + OfflineBootPath}
 	for _, rp := range reachPrefix {
 		if folder, ok := policyReachSource(base, rp); ok && !slices.Contains(sources, folder) {
 			sources = append(sources, folder)
