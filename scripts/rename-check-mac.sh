@@ -339,6 +339,8 @@ case "$CASE" in
     offered="$(grep -oE '<sparkle:version>[^<]+' "$offer" | head -1 | cut -d'>' -f2)"
     before "$OUT/public/HTMLClay.app"
     update_now "$offered"
+    # The app forgets the question after 60 seconds, and a real download takes longer than that.
+    ( while sleep 30 && [ "$(version "$OLD")" != "$offered" ]; do "$OLD/Contents/MacOS/htmlclay" update-now --version "$offered"; done ) >/dev/null 2>&1 &
     # A release before 2.5.0 keeps the old name, so only its arrival is checked.
     case "$offered" in
       2.[0-4].*) check "the public release takes $offered" within 1200 eval '[ "$(version "$OLD")" = "$offered" ] && settled && only "$OLD" && answers'

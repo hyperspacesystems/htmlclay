@@ -7,7 +7,8 @@
 # Without a folder it fetches the newest candidate that "hypersave --test --candidate --checks" kept. "live", for right
 # after a release, takes the update that download.htmlclay.com offers everybody. The virtual Mac is
 # "macOS 15 VM" in VMPal, whose snapshot clean-setup is signed in; it goes back to that snapshot before and after.
-# The last line is "RENAME OK candidate", or the run failed. About six minutes, without the download.
+# The last line is "RENAME OK candidate", or the run failed. About six minutes, and with "live" the time of a real
+# download on top: about seven minutes on 2026-12-31.
 set -euo pipefail
 
 VM="macOS 15 VM" SNAPSHOT=clean-setup PASSWORD=tester
@@ -52,6 +53,8 @@ guest true; sleep 75
 vmpal ui "$VM" click --text Deny >/dev/null 2>&1 || true
 # The snapshot's clock is old, and macOS trusts no new certificate then.
 guest "echo $PASSWORD | sudo -S -p '' date -u $(date -u +%m%d%H%M%Y.%S) >/dev/null"
+# The virtual Mac asks this Mac for addresses, which does not always answer, and "live" needs the real site.
+[ "$CANDIDATE" != live ] || guest "echo $PASSWORD | sudo -S -p '' networksetup -setdnsservers Ethernet 1.1.1.1 8.8.8.8"
 vmpal cp "$WORK/hc" "$VM:hc" >/dev/null
 # In a session of its own, because what "vmpal exec" starts ends with it.
 guest 'cd ~/hc; export HTMLCLAY_REHEARSAL_VM=1 HTMLCLAY_REHEARSAL_PASSWORD='$PASSWORD' HTMLCLAY_REHEARSAL_BUILT=$HOME/hc HTMLCLAY_REHEARSAL_CANDIDATE='"$feed"'
