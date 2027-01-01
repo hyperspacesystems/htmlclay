@@ -56,9 +56,22 @@ enum OwnFile {
         }
     }
 
+    /// `htmlclay quit-copy <pid>`: asks another copy of this app to quit.
+    static func askToQuit(_ pid: pid_t) -> Bool {
+        guard let other = NSRunningApplication(processIdentifier: pid), other.bundleIdentifier == AppDelegate.bundleID else { return false }
+        return other.terminate()
+    }
+
+    /// Another process asks. Sending the request from this one makes macOS deliver the file this launch was
+    /// asked to open here, where `replace` would lose it.
     private static func quit(_ other: NSRunningApplication, within: TimeInterval = 60) -> Bool {
         let pid = other.processIdentifier
-        _ = other.terminate()
+        let asker = Process()
+        asker.executableURL = Bundle.main.executableURL
+        asker.arguments = ["quit-copy", String(pid)]
+        asker.standardInput = FileHandle.nullDevice
+        guard (try? asker.run()) != nil else { return false }
+        asker.waitUntilExit()
         let deadline = Date().addingTimeInterval(within)
         while kill(pid, 0) == 0, Date() < deadline { Thread.sleep(forTimeInterval: 0.1) }
         return kill(pid, 0) != 0

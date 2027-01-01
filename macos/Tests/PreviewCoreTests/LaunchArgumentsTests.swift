@@ -32,6 +32,9 @@ final class LaunchArgumentsTests: XCTestCase {
     func testUpdateNowAndUnregisterAreNamed() {
         XCTAssertEqual(role(["update-now", "--version", "1.2.3"]), .updateNow(["--version", "1.2.3"]))
         XCTAssertEqual(role(["--unregister"]), .unregister)
+        XCTAssertEqual(role(["quit-copy", "412"]), .quitCopy(412))
+        XCTAssertEqual(role(["quit-copy"]), .host)
+        XCTAssertEqual(role(["quit-copy", "all"]), .host)
     }
 
     func testLoginItemLaunchDetection() {

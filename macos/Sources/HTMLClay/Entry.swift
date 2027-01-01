@@ -17,6 +17,8 @@ enum Entry {
                 try? SMAppService.mainApp.unregister()
             }
             HostExec.replace(arguments)
+        case let .quitCopy(pid):
+            exit(OwnFile.askToQuit(pid) ? 0 : 1)
         case .host:
             HostExec.replace(arguments)
         case let .app(open):
