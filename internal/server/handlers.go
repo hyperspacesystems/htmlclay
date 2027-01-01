@@ -844,8 +844,13 @@ func (s *Server) serveAsset(w http.ResponseWriter, r *http.Request, rawPath stri
 		_ = rc.SetWriteDeadline(time.Time{})
 		// A page nobody vouches for never widens what it can read: the read is
 		// refused and the warning is raised about the page that asked.
-		if s.refusesStrangerRead(r, absPath) {
+		switch s.strangerRead(r, absPath) {
+		case strangerRefused:
 			write403(w)
+			return
+		case strangerWaits:
+			w.Header().Set("Cache-Control", "no-store")
+			http.Redirect(w, r, "http://"+r.Host+r.URL.RequestURI(), http.StatusTemporaryRedirect)
 			return
 		}
 		if !s.broker.await(r.Context(), absPath) {
@@ -1060,20 +1065,37 @@ func (s *Server) refreshAnsweredFolder() {
 	}
 }
 
-// refusesStrangerRead reports a read by a page that needs the warning. While the
+// What becomes of a read by a page that may need the warning.
+const (
+	strangerAllowed = iota
+	strangerRefused
+	// strangerWaits is a read whose question is still open: the browser asks
+	// for it again, which frees the connection for the page's saves.
+	strangerWaits
+)
+
+// strangerRead decides a read by a page that may need the warning. While the
 // question that could allow the read is open, it waits for the answer first.
-func (s *Server) refusesStrangerRead(r *http.Request, absPath string) bool {
+func (s *Server) strangerRead(r *http.Request, absPath string) int {
 	page := s.pagePath(r)
 	if s.hooks.StrangerRead == nil || page == "" {
-		return false
+		return strangerAllowed
 	}
 	refuse, answered := s.hooks.StrangerRead(page, absPath)
-	if !refuse || answered == nil || !s.broker.hold(r.Context(), answered) {
-		return refuse
+	if refuse && answered != nil {
+		over, again := s.broker.hold(r.Context(), answered)
+		if again {
+			return strangerWaits
+		}
+		if over {
+			s.refreshAnsweredFolder()
+			refuse, _ = s.hooks.StrangerRead(page, absPath)
+		}
 	}
-	s.refreshAnsweredFolder()
-	refuse, _ = s.hooks.StrangerRead(page, absPath)
-	return refuse
+	if refuse {
+		return strangerRefused
+	}
+	return strangerAllowed
 }
 
 // pagePath is the document a request came from, when its Referer names this

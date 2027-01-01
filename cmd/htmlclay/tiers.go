@@ -24,12 +24,29 @@ import (
 )
 
 // strangerReadProgram names the read a page nobody vouches for asked for, so
-// the warning says what the page wanted. servedOpenProgram is the same for a
-// document opened from a served folder.
+// the warning says what the page wanted. besideReadProgram is the same for a
+// file the page shows from its own folder, and servedOpenProgram for a document
+// opened from a served folder.
 const (
 	strangerReadProgram = "read"
+	besideReadProgram   = "beside"
 	servedOpenProgram   = "open"
 )
+
+// documentQuestion is an open question about a document.
+type documentQuestion struct {
+	// done closes when the question is over.
+	done chan struct{}
+	// forward is when the question came to the front for the page that waits on
+	// it, so the page's next file does not bring it up again. Zero while it
+	// never did.
+	forward time.Time
+}
+
+// besideWaitMax is how long the files a page shows wait for the answer. A
+// browser follows at most 20 redirects, and each wait of server.besideWaitHop
+// ends in one.
+const besideWaitMax = 90 * time.Second
 
 const (
 	documentAnswerDeny    = "deny-document"
@@ -253,7 +270,7 @@ func (a *app) askDocument(document, program string) {
 		return
 	}
 	v := a.tierOf(path)
-	if !a.beginDocumentAsk(path, v) {
+	if !a.beginDocumentAsk(path, program, v) {
 		return
 	}
 	go a.runDocumentAsk(path, program, v, false)
@@ -272,7 +289,7 @@ func (a *app) askServedStranger(document string) {
 		return
 	}
 	v.Allowed = false // an answer it has was given for another folder
-	if !a.beginDocumentAsk(path, v) {
+	if !a.beginDocumentAsk(path, servedOpenProgram, v) {
 		return
 	}
 	go func() {
@@ -284,7 +301,7 @@ func (a *app) askServedStranger(document string) {
 
 // beginDocumentAsk marks path as being asked about, unless it needs no warning,
 // was refused, is already being asked about, or was asked about a moment ago.
-func (a *app) beginDocumentAsk(path string, v tier.Verdict) bool {
+func (a *app) beginDocumentAsk(path, program string, v tier.Verdict) bool {
 	if !v.Warn() || v.Denied {
 		return false
 	}
@@ -294,18 +311,57 @@ func (a *app) beginDocumentAsk(path string, v tier.Verdict) bool {
 		return false
 	}
 	if a.documentAsking == nil {
-		a.documentAsking = make(map[string]chan struct{})
+		a.documentAsking = make(map[string]*documentQuestion)
 	}
-	a.documentAsking[path] = make(chan struct{})
+	q := &documentQuestion{done: make(chan struct{})}
+	if program == besideReadProgram {
+		q.forward = time.Now()
+	}
+	a.documentAsking[path] = q
 	return true
 }
 
-// openDocumentAsk returns a channel that closes when the open question about
-// path is done, or nil while none is open.
-func (a *app) openDocumentAsk(path string) <-chan struct{} {
+// askAboutBeside raises the warning for a file the page at path shows from its
+// own folder, and returns a channel that closes when the question is over, or
+// nil when the page is not to wait. The page waits on that answer, so the
+// question comes forward, once: after the person closed it with no answer, or
+// left it for besideWaitMax, the page waits no more until the person opens the
+// file again.
+func (a *app) askAboutBeside(path string) <-chan struct{} {
+	a.helperStateMu.Lock()
+	_, closed := a.documentQuiet[path]
+	a.helperStateMu.Unlock()
+	if closed {
+		a.askDocument(path, strangerReadProgram)
+		return nil
+	}
+	a.askDocument(path, besideReadProgram)
+	a.helperStateMu.Lock()
+	q := a.documentAsking[path]
+	hidden := q != nil && q.forward.IsZero()
+	if hidden {
+		q.forward = time.Now()
+	}
+	waits := q != nil && time.Since(q.forward) < besideWaitMax
+	a.helperStateMu.Unlock()
+	if hidden {
+		a.raiseOpenQuestions(path)
+	}
+	if !waits {
+		return nil
+	}
+	return q.done
+}
+
+// openedByPerson lets the question about the file at path come forward again,
+// because the person just opened it.
+func (a *app) openedByPerson(path string) {
 	a.helperStateMu.Lock()
 	defer a.helperStateMu.Unlock()
-	return a.documentAsking[path]
+	delete(a.documentQuiet, path)
+	if q := a.documentAsking[path]; q != nil {
+		q.forward = time.Time{}
+	}
 }
 
 // raiseOpenQuestions brings every open question about document to the front of
@@ -330,7 +386,7 @@ func (a *app) raiseOpenQuestions(document string) bool {
 func (a *app) runDocumentAsk(path, program string, v tier.Verdict, setup bool) (kept bool) {
 	defer func() {
 		a.helperStateMu.Lock()
-		close(a.documentAsking[path])
+		close(a.documentAsking[path].done)
 		delete(a.documentAsking, path)
 		if kept {
 			delete(a.documentQuiet, path)
@@ -347,9 +403,10 @@ func (a *app) runDocumentAsk(path, program string, v tier.Verdict, setup bool) (
 	if setup {
 		ask.Program = program
 	}
-	// Setting a program up, or pressing Send for an AI edit, waits on this
-	// answer, so the question comes forward; a page opening asks quietly.
-	if setup || program == aiEditProgramID {
+	// Setting a program up, pressing Send for an AI edit, or a page that shows
+	// files beside it waits on this answer, so the question comes forward. Any
+	// other question from a page opening is quiet.
+	if setup || program == aiEditProgramID || program == besideReadProgram {
 		ask.Raise = true
 	}
 	reply, err := presenter.Ask(context.Background(), ask)
@@ -383,6 +440,11 @@ func (a *app) runDocumentAsk(path, program string, v tier.Verdict, setup bool) (
 		a.rt.logger.Printf("Could not record the answer for %s: %v", path, err)
 		return
 	}
+	if reply.Choice == documentAnswerTrust || reply.Choice == documentAnswerClaim {
+		if err := a.tierStore().OpenFolder(path, ask.Path); err != nil {
+			a.rt.logger.Printf("Could not record the folder of %s: %v", path, err)
+		}
+	}
 	kept = true
 	a.rt.logger.Printf("Document %s: %s", reply.Choice, path)
 	a.changed()
@@ -401,17 +463,18 @@ func (a *app) strangerRead(document, file string) (refuse bool, answered <-chan 
 	if !v.Warn() {
 		return false, nil
 	}
-	a.askDocument(path, strangerReadProgram)
-	if v.Tier != tier.Unknown || !pathrel.SameOrBelow(file, a.askedFolder(path)) {
-		return true, nil
+	if v.Tier == tier.Unknown && pathrel.SameOrBelow(file, a.askedFolder(path)) {
+		return true, a.askAboutBeside(path)
 	}
-	return true, a.openDocumentAsk(path)
+	a.askDocument(path, strangerReadProgram)
+	return true, nil
 }
 
 // answeredFolder is the folder the page at document may read because the person
 // answered the warning about it, which named that folder: after Allow for the
-// code the file has now, and after an answer that made the file theirs. Empty
-// for a page the warning was never about, and once its code has changed.
+// code the file has now, and after an answer there that made the file theirs.
+// Empty for a page the warning was never about, and once the code of an allowed
+// page has changed.
 func (a *app) answeredFolder(document string) string {
 	path := closedPath(document)
 	v := a.tierOf(path)
@@ -419,9 +482,8 @@ func (a *app) answeredFolder(document string) string {
 	case v.Tier == tier.Unknown && v.Allowed && answerRuns(path, v):
 		return v.Folder
 	case v.Tier == tier.Mine:
-		if rec, ok := a.tierStore().PathTrust(path); ok && rec.How == tier.HowAnswer {
-			return a.askedFolder(path)
-		}
+		rec, _ := a.tierStore().PathTrust(path)
+		return rec.Folder
 	}
 	return ""
 }

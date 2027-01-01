@@ -74,7 +74,10 @@ type MineRecord struct {
 	// Codes are the code sets the person trusted through this path, so
 	// untrusting the document takes them back too.
 	Codes []string `json:"codes,omitempty"`
-	At    int64    `json:"at"`
+	// Folder is the folder the warning named when its answer made the document
+	// the person's, which its page may read. Empty when no question named one.
+	Folder string `json:"folder,omitempty"`
+	At     int64  `json:"at"`
 }
 
 // SeenRecord is the first sight of a document: whether it carried a download
@@ -210,6 +213,17 @@ func (s *Store) TrustPath(path string, marked bool, how string) error {
 		return err
 	}
 	return nil
+}
+
+// OpenFolder records the folder the warning named for a document its answer made
+// the person's.
+func (s *Store) OpenFolder(path, folder string) error {
+	rec, ok := s.PathTrust(path)
+	if !ok {
+		return errors.New("tier: only a trusted document opens a folder")
+	}
+	rec.Folder = folder
+	return s.write(s.file("mine", pathKey(rec.Path)), rec)
 }
 
 // PathTrust returns the document's trust record, if it has one.

@@ -31,6 +31,11 @@ const (
 	// properly means starting the deadline when the waiter's prompt is raised rather
 	// than when it parks, which is deferred.
 	brokerParkMax = 130 * time.Second
+	// A file that a page shows waits this long at a time for the answer about its
+	// page, then the browser asks for it again. A browser opens at most six
+	// connections to one address, so photos that held them all would keep a save
+	// waiting, and ClayJS gives up on a save after 12 seconds.
+	besideWaitHop = 6 * time.Second
 	// Above this many simultaneously parked requests, deny rather than grow
 	// unbounded. A hostile page cannot pin memory by firing thousands of misses.
 	brokerParkCap = 64
@@ -276,17 +281,18 @@ func (b *broker) await(ctx context.Context, candidate string) bool {
 	}
 }
 
-// hold keeps a request open while the person answers a question about the page
-// that made it, for as long as a read question would. It reports whether the
-// question was answered, not what the answer was.
-func (b *broker) hold(ctx context.Context, answered <-chan struct{}) bool {
+// hold keeps a request open for besideWaitHop while the person answers a
+// question about the page that made it. over reports that the question is
+// answered, not what the answer was, and again that the request may come back
+// and wait on.
+func (b *broker) hold(ctx context.Context, answered <-chan struct{}) (over, again bool) {
 	b.mu.Lock()
 	if b.closed || b.held+len(b.waiters) >= brokerParkCap {
 		b.mu.Unlock()
-		return false
+		return false, false
 	}
 	b.held++
-	parkMax := b.clock.After(brokerParkMax)
+	hop := b.clock.After(besideWaitHop)
 	b.mu.Unlock()
 	defer func() {
 		b.mu.Lock()
@@ -295,12 +301,13 @@ func (b *broker) hold(ctx context.Context, answered <-chan struct{}) bool {
 	}()
 	select {
 	case <-answered:
-		return true
+		return true, false
+	case <-hop:
+		return false, true
 	case <-ctx.Done():
 	case <-b.stop:
-	case <-parkMax:
 	}
-	return false
+	return false, false
 }
 
 // armLocked starts or extends the debounce window. A prompt in flight owns the

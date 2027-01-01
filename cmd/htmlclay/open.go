@@ -117,6 +117,7 @@ func (a *app) documentTarget(filePath string) (string, bool, *appcore.Refusal) {
 		return owner.URL(), true, nil
 	}
 
+	a.openedByPerson(absPath)
 	target, ok := a.serveFile(absPath, session.ViaOsOpen)
 	if !ok {
 		return "", false, &appcore.Refusal{Code: appcore.RefuseFailed}

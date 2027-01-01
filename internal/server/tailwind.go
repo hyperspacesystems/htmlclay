@@ -166,6 +166,7 @@ func (s *Server) readTailwindSource(rel string) (absPath string, html []byte, ok
 		return f.AbsPath, data, true
 	}
 
+	s.refreshAnsweredFolder()
 	if _, _, inScope := s.sessions.AssetRoot(lexical); !inScope {
 		return "", nil, false
 	}

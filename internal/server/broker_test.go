@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -769,26 +770,44 @@ func TestBrokerRearmsTheBatchAfterADialogCloses(t *testing.T) {
 	}
 }
 
-// TestAHeldReadEndsWithoutAnAnswer: a read that waits for the question about its
-// page ends when the site closes or the time is up, so quitting never waits for
-// it. Bug that fails it: shutdown leaves held requests open.
-func TestAHeldReadEndsWithoutAnAnswer(t *testing.T) {
-	for name, end := range map[string]func(*broker, *manualClock){
-		"the site closes": func(b *broker, _ *manualClock) { b.shutdown() },
-		"the time is up":  func(_ *broker, c *manualClock) { c.Advance(brokerParkMax) },
+// TestAWaitingPhotoLetsASaveThrough: a photo that waits for the answer about its
+// page gives its connection back every few seconds, and quitting ends the wait.
+// Bugs that fail it: six waiting photos hold every connection a browser opens
+// to the page's address, so a save never starts, or quitting waits for them.
+func TestAWaitingPhotoLetsASaveThrough(t *testing.T) {
+	for name, tc := range map[string]struct {
+		end  func(*broker, *manualClock)
+		want int
+	}{
+		"some seconds passed": {func(_ *broker, c *manualClock) { c.Advance(10 * time.Second) }, http.StatusTemporaryRedirect},
+		"the site closes":     {func(b *broker, _ *manualClock) { b.shutdown() }, http.StatusForbidden},
 	} {
 		t.Run(name, func(t *testing.T) {
-			b, clock := manualBroker(t, session.NewManagerWithHome(t.TempDir()), failIfPrompted(t))
-			done := make(chan bool, 1)
-			go func() { done <- b.hold(context.Background(), make(chan struct{})) }()
-			waitFor(t, 10*time.Second, "the read to be held", func() bool {
-				b.mu.Lock()
-				defer b.mu.Unlock()
-				return b.held == 1
+			srv, _, _ := setupHandlerTest(t)
+			clock := newManualClock()
+			srv.broker.clock = clock
+			open := make(chan struct{})
+			srv.SetHooks(Hooks{StrangerRead: func(string, string) (bool, <-chan struct{}) { return true, open }})
+
+			req := httptest.NewRequest("GET", "/trip/one.png?v=2", nil)
+			req.Host = fmt.Sprintf("127.0.0.1:%d", srv.port)
+			req.Header.Set("Referer", "http://"+req.Host+"/test.htmlclay")
+			req.SetPathValue("path", "trip/one.png")
+			w := httptest.NewRecorder()
+			done := make(chan struct{})
+			go func() { srv.handleServeFile(w, req); close(done) }()
+			waitFor(t, 10*time.Second, "the photo to wait", func() bool {
+				srv.broker.mu.Lock()
+				defer srv.broker.mu.Unlock()
+				return srv.broker.held == 1
 			})
-			end(b, clock)
-			if testutil.Receive(t, 10*time.Second, "the held read", done) {
-				t.Fatal("a question nobody answered let the read go on")
+			tc.end(srv.broker, clock)
+			testutil.Receive(t, 10*time.Second, "the photo's answer", done)
+			if w.Code != tc.want {
+				t.Fatalf("status = %d, want %d", w.Code, tc.want)
+			}
+			if got, want := w.Header().Get("Location"), "http://"+req.Host+"/trip/one.png?v=2"; tc.want == http.StatusTemporaryRedirect && got != want {
+				t.Fatalf("the browser is sent to %q, want the same photo again at %q", got, want)
 			}
 		})
 	}

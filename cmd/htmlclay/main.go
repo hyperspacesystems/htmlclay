@@ -347,9 +347,8 @@ type app struct {
 	builtinQuiet  map[string]time.Time
 	// documentAsking holds the documents whose warning or team code question
 	// is open, and documentQuiet those whose question closed without an answer
-	// Hyperclay Desktop keeps, until when. Each channel in documentAsking closes
-	// when its question is done. Guarded by helperStateMu.
-	documentAsking map[string]chan struct{}
+	// Hyperclay Desktop keeps, until when. Guarded by helperStateMu.
+	documentAsking map[string]*documentQuestion
 	documentQuiet  map[string]time.Time
 	// servedAskMu holds back the next dialog about a page of a served folder
 	// while one is on the screen.

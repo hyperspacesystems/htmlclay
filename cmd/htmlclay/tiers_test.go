@@ -528,7 +528,9 @@ func TestOneAnswerShowsWhatSitsBesideAPage(t *testing.T) {
 			stand, doc := tierStand{app: a}, real(t, page)
 
 			first := fetchBeside(t, s, home, page, photo)
-			stand.awaitWarning(t, doc)
+			if p := stand.awaitWarning(t, doc); p.Attention != 1 {
+				t.Fatalf("the question the page waits on came forward %d times, want once", p.Attention)
+			}
 			select {
 			case code := <-first:
 				t.Fatalf("the photo answered %d before the person did", code)
@@ -570,6 +572,76 @@ func TestOneAnswerShowsWhatSitsBesideAPage(t *testing.T) {
 				t.Fatalf("new code read the folder = %d, want the question again and 403 after Don't allow", code)
 			}
 		})
+	}
+}
+
+// TestAClosedQuestionStaysBackUntilTheFileIsOpenedAgain: once the person closed
+// the question, the page shows without its photos and never brings it up again by
+// itself. Opening the file again asks in front. Bugs that fail it: a page that
+// keeps asking for a file pulls the question over the person's work every minute,
+// or the page waits for an answer to a question nobody sees.
+func TestAClosedQuestionStaysBackUntilTheFileIsOpenedAgain(t *testing.T) {
+	home := evalTempHome(t)
+	page := filepath.Join(home, "Downloads", "Trip", "trip.html")
+	photo := filepath.Join(home, "Downloads", "Trip", "one.png")
+	writeTestFile(t, page, tierTestPage)
+	writeTestFile(t, photo, "bytes")
+	a := newShellTestApp(t, home)
+	t.Cleanup(a.stopRequests)
+	downloadedHere(t, a, page)
+	s, _ := a.openForTest(t, page)
+	stand, doc := tierStand{app: a}, real(t, page)
+	closeQuestion := func() {
+		t.Helper()
+		a.registry().Close(stand.awaitWarning(t, doc).ID)
+		waitFor(t, "the closed question to finish", func() bool {
+			a.helperStateMu.Lock()
+			defer a.helperStateMu.Unlock()
+			return a.documentAsking[doc] == nil
+		})
+	}
+
+	waiting := fetchBeside(t, s, home, page, photo)
+	closeQuestion()
+	if code := testutil.Receive(t, 10*time.Second, "the waiting photo", waiting); code != http.StatusForbidden {
+		t.Fatalf("the photo after the question was closed = %d, want 403", code)
+	}
+
+	a.helperStateMu.Lock()
+	a.documentQuiet[doc] = time.Now().Add(-time.Second)
+	a.helperStateMu.Unlock()
+	if code := testutil.Receive(t, 5*time.Second, "the photo a minute later", fetchBeside(t, s, home, page, photo)); code != http.StatusForbidden {
+		t.Fatalf("the photo a minute later = %d, want 403 at once", code)
+	}
+	if p := stand.awaitWarning(t, doc); p.Attention != 0 {
+		t.Fatal("the page brought a question up again that the person had closed")
+	}
+
+	if _, refusal := a.documentURL(page); refusal != nil {
+		t.Fatalf("opening the file again: %+v", refusal)
+	}
+	fetchBeside(t, s, home, page, photo)
+	waitFor(t, "the question to come forward for the file opened again", func() bool {
+		return stand.awaitWarning(t, doc).Attention == 1
+	})
+}
+
+// TestAClaimFromElsewhereOpensNoFolder: This File Is Mine asked for another
+// reason, such as a command, names no folder, so the page still asks before it
+// reads one. Bug that fails it: every file the person calls theirs reads what
+// sits beside it.
+func TestAClaimFromElsewhereOpensNoFolder(t *testing.T) {
+	s := newTierStand(t)
+	doc := s.write(t, "tool.html")
+	downloadedHere(t, s.app, doc)
+	if err := s.app.claimDocument(doc); err != nil {
+		t.Fatal(err)
+	}
+	if v := s.app.tierOf(doc); v.Tier != tier.Mine {
+		t.Fatalf("the claimed file is %s, want mine", v.Tier)
+	}
+	if folder := s.app.answeredFolder(doc); folder != "" {
+		t.Fatalf("a claim that named no folder opened %s", folder)
 	}
 }
 
