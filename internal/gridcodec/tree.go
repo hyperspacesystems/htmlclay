@@ -132,6 +132,10 @@ func cellModel(td *html.Node) *Cell {
 		cell.Style = strp(cleanText(style))
 		bare = false
 	}
+	if hasAttr(td, "spill") && maySpill(cell) {
+		cell.Spill = true
+		bare = false
+	}
 	if bare && cell.Text == "" {
 		return nil
 	}
@@ -183,52 +187,23 @@ func ruleModel(node *html.Node) *Rule {
 		rule.Range = cleanText(v)
 	}
 	for _, field := range ruleFields {
-		if field == "open" || field == "stacked" {
-			if hasAttr(node, field) {
-				if field == "open" {
-					rule.Open = true
-				} else {
-					rule.Stacked = true
-				}
-			}
+		if flag := ruleFlag(&rule, field); flag != nil {
+			*flag = hasAttr(node, field)
 			continue
 		}
 		v, ok := elementAttr(node, field)
 		if !ok {
 			continue
 		}
-		switch field {
-		case "items":
-			var items []string
-			if err := json.Unmarshal([]byte(v), &items); err != nil || items == nil {
-				return nil
-			}
-			rule.Items = items
-		case "source":
-			rule.Source = strp(cleanText(v))
-		case "test":
-			rule.Test = strp(cleanText(v))
-		case "a":
-			rule.A = strp(cleanText(v))
-		case "b":
-			rule.B = strp(cleanText(v))
-		case "f":
-			rule.F = strp(cleanText(v))
-		case "style":
-			rule.Style = strp(cleanText(v))
-		case "low":
-			rule.Low = strp(cleanText(v))
-		case "mid":
-			rule.Mid = strp(cleanText(v))
-		case "high":
-			rule.High = strp(cleanText(v))
-		case "type":
-			rule.Type = strp(cleanText(v))
-		case "title":
-			rule.Title = strp(cleanText(v))
-		case "series":
-			rule.Series = strp(cleanText(v))
+		if field != "items" {
+			*ruleText(&rule, field) = strp(cleanText(v))
+			continue
 		}
+		var items []string
+		if err := json.Unmarshal([]byte(v), &items); err != nil || items == nil {
+			return nil
+		}
+		rule.Items = items
 	}
 	if RuleProblem(&rule) != "" {
 		return nil

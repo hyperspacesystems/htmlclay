@@ -217,3 +217,30 @@ func TestPatchRandomIDs(t *testing.T) {
 		t.Fatalf("row id %q is not r plus 6 base-36 characters", match[1])
 	}
 }
+
+// A program that changes one cell of a sheet must leave the cells an array
+// formula filled, and a chart's axis titles and colors, as they were.
+func TestPatchKeepsFilledCellsAndChartOptions(t *testing.T) {
+	var looks string
+	for _, entry := range loadCodecVectors(t).Scan {
+		if entry.Name == "golden looks" {
+			looks = entry.Src
+		}
+	}
+	got, _, _, err := PatchGrid(looks, []any{map[string]any{"range": "A1", "values": []any{[]any{"Changed"}}}}, nil)
+	if err != nil {
+		t.Fatalf("PatchGrid: %v", err)
+	}
+	if want := strings.Replace(looks, ">Head<", ">Changed<", 1); strings.Replace(got, "<table grid stale>", "<table grid>", 1) != want {
+		t.Fatalf("PatchGrid is\n %q\nwant\n %q", got, want)
+	}
+	got, _, _, err = PatchGrid(looks, []any{map[string]any{"range": "B3", "values": []any{[]any{"4"}}}}, nil)
+	if err != nil {
+		t.Fatalf("PatchGrid: %v", err)
+	}
+	for _, kept := range []string{`<td n v="2" spill>€2.00</td>`, ` x-title="Month" y-title="Euros &amp; more" labels legend="bottom" colors="#4a90e2,#e94e77">`} {
+		if !strings.Contains(got, kept) {
+			t.Fatalf("the change lost %s in\n %q", kept, got)
+		}
+	}
+}

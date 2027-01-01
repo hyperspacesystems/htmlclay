@@ -67,6 +67,9 @@ func CellHTML(cell *Cell) (string, error) {
 	if cell.Hidden && cell.Text != "" {
 		return "", fmt.Errorf("grid codec: a hidden cell holds no text")
 	}
+	if cell.Spill && !maySpill(cell) {
+		return "", fmt.Errorf("grid codec: a filled cell holds no formula and is not in a merge")
+	}
 	var attrs strings.Builder
 	if cell.N {
 		attrs.WriteString(" n")
@@ -94,6 +97,9 @@ func CellHTML(cell *Cell) (string, error) {
 			return "", err
 		}
 		attrs.WriteString(a)
+	}
+	if cell.Spill {
+		attrs.WriteString(" spill")
 	}
 	if cell.Colspan != 0 {
 		n, err := count(cell.Colspan, 2, "colspan")

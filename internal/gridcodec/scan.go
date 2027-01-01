@@ -34,12 +34,14 @@ type Col struct {
 
 // A nil *Cell in Row.Cells is a bare empty <td></td>.
 type Cell struct {
-	Text    string  `json:"text"`
-	N       bool    `json:"n,omitempty"`
-	T       bool    `json:"t,omitempty"`
-	F       *string `json:"f,omitempty"`
-	V       *string `json:"v,omitempty"`
-	Fmt     *string `json:"fmt,omitempty"`
+	Text string  `json:"text"`
+	N    bool    `json:"n,omitempty"`
+	T    bool    `json:"t,omitempty"`
+	F    *string `json:"f,omitempty"`
+	V    *string `json:"v,omitempty"`
+	Fmt  *string `json:"fmt,omitempty"`
+	// Spill marks a cell that an array formula beside it filled.
+	Spill   bool    `json:"spill,omitempty"`
 	Colspan int     `json:"colspan,omitempty"`
 	Rowspan int     `json:"rowspan,omitempty"`
 	Hidden  bool    `json:"hidden,omitempty"`
@@ -237,6 +239,10 @@ func (s *scanner) readCol(i int) Col {
 	return col
 }
 
+func maySpill(cell *Cell) bool {
+	return cell.F == nil && cell.Colspan == 0 && cell.Rowspan == 0 && !cell.Hidden
+}
+
 func (s *scanner) readCell(i int) *Cell {
 	i = s.expect(i, "<td")
 	cell := Cell{}
@@ -264,6 +270,11 @@ func (s *scanner) readCell(i int) *Cell {
 	if s.startsWith(` fmt="`, i) {
 		cell.Fmt = strp(s.readAval(i + 6))
 		i = s.cursor
+		bare = false
+	}
+	if s.flag(i, " spill") {
+		cell.Spill = true
+		i += 6
 		bare = false
 	}
 	if s.startsWith(` colspan="`, i) {
@@ -300,6 +311,9 @@ func (s *scanner) readCell(i int) *Cell {
 	s.cursor = s.expect(lt, "</td>")
 	if cell.Hidden && text != "" {
 		s.miss("a hidden cell with text", i)
+	}
+	if cell.Spill && !maySpill(&cell) {
+		s.miss("a filled cell with a formula or in a merge", i)
 	}
 	if bare && text == "" {
 		return nil
@@ -376,13 +390,9 @@ func (s *scanner) readRule(i int) Rule {
 	rule.Range = s.readAval(s.expect(s.cursor, ` range="`))
 	i = s.cursor
 	for _, field := range ruleFields {
-		if field == "open" || field == "stacked" {
+		if flag := ruleFlag(&rule, field); flag != nil {
 			if s.flag(i, " "+field) {
-				if field == "open" {
-					rule.Open = true
-				} else {
-					rule.Stacked = true
-				}
+				*flag = true
 				i += len(field) + 1
 			}
 			continue
@@ -393,42 +403,19 @@ func (s *scanner) readRule(i int) Rule {
 		}
 		raw := s.readAval(i + len(prefix))
 		i = s.cursor
-		switch field {
-		case "items":
-			var items []string
-			if err := json.Unmarshal([]byte(raw), &items); err != nil || items == nil {
-				s.miss("rule items that are not JSON", start)
-			}
-			canonical, err := marshalItemsJSON(items)
-			if err != nil || canonical != raw {
-				s.miss("rule items that are not a list written as the writer writes it", start)
-			}
-			rule.Items = items
-		case "source":
-			rule.Source = strp(raw)
-		case "test":
-			rule.Test = strp(raw)
-		case "a":
-			rule.A = strp(raw)
-		case "b":
-			rule.B = strp(raw)
-		case "f":
-			rule.F = strp(raw)
-		case "style":
-			rule.Style = strp(raw)
-		case "low":
-			rule.Low = strp(raw)
-		case "mid":
-			rule.Mid = strp(raw)
-		case "high":
-			rule.High = strp(raw)
-		case "type":
-			rule.Type = strp(raw)
-		case "title":
-			rule.Title = strp(raw)
-		case "series":
-			rule.Series = strp(raw)
+		if field != "items" {
+			*ruleText(&rule, field) = strp(raw)
+			continue
 		}
+		var items []string
+		if err := json.Unmarshal([]byte(raw), &items); err != nil || items == nil {
+			s.miss("rule items that are not JSON", start)
+		}
+		canonical, err := marshalItemsJSON(items)
+		if err != nil || canonical != raw {
+			s.miss("rule items that are not a list written as the writer writes it", start)
+		}
+		rule.Items = items
 	}
 	if problem := RuleProblem(&rule); problem != "" {
 		s.miss(problem, start)

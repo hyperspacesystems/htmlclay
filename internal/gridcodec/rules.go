@@ -32,6 +32,11 @@ type Rule struct {
 	Title   *string  `json:"title,omitempty"`
 	Stacked bool     `json:"stacked,omitempty"`
 	Series  *string  `json:"series,omitempty"`
+	XTitle  *string  `json:"x-title,omitempty"`
+	YTitle  *string  `json:"y-title,omitempty"`
+	Labels  bool     `json:"labels,omitempty"`
+	Legend  *string  `json:"legend,omitempty"`
+	Colors  *string  `json:"colors,omitempty"`
 }
 
 const (
@@ -43,10 +48,12 @@ const (
 
 var (
 	ruleColorPattern = regexp.MustCompile(`^#[0-9a-f]{6}$`)
-	chartBoxPattern  = regexp.MustCompile(`^([A-Z]{1,3})([1-9][0-9]{0,6})(?::([A-Z]{1,3})([1-9][0-9]{0,6}))?$`)
+	// One to twelve colors, as rules.js MAX_SERIES_COLORS.
+	seriesColorsPattern = regexp.MustCompile(`^#[0-9a-f]{6}(,#[0-9a-f]{6}){0,11}$`)
+	chartBoxPattern     = regexp.MustCompile(`^([A-Z]{1,3})([1-9][0-9]{0,6})(?::([A-Z]{1,3})([1-9][0-9]{0,6}))?$`)
 )
 
-var ruleFields = []string{"items", "source", "open", "test", "a", "b", "f", "style", "low", "mid", "high", "type", "title", "stacked", "series"}
+var ruleFields = []string{"items", "source", "open", "test", "a", "b", "f", "style", "low", "mid", "high", "type", "title", "stacked", "series", "x-title", "y-title", "labels", "legend", "colors"}
 
 var ruleTests = map[string][]string{
 	"gt": {"a"}, "ge": {"a"}, "lt": {"a"}, "le": {"a"}, "eq": {"a"}, "ne": {"a"},
@@ -92,72 +99,77 @@ func nonEmptyPtr(p *string) bool {
 	return p != nil && *p != ""
 }
 
-func ruleFieldPresent(r *Rule, key string) bool {
+// ruleFlag is the field of an attribute written bare, or nil when key is not one.
+func ruleFlag(r *Rule, key string) *bool {
 	switch key {
-	case "items":
-		return r.Items != nil
-	case "source":
-		return r.Source != nil
 	case "open":
-		return r.Open
-	case "test":
-		return r.Test != nil
-	case "a":
-		return r.A != nil
-	case "b":
-		return r.B != nil
-	case "f":
-		return r.F != nil
-	case "style":
-		return r.Style != nil
-	case "low":
-		return r.Low != nil
-	case "mid":
-		return r.Mid != nil
-	case "high":
-		return r.High != nil
-	case "type":
-		return r.Type != nil
-	case "title":
-		return r.Title != nil
+		return &r.Open
 	case "stacked":
-		return r.Stacked
-	case "series":
-		return r.Series != nil
-	default:
-		return false
+		return &r.Stacked
+	case "labels":
+		return &r.Labels
 	}
+	return nil
+}
+
+// ruleText is the field of an attribute that holds text, or nil when key is not one.
+func ruleText(r *Rule, key string) **string {
+	switch key {
+	case "source":
+		return &r.Source
+	case "test":
+		return &r.Test
+	case "a":
+		return &r.A
+	case "b":
+		return &r.B
+	case "f":
+		return &r.F
+	case "style":
+		return &r.Style
+	case "low":
+		return &r.Low
+	case "mid":
+		return &r.Mid
+	case "high":
+		return &r.High
+	case "type":
+		return &r.Type
+	case "title":
+		return &r.Title
+	case "series":
+		return &r.Series
+	case "x-title":
+		return &r.XTitle
+	case "y-title":
+		return &r.YTitle
+	case "legend":
+		return &r.Legend
+	case "colors":
+		return &r.Colors
+	}
+	return nil
 }
 
 func ruleFieldText(r *Rule, key string) *string {
-	switch key {
-	case "source":
-		return r.Source
-	case "test":
-		return r.Test
-	case "a":
-		return r.A
-	case "b":
-		return r.B
-	case "f":
-		return r.F
-	case "style":
-		return r.Style
-	case "low":
-		return r.Low
-	case "mid":
-		return r.Mid
-	case "high":
-		return r.High
-	case "type":
-		return r.Type
-	case "title":
-		return r.Title
-	case "series":
-		return r.Series
-	default:
-		return nil
+	if text := ruleText(r, key); text != nil {
+		return *text
 	}
+	return nil
+}
+
+func ruleFieldPresent(r *Rule, key string) bool {
+	if flag := ruleFlag(r, key); flag != nil {
+		return *flag
+	}
+	if key == "items" {
+		return r.Items != nil
+	}
+	return ruleFieldText(r, key) != nil
+}
+
+func badChartTitle(title string) bool {
+	return title == "" || utf16Len(title) > maxTitleLen || unsafeRuleText(title)
 }
 
 func itemsProblem(items []string) string {
@@ -230,11 +242,9 @@ func RuleProblem(r *Rule) string {
 		req := append([]string{"style"}, compared...)
 		problem = need(req...)
 	case "chart":
-		allowed["source"] = true
-		allowed["type"] = true
-		allowed["title"] = true
-		allowed["stacked"] = true
-		allowed["series"] = true
+		for _, k := range []string{"source", "type", "title", "stacked", "series", "x-title", "y-title", "labels", "legend", "colors"} {
+			allowed[k] = true
+		}
 		if !validChartBox(r.Range) {
 			return "a chart's range is A1 or A1:B2, top-left cell first, within XFD and row 9999999, with no $"
 		}
@@ -249,7 +259,7 @@ func RuleProblem(r *Rule) string {
 		default:
 			return fmt.Sprintf("unknown chart type %q", *r.Type)
 		}
-		if r.Title != nil && (*r.Title == "" || utf16Len(*r.Title) > maxTitleLen || unsafeRuleText(*r.Title)) {
+		if r.Title != nil && badChartTitle(*r.Title) {
 			problem = fmt.Sprintf("a chart title is 1 to %d characters with no carriage return, NUL or half a character", maxTitleLen)
 		}
 		if problem == "" && r.Stacked {
@@ -259,6 +269,26 @@ func RuleProblem(r *Rule) string {
 		}
 		if problem == "" && r.Series != nil && *r.Series != "rows" {
 			problem = "series is rows or absent"
+		}
+		for _, title := range []*string{r.XTitle, r.YTitle} {
+			if problem != "" || title == nil {
+				continue
+			}
+			if *r.Type == "pie" {
+				problem = "a pie chart has no axis titles"
+			} else if badChartTitle(*title) {
+				problem = fmt.Sprintf("an axis title is 1 to %d characters with no carriage return, NUL or half a character", maxTitleLen)
+			}
+		}
+		if problem == "" && r.Legend != nil {
+			switch *r.Legend {
+			case "top", "bottom", "left", "right", "none":
+			default:
+				problem = "legend is one of top, bottom, left, right, none"
+			}
+		}
+		if problem == "" && r.Colors != nil && !seriesColorsPattern.MatchString(*r.Colors) {
+			problem = "colors is 1 to 12 colors written #rrggbb, joined by commas"
 		}
 	case "scale":
 		problem = need("low", "high")
@@ -316,7 +346,7 @@ func RuleHTML(rule Rule) (string, error) {
 		if !ruleFieldPresent(&rule, field) {
 			continue
 		}
-		if field == "open" || field == "stacked" {
+		if ruleFlag(&rule, field) != nil {
 			b.WriteString(" " + field)
 			continue
 		}

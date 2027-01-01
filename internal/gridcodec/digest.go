@@ -32,7 +32,7 @@ func Hex(hash uint32) string {
 // CellInput is what a person typed: F, else V, else the text; "" for a nil or
 // hidden cell.
 func CellInput(cell *Cell) string {
-	if cell == nil || cell.Hidden {
+	if cell == nil || cell.Hidden || cell.Spill {
 		return ""
 	}
 	if cell.F != nil {

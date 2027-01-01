@@ -20,6 +20,7 @@ var goFamilies = map[string]string{
 	"pending-checkpoint.json":      "pending",
 	"pending-blockeditor-api.json": "pending",
 	"pending-rooms.json":           "pending",
+	"share-image.json":             "pending",
 	"root-attrs.json":              "internal/htmlutil TestHostVectors",
 	"runtime-html.json":            "internal/clayruntime TestHTMLVectorsMatchClayJS",
 	"runtime-parse.json":           "internal/clayruntime TestRuntimeParseVectors",
@@ -97,8 +98,10 @@ func TestEveryVectorFamilyHasAGoDecision(t *testing.T) {
 			t.Errorf("index.json marks %s goPending but the Go family map says %q", family.File, decision)
 			continue
 		}
+		// A file may say it once for all of its cases, as share-image.json does.
 		var file struct {
-			Cases []struct {
+			GoPending bool `json:"goPending"`
+			Cases     []struct {
 				GoPending bool `json:"goPending"`
 			} `json:"cases"`
 		}
@@ -108,7 +111,7 @@ func TestEveryVectorFamilyHasAGoDecision(t *testing.T) {
 			continue
 		}
 		for i, c := range file.Cases {
-			if !c.GoPending {
+			if !c.GoPending && !file.GoPending {
 				t.Errorf("%s case %d is not goPending, but the family is", family.File, i)
 			}
 		}
