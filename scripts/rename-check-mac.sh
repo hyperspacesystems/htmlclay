@@ -13,12 +13,18 @@
 #   beside-waiting   the same, while the old app has an update waiting
 #   beside-unsaved   the same, while the old app has unsaved edits, so both stay
 #   noadmin          the new download in the home of an account that may not change /Applications
-#   login            after one of the first cases and a restart of the Mac: the app started at login
+#   soon             the update, and nothing after it: for a restart of the Mac within a minute, before the app is
+#                    registered at login under its new path
+#   login            after one of the cases above and a restart of the Mac: the app started at login
+#   candidate        the public release takes the update of a release candidate, with the real update key, from a
+#                    copy of download.htmlclay.com that runs in this computer
 #
 #   HTMLCLAY_REHEARSAL_VM=1     this removes an installed app and its settings, so only there
 #   HTMLCLAY_REHEARSAL_BUILT    the folder scripts/build-rehearsal-mac.sh made, with a folder tools
 #                               in it: node, updaterehearsal, upgrade-ledger.mjs and HTMLClay-public.dmg
 #   HTMLCLAY_REHEARSAL_PASSWORD the password of this account, for sudo
+#   HTMLCLAY_REHEARSAL_CANDIDATE for candidate: a folder with its appcast.xml and its .app.zip, or "live" for the
+#                               update that download.htmlclay.com offers now
 #
 # The last line is "RENAME OK <case>" or "RENAME FAILED <case>: <number>". Exit codes: 0, 1, and 2 for setup.
 set -uo pipefail
@@ -66,6 +72,7 @@ one_app() {
 }
 login_item() { root sfltool dumpbtm 2>/dev/null | awk -v RS='\n #' '/Identifier: .*com.htmlclay.HTMLClay/ && /Type: app/' ; }
 login_on() { login_item | grep 'Disposition' | grep -q '\[enabled, allowed'; }
+login_at() { login_on && login_item | grep 'URL' | grep -qF "file://$(sed 's/ /%20/g' <<<"$1")/"; }
 
 # The ordinary Quit, which needs no permission to control other apps.
 quit_app() {
@@ -97,8 +104,9 @@ update_ready() {
 }
 
 clean() {
-  pkill -x htmlclay; pkill -x htmlclay-host; within 10 none
-  rm -rf "$OLD" "$NEW" "$CONFIG" "$DOCS" "$MORE" "$HOME/Library/Caches/$ID" "$OUT"
+  pkill -x htmlclay; pkill -x htmlclay-host; pkill -f "httpd . -b 127.0.0.1 -p 8123"; within 10 none
+  root rm -rf "$OLD" "$NEW"
+  rm -rf "$CONFIG" "$DOCS" "$MORE" "$HOME/Library/Caches/$ID" "$OUT"
   root rm -rf /Users/plain/Applications
   defaults delete $ID >/dev/null 2>&1
   defaults delete com.apple.dock persistent-apps >/dev/null 2>&1
@@ -106,13 +114,63 @@ clean() {
 }
 serve_feed() {
   (cd "$1" && exec ruby -run -e httpd . -b 127.0.0.1 -p 8123 >"$OUT/feed.log" 2>&1) & FEED_PID=$!
+  within 10 grep -q "WEBrick::HTTPServer#start" "$OUT/feed.log" || { echo "FAIL the update is not on offer: $(grep -m1 Errno "$OUT/feed.log")"; exit 2; }
   within 20 curl -s -f -o /dev/null http://127.0.0.1:8123/appcast.xml || { echo "FAIL the update list is not served"; exit 2; }
+}
+# serve_site FOLDER: download.htmlclay.com is this computer now, with a certificate only this computer trusts.
+serve_site() {
+  local host=download.htmlclay.com
+  openssl req -x509 -newkey rsa:2048 -nodes -days 30 -subj "/CN=$host" -addext "subjectAltName=DNS:$host" \
+    -addext "extendedKeyUsage=serverAuth" -keyout "$OUT/site.key" -out "$OUT/site.crt" 2>/dev/null
+  root security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain "$OUT/site.crt"
+  root sh -c "grep -q ' $host' /etc/hosts || echo '127.0.0.1 $host' >>/etc/hosts; dscacheutil -flushcache; killall -HUP mDNSResponder"
+  cat >"$OUT/site.js" <<'JS'
+const fs = require('fs'), https = require('https'), path = require('path');
+const [folder, out] = process.argv.slice(2);
+https.createServer({ key: fs.readFileSync(out + '/site.key'), cert: fs.readFileSync(out + '/site.crt') }, (req, res) => {
+  const file = path.join(folder, path.basename(new URL(req.url, 'https://x').pathname));
+  const found = fs.existsSync(file);
+  console.log(found ? 200 : 404, req.url);
+  res.writeHead(found ? 200 : 404, { 'content-type': file.endsWith('.xml') ? 'application/xml' : 'application/zip', ...(found && { 'content-length': fs.statSync(file).size }) });
+  found ? fs.createReadStream(file).pipe(res) : res.end();
+}).listen(443);
+JS
+  root "$BUILT/tools/node" "$OUT/site.js" "$1" "$OUT" >"$OUT/site.log" 2>&1 &
+  within 20 curl -s -f -o /dev/null "https://$host/update/macos/appcast.xml" || { echo "FAIL the copy of $host is not served: $(tail -3 "$OUT/site.log")"; exit 2; }
 }
 pin() {
   defaults write com.apple.dock persistent-apps -array "<dict><key>tile-data</key><dict><key>file-data</key><dict><key>_CFURLString</key><string>file://$OLD/</string><key>_CFURLStringType</key><integer>15</integer></dict></dict><key>tile-type</key><string>file-tile</string></dict>"
   killall Dock; sleep 4
 }
-# before APP: a person's Mac with this copy of the old app, in use.
+# A connected folder, with hyperclay.com out of reach: a new name must not cost a person the connection. The key is
+# kept the way the app keeps it, and its value opens nothing.
+connect_folder() {
+  quit
+  root sh -c 'grep -q " hyperclay.com" /etc/hosts || echo "127.0.0.1 hyperclay.com" >>/etc/hosts'
+  security add-generic-password -U -s com.htmlclay.sync.default -a sync-key -w "hcsk_$(printf 'ab%.0s' $(seq 32))"
+  "$BUILT/tools/node" - "$CONFIG" "$MORE" <<'JS'
+const fs = require('fs');
+const [dir, folder] = process.argv.slice(2);
+const root = JSON.parse(fs.readFileSync(dir + '/config.json', 'utf8')).workspaceFolders.find((row) => row.path === folder);
+const who = { username: 'maya', displayName: 'Maya', role: 'owner' };
+fs.writeFileSync(dir + '/sync.json', JSON.stringify({
+  v: 1, deviceId: 'rename-check', paused: false, keyRefused: null, notified: [],
+  account: { actorId: 5, username: 'maya', fullName: 'Maya', keySuffix: 'abab', keyStore: 'system', connectedAt: '2026-12-31T00:00:00Z' },
+  accounts: [{ accountId: 5, kind: 'personal', ...who, folderId: root.id, sync: { enabled: true, reason: null }, webUrl: null }],
+  syncSessions: [{ id: 'rename-check-1', rootId: root.id, accountId: 5, kind: 'personal', cached: who, paused: null, legacyMetaDir: null, enabled: true }],
+}));
+JS
+  # The first start already asked for an update, and the app asks once a day.
+  defaults delete $ID SULastCheckTime >/dev/null 2>&1
+  [ -z "$1" ] || serve_feed "$1"
+  open "$OLD"
+  within 60 answers || { echo "FAIL the old app did not start with a connected folder"; exit 2; }
+}
+folder_syncs() {
+  local said; said="$("$1/Contents/MacOS/htmlclay" sync status 2>&1)"
+  grep -q "maya (personal, owner): syncing" <<<"$said" && grep -q "key ending abab" <<<"$said" && ! grep -q "sync key could not be read" "$LOG" || { say "$said"; return 1; }
+}
+# before APP [FEED]: a person's Mac with this copy of the old app, in use, and the update in FEED on offer.
 before() {
   ditto "$1" "$OLD"
   printf '{"startOnLogin": true, "workspaceFolders": [{"path": "%s"}, {"path": "%s"}]}\n' "$DOCS" "$MORE" >"$CONFIG/config.json"
@@ -123,6 +181,8 @@ before() {
   open "$OLD"
   within 60 answers || { echo "FAIL the old app never answered"; exit 2; }
   for file in "$DOCS/a" "$MORE/b" "$HOME/loose/c"; do open -a "$OLD" "$file.htmlclay"; within 20 served "$(basename "$file").htmlclay" || { echo "FAIL the old app did not open $file"; exit 2; }; done
+  connect_folder "${2:-}"
+  check "before: a folder syncs with hyperclay.com" folder_syncs "$OLD"
   # The app registers itself a minute after its first start.
   within 90 login_on
   check "before: $(version "$OLD") starts at login" login_on
@@ -166,7 +226,8 @@ after() {
   check "and one with the new ending" within 30 served new.hyperclay
   check "still one program runs" only "$NEW"
   for path in "$OLD" "$NEW"; do check "the command in $path runs" eval '"$path/Contents/MacOS/htmlclay" wire help >/dev/null 2>&1'; done
-  check "it starts at login" within 90 login_on
+  check "the folder still syncs" folder_syncs "$NEW"
+  check "it starts at login, from its new path" within 90 login_at "$NEW"
   say "$(login_item | grep -E 'URL|Disposition' | tr -s ' ' | tr '\n' ' ')"
   quit
   open "$OLD"
@@ -197,7 +258,7 @@ name_waits() { is_app "$OLD" && gone "$NEW" && only "$OLD"; }
 
 case "$CASE" in
   update)
-    clean; serve_feed "$BUILT/feed"; before "$BUILT/old/HTMLClay.app"
+    clean; before "$BUILT/old/HTMLClay.app" "$BUILT/feed"
     start_ledger next
     update_now 9.0.2
     check "the app takes the new name after the update" within 150 only "$NEW"
@@ -206,7 +267,7 @@ case "$CASE" in
     stop_ledger
     after ;;
   quit)
-    clean; serve_feed "$BUILT/feed"; before "$BUILT/old/HTMLClay.app"
+    clean; before "$BUILT/old/HTMLClay.app" "$BUILT/feed"
     check "the update is ready" within 150 update_ready 9.0.2
     quit_app
     check "the quit installs it" within 90 eval '[ "$(version "$OLD")" = 9.0.2 ]'
@@ -217,7 +278,7 @@ case "$CASE" in
     check "and the file opens" within 30 eval '[ "$(grep -cF "Serving a.htmlclay at http" "$LOG")" -ge 2 ]'
     after ;;
   unsaved)
-    clean; serve_feed "$BUILT/feed"; before "$BUILT/old/HTMLClay.app"
+    clean; before "$BUILT/old/HTMLClay.app" "$BUILT/feed"
     ( while :; do [ "$(version "$OLD")" != 9.0.2 ] || report a.htmlclay true; sleep 0.2; done ) >/dev/null 2>&1 & UNSAVED_PID=$!
     update_now 9.0.2
     check "the update lands" within 120 eval '[ "$(version "$OLD")" = 9.0.2 ] && only "$OLD" && answers && settled'
@@ -230,7 +291,7 @@ case "$CASE" in
     check "the next start takes the new name" within 60 only "$NEW"
     after ;;
   broken)
-    clean; serve_feed "$BUILT/feed-broken"; before "$BUILT/old/HTMLClay.app"
+    clean; before "$BUILT/old/HTMLClay.app" "$BUILT/feed-broken"
     update_now 9.0.3
     check "the update is taken back" within 240 eval '[ "$(key "$CONFIG/updates/state.json" failed.version)" = 9.0.3 ]'
     check "9.0.1 runs again under its old name" within 60 eval '[ "$(version "$OLD")" = 9.0.1 ] && name_waits && answers'
@@ -246,7 +307,7 @@ case "$CASE" in
     check "and the file opens" within 30 eval '[ "$(grep -cF "Serving a.htmlclay at http" "$LOG")" -ge 2 ]'
     after ;;
   beside-waiting)
-    clean; serve_feed "$BUILT/feed"; before "$BUILT/old/HTMLClay.app"
+    clean; before "$BUILT/old/HTMLClay.app" "$BUILT/feed"
     check "the update is ready" within 150 update_ready 9.0.2
     new_download
     open -a "$NEW" "$DOCS/a.htmlclay"
@@ -262,6 +323,25 @@ case "$CASE" in
     check "the old app still runs" eval 'apps | grep -qxF "$OLD/Contents/MacOS/htmlclay"'
     check "both apps are still there" eval 'is_app "$OLD" && is_app "$NEW"'
     say "running: $(apps | tr '\n' ' ')" ;;
+  candidate)
+    clean; public_release
+    offer="$HTMLCLAY_REHEARSAL_CANDIDATE/appcast.xml"
+    if [ "$HTMLCLAY_REHEARSAL_CANDIDATE" = live ]; then
+      offer="$OUT/appcast.xml"; curl -fsS -o "$offer" https://download.htmlclay.com/update/macos/appcast.xml || { echo "FAIL the site does not answer"; exit 2; }
+    else
+      serve_site "$HTMLCLAY_REHEARSAL_CANDIDATE"
+    fi
+    offered="$(grep -oE '<sparkle:version>[^<]+' "$offer" | head -1 | cut -d'>' -f2)"
+    before "$OUT/public/HTMLClay.app"
+    update_now "$offered"
+    # A release before 2.5.0 keeps the old name, so only its arrival is checked.
+    case "$offered" in
+      2.[0-4].*) check "the public release takes $offered" within 1200 eval '[ "$(version "$OLD")" = "$offered" ] && settled && only "$OLD" && answers'
+        check "the folder still syncs" folder_syncs "$OLD" ;;
+      *) check "the public release takes $offered under the new name" within 1200 only "$NEW"
+        after ;;
+    esac
+    [ ! -f "$OUT/site.js" ] || root pkill -f "$OUT/site.js" ;;
   noadmin)
     clean; ditto "$BUILT/old/HTMLClay.app" "$OLD"
     id plain >/dev/null 2>&1 || root sysadminctl -addUser plain -password plain 2>/dev/null
@@ -273,10 +353,18 @@ case "$CASE" in
     say "the new app says: $said $(cat "$OUT/noadmin.err")"
     check "the new app changes nothing" [ "$said" = stay ]
     check "both apps are still there, unharmed" eval 'is_app "$OLD" && codesign --verify --deep --strict "$OLD" && root codesign --verify --deep --strict "/Users/plain/Applications/Hyperclay Desktop.app"' ;;
+  soon)
+    clean; before "$BUILT/old/HTMLClay.app" "$BUILT/feed"
+    update_now 9.0.2
+    check "the app takes the new name after the update" within 120 only "$NEW"
+    within 60 answers
+    say "$(login_item | grep URL | tr -s ' ')" ;;
   login)
     check "one program runs after the restart, from $NEW" within 120 only "$NEW"
     check "it answers" within 60 answers
-    check "it is the only app" one_app "$NEW" ;;
+    check "it is the only app" one_app "$NEW"
+    check "it took nothing for a file it may not open" eval '! tail -40 "$LOG" | grep "Refusing file"'
+    check "it starts at login, from its new path" within 90 login_at "$NEW" ;;
   *) sed -n '5,26p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac
 finish
