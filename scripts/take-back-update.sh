@@ -1,8 +1,12 @@
 #!/bin/bash
-# Takes the newest update offer back: installed apps are offered VERSION again, the release before it. Nobody who
-# still has VERSION or an older one is updated after that. Whoever has the newer version keeps it and it goes on
-# working, because no app installs an older version over a newer one. They get the repair as the next, higher version.
-# The downloads on htmlclay.com do not change.
+# Takes the newest update offer back: installed apps are offered VERSION again, the release before it. This only slows a
+# bad release down. The repair is a higher version, for everybody.
+#   - An app that has not seen the newer offer stays as it is.
+#   - An app that already downloaded the newer version still installs it: on Windows and Linux at its next start, on a
+#     Mac when it quits.
+#   - On Windows and Linux, an app that saw the newer offer reports a failed check until a higher version is out.
+#   - An app that has the newer version keeps it, because none installs an older version over a newer one.
+#   - The downloads on htmlclay.com do not change.
 #
 # Usage: scripts/take-back-update.sh <version> [--now]
 #   Without --now it only checks that the offers of VERSION are there and whole. --now puts them in place.
@@ -35,4 +39,4 @@ put appcast.xml update/macos/appcast.xml application/xml
 put stable.json update/stable.json application/json
 echo "waiting for the cache"; sleep 75
 offered
-cmp "$WORK/now.xml" "$WORK/appcast.xml" && cmp "$WORK/now.json" "$WORK/stable.json" && echo "$VERSION is offered again"
+cmp "$WORK/now.xml" "$WORK/appcast.xml" && cmp "$WORK/now.json" "$WORK/stable.json" && echo "$VERSION is offered again. Computers that already downloaded the newer version still install it, so release the repair as a higher version."
