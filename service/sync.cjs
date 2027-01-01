@@ -199,6 +199,7 @@ function createSync({ gate, service = null, dataDir = null }) {
   // Sessions whose first download is running. Go leaves them out of configure until
   // the bind ends, so configure neither stops them nor drops their rows.
   const binding = new Set();
+  let managerKey = null;
   let keyRefused = false;
   let accounts = null;
   let discoveryTimer = null;
@@ -326,12 +327,16 @@ function createSync({ gate, service = null, dataDir = null }) {
     if (manager) return manager;
     const { SyncManager } = require('./local/src/main/sync-manager.js');
     const { passiveObserver } = require('./local/trial/sync-observer.cjs');
+    const own = { key: held.key };
+    managerKey = own;
     manager = new SyncManager({
       userData: dataDir,
       logsDir: path.join(dataDir, 'logs'),
       deviceId,
       serverUrl: held.serverOrigin,
-      getApiKey: () => (held ? held.key : null),
+      // An engine that outlives its connection has no key: its server is not the
+      // one the next key is for.
+      getApiKey: () => own.key,
       settingsStore,
       // The engine follows Go's event stream itself (engine-watcher.js).
       observerFor: (rootId) => {
@@ -353,8 +358,10 @@ function createSync({ gate, service = null, dataDir = null }) {
     stopDiscovery();
     if (!manager) return;
     const stopping = manager;
+    const own = managerKey;
     manager = null;
     await stopping.stopAll();
+    own.key = null;
     stopping.removeAllListeners();
     if (reporter) reporter.schedule();
   }
@@ -367,6 +374,8 @@ function createSync({ gate, service = null, dataDir = null }) {
       if (message.key === null) {
         await stopAll();
         held = null;
+        keyRefused = false;
+        accounts = null;
         gate.clear();
         return 'SYNC KEY CLEARED';
       }

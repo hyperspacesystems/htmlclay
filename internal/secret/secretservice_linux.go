@@ -107,7 +107,7 @@ func (s *secretService) Get(name string) (string, bool, error) {
 }
 
 func (s *secretService) Set(name, value string) error {
-	if err := checkName(name); err != nil {
+	if err := checkItem(name, value); err != nil {
 		return err
 	}
 	properties := map[string]dbus.Variant{

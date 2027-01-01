@@ -37,3 +37,21 @@ func checkName(name string) error {
 	}
 	return nil
 }
+
+// The Keychain's value goes on a command line its tool splits on spaces, so it may
+// not hold spaces, quotes or a backslash. Every store refuses what that one cannot
+// keep, so a value that works in a test works on a Mac.
+var validValue = regexp.MustCompile(`^[A-Za-z0-9._~+/=-]{1,1000}$`)
+
+// ErrBadValue refuses a value outside validValue. It never quotes the value.
+var ErrBadValue = errors.New("secret: value has characters the Keychain line cannot carry")
+
+func checkItem(name, value string) error {
+	if err := checkName(name); err != nil {
+		return err
+	}
+	if !validValue.MatchString(value) {
+		return ErrBadValue
+	}
+	return nil
+}

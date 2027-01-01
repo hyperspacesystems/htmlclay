@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"os"
@@ -34,7 +35,11 @@ func storedServerKey(t *testing.T, a *app) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return value
+	item, err := base64.RawURLEncoding.DecodeString(value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(item)
 }
 
 func TestParseSyncServer(t *testing.T) {
@@ -120,7 +125,11 @@ func TestConnectToOwnServer(t *testing.T) {
 		if refusal := connectToServer(t, a, "c1", "acme.com", connectKeyOne); refusal != nil {
 			t.Fatalf("connect refused: %+v", refusal)
 		}
-		if err := a.syncKeyFile().Set(syncServerKeyName, storedServerKey(t, a)); err != nil {
+		_, item, err := syncKeyItem("https://acme.com", connectKeyOne)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := a.syncKeyFile().Set(syncServerKeyName, item); err != nil {
 			t.Fatal(err)
 		}
 		if refusal := a.disconnectSync(); refusal != nil {
@@ -184,6 +193,16 @@ func TestAccountNumbersOfTwoServers(t *testing.T) {
 		r.SyncSessions = []config.SyncSession{{ID: "s1", RootID: root.ID, AccountID: 12, Kind: "personal", Enabled: true}}
 		r.Accounts[0].FolderID = root.ID
 	})
+	metaDir := a.conflictsMetaDir(config.SyncSession{ID: "s1"})
+	if err := os.MkdirAll(metaDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(metaDir, "conflicts.json"), []byte(`{"k":{"kind":"both-edited","path":"index.html","detectedAt":1}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if list := a.dashboardConflicts(); len(list) != 1 {
+		t.Fatalf("hyperclay.com's own conflict is not listed: %+v", list)
+	}
 	page := filepath.Join(root.Path, "index.html")
 	before, err := os.ReadFile(page)
 	if err != nil {
@@ -212,6 +231,9 @@ func TestAccountNumbersOfTwoServers(t *testing.T) {
 	}
 	waitForConfigure(t, log, sent, func(syncWanted) bool { return true })
 	off("after the connect")
+	if list := a.dashboardConflicts(); len(list) != 0 {
+		t.Fatalf("a conflict with hyperclay.com is listed as acme.com's: %+v", list)
+	}
 	if refusal := a.setFolderSynced(root.ID, true); refusal == nil {
 		t.Fatal("hyperclay.com's folder was switched on while acme.com is connected")
 	}
@@ -286,6 +308,14 @@ func TestSyncCLIConnectsToAServer(t *testing.T) {
 	}
 	if savedSync(t, a).Account.Server != "https://acme.com" {
 		t.Fatal("the server was not kept")
+	}
+	// A new key without --server is for the server that is connected, never for hyperclay.com.
+	if code, out := run("connect", "owner"); code != serveExitOK || !strings.HasSuffix(si.sent[len(si.sent)-1], " https://acme.com") {
+		t.Fatalf("connect again = %d %q", code, out)
+	}
+	setDiscovery(discoverMaya)
+	if code, out := run("connect", "--server", "hyperclay.com"); code != serveExitOK || savedSync(t, a).Account.Server != "" {
+		t.Fatalf("connect to hyperclay.com = %d %q", code, out)
 	}
 }
 

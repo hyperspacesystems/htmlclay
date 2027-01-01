@@ -77,7 +77,7 @@ func (c *credman) Get(name string) (string, bool, error) {
 }
 
 func (c *credman) Set(name, value string) error {
-	if err := checkName(name); err != nil {
+	if err := checkItem(name, value); err != nil {
 		return err
 	}
 	if len(value) == 0 || len(value) > credMaxBlob {

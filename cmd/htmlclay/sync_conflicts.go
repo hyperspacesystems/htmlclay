@@ -80,8 +80,12 @@ func (a *app) readHeldConflicts() {
 	a.rt.syncMu.Lock()
 	record, err := a.syncRecordLocked()
 	var sessions []config.SyncSession
+	quiet := map[string]bool{}
 	if err == nil {
 		sessions = append(sessions, record.SyncSessions...)
+		for _, session := range sessions {
+			quiet[session.ID] = !ofConnectedServer(record, session)
+		}
 	}
 	a.rt.syncMu.Unlock()
 	if err != nil {
@@ -119,9 +123,9 @@ func (a *app) readHeldConflicts() {
 		}
 	}
 	var fresh []appcore.EventFact
-	for _, facts := range next.facts {
+	for id, facts := range next.facts {
 		for _, f := range facts {
-			if !known[f.ID] {
+			if !known[f.ID] && !quiet[id] {
 				fresh = append(fresh, f)
 			}
 		}
@@ -185,14 +189,24 @@ func readHeldEntries(file string, session config.SyncSession) ([]heldEntry, erro
 	return entries, nil
 }
 
-// heldEntries reads every session's held conflicts from disk now. A file that
+// ofConnectedServer is false for a folder of another server than the connected one:
+// its conflicts wait with it until that server is connected again.
+func ofConnectedServer(record *config.Sync, session config.SyncSession) bool {
+	return record.Account == nil || session.Server == record.Account.Server
+}
+
+// heldEntries reads the connected server's held conflicts from disk now. A file that
 // does not read is left out; readHeldConflicts is the one that logs it.
 func (a *app) heldEntries() []heldEntry {
 	a.rt.syncMu.Lock()
 	record, err := a.syncRecordLocked()
 	var sessions []config.SyncSession
 	if err == nil {
-		sessions = append(sessions, record.SyncSessions...)
+		for _, session := range record.SyncSessions {
+			if ofConnectedServer(record, session) {
+				sessions = append(sessions, session)
+			}
+		}
 	}
 	a.rt.syncMu.Unlock()
 	var all []heldEntry

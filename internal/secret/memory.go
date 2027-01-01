@@ -21,7 +21,7 @@ func (m *memory) Get(name string) (string, bool, error) {
 }
 
 func (m *memory) Set(name, value string) error {
-	if err := checkName(name); err != nil {
+	if err := checkItem(name, value); err != nil {
 		return err
 	}
 	m.mu.Lock()

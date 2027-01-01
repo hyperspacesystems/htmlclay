@@ -344,6 +344,8 @@ class SyncManager extends EventEmitter {
     const settings = this.settingsStore.get();
     const roots = settings.roots || [];
     for (const session of settings.syncSessions || []) {
+      // Stopped while discovery or a folder before this one was slow.
+      if (this.stopped) break;
       const root = roots.find((r) => r.id === session.rootId);
       if (!root) {
         console.warn(`[SYNC] No root ${session.rootId} for session ${session.id}; not starting it`);
@@ -371,6 +373,10 @@ class SyncManager extends EventEmitter {
       // failed is logged rather than thrown out of the launch.
       try {
         const result = await this.start(session, root, { syncBase, protocol: 2, uploadLimit: account?.limits?.uploadBytes, rawUpload: discovery?.features?.rawUpload === true });
+        if (this.stopped) {
+          await this.stop(session.id);
+          break;
+        }
         const entry = this.sessions.get(session.id);
         if (entry) this.applyLimits(entry, account);
         if (!result.success) {
@@ -463,6 +469,7 @@ class SyncManager extends EventEmitter {
   }
 
   async stopAll() {
+    this.stopped = true;
     for (const id of [...this.sessions.keys()]) await this.stop(id);
   }
 

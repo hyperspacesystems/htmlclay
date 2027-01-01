@@ -60,8 +60,19 @@ func runSync(si platform.SingleInstance, configDir string, args []string, stdin 
 			fmt.Fprintln(stdout, appcore.RefusalMessage(refusal))
 			return serveExitRefused
 		}
+		// A new key without --server is for the server this computer is connected to,
+		// as in the app's own Connect, and the prompt names that server.
+		if typed == "" {
+			if record, err := config.LoadSync(configDir); err == nil && record.Account != nil {
+				server = record.Account.Server
+			}
+		}
 		frame := "sync-connect " + username
-		key, err := readSyncKey(stdin, stderr)
+		prompt := appcore.TextSyncKeyPrompt
+		if server != "" {
+			prompt = fmt.Sprintf(appcore.TextSyncKeyPromptOn, syncServerName(server))
+		}
+		key, err := readSyncKey(stdin, stderr, prompt)
 		if err != nil {
 			fmt.Fprintf(stderr, "hyperclay sync connect: reading the key: %v\n", err)
 			return serveExitUsage
@@ -154,10 +165,10 @@ func syncSetup(si platform.SingleInstance, username, folder string, existing boo
 }
 
 // readSyncKey reads one line. On a terminal it asks, with echo off for the line.
-func readSyncKey(stdin io.Reader, stderr io.Writer) (string, error) {
+func readSyncKey(stdin io.Reader, stderr io.Writer, prompt string) (string, error) {
 	if f, ok := stdin.(*os.File); ok {
 		if info, err := f.Stat(); err == nil && info.Mode()&os.ModeCharDevice != 0 {
-			fmt.Fprint(stderr, appcore.TextSyncKeyPrompt)
+			fmt.Fprint(stderr, prompt)
 			if setEcho(f, false) == nil {
 				defer func() {
 					_ = setEcho(f, true)

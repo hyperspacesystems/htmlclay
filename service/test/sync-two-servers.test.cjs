@@ -7,6 +7,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
 const { startService } = require('./harness.cjs');
@@ -20,6 +21,65 @@ const serverWith = (key, content) => require(FAKE).startFakeSyncHttp({
   key,
   actor: { id: 5, username: 'maya', person: { id: 5, name: 'Maya' } },
   accounts: [{ id: 5, kind: 'personal', username: 'maya', displayName: 'maya', role: 'owner', syncBase: '/_/sync', lifecycle: 'active', sync: { enabled: true, reason: null } }],
+});
+
+// A folder still starting when the person connects elsewhere must not go on with the other
+// server's key: the network gate opens for the first server again the moment it is back.
+test('a start cut short by a connect to another server never takes that server\'s key', async (t) => {
+  const first = await serverWith(KEY, '<p>first</p>');
+  const second = await serverWith(OTHER_KEY, '<p>second</p>');
+  t.after(() => Promise.all([first.close(), second.close()]));
+  const heard = [];
+  let delay = 0;
+  const slow = http.createServer(async (request, response) => {
+    heard.push(request.headers['x-api-key']);
+    if (delay && request.url.includes('/accounts')) await wait(delay);
+    const target = new URL(first.url);
+    const onward = http.request({ host: target.hostname, port: target.port, method: request.method, path: request.url, headers: request.headers }, (answer) => {
+      response.writeHead(answer.statusCode, answer.headers);
+      answer.pipe(response);
+    });
+    onward.on('error', () => response.destroy());
+    response.on('close', () => onward.destroy());
+    request.pipe(onward);
+  });
+  await new Promise((resolve) => { slow.listen(0, '127.0.0.1', resolve); });
+  t.after(() => { slow.closeAllConnections(); slow.close(); });
+  const slowUrl = `http://127.0.0.1:${slow.address().port}`;
+  const top = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'htmlclay-sync-')));
+  t.after(() => fs.rmSync(top, { recursive: true, force: true }));
+  const folder = path.join(top, 'maya');
+  fs.mkdirSync(folder);
+  const go = await recordingGo(t, folder);
+  const s = await startService(t, { go: go.url, roots: [{ id: ROOT_ID, path: folder, url: 'http://maya.htmlclay.localhost:1/' }] });
+  const session = { id: 's1', rootId: ROOT_ID, accountId: 5, kind: 'personal', cached: { username: 'maya', displayName: 'maya', role: 'owner' }, paused: null, legacyMetaDir: null, enabled: true };
+  const root = { id: ROOT_ID, path: folder };
+  const configure = (server, sessions) => call(s, 'POST', '/sync/v1/configure', { body: { server, deviceId: 'device-1', paused: false, sessions, roots: [root] } }).then((r) => r.body);
+  const hold = async (serverUrl, key) => {
+    s.send({ sync: { v: 1, key, serverUrl } });
+    await s.line('SYNC KEY HELD');
+  };
+
+  await hold(slowUrl, KEY);
+  const bound = await call(s, 'POST', '/sync/v1/bind', { body: { server: slowUrl, deviceId: 'device-1', session, root, mode: 'empty' } });
+  assert.equal(bound.body.ok, true, JSON.stringify(bound.body));
+  await hold(second.url, OTHER_KEY);
+  await hold(slowUrl, KEY);
+  heard.length = 0;
+  delay = 1000;
+  const starting = configure(slowUrl, [session]);
+  await until('the start to ask the first server', () => heard.length > 0);
+  // The second server refuses the connect, so Go hands the first key over again.
+  await hold(second.url, OTHER_KEY);
+  await starting;
+  await wait(1500);
+  delay = 0;
+  await hold(slowUrl, KEY);
+  await configure(slowUrl, [session]);
+  await wait(6000);
+  assert.equal(heard.includes(OTHER_KEY), false, 'the first server was sent the second one\'s key');
+  const status = await call(s, 'POST', '/sync/v1/status', { body: {} });
+  assert.deepEqual(status.body.sessions.map((row) => [row.sessionId, row.paused]), [['s1', null]]);
 });
 
 test('a folder of one server never syncs with the same account number on another', async (t) => {

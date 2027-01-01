@@ -50,6 +50,7 @@ const (
 	TextCannotServe        = "Hyperclay Desktop can't serve this folder"                          // copy: notification title for a refusal, max 48 chars
 	// The hyperclay sync command line (08-sync.md step 8.12).
 	TextSyncKeyPrompt     = "Sync key: "                                                             // copy: CLI prompt on a terminal, max 20 chars
+	TextSyncKeyPromptOn   = "Sync key for %s: "                                                      // copy: placeholder for Carbon. The same prompt when the key is for a person's own server, %s its address
 	TextSyncKeyNoArgument = "A sync key can't go in the command. Type it when asked, or pipe it in." // copy: CLI, key given as an argument, max 120 chars
 	TextSyncConnectedAs   = "Connected as %s"                                                        // copy: CLI success, %s username, max 80 chars
 	TextSyncDisconnected  = "Disconnected. Your synced folders stay on this computer."               // copy: CLI success, max 120 chars

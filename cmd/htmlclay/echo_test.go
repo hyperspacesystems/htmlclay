@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/panphora/htmlclay/internal/appcore"
 )
 
 // A key that arrives through a pipe or a file is read as it is: there is no
@@ -27,7 +29,7 @@ func TestTheKeyPromptLeavesAFileThatIsNoTerminalAlone(t *testing.T) {
 		t.Fatal("setEcho changed the echo of a file that is no terminal")
 	}
 	var prompt bytes.Buffer
-	key, err := readSyncKey(file, &prompt)
+	key, err := readSyncKey(file, &prompt, appcore.TextSyncKeyPrompt)
 	if err != nil || key != connectKeyOne {
 		t.Fatalf("readSyncKey = %q, %v", key, err)
 	}

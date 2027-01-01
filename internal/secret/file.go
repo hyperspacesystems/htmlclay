@@ -54,7 +54,7 @@ func (f file) Get(name string) (string, bool, error) {
 }
 
 func (f file) Set(name, value string) error {
-	if err := checkName(name); err != nil {
+	if err := checkItem(name, value); err != nil {
 		return err
 	}
 	if err := os.MkdirAll(f.dir, 0o700); err != nil {

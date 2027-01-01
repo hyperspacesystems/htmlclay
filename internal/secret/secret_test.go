@@ -43,6 +43,13 @@ func contract(t *testing.T, s Store) {
 			t.Fatalf("second Delete: %v", err)
 		}
 	})
+	t.Run("a value the Keychain cannot keep is refused by every store", func(t *testing.T) {
+		for _, value := range []string{"two words", `{"key":"x"}`, `back\slash`, ""} {
+			if err := s.Set("sync-key", value); !errors.Is(err, ErrBadValue) {
+				t.Errorf("Set(%q) = %v, want ErrBadValue", value, err)
+			}
+		}
+	})
 	t.Run("a bad name is refused", func(t *testing.T) {
 		for _, name := range []string{"", "../x", "a/b", "Upper", ".hidden", "a b"} {
 			if err := s.Set(name, "x"); !errors.Is(err, ErrBadName) {

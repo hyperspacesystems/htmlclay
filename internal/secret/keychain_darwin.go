@@ -2,10 +2,8 @@ package secret
 
 import (
 	"bytes"
-	"errors"
 	"fmt"
 	"os/exec"
-	"regexp"
 	"strings"
 )
 
@@ -22,12 +20,6 @@ const securityTool = "/usr/bin/security"
 
 // errNotFound is security's answer for a missing item: errSecItemNotFound.
 const errNotFound = "-25300"
-
-// A value goes on a command line the tool splits on spaces, so it may not hold
-// spaces, quotes or a backslash. A sync key is hcsk_ and 64 hex characters.
-var validValue = regexp.MustCompile(`^[A-Za-z0-9._~+/=-]{1,1000}$`)
-
-var errBadValue = errors.New("secret: value has characters the Keychain line cannot carry")
 
 func newKeychain(service string) *keychain {
 	return &keychain{service: service, tool: securityTool}
@@ -66,11 +58,8 @@ func (k *keychain) Get(name string) (string, bool, error) {
 }
 
 func (k *keychain) Set(name, value string) error {
-	if err := checkName(name); err != nil {
+	if err := checkItem(name, value); err != nil {
 		return err
-	}
-	if !validValue.MatchString(value) {
-		return errBadValue
 	}
 	_, _, err := k.run(fmt.Sprintf("add-generic-password -U -s %s -a %s -w %s", k.service, name, value))
 	return err

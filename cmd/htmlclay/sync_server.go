@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"net"
 	"net/url"
@@ -19,7 +20,7 @@ import (
 
 // syncServerKeyName is the secret store's item for a key of another server. It
 // holds the address and the key together (syncServerKey), so the key goes only to
-// the address the person connected to. An older version reads only syncKeyName.
+// the address the person connected to, in base64 because the Keychain takes no quotes. An older version reads only syncKeyName.
 const syncServerKeyName = "sync-key-server"
 
 type syncServerKey struct {
@@ -117,7 +118,7 @@ func syncKeyItem(server, key string) (name, value string, err error) {
 		return syncKeyName, key, nil
 	}
 	data, err := json.Marshal(syncServerKey{Server: server, Key: key})
-	return syncServerKeyName, string(data), err
+	return syncServerKeyName, base64.RawURLEncoding.EncodeToString(data), err
 }
 
 // readSyncKeyFor reads the key kept for server. An item that names another
@@ -128,8 +129,9 @@ func (a *app) readSyncKeyFor(server string) (string, bool) {
 		return a.readSyncItem(syncKeyName)
 	}
 	value, found := a.readSyncItem(syncServerKeyName)
+	data, err := base64.RawURLEncoding.DecodeString(value)
 	var item syncServerKey
-	if !found || json.Unmarshal([]byte(value), &item) != nil || item.Server != server || !syncKeyShape.MatchString(item.Key) {
+	if !found || err != nil || json.Unmarshal(data, &item) != nil || item.Server != server || !syncKeyShape.MatchString(item.Key) {
 		return "", false
 	}
 	return item.Key, true
