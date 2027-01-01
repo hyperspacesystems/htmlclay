@@ -3,6 +3,20 @@
 Releases before 1.9.0 are recorded in the ecosystem changelog at
 [changelog.hyperclay.com](https://changelog.hyperclay.com).
 
+## [Unreleased]
+
+HTML Clay is now called Hyperclay Desktop. The app updates itself, restarts once more under the new name, and keeps your files, settings, folders and permissions.
+
+### Changed
+- Apps you make or download now end in `.hyperclay`. Existing `.htmlclay` files still open, save, sync and keep their history the same way, so you do not need to rename anything.
+- The terminal command is now `hyperclay`. The old `htmlclay` command still works.
+- If you use two computers, update both. Until you update the second one, a synced folder with a `.hyperclay` file stops syncing there and says "Update Hyperclay Desktop to sync this folder." Nothing is changed or deleted, and sync resumes after updating.
+- On Windows, saved commands and shortcuts with the full path to `htmlclay.exe` now need `%LOCALAPPDATA%\Programs\Hyperclay Desktop\hyperclay.exe`. Running `htmlclay` alone still works when the program folder is in `PATH`.
+
+### Fixed
+- When you delete a file on hyperclay.com and add it again, the copy on your computer stays in place instead of going to the trash.
+- HTML files with capital letters in their ending, such as `NOTES.HTML`, now save changes instead of refusing each save.
+
 ## [2.4.0] - 2026-12-25
 
 ### Added
