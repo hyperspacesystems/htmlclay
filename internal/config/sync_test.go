@@ -64,7 +64,7 @@ func TestM4SyncFile(t *testing.T) {
 
 	t.Run("a newer or broken file is refused and left exactly as it is", func(t *testing.T) {
 		for name, body := range map[string]string{
-			"newer":  `{"v": 2, "deviceId": "x"}`,
+			"newer":  `{"v": 3, "deviceId": "x"}`,
 			"broken": `{"v": 1, "deviceId": `,
 		} {
 			dir := t.TempDir()
@@ -82,6 +82,41 @@ func TestM4SyncFile(t *testing.T) {
 			}
 			if data, _ := os.ReadFile(path); string(data) != body {
 				t.Fatalf("%s: file changed to %q", name, data)
+			}
+		}
+	})
+
+	t.Run("a record that names a server takes a version older builds refuse", func(t *testing.T) {
+		names := map[string]func(*Sync){
+			"account": func(s *Sync) { s.Account = &SyncAccount{Server: "https://acme.com", ActorID: 5} },
+			"row":     func(s *Sync) { s.Accounts = []SyncAccountRow{{Server: "https://acme.com", AccountID: 5}} },
+			"session": func(s *Sync) { s.SyncSessions = []SyncSession{{Server: "https://acme.com", AccountID: 5}} },
+			"none":    func(s *Sync) { s.SyncSessions = []SyncSession{{AccountID: 5}} },
+		}
+		for name, change := range names {
+			dir := t.TempDir()
+			s, err := LoadSync(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			change(s)
+			if err := s.Save(); err != nil {
+				t.Fatal(err)
+			}
+			data, err := os.ReadFile(filepath.Join(dir, "sync.json"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			// 1 is the only version a build from before servers reads.
+			if old := strings.Contains(string(data), `"v": 1,`); old != (name == "none") {
+				t.Fatalf("%s: an older build reads it = %v\n%s", name, old, data)
+			}
+			again, err := LoadSync(dir)
+			if err != nil {
+				t.Fatalf("%s: %v", name, err)
+			}
+			if again.path, s.path = "", ""; !reflect.DeepEqual(again.SyncSessions, s.SyncSessions) || !reflect.DeepEqual(again.Account, s.Account) {
+				t.Fatalf("%s: read back %+v", name, again)
 			}
 		}
 	})

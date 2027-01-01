@@ -339,13 +339,14 @@ func remoteReply(answer served.AgentRemoteAnswer) []byte {
 }
 
 // personalSync answers the row and the folder of the enabled personal sync
-// session, when its key is accepted and its folder is served.
+// session, when its key is accepted and its folder is served. Another server has
+// none: a Send is approved with a passkey that belongs to hyperclay.com.
 func (a *app) personalSync() (config.SyncSession, string, bool) {
 	a.rt.syncMu.Lock()
 	record, err := a.syncRecordLocked()
 	var session config.SyncSession
 	found := false
-	if err == nil && record.Account != nil && record.KeyRefused == nil {
+	if err == nil && record.Account != nil && record.Account.Server == "" && record.KeyRefused == nil {
 		for _, s := range record.SyncSessions {
 			if s.Kind == "personal" && s.Enabled {
 				session, found = s, true

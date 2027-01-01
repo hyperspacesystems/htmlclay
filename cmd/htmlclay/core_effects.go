@@ -623,7 +623,7 @@ func (a *app) stopTrustingFolder(e appcore.Effect) *appcore.Refusal {
 		return &appcore.Refusal{Code: appcore.RefuseNoSuchFolder, SubjectID: e.FolderID}
 	}
 	if ff.Synced && !e.Confirmed {
-		return &appcore.Refusal{Code: appcore.RefuseConfirmSyncStop, SubjectID: e.FolderID}
+		return &appcore.Refusal{Code: appcore.RefuseConfirmSyncStop, SubjectID: e.FolderID, Server: syncServerName(a.connectedSyncServer())}
 	}
 	sf, hasServed := a.rt.cfg.ServedFolderByID(e.FolderID)
 	syncStopped := false

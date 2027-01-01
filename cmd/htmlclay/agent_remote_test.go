@@ -868,3 +868,16 @@ func TestRemoteSendSiteUsesTheCurrentUsername(t *testing.T) {
 		t.Fatalf("username with no account row = %q, want the one saved at connect", site.Username)
 	}
 }
+
+func TestSendFromHyperclayIsOffOnAnotherServer(t *testing.T) {
+	f := newRemoteFixture(t)
+	if _, _, ok := f.a.personalSync(); !ok {
+		t.Fatal("the fixture has no personal sync")
+	}
+	editSyncRecord(t, f.a, func(r *config.Sync) {
+		r.Account.Server, r.SyncSessions[0].Server = "https://acme.com", "https://acme.com"
+	})
+	if _, _, ok := f.a.personalSync(); ok {
+		t.Fatal("a folder of another server offers Send from hyperclay.com")
+	}
+}

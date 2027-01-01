@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -27,9 +28,10 @@ import (
 // syncKeyName is the sync key's item name in the secret store.
 const syncKeyName = "sync-key"
 
-// defaultSyncServer is where sync goes, fixed in the build: an override a shipped
-// binary honoured would let anything that can set an environment variable send
-// the key elsewhere. Tests in this package set syncServerForTest; only a binary
+// defaultSyncServer is where sync goes unless the person connected to a server of
+// their own (sync_server.go), whose address is kept with its key. It is fixed in
+// the build: an override a shipped binary honoured would let anything that can set
+// an environment variable send the key elsewhere. Tests in this package set syncServerForTest; only a binary
 // built with the tag synctest also reads an address from its environment
 // (sync_server_synctest.go). The service accepts plain http only on loopback.
 const defaultSyncServer = "https://hyperclay.com"
@@ -98,31 +100,32 @@ func (a *app) openSyncStore() secret.Store {
 // syncKey answers the server and the key the service should hold, when the
 // store has one. A failed read is logged without any part of the key.
 func (a *app) syncKey() (serverURL, key string, ok bool) {
-	key, ok = a.readSyncKey()
+	server := a.connectedSyncServer()
+	key, ok = a.readSyncKeyFor(server)
 	a.rt.syncKeyUnread.Store(!ok)
 	if !ok {
 		return "", "", false
 	}
-	return syncServerURL(), key, true
+	return syncServerAddress(server), key, true
 }
 
-// readSyncKey reads the key. On a system with a secret service, the key can
+// readSyncItem reads one key item. On a system with a secret service, the key can
 // also be in the private file: connect puts it there when the keyring was locked,
 // and connect into the keyring removes that copy. So a copy in the file is always
 // the newest one, and it is read first.
-func (a *app) readSyncKey() (string, bool) {
+func (a *app) readSyncItem(name string) (string, bool) {
 	if a.rt.syncStore == nil {
 		return "", false
 	}
 	if a.rt.syncStore.Kind() == secret.KindSystem {
-		key, found, err := a.syncKeyFile().Get(syncKeyName)
+		key, found, err := a.syncKeyFile().Get(name)
 		if err != nil {
 			a.rt.logger.Printf("The sync key could not be read from its file: %v", err)
 		} else if found {
 			return key, true
 		}
 	}
-	key, found, err := a.rt.syncStore.Get(syncKeyName)
+	key, found, err := a.rt.syncStore.Get(name)
 	if err != nil {
 		a.rt.logger.Printf("The sync key could not be read: %v", err)
 		return "", false
@@ -223,6 +226,11 @@ func (a *app) connectSyncKey(ctx context.Context, e appcore.Effect) *appcore.Ref
 	if !syncKeyShape.MatchString(e.Key) {
 		return &appcore.Refusal{Code: appcore.RefuseSyncKeyShape, Field: "key"}
 	}
+	server, refusal := parseSyncServer(e.Server)
+	if refusal != nil {
+		return refusal
+	}
+	serverName := syncServerName(server)
 	if a.rt.syncStore == nil {
 		a.rt.logger.Printf("Could not connect sync: there is no secret store")
 		return &appcore.Refusal{Code: appcore.RefuseFailed}
@@ -243,10 +251,11 @@ func (a *app) connectSyncKey(ctx context.Context, e appcore.Effect) *appcore.Ref
 	}
 	a.rt.syncActionMu.Lock()
 	defer a.rt.syncActionMu.Unlock()
+	previousURL, previousKey, hadKey := a.syncKey()
 	restore := func() {
 		var err error
-		if serverURL, previous, ok := a.syncKey(); ok {
-			err = proc.SendSyncKey(serverURL, previous, serviceSpawnTimeout)
+		if hadKey {
+			err = proc.SendSyncKey(previousURL, previousKey, serviceSpawnTimeout)
 		} else {
 			err = proc.ClearSyncKey(serviceSpawnTimeout)
 		}
@@ -255,7 +264,7 @@ func (a *app) connectSyncKey(ctx context.Context, e appcore.Effect) *appcore.Ref
 			a.service.restart()
 		}
 	}
-	if err := proc.SendSyncKey(syncServerURL(), e.Key, serviceSpawnTimeout); err != nil {
+	if err := proc.SendSyncKey(syncServerAddress(server), e.Key, serviceSpawnTimeout); err != nil {
 		a.rt.logger.Printf("Could not connect sync: %v", err)
 		restore()
 		return &appcore.Refusal{Code: appcore.RefuseFailed}
@@ -273,13 +282,19 @@ func (a *app) connectSyncKey(ctx context.Context, e appcore.Effect) *appcore.Ref
 	}
 	if !found.OK {
 		restore()
-		switch found.Code {
-		case "key-refused":
-			return &appcore.Refusal{Code: appcore.RefuseSyncKeyRefused, Field: "key"}
-		case "offline":
-			return &appcore.Refusal{Code: appcore.RefuseSyncOffline}
-		case "server-update-required":
-			return &appcore.Refusal{Code: appcore.RefuseSyncServerUpdate}
+		// hyperclay.com is always a Hyperclay server, so an answer that is not one
+		// came from something in between, such as a hotel's sign-in page.
+		notHyperclay := found.Code == "not-hyperclay"
+		if server != "" && (notHyperclay || found.Code == "bad-answer" || found.Status == http.StatusNotFound) {
+			return &appcore.Refusal{Code: appcore.RefuseSyncServerUnknown, Field: "server", OtherName: serverName}
+		}
+		switch {
+		case found.Code == "key-refused":
+			return &appcore.Refusal{Code: appcore.RefuseSyncKeyRefused, Field: "key", Server: serverName}
+		case found.Code == "offline" || notHyperclay:
+			return &appcore.Refusal{Code: appcore.RefuseSyncOffline, Server: serverName}
+		case found.Code == "server-update-required":
+			return &appcore.Refusal{Code: appcore.RefuseSyncServerUpdate, Server: serverName}
 		}
 		a.rt.logger.Printf("Could not connect sync: discovery answered %q", found.Code)
 		return &appcore.Refusal{Code: appcore.RefuseFailed}
@@ -297,7 +312,11 @@ func (a *app) connectSyncKey(ctx context.Context, e appcore.Effect) *appcore.Ref
 		restore()
 		return &appcore.Refusal{Code: appcore.RefuseFailed}
 	}
-	if err := a.rt.syncStore.Set(syncKeyName, e.Key); err != nil {
+	item, value, err := syncKeyItem(server, e.Key)
+	if err == nil {
+		err = a.rt.syncStore.Set(item, value)
+	}
+	if err != nil {
 		a.rt.logger.Printf("Could not connect sync: storing the key: %v", err)
 		restore()
 		return &appcore.Refusal{Code: appcore.RefuseFailed}
@@ -305,11 +324,13 @@ func (a *app) connectSyncKey(ctx context.Context, e appcore.Effect) *appcore.Ref
 	// A key kept in the file from a connect while the keyring was locked would
 	// be read first, so it goes once the keyring holds the new one.
 	if a.rt.syncStore.Kind() == secret.KindSystem {
-		if err := a.syncKeyFile().Delete(syncKeyName); err != nil {
+		if err := a.syncKeyFile().Delete(item); err != nil {
 			a.rt.logger.Printf("Could not remove an older sync key from its file: %v", err)
 		}
 	}
+	stopOtherServers(record, server)
 	record.Account = &config.SyncAccount{
+		Server:      server,
 		ActorID:     found.Actor.ID,
 		Username:    found.Actor.Username,
 		FullName:    found.Actor.FullName,
@@ -320,11 +341,20 @@ func (a *app) connectSyncKey(ctx context.Context, e appcore.Effect) *appcore.Ref
 	record.KeyRefused = nil
 	a.rt.syncHeld.Store(true)
 	a.rt.syncKeyUnread.Store(false)
-	record.Accounts = a.mergeAccountRows(record.Accounts, found)
+	record.Accounts = a.mergeAccountRows(record, found)
 	resumeAfterDisconnect(record)
 	if err := record.Save(); err != nil {
 		a.rt.logger.Printf("Could not connect sync: sync.json: %v", err)
 		return &appcore.Refusal{Code: appcore.RefuseFailed}
+	}
+	// One connection at a time. Until the record above was saved, the previous
+	// server's key was still the one to use.
+	other := syncServerKeyName
+	if item == syncServerKeyName {
+		other = syncKeyName
+	}
+	if err := a.deleteSyncItem(other); err != nil {
+		a.rt.logger.Printf("Could not remove the previous server's sync key: %v", err)
 	}
 	return nil
 }
@@ -341,18 +371,27 @@ func resumeAfterDisconnect(record *config.Sync) {
 	}
 	for i := range record.SyncSessions {
 		s := &record.SyncSessions[i]
-		if s.OffAtDisconnect != 0 && s.OffAtDisconnect == record.Account.ActorID && reachable[s.AccountID] {
+		if s.Server == record.Account.Server && s.OffAtDisconnect != 0 && s.OffAtDisconnect == record.Account.ActorID && reachable[s.AccountID] {
 			s.Enabled, s.OffAtDisconnect = true, 0
 		}
 	}
 }
 
 // mergeAccountRows answers discovery's rows in its order, each keeping the folder
-// id it was given the first time it was seen.
-func (a *app) mergeAccountRows(previous []config.SyncAccountRow, found syncDiscovery) []config.SyncAccountRow {
-	folderOf := make(map[int64]string, len(previous))
-	for _, row := range previous {
-		folderOf[row.AccountID] = row.FolderID
+// id it was given the first time it was seen on the connected server. A connection
+// to another server replaces the rows, so a session row remembers its folder too.
+func (a *app) mergeAccountRows(record *config.Sync, found syncDiscovery) []config.SyncAccountRow {
+	server := record.Account.Server
+	folderOf := make(map[int64]string, len(record.Accounts))
+	for _, session := range record.SyncSessions {
+		if session.Server == server {
+			folderOf[session.AccountID] = session.RootID
+		}
+	}
+	for _, row := range record.Accounts {
+		if row.Server == server {
+			folderOf[row.AccountID] = row.FolderID
+		}
 	}
 	rows := make([]config.SyncAccountRow, 0, len(found.Accounts))
 	for _, account := range found.Accounts {
@@ -366,6 +405,7 @@ func (a *app) mergeAccountRows(previous []config.SyncAccountRow, found syncDisco
 			folderID = id
 		}
 		rows = append(rows, config.SyncAccountRow{
+			Server:      server,
 			AccountID:   account.ID,
 			Kind:        account.Kind,
 			Username:    account.Username,
@@ -394,13 +434,9 @@ func (a *app) disconnectSync() *appcore.Refusal {
 		}
 	}
 	if a.rt.syncStore != nil {
-		if err := a.rt.syncStore.Delete(syncKeyName); err != nil {
-			a.rt.logger.Printf("Could not disconnect sync: removing the key: %v", err)
-			return &appcore.Refusal{Code: appcore.RefuseFailed}
-		}
-		if a.rt.syncStore.Kind() == secret.KindSystem {
-			if err := a.syncKeyFile().Delete(syncKeyName); err != nil {
-				a.rt.logger.Printf("Could not disconnect sync: removing the key's file: %v", err)
+		for _, item := range []string{syncKeyName, syncServerKeyName} {
+			if err := a.deleteSyncItem(item); err != nil {
+				a.rt.logger.Printf("Could not disconnect sync: removing the key: %v", err)
 				return &appcore.Refusal{Code: appcore.RefuseFailed}
 			}
 		}
@@ -447,6 +483,8 @@ func (a *app) syncFacts() (appcore.SyncFacts, []appcore.FolderFact, []appcore.Ev
 	facts := appcore.SyncFacts{
 		Connected: true,
 		EverOn:    everOn,
+		Server:    syncServerName(record.Account.Server),
+		ServerURL: record.Account.Server,
 		Username:  record.Account.Username,
 		FullName:  record.Account.FullName,
 		KeySuffix: record.Account.KeySuffix,
@@ -594,7 +632,9 @@ func (a *app) syncFacts() (appcore.SyncFacts, []appcore.FolderFact, []appcore.Ev
 		events = append(events, appcore.EventFact{ID: "syncKeyUnread:" + record.Account.ConnectedAt, Kind: appcore.WaitingSyncKeyRefused, Detail: appcore.SyncKeyUnreadable})
 	}
 	for _, session := range record.SyncSessions {
-		events = append(events, a.rt.syncConflicts.facts[session.ID]...)
+		if session.Server == record.Account.Server {
+			events = append(events, a.rt.syncConflicts.facts[session.ID]...)
+		}
 	}
 	return facts, folders, events, synced
 }
@@ -677,6 +717,9 @@ func (a *app) ownSyncRoots() []string {
 // syncWanted is C3's configure body: the whole wanted state. The service runs each
 // enabled session whose root is listed and stops every other one.
 type syncWanted struct {
+	// Server is where the sessions' accounts are. The service refuses the state
+	// while it holds a key for another server, as it does during a connect.
+	Server   string               `json:"server"`
 	DeviceID string               `json:"deviceId"`
 	Paused   bool                 `json:"paused"`
 	Sessions []config.SyncSession `json:"sessions"`
@@ -710,10 +753,11 @@ func (a *app) sendSyncWanted(skip ...string) {
 		a.rt.syncMu.Unlock()
 		return
 	}
-	body := syncWanted{DeviceID: record.DeviceID, Paused: record.Paused, Sessions: []config.SyncSession{}, Roots: []syncWantedRoot{}}
+	server := record.Account.Server
+	body := syncWanted{Server: syncServerAddress(server), DeviceID: record.DeviceID, Paused: record.Paused, Sessions: []config.SyncSession{}, Roots: []syncWantedRoot{}}
 	if record.KeyRefused == nil {
 		for _, session := range record.SyncSessions {
-			if !a.rt.syncBinding[session.ID] {
+			if session.Server == server && !a.rt.syncBinding[session.ID] {
 				body.Sessions = append(body.Sessions, session)
 			}
 		}
@@ -739,7 +783,7 @@ func (a *app) sendSyncWanted(skip ...string) {
 		}
 		return
 	}
-	if !answer.OK && answer.Error != "not-connected" {
+	if !answer.OK && answer.Error != "not-connected" && answer.Error != "other-server" {
 		a.rt.logger.Printf("The live-room service refused the sync state: %s", answer.Error)
 	}
 }
@@ -761,6 +805,13 @@ type syncReportRecord struct {
 func (a *app) takeSyncReport(report served.SyncReport) {
 	stop := false
 	a.rt.syncMu.Lock()
+	// A report made on another server's connection says nothing about this one: its
+	// account rows and its refused key belong there. Its events still happened.
+	if record, err := a.syncRecordLocked(); err == nil && record.Account != nil && report.Server != "" && report.Server != syncServerAddress(record.Account.Server) {
+		a.rt.syncMu.Unlock()
+		a.keepSyncHistory(report.Events)
+		return
+	}
 	rereadConflicts := conflictsChanged(a.rt.syncLast, a.rt.syncConflicts.facts, report)
 	keyRevoked := newlyKeyRevoked(a.rt.syncLast, report)
 	a.rt.syncLast = &report
@@ -868,7 +919,7 @@ func (a *app) reportedAccountRows(record *config.Sync, raw json.RawMessage) ([]c
 		a.rt.logger.Printf("A sync report's accounts did not read: %v", err)
 		return nil, false
 	}
-	rows := a.mergeAccountRows(record.Accounts, found)
+	rows := a.mergeAccountRows(record, found)
 	listed := make(map[string]bool, len(rows))
 	for _, row := range rows {
 		listed[row.FolderID] = true
@@ -904,6 +955,11 @@ func (a *app) setFolderSynced(folderID string, on bool) *appcore.Refusal {
 	}
 	found := false
 	for i := range record.SyncSessions {
+		// A folder of another server stays off: its account number means another
+		// account on the server this app is connected to.
+		if on && (record.Account == nil || record.SyncSessions[i].Server != record.Account.Server) {
+			continue
+		}
 		if record.SyncSessions[i].RootID == folderID {
 			record.SyncSessions[i].Enabled = on
 			found = true

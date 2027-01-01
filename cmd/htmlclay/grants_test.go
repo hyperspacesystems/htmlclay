@@ -173,6 +173,7 @@ func TestDashboardSyncConnectTakesTheKeyFromTheHiddenPrompt(t *testing.T) {
 	c, _ := grantDashboard(t)
 	type prompt struct{ title, message string }
 	prompts := make(chan prompt, 1)
+	c.app.rt.promptText = func(_, _, initial string) (string, bool, error) { return initial, true, nil }
 	c.app.rt.promptSecret = func(title, message string) (string, bool, error) {
 		prompts <- prompt{title, message}
 		return "", false, nil
@@ -285,6 +286,7 @@ func TestDashboardRelinkShowsTheHostsWarningBeforeItTakesADifferentFolder(t *tes
 func TestSyncConnectIsOfferedOnWindows(t *testing.T) {
 	c, _ := grantDashboard(t)
 	asked := make(chan struct{}, 1)
+	c.app.rt.promptText = func(_, _, initial string) (string, bool, error) { return initial, true, nil }
 	c.app.rt.promptSecret = func(string, string) (string, bool, error) {
 		asked <- struct{}{}
 		return "", false, nil

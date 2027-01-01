@@ -279,17 +279,7 @@ func (a *app) grantFlow(typ string, args grantArgs, raw map[string]any) func() {
 		}
 		return a.confirmedGrant(typ, raw, appcore.TextGrantDangerOn, appcore.TextGrantDangerOnYes)
 	case "sync.connect":
-		return func() {
-			key, ok, err := a.promptSecret(appcore.TextGrantConnectTitle, appcore.TextGrantConnectMessage)
-			if err != nil {
-				a.grantDialogFailed(typ, err)
-				return
-			}
-			if key = strings.TrimSpace(key); ok && key != "" {
-				raw["key"] = key
-				a.runGrant(typ, raw)
-			}
-		}
+		return a.grantConnect
 	}
 	return nil
 }
@@ -377,6 +367,41 @@ func (a *app) grantTeamFolder(folderID string, existing bool) {
 	a.grantRefused(typ, refusal)
 }
 
+// grantConnect is sync.connect: the person says which server and then types its
+// key, both in the host's own dialogs, so no page ever decides where a key goes.
+func (a *app) grantConnect() {
+	const typ = "sync.connect"
+	current := syncServerName(a.connectedSyncServer())
+	if current == "" {
+		current = hyperclayServerName
+	}
+	typed, ok, err := a.promptText(appcore.TextGrantConnectTitle, appcore.TextGrantConnectServer, current)
+	if err != nil {
+		a.grantDialogFailed(typ, err)
+		return
+	}
+	if !ok {
+		return
+	}
+	server, refusal := parseSyncServer(typed)
+	if refusal != nil {
+		a.grantRefused(typ, refusal)
+		return
+	}
+	message := appcore.TextGrantConnectMessage
+	if server != "" {
+		message = fmt.Sprintf(appcore.TextGrantConnectMessageServer, syncServerName(server))
+	}
+	key, ok, err := a.promptSecret(appcore.TextGrantConnectTitle, message)
+	if err != nil {
+		a.grantDialogFailed(typ, err)
+		return
+	}
+	if key = strings.TrimSpace(key); ok && key != "" {
+		a.runGrant(typ, map[string]any{"key": key, "server": server})
+	}
+}
+
 // customCommand splits a custom AI command and finds its program. A page's
 // request is checked with it before its question, and the effect checks again
 // when it runs.
@@ -438,6 +463,14 @@ func (a *app) workspacePickFolder() string {
 		return ""
 	}
 	return dir
+}
+
+// promptText asks for a value the person sees as they type, through the runtime seam.
+func (a *app) promptText(title, message, initial string) (string, bool, error) {
+	if a.rt.promptText != nil {
+		return a.rt.promptText(title, message, initial)
+	}
+	return a.dialogs().promptText(title, message, initial)
 }
 
 // promptSecret asks for a value the screen must not show, through the runtime seam.

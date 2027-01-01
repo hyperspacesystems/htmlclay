@@ -7,10 +7,16 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 )
 
-// SyncVersion is the only sync.json shape this build reads or writes.
+// SyncVersion is sync.json's shape while everything in it is on hyperclay.com.
 const SyncVersion = 1
+
+// SyncVersionServers is the shape once an account, a row or a session is on
+// another server. A build that does not know the server fields would read account
+// 5 of another server as account 5 of hyperclay.com, so it must refuse the file.
+const SyncVersionServers = 2
 
 // syncNotifiedCap keeps the newest notice ids, so a held conflict is not
 // notified again after a restart and the list cannot grow without bound.
@@ -41,6 +47,9 @@ type Sync struct {
 // SyncAccount is the connected account. KeySuffix is the key's last four
 // characters, so a screen can tell two keys apart without holding either.
 type SyncAccount struct {
+	// Server is the server's origin, or "" for hyperclay.com. An account number
+	// means something only together with its server.
+	Server      string `json:"server,omitempty"`
 	ActorID     int64  `json:"actorId"`
 	Username    string `json:"username"`
 	FullName    string `json:"fullName"`
@@ -57,6 +66,8 @@ type SyncKeyRefused struct {
 // SyncAccountRow is one account or team from the last discovery answer.
 // FolderID is given the first time the row is seen and kept after.
 type SyncAccountRow struct {
+	// Server is SyncAccount.Server's, for this row.
+	Server      string          `json:"server,omitempty"`
 	AccountID   int64           `json:"accountId"`
 	Kind        string          `json:"kind"`
 	Username    string          `json:"username"`
@@ -76,7 +87,10 @@ type SyncAccountSync struct {
 // Hyperclay Local's settings.json syncSessions row; Enabled false is "Stop
 // syncing this folder", which keeps the row so the folder's marker stays known.
 type SyncSession struct {
-	ID            string            `json:"id"`
+	ID string `json:"id"`
+	// Server is the server AccountID is on, "" for hyperclay.com. The session
+	// runs only while this app is connected to that server.
+	Server        string            `json:"server,omitempty"`
 	RootID        string            `json:"rootId"`
 	AccountID     int64             `json:"accountId"`
 	Kind          string            `json:"kind"`
@@ -84,8 +98,9 @@ type SyncSession struct {
 	Paused        *SyncPause        `json:"paused"`
 	LegacyMetaDir *string           `json:"legacyMetaDir"`
 	Enabled       bool              `json:"enabled"`
-	// OffAtDisconnect is the person (actor id) who disconnected while this row
-	// was syncing: when that same person connects again, the row turns back on.
+	// OffAtDisconnect is the person (actor id on Server) who disconnected, or
+	// connected to another server, while this row was syncing: when that same
+	// person connects to Server again, the row turns back on.
 	// Another person's key never turns it on.
 	OffAtDisconnect int64 `json:"offAtDisconnect,omitempty"`
 	// AgentFolders are the folders inside a personal session's folder switched
@@ -136,7 +151,7 @@ func LoadSync(dir string) (*Sync, error) {
 	if err := json.Unmarshal(data, &probe); err != nil {
 		return nil, fmt.Errorf("sync.json: %w", err)
 	}
-	if probe.V != SyncVersion {
+	if probe.V != SyncVersion && probe.V != SyncVersionServers {
 		return nil, fmt.Errorf("%w (v %d)", ErrSyncVersion, probe.V)
 	}
 	s := &Sync{}
@@ -145,6 +160,13 @@ func LoadSync(dir string) (*Sync, error) {
 	}
 	s.path = path
 	return s, nil
+}
+
+// namesServer reports whether anything here is on a server other than hyperclay.com.
+func (s *Sync) namesServer() bool {
+	return (s.Account != nil && s.Account.Server != "") ||
+		slices.ContainsFunc(s.Accounts, func(row SyncAccountRow) bool { return row.Server != "" }) ||
+		slices.ContainsFunc(s.SyncSessions, func(row SyncSession) bool { return row.Server != "" })
 }
 
 // Save writes the record through a temporary file and a rename, readable only by
@@ -164,6 +186,10 @@ func (s *Sync) Save() error {
 	}
 	if s.Notified == nil {
 		s.Notified = []string{}
+	}
+	s.V = SyncVersion
+	if s.namesServer() {
+		s.V = SyncVersionServers
 	}
 	data, err := json.MarshalIndent(s, "", "  ")
 	if err != nil {

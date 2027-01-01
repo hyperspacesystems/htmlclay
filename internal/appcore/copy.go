@@ -297,6 +297,12 @@ var RefusalText = map[string]string{
 	RefuseCommandInvalid:  "Enter a command to run, and make sure every quotation mark is closed.",
 	RefuseCommandNotFound: "Could not find “%s” on this Mac. Enter a full file path or a command installed on your system.",
 	RefuseNotOnThisSystem: "Change this setting in the Hyperclay Desktop app window instead.",
+
+	// placeholder for Carbon: refusal when the server typed in Connect is not a usable address, max 140 chars
+	RefuseSyncServerAddress: "That isn't a server address. Enter a name such as acme.com. Only https addresses work.",
+
+	// placeholder for Carbon: refusal when another kind of site answers at the server typed in Connect, %s its address, max 140 chars
+	RefuseSyncServerUnknown: "%s does not answer as a Hyperclay server. Check the address and try again.",
 }
 
 // ForSystem swaps the Mac's words in text for goos's: "this Mac" becomes "this
@@ -309,6 +315,32 @@ func ForSystem(text, goos string) string {
 		return strings.NewReplacer("another app on this Mac", "another program on this computer", "this Mac", "this computer", "your Mac", "your computer", "in Finder", "in your file manager").Replace(text)
 	}
 	return text
+}
+
+// The sentences of a connection to a server other than hyperclay.com.
+const (
+	// placeholder for Carbon: CLI success on another server, %s username, %s server address, max 80 chars
+	TextSyncConnectedAsOn = "Connected as %s on %s"
+	// placeholder for Carbon: dialog asking which server to connect to, filled in with hyperclay.com, Windows and Linux
+	TextGrantConnectServer = "Which server do you want to connect to?\n\nKeep hyperclay.com unless you run Hyperclay on your own server."
+	// placeholder for Carbon: the key dialog for another server, %s its address
+	TextGrantConnectMessageServer = "Paste your sync key (starts with hcsk_) from %s/sync-keys.\n\nNothing syncs until you pick a folder."
+)
+
+// OnServer writes text for the server it is about: "Hyperclay" and "hyperclay.com"
+// become server, and the app's own names stay. An empty server is hyperclay.com,
+// whose sentences are written out. The Mac app (Strings.onServer) and the
+// dashboard (onServer in strings.ts) apply the same rule.
+func OnServer(text, server string) string {
+	if server == "" {
+		return text
+	}
+	return strings.NewReplacer(
+		"Hyperclay Desktop", "Hyperclay Desktop",
+		"Hyperclay Local", "Hyperclay Local",
+		"hyperclay.com", server,
+		"Hyperclay", server,
+	).Replace(text)
 }
 
 // RefusalMessage fills in RefusalText for r.
@@ -324,7 +356,7 @@ func RefusalMessage(r *Refusal) string {
 		return r.Code
 	}
 	if !strings.Contains(text, "%s") {
-		return ForSystem(text, runtime.GOOS)
+		return ForSystem(OnServer(text, r.Server), runtime.GOOS)
 	}
 	other := r.OtherName
 	if other == "" {

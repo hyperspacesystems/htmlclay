@@ -207,6 +207,8 @@ type appRuntime struct {
 	// prompt a dashboard grant shows. Production leaves them nil.
 	selectFile   func(prompt string) (string, bool, error)
 	promptSecret func(title, message string) (string, bool, error)
+	// promptText overrides the visible text prompt, which starts filled in.
+	promptText func(title, message, initial string) (string, bool, error)
 	// copyText overrides the clipboard, so no test writes to the clipboard the
 	// person is using.
 	copyText func(text string) error

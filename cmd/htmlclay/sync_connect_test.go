@@ -355,7 +355,7 @@ func TestM4SyncKeyFileCopy(t *testing.T) {
 	if err := file.Set(syncKeyName, connectKeyOne); err != nil {
 		t.Fatal(err)
 	}
-	if key, ok := a.readSyncKey(); !ok || key != connectKeyOne {
+	if key, ok := a.readSyncKeyFor(""); !ok || key != connectKeyOne {
 		t.Fatalf("the file's key did not read: %q %v", key, ok)
 	}
 	if refusal := connectThroughDo(t, a, "c1", "", connectKeyOne); refusal != nil {
@@ -373,7 +373,7 @@ func TestM4SyncKeyFileCopy(t *testing.T) {
 	if _, found, _ := file.Get(syncKeyName); found {
 		t.Fatal("Disconnect left the key in its file")
 	}
-	if _, ok := a.readSyncKey(); ok {
+	if _, ok := a.readSyncKeyFor(""); ok {
 		t.Fatal("a key still reads after Disconnect")
 	}
 }

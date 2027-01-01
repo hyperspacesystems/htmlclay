@@ -8,6 +8,8 @@ import (
 // SyncReport is C4's POST /v1/sync/report: the service's sessions, the events since
 // the last acknowledged report, and whether the server refused the key.
 type SyncReport struct {
+	// Server is the address the service held a key for when it made the report.
+	Server     string              `json:"server"`
 	Seq        int64               `json:"seq"`
 	Sessions   []SyncSessionReport `json:"sessions"`
 	KeyRefused bool                `json:"keyRefused"`

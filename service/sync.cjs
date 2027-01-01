@@ -251,7 +251,7 @@ function createSync({ gate, service = null, dataDir = null }) {
       record: changedRows.get(entry.sessionId) || rows.get(entry.sessionId) || null,
     })) : [];
   }
-  const state = () => ({ sessions: sessionsNow(), keyRefused, accounts, agent: agent ? agent.report() : null });
+  const state = () => ({ server: held ? held.serverOrigin : null, sessions: sessionsNow(), keyRefused, accounts, agent: agent ? agent.report() : null });
   const reporter = service ? createReporter({
     send: (report) => service.goCall('POST', '/v1/sync/report', report),
     state,
@@ -304,6 +304,11 @@ function createSync({ gate, service = null, dataDir = null }) {
       });
     }
   }
+
+  // otherServer is true for a state Go meant for another server than the one the
+  // key is held for. Account 5 there is not account 5 here, so nothing of it runs.
+  // It happens while Go checks a key for another server.
+  const otherServer = (body) => Boolean(body) && body.server !== undefined && serverOrigin(body.server) !== held.serverOrigin;
 
   async function accountById(accountId) {
     let answer;
@@ -373,7 +378,10 @@ function createSync({ gate, service = null, dataDir = null }) {
       // stops them all; Go's next configure starts the wanted sessions on it, so no
       // engine keeps writing to the previous key's account.
       if (held && (held.serverOrigin !== origin || held.key !== message.key)) await stopAll();
-      if (!held || held.key !== message.key) keyRefused = false;
+      if (!held || held.serverOrigin !== origin || held.key !== message.key) {
+        keyRefused = false;
+        accounts = null;
+      }
       held = { key: message.key, serverOrigin: origin };
       gate.hold(origin);
       return 'SYNC KEY HELD';
@@ -387,6 +395,7 @@ function createSync({ gate, service = null, dataDir = null }) {
     async configure(body) {
       if (!held) return { ok: false, error: 'not-connected' };
       if (!service || !dataDir) return { ok: false, error: 'not-ready' };
+      if (otherServer(body)) return { ok: false, error: 'other-server' };
       if (!body || !Array.isArray(body.sessions) || !Array.isArray(body.roots)) return { ok: false, error: 'bad-request' };
       const roots = new Map(body.roots.filter((root) => root && typeof root.id === 'string' && typeof root.path === 'string')
         .map((root) => [root.id, root]));
@@ -422,6 +431,7 @@ function createSync({ gate, service = null, dataDir = null }) {
     // preview is C3's count of what a first download of one account would bring.
     async preview(body) {
       if (!held) return { ok: false, error: 'not-connected' };
+      if (otherServer(body)) return { ok: false, error: 'other-server' };
       if (!body || !Number.isInteger(body.accountId)) return { ok: false, error: 'bad-request' };
       const found = await accountById(body.accountId);
       if (found.error) return { ok: false, error: found.error };
@@ -451,6 +461,7 @@ function createSync({ gate, service = null, dataDir = null }) {
     async bind(body) {
       if (!held) return { ok: false, error: 'not-connected', resumable: false };
       if (!service || !dataDir) return { ok: false, error: 'not-ready', resumable: false };
+      if (otherServer(body)) return { ok: false, error: 'other-server', resumable: false };
       const session = body && body.session;
       const root = body && body.root;
       const mode = body && body.mode;
@@ -570,9 +581,19 @@ async function discover(held) {
   } catch (error) {
     const status = error && error.statusCode;
     if (status === 401 || status === 403) return { ok: false, code: 'key-refused', status };
+    // A redirect (the gate follows none), a page that is not JSON, or a refusal of
+    // the route itself: something answers here, and it is not a Hyperclay server.
+    const redirected = /redirect/i.test((error && error.cause && error.cause.message) || '');
+    if (redirected || error instanceof SyntaxError || (status >= 400 && status < 500 && status !== 408 && status !== 429)) {
+      return { ok: false, code: 'not-hyperclay', ...(status ? { status } : {}) };
+    }
     return { ok: false, code: 'offline', ...(status ? { status } : {}) };
   }
-  const features = (answer && answer.features) || {};
+  if (!answer || typeof answer !== 'object' || !answer.features || typeof answer.features !== 'object') return { ok: false, code: 'not-hyperclay' };
+  // getAccounts answers a 404 this way: a server from before discovery, or no
+  // Hyperclay server at all. Go knows which of the two the address can be.
+  if (answer.success === false && answer.protocol === undefined) return { ok: false, code: 'server-update-required', status: 404 };
+  const features = answer.features;
   if (!REQUIRED_FEATURES.every((name) => features[name] === true) || !(answer.protocol >= 2)) {
     return { ok: false, code: 'server-update-required' };
   }

@@ -9,7 +9,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"strconv"
 	"time"
 
 	"github.com/panphora/htmlclay/internal/appcore"
@@ -31,6 +30,7 @@ type syncBindAnswer struct {
 }
 
 type syncBindRequest struct {
+	Server   string             `json:"server"`
 	DeviceID string             `json:"deviceId"`
 	Session  config.SyncSession `json:"session"`
 	Root     syncWantedRoot     `json:"root"`
@@ -115,7 +115,7 @@ func (a *app) setUpSyncFolder(e appcore.Effect) *appcore.Refusal {
 	// Syncing into files already there waits until the person has seen what it
 	// will do (8.21): until then nothing is trusted, served or bound.
 	if e.Existing && !e.Confirmed {
-		counts, refusal := a.previewExisting(row.AccountID, resolved)
+		counts, refusal := a.previewExisting(row, resolved)
 		if refusal != nil {
 			return refusal
 		}
@@ -130,7 +130,7 @@ func (a *app) setUpSyncFolder(e appcore.Effect) *appcore.Refusal {
 			Path:     resolved,
 			Identity: identity,
 			Kind:     config.TeamFolderKindTeam,
-			Key:      strconv.FormatInt(row.AccountID, 10),
+			Key:      syncAccountKey(row.Server, row.AccountID),
 		}); err != nil {
 			a.rt.logger.Printf("Could not mark %s as a team folder: %v", resolved, err)
 			return &appcore.Refusal{Code: appcore.RefuseFailed, SubjectID: e.FolderID}
@@ -154,6 +154,7 @@ func (a *app) setUpSyncFolder(e appcore.Effect) *appcore.Refusal {
 
 	session := config.SyncSession{
 		ID:        newSyncSessionID(),
+		Server:    row.Server,
 		RootID:    row.FolderID,
 		AccountID: row.AccountID,
 		Kind:      row.Kind,
@@ -183,7 +184,7 @@ func (a *app) setUpSyncFolder(e appcore.Effect) *appcore.Refusal {
 	if e.Existing {
 		mode = "existing"
 	}
-	request := syncBindRequest{DeviceID: deviceID, Session: session, Root: syncWantedRoot{ID: entry.ID, Path: entry.Path}, Mode: mode, madeTrust: madeTrust}
+	request := syncBindRequest{Server: syncServerAddress(row.Server), DeviceID: deviceID, Session: session, Root: syncWantedRoot{ID: entry.ID, Path: entry.Path}, Mode: mode, madeTrust: madeTrust}
 	a.rt.syncBinds.Add(1)
 	go a.runSyncBind(request)
 	return nil
@@ -213,13 +214,14 @@ func (a *app) undoSetUp(folderID, path string, madeTrust bool) {
 
 // previewExisting asks the service what syncing account into the folder at path
 // would do. It reads the folder and the server and writes nothing.
-func (a *app) previewExisting(accountID int64, path string) (*appcore.SyncCounts, *appcore.Refusal) {
+func (a *app) previewExisting(row config.SyncAccountRow, path string) (*appcore.SyncCounts, *appcore.Refusal) {
 	ctx, cancel := context.WithTimeout(context.Background(), syncCallTimeout)
 	defer cancel()
 	body := struct {
+		Server    string         `json:"server"`
 		AccountID int64          `json:"accountId"`
 		Root      syncWantedRoot `json:"root"`
-	}{AccountID: accountID, Root: syncWantedRoot{Path: path}}
+	}{Server: syncServerAddress(row.Server), AccountID: row.AccountID, Root: syncWantedRoot{Path: path}}
 	var answer struct {
 		OK    bool   `json:"ok"`
 		Error string `json:"error"`
@@ -231,7 +233,7 @@ func (a *app) previewExisting(accountID int64, path string) (*appcore.SyncCounts
 	}
 	if !answer.OK {
 		if answer.Error == "offline" {
-			return nil, &appcore.Refusal{Code: appcore.RefuseSyncOffline}
+			return nil, &appcore.Refusal{Code: appcore.RefuseSyncOffline, Server: syncServerName(row.Server)}
 		}
 		a.rt.logger.Printf("Could not count what syncing %s would do: %s", path, answer.Error)
 		return nil, &appcore.Refusal{Code: appcore.RefuseFailed}

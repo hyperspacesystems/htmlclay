@@ -142,7 +142,7 @@ func (a *app) moveConnected() bool {
 	a.rt.syncMu.Lock()
 	defer a.rt.syncMu.Unlock()
 	record, err := a.syncRecordLocked()
-	return err == nil && record.Account != nil && record.KeyRefused == nil
+	return err == nil && record.Account != nil && record.Account.Server == "" && record.KeyRefused == nil
 }
 
 // quitLocal asks Hyperclay Local to quit, the way its own Quit does, and waits
@@ -478,7 +478,7 @@ func (a *app) moveAccount(session localimport.Session) (row config.SyncAccountRo
 	a.rt.syncMu.Lock()
 	defer a.rt.syncMu.Unlock()
 	record, err := a.syncRecordLocked()
-	if err != nil || record.Account == nil || record.KeyRefused != nil {
+	if err != nil || record.Account == nil || record.Account.Server != "" || record.KeyRefused != nil {
 		return row, false, false, false, false
 	}
 	connected = true
@@ -496,7 +496,11 @@ func (a *app) moveAccount(session localimport.Session) (row config.SyncAccountRo
 // moveRowIn answers the account row a Local session syncs. A personal session
 // from before Local's version 2 has no account id: it is the connected person's
 // own account, as Local's own lookup answers it.
+// Local synced with hyperclay.com alone, so no row of another server is its.
 func moveRowIn(record *config.Sync, session localimport.Session) (config.SyncAccountRow, bool) {
+	if record.Account == nil || record.Account.Server != "" {
+		return config.SyncAccountRow{}, false
+	}
 	for _, candidate := range record.Accounts {
 		if session.AccountID != 0 && candidate.AccountID == session.AccountID {
 			return candidate, true

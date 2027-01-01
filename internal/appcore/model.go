@@ -587,7 +587,11 @@ type Counts struct {
 }
 
 type SyncState struct {
-	Connected      bool       `json:"connected"`
+	Connected bool `json:"connected"`
+	// Server is the connected server's address as a sentence names it ("acme.com")
+	// and ServerURL its origin. Both are absent for hyperclay.com.
+	Server         string     `json:"server,omitempty"`
+	ServerURL      string     `json:"serverURL,omitempty"`
 	Username       string     `json:"username"`
 	KeySuffix      string     `json:"keySuffix"`
 	Paused         bool       `json:"paused"`

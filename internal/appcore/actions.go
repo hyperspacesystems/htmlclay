@@ -247,7 +247,9 @@ type Effect struct {
 	Route    string   `json:"route,omitempty"`
 	Pane     string   `json:"pane,omitempty"`
 	Username string   `json:"username,omitempty"`
-	Force    bool     `json:"force,omitempty"`
+	// Server is sync.connect's server as the person typed it, "" for hyperclay.com.
+	Server string `json:"server,omitempty"`
+	Force  bool   `json:"force,omitempty"`
 	// Existing is folder.setUpTeam syncing into a folder that already has files;
 	// Confirmed is the person having seen what that will do.
 	Existing  bool `json:"existing,omitempty"`
@@ -294,6 +296,7 @@ type actionArgs struct {
 	Answer      string          `json:"answer"`
 	Text        string          `json:"text"`
 	Username    string          `json:"username"`
+	Server      string          `json:"server"`
 	FolderIDs   []string        `json:"folderIDs"`
 	Destination string          `json:"destination"`
 	Existing    bool            `json:"existing"`
@@ -857,7 +860,7 @@ func Plan(f Facts, a Action) ([]Effect, *Refusal) {
 		if args.Key == "" {
 			return bad("key")
 		}
-		return one(Effect{Type: a.Type, Username: args.Username, Key: args.Key})
+		return one(Effect{Type: a.Type, Username: args.Username, Key: args.Key, Server: args.Server})
 	case "folder.setUpTeam":
 		ff, refusal := folderArg(f, args.ID)
 		if refusal != nil {

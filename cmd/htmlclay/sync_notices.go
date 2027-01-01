@@ -175,7 +175,7 @@ func addedTeams(before, after []config.SyncAccountRow) []shellapi.Notice {
 			name = row.Username
 		}
 		folder := row.FolderID
-		notices = append(notices, shellapi.Notice{ID: fmt.Sprintf("addedToTeam:%d", row.AccountID), Kind: noticeAddedToTeam, FolderID: &folder, Name: name})
+		notices = append(notices, shellapi.Notice{ID: "addedToTeam:" + syncAccountKey(row.Server, row.AccountID), Kind: noticeAddedToTeam, FolderID: &folder, Name: name})
 	}
 	return notices
 }

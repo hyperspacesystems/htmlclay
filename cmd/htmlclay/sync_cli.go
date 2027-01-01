@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/panphora/htmlclay/internal/appcore"
@@ -20,7 +21,7 @@ import (
 // codes. connect reads the key from stdin, never from an argument, so it never
 // shows in a process list or a shell history. status reads sync.json itself, so
 // it answers whether or not the app is running.
-const syncUsage = "usage: hyperclay sync status | connect [username] | disconnect | pause | resume | setup <username> <folder> [--existing]\n" +
+const syncUsage = "usage: hyperclay sync status | connect [username] [--server <address>] | disconnect | pause | resume | setup <username> <folder> [--existing]\n" +
 	"hyperclay sync connect reads the sync key from stdin."
 
 func syncDispatch(argv []string) (int, bool) {
@@ -44,19 +45,22 @@ func runSync(si platform.SingleInstance, configDir string, args []string, stdin 
 		return syncStatus(configDir, stdout, stderr)
 	}
 	switch {
-	case args[0] == "connect" && len(args) <= 1+1:
-		if len(args) == 2 && syncKeyShape.MatchString(strings.TrimSpace(args[1])) {
+	case args[0] == "connect":
+		if slices.ContainsFunc(args[1:], func(arg string) bool { return syncKeyShape.MatchString(strings.TrimSpace(arg)) }) {
 			fmt.Fprintln(stderr, appcore.TextSyncKeyNoArgument)
 			return serveExitUsage
 		}
-		username := "-"
-		if len(args) == 2 {
-			username = strings.TrimPrefix(args[1], "@")
-			if username == "" || strings.ContainsAny(username, " \t") {
-				fmt.Fprintln(stderr, syncUsage)
-				return serveExitUsage
-			}
+		username, typed, ok := syncConnectArgs(args[1:])
+		if !ok {
+			fmt.Fprintln(stderr, syncUsage)
+			return serveExitUsage
 		}
+		server, refusal := parseSyncServer(typed)
+		if refusal != nil {
+			fmt.Fprintln(stdout, appcore.RefusalMessage(refusal))
+			return serveExitRefused
+		}
+		frame := "sync-connect " + username
 		key, err := readSyncKey(stdin, stderr)
 		if err != nil {
 			fmt.Fprintf(stderr, "hyperclay sync connect: reading the key: %v\n", err)
@@ -66,17 +70,56 @@ func runSync(si platform.SingleInstance, configDir string, args []string, stdin 
 			fmt.Fprintln(stdout, appcore.RefusalMessage(&appcore.Refusal{Code: appcore.RefuseSyncKeyShape}))
 			return serveExitRefused
 		}
-		return sendInstanceFrame(si, "sync-connect "+username+" "+key, "sync", stdout, stderr)
+		frame += " " + key
+		if server != "" {
+			frame += " " + server
+		}
+		return sendInstanceFrame(si, frame, "sync", stdout, stderr)
 	case len(args) == 1 && (args[0] == "disconnect" || args[0] == "pause" || args[0] == "resume"):
 		return sendInstanceFrame(si, "sync-"+args[0], "sync", stdout, stderr)
-	case args[0] == "connect":
-		fmt.Fprintln(stderr, appcore.TextSyncKeyNoArgument)
-		return serveExitUsage
 	case args[0] == "setup" && (len(args) == 3 || (len(args) == 4 && args[3] == "--existing")):
 		return syncSetup(si, strings.TrimPrefix(args[1], "@"), args[2], len(args) == 4, stdin, stdout, stderr)
 	}
 	fmt.Fprintln(stderr, syncUsage)
 	return serveExitUsage
+}
+
+// syncConnectArgs reads connect's arguments: a username, "-" when there is none,
+// and the server as typed.
+func syncConnectArgs(args []string) (username, server string, ok bool) {
+	username = "-"
+	for i := 0; i < len(args); i++ {
+		value, inline := strings.CutPrefix(args[i], "--server=")
+		switch {
+		case inline || args[i] == "--server":
+			if !inline {
+				if i++; i == len(args) {
+					return "", "", false
+				}
+				value = args[i]
+			}
+			if strings.TrimSpace(value) == "" || server != "" {
+				return "", "", false
+			}
+			server = value
+		case username != "-" || strings.HasPrefix(args[i], "-"):
+			return "", "", false
+		default:
+			username = strings.TrimPrefix(args[i], "@")
+			if username == "" || strings.ContainsAny(username, " \t") {
+				return "", "", false
+			}
+		}
+	}
+	return username, server, true
+}
+
+// syncConnectedText is who is connected and, when it is not hyperclay.com, where.
+func syncConnectedText(username, server string) string {
+	if server == "" {
+		return fmt.Sprintf(appcore.TextSyncConnectedAs, username)
+	}
+	return fmt.Sprintf(appcore.TextSyncConnectedAsOn, username, server)
 }
 
 // syncSetup is hyperclay sync setup: it prints what the first sync would do, asks,
@@ -141,7 +184,7 @@ func syncStatus(configDir string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stdout, appcore.TextSyncNotConnected)
 		return serveExitOK
 	}
-	fmt.Fprintf(stdout, appcore.TextSyncConnectedAs+" (key ending %s)\n", record.Account.Username, record.Account.KeySuffix)
+	fmt.Fprintf(stdout, "%s (key ending %s)\n", syncConnectedText(record.Account.Username, syncServerName(record.Account.Server)), record.Account.KeySuffix)
 	if record.Paused {
 		fmt.Fprintln(stdout, appcore.TextSyncPausedLine)
 	} else {
@@ -149,7 +192,7 @@ func syncStatus(configDir string, stdout, stderr io.Writer) int {
 	}
 	syncing := make(map[int64]bool, len(record.SyncSessions))
 	for _, session := range record.SyncSessions {
-		if session.Enabled {
+		if session.Enabled && session.Server == record.Account.Server {
 			syncing[session.AccountID] = true
 		}
 	}
@@ -173,16 +216,21 @@ func (a *app) handleSyncCommand(verb string, fields []string) string {
 	var done string
 	switch verb {
 	case "sync-connect":
-		if len(fields) != 2 {
+		if len(fields) != 2 && len(fields) != 3 {
 			return "refused unknown command"
+		}
+		server := ""
+		if len(fields) == 3 {
+			server = fields[2]
 		}
 		username := fields[0]
 		if username == "-" {
 			username = ""
 		}
-		refusal = a.trayDo("sync.connect", map[string]any{"username": username, "key": fields[1]})
+		refusal = a.trayDo("sync.connect", map[string]any{"username": username, "key": fields[1], "server": server})
 		if refusal == nil {
-			done = fmt.Sprintf(appcore.TextSyncConnectedAs, a.snapshot().Sync.Username)
+			sync := a.snapshot().Sync
+			done = syncConnectedText(sync.Username, sync.Server)
 		}
 	case "sync-disconnect", "sync-pause", "sync-resume":
 		if len(fields) != 0 {
@@ -246,7 +294,7 @@ func (a *app) syncSetupPreview(row config.SyncAccountRow, path string, existing 
 		return "", &appcore.Refusal{Code: appcore.RefuseServiceNeeded}
 	}
 	if existing {
-		counts, refusal := a.previewExisting(row.AccountID, path)
+		counts, refusal := a.previewExisting(row, path)
 		if refusal != nil {
 			return "", refusal
 		}
@@ -264,11 +312,12 @@ func (a *app) syncSetupPreview(row config.SyncAccountRow, path string, existing 
 		Bytes int64  `json:"bytes"`
 	}
 	body := struct {
-		AccountID int64 `json:"accountId"`
-	}{AccountID: row.AccountID}
+		Server    string `json:"server"`
+		AccountID int64  `json:"accountId"`
+	}{Server: syncServerAddress(row.Server), AccountID: row.AccountID}
 	if err := a.served.CallService(ctx, "/sync/v1/preview", body, &answer); err != nil || !answer.OK {
 		if answer.Error == "offline" {
-			return "", &appcore.Refusal{Code: appcore.RefuseSyncOffline}
+			return "", &appcore.Refusal{Code: appcore.RefuseSyncOffline, Server: syncServerName(row.Server)}
 		}
 		return "", &appcore.Refusal{Code: appcore.RefuseFailed}
 	}

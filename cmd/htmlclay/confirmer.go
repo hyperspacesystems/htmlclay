@@ -83,6 +83,13 @@ func (d platformDialogs) selectFolder(prompt string) (string, bool, error) {
 	return platform.SelectFolder(prompt)
 }
 
+func (d platformDialogs) promptText(title, message, initial string) (string, bool, error) {
+	if d.attempt("prompt-text") {
+		return "", false, nil
+	}
+	return platform.PromptName(title, message, initial)
+}
+
 func (d platformDialogs) promptSecret(title, message string) (string, bool, error) {
 	if d.attempt("prompt-secret") {
 		return "", false, nil

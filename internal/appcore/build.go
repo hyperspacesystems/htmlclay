@@ -230,6 +230,8 @@ func folderState(f FolderFact) string {
 func syncState(f SyncFacts) SyncState {
 	return SyncState{
 		Connected:      f.Connected,
+		Server:         f.Server,
+		ServerURL:      f.ServerURL,
 		Username:       f.Username,
 		KeySuffix:      f.KeySuffix,
 		Paused:         f.Paused,

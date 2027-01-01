@@ -26,6 +26,11 @@ function fakeServer(t) {
       case 'partial': return json(200, { protocol: 2, features: { ...FEATURES, completeInventory: false }, actor: { id: 12, username: 'maya' }, accounts: [] });
       case 'garbled': return json(200, { protocol: 2, features: FEATURES, actor: { username: 'maya' } });
       case '500': return json(500, { msg: 'down' });
+      case 'page': res.writeHead(200, { 'content-type': 'text/html' }); return res.end('<!doctype html><h1>Welcome</h1>');
+      case 'other-json': return json(200, { ok: true });
+      case 'null': return json(200, null);
+      case '405': return json(405, { msg: 'method' });
+      case 'redirect': res.writeHead(302, { location: '/login' }); return res.end();
       default: throw new Error(state.mode);
     }
   });
@@ -60,10 +65,22 @@ test('a refused key says so', async (t) => {
 
 test('an old or partly updated server needs an update', async (t) => {
   const { server, sync } = await connected(t);
-  for (const mode of ['old-server', 'partial']) {
+  server.state.mode = 'partial';
+  assert.deepEqual(await sync.discover(), { ok: false, code: 'server-update-required' });
+  // 404 is said too: at an address a person typed it can be any website.
+  server.state.mode = 'old-server';
+  assert.deepEqual(await sync.discover(), { ok: false, code: 'server-update-required', status: 404 });
+});
+
+test('something else at the address is no Hyperclay server, and a redirect is not followed', async (t) => {
+  const { server, sync } = await connected(t);
+  for (const mode of ['page', 'other-json', 'null', 'redirect']) {
     server.state.mode = mode;
-    assert.deepEqual(await sync.discover(), { ok: false, code: 'server-update-required' }, mode);
+    assert.deepEqual(await sync.discover(), { ok: false, code: 'not-hyperclay' }, mode);
   }
+  server.state.mode = '405';
+  assert.deepEqual(await sync.discover(), { ok: false, code: 'not-hyperclay', status: 405 });
+  assert.deepEqual([...new Set(server.state.seen.map((r) => r.path))], ['/_/sync/accounts']);
 });
 
 test('a garbled answer and a server error', async (t) => {

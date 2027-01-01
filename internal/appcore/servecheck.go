@@ -17,6 +17,9 @@ type Refusal struct {
 	OtherName string
 	// Field names the argument at fault, for a form to mark ("name", "path").
 	Field string
+	// Server is the server the refusal is about when it is not hyperclay.com: the
+	// sentence then names it (OnServer).
+	Server string
 	// SubjectID is the folder, program or request the refusal is about.
 	SubjectID string
 	// Documents names the documents a refusal is about, as "<served name>/<file>"
@@ -86,6 +89,10 @@ const (
 	RefuseSyncWrongAccount = "sync-wrong-account"
 	RefuseSyncOffline      = "sync-offline"
 	RefuseSyncServerUpdate = "sync-server-update"
+	// RefuseSyncServerAddress is a server that is no address a key may be sent to,
+	// and RefuseSyncServerUnknown an address where something else answers.
+	RefuseSyncServerAddress = "sync-server-address"
+	RefuseSyncServerUnknown = "sync-server-unknown"
 	// RefuseSyncFolderNotEmpty is a team's first sync into a folder that has files.
 	RefuseSyncFolderNotEmpty = "sync-folder-not-empty"
 	// RefuseSyncFolderInUse is a set-up into a folder Hyperclay Desktop already has
