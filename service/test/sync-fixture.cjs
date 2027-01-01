@@ -9,6 +9,7 @@ const path = require('node:path');
 const assert = require('node:assert/strict');
 const { createHash, randomBytes } = require('node:crypto');
 const { GO_EPOCH, call: rawCall } = require('./harness.cjs');
+const { isPageName } = require('../local/src/page-name.js');
 
 // Go's calls carry both epochs (C3).
 const call = (s, method, pathname, options = {}) => rawCall(s, method, pathname, { ...options, headers: { 'x-trial-epoch': GO_EPOCH, 'x-trial-peer-epoch': s.ready.epoch } });
@@ -75,7 +76,7 @@ function recordingGo(t, folders, { consult = false, deadlineMs = 2000 } = {}) {
     consultId: randomBytes(16).toString('hex'), opId: body.opId, opHandle: body.opHandle ?? null,
     root: body.root, name, canonicalPath, lane, origin: body.kind,
   });
-  const isDocument = (name) => /\.(html|htmlclay)$/i.test(name);
+  const isDocument = (name) => isPageName(name);
   const answer = async (method, url, body) => {
     const { pathname, searchParams } = new URL(url, 'http://go');
     if (pathname === '/v1/unconfirmed') return { documents: [] };

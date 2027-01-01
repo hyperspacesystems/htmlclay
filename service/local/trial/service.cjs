@@ -19,6 +19,7 @@ const { randomBytes, timingSafeEqual } = require('crypto');
 const { isUtf8 } = require('buffer');
 const { AsyncLocalStorage } = require('async_hooks');
 
+const { isPageName, withoutEnding } = require('../src/page-name.js');
 const { createLocalAuthority, normCanonical } = require('../src/main/local-authority.js');
 const { createOrderedRoomHost } = require('../src/main/ordered-rooms.js');
 const { createLocalCheckpoint } = require('../src/main/local-checkpoint.js');
@@ -117,7 +118,7 @@ function snapshotReader(root, body) {
   const current = body.current ?? null;
   const document = path.resolve(body.canonicalPath);
   const sidecar = path.resolve(root.path, '.hyperclay', 'blockeditor-state', `${body.name}.json`);
-  const versionsDir = path.resolve(root.path, '.hyperclay', 'versions', body.name.replace(/\.(html|htmlclay)$/i, ''));
+  const versionsDir = path.resolve(root.path, '.hyperclay', 'versions', withoutEnding(body.name));
   const sentVersions = Array.isArray(body.versions);
   const versions = new Map((body.versions ?? []).map((version) => [version.name, raw(version.bytes)]));
   // `done` once the handler that made this reader has finished: work Local
@@ -739,7 +740,7 @@ function createTrialService({
       if (body.lane === 'exact') await root.lanes.settleExact({ name: body.name, stored: text(body.file), target, token });
       else await root.lanes.settleCreate({ bytes: text(body.logical), target, token });
       const written = body.lane === 'exact' ? text(body.file) : text(body.logical);
-      if (typeof written === 'string' && /\.(?:html|htmlclay)$/i.test(body.name)) {
+      if (typeof written === 'string' && isPageName(body.name)) {
         tellRoom(root, body.name, body.canonicalPath, String(await logicalBytes(root.path, body.name, written)));
       }
       consultation.answer({ ok: true });

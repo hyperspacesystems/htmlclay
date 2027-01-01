@@ -9,7 +9,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
-const SRC = path.join(__dirname, '..', 'local', 'src');
+const LOCAL = path.join(__dirname, '..', 'local');
 const { ENDINGS, endingOf, isPageName, withoutEnding, otherNames } = require('../local/src/page-name.js');
 const { SyncEngine } = require('../local/src/sync-engine/index.js');
 const { getLocalFiles, getLocalUploads } = require('../local/src/sync-engine/file-operations.js');
@@ -52,10 +52,10 @@ test('the endings are spelled out in one file', () => {
       if (!/\.c?js$/.test(entry.name) || entry.name === 'page-name.js') continue;
       read += 1;
       const line = fs.readFileSync(file, 'utf8').split('\n').findIndex((text) => list.test(text));
-      assert.equal(line, -1, `${path.relative(SRC, file)}:${line + 1} spells the endings out`);
+      assert.equal(line, -1, `${path.relative(LOCAL, file)}:${line + 1} spells the endings out`);
     }
   };
-  walk(SRC);
+  walk(LOCAL);
   assert.ok(read > 60, `read ${read} files`);
 });
 
