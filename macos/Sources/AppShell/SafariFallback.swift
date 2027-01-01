@@ -174,8 +174,14 @@ public enum SafariNavigation {
         else { return false }
         let targetDoc = cleanDocumentPath(target.path)
         let curDoc = cleanDocumentPath(current.path)
+        if isDownloadPage(target) { return isDownloadPage(current) && target.query == current.query }
         if targetDoc == curDoc { return true }
         return targetDoc != "/" && curDoc.hasPrefix(targetDoc + "/")
+    }
+
+    /// The page behind "Download as one HTML file…" (internal/downloadpage). Its query names the HTML file.
+    public static func isDownloadPage(_ url: URL) -> Bool {
+        cleanDocumentPath(url.path) == "/_/download"
     }
 
     /// The same Hyperclay Desktop address on the new port, or nil when url is not on

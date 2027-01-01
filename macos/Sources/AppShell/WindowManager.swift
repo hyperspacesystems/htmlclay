@@ -286,6 +286,8 @@ public final class WindowManager: NSObject, NSWindowDelegate {
                 SafariNavigation.matchesOpenDocument(target: url, current: $0.currentOrInitialURL, port: port)
             }) {
                 existing.updateHostPort(port)
+                // Asking again downloads the HTML file as it is now.
+                if load, SafariNavigation.isDownloadPage(url) { existing.navigate(to: url) }
                 dismissWelcomeForActiveWork()
                 if presentWindow { present(existing.window) }
                 return existing

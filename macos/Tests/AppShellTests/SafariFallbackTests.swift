@@ -283,5 +283,13 @@ final class SafariFallbackTests: XCTestCase {
         XCTAssertFalse(SafariNavigation.reusesDashboardWindow(target: fileURL, current: dashNeedsYou, port: port))
         XCTAssertTrue(SafariNavigation.matchesOpenDocument(target: fileURL, current: pushedURL, port: port))
         XCTAssertFalse(SafariNavigation.matchesOpenDocument(target: try u("http://htmlclay2.localhost:1212/other.htmlclay"), current: fileURL, port: port))
+
+        // "Download as one HTML file…" has one address for every HTML file of a folder, and only the query tells them apart.
+        let downloadNotes = try u("http://htmlclay1.localhost:1212/_/download?page=%2Fnotes.htmlclay")
+        let downloadTodo = try u("http://htmlclay1.localhost:1212/_/download?page=%2Ftodo.htmlclay")
+        XCTAssertTrue(SafariNavigation.matchesOpenDocument(target: downloadNotes, current: downloadNotes, port: port))
+        XCTAssertFalse(SafariNavigation.matchesOpenDocument(target: downloadTodo, current: downloadNotes, port: port))
+        XCTAssertFalse(SafariNavigation.matchesOpenDocument(target: downloadNotes, current: fileURL, port: port))
+        XCTAssertFalse(SafariNavigation.matchesOpenDocument(target: fileURL, current: downloadNotes, port: port))
     }
 }

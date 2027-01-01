@@ -3,14 +3,18 @@ package server
 import (
 	"context"
 	"fmt"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/panphora/htmlclay/internal/confirm"
+	"github.com/panphora/htmlclay/internal/downloadpage"
 	"github.com/panphora/htmlclay/internal/logging"
 	"github.com/panphora/htmlclay/internal/platform"
 	"github.com/panphora/htmlclay/internal/session"
@@ -762,5 +766,23 @@ func TestBrokerRearmsTheBatchAfterADialogCloses(t *testing.T) {
 	}
 	if got := atomic.LoadInt32(&prompts); got != 2 {
 		t.Errorf("the second tree needs a dialog of its own, got %d prompts", got)
+	}
+}
+
+// Catches: "Download as one HTML file" gives up on a photo while the app still
+// asks whether the page may read its folder, and the file comes without it.
+func TestTheDownloadWaitsAsLongAsTheReadQuestion(t *testing.T) {
+	w := httptest.NewRecorder()
+	downloadpage.ServeHTTP(w, httptest.NewRequest("GET", "/_/download.js", nil))
+	found := regexp.MustCompile(`HERE_MS = (\d+);`).FindStringSubmatch(w.Body.String())
+	if found == nil {
+		t.Fatal("the download script names no time it waits for a file on this computer")
+	}
+	ms, err := strconv.Atoi(found[1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if wait := time.Duration(ms) * time.Millisecond; wait <= brokerParkMax {
+		t.Fatalf("the download waits %v for a file, and the question can stay open for %v", wait, brokerParkMax)
 	}
 }
