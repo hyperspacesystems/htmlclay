@@ -172,6 +172,7 @@ public enum HostSnapshotAdapter {
         folder.download = wire.sync.download
         folder.syncState = wire.sync.state
         folder.setUpFailed = wire.sync.setUpFailed
+        folder.disksAway = (wire.sync.disksAway ?? []).map(\.folder)
         folder.shared = wire.shared.map { FolderShared(service: $0.service, on: $0.on) }
         folder.remoteSend = (wire.remoteSend ?? []).map { FolderRemoteSend(rel: $0.rel, state: $0.state, code: $0.code, waiting: $0.waiting) }
         folder.remotePasskeys = (wire.remotePasskeys ?? []).map {

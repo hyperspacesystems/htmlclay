@@ -19,20 +19,21 @@ type SyncReport struct {
 }
 
 type SyncSessionReport struct {
-	SessionID    string           `json:"sessionId"`
-	RootID       string           `json:"rootId"`
-	AccountID    int64            `json:"accountId"`
-	Status       string           `json:"status"`
-	Running      bool             `json:"running"`
-	Paused       json.RawMessage  `json:"paused"`
-	PendingCount int              `json:"pendingCount"`
-	Conflicts    int              `json:"conflicts"`
-	Blocked      int              `json:"blocked"`
-	BlockedBy    map[string]int   `json:"blockedBy"`
-	LastSyncAt   *string          `json:"lastSyncAt"`
-	LastError    json.RawMessage  `json:"lastError"`
-	Progress     *SyncProgress    `json:"progress"`
-	RemovalHeld  *SyncRemovalHeld `json:"removalHeld"`
+	SessionID    string          `json:"sessionId"`
+	RootID       string          `json:"rootId"`
+	AccountID    int64           `json:"accountId"`
+	Status       string          `json:"status"`
+	Running      bool            `json:"running"`
+	Paused       json.RawMessage `json:"paused"`
+	PendingCount int             `json:"pendingCount"`
+	Conflicts    int             `json:"conflicts"`
+	Blocked      int             `json:"blocked"`
+	BlockedBy    map[string]int  `json:"blockedBy"`
+	LastSyncAt   *string         `json:"lastSyncAt"`
+	LastError    json.RawMessage `json:"lastError"`
+	Progress     *SyncProgress   `json:"progress"`
+	// RemovalsHeld is what stays online until the person answers.
+	RemovalsHeld []SyncRemovalHeld `json:"removalsHeld"`
 	// Record is the session row as the engine last saved it; Go takes only the
 	// fields 8.19 names from it.
 	Record json.RawMessage `json:"record"`
@@ -46,10 +47,24 @@ type SyncProgress struct {
 	BytesTotal int64  `json:"bytesTotal"`
 }
 
+// SyncRemovalHeld is one removal the engine holds: many attachments removed at once
+// (attachments), what a disk that is back lacks (disk), or what is on a disk that is
+// away (away). Key names exactly the files it is about.
 type SyncRemovalHeld struct {
-	Files int      `json:"files"`
-	Paths []string `json:"paths"`
+	Key    string `json:"key"`
+	Reason string `json:"reason"`
+	// Folder is where the disk belongs in the synced folder, empty for attachments.
+	Folder string `json:"folder"`
+	Files  int    `json:"files"`
+	// Replaced is true while something else is in the place of a disk that is away.
+	Replaced bool `json:"replaced"`
 }
+
+const (
+	RemovalAttachments = "attachments"
+	RemovalDisk        = "disk"
+	RemovalAway        = "away"
+)
 
 type SyncEvent struct {
 	ID        string `json:"id"`

@@ -54,9 +54,13 @@ func (a *app) resolveConflict(e appcore.Effect) *appcore.Refusal {
 	return &appcore.Refusal{Code: appcore.RefuseFailed, SubjectID: e.FolderID}
 }
 
-// resolveRemoval is folder.resolveRemoval: the person's choice for a removal of
-// many attachments the engine holds (C3 /sync/v1/removal). restore puts them
-// back here; delete removes them on the server too.
+// removalID is the waiting item, or the disk that is away, for the removal the
+// engine holds under key.
+func removalID(folder, key string) string { return "removalHeld:" + folder + ":" + key }
+
+// resolveRemoval is folder.resolveRemoval: the person's choice for one removal the
+// engine holds (C3 /sync/v1/removal). restore puts the files back here; delete
+// removes them on the server too.
 func (a *app) resolveRemoval(e appcore.Effect) *appcore.Refusal {
 	if a.runningService() == nil {
 		return &appcore.Refusal{Code: appcore.RefuseServiceNeeded, SubjectID: e.FolderID}
@@ -78,8 +82,9 @@ func (a *app) resolveRemoval(e appcore.Effect) *appcore.Refusal {
 	defer cancel()
 	body := struct {
 		SessionID string `json:"sessionId"`
+		Key       string `json:"key"`
 		Choice    string `json:"choice"`
-	}{SessionID: session, Choice: e.Choice}
+	}{SessionID: session, Key: strings.TrimPrefix(e.Key, removalID(e.FolderID, "")), Choice: e.Choice}
 	var answer struct {
 		OK    bool   `json:"ok"`
 		Error string `json:"error"`

@@ -78,6 +78,9 @@ func requestPane(f Facts, r RequestFact) string {
 	return PaneFolders
 }
 
+// waitingPrefix starts the id of every waiting item.
+const waitingPrefix = "w-"
+
 // waiting lists what waits for the person: events (conflicts, a refused key, a file
 // too big, a team to set up) in order, then program requests, missing program files,
 // missing folders, and a failed service. A refused key is one item however many
@@ -90,7 +93,7 @@ func waiting(f Facts) []WaitingItem {
 	items := []WaitingItem{}
 	add := func(id, kind, title, detail, subject string) {
 		item := WaitingItem{
-			ID: "w-" + id, Kind: kind, Pane: waitingPane[kind], EarnsDot: waitingEarnsDot[kind],
+			ID: waitingPrefix + id, Kind: kind, Pane: waitingPane[kind], EarnsDot: waitingEarnsDot[kind],
 			Title: title, Detail: detail, SubjectID: optionalText(subject),
 		}
 		item.Seen = seen[item.ID]
@@ -119,7 +122,14 @@ func waiting(f Facts) []WaitingItem {
 		case WaitingNameClash:
 			add(e.ID, e.Kind, fmt.Sprintf(TextWaitingNameClash, e.Detail, e.Name), e.Detail, e.SubjectID)
 		case WaitingRemovalHeld:
-			add(e.ID, e.Kind, fmt.Sprintf(TextWaitingRemovalHeld, e.Detail, e.Name), e.Detail, e.SubjectID)
+			title := fmt.Sprintf(TextWaitingRemovalHeld, e.Detail, e.Name)
+			if e.Disk != "" {
+				title = fmt.Sprintf(TextWaitingDiskRemovalHeld, e.Detail, e.Name+"/"+e.Disk)
+				if e.Detail == "1" {
+					title = fmt.Sprintf(TextWaitingDiskRemovalHeldOne, e.Name+"/"+e.Disk)
+				}
+			}
+			add(e.ID, e.Kind, title, e.Detail, e.SubjectID)
 		}
 	}
 	for _, r := range f.Requests {

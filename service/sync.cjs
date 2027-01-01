@@ -219,12 +219,11 @@ function createSync({ gate, service = null, dataDir = null }) {
   const runId = randomBytes(4).toString('hex');
   let eventCount = 0;
 
-  // heldRemoval is a session's removal of many attachments at once that the
-  // engine holds for the person (engine-structure.js _holdMassDelete), or null.
-  function heldRemoval(sessionId) {
+  // heldRemovals is what a session keeps online until the person answers (engine-structure.js heldRemovals).
+  function heldRemovals(sessionId) {
     const entry = manager && manager.sessions.get(sessionId);
-    const held = entry && entry.engine && entry.engine._structureState().massDelete;
-    return held ? { files: held.files, paths: held.paths } : null;
+    if (!entry || !entry.engine) return [];
+    return entry.engine.heldRemovals().map(({ key, reason, folder, files, replaced }) => ({ key, reason, folder, files, replaced }));
   }
 
   const progress = new Map();
@@ -244,7 +243,7 @@ function createSync({ gate, service = null, dataDir = null }) {
       lastSyncAt: entry.lastSyncAt,
       lastError: entry.lastError,
       progress: progress.get(entry.sessionId) || null,
-      removalHeld: heldRemoval(entry.sessionId),
+      removalsHeld: heldRemovals(entry.sessionId),
       record: changedRows.get(entry.sessionId) || rows.get(entry.sessionId) || null,
     })) : [];
   }
@@ -522,14 +521,15 @@ function createSync({ gate, service = null, dataDir = null }) {
       return result;
     },
 
-    // removal is the person's choice for a held removal: restore puts the
-    // attachments back here, delete removes them on the server too.
+    // removal is the person's choice for one held removal, named by its key: restore
+    // puts the files back here, delete removes them on the server too.
     async removal(body) {
       if (!held) return { ok: false, error: 'not-connected' };
       const choice = body && body.choice;
       if (choice !== 'restore' && choice !== 'delete') return { ok: false, error: 'bad-choice' };
-      if (typeof body.sessionId !== 'string' || !heldRemoval(body.sessionId)) return { ok: false, error: 'no-removal' };
-      const result = await manager.resolveMassDelete({ sessionId: body.sessionId, choice });
+      if (!manager || typeof body.sessionId !== 'string' || typeof body.key !== 'string') return { ok: false, error: 'no-removal' };
+      const result = await manager.resolveRemoval({ sessionId: body.sessionId, key: body.key, choice });
+      if (!result.ok && result.error === 'unknown') return { ok: false, error: 'no-removal' };
       if (reporter) reporter.schedule();
       return result;
     },

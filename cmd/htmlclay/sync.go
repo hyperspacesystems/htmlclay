@@ -522,7 +522,6 @@ func (a *app) syncFacts() (appcore.SyncFacts, []appcore.FolderFact, []appcore.Ev
 					folderSync.Download = &appcore.SyncDownload{Done: p.Done, Total: p.Total, BytesDone: p.BytesDone, BytesTotal: p.BytesTotal}
 				}
 			}
-			synced[row.FolderID] = syncedFolder{Enabled: enabled[row.FolderID], Origin: origin, Viewer: viewer, Sync: folderSync}
 			name := row.DisplayName
 			if name == "" {
 				name = row.Username
@@ -543,12 +542,20 @@ func (a *app) syncFacts() (appcore.SyncFacts, []appcore.FolderFact, []appcore.Ev
 					events = append(events, appcore.EventFact{ID: "nameClash:" + row.FolderID, Kind: appcore.WaitingNameClash, SubjectID: row.FolderID, Name: name, Detail: strconv.Itoa(nameClash)})
 				}
 			}
-			// Many attachments removed at once stay on the server until the person
-			// chooses. A new hold is a new item, so its id names the paths.
-			if held := report.RemovalHeld; enabled[row.FolderID] && hasReport && held != nil && held.Files > 0 {
-				sum := sha256.Sum256([]byte(strings.Join(held.Paths, "\x00")))
-				events = append(events, appcore.EventFact{ID: "removalHeld:" + row.FolderID + ":" + hex.EncodeToString(sum[:6]), Kind: appcore.WaitingRemovalHeld, SubjectID: row.FolderID, Name: name, Detail: strconv.Itoa(held.Files)})
+			// What went missing here at once, or with a disk, stays on the server until
+			// the person chooses. A new hold is a new item, so its id names the files.
+			if enabled[row.FolderID] && hasReport {
+				for _, held := range report.RemovalsHeld {
+					id := removalID(row.FolderID, held.Key)
+					switch {
+					case held.Reason == served.RemovalAway:
+						folderSync.DisksAway = append(folderSync.DisksAway, appcore.DiskAway{ID: id, Folder: held.Folder, Files: held.Files, Replaced: held.Replaced})
+					case held.Files > 0:
+						events = append(events, appcore.EventFact{ID: id, Kind: appcore.WaitingRemovalHeld, SubjectID: row.FolderID, Name: name, Detail: strconv.Itoa(held.Files), Disk: held.Folder})
+					}
+				}
 			}
+			synced[row.FolderID] = syncedFolder{Enabled: enabled[row.FolderID], Origin: origin, Viewer: viewer, Sync: folderSync}
 			continue
 		}
 		name := row.DisplayName

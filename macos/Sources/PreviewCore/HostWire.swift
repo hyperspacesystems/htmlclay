@@ -485,9 +485,10 @@ public struct WireFolderSync: Codable, Equatable, Sendable {
     public var role: String?
     public var download: FirstDownload?
     public var setUpFailed: String?
+    public var disksAway: [WireDiskAway]?
 
     enum CodingKeys: String, CodingKey {
-        case state, files, lastFinishedAt, uploadedToday, downloadedToday, role, download, setUpFailed
+        case state, files, lastFinishedAt, uploadedToday, downloadedToday, role, download, setUpFailed, disksAway
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -499,7 +500,16 @@ public struct WireFolderSync: Codable, Equatable, Sendable {
         try container.encode(downloadedToday, forKey: .downloadedToday)
         try container.encodeIfPresent(role, forKey: .role)
         try container.encode(download, forKey: .download)
+        try container.encodeIfPresent(disksAway, forKey: .disksAway)
     }
+}
+
+/// A disk or server mounted in a synced folder that is not there now.
+public struct WireDiskAway: Codable, Equatable, Sendable {
+    public var id: String
+    public var folder: String
+    public var files: Int
+    public var replaced: Bool?
 }
 
 public struct WireFolderCan: Codable, Equatable, Sendable {

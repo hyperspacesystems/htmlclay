@@ -367,6 +367,18 @@ type FolderSync struct {
 	// SetUpFailed is why the last first download on this computer failed, for a
 	// folder not set up here: the engine's reason ("disk-full", "offline", ...).
 	SetUpFailed string `json:"setUpFailed,omitempty"`
+	// DisksAway lists the disks and servers mounted in the folder that are not there
+	// now. What is on them stays online.
+	DisksAway []DiskAway `json:"disksAway,omitempty"`
+}
+
+// DiskAway is one of them. ID is folder.resolveRemoval's key to delete its Files
+// online, refused while something else is in its place (Replaced).
+type DiskAway struct {
+	ID       string `json:"id"`
+	Folder   string `json:"folder"`
+	Files    int    `json:"files"`
+	Replaced bool   `json:"replaced,omitempty"`
 }
 
 type SyncDownload struct {

@@ -20,6 +20,16 @@ final class SyncPaneLiveTests: XCTestCase {
         XCTAssertFalse(try synced(keyStore: nil).keyInFile, "an older host says nothing about where the key is")
     }
 
+    func testADiskThatIsAwayReachesItsFolder() throws {
+        let data = try Data(contentsOf: Self.fixtures.appendingPathComponent("syncedWithTeams.snapshot.json"))
+        var wire = try HostWireCoding.decoder().decode(WireSnapshot.self, from: data)
+        let index = try XCTUnwrap(wire.folders.firstIndex { $0.synced })
+        XCTAssertEqual(HostSnapshotAdapter.snapshot(from: wire).folders[index].disksAway, [])
+        let disks = #"[{"id":"removalHeld:f:1","folder":"clients/acme","files":7}]"#
+        wire.folders[index].sync.disksAway = try JSONDecoder().decode([WireDiskAway].self, from: Data(disks.utf8))
+        XCTAssertEqual(HostSnapshotAdapter.snapshot(from: wire).folders[index].disksAway, ["clients/acme"])
+    }
+
     func testTheHostSendsWhereTheKeyIs() throws {
         let data = try Data(contentsOf: Self.fixtures.appendingPathComponent("syncedWithTeams.snapshot.json"))
         let raw = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])

@@ -46,7 +46,8 @@ struct SyncPane: View {
 
     static func folderSubtitle(_ folder: Folder, snapshot: HostSnapshot) -> String {
         if !folder.onThisMac { return folder.status }
-        return Strings.Sync.folderLine(path: folder.path, state: stateWord(folder, snapshot: snapshot))
+        let line = Strings.Sync.folderLine(path: folder.path, state: stateWord(folder, snapshot: snapshot))
+        return ([line] + folder.disksAway.map(Strings.Sync.diskAway)).joined(separator: " · ")
     }
 
     static func syncingLine(_ sync: SyncState) -> String {

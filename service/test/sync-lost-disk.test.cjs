@@ -3,7 +3,8 @@
 // Somebody serves a folder with sync on and has a client's server mounted in it, with sshfs for example, or a disk.
 // The connection drops, another disk takes the place, or HTML Clay starts before the server is mounted again.
 // Catches: what is missing is taken for deleted and deleted on hyperclay.com; or a page is put into the empty folder,
-// under the place where the server comes back; or the folder stays left alone when it is back or given up.
+// under the place where the server comes back; or the folder stays left alone when it is back or given up; or a page that
+// is not on it when it is back is deleted online, or put back, before the person has answered.
 
 const { describe, test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -100,6 +101,15 @@ async function mayasFolder(t, within = '') {
       await fake.server.putNodeContent(null, 3, content);
       fake.push({ type: 'node-saved', nodeId: 3, nodeType: 'site' });
     },
+    held() {
+      const reports = go.calls.filter((c) => c.path === '/v1/sync/report').flatMap((c) => c.body.sessions || []);
+      return (reports.at(-1)?.removalsHeld || []);
+    },
+    async asked(reason) {
+      await until(`the question about ${reason}`, () => this.held().some((held) => held.reason === reason));
+      return this.held().find((held) => held.reason === reason);
+    },
+    answer: async (key, choice) => (await call(s, 'POST', '/sync/v1/removal', { body: { sessionId: session.id, key, choice } })).body,
     online: () => [...fake.server.nodes.values()].map((node) => `${node.id}:${node.name}`).sort(),
     deleted: () => fake.requests.slice(from).filter((request) => request.method === 'DELETE').map((request) => request.path),
     sent: () => fake.requests.slice(from).filter((request) => !['GET', 'HEAD'].includes(request.method)).map((request) => `${request.method} ${request.path}`),
@@ -322,6 +332,64 @@ describe('a server or a disk mounted in a synced folder', { concurrency: 4 }, ()
     assert.ok(dropped);
     assert.deepEqual(maya.deleted(), []);
     assert.deepEqual(maya.online(), EVERYTHING);
+  });
+
+  test('is back without some pages, and the person says that they are deleted', async (t) => {
+    const maya = await mayasFolder(t);
+    await maya.quit();
+    fs.rmSync(path.join(maya.client, 'deep'), { recursive: true });
+    await maya.start();
+    const { key, ...held } = await maya.asked('disk');
+    assert.deepEqual(held, { reason: 'disk', folder: 'client', files: 1, replaced: false });
+    await wait(PAST_THE_HOLD);
+    assert.deepEqual(maya.online(), EVERYTHING, 'a page was deleted online before the answer');
+    assert.deepEqual(names(maya.client), ['page.html'], 'a page was put back before the answer');
+    await maya.save('<p>edited online</p>');
+    await until('an edit of another page there', () => maya.content('client/page.html') === '<p>edited online</p>');
+
+    await maya.quit();
+    await maya.start();
+    assert.equal((await maya.asked('disk')).key, key, 'the question is another one after a start');
+    assert.deepEqual(await maya.answer('000000000000', 'delete'), { ok: false, error: 'no-removal' });
+    assert.deepEqual(maya.online(), EVERYTHING);
+    assert.deepEqual(await maya.answer(key, 'delete'), { ok: true });
+    assert.deepEqual(maya.online(), ['1:index.html', '2:client', '3:page.html']);
+    await until('the question to go', () => maya.held().length === 0);
+  });
+
+  test('is back without some pages, and the person wants them back', async (t) => {
+    const maya = await mayasFolder(t);
+    maya.unmount();
+    await wait(PAST_THE_HOLD);
+    fs.rmSync(path.join(maya.server, 'page.html'));
+    maya.mount();
+    const { key } = await maya.asked('disk');
+    const answered = Date.now();
+    assert.deepEqual(await maya.answer(key, 'restore'), { ok: true });
+    await until('the page', () => fs.existsSync(path.join(maya.client, 'page.html')));
+    assert.ok(Date.now() - answered < 5000, `it took ${Date.now() - answered} ms`);
+    await until('the question to go', () => maya.held().length === 0);
+    assert.deepEqual(maya.online(), EVERYTHING);
+  });
+
+  test('is given up from the dashboard, but not while another one is there', async (t) => {
+    const maya = await mayasFolder(t);
+    maya.unmount();
+    const away = await maya.asked('away');
+    assert.deepEqual([away.folder, away.files, away.replaced], ['client', 2, false]);
+    fs.writeFileSync(path.join(maya.client, 'other.html'), '<p>another client</p>');
+    assert.deepEqual(await maya.answer(away.key, 'delete'), { ok: false, error: 'no-removal' });
+    assert.deepEqual(maya.sent(), []);
+    fs.rmSync(path.join(maya.client, 'other.html'));
+    await maya.save('<p>edited online</p>');
+
+    assert.deepEqual(await maya.answer(away.key, 'delete'), { ok: true });
+    await until('the page edited online meanwhile to come back', () => fs.existsSync(path.join(maya.client, 'page.html')));
+    assert.deepEqual(maya.online(), ['1:index.html', '2:client', '3:page.html']);
+    fs.writeFileSync(path.join(maya.client, 'mine.html'), '<p>mine</p>');
+    maya.tell('add', ['client/mine.html']);
+    await until('a new page in the folder to go online', () => maya.online().some((node) => node.endsWith(':mine.html')));
+    assert.deepEqual(maya.held(), []);
   });
 
   test('is emptied by somebody while it stays', async (t) => {

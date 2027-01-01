@@ -256,8 +256,8 @@ type Effect struct {
 	// starts with the sync session's id) and Keep the copy the person chose.
 	Conflict string `json:"conflict,omitempty"`
 	Keep     string `json:"keep,omitempty"`
-	// Choice is folder.resolveRemoval's: restore the attachments here, or
-	// delete them on the server too.
+	// Choice is folder.resolveRemoval's: restore the files here, or delete them on
+	// the server too. Its Key is the id of the waiting item or the disk.
 	Choice string `json:"choice,omitempty"`
 	// Acknowledged is what the sheet showed about the file or the folder: a code
 	// the effect finds and this list does not hold refuses needs-confirmation.
@@ -619,9 +619,18 @@ func Plan(f Facts, a Action) ([]Effect, *Refusal) {
 		}
 		return one(Effect{Type: a.Type, FolderID: held.SubjectID, Path: held.Name, Conflict: held.ID, Keep: args.Keep})
 	case "folder.resolveRemoval":
+		if args.Key == "" {
+			return bad("key")
+		}
+		key := strings.TrimPrefix(args.Key, waitingPrefix)
 		held := false
 		for _, e := range f.Events {
-			held = held || (e.Kind == WaitingRemovalHeld && e.SubjectID == args.ID)
+			held = held || (e.Kind == WaitingRemovalHeld && e.SubjectID == args.ID && e.ID == key)
+		}
+		for _, folder := range f.Folders {
+			for _, disk := range folder.Sync.DisksAway {
+				held = held || (folder.ID == args.ID && disk.ID == key && !disk.Replaced && args.Choice != "restore")
+			}
 		}
 		if !held {
 			return nil, &Refusal{Code: RefuseRemovalGone, SubjectID: args.ID}
@@ -635,7 +644,7 @@ func Plan(f Facts, a Action) ([]Effect, *Refusal) {
 		if f.Sync.Paused {
 			return nil, &Refusal{Code: RefuseSyncPaused, SubjectID: args.ID}
 		}
-		return one(Effect{Type: a.Type, FolderID: args.ID, Choice: args.Choice})
+		return one(Effect{Type: a.Type, FolderID: args.ID, Key: key, Choice: args.Choice})
 	case "sync.setPaused":
 		if args.Paused == nil {
 			return bad("paused")

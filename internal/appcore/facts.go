@@ -159,6 +159,8 @@ type EventFact struct {
 	SubjectID string `json:"subjectID"`
 	Name      string `json:"name"`
 	Detail    string `json:"detail"`
+	// Disk is where a disk belongs in the synced folder, for a removal it is behind.
+	Disk string `json:"disk,omitempty"`
 }
 
 type SyncFacts struct {

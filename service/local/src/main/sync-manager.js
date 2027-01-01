@@ -681,11 +681,10 @@ class SyncManager extends EventEmitter {
     return result;
   }
 
-  async resolveMassDelete({ sessionId, choice } = {}) {
+  async resolveRemoval({ sessionId, key, choice } = {}) {
     const entry = this.sessions.get(sessionId);
     if (!entry) return { ok: false, error: 'unknown' };
-    await entry.engine.resolveMassDelete(choice);
-    return { ok: true };
+    return (await entry.engine.resolveRemoval(key, choice)) ? { ok: true } : { ok: false, error: 'no-removal' };
   }
 
   /**

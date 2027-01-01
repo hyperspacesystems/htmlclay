@@ -56,8 +56,8 @@ public enum HostActionWire {
             return WireActionRequest(type: "folder.setUpTeam", args: args)
         case let .resolveConflict(id, path, keep):
             return WireActionRequest(type: HostActionType.conflictResolve, args: ["id": .string(id), "path": .string(path), "keep": .string(keep)])
-        case let .resolveRemoval(id, choice):
-            return WireActionRequest(type: HostActionType.folderResolveRemoval, args: ["id": .string(id), "choice": .string(choice)])
+        case let .resolveRemoval(id, key, choice):
+            return WireActionRequest(type: HostActionType.folderResolveRemoval, args: ["id": .string(id), "key": .string(key), "choice": .string(choice)])
         case let .revealFolder(id):
             return WireActionRequest(type: "folder.reveal", args: ["id": .string(id)])
         case let .copyAddress(folderID):

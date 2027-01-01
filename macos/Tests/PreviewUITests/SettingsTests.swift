@@ -78,6 +78,10 @@ final class SettingsTests: XCTestCase {
 
         XCTAssertEqual(SyncPane.folderSubtitle(designTeam, snapshot: snapshot), "~/hyperclay/Design Team · needs you")
 
+        var away = panphora
+        away.disksAway = ["clients/acme"]
+        XCTAssertEqual(SyncPane.folderSubtitle(away, snapshot: snapshot), "~/hyperclay/panphora · syncing · " + Strings.Sync.diskAway("clients/acme"))
+
         var stopped = panphora
         stopped.syncState = "paused"
         XCTAssertEqual(SyncPane.dot(for: stopped, snapshot: snapshot), .muted)

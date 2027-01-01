@@ -148,6 +148,8 @@ function recordingGo(t, folders, { consult = false, deadlineMs = 2000 } = {}) {
       }
       return { outcome: 'committed', completed: body.steps.length, reason: null, opId: body.opId };
     }
+    // A report that is not acknowledged is sent again after a growing wait.
+    if (url.startsWith('/v1/sync/report')) return { ok: true, seq: body.seq };
     return {};
   };
   const server = http.createServer((req, res) => {

@@ -41,7 +41,7 @@ final class HostActionWireTests: XCTestCase {
         .disconnect,
         .setUpTeamFolder(folderID: "f1"),
         .resolveConflict(id: "s1:901:1790000000000", path: "board.html", keep: "theirs"),
-        .resolveRemoval(id: "0dd3adfe2b553e75", choice: "restore"),
+        .resolveRemoval(id: "0dd3adfe2b553e75", key: "removalHeld:0dd3adfe2b553e75:0a1b2c3d4e5f", choice: "restore"),
         .setUseName(true),
         .setAutoUpdate(false),
         .trustFolder(name: "Folder", path: "/tmp/folder"),

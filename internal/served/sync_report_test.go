@@ -36,7 +36,7 @@ func TestM4SyncReport(t *testing.T) {
 		}
 		return response.StatusCode, answer
 	}
-	report := `{"seq":41,"sessions":[{"sessionId":"s1","rootId":"a1a2a3a4a5a6a7a8","accountId":12,"status":"syncing","running":true,"paused":null,"pendingCount":2,"conflicts":0,"blocked":0,"lastSyncAt":null,"lastError":null,"progress":{"phase":"download","done":3,"total":31,"bytesDone":1,"bytesTotal":2},"removalHeld":null,"record":{"id":"s1","paused":null}}],"keyRefused":false,"accounts":null,"events":[{"id":"s1:1","sessionId":"s1","rootId":"a1a2a3a4a5a6a7a8","at":"2026-11-15T07:00:00Z","action":"download","file":"apps/index.html","type":"site"}]}`
+	report := `{"seq":41,"sessions":[{"sessionId":"s1","rootId":"a1a2a3a4a5a6a7a8","accountId":12,"status":"syncing","running":true,"paused":null,"pendingCount":2,"conflicts":0,"blocked":0,"lastSyncAt":null,"lastError":null,"progress":{"phase":"download","done":3,"total":31,"bytesDone":1,"bytesTotal":2},"removalsHeld":[{"key":"0a1b2c3d4e5f","reason":"disk","folder":"clients/acme","files":3,"replaced":false}],"record":{"id":"s1","paused":null}}],"keyRefused":false,"accounts":null,"events":[{"id":"s1:1","sessionId":"s1","rootId":"a1a2a3a4a5a6a7a8","at":"2026-11-15T07:00:00Z","action":"download","file":"apps/index.html","type":"site"}]}`
 
 	t.Run("no sink means not acknowledged", func(t *testing.T) {
 		status, answer := post(report)
@@ -59,6 +59,9 @@ func TestM4SyncReport(t *testing.T) {
 		r := got[0]
 		if r.Seq != 41 || len(r.Sessions) != 1 || r.Sessions[0].Progress == nil || r.Sessions[0].Progress.Total != 31 {
 			t.Fatalf("report = %+v", r)
+		}
+		if held := r.Sessions[0].RemovalsHeld; len(held) != 1 || held[0] != (SyncRemovalHeld{Key: "0a1b2c3d4e5f", Reason: RemovalDisk, Folder: "clients/acme", Files: 3}) {
+			t.Fatalf("removals held = %+v", held)
 		}
 		if string(r.Sessions[0].Record) != `{"id":"s1","paused":null}` {
 			t.Fatalf("record = %s", r.Sessions[0].Record)

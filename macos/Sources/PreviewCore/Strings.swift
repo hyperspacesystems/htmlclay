@@ -464,6 +464,7 @@ public enum Strings {
         public static let statePaused = "paused"
         public static let stateOff = "not syncing"
         public static let stateConflicts = "needs you"
+        public static func diskAway(_ folder: String) -> String { "\(folder) not connected" }
         public static func downloading(done: Int, total: Int) -> String { "downloading \(done) of \(total)" }
         public static func review(_ n: Int) -> String { "Review \(n) in dashboard" }
     }

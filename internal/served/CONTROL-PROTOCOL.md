@@ -348,7 +348,7 @@ answers 404 `{"error":"no service is attached"}`.
 { "seq": 41,
   "sessions": [ { "sessionId": "…", "rootId": "…", "accountId": 12, "status": "syncing",
     "running": true, "paused": null, "pendingCount": 0, "conflicts": 0, "blocked": 0,
-    "lastSyncAt": null, "lastError": null, "progress": null, "removalHeld": null,
+    "lastSyncAt": null, "lastError": null, "progress": null, "removalsHeld": [],
     "record": { } } ],
   "keyRefused": false,
   "accounts": null,
@@ -359,6 +359,11 @@ answers 404 `{"error":"no service is attached"}`.
 - Go hands the report to the sink the app set (`Host.SetSyncSink`), then answers
   `{"ok":true,"seq":41}`. The service treats only an answer naming the seq it sent
   as an acknowledgement.
+- `removalsHeld` lists what went missing here and stays on the server until the person
+  answers: `{ "key", "reason", "folder", "files", "replaced" }`. `reason` is
+  `attachments` (many removed at once), `disk` (missing on a disk that is back in
+  `folder`) or `away` (on a disk that is not there; `replaced` when something else is).
+  `POST /sync/v1/removal` on the service takes `{ "sessionId", "key", "choice" }`.
 - With no sink set yet, Go answers 503 `{"error":"not-ready"}` and keeps nothing, so
   the service sends the newest state again later.
 - A body that does not decode, or a negative `seq`, answers 400.

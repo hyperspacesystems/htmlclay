@@ -145,6 +145,8 @@ const (
 	TextWaitingFileTooBig          = "%s is too big to sync"                                                // copy: waiting item title, the file's name, max 70 chars
 	TextWaitingTeamToSetUp         = "%s is ready to set up"                                                // copy: waiting item title, the team folder's name, max 70 chars
 	TextWaitingRemovalHeld         = "%s attachments were removed from %s at once"
+	TextWaitingDiskRemovalHeld     = "%s files are missing from %s"                  // copy: waiting item title after a disk came back without some files, a count then where the disk is in the folder, max 70 chars
+	TextWaitingDiskRemovalHeldOne  = "1 file is missing from %s"                     // copy: the same for one file, max 70 chars
 	TextWaitingFileNotText         = "%s pages in %s aren't saved as UTF-8"          // copy: waiting item title, a count then the folder's name, max 70 chars; detail: they stay on this computer until saved as UTF-8
 	TextWaitingNameClash           = "%s files in %s differ only in capital letters" // copy: waiting item title, a count then the folder's name, max 70 chars; detail: this computer keeps one; rename the other on hyperclay.com
 	TextNoticeConflictBody         = "Sync held this file. Open Needs you in HTML Clay to choose."
@@ -249,7 +251,7 @@ var RefusalText = map[string]string{
 	RefuseConflictChanged:       "That file changed since you looked. Review it again, then choose.",
 	RefuseNotText:               "This page isn't UTF-8 text, so it can't upload. Save it as UTF-8 and try again.",
 	RefuseSyncDownloading:       "This folder's first sync is still running. Try Find it again once it finishes.",
-	RefuseRemovalGone:           "Those attachments aren't waiting for you anymore. Nothing was changed.",
+	RefuseRemovalGone:           "Those files aren't waiting for you anymore. Nothing was changed.",
 	RefuseConfirmNeeded:         "This folder already has files. Check what will sync, then confirm.",
 	RefuseConfirmSyncStop:       "Syncing with Hyperclay and local serving will stop. Your HTML files stay on this computer.",
 	RefuseConfirmPasskeyChanged: "This passkey's public key changed, so switching it on requires confirmation.",

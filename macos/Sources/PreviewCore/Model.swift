@@ -254,6 +254,8 @@ public struct Folder: Codable, Equatable, Identifiable, Sendable {
     public var syncState: String
     /// Why the last first download here failed, for a folder not on this Mac.
     public var setUpFailed: String? = nil
+    /// Where in this folder a disk or a server belongs that is not there now.
+    public var disksAway: [String] = []
     public var shared: FolderShared? = nil
     /// The personal synced folder's folders and their switch for Send from
     /// hyperclay.com; empty on every other folder.
@@ -1119,7 +1121,7 @@ public enum HostAction: Equatable, Sendable {
     case resolveConflict(id: String, path: String, keep: String)
     /// A held removal of many attachments in a folder: "restore" puts them back
     /// here, "delete" removes them on the server too.
-    case resolveRemoval(id: String, choice: String)
+    case resolveRemoval(id: String, key: String, choice: String)
     case setUseName(Bool)
     case setAutoUpdate(Bool)
     case trustFolder(name: String, path: String, acknowledged: [String] = [String]())
