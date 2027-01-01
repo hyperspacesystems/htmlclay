@@ -76,7 +76,12 @@ dock_icon() {
   [ "$(grep -c . <<<"$icons")" = 1 ] && grep -qF "file://$(sed 's/ /%20/g' <<<"$1")/" <<<"$icons" || { say "the Dock has: $icons"; return 1; }
 }
 login_on() { login_item | grep 'Disposition' | grep -q '\[enabled, allowed'; }
-login_at() { login_on && login_item | grep 'URL' | grep -qF "file://$(sed 's/ /%20/g' <<<"$1")/"; }
+# One answer of macOS for both questions: 60 seconds after its first start under the new name the app signs off and on again.
+login_at() {
+  local item; item="$(login_item)"
+  grep -q '\[enabled, allowed' <<<"$item" && grep URL <<<"$item" | grep -qF "file://$(sed 's/ /%20/g' <<<"$1")/"
+}
+login_says() { say "$(login_item | grep -E 'URL|Disposition' | tr -s ' ' | tr '\n' ' ')"; }
 
 # The ordinary Quit, which needs no permission to control other apps.
 quit_app() {
@@ -233,7 +238,10 @@ after() {
   check "the folder still syncs" folder_syncs "$NEW"
   check "the icon in the Dock opens it" within 20 dock_icon "$NEW"
   check "it starts at login, from its new path" within 90 login_at "$NEW"
-  say "$(login_item | grep -E 'URL|Disposition' | tr -s ' ' | tr '\n' ' ')"
+  login_says
+  sleep 75
+  check "75 seconds later it still does" login_at "$NEW"
+  login_says
   quit
   open "$OLD"
   check "the old path starts it again" within 60 only "$NEW"

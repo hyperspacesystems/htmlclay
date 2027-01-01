@@ -7,8 +7,8 @@
 # Without a folder it fetches the newest candidate that "hypersave --test --candidate --checks" kept. "live", for right
 # after a release, takes the update that download.htmlclay.com offers everybody. The virtual Mac is
 # "macOS 15 VM" in VMPal, whose snapshot clean-setup is signed in; it goes back to that snapshot before and after.
-# The last line is "RENAME OK candidate", or the run failed. About six minutes, and with "live" the time of a real
-# download on top: about seven minutes on 2026-12-31.
+# The last line is "RENAME OK candidate", or the run failed. About eight minutes, and with "live" the time of a real
+# download on top: about twelve minutes on 2027-01-01.
 set -euo pipefail
 
 VM="macOS 15 VM" SNAPSHOT=clean-setup PASSWORD=tester
@@ -23,6 +23,10 @@ finish() {
 }
 trap finish EXIT
 guest() { vmpal exec "$VM" -- /bin/bash -lc "$1"; }
+
+# Another session may be using the virtual Mac, and going back to the snapshot would take its work away.
+state="$(vmpal list | grep -F "$VM")"
+[[ $state != *running* ]] || { echo "$VM is running. Ask who uses it, or stop it with: vmpal stop \"$VM\" --force"; exit 1; }
 
 if [ -z "$CANDIDATE" ]; then
   CANDIDATE="$WORK/candidate"; mkdir -p "$CANDIDATE"
@@ -46,7 +50,6 @@ feed=live
 cp "$HERE/rename-check-mac.sh" "$WORK/hc/"
 
 STARTED=1
-vmpal stop "$VM" --force >/dev/null 2>&1 || true
 vmpal revert "$VM" "$SNAPSHOT" >/dev/null
 vmpal start "$VM" --background --wait
 guest true; sleep 75
