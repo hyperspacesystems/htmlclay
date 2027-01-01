@@ -74,15 +74,43 @@ func setHTMLOpenWith(_ string, on bool) error {
 // registerFileTypes gives the menu entry and the file type of a copy installed
 // under the old name the app's name now. install.sh wrote both files and still
 // owns them, and an update replaces only the program.
-func registerFileTypes(_ string, _ FileTypeOptions) error {
+func registerFileTypes(exePath string, _ FileTypeOptions) error {
 	mime := filepath.Join(dataDir(), "mime")
 	return errors.Join(
+		pointMenuEntry(desktopFilePath(), exePath),
 		renameInstalled(desktopFilePath(), "\nName="+oldAppName+"\n", "\nName=Hyperclay Desktop\n",
 			"update-desktop-database", filepath.Dir(desktopFilePath())),
 		renameInstalled(filepath.Join(mime, "packages", "htmlclay-mime.xml"),
 			"<comment>"+oldAppName+" File</comment>", "<comment>Hyperclay Desktop File</comment>",
 			"update-mime-database", mime),
 	)
+}
+
+var execLine = regexp.MustCompile(`(?m)^Exec="([^"\n]+)" %f$`)
+
+// pointMenuEntry names exe in the menu entry when the entry runs it by a link,
+// which is what the program's old name becomes (internal/ownfile). An entry that
+// runs something else is the person's own.
+func pointMenuEntry(path, exe string) error {
+	data, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	line := execLine.FindSubmatch(data)
+	if line == nil || string(line[1]) == exe {
+		return nil
+	}
+	if real, err := filepath.EvalSymlinks(string(line[1])); err != nil || real != exe {
+		return nil
+	}
+	if err := os.WriteFile(path, bytes.Replace(data, line[0], []byte(`Exec="`+exe+`" %f`), 1), 0o644); err != nil {
+		return err
+	}
+	_ = exec.Command("update-desktop-database", filepath.Dir(path)).Run()
+	return nil
 }
 
 // renameInstalled replaces old in path and runs refresh on dir. A file that is

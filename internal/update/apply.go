@@ -324,6 +324,22 @@ func Unjudged(dir string) bool {
 	return age >= 0 && age <= stateMaxAge
 }
 
+// inProgressFor covers a whole Mac update: 60 s for the old app to quit, two
+// minutes for Sparkle to install and 30 s for the new version to serve.
+const inProgressFor = 10 * time.Minute
+
+// InProgress reports whether an update may still be installing or waiting for
+// its verdict. A supervisor works on the path the app had when the update
+// began, so nothing may move the app's file until this is false.
+func InProgress(dir string) bool {
+	st, err := ReadState(dir)
+	if err != nil || st == nil || st.Phase != PhaseApplying {
+		return false
+	}
+	age := time.Since(st.Time)
+	return age >= 0 && age <= inProgressFor
+}
+
 func ReadState(dir string) (*State, error) {
 	var st State
 	ok, err := readJSON(filepath.Join(dir, stateFile), &st)

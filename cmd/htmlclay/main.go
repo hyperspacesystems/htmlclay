@@ -375,6 +375,9 @@ type app struct {
 	// restartingForUpdate is set by startListener when this launch is the new
 	// version of an update that is applying.
 	restartingForUpdate bool
+	// judgedAtStart is set when an update to this version was still being judged
+	// as this launch began, with or without a handoff.
+	judgedAtStart bool
 	// updateOff is why startSelfUpdater did not start the updater, and empty
 	// when it did. update-now answers with it.
 	updateOff string
@@ -545,6 +548,9 @@ func main() {
 	if code, handled := updateNowDispatch(os.Args); handled {
 		os.Exit(code)
 	}
+	if code, handled := takeNewNameDispatch(os.Args); handled {
+		os.Exit(code)
+	}
 	// serve and stop-serving are clients of the running app too, for the same reasons.
 	if code, handled := serveDispatch(os.Args); handled {
 		os.Exit(code)
@@ -600,6 +606,9 @@ func main() {
 		os.Exit(runFinishUpdate())
 	}
 
+	if code, handled := openAfterExit(*afterPID, *shellStdin, *noTray); handled {
+		os.Exit(code)
+	}
 	// The Go host inside the Swift app's bundle never becomes the app itself.
 	if code, handled := handOffToMacApp(*shellStdin, *noTray, flag.Args()); handled {
 		os.Exit(code)
@@ -652,6 +661,12 @@ func main() {
 		a.rt.si.Unlock()
 		os.Exit(0)
 	}
+	if a.takeNewName() {
+		a.rt.logger.Close()
+		a.rt.si.Unlock()
+		os.Exit(0)
+	}
+	a.settleNewName()
 	a.holdSavesWhileUnjudged()
 
 	a.startRuntime()
@@ -718,9 +733,15 @@ func main() {
 	}
 	a.stopRecovered = make(chan struct{})
 	go a.watchRecovered(a.stopRecovered)
+	renames := a.waitsForNewName()
 	if !a.shell {
 		markUpdateHealth(update.HealthServing)
-		go a.settleUpgradeSave()
+		go func() {
+			a.settleUpgradeSave()
+			if renames && !a.restartForNewName() {
+				a.openCarried()
+			}
+		}()
 	}
 
 	args := flag.Args()
@@ -728,9 +749,8 @@ func main() {
 		a.rt.logger.Printf("Opening file: %s", args[0])
 		a.openFile(args[0])
 	}
-	for _, path := range a.takeOpenAfterUpdate() {
-		a.rt.logger.Printf("Opening file from before the update: %s", path)
-		a.openFile(path)
+	if !renames {
+		a.openCarried()
 	}
 
 	a.rt.si.OnFileReceived(func(path string) {
@@ -782,7 +802,9 @@ func (a *app) initConfig() {
 			os.Exit(3)
 		}
 		args := flag.Args()
-		if len(args) > 0 {
+		if len(args) == 0 && !a.autostart && olderAppHolds() {
+			_ = platform.Notify("Quit HTML Clay first", "The older HTML Clay is still open. Quit it from its tray icon, then open Hyperclay Desktop again.")
+		} else if len(args) > 0 {
 			fmt.Fprintln(os.Stderr, "[htmlclay] Another instance running, forwarding file...")
 			filePath, err := filepath.Abs(args[0])
 			if err != nil {
@@ -1279,6 +1301,7 @@ func markUpdateHealth(phase string) {
 // holdSavesWhileUnjudged: a host started by an update that is still being judged
 // keeps its config changes in memory until the verdict (settleUpgradeSave).
 func (a *app) holdSavesWhileUnjudged() {
+	a.judgedAtStart = update.InProgress(update.UpdatesDir(a.rt.configDir))
 	if update.Unjudged(update.UpdatesDir(a.rt.configDir)) {
 		a.rt.cfg.HoldSaves()
 		a.rt.logger.Printf("An update is being judged; config changes wait for its verdict")

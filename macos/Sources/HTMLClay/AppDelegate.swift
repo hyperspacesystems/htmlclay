@@ -21,6 +21,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var loginItems: LoginItemReconciler?
     private var hostReadyOnce = false
     private var retriedAfterLegacyQuit = false
+    private var askedForNewName = false
     /// The downloaded version last told to the host; nil until a host hears it.
     private var reportedPrepared: String?
     private var quitting = false
@@ -161,6 +162,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self.hostReadyOnce = true
                 self.loginItems?.update(wanted: self.relay.last.preferences.openAtLogin)
                 await self.confirmUpdate(environment: launch.environment)
+                self.restartForNewName(environment: launch.environment)
                 await self.updates?.start(allowed: self.updateAllowed)
                 self.updates?.setAutomatic(self.relay.last.update.automatic)
                 self.reportedPrepared = nil
@@ -202,6 +204,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         writeState()
         Task { _ = await process.start() }
+    }
+
+    /// Right after an update the app still has its old file name, and it can take the new one only at a
+    /// start. So it restarts once more, before anyone has begun to work: when the update is kept, every
+    /// edit is saved and nothing runs. Otherwise the next start does it.
+    private func restartForNewName(environment: [String: String]) {
+        guard Self.identity == .product, !askedForNewName,
+              Bundle.main.bundleURL.lastPathComponent == OwnName.oldBundle else { return }
+        askedForNewName = true
+        let host = HostCLI(binary: Self.hostBinary(), environment: environment)
+        Task {
+            let deadline = Date().addingTimeInterval(45)
+            while Date() < deadline {
+                switch try? await host.nameDue() {
+                case "wait": try? await Task.sleep(nanoseconds: 500_000_000)
+                case "yes":
+                    guard !quitting, OwnFile.reopenAfterQuit(host: Self.hostBinary()) else { return }
+                    UpdateRestartMark.set(.standard)
+                    NSApp.terminate(nil)
+                    return
+                default: return
+                }
+            }
+        }
     }
 
     private func confirmUpdate(environment: [String: String]) async {

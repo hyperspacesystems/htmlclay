@@ -47,6 +47,15 @@ enum HandOff {
         _ = alert.runModal()
     }
 
+    static func alertOlderStillRunning() {
+        NSApp.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.messageText = "Quit HTML Clay first"
+        alert.informativeText = "The older HTML Clay is still open. Quit it from its menu bar icon, then open Hyperclay Desktop again."
+        alert.addButton(withTitle: "OK")
+        _ = alert.runModal()
+    }
+
     static func give(_ paths: [String], to other: NSRunningApplication) {
         if let bundle = other.bundleURL {
             let done = DispatchSemaphore(value: 0)

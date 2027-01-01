@@ -21,6 +21,7 @@ public protocol LoginItemService: AnyObject {
 @MainActor
 public final class LoginItemReconciler {
     public static let movedKey = "loginItemMovedV2"
+    static let checkKey = "loginItemCheckAfterRename"
 
     private let service: LoginItemService
     private let legacyPlist: URL
@@ -59,16 +60,24 @@ public final class LoginItemReconciler {
         }
     }
 
+    /// The app's file has just moved, so the next pass registers again if macOS lost the login item.
+    public static func checkAgain(_ defaults: UserDefaults) {
+        defaults.set(true, forKey: checkKey)
+    }
+
     /// fromSwitch: the person changed the setting, so register even after an earlier move. On its own
     /// the app registers only once, so turning Hyperclay Desktop off in System Settings is not overridden.
     func reconcile(wanted: Bool, fromSwitch: Bool) {
         applied = wanted
+        // Off in System Settings reads as requiresApproval, and that choice stays.
+        let lost = defaults.bool(forKey: Self.checkKey) && service.status != .requiresApproval
+        defaults.removeObject(forKey: Self.checkKey)
         guard wanted else {
             try? service.unregister()
             removeLegacy()
             return
         }
-        if service.status != .enabled, fromSwitch || !defaults.bool(forKey: Self.movedKey) {
+        if service.status != .enabled, fromSwitch || lost || !defaults.bool(forKey: Self.movedKey) {
             try? service.register()
         }
         if service.status == .enabled {

@@ -20,6 +20,7 @@ enum Entry {
         case .host:
             HostExec.replace(arguments)
         case let .app(open):
+            OwnFile.settle(opening: open)
             run(opening: open)
         }
     }

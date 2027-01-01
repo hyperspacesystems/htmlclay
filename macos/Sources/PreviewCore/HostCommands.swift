@@ -33,6 +33,7 @@ public struct HostCLI: HostCommands {
     public func info() async throws -> String { try await run(["update-info"], limit: commandLimit) }
     public func status() async throws -> String { try await run(["update-status"], limit: commandLimit) }
     public func confirm() async throws -> String { try await run(["update-confirm"], limit: commandLimit) }
+    public func nameDue() async throws -> String { try await run(["name-due"], limit: prepareLimit) }
 
     public func prepare(version: String, appPID: Int32, quit: Bool, force: Bool) async throws -> String {
         var arguments = ["update-prepare", version, String(appPID), quit ? "quit" : "restart"]

@@ -73,7 +73,7 @@ func updateNowDispatch(argv []string) (int, bool) {
 	switch argv[1] {
 	case "update-info":
 		return runUpdateInfo(argv[2:], os.Stdout, os.Stderr), true
-	case "update-now", "update-confirm", "update-prepare", "update-abort", "update-status":
+	case "update-now", "update-confirm", "update-prepare", "update-abort", "update-status", "name-due":
 	default:
 		return 0, false
 	}
@@ -100,6 +100,8 @@ func updateNowDispatch(argv []string) (int, bool) {
 		return runHostCommand(si, argv[1], argv[2:], []string{"aborted"}, os.Stdout, os.Stderr), true
 	case "update-status":
 		return runHostCommand(si, argv[1], argv[2:], []string{"ok", "off", "failed"}, os.Stdout, os.Stderr), true
+	case "name-due":
+		return runHostCommand(si, argv[1], argv[2:], []string{"yes", "wait", "no"}, os.Stdout, os.Stderr), true
 	}
 	return runUpdateNow(si, argv[2:], os.Stdout, os.Stderr), true
 }
@@ -274,6 +276,11 @@ func (a *app) handleInstanceCommand(cmd string) string {
 		answer := a.shellUpdateStatus()
 		a.rt.logger.Printf("update-status: %s", answer)
 		return answer
+	case "name-due":
+		if len(fields) != 1 {
+			return "refused unknown command"
+		}
+		return a.nameDue()
 	case "open-app":
 		if len(fields) != 2 && len(fields) != 3 {
 			return "refused unknown command"

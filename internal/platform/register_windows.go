@@ -5,6 +5,7 @@ package platform
 import (
 	"errors"
 	"runtime"
+	"strings"
 	"syscall"
 	"unsafe"
 
@@ -114,6 +115,25 @@ func registerFileTypes(exePath string, opts FileTypeOptions) error {
 		notifyAssociationsChanged()
 	}
 	return firstErr
+}
+
+// RegisteredProgram is the program .htmlclay files open with, as registered for
+// this account, or empty.
+func RegisteredProgram() string {
+	k, err := registry.OpenKey(registry.CURRENT_USER, classesPath+`\`+progID+`\shell\open\command`, registry.QUERY_VALUE)
+	if err != nil {
+		return ""
+	}
+	defer k.Close()
+	command, _, err := k.GetStringValue("")
+	if err != nil {
+		return ""
+	}
+	program, _, quoted := strings.Cut(strings.TrimPrefix(command, `"`), `"`)
+	if !quoted {
+		return ""
+	}
+	return program
 }
 
 func unregisterFileTypes() error {
