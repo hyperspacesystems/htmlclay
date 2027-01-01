@@ -318,7 +318,7 @@ func TestFormatFileDialogSpec(t *testing.T) {
 		t.Fatalf("FormatFileDialogSpec(file) = %q, %q; want *.json;*.png, json", pat, def)
 	}
 	pat, def = FormatFileDialogSpec("html", nil)
-	if pat != "*.htmlclay;*.html;*.htm" || def != "htmlclay" {
+	if pat != "*.hyperclay;*.htmlclay;*.html;*.htm" || def != "hyperclay" {
 		t.Fatalf("FormatFileDialogSpec(html) = %q, %q", pat, def)
 	}
 	if got := EscapeWin32MenuLabel("Focus & Timer"); got != "Focus && Timer" {

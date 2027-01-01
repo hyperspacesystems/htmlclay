@@ -13,6 +13,7 @@ import (
 
 	"github.com/panphora/htmlclay/internal/aiedit"
 	"github.com/panphora/htmlclay/internal/appcore"
+	"github.com/panphora/htmlclay/internal/pagename"
 	"github.com/panphora/htmlclay/internal/recents"
 	"github.com/panphora/htmlclay/internal/tier"
 )
@@ -71,7 +72,7 @@ func newAppFiles(t *testing.T, a *app) []string {
 	}
 	var out []string
 	for _, e := range entries {
-		if strings.HasSuffix(e.Name(), ".htmlclay") {
+		if pagename.Is(e.Name()) {
 			out = append(out, e.Name())
 		}
 	}
@@ -132,7 +133,7 @@ func TestNewAppSavesMyFileAndOffersInstall(t *testing.T) {
 		t.Fatalf("install question = %+v, want the app's name", q)
 	}
 	want := "<!DOCTYPE html><html lang=\"en\" autosave opens-in=\"edit\"><head><title>Focus Timer</title></head><body><p>25:00</p></body></html>\n"
-	path := filepath.Join(workspace, "focus-timer.htmlclay")
+	path := filepath.Join(workspace, "focus-timer.hyperclay")
 	data, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatalf("read %s: %v", path, err)
@@ -234,7 +235,7 @@ func TestNewAppSavesInTheChosenFolder(t *testing.T) {
 	}
 	waitInstallQuestion(t, a, installAnswerDeny)
 	waitNoNewApp(t, a, 5*time.Second)
-	if _, err := os.Stat(filepath.Join(chosen, "focus-timer.htmlclay")); err != nil {
+	if _, err := os.Stat(filepath.Join(chosen, "focus-timer.hyperclay")); err != nil {
 		t.Fatalf("the new file is not in the chosen folder: %v", err)
 	}
 }
