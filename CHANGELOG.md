@@ -3,7 +3,7 @@
 Releases before 1.9.0 are recorded in the ecosystem changelog at
 [changelog.hyperclay.com](https://changelog.hyperclay.com).
 
-## [Unreleased]
+## [2.5.0] - 2027-01-01
 
 HTML Clay is now called Hyperclay Desktop. The app updates itself, restarts once more under the new name, and keeps your files, settings, folders and permissions.
 
