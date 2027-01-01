@@ -71,6 +71,10 @@ one_app() {
   [ "$found" = "$1" ] || { say "the apps are: $found"; return 1; }
 }
 login_item() { root sfltool dumpbtm 2>/dev/null | awk -v RS='\n #' '/Identifier: .*com.htmlclay.HTMLClay/ && /Type: app/' ; }
+dock_icon() {
+  local icons; icons="$(defaults read com.apple.dock persistent-apps | grep _CFURLString\")"
+  [ "$(grep -c . <<<"$icons")" = 1 ] && grep -qF "file://$(sed 's/ /%20/g' <<<"$1")/" <<<"$icons" || { say "the Dock has: $icons"; return 1; }
+}
 login_on() { login_item | grep 'Disposition' | grep -q '\[enabled, allowed'; }
 login_at() { login_on && login_item | grep 'URL' | grep -qF "file://$(sed 's/ /%20/g' <<<"$1")/"; }
 
@@ -227,6 +231,7 @@ after() {
   check "still one program runs" only "$NEW"
   for path in "$OLD" "$NEW"; do check "the command in $path runs" eval '"$path/Contents/MacOS/htmlclay" wire help >/dev/null 2>&1'; done
   check "the folder still syncs" folder_syncs "$NEW"
+  check "the icon in the Dock opens it" within 20 dock_icon "$NEW"
   check "it starts at login, from its new path" within 90 login_at "$NEW"
   say "$(login_item | grep -E 'URL|Disposition' | tr -s ' ' | tr '\n' ' ')"
   quit

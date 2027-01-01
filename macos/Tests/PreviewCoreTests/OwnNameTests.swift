@@ -10,10 +10,8 @@ final class OwnNameTests: XCTestCase {
     }
 
     func testAnInstalledAppLooksInBothApplicationsFolders() {
-        let all: (String) -> Bool = { _ in true }
-        XCTAssertEqual(OwnName.oldCopies(bundlePath: "/Applications/Hyperclay Desktop.app", home: "/Users/ann", isBundle: all),
+        XCTAssertEqual(OwnName.oldPaths(bundlePath: "/Applications/Hyperclay Desktop.app", home: "/Users/ann"),
                        ["/Applications/HTMLClay.app", "/Users/ann/Applications/HTMLClay.app"])
-        XCTAssertEqual(OwnName.oldCopies(bundlePath: "/Applications/Hyperclay Desktop.app", home: "/Users/ann", isBundle: { _ in false }), [])
     }
 
     /// The older-named copy of two with one version is the one that quits.
@@ -26,7 +24,7 @@ final class OwnNameTests: XCTestCase {
 
     /// A copy tried from Downloads leaves the installed app alone.
     func testACopyOutsideApplicationsLooksOnlyBesideItself() {
-        XCTAssertEqual(OwnName.oldCopies(bundlePath: "/Users/ann/Downloads/Hyperclay Desktop.app", home: "/Users/ann", isBundle: { _ in true }),
+        XCTAssertEqual(OwnName.oldPaths(bundlePath: "/Users/ann/Downloads/Hyperclay Desktop.app", home: "/Users/ann"),
                        ["/Users/ann/Downloads/HTMLClay.app"])
     }
 
@@ -43,6 +41,6 @@ final class OwnNameTests: XCTestCase {
     }
 
     func testTheAppItselfIsNotAnOlderCopy() {
-        XCTAssertEqual(OwnName.oldCopies(bundlePath: "/Applications/HTMLClay.app", home: "/Users/ann", isBundle: { $0.hasPrefix("/Applications") }), [])
+        XCTAssertEqual(OwnName.oldPaths(bundlePath: "/Applications/HTMLClay.app", home: "/Users/ann"), ["/Users/ann/Applications/HTMLClay.app"])
     }
 }

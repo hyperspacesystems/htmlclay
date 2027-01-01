@@ -31,12 +31,12 @@ public enum OwnName {
         return real(path) == real(bundlePath)
     }
 
-    /// The copies that still have the old name: beside this one, and in the Applications folders when
-    /// this one is installed there. A link is not a copy, so isBundle answers false for one.
-    public static func oldCopies(bundlePath: String, home: String, isBundle: (String) -> Bool) -> [String] {
+    /// Where an app with the old name can be: beside this one, and in the Applications folders when this
+    /// one is installed there.
+    public static func oldPaths(bundlePath: String, home: String) -> [String] {
         let own = (bundlePath as NSString).deletingLastPathComponent
         let installed = ["/Applications", (home as NSString).appendingPathComponent("Applications")]
         let folders = installed.contains(own) ? installed : [own]
-        return folders.map { ($0 as NSString).appendingPathComponent(oldBundle) }.filter { $0 != bundlePath && isBundle($0) }
+        return folders.map { ($0 as NSString).appendingPathComponent(oldBundle) }.filter { $0 != bundlePath }
     }
 }

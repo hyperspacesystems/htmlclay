@@ -9,8 +9,10 @@ enum OwnFile {
         guard AppIdentity.of(bundleID: Bundle.main.bundleIdentifier) == .product else { return }
         let bundle = Bundle.main.bundleURL.resolvingSymlinksInPath().path
         let hasOldName = (bundle as NSString).lastPathComponent == OwnName.oldBundle
-        let older = OwnName.oldCopies(bundlePath: bundle, home: NSHomeDirectory(), isBundle: isRealFolder)
-        guard hasOldName || !older.isEmpty else { return }
+        let oldPaths = OwnName.oldPaths(bundlePath: bundle, home: NSHomeDirectory())
+        // A link is not a copy.
+        let older = oldPaths.filter(isRealFolder)
+        guard hasOldName || !older.isEmpty else { return moveDockIcon(from: oldPaths, to: bundle) }
         if !hasOldName { close(older, opening: paths) }
         // macOS keeps the old path of the login item, or loses the item (LoginItemReconciler).
         switch OwnName.answer(ask(["take-new-name"])) {
@@ -31,6 +33,22 @@ enum OwnFile {
         waiter.standardOutput = FileHandle.nullDevice
         waiter.standardError = FileHandle.nullDevice
         return (try? waiter.run()) != nil
+    }
+
+    /// Once for each person, because it restarts the Dock: a Dock whose icons somebody else manages takes no change.
+    private static func moveDockIcon(from old: [String], to bundle: String) {
+        let done = "dockIconMoved", dock = "com.apple.dock" as CFString
+        guard !UserDefaults.standard.bool(forKey: done) else { return }
+        for list in DockIcon.lists {
+            guard let icons = CFPreferencesCopyAppValue(list as CFString, dock) as? [DockIcon.Tile],
+                  let moved = DockIcon.moved(icons, from: old, to: bundle) else { continue }
+            CFPreferencesSetAppValue(list as CFString, moved as CFArray, dock)
+            UserDefaults.standard.set(true, forKey: done)
+        }
+        guard UserDefaults.standard.bool(forKey: done) else { return }
+        CFPreferencesAppSynchronize(dock)
+        // The Dock reads its icons only when it starts, and macOS starts it again at once.
+        _ = try? Process.run(URL(fileURLWithPath: "/usr/bin/killall"), arguments: ["Dock"])
     }
 
     private static func isRealFolder(_ path: String) -> Bool {
