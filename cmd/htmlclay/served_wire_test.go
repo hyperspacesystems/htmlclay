@@ -102,18 +102,19 @@ type servedWireStand struct {
 
 func servedWireOpen(t *testing.T) *servedWireStand {
 	t.Helper()
-	return servedWireOpenAs(t, false)
+	return servedWireOpenAs(t, func(*app) {})
 }
 
-// servedWireOpenAs sets shell before serving starts publishing snapshots.
-func servedWireOpenAs(t *testing.T, shell bool) *servedWireStand {
+// servedWireOpenAs runs setup before the folder is served. Serving publishes a
+// snapshot a moment later, and that one keeps the AI tools it found.
+func servedWireOpenAs(t *testing.T, setup func(a *app)) *servedWireStand {
 	t.Helper()
 	home := evalTempHome(t)
 	dir := filepath.Join(home, "notes")
 	writeTestFile(t, filepath.Join(dir, servedWireDocumentName), servedTestDocument)
 
 	a := newServedTestApp(t, home, t.TempDir())
-	a.shell = shell
+	setup(a)
 	entry, refusal, err := a.serveFolder(dir, "notes")
 	if err != nil {
 		t.Fatalf("serveFolder: %v", err)

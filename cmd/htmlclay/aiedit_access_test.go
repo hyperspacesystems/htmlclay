@@ -151,8 +151,8 @@ func newLooseAIEditStandAs(t *testing.T, shell bool) *aiEditStand {
 func newServedAIEditStand(t *testing.T) *aiEditStand {
 	t.Helper()
 	t.Setenv("MOCK_MODEL", "1")
-	served := servedWireOpenAs(t, true)
-	served.a.aiToolsEnv = fakeAIToolsEnv(t)
+	tools := fakeAIToolsEnv(t)
+	served := servedWireOpenAs(t, func(a *app) { a.shell, a.aiToolsEnv = true, tools })
 	t.Cleanup(served.a.stopRequests)
 	t.Cleanup(served.a.cancelAIEdits)
 	document := served.file(t)
