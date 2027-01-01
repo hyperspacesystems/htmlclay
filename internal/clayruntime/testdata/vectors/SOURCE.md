@@ -2,8 +2,8 @@
 
 Copied from the ClayJS checkout by `scripts/vendor-clay-runtime.mjs`.
 
-- ClayJS version: 1.37.0
-- ClayJS commit: 52a21a76abc20464c15cbfd6ba4ffb42c9c94c23
+- ClayJS version: 1.38.0
+- ClayJS commit: 5c7db4860b0872b0b15aaeac40a329482dcb8303
 - Files: urls.json, html.json, releases.json
 
 Read-only: regenerate with the vendoring script, never by hand.
