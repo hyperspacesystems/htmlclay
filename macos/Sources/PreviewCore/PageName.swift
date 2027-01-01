@@ -17,5 +17,8 @@ public enum PageName {
         endings.compactMap { UTType(filenameExtension: $0) }
     }
 
-    private static func ending(_ path: String) -> String { (path as NSString).pathExtension.lowercased() }
+    /// "a.hyperclay/" names a folder, and pathExtension would drop the slash.
+    private static func ending(_ path: String) -> String {
+        path.hasSuffix("/") ? "" : (path as NSString).pathExtension.lowercased()
+    }
 }

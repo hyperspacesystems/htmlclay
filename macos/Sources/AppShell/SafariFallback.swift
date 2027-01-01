@@ -2,6 +2,7 @@ import AppKit
 import Darwin
 import Foundation
 import Network
+import PreviewCore
 import WebKit
 
 /// Four-way navigation outcome shared with W1 (`Navigation.decide`).
