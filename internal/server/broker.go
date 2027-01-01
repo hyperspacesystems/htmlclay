@@ -173,6 +173,9 @@ type broker struct {
 	batchAt       time.Time
 	prompting     bool
 	closed        bool
+	// held counts the requests in hold, and stop ends them on shutdown.
+	held int
+	stop chan struct{}
 	// promptDone wakes runPrompt callers waiting for the prompting flag to
 	// clear. Signaled wherever prompting is set false, and on shutdown.
 	promptDone *sync.Cond
@@ -187,6 +190,7 @@ func newBroker(sessions *session.Manager, logger *logging.Logger, confirm broker
 		debounce: brokerDebounce,
 		maxBatch: brokerMaxBatch,
 		clock:    realClock{},
+		stop:     make(chan struct{}),
 	}
 	b.promptDone = sync.NewCond(&b.mu)
 	return b
@@ -245,7 +249,7 @@ func (b *broker) await(ctx context.Context, candidate string) bool {
 		b.mu.Unlock()
 		return false
 	}
-	if len(b.waiters) >= brokerParkCap {
+	if b.held+len(b.waiters) >= brokerParkCap {
 		b.mu.Unlock()
 		b.logger.Printf("broker: park cap reached, denying %s", candidate)
 		return false
@@ -270,6 +274,33 @@ func (b *broker) await(ctx context.Context, candidate string) bool {
 		b.removeWaiter(w)
 		return false
 	}
+}
+
+// hold keeps a request open while the person answers a question about the page
+// that made it, for as long as a read question would. It reports whether the
+// question was answered, not what the answer was.
+func (b *broker) hold(ctx context.Context, answered <-chan struct{}) bool {
+	b.mu.Lock()
+	if b.closed || b.held+len(b.waiters) >= brokerParkCap {
+		b.mu.Unlock()
+		return false
+	}
+	b.held++
+	parkMax := b.clock.After(brokerParkMax)
+	b.mu.Unlock()
+	defer func() {
+		b.mu.Lock()
+		b.held--
+		b.mu.Unlock()
+	}()
+	select {
+	case <-answered:
+		return true
+	case <-ctx.Done():
+	case <-b.stop:
+	case <-parkMax:
+	}
+	return false
 }
 
 // armLocked starts or extends the debounce window. A prompt in flight owns the
@@ -579,6 +610,9 @@ func (b *broker) removeWaiter(w *parkWaiter) {
 // the prompt returns (the dialog gives up after 120s).
 func (b *broker) shutdown() {
 	b.mu.Lock()
+	if !b.closed {
+		close(b.stop)
+	}
 	b.closed = true
 	if b.timer != nil {
 		b.timer.Stop()

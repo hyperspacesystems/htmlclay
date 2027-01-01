@@ -769,6 +769,31 @@ func TestBrokerRearmsTheBatchAfterADialogCloses(t *testing.T) {
 	}
 }
 
+// TestAHeldReadEndsWithoutAnAnswer: a read that waits for the question about its
+// page ends when the site closes or the time is up, so quitting never waits for
+// it. Bug that fails it: shutdown leaves held requests open.
+func TestAHeldReadEndsWithoutAnAnswer(t *testing.T) {
+	for name, end := range map[string]func(*broker, *manualClock){
+		"the site closes": func(b *broker, _ *manualClock) { b.shutdown() },
+		"the time is up":  func(_ *broker, c *manualClock) { c.Advance(brokerParkMax) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			b, clock := manualBroker(t, session.NewManagerWithHome(t.TempDir()), failIfPrompted(t))
+			done := make(chan bool, 1)
+			go func() { done <- b.hold(context.Background(), make(chan struct{})) }()
+			waitFor(t, 10*time.Second, "the read to be held", func() bool {
+				b.mu.Lock()
+				defer b.mu.Unlock()
+				return b.held == 1
+			})
+			end(b, clock)
+			if testutil.Receive(t, 10*time.Second, "the held read", done) {
+				t.Fatal("a question nobody answered let the read go on")
+			}
+		})
+	}
+}
+
 // Catches: "Download as one HTML file" gives up on a photo while the app still
 // asks whether the page may read its folder, and the file comes without it.
 func TestTheDownloadWaitsAsLongAsTheReadQuestion(t *testing.T) {

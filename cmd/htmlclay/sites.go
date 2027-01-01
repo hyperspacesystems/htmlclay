@@ -210,7 +210,8 @@ func (a *app) buildSite(anchor, key string, trusted bool) *site {
 	if key != anchor {
 		sessions.SetFileOnly()
 		// A loose file on its own site reaches only itself unless Hyperclay Desktop
-		// created the file.
+		// created the file, or the person answered the warning about it
+		// (hooks.AnsweredFolder below).
 		sessions.SetStranger(func(p string) bool { return !a.madeByHTMLClay(p) })
 	}
 	// Registration runs under a.mu, so this hook must never take it:
@@ -303,6 +304,15 @@ func (a *app) buildSite(anchor, key string, trusted bool) *site {
 		ListAgentSessions:    a.ListAgentSessions,
 		RunAgentSessionTurn:  a.RunAgentSessionTurn,
 		UndoAgentSessionTurn: a.UndoAgentSessionTurn,
+	}
+	if key != anchor {
+		// A site of its own holds one document, whose page the warning can be about.
+		hooks.AnsweredFolder = func() string {
+			if files := sessions.Registrations(); len(files) == 1 {
+				return a.answeredFolder(files[0].Path)
+			}
+			return ""
+		}
 	}
 	// Page commands and background services reach every page: a page that
 	// shares a trusted folder's address is the person's own or one they vouched

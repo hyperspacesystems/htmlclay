@@ -102,7 +102,7 @@ func TestNewDocumentKeepsItsSourcesStanding(t *testing.T) {
 	waitFor(t, "the unallowed download question to settle", func() bool {
 		a.helperStateMu.Lock()
 		defer a.helperStateMu.Unlock()
-		return !a.documentAsking[trustedStrangerReal]
+		return a.documentAsking[trustedStrangerReal] == nil
 	})
 	tv := a.tierOf(trustedStranger)
 	if err := a.allowDocument(trustedStrangerReal, tv.Code, ""); err != nil {

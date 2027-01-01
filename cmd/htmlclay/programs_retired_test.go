@@ -156,7 +156,7 @@ func TestTheFileWarningStaysForAStrangerReadOnTheMac(t *testing.T) {
 	doc := real(t, filepath.Join(folder, "stranger.html"))
 	downloadedHere(t, a, doc)
 
-	if !a.strangerRead(doc) {
+	if refused, _ := a.strangerRead(doc, filepath.Join(folder, "photo.png")); !refused {
 		t.Fatal("the stranger read was not refused")
 	}
 	found := 0

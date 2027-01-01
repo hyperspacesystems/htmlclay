@@ -412,9 +412,10 @@ func (f *File) NoteFirstObservation(hash string) bool {
 type rootKind int
 
 const (
-	rootOpened  rootKind = iota // dir of a file the user explicitly opened
-	rootGranted                 // dir the user approved via the permission dialog
-	rootTrusted                 // dir the user declared a trusted folder
+	rootOpened   rootKind = iota // dir of a file the user explicitly opened
+	rootGranted                  // dir the user approved via the permission dialog
+	rootTrusted                  // dir the user declared a trusted folder
+	rootAnswered                 // dir the person's answer about the page opened
 )
 
 // readRoot is a directory a session's page is allowed to read. Reads are
@@ -435,6 +436,9 @@ type readRoot struct {
 	// root kind it is write-granting: files under it auto-register and mint
 	// save tokens.
 	trusted bool
+	// answered is the folder the person's answer about this site's document
+	// named. It lasts only while that answer does (SetAnsweredRoot).
+	answered bool
 	// root is the held capability, opened when the root is installed and closed
 	// when it is revoked. Reads go through it rather than re-opening the directory
 	// per request, so a component swapped for a symlink between authorization and
@@ -447,7 +451,9 @@ type Manager struct {
 	byToken   map[string]*File
 	byPath    map[string]string
 	readRoots map[string]*readRoot
-	homeDir   string
+	// answered is the key in readRoots of the answered root, "" while there is none.
+	answered string
+	homeDir  string
 	// guard, when set, reports directories that must never become a granted
 	// read root (the config dir and the versions/backup dir). It is injected by
 	// the runtime, which knows those paths; the session manager does not.
@@ -1024,7 +1030,7 @@ func (m *Manager) ReadGrants() []string {
 	}
 	var granted, held []string
 	for dir, rr := range m.readRoots {
-		if rr.opened || rr.trusted {
+		if rr.opened || rr.trusted || rr.answered {
 			held = append(held, dir)
 		} else if rr.granted {
 			granted = append(granted, dir)
@@ -1105,12 +1111,19 @@ func (m *Manager) releaseOpenedRootLocked(dir string) {
 		}
 	}
 	rr.opened = false
-	if !rr.granted && !rr.trusted {
-		if rr.root != nil {
-			rr.root.Close()
-		}
-		delete(m.readRoots, dir)
+	m.dropUnheldLocked(dir, rr)
+}
+
+// dropUnheldLocked closes and forgets a root that nothing holds any more.
+// Caller holds m.mu.
+func (m *Manager) dropUnheldLocked(key string, rr *readRoot) {
+	if rr.opened || rr.granted || rr.trusted || rr.answered {
+		return
 	}
+	if rr.root != nil {
+		rr.root.Close()
+	}
+	delete(m.readRoots, key)
 }
 
 // installReadRoot records dir as a readable root with the given provenance and,
@@ -1142,8 +1155,39 @@ func (m *Manager) installReadRoot(dir string, kind rootKind) error {
 		rr.granted = true
 	case rootTrusted:
 		rr.trusted = true
+	case rootAnswered:
+		rr.answered = true
 	}
 	return nil
+}
+
+// SetAnsweredRoot makes dir, a canonical path, the one folder the person's
+// answer about this site's document lets its page read, or ends that when dir
+// is empty. The caller works dir out from the stored answer before each read,
+// so the folder closes as soon as the answer stops holding. It passes the same
+// gates as a grant: never home itself, a hidden folder or a guarded one.
+func (m *Manager) SetAnsweredRoot(dir string) {
+	if canonical, ok := ContainWithinHome(m.homeDir, dir); ok && !m.hasHiddenComponent(canonical) {
+		dir = canonical
+	} else {
+		dir = ""
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.revoked || dir == m.answered {
+		return
+	}
+	if rr, ok := m.readRoots[m.answered]; ok {
+		rr.answered = false
+		m.dropUnheldLocked(m.answered, rr)
+	}
+	m.answered = ""
+	if dir == "" || (m.guard != nil && m.guard(dir)) {
+		return
+	}
+	if err := m.installReadRoot(dir, rootAnswered); err == nil {
+		m.answered = dir
+	}
 }
 
 // GrantReadRoot widens a session's reads to dir (read-only), the operation a
@@ -1259,12 +1303,7 @@ func (m *Manager) RevokeReadRoot(dir string) {
 		}
 		revoked = true
 		rr.granted = false
-		if !rr.opened && !rr.trusted {
-			if rr.root != nil {
-				rr.root.Close()
-			}
-			delete(m.readRoots, key)
-		}
+		m.dropUnheldLocked(key, rr)
 	}
 	if revoked {
 		m.changed(true)
@@ -1283,12 +1322,7 @@ func (m *Manager) RevokeTrustedRoot(dir string) {
 		return
 	}
 	rr.trusted = false
-	if !rr.opened && !rr.granted {
-		if rr.root != nil {
-			rr.root.Close()
-		}
-		delete(m.readRoots, dir)
-	}
+	m.dropUnheldLocked(dir, rr)
 }
 
 // HasHiddenComponent reports whether any component of path below home starts with

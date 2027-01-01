@@ -17,6 +17,7 @@ import (
 	"github.com/panphora/htmlclay/internal/config"
 	"github.com/panphora/htmlclay/internal/confirm"
 	"github.com/panphora/htmlclay/internal/htmlfileapps"
+	"github.com/panphora/htmlclay/internal/pathrel"
 	"github.com/panphora/htmlclay/internal/platform"
 	"github.com/panphora/htmlclay/internal/recents"
 	"github.com/panphora/htmlclay/internal/tier"
@@ -289,14 +290,22 @@ func (a *app) beginDocumentAsk(path string, v tier.Verdict) bool {
 	}
 	a.helperStateMu.Lock()
 	defer a.helperStateMu.Unlock()
-	if a.documentAsking[path] || time.Now().Before(a.documentQuiet[path]) {
+	if a.documentAsking[path] != nil || time.Now().Before(a.documentQuiet[path]) {
 		return false
 	}
 	if a.documentAsking == nil {
-		a.documentAsking = make(map[string]bool)
+		a.documentAsking = make(map[string]chan struct{})
 	}
-	a.documentAsking[path] = true
+	a.documentAsking[path] = make(chan struct{})
 	return true
+}
+
+// openDocumentAsk returns a channel that closes when the open question about
+// path is done, or nil while none is open.
+func (a *app) openDocumentAsk(path string) <-chan struct{} {
+	a.helperStateMu.Lock()
+	defer a.helperStateMu.Unlock()
+	return a.documentAsking[path]
 }
 
 // raiseOpenQuestions brings every open question about document to the front of
@@ -321,6 +330,7 @@ func (a *app) raiseOpenQuestions(document string) bool {
 func (a *app) runDocumentAsk(path, program string, v tier.Verdict, setup bool) (kept bool) {
 	defer func() {
 		a.helperStateMu.Lock()
+		close(a.documentAsking[path])
 		delete(a.documentAsking, path)
 		if kept {
 			delete(a.documentQuiet, path)
@@ -380,15 +390,49 @@ func (a *app) runDocumentAsk(path, program string, v tier.Verdict, setup bool) (
 }
 
 // strangerRead is the server's answer to a page nobody vouches for asking to
-// read outside what it may: the read is refused and the warning is raised, as
-// for AI editing or a program. A person who wants the page to reach its folder
-// answers the warning, which allows the page for the code it is running.
-func (a *app) strangerRead(document string) bool {
-	if !a.tierOf(document).Warn() {
-		return false
+// read file, outside what it may: the read is refused and the warning is
+// raised, as for AI editing or a program. A person who wants the page to reach
+// its folder answers the warning, which allows the page for the code it is
+// running. While the warning is open, a read in the folder it names gets a
+// channel to wait on, so what the page shows arrives with the answer.
+func (a *app) strangerRead(document, file string) (refuse bool, answered <-chan struct{}) {
+	path := closedPath(document)
+	v := a.tierOf(path)
+	if !v.Warn() {
+		return false, nil
 	}
-	a.askDocument(document, strangerReadProgram)
-	return true
+	a.askDocument(path, strangerReadProgram)
+	if v.Tier != tier.Unknown || !pathrel.SameOrBelow(file, a.askedFolder(path)) {
+		return true, nil
+	}
+	return true, a.openDocumentAsk(path)
+}
+
+// answeredFolder is the folder the page at document may read because the person
+// answered the warning about it, which named that folder: after Allow for the
+// code the file has now, and after an answer that made the file theirs. Empty
+// for a page the warning was never about, and once its code has changed.
+func (a *app) answeredFolder(document string) string {
+	path := closedPath(document)
+	v := a.tierOf(path)
+	switch {
+	case v.Tier == tier.Unknown && v.Allowed && answerRuns(path, v):
+		return v.Folder
+	case v.Tier == tier.Mine:
+		if rec, ok := a.tierStore().PathTrust(path); ok && rec.How == tier.HowAnswer {
+			return a.askedFolder(path)
+		}
+	}
+	return ""
+}
+
+// askedFolder is the folder the warning about path names: the trusted or served
+// folder around it, or else the folder it is in.
+func (a *app) askedFolder(path string) string {
+	if owner, err := a.ResolveDocument(path); err == nil && (owner.Kind == OwnerTrusted || owner.Kind == OwnerServed) {
+		return owner.FolderPath
+	}
+	return filepath.Dir(path)
 }
 
 // teamCodeDetail marks the team question about a code change, so the window
@@ -519,10 +563,7 @@ func (a *app) allowTeamCode(document string, v tier.Verdict) {
 // could reach, and why Hyperclay Desktop cannot vouch for it; for a team document, the
 // program that asked.
 func (a *app) documentAsk(path, program string, v tier.Verdict) confirm.Ask {
-	folder := filepath.Dir(path)
-	if owner, err := a.ResolveDocument(path); err == nil && (owner.Kind == OwnerTrusted || owner.Kind == OwnerServed) {
-		folder = owner.FolderPath
-	}
+	folder := a.askedFolder(path)
 	if v.Tier == tier.Team {
 		ask := confirm.Ask{
 			Kind:     appcore.RequestTeamDocument,

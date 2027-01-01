@@ -95,7 +95,7 @@ func (s tierStand) answer(t *testing.T, document, choice string) {
 	waitFor(t, "the warning flow to finish", func() bool {
 		s.app.helperStateMu.Lock()
 		defer s.app.helperStateMu.Unlock()
-		return !s.app.documentAsking[document]
+		return s.app.documentAsking[document] == nil
 	})
 }
 
@@ -212,7 +212,7 @@ func TestDontAllowStaysQuiet(t *testing.T) {
 	waitFor(t, "the closed warning to finish", func() bool {
 		s.app.helperStateMu.Lock()
 		defer s.app.helperStateMu.Unlock()
-		return !s.app.documentAsking[closed]
+		return s.app.documentAsking[closed] == nil
 	})
 	if v := s.app.tierOf(closed); v.Denied {
 		t.Fatal("a warning closed without an answer was stored as Don't allow")
@@ -456,6 +456,123 @@ func TestAStrangerPageThatReadsOutsideGetsTheWarning(t *testing.T) {
 	}
 }
 
+// fetchBeside asks for file the way the page at s shows a picture beside it, and
+// sends the answer's status once it comes.
+func fetchBeside(t *testing.T, s *site, home, page, file string) <-chan int {
+	t.Helper()
+	rel := func(path string) string {
+		out, err := filepath.Rel(real(t, home), real(t, path))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return filepath.ToSlash(out)
+	}
+	req, err := http.NewRequest(http.MethodGet, s.url(rel(file)), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Referer", s.url(rel(page)))
+	done := make(chan int, 1)
+	go func() {
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			done <- 0
+			return
+		}
+		defer resp.Body.Close()
+		done <- resp.StatusCode
+	}()
+	return done
+}
+
+// TestOneAnswerShowsWhatSitsBesideAPage: a page somebody sent shows its photos
+// with the one answer to the warning, in the tab that is already open (David,
+// 2027-01-01). Bugs that fail it: the photo refused while the question is open,
+// a second question about the same folder, a folder that opens before the
+// answer, reaches past the folder the question named, or stays open after the
+// page's code changed.
+func TestOneAnswerShowsWhatSitsBesideAPage(t *testing.T) {
+	answers := map[string]func(t *testing.T, stand tierStand, doc string){
+		"allowed": func(t *testing.T, stand tierStand, doc string) { stand.answer(t, doc, "allow-document") },
+		"made theirs": func(t *testing.T, stand tierStand, doc string) {
+			if !htmlfileapps.AvailableOn(runtime.GOOS) {
+				stand.answer(t, doc, "trust-document")
+				return
+			}
+			p := stand.awaitWarning(t, doc)
+			if err := stand.app.registry().Answer(p.ID, p.Revision, "claim-document", "", ""); err != nil {
+				t.Fatal(err)
+			}
+			q := stand.awaitClaim(t, doc)
+			if err := stand.app.registry().Answer(q.ID, q.Revision, "allow", "", confirm.TypedPhrase); err != nil {
+				t.Fatal(err)
+			}
+		},
+	}
+	for name, answer := range answers {
+		t.Run(name, func(t *testing.T) {
+			home := evalTempHome(t)
+			folder := filepath.Join(home, "Downloads", "Trip")
+			page := filepath.Join(folder, "trip.html")
+			photo := filepath.Join(folder, "photos", "one.png")
+			later := filepath.Join(folder, "photos", "two.png")
+			outside := filepath.Join(home, "Downloads", "taxes.txt")
+			writeTestFile(t, page, tierTestPage)
+			for _, path := range []string{photo, later, outside} {
+				writeTestFile(t, path, "bytes")
+			}
+			a := newShellTestApp(t, home)
+			t.Cleanup(a.stopRequests)
+			downloadedHere(t, a, page)
+			s, _ := a.openForTest(t, page)
+			stand, doc := tierStand{app: a}, real(t, page)
+
+			first := fetchBeside(t, s, home, page, photo)
+			stand.awaitWarning(t, doc)
+			select {
+			case code := <-first:
+				t.Fatalf("the photo answered %d before the person did", code)
+			case <-time.After(300 * time.Millisecond):
+			}
+			answer(t, stand, doc)
+			if code := testutil.Receive(t, 10*time.Second, "the first photo", first); code != http.StatusOK {
+				t.Fatalf("the photo the page was waiting for = %d, want 200", code)
+			}
+			if code := testutil.Receive(t, 10*time.Second, "the second photo", fetchBeside(t, s, home, page, later)); code != http.StatusOK {
+				t.Fatalf("the next photo = %d, want 200", code)
+			}
+			if n := len(a.registry().Pending()); n != 0 {
+				t.Fatalf("%d questions after the one answer, want none", n)
+			}
+
+			past := fetchBeside(t, s, home, page, outside)
+			var ask confirm.Pending
+			waitFor(t, "a question about the folder outside", func() bool {
+				for _, p := range a.registry().Pending() {
+					ask = p
+				}
+				return ask.Ask.Kind == appcore.RequestFolderRead
+			})
+			if err := a.registry().Answer(ask.ID, ask.Revision, confirm.ChoiceDeny, "", ""); err != nil {
+				t.Fatal(err)
+			}
+			if code := testutil.Receive(t, 10*time.Second, "the file outside", past); code != http.StatusForbidden {
+				t.Fatalf("a file outside the folder the question named = %d, want 403", code)
+			}
+			if name != "allowed" {
+				return
+			}
+
+			writeTestFile(t, page, strings.Replace(tierTestPage, "clay.js", "evil.js", 1))
+			again := fetchBeside(t, s, home, page, photo)
+			stand.answer(t, doc, "deny-document")
+			if code := testutil.Receive(t, 10*time.Second, "the photo after the code changed", again); code != http.StatusForbidden {
+				t.Fatalf("new code read the folder = %d, want the question again and 403 after Don't allow", code)
+			}
+		})
+	}
+}
+
 // TestUpgradeRunsAfterACLICommandMadeTheStore is Opus 2: hyperclay trust from a
 // terminal can create the trust store before the app first runs, and the launch
 // that opens that store must still run the upgrade.
@@ -514,7 +631,7 @@ func TestTheDocumentDialogStoresOnlyTheDenyButton(t *testing.T) {
 		waitFor(t, "the document question to close", func() bool {
 			a.helperStateMu.Lock()
 			defer a.helperStateMu.Unlock()
-			return !a.documentAsking[path]
+			return a.documentAsking[path] == nil
 		})
 	}
 	ask()
@@ -599,7 +716,7 @@ func TestDocumentDialogAlwaysMeansThisFileWhereAppsInstall(t *testing.T) {
 	waitFor(t, "the document question to close", func() bool {
 		a.helperStateMu.Lock()
 		defer a.helperStateMu.Unlock()
-		return !a.documentAsking[path]
+		return a.documentAsking[path] == nil
 	})
 	if always != "" {
 		t.Fatalf("the dialog offered Always as %q, want no third button", always)
@@ -635,7 +752,7 @@ func (s tierStand) settled(t *testing.T, document string) {
 	waitFor(t, "the warning flow for "+filepath.Base(document)+" to finish", func() bool {
 		s.app.helperStateMu.Lock()
 		defer s.app.helperStateMu.Unlock()
-		return !s.app.documentAsking[document]
+		return s.app.documentAsking[document] == nil
 	})
 }
 

@@ -401,6 +401,46 @@ func TestGrantReadRoot(t *testing.T) {
 	}
 }
 
+// TestAnAnsweredRootEndsAlone: the folder that the answer about a page opened
+// closes with that answer, and a grant of the same folder keeps it open. Bugs
+// that fail it: ending the answer takes the grant away, or the whole home folder
+// opens for a page that sits loose in it.
+func TestAnAnsweredRootEndsAlone(t *testing.T) {
+	home, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	trip := filepath.Join(home, "Trip")
+	if err := os.MkdirAll(trip, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	m := NewManagerWithHome(home)
+	photo := filepath.Join(trip, "one.png")
+	readable := func() bool { _, _, ok := m.AssetRoot(photo); return ok }
+
+	m.SetAnsweredRoot(trip)
+	if !readable() {
+		t.Fatal("the answered folder is not readable")
+	}
+	m.SetAnsweredRoot("")
+	if readable() {
+		t.Fatal("the folder stays readable after the answer ended")
+	}
+	if err := m.GrantReadRoot(trip); err != nil {
+		t.Fatal(err)
+	}
+	m.SetAnsweredRoot(trip)
+	m.SetAnsweredRoot("")
+	if !readable() {
+		t.Fatal("ending the answer took the grant of the same folder away")
+	}
+	m.RevokeReadRoot(trip)
+	m.SetAnsweredRoot(home)
+	if readable() {
+		t.Fatal("a page loose in the home folder reads all of it")
+	}
+}
+
 func TestGrantReadRootRejects(t *testing.T) {
 	home, _ := filepath.EvalSymlinks(t.TempDir())
 	os.MkdirAll(filepath.Join(home, ".ssh"), 0755)

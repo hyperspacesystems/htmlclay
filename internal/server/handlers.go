@@ -822,6 +822,7 @@ func (s *Server) serveAsset(w http.ResponseWriter, r *http.Request, rawPath stri
 	// Prompting only for paths that exist rebuilds this oracle at directory
 	// granularity: a missing folder would 403 instantly while a present one held
 	// until the user answered.
+	s.refreshAnsweredFolder()
 	if _, _, inScope := s.sessions.AssetRoot(absPath); !inScope {
 		// A navigation the browser started itself (the address bar, a bookmark, a
 		// link from another app) is not this page asking to read anything, so a
@@ -837,18 +838,16 @@ func (s *Server) serveAsset(w http.ResponseWriter, r *http.Request, rawPath stri
 			write403(w)
 			return
 		}
-		// A page nobody vouches for never widens what it can read: the read is
-		// refused and the warning is raised about the page that asked.
-		if s.hooks.StrangerRead != nil {
-			if page := s.pagePath(r); page != "" && s.hooks.StrangerRead(page) {
-				write403(w)
-				return
-			}
-		}
-		// Hold the request open and ask the user to widen reads; on Allow the same
-		// request resumes with no reload, on Deny a fixed 403.
+		// Hold the request open while the person answers; on Allow the same request
+		// resumes with no reload, on Deny a fixed 403.
 		rc := http.NewResponseController(w)
 		_ = rc.SetWriteDeadline(time.Time{})
+		// A page nobody vouches for never widens what it can read: the read is
+		// refused and the warning is raised about the page that asked.
+		if s.refusesStrangerRead(r, absPath) {
+			write403(w)
+			return
+		}
 		if !s.broker.await(r.Context(), absPath) {
 			write403(w)
 			return
@@ -1050,6 +1049,31 @@ func isWatchedAssetName(name string) bool {
 		return true
 	}
 	return false
+}
+
+// refreshAnsweredFolder opens or closes the folder the person's answer about
+// this site's document names. It runs before each scope decision, so an answer
+// that ended, because the page's code changed or was refused, reads nothing more.
+func (s *Server) refreshAnsweredFolder() {
+	if s.hooks.AnsweredFolder != nil {
+		s.sessions.SetAnsweredRoot(s.hooks.AnsweredFolder())
+	}
+}
+
+// refusesStrangerRead reports a read by a page that needs the warning. While the
+// question that could allow the read is open, it waits for the answer first.
+func (s *Server) refusesStrangerRead(r *http.Request, absPath string) bool {
+	page := s.pagePath(r)
+	if s.hooks.StrangerRead == nil || page == "" {
+		return false
+	}
+	refuse, answered := s.hooks.StrangerRead(page, absPath)
+	if !refuse || answered == nil || !s.broker.hold(r.Context(), answered) {
+		return refuse
+	}
+	s.refreshAnsweredFolder()
+	refuse, _ = s.hooks.StrangerRead(page, absPath)
+	return refuse
 }
 
 // pagePath is the document a request came from, when its Referer names this

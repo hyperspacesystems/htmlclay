@@ -584,7 +584,7 @@ func (a *app) buildAppSite(rec htmlfileapps.Record, absPath string) *site {
 		Saved:                a.documentSaved,
 		ExternalWrite:        a.documentOutsideEdited,
 		Stranger:             a.stranger,
-		StrangerRead:         func(string) bool { return true },
+		StrangerRead:         func(string, string) (bool, <-chan struct{}) { return true, nil },
 		AIEditEngines:        a.rt.cfg.AIEditEngines,
 		AIEditModels:         a.rt.cfg.AIEditModels,
 		AIEditEfforts:        a.rt.cfg.AIEditEfforts,

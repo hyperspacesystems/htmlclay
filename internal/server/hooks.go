@@ -130,10 +130,16 @@ type Hooks struct {
 	// origin, so it cannot act as this site. Nil means no page is one.
 	Stranger func(absPath string) bool
 	// StrangerRead reports a page that still needs the warning asking to read
-	// outside what it may. The read is refused and the app raises the warning,
-	// because a page nobody vouches for never widens what it can read. It
-	// answers true for such a page. Nil never refuses.
-	StrangerRead func(pagePath string) bool
+	// absPath, outside what it may. The read is refused and the app raises the
+	// warning, because a page nobody vouches for never widens what it can read.
+	// answered is set while that question is open and its answer could let the
+	// page read absPath, and closes when the person has answered. Nil never
+	// refuses.
+	StrangerRead func(pagePath, absPath string) (refuse bool, answered <-chan struct{})
+	// AnsweredFolder returns the folder the person's answer about this site's
+	// own document lets its page read, or "" when there is none or it no longer
+	// holds. Nil is a site whose pages get no folder that way.
+	AnsweredFolder func() string
 
 	// AIEditEngines returns the default engine name ("" for claude) and the
 	// user-defined engines. Nil means the built-ins only.
