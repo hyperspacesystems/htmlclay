@@ -189,16 +189,15 @@ public struct PanelView: View {
         for group in conflictGroups {
             rows.append(AnyView(
                 KilnRow(title: Strings.Panel.conflicts(folder: group.folder, count: group.count)) {
-                    Button(Strings.Panel.review, action: actions.openDashboard)
+                    Button(Strings.Panel.review, action: actions.review)
                         .buttonStyle(KilnButtonStyle(.plain))
                 }
             ))
         }
-        // A held removal is answered on the dashboard's Needs you page.
         for item in waitingItems where item.kind == .removalHeld {
             rows.append(AnyView(
                 KilnRow(title: item.title) {
-                    Button(Strings.Panel.review, action: actions.openDashboard)
+                    Button(Strings.Panel.review, action: actions.review)
                         .buttonStyle(KilnButtonStyle(.plain))
                 }
             ))

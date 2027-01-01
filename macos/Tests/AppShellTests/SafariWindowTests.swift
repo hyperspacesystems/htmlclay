@@ -252,6 +252,25 @@ final class SafariWindowTests: XCTestCase {
         XCTAssertEqual(externalOpened.count, 2)
     }
 
+    func testReviewOpensNeedsYouAlsoWhileTheHostStarts() async {
+        let (windows, host) = makeManager()
+        var starting = host.current
+        starting.rev += 1
+        starting.host.can = [:]
+        host.push(starting)
+        windows.open(.needsYou)
+        var ready = starting
+        ready.rev += 1
+        ready.host.can = ["dashboard.open": true]
+        XCTAssertEqual(host.performed, [])
+        host.push(ready)
+        for _ in 0..<200 where host.performed.isEmpty { try? await Task.sleep(nanoseconds: 5_000_000) }
+        XCTAssertEqual(host.performed, [.openDashboard(route: "/needs-you")])
+        windows.open(.needsYou)
+        for _ in 0..<200 where host.performed.count < 2 { try? await Task.sleep(nanoseconds: 5_000_000) }
+        XCTAssertEqual(host.performed, [.openDashboard(route: "/needs-you"), .openDashboard(route: "/needs-you")])
+    }
+
     /// Behaviour guarded: `handlePopupRequest` (`createWebViewWith` for
     /// `window.open` / `target="_blank"`) returns a child `WKWebView` backed by
     /// a new `SafariWebController` for user-initiated or `recentInput` local

@@ -74,7 +74,7 @@ public struct HostNotice: Equatable, Sendable {
     /// copy into an app's HTML file to Settings › Apps.
     public var opens: HostNoticeTarget {
         switch kind {
-        case .conflict: return .dashboard(route: "/needs-you")
+        case .conflict: return .needsYou
         case .keyStopped: return .settings(.sync)
         case .addedToTeam: return .settings(.folders)
         case .scriptsNotFixed: return .settings(.apps)
@@ -87,6 +87,8 @@ public struct HostNotice: Equatable, Sendable {
 public enum HostNoticeTarget: Equatable, Sendable {
     case dashboard(route: String)
     case settings(SettingsPane)
+
+    public static let needsYou = dashboard(route: "/needs-you")
 }
 
 /// What the app has shown so far. Pure value; the reducer is the only writer.

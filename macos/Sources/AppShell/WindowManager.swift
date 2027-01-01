@@ -18,7 +18,7 @@ public final class WindowManager: NSObject, NSWindowDelegate {
     private(set) var safariWindows: [SafariWebController] = []
     private var shownItemID: String?
     private var notice: NSPanel?
-    private var pendingOpenDashboard = false
+    private var pendingDashboardRoute: String?
     lazy var safariDataStore: WKWebsiteDataStore = .default()
     lazy var safariDownloads = SafariDownloads(directory: { [weak self] in
         self?.downloadsDirectory() ?? FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
@@ -74,18 +74,18 @@ public final class WindowManager: NSObject, NSWindowDelegate {
         return try? String(contentsOf: url, encoding: .utf8)
     }
 
-    public func openBundledDashboard() {
+    public func openBundledDashboard(route: String = "") {
         if model.isSample {
             if !Browser.openBundledPage("dashboard-preview") { model.say(Strings.Preview.dashboardMissing) }
         } else if model.snapshot.hostStopped {
-            pendingOpenDashboard = false
+            pendingDashboardRoute = nil
             model.say(Strings.Panel.hostStopped)
         } else if model.snapshot.host.can.isEmpty {
-            pendingOpenDashboard = true
+            pendingDashboardRoute = route
             model.say(Strings.Panel.notReady)
         } else {
-            pendingOpenDashboard = false
-            model.send(.openDashboard(route: String()))
+            pendingDashboardRoute = nil
+            model.send(.openDashboard(route: route))
         }
     }
 
@@ -103,15 +103,15 @@ public final class WindowManager: NSObject, NSWindowDelegate {
     }
 
     private func flushPendingOpenDashboard() {
-        guard pendingOpenDashboard else { return }
+        guard let route = pendingDashboardRoute else { return }
         if model.snapshot.hostStopped {
-            pendingOpenDashboard = false
+            pendingDashboardRoute = nil
             model.say(Strings.Panel.hostStopped)
             return
         }
         guard !model.snapshot.host.can.isEmpty else { return }
-        pendingOpenDashboard = false
-        model.send(.openDashboard(route: String()))
+        pendingDashboardRoute = nil
+        model.send(.openDashboard(route: route))
     }
 
     func applyAppearance(_ appearance: Appearance) {
@@ -438,7 +438,7 @@ public final class WindowManager: NSObject, NSWindowDelegate {
     /// Where a notice's button or click takes the person.
     public func open(_ target: HostNoticeTarget) {
         switch target {
-        case let .dashboard(route): model.send(.openDashboard(route: route))
+        case let .dashboard(route): openBundledDashboard(route: route)
         case let .settings(pane): showSettings(pane)
         }
     }

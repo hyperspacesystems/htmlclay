@@ -237,6 +237,7 @@ public final class StatusItemController: NSObject, NSWindowDelegate {
         let actions = PanelActions(
             openMenu: { [weak self] in self?.showOneMenu() },
             openDashboard: { [weak self] in self?.openDashboard() },
+            review: { [weak self] in self?.closePanel(); self?.windows.open(.needsYou) },
             openSettings: { [weak self] pane in self?.closePanel(); self?.windows.showSettings(pane) },
             answer: { [weak self] item in self?.closePanel(); self?.windows.showRequest(item) },
             quit: { NSApp.terminate(nil) })
