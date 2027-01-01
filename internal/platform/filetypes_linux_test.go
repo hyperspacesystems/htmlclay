@@ -44,3 +44,50 @@ func TestSetHTMLOpenWithRewritesTheDesktopFile(t *testing.T) {
 		t.Fatalf("desktop file after on:\n%s\nwant:\n%s", data, original)
 	}
 }
+
+func TestAnUpdatedCopyShowsTheNewName(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("XDG_DATA_HOME", dir)
+	entry := filepath.Join(dir, "applications", desktopID)
+	mime := filepath.Join(dir, "mime", "packages", "htmlclay-mime.xml")
+	files := map[string][2]string{
+		entry: {
+			"[Desktop Entry]\nName=" + oldAppName + "\nMimeType=application/x-htmlclay;\nExec=\"/home/a/.local/bin/htmlclay\" %f\n",
+			"[Desktop Entry]\nName=Hyperclay Desktop\nMimeType=application/x-htmlclay;\nExec=\"/home/a/.local/bin/htmlclay\" %f\n",
+		},
+		mime: {
+			"<mime-info><comment>" + oldAppName + " File</comment></mime-info>\n",
+			"<mime-info><comment>Hyperclay Desktop File</comment></mime-info>\n",
+		},
+	}
+	for path, text := range files {
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(text[0]), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := registerFileTypes("", FileTypeOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	for path, text := range files {
+		if got, _ := os.ReadFile(path); string(got) != text[1] {
+			t.Fatalf("%s:\n%s\nwant:\n%s", path, got, text[1])
+		}
+	}
+
+	own := "[Desktop Entry]\nName=My editor\n"
+	if err := os.WriteFile(entry, []byte(own), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(mime); err != nil {
+		t.Fatal(err)
+	}
+	if err := registerFileTypes("", FileTypeOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := os.ReadFile(entry); string(got) != own {
+		t.Fatalf("a name the person chose was replaced: %s", got)
+	}
+}

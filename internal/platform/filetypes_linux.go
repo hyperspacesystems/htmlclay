@@ -1,6 +1,8 @@
 package platform
 
 import (
+	"bytes"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -9,6 +11,9 @@ import (
 )
 
 const desktopID = "htmlclay.desktop"
+
+// oldAppName is what install.sh wrote before the app was called Hyperclay Desktop.
+const oldAppName = "HTML Clay"
 
 var mimeLine = regexp.MustCompile(`(?m)^MimeType=.*$`)
 
@@ -66,11 +71,46 @@ func setHTMLOpenWith(_ string, on bool) error {
 	return nil
 }
 
-func desktopFilePath() string {
-	base := os.Getenv("XDG_DATA_HOME")
-	if base == "" {
-		home, _ := os.UserHomeDir()
-		base = filepath.Join(home, ".local", "share")
+// registerFileTypes gives the menu entry and the file type of a copy installed
+// under the old name the app's name now. install.sh wrote both files and still
+// owns them, and an update replaces only the program.
+func registerFileTypes(_ string, _ FileTypeOptions) error {
+	mime := filepath.Join(dataDir(), "mime")
+	return errors.Join(
+		renameInstalled(desktopFilePath(), "\nName="+oldAppName+"\n", "\nName=Hyperclay Desktop\n",
+			"update-desktop-database", filepath.Dir(desktopFilePath())),
+		renameInstalled(filepath.Join(mime, "packages", "htmlclay-mime.xml"),
+			"<comment>"+oldAppName+" File</comment>", "<comment>Hyperclay Desktop File</comment>",
+			"update-mime-database", mime),
+	)
+}
+
+// renameInstalled replaces old in path and runs refresh on dir. A file that is
+// missing or no longer holds old, because the person changed it, stays as it is.
+func renameInstalled(path, old, name, refresh, dir string) error {
+	data, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
 	}
-	return filepath.Join(base, "applications", desktopID)
+	if err != nil {
+		return err
+	}
+	if !bytes.Contains(data, []byte(old)) {
+		return nil
+	}
+	if err := os.WriteFile(path, bytes.Replace(data, []byte(old), []byte(name), 1), 0o644); err != nil {
+		return err
+	}
+	_ = exec.Command(refresh, dir).Run()
+	return nil
+}
+
+func desktopFilePath() string { return filepath.Join(dataDir(), "applications", desktopID) }
+
+func dataDir() string {
+	if base := os.Getenv("XDG_DATA_HOME"); base != "" {
+		return base
+	}
+	home, _ := os.UserHomeDir()
+	return filepath.Join(home, ".local", "share")
 }

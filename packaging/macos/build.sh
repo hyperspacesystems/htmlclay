@@ -149,6 +149,8 @@ done
 
 echo -n "APPL????" > "$CONTENTS/PkgInfo"
 cp packaging/macos/doc.icns "$RESOURCES/"
+mkdir -p "$RESOURCES/en.lproj"
+cp macos/Resources/Product/en.lproj/InfoPlist.strings "$RESOURCES/en.lproj/"
 find macos/Resources -type f ! -name Info.plist ! -name 'dashboard-preview*' ! -path '*/Candidate/*' ! -path '*/Product/*' -exec cp {} "$RESOURCES/" \;
 
 if [ "$UNSIGNED" = true ]; then

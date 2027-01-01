@@ -1,5 +1,5 @@
 Hyperclay Desktop for Windows
-=====================
+=============================
 
 Unzip both files somewhere you will keep them, such as
 %LOCALAPPDATA%\Programs\HTMLClay, and run htmlclay.exe once.
@@ -14,7 +14,7 @@ another folder is enough to fix it: just run it once from its new home.
 
 
 Removing Hyperclay Desktop
-------------------
+--------------------------
 
 Quit Hyperclay Desktop from the tray icon, then run:
 

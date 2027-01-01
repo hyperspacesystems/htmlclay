@@ -1,0 +1,5 @@
+/* The app stays HTMLClay.app on disk, so an update lands on the copy a person already has.
+   Finder, Spotlight and macOS questions show the name below only while CFBundleDisplayName
+   in Info.plist equals the file name, HTMLClay. */
+"CFBundleDisplayName" = "Hyperclay Desktop";
+"CFBundleName" = "Hyperclay Desktop";

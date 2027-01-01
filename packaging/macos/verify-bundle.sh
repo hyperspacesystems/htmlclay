@@ -40,6 +40,9 @@ if [ "$UNIVERSAL" = true ]; then
 fi
 [ "$(plutil -extract CFBundleIdentifier raw "$PLIST")" = "$ID" ] || fail "CFBundleIdentifier is not $ID"
 [ "$(plutil -extract CFBundleExecutable raw "$PLIST")" = "htmlclay" ] || fail "CFBundleExecutable is not htmlclay"
+# macOS shows the name in InfoPlist.strings only while CFBundleDisplayName equals the bundle's file name.
+[ "$(plutil -extract CFBundleDisplayName raw "$PLIST")" = "$(basename "$APP" .app)" ] || fail "CFBundleDisplayName is not the bundle's file name, so Finder shows $(basename "$APP" .app)"
+[ "$(plutil -extract CFBundleDisplayName raw "$APP/Contents/Resources/en.lproj/InfoPlist.strings" 2>/dev/null)" = "Hyperclay Desktop" ] || fail "en.lproj/InfoPlist.strings does not name Hyperclay Desktop"
 [ "$(plutil -extract CFBundleVersion raw "$PLIST")" = "$VERSION" ] || fail "CFBundleVersion is not $VERSION"
 [ "$(plutil -extract CFBundleShortVersionString raw "$PLIST")" = "$VERSION" ] || fail "CFBundleShortVersionString is not $VERSION"
 [ "$(plutil -extract LSMinimumSystemVersion raw "$PLIST")" = "14.0" ] || fail "LSMinimumSystemVersion is not 14.0"

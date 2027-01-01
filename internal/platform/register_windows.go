@@ -30,6 +30,7 @@ const (
 	capabilitiesPath   = `Software\HTMLClay\Capabilities`
 	registeredAppsPath = `Software\RegisteredApplications`
 	registeredAppName  = "HTML Clay"
+	applicationName    = "Hyperclay Desktop"
 	appDescription     = "Opens .htmlclay files in your browser and saves edits back into them."
 )
 
@@ -186,7 +187,7 @@ type registryValue struct{ path, name, value string }
 // never .html or .htm.
 func capabilities() []registryValue {
 	return []registryValue{
-		{capabilitiesPath, "ApplicationName", registeredAppName},
+		{capabilitiesPath, "ApplicationName", applicationName},
 		{capabilitiesPath, "ApplicationDescription", appDescription},
 		{capabilitiesPath + `\FileAssociations`, ".htmlclay", progID},
 		{registeredAppsPath, registeredAppName, capabilitiesPath},

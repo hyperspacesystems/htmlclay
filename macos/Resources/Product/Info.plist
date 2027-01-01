@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleDisplayName</key>
-	<string>Hyperclay Desktop</string>
+	<string>HTMLClay</string>
 	<key>CFBundleDocumentTypes</key>
 	<array>
 		<dict>
@@ -56,6 +56,8 @@
 	<integer>1</integer>
 	<key>LSMinimumSystemVersion</key>
 	<string>14.0</string>
+	<key>LSHasLocalizedDisplayName</key>
+	<true/>
 	<key>LSUIElement</key>
 	<true/>
 	<key>NSHighResolutionCapable</key>

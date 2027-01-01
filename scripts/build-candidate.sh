@@ -98,7 +98,7 @@ ENV_JSON=""
 [ -z "$FIXED_HOME" ] || ENV_JSON="\"HTMLCLAY_CANDIDATE_HOME\":\"$FIXED_HOME\",\"HTMLCLAY_CANDIDATE_REAL_HOME\":\"1\",\"HTMLCLAY_CANDIDATE_FRESH\":\"1\""
 [ -z "$SYNC_SERVER" ] || ENV_JSON="${ENV_JSON:+$ENV_JSON,}\"HTMLCLAY_SYNC_SERVER\":\"$SYNC_SERVER\""
 [ -z "$ENV_JSON" ] || plutil -insert LSEnvironment -json "{$ENV_JSON}" "$STAGE/Contents/Info.plist"
-find "$ROOT/macos/Resources" -type f ! -name Info.plist ! -name 'dashboard-preview*' ! -path '*/Candidate/*' -exec cp {} "$STAGE/Contents/Resources/" \;
+find "$ROOT/macos/Resources" -type f ! -name Info.plist ! -name 'dashboard-preview*' ! -path '*/Candidate/*' ! -path '*/Product/*' -exec cp {} "$STAGE/Contents/Resources/" \;
 plutil -lint "$STAGE/Contents/Info.plist" >/dev/null
 for key in CFBundleDocumentTypes CFBundleURLTypes UTExportedTypeDeclarations; do
   if /usr/libexec/PlistBuddy -c "Print :$key" "$STAGE/Contents/Info.plist" >/dev/null 2>&1; then
