@@ -70,10 +70,16 @@ async function joinUpload({ versions, current, content, ifMatch, tracked }) {
   return keepStores({ html: content, stored: current.content, base, tracked: tracked === true }).html;
 }
 
+// A page with its pictures inside: the server keeps the pictures beside a page that names them.
+const isPacked = (content) => typeof content === 'string' && content.includes(';from=');
+const unpacked = (content) => content.replace(/data:[\w.+/-]+;from=([\w.%-]+)[^"')\s]*/g, (all, from) => decodeURIComponent(from));
+
 async function startFakeSyncHttp({ nodes = [], key, actor, accounts = [] } = {}) {
   const server = new FakeServer(nodes);
   // Every version of every page, by its etag.
   const versions = new Map();
+  // What was sent for a packed page and what was made of it, by the page's node. Until the next save both are this page.
+  const packedAs = new Map();
   const requests = [];
   const streams = new Set();
   // Sends one frame to every open stream, as the server does when a node changes.
@@ -163,12 +169,20 @@ async function startFakeSyncHttp({ nodes = [], key, actor, accounts = [] } = {})
           const current = await server.getNodeContent(null, id);
           const node = server.get(id);
           const content = decodeContent(body.content, node ? node.type : undefined);
-          const expected = ifMatchHeader === undefined ? null : stripQuotes(ifMatchHeader);
+          const packed = packedAs.get(id);
+          const named = ifMatchHeader === undefined ? null : stripQuotes(ifMatchHeader);
+          const expected = packed && packed.sent === named && packed.stored === current.etag ? current.etag : named;
           versions.set(current.etag, current.content);
           const joined = node?.type === 'site' && /\bkept\b/.test(current.content) && expected !== null
             ? await joinUpload({ versions, current, content, ifMatch: expected, tracked: body.tracked }) : undefined;
           if (joined === null || (joined === undefined && expected !== null && expected !== current.etag)) {
             return send(res, 412, { code: 'conflict', etag: current.etag });
+          }
+          if (isPacked(content)) {
+            const stored = await server.putNodeContent(null, id, unpacked(content));
+            packedAs.set(id, { sent: checksumOf(content), stored: stored.checksum });
+            await fake.packedPageStored?.();
+            return send(res, 200, { ...stored, checksum: checksumOf(content), etag: checksumOf(content) });
           }
           const result = await server.putNodeContent(null, id, joined ?? content);
           if (joined === undefined) return send(res, 200, { ...result, etag: result.checksum });
@@ -238,8 +252,10 @@ async function startFakeSyncHttp({ nodes = [], key, actor, accounts = [] } = {})
 
   const { port } = httpServer.address();
 
-  return {
+  const fake = {
     url: `http://127.0.0.1:${port}`,
+    // A test can set this to act between the save of such a page and its answer.
+    packedPageStored: null,
     server,
     requests,
     // How many event streams a client holds open right now.
@@ -267,6 +283,7 @@ async function startFakeSyncHttp({ nodes = [], key, actor, accounts = [] } = {})
       });
     }
   };
+  return fake;
 }
 
 module.exports = { startFakeSyncHttp };

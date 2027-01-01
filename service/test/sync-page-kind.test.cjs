@@ -30,6 +30,7 @@ async function synced(t, nodes) {
   const go = await recordingGo(t, folder);
   const s = await startService(t, { go: go.url, roots: [{ id: ROOT_ID, path: folder, url: 'http://studio.htmlclay.localhost:1/' }] });
   const session = { id: 's1', rootId: ROOT_ID, accountId: 7, kind: 'team', cached: { username: 'studio', displayName: 'Studio', role: 'owner' }, paused: null, legacyMetaDir: null, enabled: true };
+  const sessionNow = async () => (await call(s, 'POST', '/sync/v1/status', { body: {} })).body.sessions[0];
   const settle = () => call(s, 'POST', '/sync/v1/idle', { body: { timeoutMs: 20000 } });
   const stop = async () => {
     s.send({ sync: { v: 1, key: null } });
@@ -41,11 +42,12 @@ async function synced(t, nodes) {
     const answer = await call(s, 'POST', '/sync/v1/configure', { body: { deviceId: 'device-1', paused: false, sessions: [session], roots: [{ id: ROOT_ID, path: folder }] } });
     assert.deepEqual(answer.body, { ok: true, running: ['s1'] });
     // Only a live session acts on one message; before that a full pass compares everything.
-    await until('a live session', async () => (await call(s, 'POST', '/sync/v1/status', { body: {} })).body.sessions[0]?.status === 'idle');
+    await until('a live session', async () => { const now = await sessionNow(); return now?.status === 'idle' || now?.conflicts > 0; });
     await settle();
   };
   await start();
-  return { fake, server: fake.server, file: (name) => path.join(folder, name), settle, stop, start };
+  const conflicts = async () => (await sessionNow()).conflicts;
+  return { fake, server: fake.server, file: (name) => path.join(folder, name), settle, stop, start, conflicts };
 }
 
 const textOf = (server, id) => server.nodes.get(id).content.toString('utf8');
@@ -69,6 +71,44 @@ test('a file with capitals in its ending is sent as an attachment', { skip: SKIP
   await until('the file online', () => server.nodes.size > 0);
   const [node] = server.nodes.values();
   assert.deepEqual([node.name, node.type, node.content.toString('utf8')], ['REPORT.HTML', 'upload', '<p>from an old program</p>']);
+});
+
+// A page downloaded with its pictures inside goes online as a smaller page beside the pictures, so what this computer
+// sent and what the list names differ until the smaller page comes back. Catches: an edit made in between that is called
+// a conflict with nobody, and an edit online that is written over because of it.
+const withPhoto = (text) => `<p>${text}</p><img src="data:image/png;from=%2F_%2Fuploads%2Fbeach.png;base64,aGVsbG8=">`;
+const withoutPhoto = (text) => `<p>${text}</p><img src="/_/uploads/beach.png">`;
+
+// The page goes online, and `meanwhile` happens before the server has answered.
+async function sendPackedPage(t, meanwhile) {
+  const { fake, server, file, settle, stop, start, conflicts } = await synced(t, [{ id: 1, type: 'site', name: 'trip.html', parentId: 0, content: '<p>empty</p>' }]);
+  await until('the download', () => fs.existsSync(file('trip.html')));
+  await stop();
+  fs.writeFileSync(file('trip.html'), withPhoto('day one'));
+  let sent = 0;
+  fake.packedPageStored = async () => { if ((sent += 1) === 1) await meanwhile({ server, file }); };
+  await start();
+  await until('the page online', () => sent > 0);
+  await settle();
+  return { online: () => textOf(server, 1), here: () => fs.readFileSync(file('trip.html'), 'utf8'), conflicts, again: async () => { await stop(); await start(); } };
+}
+
+test('typing on while a page with its pictures inside goes online', { skip: SKIP }, async (t) => {
+  const { online, here, conflicts, again } = await sendPackedPage(t, ({ file }) => fs.writeFileSync(file('trip.html'), withPhoto('day two')));
+  assert.equal(await conflicts(), 0);
+  await until('the edit online', () => online() === withoutPhoto('day two'));
+  await again();
+  await until('the smaller page here', () => here() === withoutPhoto('day two'));
+  assert.equal(await conflicts(), 0);
+});
+
+test('and somebody else saves it too', { skip: SKIP }, async (t) => {
+  const { online, here, conflicts } = await sendPackedPage(t, async ({ server, file }) => {
+    fs.writeFileSync(file('trip.html'), withPhoto('day two'));
+    await server.putNodeContent(null, 1, '<p>somebody else</p>');
+  });
+  await until('the conflict', async () => (await conflicts()) === 1);
+  assert.deepEqual([online(), here()], ['<p>somebody else</p>', withPhoto('day two')]);
 });
 
 test('a file deleted and made again online stays on this computer', { skip: SKIP }, async (t) => {

@@ -297,10 +297,11 @@ async function joinSides(engine, nodeId, entry, context, gen, tries) {
     remoteEtag: etag, localChecksum: etag, structureVersion: newest.structureVersion,
   }, {}, seenBefore);
   if (written.checksum === etag) return { action: A.DOWNLOAD, checksum: etag };
-  return upload(engine, nodeId, next, context, gen, tries + 1);
+  return upload(engine, nodeId, next, context, gen, { tries: tries + 1 });
 }
 
-async function upload(engine, nodeId, entry, context, gen, tries = 0) {
+/** `orElse` decides in place of this function when the page cannot go out as it is. */
+async function upload(engine, nodeId, entry, context, gen, { tries = 0, orElse = null } = {}) {
   const rel = relPathOf(entry, context, nodeId);
   const open = await openConflict(engine, nodeId, rel);
   if (open) return { action: A.CONFLICT, kind: open.kind, record: open };
@@ -320,7 +321,7 @@ async function upload(engine, nodeId, entry, context, gen, tries = 0) {
   // Older than the bytes last seen here: a backup or an older copy put back. It waits for the
   // person as a conflict instead of replacing newer work online; Keep mine still sends it.
   if (nodeMap.olderThanSeen(mtimeMs, entry)) {
-    return conflicted(engine, nodeId, entry, context, { conflictKind: store.KINDS.UNBOUND, older: true });
+    return orElse ? orElse() : conflicted(engine, nodeId, entry, context, { conflictKind: store.KINDS.UNBOUND, older: true });
   }
   const content = isSite ? buffer.toString('utf8') : buffer;
   const baseline = engine.repo.getBaseline(nodeId) || {};
@@ -339,6 +340,7 @@ async function upload(engine, nodeId, entry, context, gen, tries = 0) {
   try {
     response = await putNodeContent(engine.writeConn, idOf(nodeId), content, options);
   } catch (error) {
+    if (orElse && error.statusCode) return orElse();
     if (error.statusCode === 412) {
       const joined = await joinSides(engine, nodeId, entry, context, gen, tries);
       if (joined) return joined;
@@ -680,9 +682,24 @@ async function forget(engine, nodeId) {
   return { action: A.FORGET };
 }
 
+/**
+ * Whether this page has its pictures and files inside. hyperclay.com puts those beside a smaller page: the answer to an
+ * upload names the bytes that were sent and the list names the smaller page, so the list alone cannot tell an edit there.
+ */
+async function hasItsFilesInside(engine, nodeId, entry, context, rel) {
+  if (typeOf(entry, context, rel) !== 'site' || !engine.repo.getBaseline(nodeId)?.remoteEtag) return false;
+  const read = await documentHostFor(engine).read(rel, await localPathFor(engine, rel));
+  return Boolean(read) && isUtf8(read.bytes) && read.bytes.includes(';from=');
+}
+
 async function conflicted(engine, nodeId, entry, context, decision) {
   const rel = relPathOf(entry, context, nodeId);
   const kind = decision.conflictKind || store.KINDS.BOTH_EDITED;
+  // The server takes such a page as long as nobody else saved it, and refuses it when somebody did.
+  if (kind === store.KINDS.BOTH_EDITED && !decision.refused && !engine.recheckPass
+    && !(await openConflict(engine, nodeId, rel)) && await hasItsFilesInside(engine, nodeId, entry, context, rel)) {
+    return upload(engine, nodeId, entry, context, engine.generation, { orElse: () => conflicted(engine, nodeId, entry, context, { ...decision, refused: true }) });
+  }
   const joined = kind === store.KINDS.BOTH_EDITED ? await joinSides(engine, nodeId, entry, context, engine.generation, 0) : null;
   if (joined) return joined;
   const record = await recordConflict(engine, nodeId, rel, {
