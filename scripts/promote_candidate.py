@@ -15,6 +15,8 @@ import tarfile
 import tempfile
 import time
 
+import lowest_version
+
 ROOT = Path(__file__).resolve().parents[1]
 EXPIRED = 'candidate expired or incomplete: requalify'
 
@@ -70,6 +72,7 @@ def validate(record, qualified_only=False):
     version = record.get('version', '')
     if not re.fullmatch(r'(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)', version) or any(int(c) > 65535 for c in version.split('.')):
         raise ValueError('invalid promotion version')
+    lowest_version.check(version)
     for field, length in [('source_sha', 40), ('release_sha', 40), ('candidate_sha256', 64), ('manifest_identity', 64)]:
         if qualified_only and field == 'release_sha' and field not in record:
             continue

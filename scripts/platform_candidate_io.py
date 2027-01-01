@@ -19,6 +19,7 @@ import sys
 import tarfile
 import tempfile
 
+import lowest_version
 from release_candidate import identity_artifact, job_graph
 
 
@@ -69,6 +70,7 @@ def validate(archive, head, dispatch, destination):
         raise ValueError("platform manifest checks do not match workflow graph")
     if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", manifest["version"]):
         raise ValueError("version must be X.Y.Z")
+    lowest_version.check(manifest["version"])
     if not re.fullmatch(r"[0-9a-f]{40}", record["source_sha"]):
         raise ValueError("source_sha must be a full commit id")
     date = record["payload_date"]

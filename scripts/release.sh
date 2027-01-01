@@ -273,6 +273,11 @@ else
   VERSION_LABEL="$BUMP_TYPE"
 fi
 
+if ! TOO_LOW="$(python3 scripts/lowest_version.py "$NEW_VERSION" 2>&1)"; then
+  error "$TOO_LOW"
+  exit 1
+fi
+
 # Covers both the bump path and the explicit path. Without it a stale checkout
 # commits locally and dies at Step 3's push as a non-fast-forward, which is safe
 # but leaves a commit to unpick and never says why. Tags were fetched above.

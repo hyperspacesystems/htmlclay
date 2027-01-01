@@ -118,7 +118,8 @@ class PlatformWorkflowTests(unittest.TestCase):
         self.assertEqual([step['if'] for step in evidence], ['always()'])
         driver = next(s for s in self.jobs['conformance']['steps'] if s.get('name') == 'Install the browser driver')
         self.assertEqual(driver['run'].splitlines(),
-                         ['npm ci', 'npx --no-install playwright install --with-deps chromium'])
+                         ['sudo rm -f /etc/apt/sources.list.d/microsoft-prod*', 'npm ci',
+                          'npx --no-install playwright install --with-deps chromium'])
         for graph in core.job_graph():
             if graph['kind'] != 'desktop':
                 continue
@@ -227,7 +228,7 @@ class CandidateTransportTests(unittest.TestCase):
         candidate = b'{"schema":1}\n'
         sha = hashlib.sha256(candidate).hexdigest()
         manifest = {'app': 'htmlclay', 'candidate_sha256': sha, 'prepared_tree_sha256': 'b' * 64,
-                    'version': '1.2.3', 'workflow_sha': 'c' * 40,
+                    'version': '2.5.3', 'workflow_sha': 'c' * 40,
                     'checks': [j['id'] for j in core.job_graph()], 'artifacts': ['SHA256SUMS'],
                     'attempt': 'attempt-fixture'}
         record = {'manifest': manifest, 'source_sha': 'd' * 40, 'payload_date': '2026-11-01T10:00:00Z'}
@@ -252,7 +253,7 @@ class CandidateTransportTests(unittest.TestCase):
             archive, head, dispatch = self.fixture(directory)
             output = Path(directory) / 'output'
             values = transport.validate(archive, head, dispatch, output)
-            self.assertEqual(values, {'version': '1.2.3', 'source_sha': 'd' * 40, 'payload_date': '2026-11-01T10:00:00Z'})
+            self.assertEqual(values, {'version': '2.5.3', 'source_sha': 'd' * 40, 'payload_date': '2026-11-01T10:00:00Z'})
             self.assertTrue((output / 'go.mod').is_file())
             for field in ('app', 'attempt', 'candidate_sha256', 'workflow_sha', 'manifest_identity'):
                 with self.subTest(field=field), self.assertRaises(ValueError):
@@ -291,19 +292,20 @@ class CandidateTransportTests(unittest.TestCase):
                 if valid:
                     identity = json.loads((root / 'identity/identity.json').read_text())
                     self.assertEqual(identity, core.identity_artifact(dispatch))
-                    self.assertIn('version=1.2.3\n', output.read_text())
+                    self.assertIn('version=2.5.3\n', output.read_text())
                 else:
                     self.assertFalse((root / 'identity/identity.json').exists())
                     self.assertFalse(output.exists())
 
     def test_invalid_version_date_or_graph_refused(self):
-        mutations = [lambda r: r['manifest'].update(version='1.2.3; echo bad'),
-                     lambda r: r.update(payload_date='not-a-date'),
-                     lambda r: r['manifest']['checks'].pop()]
-        for mutate in mutations:
+        mutations = [(lambda r: r['manifest'].update(version='1.2.3; echo bad'), 'version must be'),
+                     (lambda r: r['manifest'].update(version='2.4.9'), 'v2.4.9 is below 2.5.0'),
+                     (lambda r: r.update(payload_date='not-a-date'), 'payload_date'),
+                     (lambda r: r['manifest']['checks'].pop(), 'checks')]
+        for mutate, why in mutations:
             with self.subTest(mutate=mutate), tempfile.TemporaryDirectory() as directory:
                 archive, head, dispatch = self.fixture(directory, mutate)
-                with self.assertRaises(ValueError):
+                with self.assertRaisesRegex(ValueError, why):
                     transport.validate(archive, head, dispatch, Path(directory) / 'out')
 
     def test_archive_cannot_write_outside_candidate(self):

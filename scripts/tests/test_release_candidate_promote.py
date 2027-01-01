@@ -22,30 +22,30 @@ class PromotionTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
         (self.root / 'cmd/htmlclay').mkdir(parents=True)
-        (self.root / 'cmd/htmlclay/main.go').write_text('var version = "1.2.3"\n')
+        (self.root / 'cmd/htmlclay/main.go').write_text('var version = "2.5.3"\n')
         (self.root / 'website').mkdir()
-        (self.root / 'website/changelog.html').write_text('<article class="release" id="v1.2.3">')
-        (self.root / 'CHANGELOG.md').write_text('## [1.2.3] - 2026-11-01\n')
+        (self.root / 'website/changelog.html').write_text('<article class="release" id="v2.5.3">')
+        (self.root / 'CHANGELOG.md').write_text('## [2.5.3] - 2026-11-01\n')
         (self.root / 'website/changelog').mkdir(parents=True)
-        (self.root / 'website/changelog/index.html').write_text('<article class="release" id="v1.2.3">')
-        self.record = dict(schema=2, app='htmlclay', version='1.2.3', source_sha='a' * 40, release_sha='e' * 40,
+        (self.root / 'website/changelog/index.html').write_text('<article class="release" id="v2.5.3">')
+        self.record = dict(schema=2, app='htmlclay', version='2.5.3', source_sha='a' * 40, release_sha='e' * 40,
                            manifest_identity='b' * 64, candidate_sha256='c' * 64,
                            payload_date='2026-11-01T10:00:00.000Z', bucket='hyperclay-candidates')
-        installers, updates = promotion.names('1.2.3')
+        installers, updates = promotion.names('2.5.3')
         self.installers, self.updates = installers, updates
         contents = {name: ('retained signed bytes: ' + name).encode() for name in installers + updates}
-        zipname = 'Hyperclay-Desktop-1.2.3-universal.app.zip'
+        zipname = 'Hyperclay-Desktop-2.5.3-universal.app.zip'
         contents[zipname] = b'notarized Sparkle zip'
         artifacts = {}
         for name in updates:
-            target = name[len('htmlclay-1.2.3-'):].rsplit('.', 1)[0]
+            target = name[len('htmlclay-2.5.3-'):].rsplit('.', 1)[0]
             sha = promotion.digest(contents[name])
-            artifacts[target] = dict(url=f'https://download.htmlclay.com/update/1.2.3/{name}?sha256={sha}',
+            artifacts[target] = dict(url=f'https://download.htmlclay.com/update/2.5.3/{name}?sha256={sha}',
                                      sha256=sha, size=len(contents[name]))
-        payload = json.dumps(dict(version='1.2.3', sourceSha='a' * 40,
+        payload = json.dumps(dict(version='2.5.3', sourceSha='a' * 40,
                                   date=self.record['payload_date'], artifacts=artifacts)).encode()
         self.stable = json.dumps(dict(payload=base64.b64encode(payload).decode(), signatures=['retained'])).encode()
-        self.appcast = b'<sparkle:version>1.2.3</sparkle:version>'
+        self.appcast = b'<sparkle:version>2.5.3</sparkle:version>'
         contents['update-payload.json'] = payload
         contents['update-feed.tar.gz'] = self.archive({'update-payload.json': payload, 'stable.json': self.stable})
         contents['sparkle-out.tar.gz'] = self.archive({'appcast.xml': self.appcast, zipname: contents[zipname]})
@@ -182,7 +182,7 @@ class PromotionTests(unittest.TestCase):
             if name in self.installers:
                 key = name
             elif name in self.updates or name.endswith('.app.zip'):
-                key = 'update/1.2.3/' + name
+                key = 'update/2.5.3/' + name
             else:
                 continue
             self.assertEqual(self.public[key], self.private[artifact['key']])
@@ -221,7 +221,7 @@ class PromotionTests(unittest.TestCase):
             self.publish()
 
     def test_record_validation(self):
-        for field, value in [('version', '1.2.3-dev'), ('source_sha', 'no'), ('release_sha', 'no'), ('bucket', 'public')]:
+        for field, value in [('version', '2.5.3-dev'), ('source_sha', 'no'), ('release_sha', 'no'), ('bucket', 'public')]:
             record = dict(self.record, **{field: value})
             with self.subTest(field=field), self.assertRaises(ValueError):
                 promotion.validate(record)
@@ -230,10 +230,39 @@ class PromotionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'requalify'):
             promotion.validate(record)
 
+    def test_a_version_the_server_stops_is_refused(self):
+        with self.assertRaisesRegex(ValueError, 'v2.4.9 is below 2.5.0'):
+            promotion.validate(dict(self.record, version='2.4.9'))
+
+    def test_release_refuses_a_version_the_server_stops(self):
+        main = self.root / 'cmd/htmlclay/main.go'
+        main.write_text('var version = "2.4.0"\n')
+        scripts = self.root / 'scripts'
+        scripts.mkdir(exist_ok=True)
+        for name in ('release.sh', 'lowest_version.py'):
+            (scripts / name).write_text((ROOT / 'scripts' / name).read_text())
+        (scripts / 'check-copy-markers.sh').write_text('#!/bin/sh\n')
+        (scripts / 'check-copy-markers.sh').chmod(0o755)
+        tools = self.root / 'bin'
+        tools.mkdir()
+        for name in ('go', 'gh', 'node'):
+            (tools / name).write_text('#!/bin/sh\n')
+            (tools / name).chmod(0o755)
+        git = ['git', '-c', 'user.name=t', '-c', 'user.email=t@example.com', '-C', str(self.root)]
+        for args in (['init', '-q'], ['add', '-A'], ['commit', '-qm', 'start'], ['tag', 'v2.4.0']):
+            subprocess.run(git + args, check=True)
+        for asked in ([], ['--version=2.4.9']):
+            with self.subTest(asked=asked):
+                result = subprocess.run(['/bin/bash', str(scripts / 'release.sh'), *asked], text=True, capture_output=True,
+                                        env=dict(os.environ, PATH=str(tools) + ':' + os.environ['PATH']))
+                self.assertEqual(result.returncode, 1, result.stdout)
+                self.assertIn('is below 2.5.0', result.stdout)
+                self.assertEqual(main.read_text(), 'var version = "2.4.0"\n')
+
     def test_a_changelog_page_without_the_version_refuses_without_dispatch(self):
-        (self.root / 'website/changelog.html').write_text('<article class="release" id="v1.2.2">')
+        (self.root / 'website/changelog.html').write_text('<article class="release" id="v2.5.2">')
         with tempfile.TemporaryDirectory() as directory:
-            with self.assertRaisesRegex(ValueError, 'no v1.2.3 section'):
+            with self.assertRaisesRegex(ValueError, 'no v2.5.3 section'):
                 promotion.promote(self.record, Path(directory), True)
         self.assertFalse(self.dispatched)
         self.assertFalse(self.public)
@@ -244,7 +273,7 @@ class PromotionTests(unittest.TestCase):
                 self.head = 'a' * 40 if mismatch == 'release' else self.record['release_sha']
                 self.ancestor = mismatch != 'release'
                 self.tagged = 'f' * 40 if mismatch == 'tag' else None
-                (self.root / 'cmd/htmlclay/main.go').write_text('var version = "' + ('1.2.2' if mismatch == 'version' else '1.2.3') + '"')
+                (self.root / 'cmd/htmlclay/main.go').write_text('var version = "' + ('2.5.2' if mismatch == 'version' else '2.5.3') + '"')
                 with self.assertRaisesRegex(ValueError, 'differs'):
                     promotion.promote(self.record, Path(directory), True)
                 self.assertFalse(self.dispatched)
@@ -269,7 +298,7 @@ class PromotionTests(unittest.TestCase):
         self.assertFalse(any(c[:2] in (('git', 'tag'), ('git', 'push'), ('git', 'commit')) for c in repeated))
         self.assertFalse(any(c[0] == 'node' and c[-1] != '--check' for c in repeated))
         tags = [c for c in self.commands if c[:2] == ('git', 'tag')]
-        self.assertEqual(tags, [('git', 'tag', 'v1.2.3', self.record['release_sha'])])
+        self.assertEqual(tags, [('git', 'tag', 'v2.5.3', self.record['release_sha'])])
         self.assertTrue(all(c[1] != 'build' for c in self.commands if len(c) > 1))
 
     def test_explicitly_skipped_optional_feeds_publish_no_feed(self):
@@ -292,7 +321,7 @@ class PromotionTests(unittest.TestCase):
         failed = False
         def fail_push(*args, **kwargs):
             nonlocal failed
-            if args == ('git', 'push', 'origin', 'v1.2.3') and not failed:
+            if args == ('git', 'push', 'origin', 'v2.5.3') and not failed:
                 failed = True
                 raise subprocess.CalledProcessError(1, args)
             return original(*args, **kwargs)
@@ -317,12 +346,12 @@ class PromotionTests(unittest.TestCase):
         (self.root / 'website').mkdir(exist_ok=True)
         (self.root / 'website/download').mkdir(exist_ok=True)
         (self.root / 'website/index.html').write_text(
-            '<span data-version>v1.2.2</span>'
+            '<span data-version>v2.5.2</span>'
             '<span data-sha256="Hyperclay-Desktop-linux-amd64.tar.gz">old</span>')
         (self.root / 'website/download/index.html').write_text(
-            '<span data-version>v1.2.2</span>'
-            '<a data-mac-dmg href="https://download.htmlclay.com/Hyperclay-Desktop-1.2.2-universal.dmg">Hyperclay-Desktop-1.2.2-universal.dmg</a>'
-            '<span data-sha256="Hyperclay-Desktop-1.2.2-universal.dmg">old</span>')
+            '<span data-version>v2.5.2</span>'
+            '<a data-mac-dmg href="https://download.htmlclay.com/Hyperclay-Desktop-2.5.2-universal.dmg">Hyperclay-Desktop-2.5.2-universal.dmg</a>'
+            '<span data-sha256="Hyperclay-Desktop-2.5.2-universal.dmg">old</span>')
         (self.root / 'scripts').mkdir()
         (self.root / 'scripts/stamp-website.js').write_text((ROOT / 'scripts/stamp-website.js').read_text())
         git('add', '.')
@@ -371,13 +400,13 @@ class PromotionTests(unittest.TestCase):
                 self.assertFalse(any(c[0] == 'bash' or (c[0] == 'aws' and 'cp' in c) for c in commands))
                 self.assertFalse(any(c[0] == 'node' and c[-1] != '--check' for c in commands))
             self.assertFalse(any(c[:2] == ('git', 'push') for c in repeated))
-            self.assertEqual(self.git('rev-parse', 'v1.2.3'), self.record['release_sha'])
-            self.assertIn('Hyperclay-Desktop-1.2.3-universal.dmg', (self.root / 'website/download/index.html').read_text())
+            self.assertEqual(self.git('rev-parse', 'v2.5.3'), self.record['release_sha'])
+            self.assertIn('Hyperclay-Desktop-2.5.3-universal.dmg', (self.root / 'website/download/index.html').read_text())
             self.assertEqual(self.git('status', '--porcelain'), '')
 
     def test_non_release_owned_descendant_refuses(self):
         command = self.real_checkout()
-        (self.root / 'cmd/htmlclay/main.go').write_text('var version = "1.2.3"\n// unqualified change\n')
+        (self.root / 'cmd/htmlclay/main.go').write_text('var version = "2.5.3"\n// unqualified change\n')
         self.git('add', '.')
         self.git('commit', '-m', 'unqualified change')
         with patch.object(promotion, 'run', command), tempfile.TemporaryDirectory() as directory:
@@ -462,12 +491,12 @@ class PromotionTests(unittest.TestCase):
         record = self.root / 'record.json'
         record.write_text(json.dumps(self.record))
         promotion.main(['--check', str(record), '--check-changelog'])
-        (self.root / 'website/changelog/index.html').write_text('<article class="release" id="v1.2.2">')
-        with self.assertRaisesRegex(ValueError, 'no v1.2.3 section'):
+        (self.root / 'website/changelog/index.html').write_text('<article class="release" id="v2.5.2">')
+        with self.assertRaisesRegex(ValueError, 'no v2.5.3 section'):
             promotion.main(['--check', str(record), '--check-changelog'])
-        (self.root / 'website/changelog/index.html').write_text('<article class="release" id="v1.2.3">')
-        (self.root / 'CHANGELOG.md').write_text('## [1.2.2] - 2026-10-01\n')
-        with self.assertRaisesRegex(ValueError, r'no \[1\.2\.3\] section'):
+        (self.root / 'website/changelog/index.html').write_text('<article class="release" id="v2.5.3">')
+        (self.root / 'CHANGELOG.md').write_text('## [2.5.2] - 2026-10-01\n')
+        with self.assertRaisesRegex(ValueError, r'no \[2\.5\.3\] section'):
             promotion.main(['--check', str(record), '--check-changelog'])
         self.assertEqual(self.commands, [])
 
