@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"github.com/panphora/htmlclay/packaging"
 )
 
 const desktopID = "htmlclay.desktop"
@@ -72,8 +74,9 @@ func setHTMLOpenWith(_ string, on bool) error {
 }
 
 // registerFileTypes gives the menu entry and the file type of a copy installed
-// under the old name the app's name now. install.sh wrote both files and still
-// owns them, and an update replaces only the program.
+// under the old name the app's name now, and brings its uninstall.sh up to date,
+// which up to 2.4.0 does not know the program's new name. install.sh wrote these
+// files and still owns them, and an update replaces only the program.
 func registerFileTypes(exePath string, _ FileTypeOptions) error {
 	mime := filepath.Join(dataDir(), "mime")
 	return errors.Join(
@@ -83,7 +86,21 @@ func registerFileTypes(exePath string, _ FileTypeOptions) error {
 		renameInstalled(filepath.Join(mime, "packages", "htmlclay-mime.xml"),
 			"<comment>"+oldAppName+" File</comment>", "<comment>Hyperclay Desktop File</comment>",
 			"update-mime-database", mime),
+		refreshUninstall(filepath.Join(dataDir(), "htmlclay", "release", "uninstall.sh")),
 	)
+}
+
+// refreshUninstall replaces the uninstall.sh that the website's install command
+// keeps at path with this version's.
+func refreshUninstall(path string) error {
+	data, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil || bytes.Equal(data, packaging.Uninstall) {
+		return err
+	}
+	return os.WriteFile(path, packaging.Uninstall, 0o755)
 }
 
 var execLine = regexp.MustCompile(`(?m)^Exec="([^"\n]+)" %f$`)

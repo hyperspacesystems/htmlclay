@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/panphora/htmlclay/packaging"
 )
 
 func TestSetHTMLOpenWithRewritesTheDesktopFile(t *testing.T) {
@@ -58,6 +60,10 @@ func TestAnUpdatedCopyShowsTheNewName(t *testing.T) {
 		mime: {
 			"<mime-info><comment>" + oldAppName + " File</comment></mime-info>\n",
 			"<mime-info><comment>Hyperclay Desktop File</comment></mime-info>\n",
+		},
+		filepath.Join(dir, "htmlclay", "release", "uninstall.sh"): {
+			"rm -f \"$BIN_DIR/htmlclay\"\n",
+			string(packaging.Uninstall),
 		},
 	}
 	for path, text := range files {

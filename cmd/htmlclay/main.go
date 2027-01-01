@@ -807,9 +807,6 @@ func (a *app) initConfig() {
 		}
 		args := flag.Args()
 		older := !a.autostart && olderAppHolds()
-		if older {
-			_ = platform.Notify("Quit HTML Clay first", "The older HTML Clay is still open. Quit it from its tray icon, then open Hyperclay Desktop again.")
-		}
 		if len(args) > 0 {
 			fmt.Fprintln(os.Stderr, "[htmlclay] Another instance running, forwarding file...")
 			filePath, err := filepath.Abs(args[0])
@@ -831,6 +828,10 @@ func (a *app) initConfig() {
 					"Quit the older HTML Clay in the system tray, then open this one again.",
 				)
 			}
+		}
+		// Last, because on Windows this is a box that waits for a click.
+		if older {
+			_ = platform.Notify("Quit HTML Clay first", "The older HTML Clay is still open. Quit it from its tray icon, then open Hyperclay Desktop again.")
 		}
 		os.Exit(0)
 	}
