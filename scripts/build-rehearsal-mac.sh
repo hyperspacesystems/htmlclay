@@ -3,8 +3,8 @@
 # this checkout, both signed with the Developer ID, both trusting one throwaway
 # feed key, and the feeds that update the first to the second. The app renames
 # itself and removes older copies only when its own Apple team signed them, so an
-# ad hoc build proves nothing here. A person at this Mac starts it, because the
-# signing key may ask for permission. Nothing is notarized or uploaded.
+# ad hoc build proves nothing here. macOS may ask for the login password before it
+# lets codesign use the key. Nothing is notarized or uploaded.
 #
 # Usage: scripts/build-rehearsal-mac.sh <folder ending .noindex> [--old-tag v2.4.0] [--check]
 #
@@ -73,6 +73,8 @@ build() {
   git -C "$ROOT" archive "$ref" | tar -x -C "$source"
   [ ! -d "$ROOT/service/.cache" ] || cp -R "$ROOT/service/.cache" "$source/service/.cache"
   ln -s "$ROOT/node_modules" "$source/node_modules"
+  # The feed is plain http on this computer, which macOS refuses without this.
+  plutil -insert NSAppTransportSecurity -json '{"NSAllowsLocalNetworking":true}' "$source/packaging/macos/Info.plist"
   VERSION="$version" UPDATE_CHANNEL=stable SPARKLE_FEED_URL="$FEED/appcast.xml" OUT_DIR="$WORK/$version.noindex" \
     HTMLCLAY_SWIFT_CACHE="$WORK/swift-$version" \
     bash "$source/packaging/macos/build.sh" ${MODE[@]+"${MODE[@]}"} --no-dmg
