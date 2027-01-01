@@ -11,6 +11,8 @@ Releases before 1.9.0 are recorded in the ecosystem changelog at
 ### Changed
 - Scripts inside an HTML file no longer count as loading from other websites. Hyperclay Desktop reads the code in the file, asks once before new scripts from somebody else run, and shows that code in "Show what changed".
 - Hyperclay Desktop opens a downloaded HTML file with its own ClayJS instead of the one in the file. Saving writes https://clayjs.com/v1/ back, so the file needs Hyperclay Desktop or internet again. "Download as one HTML file…" makes a file that works without internet anywhere.
+- When you allow an HTML file from somebody else, photos, style sheets and scripts in its folder appear in the open tab as soon as you answer. You no longer need to reload the page or answer a second question about that folder.
+- On a Mac, the question asking whether to allow an HTML file comes to the front by itself when the page waits for files in its folder. If you close the question without an answer, it stays in the background until you open the file again.
 
 ## [2.5.0] - 2027-01-01
 
