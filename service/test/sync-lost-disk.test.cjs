@@ -25,7 +25,7 @@ const names = (dir, parent = '') => fs.readdirSync(path.join(dir, parent), { wit
   .flatMap((e) => [`${parent}${e.name}`, ...(e.isDirectory() ? names(dir, `${parent}${e.name}/`) : [])]);
 
 // The folder Maya is synced, and the folder client in it, or in a folder in it, is on another disk.
-async function mayasFolder(t, within = '') {
+async function mayasFolder(t, within = '', marker = '') {
   const { startFakeSyncHttp } = require(FAKE);
   const fake = await startFakeSyncHttp({
     nodes: [
@@ -47,7 +47,7 @@ async function mayasFolder(t, within = '') {
   const client = path.join(folder, within, 'client');
   const server = path.join(base, 'server');
   fs.mkdirSync(client, { recursive: true });
-  const onAnotherDisk = () => fs.writeFileSync(path.join(client, '.other-disk'), '');
+  const onAnotherDisk = () => fs.writeFileSync(path.join(client, '.other-disk'), marker);
   onAnotherDisk();
   const go = await recordingGo(t, { [ROOT]: folder });
 
@@ -471,6 +471,78 @@ describe('a server or a disk mounted in a synced folder', { concurrency: 4 }, ()
     assert.ok(failed && first?.ok !== true, 'it said that all is deleted');
     assert.deepEqual(await maya.answer(maya.held()[0].key, 'delete'), { ok: true });
     assert.deepEqual(maya.online(), ['1:index.html', '2:client']);
+  });
+
+  test('is back without a page, and the app stops before the page that was asked for is there', async (t) => {
+    const maya = await mayasFolder(t);
+    await maya.quit();
+    fs.rmSync(path.join(maya.client, 'page.html'));
+    await maya.start();
+    const { key } = await maya.asked('disk');
+    const { server } = maya.fake;
+    const answer = server.getNodeContent.bind(server);
+    server.getNodeContent = async (connection, id) => {
+      if (id === 3) throw Object.assign(new Error('out of order'), { statusCode: 503 });
+      return answer(connection, id);
+    };
+    assert.deepEqual(await maya.answer(key, 'restore'), { ok: true });
+    await maya.quit();
+    server.getNodeContent = answer;
+    const before = maya.go.calls.length;
+    await maya.start();
+    await until('the page', () => fs.existsSync(path.join(maya.client, 'page.html')));
+    const reports = maya.go.calls.slice(before).filter((c) => c.path === '/v1/sync/report').flatMap((c) => c.body.sessions || []);
+    assert.deepEqual(reports.flatMap((session) => session.removalsHeld), [], 'it asked again');
+    assert.deepEqual(maya.online(), EVERYTHING);
+  });
+
+  test('is back without a page that a teammate then deletes online', async (t) => {
+    const maya = await mayasFolder(t);
+    await maya.quit();
+    fs.rmSync(path.join(maya.client, 'page.html'));
+    await maya.start();
+    await maya.asked('disk');
+    await maya.fake.server.deleteNode(null, 3);
+    maya.fake.push({ type: 'node-deleted', nodeId: 3, nodeType: 'site' });
+    await until('the question to go', () => maya.held().length === 0);
+  });
+
+  test('is given up after a teammate added a page at its top', async (t) => {
+    const maya = await mayasFolder(t);
+    maya.unmount();
+    const { key } = await maya.asked('away');
+    const made = await maya.fake.server.createNode(null, { type: 'site', name: 'plan.html', parentId: 2, content: '<p>plan</p>' });
+    maya.fake.push({ type: 'node-saved', nodeId: made.id, nodeType: 'site' });
+    await wait(1000);
+    assert.deepEqual(await maya.answer(key, 'delete'), { ok: true });
+    await until("the teammate's page", () => fs.existsSync(path.join(maya.client, 'plan.html')));
+    assert.deepEqual(maya.online(), ['1:index.html', '2:client', `${made.id}:plan.html`]);
+  });
+
+  test('is a server without times of creation, and lacks a page whose number another file has now', async (t) => {
+    const maya = await mayasFolder(t, '', 'no birth time');
+    await maya.quit();
+    fs.linkSync(path.join(maya.client, 'page.html'), path.join(maya.client, 'again.html'));
+    fs.rmSync(path.join(maya.client, 'page.html'));
+    await maya.start();
+    assert.equal((await maya.asked('disk')).files, 1);
+    await wait(PAST_THE_HOLD);
+    assert.deepEqual(maya.deleted(), []);
+  });
+
+  test('is a server without times of creation, and another one is in its place', async (t) => {
+    const maya = await mayasFolder(t, '', 'no birth time');
+    await maya.quit();
+    fs.renameSync(maya.client, maya.server);
+    fs.mkdirSync(maya.client);
+    maya.onAnotherDisk();
+    fs.writeFileSync(path.join(maya.client, 'page.html'), '<p>client B</p>');
+    await maya.start();
+    const { replaced } = await maya.asked('away');
+    assert.equal(replaced, true);
+    await wait(PAST_THE_HOLD);
+    assert.deepEqual(maya.sent(), []);
+    assert.deepEqual(names(maya.client), ['page.html']);
   });
 
   test('is back with nothing that was on it', async (t) => {

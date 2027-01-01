@@ -186,6 +186,11 @@ func (w *Warmer) Pass(ctx context.Context) {
 		})
 	}
 	w.mu.Lock()
+	if w.pages != pages {
+		// The copies were cleared during the walk: the next pass takes every file.
+		w.mu.Unlock()
+		return
+	}
 	first := len(w.seen) == 0
 	w.seen, w.stood = now, stands
 	w.mu.Unlock()
@@ -264,7 +269,8 @@ func (w *Warmer) warmFile(ctx context.Context, path string, stamp fileStamp, pag
 	}
 	p := w.Fetch.Store.Policy()
 	refs, known := pages.refs(path, stamp)
-	if known && !opened && pages.reads(p) {
+	pictures := opened && p.Images && !p.WarmImages
+	if known && !pictures && pages.reads(p) {
 		return w.fetchReferences(ctx, refs, p, changed)
 	}
 	// Only regular files: a FIFO or a link to a device named .html would block or never
@@ -287,7 +293,7 @@ func (w *Warmer) warmFile(ctx context.Context, path string, stamp fileStamp, pag
 		pages.note(path, stamp, refs)
 	}
 	ok := w.fetchReferences(ctx, refs, p, changed)
-	if !opened || !p.Images || p.WarmImages {
+	if !pictures {
 		return ok
 	}
 	var images []string

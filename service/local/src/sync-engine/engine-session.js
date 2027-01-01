@@ -213,6 +213,8 @@ module.exports = {
       if (this.staleWork(generation, signal, work)) return;
       await this.performInitialUploadSync();
       await this._rememberMounts();
+      // A page that a question is about may be gone online, or have another name.
+      if (this._structureState().lost.size > 0) this.markDirty('');
     } finally {
       this.bootstrapPass = false;
       this.movedRemotely = new Set();

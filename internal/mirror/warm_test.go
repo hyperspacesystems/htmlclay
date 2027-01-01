@@ -416,6 +416,34 @@ func TestAPageBehindALinkIsReadAgainWhenItChanges(t *testing.T) {
 	}
 }
 
+// Somebody clears the offline copies while HTML Clay looks through the folders. Catches: that look then marks every page
+// as done, so nothing is copied again until HTML Clay starts again.
+func TestCopiesClearedDuringAPassAreFetchedAgain(t *testing.T) {
+	cdn := newStandInCDN(t, map[string]struct{ kind, body string }{"/lib/a.js": {"text/javascript", "window.a=1"}})
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "page.html"), `<script src="`+cdn.url("/lib/a.js")+`"></script>`)
+	store := openStore(t, mirror.DefaultLimits)
+	w := &mirror.Warmer{Fetch: mirror.NewFetcher(store, allowOnly(cdn.addr()))}
+	clear := false
+	w.Folders = func() []string {
+		if clear {
+			clear = false
+			if err := store.Clear(); err != nil {
+				t.Error(err)
+			}
+			w.Reset()
+		}
+		return []string{dir}
+	}
+	w.Pass(context.Background())
+	clear = true
+	w.Pass(context.Background())
+	w.Pass(context.Background())
+	if n := cdn.count("/lib/a.js"); n != 2 {
+		t.Fatalf("%d requests in all, want 2", n)
+	}
+}
+
 func TestAFileWarmedWhileOfflineIsTriedAgain(t *testing.T) {
 	cdn := newStandInCDN(t, map[string]struct{ kind, body string }{
 		"/lib/a.js": {"text/javascript", "window.a=1"},

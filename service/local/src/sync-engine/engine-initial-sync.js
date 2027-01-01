@@ -459,7 +459,7 @@ module.exports = {
       await this.runPlan(plan);
 
       this.lastSyncedAt = Date.now();
-      await this.repo.saveState({ lastSyncedAt: this.lastSyncedAt });
+      await this._saveSyncState();
       this.stats.lastSync = new Date().toISOString();
       console.log('[SYNC] Initial sync complete');
       console.log(`[SYNC] Stats: ${JSON.stringify(this.stats)}`);

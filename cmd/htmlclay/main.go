@@ -1026,10 +1026,11 @@ func (a *app) clearOfflineCopies() *appcore.Refusal {
 	if a.rt.mirror == nil {
 		return nil
 	}
+	err := a.rt.mirror.Store.Clear()
 	if a.warmer != nil {
 		a.warmer.Reset()
 	}
-	if err := a.rt.mirror.Store.Clear(); err != nil {
+	if err != nil {
 		a.rt.logger.Printf("Could not clear offline copies: %v", err)
 		return &appcore.Refusal{Code: appcore.RefuseFailed}
 	}

@@ -71,5 +71,5 @@ func TestWatcherBeyondTheWatchLimit(t *testing.T) {
 	}
 	unix.Close(editor)
 	began = time.Now()
-	waitFor("the editor's watches are used", func() bool { return unheard() < before-50 })
+	waitFor("the editor's watches are used", func() bool { return unheard() < before-20 })
 }

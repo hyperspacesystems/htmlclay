@@ -10,7 +10,7 @@ const fs = require('fs').promises;
 const fsSync = require('fs');
 const { snapshotDisk, diskOf, identityOfDisk } = require('./reconcile/disk-snapshot');
 const { calculateFileChecksum } = require('./utils');
-const { diffTree } = require('./reconcile/tree-diff');
+const { diffTree, strongIdentity } = require('./reconcile/tree-diff');
 const { isIgnoredRel } = require('./ignored-paths');
 const { restoreNode } = require('./api-client');
 const { classifyError, SESSION_KINDS } = require('./reconcile/classify-error');
@@ -186,11 +186,11 @@ module.exports = {
         continue;
       }
       const inside = known.filter((other) => other.path.startsWith(`${e.path}/`));
-      const inodes = new Set(same ? [...entries].filter(([p]) => p.startsWith(`${e.path}/`)).map(([, there]) => there.inode) : []);
+      const inodes = new Set(same ? [...entries].filter(([p, there]) => p.startsWith(`${e.path}/`) && strongIdentity(there.inode)).map(([, there]) => there.inode) : []);
       // What was renamed on the same disk is there under its new name.
       const gone = inside.filter((other) => !entries.has(other.path) && !inodes.has(other.entry.inode));
       // Where the system gives no time of creation, every server has the same identity.
-      const proven = same && !e.mount.endsWith(':0');
+      const proven = same && strongIdentity(e.mount);
       const isAway = gone.length === inside.length
         ? !proven || Boolean(this.recheckPass)
         : !proven && !(await this._holdsACopy(e.path, inside.map((other) => other.entry), entries));
@@ -206,13 +206,18 @@ module.exports = {
     const own = (folder, nodes) => nodes.filter((n) => ![...gonePlaces.keys()].some((p) => p.startsWith(`${folder}/`) && underOrAt(n.path, p)));
     const away = new Map([...gonePlaces].map(([folder, { nodes, replaced }]) => [folder, heldRemoval('away', folder, own(folder, nodes), replaced)]));
     for (const [folder, { nodes, same }] of lacking) {
-      const ask = heldRemoval('disk', folder, same ? own(folder, nodes).filter((n) => !state.wanted.has(n.path)) : []);
+      const ask = heldRemoval('disk', folder, same ? own(folder, nodes).filter((n) => !state.wanted.has(String(n.id))) : []);
       if (ask.files > 0) lost.set(folder, ask);
       missing.push(...nodes.map((n) => n.path).filter((p) => ask.files === 0 || !ask.paths.has(p)));
     }
     state.away = away;
     state.lost = lost;
-    for (const p of state.wanted) if (entries.has(p)) state.wanted.delete(p);
+    const wantedBefore = state.wanted.size;
+    for (const id of state.wanted) {
+      const wanted = this.repo.get(id);
+      if (!wanted || entries.has(wanted.path)) state.wanted.delete(id);
+    }
+    if (state.wanted.size !== wantedBefore) await this._saveSyncState();
     for (const p of missing) if (!this.isAway(p)) state.yielded.add(p);
     for (const p of away.keys()) {
       if (!was.has(p)) console.warn(`[SYNC] What is known of ${p} is not there: its disk or server is away or another one is there, and nothing in it is synced until it is back`);
@@ -221,6 +226,12 @@ module.exports = {
     if (missing.length > 0 || [...was.keys()].some((p) => !away.has(p))) state.refreshDeferred = true;
     await this._setMount(adopted);
     if (seen() !== seenBefore) this.emit('sync-stats', this.stats);
+  },
+
+  /** wanted holds the ids of what a person asked for back, until it is here. A pause or a start does not ask again. */
+  _saveSyncState() {
+    const { wanted } = this._structureState();
+    return this.repo.saveState({ lastSyncedAt: this.lastSyncedAt, ...(wanted.size > 0 && { wanted: [...wanted] }) });
   },
 
   /**
@@ -640,18 +651,23 @@ module.exports = {
     const held = this.heldRemovals().find((h) => h.key === key);
     if (!held) return Promise.resolve(false);
     if (held.reason === 'attachments') return this._resolveMassDelete(choice);
-    if (choice === 'delete') return this.serial(() => this._deleteHeldInLane(key));
-    if (held.reason === 'away') return Promise.resolve(false);
+    return this.serial(() => (choice === 'delete' ? this._deleteHeldInLane(key) : this._restoreHeldInLane(key)));
+  },
+
+  async _restoreHeldInLane(key) {
+    const state = this._structureState();
+    const held = [...state.lost.values()].find((h) => h.key === key);
+    if (!held) return false;
     state.lost.delete(held.folder);
     for (const id of held.ids) {
       const p = this.repo.get(id)?.path;
       if (!p) continue;
       state.yielded.add(p);
-      // A lost connection forgets everything but this.
-      state.wanted.add(p);
+      state.wanted.add(id);
     }
+    await this._saveSyncState();
     this.requestReconcile();
-    return Promise.resolve(true);
+    return true;
   },
 
   /** Deletes online what a disk lacks. The disk is looked at again first: it may have come back since the question. */
@@ -667,10 +683,12 @@ module.exports = {
     let changedOnline = false;
     let done = false;
     // A teammate changed it after this device last synced: it comes back instead of being deleted.
-    const comesBack = (p) => {
-      state.yielded.add(p);
-      state.wanted.add(p);
+    const comesBack = (id, entry, kind) => {
       changedOnline = true;
+      // A folder comes back with the pages that do, and not with the others.
+      if (kind === 'folder') return;
+      state.yielded.add(entry.path);
+      state.wanted.add(String(id));
     };
     this._structureLive = true;
     try {
@@ -682,14 +700,14 @@ module.exports = {
         // A folder goes with all that is in it, so one that holds something that stays is left.
         if (kind === 'folder' && !whole(entry.path)) continue;
         if (this._remoteChangedSince(id, entry, kind, listed) === true) {
-          comesBack(entry.path);
+          comesBack(id, entry, kind);
           continue;
         }
         try {
           await this._applyMissing({ id, path: entry.path, kind }, listed);
         } catch (error) {
           if (error.statusCode !== 409) throw error;
-          comesBack(entry.path);
+          comesBack(id, entry, kind);
         }
         if (gen !== this.generation) return true;
       }
@@ -705,7 +723,9 @@ module.exports = {
       const mounted = this.repo.getByPath(held.folder);
       if (mounted) await this._setMount([[mounted.nodeId, mounted.entry]]);
     }
-    if (changedOnline) this.requestReconcile();
+    if (changedOnline) await this._saveSyncState();
+    // What a teammate added while the disk was away was left alone, and is not known here yet.
+    if (changedOnline || held.reason === 'away') this.requestReconcile();
     else this.markDirty('');
     return true;
   },

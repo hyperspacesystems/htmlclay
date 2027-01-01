@@ -401,6 +401,7 @@ class SyncEngine extends EventEmitter {
       if (Number.isFinite(opts.uploadLimit) && opts.uploadLimit > 0) this.uploadBlocks.limit = opts.uploadLimit;
       this.rawUpload = opts.rawUpload === true;
       this.lastSyncedAt = syncState.lastSyncedAt || null;
+      this._structureState().wanted = new Set(syncState.wanted || []);
       console.log(`[SYNC] Loaded node map: ${this.repo.size} entries, ${this.repo.tombstoneSize} tombstone(s), lastSyncedAt: ${this.lastSyncedAt || 'never'}`);
 
       // If the node-map loaded empty but we have a lastSyncedAt, the map was lost
