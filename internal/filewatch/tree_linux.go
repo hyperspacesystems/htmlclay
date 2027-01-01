@@ -87,14 +87,14 @@ func watchLinux(root string, o TreeOptions, most int) (*Tree, error) {
 	return l.tree, nil
 }
 
-// linuxShare is half of the folders this user may watch. An editor or a build tool that finds none left does not start.
+// linuxShare is a quarter of the folders this user may watch. An editor or a build tool that finds none left does not start.
 func linuxShare() int {
 	limit, _ := os.ReadFile("/proc/sys/fs/inotify/max_user_watches")
 	n, err := strconv.Atoi(strings.TrimSpace(string(limit)))
 	if err != nil {
 		return math.MaxInt
 	}
-	return n / 2
+	return n / 4
 }
 
 func diskKind(path string) (int64, error) {

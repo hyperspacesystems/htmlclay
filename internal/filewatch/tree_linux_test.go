@@ -233,8 +233,8 @@ func TestTreeBeyondTheLimit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if limit, _ := strconv.Atoi(strings.TrimSpace(string(setting))); linuxShare() != limit/2 {
-		t.Errorf("HTML Clay takes %d of %d watches, want half", linuxShare(), limit)
+	if limit, _ := strconv.Atoi(strings.TrimSpace(string(setting))); linuxShare() != limit/4 {
+		t.Errorf("HTML Clay takes %d of %d watches, want a quarter", linuxShare(), limit)
 	}
 }
 
