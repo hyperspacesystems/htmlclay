@@ -36,8 +36,6 @@ struct ConnectSheet: View {
                 live(form)
             }
         }
-        // Nearly everyone keeps hyperclay.com as the server, so typing starts below it.
-        .defaultFocus($typesUsername, true)
         .onAppear {
             if !model.isSample && form == nil { form = ConnectSheetModel(model: model) }
         }
@@ -55,6 +53,8 @@ struct ConnectSheet: View {
             KilnField(Strings.Connect.username) {
                 KilnInput(text: $form.username, placeholder: Strings.Connect.username)
                     .focused($typesUsername)
+                    // Nearly everyone keeps hyperclay.com as the server, so typing starts below it.
+                    .onAppear { typesUsername = true }
             }
             .padding(.top, 10)
             KilnField(Strings.Connect.syncKey) {
