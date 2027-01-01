@@ -222,7 +222,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 case "yes":
                     guard !quitting, OwnFile.reopenAfterQuit(host: Self.hostBinary()) else { return }
                     UpdateRestartMark.set(.standard)
-                    NSApp.terminate(nil)
+                    NSApp.terminateFromTask()
                     return
                 default: return
                 }

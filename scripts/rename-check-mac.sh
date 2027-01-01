@@ -102,7 +102,7 @@ clean() {
   root rm -rf /Users/plain/Applications
   defaults delete $ID >/dev/null 2>&1
   defaults delete com.apple.dock persistent-apps >/dev/null 2>&1
-  mkdir -p "$CONFIG" "$MORE" "$HOME/loose" "$OUT"
+  mkdir -p "$CONFIG" "$DOCS" "$MORE" "$HOME/loose" "$OUT"
 }
 serve_feed() {
   (cd "$1" && exec ruby -run -e httpd . -b 127.0.0.1 -p 8123 >"$OUT/feed.log" 2>&1) & FEED_PID=$!

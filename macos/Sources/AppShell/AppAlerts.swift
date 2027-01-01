@@ -40,7 +40,7 @@ public final class AppAlerts: UpdatePresenter {
 
     public func portTaken(port: Int) {
         let alert = make(Strings.Quit.portTakenTitle(port), Strings.Quit.portTakenMessage, buttons: [Strings.Menu.quit])
-        if alert.runModal() == .alertFirstButtonReturn { NSApp.terminate(nil) }
+        if alert.runModal() == .alertFirstButtonReturn { NSApp.terminateFromTask() }
     }
 
     public func portTaken() {
