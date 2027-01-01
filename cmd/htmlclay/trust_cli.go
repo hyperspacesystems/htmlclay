@@ -14,7 +14,7 @@ import (
 )
 
 // `hyperclay trust <file>`, `hyperclay untrust <file>`, `hyperclay
-// developer-mode [on|off]` and `htmlclay programs [enable|disable]` write the
+// developer-mode [on|off]` and `hyperclay programs [enable|disable]` write the
 // trust store (internal/tier) directly.
 // Each record is its own file written by a rename, so these need neither the
 // running app nor its lock, and the app reads the answer on its next look.
@@ -32,7 +32,7 @@ const developerModeOnAppsText = "Developer mode is on. Local HTML files you open
 
 const trustUsage = `usage: hyperclay trust <file>
    or: hyperclay untrust <file>
-   or: htmlclay developer-mode [on|off]
+   or: hyperclay developer-mode [on|off]
 
 trust           Trust a file like one you made
 untrust         Clear your saved choice for a file

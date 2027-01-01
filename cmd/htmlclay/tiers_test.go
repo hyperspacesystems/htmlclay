@@ -471,7 +471,7 @@ func TestUpgradeRunsAfterACLICommandMadeTheStore(t *testing.T) {
 	storeDir := filepath.Join(a.rt.configDir, "trust")
 	var out, errs strings.Builder
 	if code := runTrust(storeDir, home, []string{"developer-mode", "on"}, &out, &errs); code != trustExitOK {
-		t.Fatalf("htmlclay developer-mode on = %d %s", code, out.String()+errs.String())
+		t.Fatalf("hyperclay developer-mode on = %d %s", code, out.String()+errs.String())
 	}
 	opened, err := recents.Open(a.rt.configDir)
 	if err != nil {
