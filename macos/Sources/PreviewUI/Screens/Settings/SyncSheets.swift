@@ -43,7 +43,6 @@ struct ConnectSheet: View {
 
     private func live(_ form: ConnectSheetModel) -> some View {
         @Bindable var form = form
-        let wasConnected = model.snapshot.sync.connected
         return KilnDialog(Strings.Connect.title) {
             intro
             KilnField(Strings.Connect.server) {
@@ -83,8 +82,9 @@ struct ConnectSheet: View {
             .buttonStyle(KilnButtonStyle(.plain))
             Button(form.connecting ? Strings.Connect.connecting : Strings.Connect.connect) {
                 Task {
+                    let before = model.snapshot
                     guard await form.connect() else { return }
-                    model.sheet = ConnectSheetModel.nextSheet(after: model.snapshot, wasConnected: wasConnected)
+                    model.sheet = ConnectSheetModel.nextSheet(after: model.snapshot, before: before)
                 }
             }
             .buttonStyle(KilnButtonStyle(.primary))

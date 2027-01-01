@@ -125,10 +125,14 @@ final class ConnectSheetTests: XCTestCase {
         snapshot.sync.connected = true
         snapshot.sync.username = "maya"
         snapshot.folders = [Folder(id: "f1", name: "maya", path: "", origin: .account(username: "maya"), onThisMac: false)]
-        XCTAssertEqual(ConnectSheetModel.nextSheet(after: snapshot, wasConnected: false), .accountFolder(username: "maya"))
-        XCTAssertNil(ConnectSheetModel.nextSheet(after: snapshot, wasConnected: true), "replacing a key opens nothing")
+        let apart = HostSnapshot()
+        var before = snapshot
+        XCTAssertEqual(ConnectSheetModel.nextSheet(after: snapshot, before: apart), .accountFolder(username: "maya"))
+        XCTAssertNil(ConnectSheetModel.nextSheet(after: snapshot, before: before), "replacing a key opens nothing")
+        before.sync.serverURL = "https://acme.com"
+        XCTAssertEqual(ConnectSheetModel.nextSheet(after: snapshot, before: before), .accountFolder(username: "maya"), "another server is a new connection")
         snapshot.folders[0].onThisMac = true
-        XCTAssertNil(ConnectSheetModel.nextSheet(after: snapshot, wasConnected: false), "a folder already on this Mac opens nothing")
+        XCTAssertNil(ConnectSheetModel.nextSheet(after: snapshot, before: apart), "a folder already on this Mac opens nothing")
     }
 
     func testAWrongUsernameKeepsTheKeyAndAnyOtherRefusalClearsIt() async {

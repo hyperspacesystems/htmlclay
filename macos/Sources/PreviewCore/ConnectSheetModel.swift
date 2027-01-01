@@ -58,10 +58,11 @@ public final class ConnectSheetModel {
     static let keepsKey: Set<String> = ["sync-wrong-account", "sync-server-address", "sync-server-unknown"]
 
     /// What opens after a connect: the sheet that places the person's own
-    /// account folder, when that folder is not on this Mac yet. The username is
+    /// account folder, when that folder is not on this Mac yet. A new key for the
+    /// server that was already connected opens nothing. The username is
     /// the host's, since the one typed may differ in case or carry an @.
-    public static func nextSheet(after snapshot: HostSnapshot, wasConnected: Bool) -> PreviewSheet? {
-        guard !wasConnected else { return nil }
+    public static func nextSheet(after snapshot: HostSnapshot, before: HostSnapshot) -> PreviewSheet? {
+        guard !before.sync.connected || before.sync.serverURL != snapshot.sync.serverURL else { return nil }
         let username = snapshot.sync.username
         let waiting = snapshot.folders.contains { $0.origin == .account(username: username) && !$0.onThisMac }
         return waiting ? .accountFolder(username: username) : nil
