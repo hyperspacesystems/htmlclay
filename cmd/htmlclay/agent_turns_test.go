@@ -479,7 +479,7 @@ func TestAgentSessionTurnCompletesOnAnOutsideWrite(t *testing.T) {
 }
 
 // TestAgentSessionTurnCompletesOnTheCLI guards the third way: the agent says it
-// is done through `htmlclay agent done`.
+// is done through `hyperclay agent done`.
 func TestAgentSessionTurnCompletesOnTheCLI(t *testing.T) {
 	fx := newTurnFixture(t)
 	list := fx.listSessions(t, fx.path, fx.root)
@@ -664,7 +664,7 @@ func TestAgentSessionTurnRunsNowAndStops(t *testing.T) {
 	}
 }
 
-// TestAgentCLIReportsToTheLane guards `htmlclay agent status|done`: the two
+// TestAgentCLIReportsToTheLane guards `hyperclay agent status|done`: the two
 // reports a live session sends, with the lane's own address, its token, and no
 // header a browser sends.
 func TestAgentCLIReportsToTheLane(t *testing.T) {

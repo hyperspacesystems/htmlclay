@@ -16,12 +16,12 @@ import (
 	"github.com/panphora/htmlclay/internal/platform"
 )
 
-// `htmlclay move status|start|quit-local` moves folders from Hyperclay Local,
+// `hyperclay move status|start|quit-local` moves folders from Hyperclay Local,
 // as Settings' move offer does. status reads Hyperclay Local's settings and the
 // move receipt itself and writes nothing, so it answers whether or not Hyperclay Desktop
 // runs. start prints the same lines, asks, and only on yes asks the running app
 // to move; quit-local asks the running app to quit Hyperclay Local.
-const moveUsage = "usage: htmlclay move status | start [--folder <path>] | quit-local"
+const moveUsage = "usage: hyperclay move status | start [--folder <path>] | quit-local"
 
 func moveDispatch(argv []string) (int, bool) {
 	if len(argv) < 2 || argv[1] != "move" {
@@ -29,7 +29,7 @@ func moveDispatch(argv []string) (int, bool) {
 	}
 	dir, err := config.Dir()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "htmlclay move: cannot resolve the config dir: %v\n", err)
+		fmt.Fprintf(os.Stderr, "hyperclay move: cannot resolve the config dir: %v\n", err)
 		return serveExitUsage, true
 	}
 	return runMove(platform.NewSingleInstance(dir), dir, localUserData(), argv[2:], os.Stdin, os.Stdout, os.Stderr), true
@@ -47,7 +47,7 @@ func runMove(si platform.SingleInstance, configDir, userData string, args []stri
 		if len(args) == 3 {
 			abs, err := filepath.Abs(args[2])
 			if err != nil {
-				fmt.Fprintf(stderr, "htmlclay move start: %v\n", err)
+				fmt.Fprintf(stderr, "hyperclay move start: %v\n", err)
 				return serveExitUsage
 			}
 			folder = abs
@@ -94,12 +94,12 @@ func moveStatus(configDir, userData, only string, stdout, stderr io.Writer) (int
 		fmt.Fprintln(stdout, appcore.TextMoveNothing)
 		return 0, serveExitOK
 	case err != nil:
-		fmt.Fprintf(stderr, "htmlclay move: reading Hyperclay Local's settings: %v\n", err)
+		fmt.Fprintf(stderr, "hyperclay move: reading Hyperclay Local's settings: %v\n", err)
 		return 0, serveExitFailed
 	}
 	receipt, err := localimport.LoadReceipt(filepath.Join(configDir, "local-import.json"), userData)
 	if err != nil {
-		fmt.Fprintf(stderr, "htmlclay move: reading the move receipt: %v\n", err)
+		fmt.Fprintf(stderr, "hyperclay move: reading the move receipt: %v\n", err)
 		return 0, serveExitFailed
 	}
 	var lines []string

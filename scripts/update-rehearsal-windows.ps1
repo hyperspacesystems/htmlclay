@@ -26,7 +26,7 @@ Cases:
   rollback-early    the new "build" exits at once, and the supervisor puts 1.x back
   next              2.0 to the version after it: both sides are this checkout, the old
                     side serves a folder with its service running, and the update is
-                    started with `htmlclay update-now`, with no click
+                    started with `hyperclay update-now`, with no click
   next-start        the same 2.0 pair, installed at the next start: a browser tab presses
                     Check for updates, the update downloads and waits, the app quits
                     the way its tray's Quit does, and starting Hyperclay Desktop again with a
@@ -877,9 +877,9 @@ process.exit(u.ready === process.argv[3] && !u.finishing && ((s.host || {}).can 
       # Nothing 1.x leaves behind needs the service, so serve a folder: that is what starts it.
       $served = Serve-Site
       if ($served.Code -eq 0) {
-        Pass "htmlclay serve: $($served.Out.Trim())"
+        Pass "hyperclay serve: $($served.Out.Trim())"
       } else {
-        Fail "htmlclay serve failed: $(($served.Out + $served.Err).Trim())"
+        Fail "hyperclay serve failed: $(($served.Out + $served.Err).Trim())"
       }
       $match = [regex]::Match($served.Out, 'http://([^/ ]+)/')
       if ($match.Success) { $SiteHost = $match.Groups[1].Value }

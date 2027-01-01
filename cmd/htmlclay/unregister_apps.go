@@ -17,7 +17,7 @@ const textUnregisteredApps = "Removed %d Start menu shortcuts for installed HTML
 
 // unregisterAppShortcuts is --unregister's part for HTML file apps on Windows:
 // it removes their Start menu shortcuts, which would otherwise stay in Start
-// and open nothing once htmlclay.exe is deleted. The apps' records and data stay
+// and open nothing once hyperclay.exe is deleted. The apps' records and data stay
 // with the rest of the config folder. Linux has uninstall.sh, and a Mac app is
 // a bundle the person throws away.
 func unregisterAppShortcuts(stderr io.Writer) {

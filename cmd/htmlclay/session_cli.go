@@ -17,8 +17,8 @@ import (
 	"github.com/panphora/htmlclay/internal/tier"
 )
 
-const sessionUsage = `usage: htmlclay session bind <file> --kind <claude|agy> --session <uuid> [--cwd <dir>] [--name <label>] [--on-notify <command>]
-   or: htmlclay session unbind <file>
+const sessionUsage = `usage: hyperclay session bind <file> --kind <claude|agy> --session <uuid> [--cwd <dir>] [--name <label>] [--on-notify <command>]
+   or: hyperclay session unbind <file>
 
 bind    Link an HTML file to the agent session working on it
 unbind  Clear the link an HTML file has`
@@ -31,7 +31,7 @@ func sessionDispatch(argv []string) (int, bool) {
 	}
 	dir, err := config.Dir()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "htmlclay session: cannot resolve the config dir: %v\n", err)
+		fmt.Fprintf(os.Stderr, "hyperclay session: cannot resolve the config dir: %v\n", err)
 		return trustExitFailed, true
 	}
 	return runSession(dir, argv[2:], os.Stdout, os.Stderr), true
@@ -77,46 +77,46 @@ func runSessionBind(configDir string, args []string, stdout, stderr io.Writer) i
 		return trustExitUsage
 	}
 	if !sessions.ValidKind(sessions.Kind(*kind)) {
-		fmt.Fprintf(stderr, "htmlclay session bind: %q is not an agent program. Use claude or agy.\n", *kind)
+		fmt.Fprintf(stderr, "hyperclay session bind: %q is not an agent program. Use claude or agy.\n", *kind)
 		return trustExitFailed
 	}
 	if !sessions.ValidUUID(*session) {
-		fmt.Fprintf(stderr, "htmlclay session bind: %q is not a session id.\n", *session)
+		fmt.Fprintf(stderr, "hyperclay session bind: %q is not a session id.\n", *session)
 		return trustExitFailed
 	}
 	if !sessionbind.ValidOnNotify(*onNotify) {
-		fmt.Fprintf(stderr, "htmlclay session bind: %q is not a command Hyperclay Desktop runs.\n", *onNotify)
+		fmt.Fprintf(stderr, "hyperclay session bind: %q is not a command Hyperclay Desktop runs.\n", *onNotify)
 		return trustExitFailed
 	}
 	path, _, _, err := trustTarget(file)
 	if err != nil {
-		fmt.Fprintf(stderr, "htmlclay session bind: %v\n", err)
+		fmt.Fprintf(stderr, "hyperclay session bind: %v\n", err)
 		return trustExitFailed
 	}
 	if sessionbind.HasControlChars(path) {
-		fmt.Fprintf(stderr, "htmlclay session bind: %q is not a valid file path.\n", path)
+		fmt.Fprintf(stderr, "hyperclay session bind: %q is not a valid file path.\n", path)
 		return trustExitFailed
 	}
 	if sharedFolderOn(configDir, path) {
-		fmt.Fprintf(stderr, "htmlclay session bind: Hyperclay Desktop will not link %s because its folder is shared.\n", filepath.Base(path))
+		fmt.Fprintf(stderr, "hyperclay session bind: Hyperclay Desktop will not link %s because its folder is shared.\n", filepath.Base(path))
 		return trustExitFailed
 	}
 	if installedAppAt(configDir, path) {
-		fmt.Fprintf(stderr, "htmlclay session bind: Hyperclay Desktop will not link %s because it is an installed app.\n", filepath.Base(path))
+		fmt.Fprintf(stderr, "hyperclay session bind: Hyperclay Desktop will not link %s because it is an installed app.\n", filepath.Base(path))
 		return trustExitFailed
 	}
 	store, _, err := tier.Open(filepath.Join(configDir, "trust"))
 	if err != nil {
-		fmt.Fprintf(stderr, "htmlclay session bind: cannot open the trust record: %v\n", err)
+		fmt.Fprintf(stderr, "hyperclay session bind: cannot open the trust record: %v\n", err)
 		return trustExitFailed
 	}
 	owner, mark, err := decideDocumentOwner(store, path)
 	if err != nil {
-		fmt.Fprintf(stderr, "htmlclay session bind: %v\n", err)
+		fmt.Fprintf(stderr, "hyperclay session bind: %v\n", err)
 		return trustExitFailed
 	}
 	if owner != htmlfileapps.OwnerYours {
-		fmt.Fprintf(stderr, "htmlclay session bind: Hyperclay Desktop only links a file you made, and %s is a download.\n", filepath.Base(path))
+		fmt.Fprintf(stderr, "hyperclay session bind: Hyperclay Desktop only links a file you made, and %s is a download.\n", filepath.Base(path))
 		return trustExitFailed
 	}
 	// Record path-only trust (matching recordMadeDocument) — never TrustCodeViaPath,
@@ -128,11 +128,11 @@ func runSessionBind(configDir string, args []string, stdout, stderr io.Writer) i
 			marked = true
 		}
 		if _, err := store.NoteSeen(path, marked); err != nil {
-			fmt.Fprintf(stderr, "htmlclay session bind: %v\n", err)
+			fmt.Fprintf(stderr, "hyperclay session bind: %v\n", err)
 			return trustExitFailed
 		}
 		if err := store.TrustPath(path, marked, tier.HowCommand); err != nil {
-			fmt.Fprintf(stderr, "htmlclay session bind: %v\n", err)
+			fmt.Fprintf(stderr, "hyperclay session bind: %v\n", err)
 			return trustExitFailed
 		}
 	}
@@ -147,7 +147,7 @@ func runSessionBind(configDir string, args []string, stdout, stderr io.Writer) i
 		Mark:     mark,
 	})
 	if err != nil {
-		fmt.Fprintf(stderr, "htmlclay session bind: %v\n", err)
+		fmt.Fprintf(stderr, "hyperclay session bind: %v\n", err)
 		return trustExitFailed
 	}
 	fmt.Fprintf(stdout, "%s -> %s:%s\n", binding.Path, binding.Kind, binding.Session)
@@ -191,7 +191,7 @@ func runSessionUnbind(configDir string, args []string, stdout, stderr io.Writer)
 	}
 	removed, err := sessionbind.Open(configDir).DeletePath(path)
 	if err != nil {
-		fmt.Fprintf(stderr, "htmlclay session unbind: %v\n", err)
+		fmt.Fprintf(stderr, "hyperclay session unbind: %v\n", err)
 		return trustExitFailed
 	}
 	if !removed {

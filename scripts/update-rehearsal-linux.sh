@@ -19,7 +19,7 @@
 #   rollback-early    the new "build" exits at once, and the supervisor puts 1.x back
 #   next              2.0 to the version after it: both sides are this checkout, the old
 #                     side serves a folder with its service running, and the update is
-#                     started with `htmlclay update-now`, with no click
+#                     started with `hyperclay update-now`, with no click
 #   next-rollback     the same, and the new build reports another version than the feed
 #                     promised: the supervisor puts the old 2.0 back, and its service
 #                     runs again from the copy it unpacked before the update
@@ -570,9 +570,9 @@ if [ "$CASE" = "first" ] || [ "$CASE" = "next" ] || [ "$CASE" = "next-start" ] |
   if [ "$CASE" = "first" ]; then
     # Nothing 1.x leaves behind needs the service, so serve a folder: that is what starts it.
     if SERVE_OUT="$(serve_site)"; then
-      pass "htmlclay serve: $SERVE_OUT"
+      pass "hyperclay serve: $SERVE_OUT"
     else
-      fail "htmlclay serve failed: $SERVE_OUT"
+      fail "hyperclay serve failed: $SERVE_OUT"
     fi
     SITE_HOST="$(printf '%s' "$SERVE_OUT" | sed -n 's|.*http://\([^/ ]*\)/.*|\1|p' | head -n 1)"
     WANT_STARTS=1

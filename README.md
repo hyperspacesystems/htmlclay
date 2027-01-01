@@ -136,7 +136,7 @@ Select a sentence in any HTML file that loads ClayJS, press ⌘J (Ctrl+J on Wind
 A page open in Hyperclay Desktop can ask a program on your machine to change the file it is running from, and watch the change arrive. You point at a paragraph and say "make this shorter", and an AI agent, a script, or a formatter running in your own terminal does it.
 
 ```bash
-htmlclay wire serve ~/notes/page.htmlclay -- ./my-agent.sh
+hyperclay wire serve ~/notes/page.htmlclay -- ./my-agent.sh
 ```
 
 No HTML travels between the two: the page sends a small request, your program edits the file, and the edit reaches the page as an ordinary file change. The file is the only thing they share, so nothing needs an account, a service, or a protocol you have to trust.
@@ -355,7 +355,7 @@ curl -X POST 'http://htmlclay1.localhost:1212/_/api/notes.htmlclay' \
 ```
 cmd/htmlclay/        The executable. main.go starts and stops it, sites.go owns the site registry,
                      folders.go the trusted-folder list, open.go hands a file to the browser,
-                     recovery.go the remembered-port page, wire_cli.go the `htmlclay wire` subcommand
+                     recovery.go the remembered-port page, wire_cli.go the `hyperclay wire` subcommand
 internal/server/     HTTP server, request handlers, security middleware
 internal/session/    Cryptographic token generation, file↔token mapping, held read roots
 internal/trust/      The rules about which folders may be trusted, and on whose say-so
@@ -456,7 +456,7 @@ To install the binary straight from the module:
 go install github.com/panphora/htmlclay/cmd/htmlclay@latest
 ```
 
-That gives you the tray app, the local server, and the `htmlclay wire` CLI. On Windows it also gives you the `.htmlclay` double-click association, which the binary registers itself on launch. On macOS and Linux that association lives outside the binary, in the `.app` bundle and the freedesktop MIME entry the packaged builds install, so download a build from [htmlclay.com](https://htmlclay.com) if you want double-click to work.
+That gives you the tray app, the local server, and the `hyperclay wire` CLI. On Windows it also gives you the `.htmlclay` double-click association, which the binary registers itself on launch. On macOS and Linux that association lives outside the binary, in the `.app` bundle and the freedesktop MIME entry the packaged builds install, so download a build from [htmlclay.com](https://htmlclay.com) if you want double-click to work.
 
 To build from a checkout instead:
 
@@ -494,7 +494,7 @@ freedesktop MIME database, which `packaging/linux/install.sh` writes into `~/.lo
 Windows writes them itself, under `HKCU\Software\Classes`, on every launch, so a binary that moved
 keeps a working association.
 
-**Undoing it.** `htmlclay.exe --unregister` on Windows removes the file associations, the Start on Login entry and the Start menu shortcuts of HTML file apps, then exits; it runs before the single-instance lock, so it works whether or not the app is
+**Undoing it.** `hyperclay.exe --unregister` on Windows removes the file associations, the Start on Login entry and the Start menu shortcuts of HTML file apps, then exits; it runs before the single-instance lock, so it works whether or not the app is
 running. `bash uninstall.sh` in the Linux tarball removes the binary, the desktop entry, the MIME
 package, the icons, and the autostart entry. Neither touches the config directory, which holds the
 trusted-folder list and every saved version.

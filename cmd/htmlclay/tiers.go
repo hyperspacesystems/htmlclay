@@ -47,7 +47,7 @@ const (
 // has no upgrade record runs the upgrade: it records the trusted folders of
 // that moment, and every document opened before that has no download mark
 // counts as the person's own. Any command that opens the store first, such as
-// htmlclay trust from a terminal, cannot skip it that way.
+// hyperclay trust from a terminal, cannot skip it that way.
 func (a *app) openTiers(opened *recents.Store) *tier.Store {
 	store, _, err := tier.Open(filepath.Join(a.rt.configDir, "trust"))
 	if err != nil {
@@ -244,7 +244,7 @@ func closedPath(document string) string {
 // request: the warning for a document nobody vouches for, and the team
 // question for a team document whose code the person has not allowed. One
 // question per document is open at a time. After "Don't allow" on the warning
-// the document never asks again until htmlclay untrust; after any other
+// the document never asks again until hyperclay untrust; after any other
 // question that allowed nothing it stays quiet for a minute.
 func (a *app) askDocument(document, program string) {
 	path, err := resolveSymlinks(document)
@@ -627,7 +627,7 @@ func (a *app) askClaimFor(ctx context.Context, path, why string) bool {
 // askClaim is askClaimFor with no reason shown.
 func (a *app) askClaim(ctx context.Context, path string) bool { return a.askClaimFor(ctx, path, "") }
 
-// claimDocument records path as the person's own, the way htmlclay trust
+// claimDocument records path as the person's own, the way hyperclay trust
 // records it, but for this path only: the same code elsewhere is still
 // someone else's app, so another download of it still warns. An app installed
 // for path becomes yours too, whether the person typed the phrase in a tab or

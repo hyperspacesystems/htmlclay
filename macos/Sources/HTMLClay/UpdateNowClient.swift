@@ -5,13 +5,13 @@ import PreviewCore
 enum UpdateNowClient {
     static func run(_ arguments: [String]) -> Int32 {
         guard let version = target(arguments) else {
-            FileHandle.standardError.write(Data("usage: htmlclay update-now --version X.Y.Z\n".utf8))
+            FileHandle.standardError.write(Data("usage: hyperclay update-now --version X.Y.Z\n".utf8))
             return UpdateNowWire.exitUsage
         }
         let own = Bundle.main.bundlePath
         let running = NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "")
         guard running.contains(where: { $0.bundleURL.map { UpdateNowWire.samePath($0.path, own) } ?? false }) else {
-            FileHandle.standardError.write(Data("htmlclay update-now: Hyperclay Desktop is not running\n".utf8))
+            FileHandle.standardError.write(Data("hyperclay update-now: Hyperclay Desktop is not running\n".utf8))
             return UpdateNowWire.exitNotRunning
         }
         let reply = UpdateNowWire.replyPrefix + UUID().uuidString

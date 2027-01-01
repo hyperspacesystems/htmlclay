@@ -41,7 +41,7 @@ will say so a few seconds late rather than the moment the text appears.
 Open a file in Hyperclay Desktop, then attach a program to it:
 
 ```bash
-htmlclay wire serve ~/notes/page.htmlclay -- ./my-agent.sh
+hyperclay wire serve ~/notes/page.htmlclay -- ./my-agent.sh
 ```
 
 `my-agent.sh` runs once per request. It gets the request on stdin and the file's
@@ -177,7 +177,7 @@ Use structured mode when the answer is JSON data rather than an edit to the
 document:
 
 ```bash
-htmlclay wire serve ~/notes/page.htmlclay --protocol=jsonl -- ./search-helper.sh
+hyperclay wire serve ~/notes/page.htmlclay --protocol=jsonl -- ./search-helper.sh
 ```
 
 The relative helper path is correct. Raw mode runs the command from the directory
@@ -376,11 +376,11 @@ home directory.
 ## The CLI
 
 ```
-htmlclay wire serve  <file> [--protocol=jsonl] -- <cmd> [args...]
+hyperclay wire serve  <file> [--protocol=jsonl] -- <cmd> [args...]
                                                    run <cmd> for every request
-htmlclay wire listen <file> [--handler]             print frames as JSON lines
-htmlclay wire send   <file> --type <type> ...       send one frame, payload on stdin
-htmlclay wire where  <file>                         print the origin serving <file>
+hyperclay wire listen <file> [--handler]             print frames as JSON lines
+hyperclay wire send   <file> --type <type> ...       send one frame, payload on stdin
+hyperclay wire where  <file>                         print the origin serving <file>
 ```
 
 Flags may sit on either side of the file. `--origin <url>` names a Hyperclay Desktop
@@ -392,7 +392,7 @@ folder Hyperclay Desktop remembers no origin for: copy the address out of the pa
 address bar. `serve` uses raw mode unless you pass `--protocol=jsonl`.
 
 Discovery reads Hyperclay Desktop's config first, both remembered loose sites and served
-folders, so `htmlclay wire` finds a file in a served folder by itself and reaches
+folders, so `hyperclay wire` finds a file in a served folder by itself and reaches
 it at the folder's address. Next it reads the folders Hyperclay Local publishes
 for the same purpose. When both apps serve the same file, the command cannot tell
 which origin you meant, so it exits 8 and asks for `--origin` or `--port`.
@@ -478,7 +478,7 @@ using `savetoken` (a served folder has no save token, and `HOST_TOKEN_ATTRS` sti
 
 **Open a loose file before attaching.** A loose file registers with Hyperclay Desktop on
 its first document navigation, and the wire finds it through that registration.
-Attaching first exits 4 with "open it first". For a served folder, `htmlclay wire`
+Attaching first exits 4 with "open it first". For a served folder, `hyperclay wire`
 finds a file in the folder by itself from Hyperclay Desktop's config and reaches it at the
 folder's address.
 
@@ -510,7 +510,7 @@ that your version was saved with the previous one in Backups. Nothing is lost, a
 the page's own save carries the program's edit forward. Known wart.
 
 **Rewriting a served document on disk does not update an open page live.** When a
-program or a process attached with `htmlclay wire` rewrites a served document on
+program or a process attached with `hyperclay wire` rewrites a served document on
 disk while a page has it open, the page keeps showing the old content, and its
 next save is refused as stale (412). No bytes are lost: the version from before
 the program's write is kept in the document's history.

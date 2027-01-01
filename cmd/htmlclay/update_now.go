@@ -18,7 +18,7 @@ import (
 	"github.com/panphora/htmlclay/internal/update"
 )
 
-// `htmlclay update-now --version X.Y.Z` asks the running app to update itself
+// `hyperclay update-now --version X.Y.Z` asks the running app to update itself
 // now, through the same restart as the tray's Restart to Update row. A release
 // runs it from scripts/update-canary.sh to prove the update path on a real
 // install. It is a client of the running app, like the wire CLI: it never
@@ -64,7 +64,7 @@ var shellUpdateStep = func(stage string) {}
 // shellInstallPath is update.InstallPath; tests replace it with a fake bundle.
 var shellInstallPath = update.InstallPath
 
-// updateNowDispatch runs `htmlclay update-now ...` and reports whether it
+// updateNowDispatch runs `hyperclay update-now ...` and reports whether it
 // handled argv. Like wireDispatch it runs before flag.Parse and the lock.
 func updateNowDispatch(argv []string) (int, bool) {
 	if len(argv) < 2 {
@@ -121,12 +121,12 @@ type updateInfo struct {
 // folder.
 func runUpdateInfo(args []string, stdout, stderr io.Writer) int {
 	if len(args) != 0 {
-		fmt.Fprintln(stderr, "usage: htmlclay update-info")
+		fmt.Fprintln(stderr, "usage: hyperclay update-info")
 		return updateNowExitUsage
 	}
 	line, err := json.Marshal(updateInfo{Version: version, Channel: updateChannel, Service: service.Bundled(), Tailwind: tailwind.Bundled()})
 	if err != nil {
-		fmt.Fprintf(stderr, "htmlclay update-info: %v\n", err)
+		fmt.Fprintf(stderr, "hyperclay update-info: %v\n", err)
 		return updateNowExitUsage
 	}
 	fmt.Fprintln(stdout, string(line))
@@ -139,7 +139,7 @@ func runUpdateNow(si platform.SingleInstance, args []string, stdout, stderr io.W
 	fs.SetOutput(stderr)
 	target := fs.String("version", "", "the version to update to, X.Y.Z")
 	if err := fs.Parse(args); err != nil || fs.NArg() != 0 || !update.IsStrictVersion(*target) {
-		fmt.Fprintln(stderr, "usage: htmlclay update-now --version X.Y.Z")
+		fmt.Fprintln(stderr, "usage: hyperclay update-now --version X.Y.Z")
 		return updateNowExitUsage
 	}
 	answer, err := si.SendCommand("update-now " + *target)
@@ -148,7 +148,7 @@ func runUpdateNow(si platform.SingleInstance, args []string, stdout, stderr io.W
 		return updateNowExitTooOld
 	}
 	if err != nil {
-		fmt.Fprintf(stderr, "htmlclay update-now: Hyperclay Desktop is not running: %v\n", err)
+		fmt.Fprintf(stderr, "hyperclay update-now: Hyperclay Desktop is not running: %v\n", err)
 		return updateNowExitNotRunning
 	}
 	fmt.Fprintln(stdout, answer)

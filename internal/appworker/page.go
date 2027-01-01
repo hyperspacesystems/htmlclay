@@ -15,7 +15,7 @@ import (
 // worker of one page Hyperclay Desktop serves in a browser tab (page scripts P2).
 const PageArg = "--page-worker"
 
-// PageMain is `htmlclay --page-worker`. Hyperclay Desktop starts it with the page's
+// PageMain is `hyperclay --page-worker`. Hyperclay Desktop starts it with the page's
 // session pipe as fd 3 (not on Windows, where each command has its own Job
 // Object), sends ops on standard input and reads results on standard output.
 // Input ending, or SIGTERM, SIGINT or SIGHUP, stops every command and what it

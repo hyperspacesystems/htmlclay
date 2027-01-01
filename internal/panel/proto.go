@@ -1,6 +1,6 @@
 // Package panel runs the Windows panel: a small window beside the tray icon
 // that shows the dashboard's /panel page. The window lives in a child process
-// (htmlclay.exe --panel), because the WebView2 binding ends its whole process
+// (hyperclay.exe --panel), because the WebView2 binding ends its whole process
 // on any WebView2 error, and inside the host that would stop every document's
 // saving. The host and the child speak JSON lines: commands on the child's
 // stdin, events on its stdout. The child exits when its stdin closes.

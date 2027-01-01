@@ -124,7 +124,7 @@ func (f *wireServedFixture) wireServedHandlerRewrite(t *testing.T, rewritten str
 	waitForExit(t, serving)
 }
 
-// TestM3WireDiscovery is step 7.30: `htmlclay wire` finds a document in a served
+// TestM3WireDiscovery is step 7.30: `hyperclay wire` finds a document in a served
 // folder by the same config and the same probe it uses for loose sites.
 func TestM3WireDiscovery(t *testing.T) {
 	port := 24190

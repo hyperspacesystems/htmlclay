@@ -197,7 +197,7 @@ public final class UpdateCoordinator {
         onChange?()
     }
 
-    /// The answer to `htmlclay update-now --version target` (C4), ported branch by branch from
+    /// The answer to `hyperclay update-now --version target` (C4), ported branch by branch from
     /// `(a *app) updateNow` in cmd/htmlclay/update_now.go.
     public func updateNow(_ target: String) -> String {
         guard UpdateGate.isStrictVersion(target) else { return "refused \"\(target)\" is not X.Y.Z" }

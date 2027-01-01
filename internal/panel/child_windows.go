@@ -140,7 +140,7 @@ func quit(detail string) int {
 	return 1
 }
 
-// RunChild is htmlclay.exe --panel: it shows the dashboard's /panel page in a
+// RunChild is hyperclay.exe --panel: it shows the dashboard's /panel page in a
 // popup window that the host's commands on stdin show and hide, and returns
 // the exit status. Every way it ends early says why on stdout first.
 func RunChild() int {

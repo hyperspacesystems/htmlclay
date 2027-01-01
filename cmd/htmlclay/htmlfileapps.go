@@ -1291,7 +1291,7 @@ func (a *app) pickFor(path string) (htmlfileapps.Pick, error) {
 // decideAppOwner decides whose app a file makes, for install and Locate File.
 // A file Hyperclay Desktop made is yours. A file from somewhere else that the person
 // already said they made (This File Is Mine in a tab, which for a download is
-// the only answer that records it, or `htmlclay trust`) is yours too, as that
+// the only answer that records it, or `hyperclay trust`) is yours too, as that
 // question promises, and claimed, so its first full access still asks for the
 // typed phrase.
 func (a *app) decideAppOwner(path string) (owner htmlfileapps.Owner, mark string, claimed bool, err error) {

@@ -1,4 +1,4 @@
-// Probe: Setting up sync on an existing folder (`mode: 'existing'`, `htmlclay sync setup ... --existing`)
+// Probe: Setting up sync on an existing folder (`mode: 'existing'`, `hyperclay sync setup ... --existing`)
 // explicitly promises the user (`internal/appcore/copy.go:45`, `service/sync.cjs:45`):
 //   "%d files go up, %d come down, and %d differ and are kept both ways. Nothing is deleted."
 // Yet when files on both sides differ, `decide()` records `kind: "unbound"` (with `remoteCopy`

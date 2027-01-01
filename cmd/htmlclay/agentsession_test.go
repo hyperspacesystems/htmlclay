@@ -453,7 +453,7 @@ func TestAgentSessionRateLimit(t *testing.T) {
 	}
 }
 
-// TestSessionCLIBindsAndUnbinds guards `htmlclay session bind`: it trusts the
+// TestSessionCLIBindsAndUnbinds guards `hyperclay session bind`: it trusts the
 // file and writes the link the running app reads, and `unbind` clears it.
 func TestSessionCLIBindsAndUnbinds(t *testing.T) {
 	a, _ := agentSessionApp(t)

@@ -70,7 +70,7 @@ func ForWindow() Sweeper {
 	return Sweeper{Self: os.Getpid(), Launcher: os.Getppid(), Descendants: descendantsAvailable}
 }
 
-// ForPageWorker is the sweeper of htmlclay --page-worker, the command worker of
+// ForPageWorker is the sweeper of hyperclay --page-worker, the command worker of
 // one page Hyperclay Desktop serves in a browser tab: Self is the worker, and Hyperclay
 // Desktop, its parent, is never touched. It never uses ForWorker's coalition and
 // responsibility rules: the worker's parent is Hyperclay Desktop itself, so those rules

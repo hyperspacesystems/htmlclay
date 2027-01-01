@@ -15,13 +15,13 @@ import (
 	"github.com/panphora/htmlclay/internal/platform"
 )
 
-// `htmlclay sync status|connect|disconnect|pause|resume` asks the running app
-// over the single-instance socket, as htmlclay serve does, with the same exit
+// `hyperclay sync status|connect|disconnect|pause|resume` asks the running app
+// over the single-instance socket, as hyperclay serve does, with the same exit
 // codes. connect reads the key from stdin, never from an argument, so it never
 // shows in a process list or a shell history. status reads sync.json itself, so
 // it answers whether or not the app is running.
-const syncUsage = "usage: htmlclay sync status | connect [username] | disconnect | pause | resume | setup <username> <folder> [--existing]\n" +
-	"htmlclay sync connect reads the sync key from stdin."
+const syncUsage = "usage: hyperclay sync status | connect [username] | disconnect | pause | resume | setup <username> <folder> [--existing]\n" +
+	"hyperclay sync connect reads the sync key from stdin."
 
 func syncDispatch(argv []string) (int, bool) {
 	if len(argv) < 2 || argv[1] != "sync" {
@@ -29,7 +29,7 @@ func syncDispatch(argv []string) (int, bool) {
 	}
 	dir, err := config.Dir()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "htmlclay sync: cannot resolve the config dir: %v\n", err)
+		fmt.Fprintf(os.Stderr, "hyperclay sync: cannot resolve the config dir: %v\n", err)
 		return serveExitUsage, true
 	}
 	return runSync(platform.NewSingleInstance(dir), dir, argv[2:], os.Stdin, os.Stdout, os.Stderr), true
@@ -59,7 +59,7 @@ func runSync(si platform.SingleInstance, configDir string, args []string, stdin 
 		}
 		key, err := readSyncKey(stdin, stderr)
 		if err != nil {
-			fmt.Fprintf(stderr, "htmlclay sync connect: reading the key: %v\n", err)
+			fmt.Fprintf(stderr, "hyperclay sync connect: reading the key: %v\n", err)
 			return serveExitUsage
 		}
 		if !syncKeyShape.MatchString(key) {
@@ -79,7 +79,7 @@ func runSync(si platform.SingleInstance, configDir string, args []string, stdin 
 	return serveExitUsage
 }
 
-// syncSetup is htmlclay sync setup: it prints what the first sync would do, asks,
+// syncSetup is hyperclay sync setup: it prints what the first sync would do, asks,
 // and only on yes sends folder.setUpTeam, confirmed. The folder travels base64
 // encoded, so a path with spaces stays one frame field.
 func syncSetup(si platform.SingleInstance, username, folder string, existing bool, stdin io.Reader, stdout, stderr io.Writer) int {
@@ -89,7 +89,7 @@ func syncSetup(si platform.SingleInstance, username, folder string, existing boo
 	}
 	abs, err := filepath.Abs(folder)
 	if err != nil {
-		fmt.Fprintf(stderr, "htmlclay sync setup: %v\n", err)
+		fmt.Fprintf(stderr, "hyperclay sync setup: %v\n", err)
 		return serveExitUsage
 	}
 	mode := "empty"
@@ -134,7 +134,7 @@ func readSyncKey(stdin io.Reader, stderr io.Writer) (string, error) {
 func syncStatus(configDir string, stdout, stderr io.Writer) int {
 	record, err := config.LoadSync(configDir)
 	if err != nil {
-		fmt.Fprintf(stderr, "htmlclay sync status: %v\n", err)
+		fmt.Fprintf(stderr, "hyperclay sync status: %v\n", err)
 		return serveExitFailed
 	}
 	if record.Account == nil {
@@ -239,7 +239,7 @@ func (a *app) syncSetupFields(fields []string) (config.SyncAccountRow, string, b
 	return config.SyncAccountRow{}, "", false, "refused " + appcore.RefuseNoSuchFolder + " " + oneLine(fmt.Sprintf(appcore.TextSyncSetupNoAccount, fields[0]))
 }
 
-// syncSetupPreview answers the sentence htmlclay sync setup prints before it asks:
+// syncSetupPreview answers the sentence hyperclay sync setup prints before it asks:
 // the size of a first download, or what syncing into files already there does.
 func (a *app) syncSetupPreview(row config.SyncAccountRow, path string, existing bool) (string, *appcore.Refusal) {
 	if a.runningService() == nil {

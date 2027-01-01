@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"time"
 
@@ -211,8 +212,12 @@ func (a *app) RunAgentSessionTurn(ctx context.Context, req wire.SessionTurnReque
 	if sess.Cwd == "" {
 		sess.Cwd = entry.Cwd
 	}
+	program := "hyperclay"
+	if exe, err := os.Executable(); err == nil {
+		program = shellQuote(exe)
+	}
 	hub := a.agentHubInstance()
-	delivery, err := hub.transport.Deliver(context.WithoutCancel(watchCtx), sess, agentturns.Prompt(shellQuote(res.Path), shellQuote(jsonPath), turnID))
+	delivery, err := hub.transport.Deliver(context.WithoutCancel(watchCtx), sess, agentturns.Prompt(shellQuote(res.Path), shellQuote(jsonPath), program, turnID))
 	a.noteAgentActivity(res.Path, string(entry.Kind), "turn", delivery.Via, err, remoteActivity{})
 	if err != nil {
 		// No session received this request, so remove its envelope right away.

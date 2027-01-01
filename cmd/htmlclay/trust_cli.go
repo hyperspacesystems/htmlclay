@@ -13,7 +13,7 @@ import (
 	"github.com/panphora/htmlclay/internal/tier"
 )
 
-// `htmlclay trust <file>`, `htmlclay untrust <file>`, `htmlclay
+// `hyperclay trust <file>`, `hyperclay untrust <file>`, `hyperclay
 // developer-mode [on|off]` and `htmlclay programs [enable|disable]` write the
 // trust store (internal/tier) directly.
 // Each record is its own file written by a rename, so these need neither the
@@ -30,8 +30,8 @@ const programsRetiredCLIText = "Hyperclay Desktop no longer runs programs. Choos
 // copy: Carbon, milestone 6, copy-carbon.md line 4
 const developerModeOnAppsText = "Developer mode is on. Local HTML files you open that were not downloaded count as yours."
 
-const trustUsage = `usage: htmlclay trust <file>
-   or: htmlclay untrust <file>
+const trustUsage = `usage: hyperclay trust <file>
+   or: hyperclay untrust <file>
    or: htmlclay developer-mode [on|off]
 
 trust           Trust a file like one you made
@@ -88,7 +88,7 @@ func runTrust(storeDir, home string, args []string, stdout, stderr io.Writer) in
 			code = ""
 		}
 		if err := store.Forget(path, code); err != nil {
-			fmt.Fprintf(stderr, "htmlclay untrust: %v\n", err)
+			fmt.Fprintf(stderr, "hyperclay untrust: %v\n", err)
 			return trustExitFailed
 		}
 		if tools, err := aitools.OpenStore(filepath.Join(filepath.Dir(storeDir), "aitools")); err == nil {
@@ -107,7 +107,7 @@ func runTrust(storeDir, home string, args []string, stdout, stderr io.Writer) in
 		err = store.TrustCodeViaPath(code, path, tier.HowCommand)
 	}
 	if err != nil {
-		fmt.Fprintf(stderr, "htmlclay trust: %v\n", err)
+		fmt.Fprintf(stderr, "hyperclay trust: %v\n", err)
 		return trustExitFailed
 	}
 	fmt.Fprintf(stdout, "Hyperclay Desktop now treats %s like a file you made. Any file with the same code runs without asking.\n", filepath.Base(path))

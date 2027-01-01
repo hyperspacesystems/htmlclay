@@ -15,8 +15,8 @@ import (
 	"github.com/panphora/htmlclay/internal/config"
 )
 
-const agentUsage = `usage: htmlclay agent status <turnId> <text>
-   or: htmlclay agent done <turnId> [--note <text>]
+const agentUsage = `usage: hyperclay agent status <turnId> <text>
+   or: hyperclay agent done <turnId> [--note <text>]
 
 status  Say what the turn is doing now
 done    Say the turn is finished`
@@ -40,7 +40,7 @@ func agentDispatch(argv []string) (int, bool) {
 	}
 	dir, err := config.Dir()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "htmlclay agent: cannot resolve the config dir: %v\n", err)
+		fmt.Fprintf(os.Stderr, "hyperclay agent: cannot resolve the config dir: %v\n", err)
 		return agentExitFailed, true
 	}
 	return runAgent(dir, argv[2:], os.Stdout, os.Stderr), true
@@ -59,7 +59,7 @@ func runAgent(configDir string, args []string, stdout, stderr io.Writer) int {
 		return agentExitUsage
 	}
 	if !agentturns.ValidTurnID(turnID) {
-		fmt.Fprintf(stderr, "htmlclay agent %s: %q is not a turn id.\n", which, turnID)
+		fmt.Fprintf(stderr, "hyperclay agent %s: %q is not a turn id.\n", which, turnID)
 		return agentExitUsage
 	}
 	body := map[string]string{}
@@ -89,18 +89,18 @@ func runAgent(configDir string, args []string, stdout, stderr io.Writer) int {
 	}
 	payload, err := json.Marshal(body)
 	if err != nil {
-		fmt.Fprintf(stderr, "htmlclay agent %s: %v\n", which, err)
+		fmt.Fprintf(stderr, "hyperclay agent %s: %v\n", which, err)
 		return agentExitFailed
 	}
 	port, token, err := agentTarget(configDir)
 	if err != nil {
-		fmt.Fprintf(stderr, "htmlclay agent %s: %v\n", which, err)
+		fmt.Fprintf(stderr, "hyperclay agent %s: %v\n", which, err)
 		return agentExitFailed
 	}
 	address := fmt.Sprintf("http://127.0.0.1:%d/_/agent/v1/turns/%s/%s", port, turnID, which)
 	req, err := http.NewRequest(http.MethodPost, address, bytes.NewReader(payload))
 	if err != nil {
-		fmt.Fprintf(stderr, "htmlclay agent %s: %v\n", which, err)
+		fmt.Fprintf(stderr, "hyperclay agent %s: %v\n", which, err)
 		return agentExitFailed
 	}
 	req.Header.Set("Content-Type", "application/json")
@@ -108,17 +108,17 @@ func runAgent(configDir string, args []string, stdout, stderr io.Writer) int {
 	client := &http.Client{Timeout: agentCallTimeout}
 	resp, err := client.Do(req)
 	if err != nil {
-		fmt.Fprintf(stderr, "htmlclay agent %s: Hyperclay Desktop is not running: %v\n", which, err)
+		fmt.Fprintf(stderr, "hyperclay agent %s: Hyperclay Desktop is not running: %v\n", which, err)
 		return agentExitFailed
 	}
 	defer resp.Body.Close()
 	answer, _ := io.ReadAll(io.LimitReader(resp.Body, 8<<10))
 	if resp.StatusCode == http.StatusNotFound {
-		fmt.Fprintf(stderr, "htmlclay agent %s: no turn is running under %s.\n", which, turnID)
+		fmt.Fprintf(stderr, "hyperclay agent %s: no turn is running under %s.\n", which, turnID)
 		return agentExitFailed
 	}
 	if resp.StatusCode != http.StatusOK {
-		fmt.Fprintf(stderr, "htmlclay agent %s: Hyperclay Desktop refused the report (%d).\n", which, resp.StatusCode)
+		fmt.Fprintf(stderr, "hyperclay agent %s: Hyperclay Desktop refused the report (%d).\n", which, resp.StatusCode)
 		return agentExitFailed
 	}
 	fmt.Fprintf(stdout, "ok %s\n", turnID)

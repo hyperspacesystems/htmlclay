@@ -1134,7 +1134,7 @@ public enum Strings {
         public static let thisFileIsMine = "This File Is Mine"
         public static func claimTitle(_ document: String) -> String { "Treat \(document) as an HTML file you made?" }
         public static let claimLead = "Hyperclay Desktop stops warning about this HTML file, and AI editing works without that warning. An HTML file app installed from it asks fewer questions, such as showing notifications without asking and offering the checkbox to skip prompts after code changes. Only this file counts as yours, not other copies of it."
-        public static let claimLimit = "Do not choose this if you did not write this HTML file and do not trust where it came from. You can undo it later by running htmlclay untrust on the file in Terminal."
+        public static let claimLimit = "Do not choose this if you did not write this HTML file and do not trust where it came from. You can undo it later by running hyperclay untrust on the file in Terminal."
         public static let useThisFile = "Use this file?"
         public static let riskyNote = "Programs that just arrived are the most common way to be tricked."
         public static let chooseAnother = "Choose another"

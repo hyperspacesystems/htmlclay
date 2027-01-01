@@ -18,13 +18,13 @@ import (
 // binary, whose TestMain serves --page-worker.
 var pageWorkerExecutable = os.Executable
 
-// pageWorkerMain is `htmlclay --page-worker`.
+// pageWorkerMain is `hyperclay --page-worker`.
 func pageWorkerMain() int {
 	appworker.Trash = workerTrash
 	return appworker.PageMain()
 }
 
-// pageWorker is one page's htmlclay --page-worker process: ops go in on its
+// pageWorker is one page's hyperclay --page-worker process: ops go in on its
 // standard input, results come back on its standard output, matched to the
 // waiting call by op id.
 type pageWorker struct {

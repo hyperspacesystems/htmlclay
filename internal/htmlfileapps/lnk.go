@@ -285,7 +285,7 @@ var (
 const (
 	lnkHeaderSize uint32 = 0x4C
 	// lnkShowMinNoActive is SW_SHOWMINNOACTIVE. A shortcut launches
-	// htmlclay.exe --app <id>, which gives up the console Explorer handed it;
+	// hyperclay.exe --app <id>, which gives up the console Explorer handed it;
 	// with SW_SHOWNORMAL that console shows for a moment first. The app's own
 	// window is spawned by the running Hyperclay Desktop and is unaffected.
 	lnkShowMinNoActive uint32 = 7

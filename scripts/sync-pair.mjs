@@ -2,7 +2,7 @@
 // built with the tag synctest, runs headless on a throwaway config with the
 // live-room service started through HTMLCLAY_SERVICE_CMD (a wrapper that guards or
 // traces it), and syncs a team folder against L1's fake server. The run covers a
-// set-up through `htmlclay sync setup`, twenty downloads into nested folders, an
+// set-up through `hyperclay sync setup`, twenty downloads into nested folders, an
 // upload, a rename, a removal and one conflict, then stops the app so the service
 // exits and writes its report.
 //

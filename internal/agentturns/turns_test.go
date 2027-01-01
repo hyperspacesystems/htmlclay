@@ -280,7 +280,7 @@ func TestReportStatusAndDoneAnswerOnlyForARunningTurn(t *testing.T) {
 		t.Fatal("done did not finish the turn")
 	}
 	// A late status or done for a completed turn stays idempotent (true / 200)
-	// so cooperative agents calling `htmlclay agent done` after a settle do not
+	// so cooperative agents calling `hyperclay agent done` after a settle do not
 	// get an error exit code.
 	if !m.ReportStatus(turn.TurnID, "late status") {
 		t.Fatal("a late status on a completed turn should answer true")

@@ -531,7 +531,7 @@ func main() {
 		appworker.ResolveBookmark = workerResolveBookmark
 		os.Exit(appwindow.Main(os.Args[2]))
 	}
-	// An app launcher on the desktop runs htmlclay --app <id>: it asks the
+	// An app launcher on the desktop runs hyperclay --app <id>: it asks the
 	// running Hyperclay Desktop to open the app, starting Hyperclay Desktop if needed.
 	if len(os.Args) > 1 && os.Args[1] == appwindow.ForwardArg {
 		releaseOwnConsole()

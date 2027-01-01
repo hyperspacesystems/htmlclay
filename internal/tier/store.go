@@ -16,7 +16,7 @@ import (
 
 // Store is Hyperclay Desktop's own record of where documents came from and whose code
 // the person trusts. Each fact is its own small file, written by a rename, so
-// the app and the htmlclay trust command can both write while the app runs
+// the app and the hyperclay trust command can both write while the app runs
 // without a lock, and every read sees the latest answer:
 //
 //	code/<hash>     a code set the person trusts, from any document
@@ -95,7 +95,7 @@ type SeenRecord struct {
 // AnswerRecord is the person's last answer for a document. An allow holds for
 // the code set it was given for, so a document asks again when its code
 // changes. "Don't allow" holds whatever the code, so a page cannot ask again by
-// changing itself; htmlclay untrust takes it back.
+// changing itself; hyperclay untrust takes it back.
 type AnswerRecord struct {
 	Path    string `json:"path"`
 	Display string `json:"display,omitempty"`

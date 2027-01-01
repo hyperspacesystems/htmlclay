@@ -41,7 +41,7 @@ const (
 
 	// DefaultSettleWindow is how long after a file write Hyperclay Desktop waits for
 	// follow-up edits from the same turn before reporting it done. Cooperative
-	// agents call `htmlclay agent done` right away; 25s covers ordinary model
+	// agents call `hyperclay agent done` right away; 25s covers ordinary model
 	// pacing between multi-edit tool calls when an agent forgets `done`.
 	DefaultSettleWindow = 25 * time.Second
 
@@ -782,7 +782,8 @@ func clampRunes(text string, n int) string {
 }
 
 // Prompt is the whole message a turn relays into an agent session: the quoted
-// file and envelope paths, and nothing the page wrote.
-func Prompt(quotedFile, quotedJSONPath, turnID string) string {
-	return fmt.Sprintf("Hyperclay Desktop edit request for %s.\nRead the instruction and target details from: %s\nEdit the HTML file through Hyperclay Desktop's agent lane (/_/agent/v1) using the operationId and etag in that file (on 412, re-read the file and reapply), or edit the file directly. Report progress with: htmlclay agent status %s \"<note>\". When finished, run: htmlclay agent done %s [--note \"<summary>\"].", quotedFile, quotedJSONPath, turnID, turnID)
+// file and envelope paths, and nothing the page wrote. program is this app's own
+// quoted path: npm has an unrelated program called hyperclay.
+func Prompt(quotedFile, quotedJSONPath, program, turnID string) string {
+	return fmt.Sprintf("Hyperclay Desktop edit request for %s.\nRead the instruction and target details from: %s\nEdit the HTML file through Hyperclay Desktop's agent lane (/_/agent/v1) using the operationId and etag in that file (on 412, re-read the file and reapply), or edit the file directly. Report progress with: %s agent status %s \"<note>\". When finished, run: %s agent done %s [--note \"<summary>\"].", quotedFile, quotedJSONPath, program, turnID, program, turnID)
 }

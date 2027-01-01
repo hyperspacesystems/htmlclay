@@ -355,7 +355,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ## Sparkle 2.9.6 (MIT, with the external licenses it lists)
 
-- Framework: `Sparkle.framework`, embedded in the macOS app at `HTMLClay.app/Contents/Frameworks`; not part of the Windows or Linux builds
+- Framework: `Sparkle.framework`, embedded in the macOS app at `Hyperclay Desktop.app/Contents/Frameworks`; not part of the Windows or Linux builds
 - Upstream: https://github.com/sparkle-project/Sparkle
 - License: the release's own LICENSE file, full text below.
 

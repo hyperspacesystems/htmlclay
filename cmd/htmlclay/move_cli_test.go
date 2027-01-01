@@ -55,7 +55,7 @@ func treeSums(t *testing.T, dirs ...string) map[string][32]byte {
 	return sums
 }
 
-// TestMoveStatusShowsAndChangesNothing guards htmlclay move status: it names
+// TestMoveStatusShowsAndChangesNothing guards hyperclay move status: it names
 // every Hyperclay Local folder with what a move would do, asks for the sync key
 // a synced folder needs, and writes nothing and sends nothing to Hyperclay Desktop.
 // Bug it catches: status saving the receipt, or reaching the running app.
@@ -131,7 +131,7 @@ func TestMoveStatusSaysWhyItCannotRead(t *testing.T) {
 	}
 }
 
-// TestMoveStartAsksBeforeItMoves guards htmlclay move start: it prints what
+// TestMoveStartAsksBeforeItMoves guards hyperclay move start: it prints what
 // will change, sends nothing until the person answers yes, names the one
 // folder --folder chose, and refuses a folder Hyperclay Local does not have.
 // Bug it catches: a start that moves before asking, or moves every folder

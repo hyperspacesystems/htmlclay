@@ -116,13 +116,13 @@ type wireFrame struct {
 	Payload json.RawMessage `json:"payload,omitempty"`
 }
 
-const wireUsage = `htmlclay wire — talk to one open Hyperclay Desktop file from this terminal
+const wireUsage = `hyperclay wire — talk to one open Hyperclay Desktop file from this terminal
 
-  htmlclay wire serve  <file> [--protocol=jsonl] -- <cmd> [args...]
+  hyperclay wire serve  <file> [--protocol=jsonl] -- <cmd> [args...]
                                                    run <cmd> for every request
-  htmlclay wire listen <file> [--handler]          print frames as JSON lines
-  htmlclay wire send   <file> --type <type> ...    send one frame, payload on stdin
-  htmlclay wire where  <file>                      print the origin serving <file>
+  hyperclay wire listen <file> [--handler]          print frames as JSON lines
+  hyperclay wire send   <file> --type <type> ...    send one frame, payload on stdin
+  hyperclay wire where  <file>                      print the origin serving <file>
 
 Flags may come before or after <file>. Every command also takes --origin <url> to
 name a Hyperclay Desktop site's address as the browser shows it, which is how you reach a
@@ -149,10 +149,10 @@ recovery page, 4 no site is serving that file, 5 the handler slot is taken,
 serve that file, so pass --origin or --port.
 `
 
-// wireDispatch runs a `htmlclay wire ...` invocation and reports whether it
+// wireDispatch runs a `hyperclay wire ...` invocation and reports whether it
 // handled argv. It is called at the very top of main(), before flag.Parse and
 // therefore before initConfig takes the single-instance lock: flag.Parse stops
-// at the first non-flag argument, so `htmlclay wire listen --handler x` would
+// at the first non-flag argument, so `hyperclay wire listen --handler x` would
 // otherwise leave --handler unparsed, and with no dispatch at all `wire` reaches
 // openFile as a path.
 func wireDispatch(argv []string) (int, bool) {
@@ -161,7 +161,7 @@ func wireDispatch(argv []string) (int, bool) {
 	}
 	path, err := config.Path()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "htmlclay wire: cannot resolve the config file: %v\n", err)
+		fmt.Fprintf(os.Stderr, "hyperclay wire: cannot resolve the config file: %v\n", err)
 		return wireExitUsage, true
 	}
 	env := &wireEnv{configPath: path, localRootsPath: wireLocalRootsPath(), stdin: os.Stdin, stdout: os.Stdout, stderr: os.Stderr}
@@ -191,7 +191,7 @@ func runWire(env *wireEnv, args []string) int {
 		fmt.Fprint(env.stdout, wireUsage)
 		return wireExitOK
 	default:
-		fmt.Fprintf(env.stderr, "htmlclay wire: unknown command %q\n\n%s", args[0], wireUsage)
+		fmt.Fprintf(env.stderr, "hyperclay wire: unknown command %q\n\n%s", args[0], wireUsage)
 		return wireExitUsage
 	}
 }
@@ -260,7 +260,7 @@ func wireFileArg(env *wireEnv, args []string) (string, int) {
 	}
 	file, err := wireTargetPath(args[0])
 	if err != nil {
-		fmt.Fprintf(env.stderr, "htmlclay wire: cannot resolve %s: %v\n", args[0], err)
+		fmt.Fprintf(env.stderr, "hyperclay wire: cannot resolve %s: %v\n", args[0], err)
 		return "", wireExitUsage
 	}
 	return file, 0
@@ -331,7 +331,7 @@ type wireServedFolder struct {
 // wireReadConfig reads the remembered origins WITHOUT going through config.Load.
 //
 // Load renames a corrupt config aside, promotes legacy fields, dedupes and caps,
-// so a `htmlclay wire` invocation racing the running app could quarantine the
+// so a `hyperclay wire` invocation racing the running app could quarantine the
 // live config. A tolerant decode of the fields this CLI needs cannot. Every
 // failure here means no hint at all, and --origin or --port is the way out of
 // that.
@@ -702,7 +702,7 @@ func wireTry(cands []wireCandidate, wantType string, attempt func(c wireCandidat
 }
 
 func wireReport(env *wireEnv, file string, err error) int {
-	fmt.Fprintf(env.stderr, "htmlclay wire: %v (%s)\n", err, file)
+	fmt.Fprintf(env.stderr, "hyperclay wire: %v (%s)\n", err, file)
 	switch {
 	case errors.Is(err, errWireNoFile):
 		return wireExitNoFile
@@ -711,7 +711,7 @@ func wireReport(env *wireEnv, file string, err error) int {
 	case errors.Is(err, errWireAmbiguous):
 		return wireExitAmbiguous
 	default:
-		fmt.Fprintf(env.stderr, "htmlclay wire: if the page is open, its address is in the browser's address bar; pass it with --origin\n")
+		fmt.Fprintf(env.stderr, "hyperclay wire: if the page is open, its address is in the browser's address bar; pass it with --origin\n")
 		return wireExitAppDown
 	}
 }
@@ -875,7 +875,7 @@ func wireStream(ctx context.Context, env *wireEnv, opts wireStreamOpts) int {
 		cands, err := wireResolveCandidates(env, opts.file, opts.port, opts.origin)
 		if err != nil {
 			stop()
-			fmt.Fprintf(env.stderr, "htmlclay wire: %v\n", err)
+			fmt.Fprintf(env.stderr, "hyperclay wire: %v\n", err)
 			return wireExitUsage
 		}
 		if !checked {
@@ -910,7 +910,7 @@ func wireStream(ctx context.Context, env *wireEnv, opts wireStreamOpts) int {
 			wireDrain(resp)
 			stop()
 			if !attached {
-				fmt.Fprintf(env.stderr, "htmlclay wire: %s refused the %s subscription: %s\n",
+				fmt.Fprintf(env.stderr, "hyperclay wire: %s refused the %s subscription: %s\n",
 					c.anchor, role, http.StatusText(status))
 				return wireStatusExit(status)
 			}
@@ -1003,7 +1003,7 @@ func wireWhereCmd(env *wireEnv, args []string) int {
 
 	cands, err := wireResolveCandidates(env, file, *port, *origin)
 	if err != nil {
-		fmt.Fprintf(env.stderr, "htmlclay wire: %v\n", err)
+		fmt.Fprintf(env.stderr, "hyperclay wire: %v\n", err)
 		return wireExitUsage
 	}
 	if *port == 0 {
@@ -1020,7 +1020,7 @@ func wireWhereCmd(env *wireEnv, args []string) int {
 		if ctx.Err() != nil {
 			// Every candidate failed because the walk itself was cut short, which
 			// says nothing about whether the app is running.
-			fmt.Fprintf(env.stderr, "htmlclay wire: gave up looking for %s\n", file)
+			fmt.Fprintf(env.stderr, "hyperclay wire: gave up looking for %s\n", file)
 			return wireExitRefused
 		}
 		return wireReport(env, file, err)
@@ -1115,13 +1115,13 @@ func wireSendCmd(env *wireEnv, args []string) int {
 		return code
 	}
 	if !strings.HasPrefix(*typ, "wire/") {
-		fmt.Fprintf(env.stderr, "htmlclay wire send: --type must start with \"wire/\" (got %q)\n", *typ)
+		fmt.Fprintf(env.stderr, "hyperclay wire send: --type must start with \"wire/\" (got %q)\n", *typ)
 		return wireExitUsage
 	}
 
 	payload, err := wireReadPayload(env)
 	if err != nil {
-		fmt.Fprintf(env.stderr, "htmlclay wire send: %v\n", err)
+		fmt.Fprintf(env.stderr, "hyperclay wire send: %v\n", err)
 		if env.ctx.Err() != nil {
 			return wireExitOK
 		}
@@ -1134,13 +1134,13 @@ func wireSendCmd(env *wireEnv, args []string) int {
 	}
 	body, err := json.Marshal(frame)
 	if err != nil {
-		fmt.Fprintf(env.stderr, "htmlclay wire send: %v\n", err)
+		fmt.Fprintf(env.stderr, "hyperclay wire send: %v\n", err)
 		return wireExitUsage
 	}
 
 	cands, err := wireResolveCandidates(env, file, *port, *origin)
 	if err != nil {
-		fmt.Fprintf(env.stderr, "htmlclay wire: %v\n", err)
+		fmt.Fprintf(env.stderr, "hyperclay wire: %v\n", err)
 		return wireExitUsage
 	}
 	if *port == 0 {
@@ -1175,7 +1175,7 @@ func wireSendCmd(env *wireEnv, args []string) int {
 		// The frame was accepted and nobody was there to take it. Saying so with
 		// an exit code is the difference between a script that notices and one
 		// that reports success into an empty room.
-		fmt.Fprintf(env.stderr, "htmlclay wire send: no handler is attached to %s\n", file)
+		fmt.Fprintf(env.stderr, "hyperclay wire send: no handler is attached to %s\n", file)
 		return wireExitNotDelivered
 	}
 	return wireExitOK
@@ -1268,7 +1268,7 @@ func wireServeCmd(env *wireEnv, args []string) int {
 		return wireExitUsage
 	}
 	if *protocol != "raw" && *protocol != "jsonl" {
-		fmt.Fprintf(env.stderr, "htmlclay wire: unsupported helper protocol %q\n", *protocol)
+		fmt.Fprintf(env.stderr, "hyperclay wire: unsupported helper protocol %q\n", *protocol)
 		return wireExitUsage
 	}
 	file, code := wireFileArg(env, operands)

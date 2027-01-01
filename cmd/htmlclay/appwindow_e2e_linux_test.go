@@ -312,7 +312,7 @@ func TestLinuxAppWindowEndToEnd(t *testing.T) {
 		t.Fatalf("processes left after the window closed: %v", left)
 	}
 
-	// Relaunch, as the desktop file's htmlclay --app does: the kept folder is back.
+	// Relaunch, as the desktop file's hyperclay --app does: the kept folder is back.
 	reports.next("relaunch")
 	if got := a.handleInstanceCommand("open-app " + id); got != "ok" {
 		t.Fatalf("open-app answered %q", got)

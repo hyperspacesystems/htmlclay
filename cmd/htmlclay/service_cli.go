@@ -12,21 +12,21 @@ import (
 	"github.com/panphora/htmlclay/internal/platform"
 )
 
-// `htmlclay service install <file>` reports a background service an earlier Hyperclay
+// `hyperclay service install <file>` reports a background service an earlier Hyperclay
 // Desktop installed, so a setup script that runs again still succeeds. A new one is
 // refused, with what to use instead.
 //
 // Exit codes are serve's: 0 installed, 1 bad arguments, 2 Hyperclay Desktop is not
 // running, 3 refused, 4 Hyperclay Desktop predates the command, 5 failed.
 
-const serviceInstallUsage = "usage: htmlclay service install <file>"
+const serviceInstallUsage = "usage: hyperclay service install <file>"
 
 const (
 	textServiceInstalled = "%s is installed as the background service %q."
 	textNotAService      = "%s is not a background service. Its <script type=\"text/x-clay-app\"> declaration needs \"window\": \"none\" and a \"provides\" block."
 )
 
-// serviceDispatch runs `htmlclay service ...` and reports whether it handled
+// serviceDispatch runs `hyperclay service ...` and reports whether it handled
 // argv. Like serveDispatch it runs before flag.Parse and the lock.
 func serviceDispatch(argv []string) (int, bool) {
 	if len(argv) < 2 || argv[1] != "service" {
@@ -34,7 +34,7 @@ func serviceDispatch(argv []string) (int, bool) {
 	}
 	dir, err := config.Dir()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "htmlclay service: cannot resolve the config dir: %v\n", err)
+		fmt.Fprintf(os.Stderr, "hyperclay service: cannot resolve the config dir: %v\n", err)
 		return serveExitUsage, true
 	}
 	return runService(platform.NewSingleInstance(dir), argv[2:], os.Stdout, os.Stderr), true
@@ -47,7 +47,7 @@ func runService(si platform.SingleInstance, args []string, stdout, stderr io.Wri
 	}
 	abs, err := filepath.Abs(args[1])
 	if err != nil {
-		fmt.Fprintf(stderr, "htmlclay service install: cannot resolve %s: %v\n", args[1], err)
+		fmt.Fprintf(stderr, "hyperclay service install: cannot resolve %s: %v\n", args[1], err)
 		return serveExitUsage
 	}
 	key := base64.RawURLEncoding.EncodeToString([]byte(abs))

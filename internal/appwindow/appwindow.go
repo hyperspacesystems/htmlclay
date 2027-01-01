@@ -18,9 +18,9 @@ import (
 )
 
 const (
-	// Arg starts a window process: htmlclay --app-window <install id>.
+	// Arg starts a window process: hyperclay --app-window <install id>.
 	Arg = "--app-window"
-	// ForwardArg is what a desktop launcher runs: htmlclay --app <install id>.
+	// ForwardArg is what a desktop launcher runs: hyperclay --app <install id>.
 	ForwardArg = "--app"
 	// ExitNoWebView and ExitNoDisplay end a window process that cannot show a
 	// window at all, so Hyperclay Desktop can say why.

@@ -16,7 +16,7 @@ import (
 	"github.com/panphora/htmlclay/internal/platform"
 )
 
-// `htmlclay serve <folder> [--name <name>]` and `htmlclay stop-serving <name>`
+// `hyperclay serve <folder> [--name <name>]` and `hyperclay stop-serving <name>`
 // ask the running app to serve a folder or stop serving one, over the same
 // single-instance socket update-now uses. Like update-now they are clients of a
 // running app: they never take the single-instance lock and never start it.
@@ -29,22 +29,22 @@ const (
 	serveExitNotRunning = 2
 	// "refused <code> ...": the app will not serve that folder, so nothing happened.
 	serveExitRefused = 3
-	// The app read the request and did not answer: it predates htmlclay serve.
+	// The app read the request and did not answer: it predates hyperclay serve.
 	serveExitTooOld = 4
 	// "failed <reason>": the app tried and could not.
 	serveExitFailed = 5
 )
 
 const (
-	serveUsage       = "usage: htmlclay serve <folder> [--name <name>]"
-	stopServingUsage = "usage: htmlclay stop-serving <name>"
+	serveUsage       = "usage: hyperclay serve <folder> [--name <name>]"
+	stopServingUsage = "usage: hyperclay stop-serving <name>"
 )
 
 // serveOS is the platform the command line and the notices are worded for.
 // Tests change it.
 var serveOS = runtime.GOOS
 
-// serveDispatch runs `htmlclay serve ...` or `htmlclay stop-serving ...` and
+// serveDispatch runs `hyperclay serve ...` or `hyperclay stop-serving ...` and
 // reports whether it handled argv. Like updateNowDispatch it runs before
 // flag.Parse and the lock.
 func serveDispatch(argv []string) (int, bool) {
@@ -89,7 +89,7 @@ func serveCmd(si platform.SingleInstance, args []string, stdout, stderr io.Write
 	}
 	abs, err := filepath.Abs(folder)
 	if err != nil {
-		fmt.Fprintf(stderr, "htmlclay serve: cannot resolve %s: %v\n", folder, err)
+		fmt.Fprintf(stderr, "hyperclay serve: cannot resolve %s: %v\n", folder, err)
 		return serveExitUsage
 	}
 	asked := name

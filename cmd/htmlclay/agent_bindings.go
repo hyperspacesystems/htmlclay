@@ -46,7 +46,7 @@ func (h agentHost) PutBinding(ctx context.Context, req agentlane.SessionBinding)
 		return agentlane.SessionBinding{}, bindingStoreError(err)
 	}
 	// Record path-only trust (never code-wide trust) if the file is not already
-	// path-trusted, matching `htmlclay session bind` so newly generated pages do
+	// path-trusted, matching `hyperclay session bind` so newly generated pages do
 	// not trigger the Unknown HTML file warning when Developer Mode is off.
 	if store := a.tierStore(); store != nil {
 		if _, trusted := store.PathTrust(closedPath(path)); !trusted {

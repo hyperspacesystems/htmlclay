@@ -5,7 +5,7 @@
 // data never moves a document between tiers:
 //
 //   - Mine: the person trusts this code (a trusted code set), or this document
-//     at its path (Hyperclay Desktop made it, htmlclay trust, the warning's second
+//     at its path (Hyperclay Desktop made it, hyperclay trust, the warning's second
 //     answer, developer mode, or the upgrade). No dialogs.
 //   - Ecosystem: the code carries a valid signature from a key compiled into
 //     Hyperclay Desktop. No dialogs.
@@ -74,7 +74,7 @@ type Verdict struct {
 	// named none.
 	Folder string
 	// Denied is the person's "Don't allow" for this document, whatever its
-	// code. It stays until htmlclay untrust.
+	// code. It stays until hyperclay untrust.
 	Denied bool
 	// Signed names the signer of an Ecosystem document.
 	Signed codeset.Signature

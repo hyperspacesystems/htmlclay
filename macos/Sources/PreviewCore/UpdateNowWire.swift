@@ -1,6 +1,6 @@
 import Foundation
 
-/// C4: `htmlclay update-now` posts `request` with the object "<bundle path>\n<version>\n<reply name>"
+/// C4: `hyperclay update-now` posts `request` with the object "<bundle path>\n<version>\n<reply name>"
 /// and waits for a notification named <reply name> whose object is the answer line.
 public enum UpdateNowWire {
     public static let request = Notification.Name("com.htmlclay.update-now")

@@ -48,7 +48,7 @@ const (
 	TextNotServed          = "No served folder is named %s."                                      // copy: CLI, stop-serving with an unknown name, max 80 chars
 	TextStopped            = "Stopped serving %s."                                                // copy: CLI success line, max 80 chars
 	TextCannotServe        = "Hyperclay Desktop can't serve this folder"                          // copy: notification title for a refusal, max 48 chars
-	// The htmlclay sync command line (08-sync.md step 8.12).
+	// The hyperclay sync command line (08-sync.md step 8.12).
 	TextSyncKeyPrompt     = "Sync key: "                                                             // copy: CLI prompt on a terminal, max 20 chars
 	TextSyncKeyNoArgument = "A sync key can't go in the command. Type it when asked, or pipe it in." // copy: CLI, key given as an argument, max 120 chars
 	TextSyncConnectedAs   = "Connected as %s"                                                        // copy: CLI success, %s username, max 80 chars
@@ -56,29 +56,29 @@ const (
 	TextSyncPausedLine    = "Syncing is paused"                                                      // copy: CLI success and status line, max 80 chars
 	TextSyncResumedLine   = "Syncing is on"                                                          // copy: CLI success and status line, max 80 chars
 	TextSyncNotConnected  = "Not connected to hyperclay.com"                                         // copy: CLI status line, max 80 chars
-	// The htmlclay sync setup lines (08-sync.md step 8.25).
+	// The hyperclay sync setup lines (08-sync.md step 8.25).
 	TextSyncSetupDownload    = "%d files (%s) will download into %s."
 	TextSyncSetupExistingOne = "1 file to upload, %d to download, %d different. You choose in Needs you. Nothing is deleted."
 	TextSyncSetupExisting    = "%d files to upload, %d to download, %d different. You choose in Needs you. Nothing is deleted." // copy: corrected claim (review 2), differing files wait in Needs you
 	TextSyncSetupAsk         = "Set up sync? [y/N] "
 	TextSyncSetupStarted     = "Sync is set up. Hyperclay Desktop is syncing this folder now."
-	TextSyncSetupNoAccount   = "No account or team is named %s. Run htmlclay sync status to see yours."
-	// The htmlclay move lines (Remote Send to Agent M3): status prints what a move
+	TextSyncSetupNoAccount   = "No account or team is named %s. Run hyperclay sync status to see yours."
+	// The hyperclay move lines (Remote Send to Agent M3): status prints what a move
 	// would change before anything changes; start prints it again and asks.
 	TextMoveNothing         = "Hyperclay Local has no folders to move."                                                                                                                                                                                      // copy: CLI status line, max 80 chars
-	TextMoveOldSettings     = "Open Hyperclay Local once and quit it, then run htmlclay move status again."                                                                                                                                                  // copy: placeholder for Carbon. CLI status line when Local's settings are from before its version 2, must say to open Hyperclay Local once first, max 90 chars
+	TextMoveOldSettings     = "Open Hyperclay Local once and quit it, then run hyperclay move status again."                                                                                                                                                 // copy: placeholder for Carbon. CLI status line when Local's settings are from before its version 2, must say to open Hyperclay Local once first, max 90 chars
 	TextMoveHeader          = "Hyperclay Local folders:"                                                                                                                                                                                                     // copy: CLI status header, max 60 chars
 	TextMoveSynced          = ", synced with hyperclay.com"                                                                                                                                                                                                  // copy: CLI status fragment after a folder's port, max 30 chars
 	TextMoveWillMove        = "will move to Hyperclay Desktop"                                                                                                                                                                                               // copy: CLI status state, max 30 chars
 	TextMoveMoved           = "already moved"                                                                                                                                                                                                                // copy: CLI status state, max 30 chars
 	TextMoveStayed          = "stayed in Hyperclay Local last time (%s)"                                                                                                                                                                                     // copy: CLI status state with the receipt's skip code, max 60 chars plus the code
 	TextMoveNothingLeft     = "All folders have already moved to Hyperclay Desktop. Nothing will change."                                                                                                                                                    // copy: CLI status line, max 80 chars
-	TextMoveLocalOpen       = "Hyperclay Local is still open. Quit it first with: htmlclay move quit-local"                                                                                                                                                  // copy: CLI status line naming the command, max 90 chars
-	TextMoveNeedsKey        = "Connect your sync key first for synced folders: htmlclay sync connect <username>"                                                                                                                                             // copy: CLI status line naming the command, max 90 chars
+	TextMoveLocalOpen       = "Hyperclay Local is still open. Quit it first with: hyperclay move quit-local"                                                                                                                                                 // copy: CLI status line naming the command, max 90 chars
+	TextMoveNeedsKey        = "Connect your sync key first for synced folders: hyperclay sync connect <username>"                                                                                                                                            // copy: CLI status line naming the command, max 90 chars
 	TextMoveWhatChanges     = "What changes: Hyperclay Desktop serves each moved folder, redirects its old bookmarks, and keeps syncing without downloading again. Hyperclay Local stops using moved folders. Your files stay right where they are on disk." // copy: CLI status paragraph, at most 45 words, must say files stay in place
 	TextMoveAsk             = "Move folders now? [y/N] "                                                                                                                                                                                                     // copy: CLI question, max 30 chars
-	TextMoveNoSuchFolder    = "Hyperclay Local has no folder at %s. Run htmlclay move status to list its folders."                                                                                                                                           // copy: CLI usage error with the path, max 100 chars plus the path
-	TextMoveStarted         = "Finished moving folders. Run htmlclay move status to check each folder."                                                                                                                                                      // copy: CLI success, max 100 chars
+	TextMoveNoSuchFolder    = "Hyperclay Local has no folder at %s. Run hyperclay move status to list its folders."                                                                                                                                          // copy: CLI usage error with the path, max 100 chars plus the path
+	TextMoveStarted         = "Finished moving folders. Run hyperclay move status to check each folder."                                                                                                                                                     // copy: CLI success, max 100 chars
 	TextMoveLocalQuit       = "Hyperclay Local has quit."                                                                                                                                                                                                    // copy: CLI success, max 60 chars
 	TextWarnPersonalFolder  = "This is one of your main folders. Hyperclay Desktop will be able to save every HTML file in it."
 	TextWarnContainsTrusted = "Hyperclay Desktop already trusts these folders inside it, so they will become part of this folder: %s."
@@ -153,7 +153,7 @@ const (
 	TextNoticeKeyStoppedBody       = "Syncing stopped. Your files are safe. Add a new sync key in Hyperclay Desktop."
 	TextNoticeAddedToTeam          = "You were added to %s"
 	TextNoticeAddedToTeamBody      = "Set up its folder in Hyperclay Desktop."
-	TextNoticeAddedToTeamBodyCLI   = "Run htmlclay sync setup to set up its folder." // copy: Linux system notification body, names the command, max 120 chars
+	TextNoticeAddedToTeamBodyCLI   = "Run hyperclay sync setup to set up its folder." // copy: Linux system notification body, names the command, max 120 chars
 	// COPY: placeholder until Carbon's copy pass
 	TextNoticeFirstCommandBody         = "Started %s after an outside edit. Open Hyperclay Desktop to stop it."
 	TextNoticeOutsideScriptChangedBody = "%s changed on its site. Hyperclay Desktop kept using the saved copy."

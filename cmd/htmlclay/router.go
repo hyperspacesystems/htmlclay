@@ -306,7 +306,7 @@ func writeNoFolder(w http.ResponseWriter) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(http.StatusNotFound)
-	w.Write([]byte(`{"error":"No open folder","message":"No folder Hyperclay Desktop is serving right now contains this file. Open the file in Hyperclay Desktop first, or send the request to its folder's address, which htmlclay wire where <file> prints."}` + "\n"))
+	w.Write([]byte(`{"error":"No open folder","message":"No folder Hyperclay Desktop is serving right now contains this file. Open the file in Hyperclay Desktop first, or send the request to its folder's address, which hyperclay wire where <file> prints."}` + "\n"))
 }
 
 // writeServedElsewhere answers a bare-host data API request for a file a served

@@ -122,7 +122,7 @@ func (w *window) handOver() {
 func startHTMLClay() error { return startDetached() }
 
 // openAppWindow asks Hyperclay Desktop to open app id, as a desktop launcher does
-// (htmlclay --app <id>).
+// (hyperclay --app <id>).
 func openAppWindow(id string) error { return startDetached(ForwardArg, id) }
 
 // startDetached starts this binary with args, apart from this window: no

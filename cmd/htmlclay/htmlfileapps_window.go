@@ -209,7 +209,7 @@ func (a *app) reopenAppWindow(rec htmlfileapps.Record, why string) {
 	}()
 }
 
-// startAppChild starts htmlclay --app-window <id> with its standard input and
+// startAppChild starts hyperclay --app-window <id> with its standard input and
 // output on two pipes, hands it a secret, and serves it.
 func (a *app) startAppChild(id, token string) (*appChild, error) {
 	exe, err := appWindowExecutable()
@@ -453,10 +453,10 @@ func (a *app) reopenAppWindows() {
 	}
 }
 
-// openAppCommand answers open-app from htmlclay --app: ok, unknown, starting
+// openAppCommand answers open-app from hyperclay --app: ok, unknown, starting
 // (Hyperclay Desktop is not serving apps yet), off (HTML file apps are turned off), or
 // failed. A shortcut that opens nothing says why in a notification, because
-// the htmlclay --app that asked has no window of its own.
+// the hyperclay --app that asked has no window of its own.
 func (a *app) openAppCommand(id, token string) string {
 	d := a.htmlFileApps
 	if !appWindowsInProcess || !htmlfileapps.ValidID(id) || (token != "" && !validActivationToken(token)) {

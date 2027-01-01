@@ -176,7 +176,7 @@ while [ $((SECONDS - START)) -lt "$DEADLINE" ]; do
         STARTING=true
         NEXT_SEND=$((SECONDS - START)) ;;
       *)
-        finish failed "htmlclay update-now exited $CODE: $ANSWER" 1 ;;
+        finish failed "hyperclay update-now exited $CODE: $ANSWER" 1 ;;
     esac
   fi
   sleep "$POLL"

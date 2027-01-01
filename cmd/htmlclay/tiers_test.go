@@ -456,7 +456,7 @@ func TestAStrangerPageThatReadsOutsideGetsTheWarning(t *testing.T) {
 	}
 }
 
-// TestUpgradeRunsAfterACLICommandMadeTheStore is Opus 2: htmlclay trust from a
+// TestUpgradeRunsAfterACLICommandMadeTheStore is Opus 2: hyperclay trust from a
 // terminal can create the trust store before the app first runs, and the launch
 // that opens that store must still run the upgrade.
 func TestUpgradeRunsAfterACLICommandMadeTheStore(t *testing.T) {

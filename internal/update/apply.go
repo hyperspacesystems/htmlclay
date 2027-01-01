@@ -442,7 +442,7 @@ func (o SupervisorOptions) withSparkleDefaults() SupervisorOptions {
 	return o
 }
 
-// FinishUpdate is `htmlclay --finish-update`. It runs from the previous binary,
+// FinishUpdate is `hyperclay --finish-update`. It runs from the previous binary,
 // detached from the old process, and takes nothing but dir's state.json as
 // input: waits for the old process to exit, launches the new binary, and waits
 // for it to report serving. If it does not, the supervisor kills it, moves the
