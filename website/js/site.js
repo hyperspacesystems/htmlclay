@@ -197,15 +197,15 @@
   var PANE_DATA = {
     general: {
       label: "General",
-      title: "General: Startup, .htmlclay file opening & appearance",
+      title: "General: Startup, .hyperclay file opening & appearance",
       bullets: [
         "Open your local browser dashboard at <code>htmlclay.localhost:1212</code> or revisit the Welcome guide anytime.",
-        "Start Hyperclay Desktop automatically at login and double-click <code>.htmlclay</code> files to open them, leaving your default <code>.html</code> browser untouched (with Hyperclay Desktop ready in Open With).",
+        "Start Hyperclay Desktop automatically at login and double-click <code>.hyperclay</code> files to open them, leaving your default <code>.html</code> browser untouched (with Hyperclay Desktop ready in Open With).",
         "Set an optional author name for HTML files and choose System, Light, or Dark appearance."
       ],
-      alt: "Hyperclay Desktop General settings pane showing local dashboard link, Welcome window button, Open at login toggle, .htmlclay file association toggle, optional author name, and System/Light/Dark appearance.",
+      alt: "Hyperclay Desktop General settings pane showing local dashboard link, Welcome window button, Open at login toggle, .hyperclay file association toggle, optional author name, and System/Light/Dark appearance.",
       badgesHtml:
-        '<span class="filechip">htmlclay.localhost:1212</span><span class="filechip">.htmlclay &amp; Open With .html</span>'
+        '<span class="filechip">htmlclay.localhost:1212</span><span class="filechip">.hyperclay &amp; Open With .html</span>'
     },
     ai: {
       label: "AI Editing",
@@ -241,7 +241,7 @@
         "Inspect the exact file path on disk, try built-in search or image helper examples, and pin binary identity against swaps.",
         "Review which files have permission for each program and revoke access in one click anytime."
       ],
-      alt: "Hyperclay Desktop Programs settings pane showing a waiting request from todo.htmlclay for todo-search and per-file access rules.",
+      alt: "Hyperclay Desktop Programs settings pane showing a waiting request from todo.hyperclay for todo-search and per-file access rules.",
       badgesHtml:
         '<span class="kiln-pill kiln-pill-amber">Per-file consent</span><span class="filechip">Pinned binary identity</span>'
     },
@@ -249,7 +249,7 @@
       label: "Sync",
       title: "Sync: Optional live two-way folder sync with Hyperclay",
       bullets: [
-        "Local <code>.htmlclay</code> files work offline forever with no account required.",
+        "Local <code>.hyperclay</code> files work offline forever with no account required.",
         "Connect a Hyperclay sync key whenever you want cloud backups, live web hosting, or shared team folders.",
         "Pause or resume syncing in one click and settle two-way edit conflicts cleanly in the dashboard."
       ],

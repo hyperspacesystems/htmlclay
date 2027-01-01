@@ -1489,7 +1489,7 @@
     }
   });
 
-  // Keep saved .htmlclay snapshot pristine if homepage itself saves
+  // Keep saved .hyperclay snapshot pristine if homepage itself saves
   const initialStageHtml = stage.innerHTML;
   function registerSnapshotGuard() {
     if (window.__hsHeroSnapRegistered || !window.clay?.onSnapshot) return;

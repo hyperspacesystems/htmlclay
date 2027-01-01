@@ -11,7 +11,7 @@
 Desktop software for running HTML file apps on macOS, Windows, and Linux.
 
 - **Website:** [htmlclay.com](https://htmlclay.com)
-- **File extension:** `.htmlclay`
+- **File extension:** `.hyperclay`. `.htmlclay`, used up to version 2.4.0, opens the same way.
 - **Format:** an [HTML file app](https://htmlfileapp.com/)
 - **Parent platform:** [Hyperclay](https://hyperclay.com)
 
@@ -22,10 +22,10 @@ Worth stating once, because the three get mixed up:
 - **The format** is an **HTML file app**, and its real extension is `.html`. It is specified at
   [htmlfileapp.com](https://htmlfileapp.com/) and several programs can host one.
 - **Hyperclay Desktop** is *this app*. It is one of those programs, not the format.
-- **`.htmlclay`** is an operating system convention. It tells your OS to open the file with Hyperclay Desktop,
+- **`.hyperclay`** is an operating system convention. It tells your OS to open the file with Hyperclay Desktop,
   the same way `.psd` names Photoshop rather than naming the image format.
 
-Rename any `.htmlclay` file to `.html` and it opens in any browser, unchanged. Nothing about the file
+Rename any `.hyperclay` file to `.html` and it opens in any browser, unchanged. Nothing about the file
 depends on this app.
 
 ## What is it?
@@ -37,7 +37,7 @@ HTML is the most powerful document format ever created. It can render rich inter
 **How it works:**
 
 1. Install Hyperclay Desktop (one time)
-2. Double-click any `.htmlclay` file
+2. Double-click any `.hyperclay` file
 3. It opens in a window — edit it however you like
 4. Hit save — your changes write back to the same file on disk
 
@@ -46,13 +46,13 @@ No cloud. No accounts. No build step. The file is just HTML.
 ## Project goals
 
 1. **Self-saving HTML files** — The file knows where it lives on disk. Edit and save without "Save As" dialogs or cloud storage.
-2. **True portability** — A `.htmlclay` file works offline, locally, with no infrastructure. Email it, Dropbox it, AirDrop it, git it.
-3. **Low barrier for developers** — Write HTML + a small JS save call + rename to `.htmlclay`. That's it.
+2. **True portability** — A `.hyperclay` file works offline, locally, with no infrastructure. Email it, Dropbox it, AirDrop it, git it.
+3. **Low barrier for developers** — Write HTML + a small JS save call + rename to `.hyperclay`. That's it.
 4. **One-click OS integration** — File extension associates with the app. Double-click to open. No registration, no login.
-5. **A project is one place** — Trust a folder and every `.htmlclay` file in it opens editable at the folder's own hostname on the app's one port, an address that survives a restart, so links between them work and a bookmark keeps working.
-6. **Platform potential** — The same `.htmlclay` file could eventually run both locally and on a web hosting platform.
+5. **A project is one place** — Trust a folder and every `.hyperclay` file in it opens editable at the folder's own hostname on the app's one port, an address that survives a restart, so links between them work and a bookmark keeps working.
+6. **Platform potential** — The same `.hyperclay` file could eventually run both locally and on a web hosting platform.
 
-## What does a `.htmlclay` file look like?
+## What does a `.hyperclay` file look like?
 
 It's just HTML. Here's a minimal example — a page with editable text and a save button:
 
@@ -86,7 +86,7 @@ Before the save protocol settled on `savetoken`, Hyperclay Desktop called the at
 
 ## What can you build with it?
 
-A `.htmlclay` file can be anything you'd build as a web page that benefits from being opened, edited, and saved like a Word document. Here are some ideas:
+A `.hyperclay` file can be anything you'd build as a web page that benefits from being opened, edited, and saved like a Word document. Here are some ideas:
 
 - Flashcard deck with spaced repetition
 - Kanban board
@@ -136,7 +136,7 @@ Select a sentence in any HTML file that loads ClayJS, press ⌘J (Ctrl+J on Wind
 A page open in Hyperclay Desktop can ask a program on your machine to change the file it is running from, and watch the change arrive. You point at a paragraph and say "make this shorter", and an AI agent, a script, or a formatter running in your own terminal does it.
 
 ```bash
-hyperclay wire serve ~/notes/page.htmlclay -- ./my-agent.sh
+hyperclay wire serve ~/notes/page.hyperclay -- ./my-agent.sh
 ```
 
 No HTML travels between the two: the page sends a small request, your program edits the file, and the edit reaches the page as an ordinary file change. The file is the only thing they share, so nothing needs an account, a service, or a protocol you have to trust.
@@ -174,8 +174,8 @@ Hyperclay Desktop only saves files you chose: a file you opened yourself, or a f
 Hyperclay Desktop is a Go application with a simple architecture: a localhost HTTP server that bridges the browser sandbox with the filesystem.
 
 ```
-User double-clicks .htmlclay file
-  → OS launches Hyperclay Desktop (registered handler for .htmlclay)
+User double-clicks .hyperclay file
+  → OS launches Hyperclay Desktop (registered handler for .hyperclay)
     → App picks the file's origin: the trusted folder containing it, else its own folder
       → App serves the folder at its own hostname on the app's one port, and mints a session token
         → App opens the default browser at http://htmlclay<n>.localhost:1212/
@@ -216,11 +216,11 @@ reload or restart without another approval. Search's specific contract belongs i
 
 | Method | Route | Purpose |
 |--------|-------|---------|
-| `GET` | `/{path}` | Serve a `.htmlclay` file with session token injected |
+| `GET` | `/{path}` | Serve a `.hyperclay` file with session token injected |
 | `GET` | `/_/read/{token}` | Return raw file contents |
 | `POST` | `/_/save/{token}` | Write updated HTML back to disk (atomic write) |
 | `GET` | `/_/meta/{token}` | Return file metadata (path, size, modification time) |
-| `GET` | `/tailwindcss/{name}.css` | Tailwind stylesheet compiled from the requesting page (or `{name}.html`, then `{name}.htmlclay`) |
+| `GET` | `/tailwindcss/{name}.css` | Tailwind stylesheet compiled from the requesting page (or `{name}.html`, then `{name}.htmlclay`, then `{name}.hyperclay`) |
 | `GET` | `/{path}?data={…}` | Extract JSON from the file using rules you supply |
 | `GET` | `/_/api/{path}` | Extract JSON using caller `data` rules, or the embedded mapping |
 | `POST` | `/_/api/{path}` | Write JSON using caller `data` rules, or the embedded mapping |
@@ -230,16 +230,16 @@ Content is served at the top level; actions live under the `/_/` marker, matchin
 
 ### Reading a file as JSON
 
-Any `.html` or `.htmlclay` file Hyperclay Desktop will serve can also be read as JSON, using the same
+Any `.html`, `.hyperclay` or `.htmlclay` file Hyperclay Desktop will serve can also be read as JSON, using the same
 extraction rules as the [Hyperclay](https://hyperclay.com) platform. Two ways in:
 
 ```bash
 # You supply the rules
-curl --get 'http://htmlclay1.localhost:1212/notes.htmlclay' \
+curl --get 'http://htmlclay1.localhost:1212/notes.hyperclay' \
   --data-urlencode 'data={title:"h1",items:".todo[]"}'
 
 # The file supplies its own, from a tag inside it
-curl 'http://htmlclay1.localhost:1212/_/api/notes.htmlclay'
+curl 'http://htmlclay1.localhost:1212/_/api/notes.hyperclay'
 ```
 
 Replace `htmlclay` with the hostname in your tab's address bar; the port is the same for every
@@ -250,7 +250,7 @@ program can skip the hostname entirely: `127.0.0.1:1212/_/api/<path>` reaches wh
 serves that file, for any caller that is not a browser (no `Origin`, no `Sec-Fetch-Site`):
 
 ```powershell
-Invoke-RestMethod http://127.0.0.1:1212/_/api/Documents/notes/notes.htmlclay
+Invoke-RestMethod http://127.0.0.1:1212/_/api/Documents/notes/notes.hyperclay
 ```
 
 The path is relative to your home folder, the same path the address bar shows. If no open folder
@@ -300,17 +300,17 @@ of the refusal is written down rather than guessed at.
 Caller supplied rules work on both URL forms, for GET and POST. No embedded tag is required:
 
 ```bash
-curl --get 'http://htmlclay1.localhost:1212/soup.htmlclay' \
+curl --get 'http://htmlclay1.localhost:1212/soup.hyperclay' \
   --data-urlencode 'data={title:h1}'
 
 curl --request POST \
-  'http://htmlclay1.localhost:1212/soup.htmlclay?data=%7Btitle%3Ah1%7D' \
+  'http://htmlclay1.localhost:1212/soup.hyperclay?data=%7Btitle%3Ah1%7D' \
   --header 'Content-Type: application/json' \
   --data '{"title":"Lunch"}'
 ```
 
 Replace `htmlclay` with the hostname in your tab's address bar; the port is the same for every
-folder. The same requests work with `/_/api/soup.htmlclay?data=%7Btitle%3Ah1%7D`, and with `.html`
+folder. The same requests work with `/_/api/soup.hyperclay?data=%7Btitle%3Ah1%7D`, and with `.html`
 files.
 Supplied rules replace the embedded mapping for that request, even if the tag is malformed.
 They are never merged with it or saved into the file. Without `data`, `/_/api/` uses the
@@ -324,7 +324,7 @@ POST JSON to the same `/_/api/` address and Hyperclay Desktop writes it into the
 `api` rules tag. The body has the same shape a GET returns:
 
 ```bash
-curl -X POST 'http://htmlclay1.localhost:1212/_/api/notes.htmlclay' \
+curl -X POST 'http://htmlclay1.localhost:1212/_/api/notes.hyperclay' \
   -H 'Content-Type: application/json' \
   -d '{"title":"Groceries","items":[{"text":"eggs","done":"no"}]}'
 ```
@@ -381,7 +381,7 @@ website/             htmlclay.com, deployed from this repo
 ### Security model
 
 - **Localhost only** — The server binds its one port on `127.0.0.1` and `::1`, serves each folder at its own `*.localhost` hostname, validates the `Host` header, and rejects cross-site requests (`Sec-Fetch-Site: cross-site`). Mutating routes (save, restore, live sync, permission requests) additionally require `Sec-Fetch-Site: same-origin` and a matching `Origin`. Two folders' hostnames are cross-site to each other, so a link between folders works under the default referrer policy and fails closed from a page that sets `no-referrer`.
-- **Read-only by default, two ways to editable** — A linked or typed `.htmlclay` file serves read-only with a banner offering to trust its folder (a single-use server-minted nonce plus a native dialog). A trusted folder auto-registers its `.htmlclay` files as editable on real navigations, with no prompts. Save tokens are injected only into document navigations, never into background fetches.
+- **Read-only by default, two ways to editable** — A linked or typed `.hyperclay` file serves read-only with a banner offering to trust its folder (a single-use server-minted nonce plus a native dialog). A trusted folder auto-registers its `.hyperclay` files as editable on real navigations, with no prompts. Save tokens are injected only into document navigations, never into background fetches.
 - **256-bit session tokens** — Each opened file gets a cryptographically random token. The read, save, and meta endpoints (under `/_/`) require a valid token; the top-level file-serving route only resolves paths that match an already-open file. Tokens are redacted from the log and live for the lifetime of the process (there is no per-file expiry); on a single-user desktop this is fine, since they never leave loopback.
 - **Path traversal prevention** — All file paths are validated as relative and within the user's home directory. Symlinks are resolved before validation.
 - **Atomic writes** — Files are written to a temp file first, then renamed into place, preventing corruption on crash.
@@ -456,7 +456,7 @@ To install the binary straight from the module:
 go install github.com/panphora/htmlclay/cmd/htmlclay@latest
 ```
 
-That gives you the tray app, the local server, and the `hyperclay wire` CLI. On Windows it also gives you the `.htmlclay` double-click association, which the binary registers itself on launch. On macOS and Linux that association lives outside the binary, in the `.app` bundle and the freedesktop MIME entry the packaged builds install, so download a build from [htmlclay.com](https://htmlclay.com) if you want double-click to work.
+That gives you the tray app, the local server, and the `hyperclay wire` CLI. On Windows it also gives you the `.hyperclay` double-click association, which the binary registers itself on launch. On macOS and Linux that association lives outside the binary, in the `.app` bundle and the freedesktop MIME entry the packaged builds install, so download a build from [htmlclay.com](https://htmlclay.com) if you want double-click to work.
 
 To build from a checkout instead:
 

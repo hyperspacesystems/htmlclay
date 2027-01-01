@@ -100,7 +100,7 @@
       copy.addEventListener('click', () => {
         const link = document.createElement('a');
         link.href = URL.createObjectURL(new Blob([wholeFile()], { type: 'text/html' }));
-        link.download = onDisk ? 'notepad.html' : 'notepad.htmlclay';
+        link.download = onDisk ? 'notepad.html' : 'notepad.hyperclay';
         link.click();
         setTimeout(() => URL.revokeObjectURL(link.href), 60000);
       });

@@ -4,7 +4,7 @@ A page open in Hyperclay Desktop can ask a program on your machine to change the
 is running from, and watch the change arrive. This is the default raw mode.
 
 That is the whole raw mode feature. The page sends a small request, a program in
-your terminal edits the `.htmlclay` file, and the edit reaches the page the same
+your terminal edits the `.hyperclay` file, and the edit reaches the page the same
 way any other file change does. **No HTML travels on the raw wire in either
 direction.** The file is the only thing the two sides share.
 
@@ -41,7 +41,7 @@ will say so a few seconds late rather than the moment the text appears.
 Open a file in Hyperclay Desktop, then attach a program to it:
 
 ```bash
-hyperclay wire serve ~/notes/page.htmlclay -- ./my-agent.sh
+hyperclay wire serve ~/notes/page.hyperclay -- ./my-agent.sh
 ```
 
 `my-agent.sh` runs once per request. It gets the request on stdin and the file's
@@ -177,7 +177,7 @@ Use structured mode when the answer is JSON data rather than an edit to the
 document:
 
 ```bash
-hyperclay wire serve ~/notes/page.htmlclay --protocol=jsonl -- ./search-helper.sh
+hyperclay wire serve ~/notes/page.hyperclay --protocol=jsonl -- ./search-helper.sh
 ```
 
 The relative helper path is correct. Raw mode runs the command from the directory
@@ -194,7 +194,7 @@ The helper receives the request envelope on stdin, as in raw mode. Hyperclay Des
 `helperProtocol: 1` before starting it:
 
 ```json
-{"v":1,"helperProtocol":1,"type":"wire/request","id":"...","file":"/abs/path.htmlclay","helper":"search","document":"none","text":"...","payload":{"query":"needle","target":"notes"}}
+{"v":1,"helperProtocol":1,"type":"wire/request","id":"...","file":"/abs/path.hyperclay","helper":"search","document":"none","text":"...","payload":{"query":"needle","target":"notes"}}
 ```
 
 The helper reserves stdout for UTF-8 JSON Lines records. It emits zero or more
@@ -284,7 +284,7 @@ Hyperclay Desktop can start a structured helper with a `wire/describe` request b
 sends ordinary work:
 
 ```json
-{"v":1,"helperProtocol":1,"type":"wire/describe","id":"...","file":"/abs/path.htmlclay","helper":"search"}
+{"v":1,"helperProtocol":1,"type":"wire/describe","id":"...","file":"/abs/path.hyperclay","helper":"search"}
 ```
 
 The helper returns one ordinary terminal result whose value identifies its
@@ -342,7 +342,7 @@ else
 fi
 ```
 
-`ai-edit` is built in. For every `.html` and `.htmlclay` document, `/_/meta` lists
+`ai-edit` is built in. For every `.html`, `.hyperclay` and `.htmlclay` document, `/_/meta` lists
 `{ "name": "ai-edit", "state": "ready" }` after the declared helpers, or `"unavailable"` when
 AI Editing is turned off in the tray, when no AI tool is set up on the computer and no live agent
 session is bound to the file, or when the person has not allowed this document yet. A helper entry
@@ -515,7 +515,7 @@ disk while a page has it open, the page keeps showing the old content, and its
 next save is refused as stale (412). No bytes are lost: the version from before
 the program's write is kept in the document's history.
 
-**Re-attach after editing an open form on disk.** Modifying an already-open `.htmlclay` form on
+**Re-attach after editing an open form on disk.** Modifying an already-open `.hyperclay` form on
 disk (for example with `sed`) reloads and re-registers the tab while an existing `htmlfile listen`
 Monitor stays silently attached to the old session. Stop the Monitor and start a fresh
 `htmlfile listen` after any on-disk edit, and when a send seems missing, run `htmlfile collect <path>`

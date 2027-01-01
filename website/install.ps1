@@ -99,7 +99,7 @@ function Install-HTMLClay([switch]$DryRun) {
       if (Test-Path -LiteralPath $from) { Copy-Item -LiteralPath $from -Destination (Join-Path $dest $name) -Force }
     }
     Write-Host "Installed to $dest."
-    # Its first run registers .htmlclay files for this account only (see README.txt in the zip), and
+    # Its first run registers .hyperclay files for this account only (see README.txt in the zip), and
     # puts an older htmlclay.exe in the Recycle Bin.
     Start-Process -FilePath (Join-Path $dest $program)
     Write-Host 'Hyperclay Desktop is starting.'

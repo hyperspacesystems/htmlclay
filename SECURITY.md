@@ -13,7 +13,7 @@ A document declares helpers in `<meta name="htmlclay-helper">` elements near the
 
 The decision usually happens when Hyperclay Desktop receives a direct file open, before that page's script runs. For every name with no stored decision, Hyperclay Desktop raises one native dialog. If a name is still unanswered when the page sends its first `wire/request` for it, the dispatcher parks the request and asks the app to raise the same dialog for that one name. That covers a dialog that was closed, a file picker that was cancelled, and a document reached by a link or a reload. A `wire/describe` never asks, and neither does a malformed request. Requests for the same name share one dialog. After any dialog for the document that granted nothing, the page cannot raise another for one minute. After a Deny, the page cannot raise one at all until the next direct open. A denied helper call fails immediately, without a dialog.
 
-A linked `.htmlclay` file opened inside a trusted folder registers without a prompt. It gets the helpers its existing allows already cover, and a name without one is asked about the first time the page uses it.
+A linked `.hyperclay` file opened inside a trusted folder registers without a prompt. It gets the helpers its existing allows already cover, and a name without one is asked about the first time the page uses it.
 
 A document nobody vouches for (see "Trust follows the code" below) shows its warning first. Until the warning is answered with Allow, no stored allow starts a program for it, not even one for any document.
 

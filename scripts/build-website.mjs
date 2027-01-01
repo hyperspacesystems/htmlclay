@@ -276,7 +276,7 @@ function renderHomeAppsBlock(apps) {
               <p>${inlineText(app.cardBody)}</p>
               <div class="app-card-actions">
                 <a class="btn btn-secondary btn-sm" href="${escapeHTML(app.url)}">Open live</a>
-                <a href="${escapeHTML(app.downloadUrl)}">Download .htmlclay</a>
+                <a href="${escapeHTML(app.downloadUrl)}">Download .hyperclay</a>
               </div>
             </div>
           </article>`);
@@ -299,7 +299,7 @@ function renderAppsPageBlock(apps) {
   const items = apps.map((app, idx) => {
     const loadingAttr = idx === 0 ? '' : ' loading="lazy"';
     const secondParagraph = app.whoItIsFor
-      ? `\n              <p>${inlineText(app.whoItIsFor)} Download the <span class="filechip">.htmlclay</span> file to keep your data on disk and modify how it works anytime.</p>`
+      ? `\n              <p>${inlineText(app.whoItIsFor)} Download the <span class="filechip">.hyperclay</span> file to keep your data on disk and modify how it works anytime.</p>`
       : '';
     return `          <article class="app-showcase-item">
             <div class="app-showcase-shot">
@@ -313,7 +313,7 @@ function renderAppsPageBlock(apps) {
                 <span class="filechip">Signed: ecosystem-2026-11</span>
               </div>
               <div class="app-card-actions">
-                <a class="btn btn-amber btn-sm" href="${escapeHTML(app.downloadUrl)}">Download .htmlclay</a>
+                <a class="btn btn-amber btn-sm" href="${escapeHTML(app.downloadUrl)}">Download .hyperclay</a>
                 <a class="btn btn-secondary btn-sm" href="${escapeHTML(app.url)}">Open live &nearr;</a>
               </div>
             </div>

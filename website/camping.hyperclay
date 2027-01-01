@@ -201,7 +201,7 @@
         aiInput.value = "";
         aiStatus.textContent = "Sent to agent.";
       } else {
-        aiStatus.textContent = "Run clay-wire listen camping.htmlclay in a terminal to connect an agent.";
+        aiStatus.textContent = "Run clay-wire listen camping.hyperclay in a terminal to connect an agent.";
       }
     });
   </script>
