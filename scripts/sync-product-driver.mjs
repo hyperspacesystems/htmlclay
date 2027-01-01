@@ -118,10 +118,11 @@ const handlers = {
     await boot();
     return { pid: host.child.pid, port: host.ready.port };
   },
-  async connect({ key, username = '' }) {
-    await act('sync.connect', { key, username });
+  // server is another server's address, as a person types it.
+  async connect({ key, username = '', server = '' }) {
+    await act('sync.connect', { key, username, ...(server ? { server } : {}) });
     const snap = await snapshot();
-    return { connected: snap.sync.connected, username: snap.sync.username };
+    return { connected: snap.sync.connected, username: snap.sync.username, ...(snap.sync.server ? { server: snap.sync.server } : {}) };
   },
   // The account's folder row (a team's name or the person's own username) set up
   // at folder. existing: sync into files already there (own account only).
