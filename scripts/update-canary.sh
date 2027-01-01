@@ -25,7 +25,8 @@ set -uo pipefail
 # retry is true only when the app was left untouched on the old version and
 # running the canary again later is safe and likely to work. Everything else
 # goes to stderr. It never prompts, and the trigger and the
-# wait for proof end at the deadline (HTMLCLAY_CANARY_DEADLINE, 240 s).
+# wait for proof end at the deadline (HTMLCLAY_CANARY_DEADLINE, 600 s: the 200 MB
+# package of 2.5.0 took 318 s to download on this Mac).
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 
@@ -35,7 +36,7 @@ APP="${HTMLCLAY_CANARY_APP:-/Applications/Hyperclay Desktop.app}"
 if [ -z "${HTMLCLAY_CANARY_APP:-}" ] && [ ! -d "$APP" ]; then APP=/Applications/HTMLClay.app; fi
 CONFIG_DIR="${HTMLCLAY_CANARY_CONFIG_DIR:-$HOME/Library/Application Support/htmlclay}"
 INSTALL="${HTMLCLAY_CANARY_INSTALL:-$ROOT_DIR/scripts/install-local.sh}"
-DEADLINE="${HTMLCLAY_CANARY_DEADLINE:-240}"
+DEADLINE="${HTMLCLAY_CANARY_DEADLINE:-600}"
 RESEND="${HTMLCLAY_CANARY_RESEND:-30}"
 POLL="${HTMLCLAY_CANARY_POLL:-2}"
 
@@ -183,12 +184,13 @@ while [ $((SECONDS - START)) -lt "$DEADLINE" ]; do
 done
 
 if [ "$ACCEPTED" = true ]; then
-  # Still the same process on the same bundle: the restart never began (an AI
-  # edit, a running program or saves in flight hold it), so nothing changed.
+  # Still the same process on the same bundle: the restart never began (the
+  # download still runs, or an AI edit, a running program or saves in flight
+  # hold it), so nothing changed.
   if [ -n "$OLD_PID" ] && kill -0 "$OLD_PID" 2>/dev/null &&
      [ "$(lock_pid)" = "$OLD_PID" ] &&
      [ "$(read_key "$PLIST" CFBundleShortVersionString)" = "$FROM" ]; then
-    finish failed "Hyperclay Desktop accepted the update to v$TARGET and was not serving it after ${DEADLINE}s; v$FROM is still running untouched" 1 true
+    finish failed "Hyperclay Desktop accepted the update to v$TARGET and was not serving it after ${DEADLINE}s; v$FROM is still running untouched, and the download may still be running" 1 true
   fi
   finish failed "Hyperclay Desktop accepted the update to v$TARGET and was not serving it after ${DEADLINE}s" 1
 fi
