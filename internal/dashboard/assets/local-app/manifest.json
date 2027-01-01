@@ -3,9 +3,9 @@
   "protocol": 1,
   "package": "0.22.0",
   "entry": {
-    "javascript": "main-ABJ67TGK.js",
+    "javascript": "main-H73VPKE5.js",
     "css": [
-      "main-J4AD5XK6.css"
+      "main-QDXHTNCO.css"
     ]
   },
   "assets": [
@@ -55,14 +55,14 @@
       "sha256": "6e4f2958c3a7c4a80acde4e5a679abe7e01bc1e30b92be3c7a8b696ef401d101"
     },
     {
-      "path": "main-ABJ67TGK.js",
-      "bytes": 1982771,
-      "sha256": "4a489feb9dc13205051c72a2d6c2436b0cb843c7b3efd7c9a99cfe4ce300af99"
+      "path": "main-H73VPKE5.js",
+      "bytes": 2003960,
+      "sha256": "c8f3870cab7def6de43cff237088714987d99ad61580671e6ceb8e86a75ec1e2"
     },
     {
-      "path": "main-J4AD5XK6.css",
-      "bytes": 429845,
-      "sha256": "0d2a7b9cab11a2d1433f3cad916699d7fd9b9ef181149f4f1666afa61fec3d47"
+      "path": "main-QDXHTNCO.css",
+      "bytes": 432373,
+      "sha256": "514c3b2bb961872468ce4b779e9ce1a39300b63eb9b49f09fd106f8583dc4fed"
     }
   ]
 }
