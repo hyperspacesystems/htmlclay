@@ -55,7 +55,7 @@ func openDashboardWithNoService(t *testing.T, home string) *dashboardNoService {
 func openDashboardOver(t *testing.T, a *app, proxy http.Handler) *dashboardNoService {
 	t.Helper()
 	host := fmt.Sprintf("%s:%d", appcore.DashboardHost, a.rt.port)
-	board, err := dashboard.New(dashboard.Options{Host: host, ProductName: "HTML Clay", API: a.dashboardAPI(proxy)})
+	board, err := dashboard.New(dashboard.Options{Host: host, ProductName: "Hyperclay Desktop", API: a.dashboardAPI(proxy)})
 	if err != nil {
 		t.Fatal(err)
 	}

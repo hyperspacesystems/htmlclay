@@ -14,14 +14,14 @@ import (
 	"time"
 )
 
-// Store is HTML Clay's own record of where documents came from and whose code
+// Store is Hyperclay Desktop's own record of where documents came from and whose code
 // the person trusts. Each fact is its own small file, written by a rename, so
 // the app and the htmlclay trust command can both write while the app runs
 // without a lock, and every read sees the latest answer:
 //
 //	code/<hash>     a code set the person trusts, from any document
 //	mine/<pathkey>  a document the person trusts at its path
-//	seen/<pathkey>  what HTML Clay saw the first time it opened a document
+//	seen/<pathkey>  what Hyperclay Desktop saw the first time it opened a document
 //	answer/<pathkey> the person's last answer for a document: "Allow for this
 //	                document" for the code it was given for, or "Don't allow"
 //	upgrade.json    the first launch that had this store
@@ -78,7 +78,7 @@ type MineRecord struct {
 }
 
 // SeenRecord is the first sight of a document: whether it carried a download
-// mark before anything HTML Clay did could change it.
+// mark before anything Hyperclay Desktop did could change it.
 type SeenRecord struct {
 	Path       string `json:"path"`
 	Downloaded bool   `json:"downloaded,omitempty"`
@@ -263,7 +263,7 @@ func (s *Store) noteSeen(rec SeenRecord) (first bool, err error) {
 	return true, nil
 }
 
-// Seen returns the first sight of path, if HTML Clay has opened it before.
+// Seen returns the first sight of path, if Hyperclay Desktop has opened it before.
 func (s *Store) Seen(path string) (SeenRecord, bool) {
 	path = canonicalPath(path)
 	var r SeenRecord
@@ -422,7 +422,7 @@ func (s *Store) Upgrade() (Upgrade, bool) {
 	return u, s.read(filepath.Join(s.dir, "upgrade.json"), &u)
 }
 
-// Rebind moves every record HTML Clay keeps for the document at from to to, so
+// Rebind moves every record Hyperclay Desktop keeps for the document at from to to, so
 // a rename inside a workspace keeps the person's answers and first sight. A
 // folder carries every record under it.
 func (s *Store) Rebind(from, to string) error {
@@ -493,7 +493,7 @@ func (s *Store) rebindKind(kind, from, to string) error {
 
 // NoteCopy copies the first sight of the document at from onto the copy at to,
 // so a duplicate of a download stays a stranger: the copy carries the same
-// download mark, and HTML Clay must know that.
+// download mark, and Hyperclay Desktop must know that.
 func (s *Store) NoteCopy(from, to string) error {
 	from, to = canonicalPath(from), canonicalPath(to)
 	seen, ok := s.Seen(from)

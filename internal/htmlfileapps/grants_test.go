@@ -511,7 +511,7 @@ func TestGrantsMigrateKeepsWhatDecideReads(t *testing.T) {
 		t.Fatalf("an app from elsewhere migrated %+v, want its shortcut and no untyped full access", fromRows)
 	}
 
-	// A later start: an older HTML Clay installed appLater and answered one
+	// A later start: an older Hyperclay Desktop installed appLater and answered one
 	// question, and the person revoked everything on appYours.
 	if _, err := g.Delete(func(r Grant) bool { return r.AppID == appYours }); err != nil {
 		t.Fatal(err)
@@ -522,7 +522,7 @@ func TestGrantsMigrateKeepsWhatDecideReads(t *testing.T) {
 		t.Fatal(err)
 	}
 	if later := g.Rows(appLater); len(later) != 1 || later[0].Scope != "⇧⌘K" {
-		t.Fatalf("an app installed by an older HTML Clay migrated %+v at a later start, want its shortcut", later)
+		t.Fatalf("an app installed by an older Hyperclay Desktop migrated %+v at a later start, want its shortcut", later)
 	}
 	if yours := g.Rows(appYours); len(yours) != 0 {
 		t.Fatalf("revoked rows came back at a later start: %+v", yours)

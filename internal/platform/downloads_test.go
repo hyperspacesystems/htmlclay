@@ -32,7 +32,7 @@ func openTestDownloads(t *testing.T) (*downloadsTable, string, string) {
 }
 
 // A file first seen in Downloads keeps its mark when it is moved out before
-// HTML Clay opens it, because the table knows it by device and inode; an edit
+// Hyperclay Desktop opens it, because the table knows it by device and inode; an edit
 // in place and a save through a temp file that keeps the mark keep the digest,
 // and saving again and again keeps one row; a copy is known too, and so is
 // the file it was copied from; the table survives a restart. Bugs that fail
@@ -66,7 +66,7 @@ func TestDownloadsWatchKnowsAMovedFile(t *testing.T) {
 	}
 	for i := range 3 {
 		tmp := filepath.Join(elsewhere, ".timer.html.tmp")
-		if err := os.WriteFile(tmp, []byte(fmt.Sprintf("<p>v%d, saved by HTML Clay</p>", i+3)), 0o644); err != nil {
+		if err := os.WriteFile(tmp, []byte(fmt.Sprintf("<p>v%d, saved by Hyperclay Desktop</p>", i+3)), 0o644); err != nil {
 			t.Fatal(err)
 		}
 		if err := KeepDownloadMarkForSave(moved, tmp); err != nil {
@@ -105,10 +105,10 @@ func TestDownloadsWatchKnowsAMovedFile(t *testing.T) {
 }
 
 // A file still in Downloads that was never noted is noted at its first sight,
-// once, also when HTML Clay reaches Downloads through a symlink; a file that
+// once, also when Hyperclay Desktop reaches Downloads through a symlink; a file that
 // never was in Downloads, and a file there that is not HTML, have no mark; a
 // first sight older than 90 days is forgotten at the next write. Bugs that
-// fail it: noting every file HTML Clay looks at, comparing a path that goes
+// fail it: noting every file Hyperclay Desktop looks at, comparing a path that goes
 // through a symlink with the resolved Downloads folder, or never dropping old
 // rows.
 func TestDownloadsWatchFirstSight(t *testing.T) {
@@ -330,7 +330,7 @@ func TestCarryAppDownloadMarkAcrossRenameSave(t *testing.T) {
 
 // FileDownloadMark checks only an operating-system download attribute on the
 // file itself, never the Linux Downloads-folder first-sight table, so a file
-// HTML Clay itself created inside ~/Downloads is not mistaken for a download.
+// Hyperclay Desktop itself created inside ~/Downloads is not mistaken for a download.
 // Bug that fails it: fileMarkDigest falling back to seenMark on Linux.
 func TestFileDownloadMarkIgnoresDownloadsTable(t *testing.T) {
 	tab, dl, _ := openTestDownloads(t)

@@ -2,7 +2,7 @@ import AppKit
 import UniformTypeIdentifiers
 import WebKit
 
-/// The page's door to HTML Clay. Every check here runs before a call reaches
+/// The page's door to Hyperclay Desktop. Every check here runs before a call reaches
 /// the host, and the host checks again. The page talks to `window.webkit.
 /// messageHandlers.clay`; this object answers with a value, never an error
 /// string, so the page can read the code (spike 2).
@@ -59,7 +59,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         // 1. Only the top-level page. A same-origin iframe reports the very
         //    same origin (spike 2), so the origin check alone is not enough.
         guard message.frameInfo.isMainFrame else { return deny("permission_denied") }
-        // 2. The page's origin is the one HTML Clay launched.
+        // 2. The page's origin is the one Hyperclay Desktop launched.
         let o = message.frameInfo.securityOrigin
         let port = o.port == 0 ? "" : ":\(o.port)"
         guard "\(o.protocol)://\(o.host)\(port)" == origin else { return deny("permission_denied") }
@@ -116,7 +116,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
 
     /// Every main frame commit is a new load: the old load's calls end, and the
     /// host learns which code this load runs. A commit with no response of its
-    /// own came from the back and forward cache, so it reloads from HTML Clay
+    /// own came from the back and forward cache, so it reloads from Hyperclay Desktop
     /// (at most once every 10 seconds, so a host that never names a load cannot
     /// make the window reload forever).
     func committed(_ url: URL?) {
@@ -306,7 +306,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         }
     }
 
-    /// HTML Clay went away: every waiting call answers host_gone and the worker
+    /// Hyperclay Desktop went away: every waiting call answers host_gone and the worker
     /// stops, which stops every command and what it started. Returns whether a
     /// command was running, so the window can say so.
     @discardableResult
@@ -326,7 +326,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
     }
 }
 
-/// The app's worker: HTML Clay's own binary, started by this launcher so macOS
+/// The app's worker: Hyperclay Desktop's own binary, started by this launcher so macOS
 /// judges its file access as this app's (spike 1). It reads one op per line
 /// and exits when its input closes, so it never outlives the window, even if
 /// the launcher crashes.

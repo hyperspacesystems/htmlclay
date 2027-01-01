@@ -131,7 +131,7 @@ func sheetRoomCall(t *testing.T, server *httptest.Server, host, document, method
 // TestSheetRoomThroughGo proves a served Sheet's ordered room end to end, with Go and the real
 // service: two tabs join, the first edit's establishing commit is written by Go, and one tab's
 // frame reaches the other tab's stream. Go then writes the room's edit to the file when both tabs
-// close, and when HTML Clay quits while they are still open; refuses a whole-page save that is not
+// close, and when Hyperclay Desktop quits while they are still open; refuses a whole-page save that is not
 // the room's next commit; and keeps the room's edit as a recovered copy when another program
 // writes the file.
 func TestSheetRoomThroughGo(t *testing.T) {
@@ -155,7 +155,7 @@ func TestSheetRoomThroughGo(t *testing.T) {
 			}
 		}
 	})
-	t.Run("HTML Clay quits with both tabs open", func(t *testing.T) {
+	t.Run("Hyperclay Desktop quits with both tabs open", func(t *testing.T) {
 		a, path, _, _ := sheetRoomWithEdit(t)
 		var asked []string
 		a.rt.confirmQuit = func(_, message string, _ platform.ConfirmLabels) (platform.ConfirmChoice, error) {

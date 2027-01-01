@@ -198,7 +198,7 @@ func finishSparkleUpdate(dir string, st *State, opts SupervisorOptions, logf fun
 		logf("could not save the rollback state: %v", err)
 	}
 	if st.Quit {
-		logf("%s is back and not relaunched, since HTML Clay had been quit", st.From)
+		logf("%s is back and not relaunched, since Hyperclay Desktop had been quit", st.From)
 		return fmt.Errorf("update to %s rolled back: %s", st.To, reason)
 	}
 	if err := retargetHandoff(st.HandoffPath, handoff, st.From); err != nil {
@@ -236,7 +236,7 @@ func verifyQuitInstall(dir string, st *State, opts SupervisorOptions, logf func(
 			<-exited
 		}
 	}
-	logf("%s started and served; stopped it again since HTML Clay had been quit", st.To)
+	logf("%s started and served; stopped it again since Hyperclay Desktop had been quit", st.To)
 	return ""
 }
 

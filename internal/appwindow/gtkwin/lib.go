@@ -36,7 +36,7 @@ const apiEnv = "HTMLCLAY_TEST_WEBKIT_API"
 var libDirs = []string{"/usr/lib/x86_64-linux-gnu", "/usr/lib/aarch64-linux-gnu", "/usr/lib64", "/usr/lib", "/lib/x86_64-linux-gnu", "/lib/aarch64-linux-gnu", "/lib64", "/lib"}
 
 // Present reports whether a WebKitGTK build this window can use is installed.
-// It only looks for the files, so HTML Clay can ask without loading GTK.
+// It only looks for the files, so Hyperclay Desktop can ask without loading GTK.
 func Present() bool {
 	dirs := append(filepath.SplitList(os.Getenv("LD_LIBRARY_PATH")), libDirs...)
 	has := func(name string) bool {

@@ -4,7 +4,7 @@ import XCTest
 /// A host that was interrupted: every answer is the retryable refusal a restart gives.
 @MainActor
 private final class InterruptedHost: HostClient {
-    static let refusal = HostRefusal(code: "interrupted", text: "HTML Clay restarted before that finished. Try again.", retryable: true)
+    static let refusal = HostRefusal(code: "interrupted", text: "Hyperclay Desktop restarted before that finished. Try again.", retryable: true)
 
     func load() async throws -> HostSnapshot { HostSnapshot() }
 

@@ -1,4 +1,4 @@
-// Probe: Moving or renaming a synced folder on disk and relinking it via HTML Clay's
+// Probe: Moving or renaming a synced folder on disk and relinking it via Hyperclay Desktop's
 // "Find it" (`folder.relink` -> `cmd/htmlclay/folders.go:864-915, 1007-1028`) updates
 // `config.json` and remounts the served root at the new path, but never updates
 // `rootRealpath` inside `sync-meta/v2/<sessionId>/identity.json` (`first-bind.js:311-318`).
@@ -105,7 +105,7 @@ try {
     readFileSync(path.join(configDir, 'htmlclay.log'), 'utf8').includes('The first download for folder'));
 
   // User moves/renames their synced folder in Finder / Explorer (`maya` -> `Projects/maya`)
-  // and clicks "Find it" (`folder.relink`) in HTML Clay:
+  // and clicks "Find it" (`folder.relink`) in Hyperclay Desktop:
   const projectsDir = path.join(base, 'Projects');
   mkdirSync(projectsDir, { recursive: true });
   const newFolder = path.join(projectsDir, 'maya');
@@ -141,7 +141,7 @@ try {
     body: page('notes.html', 'POST-RELINK-EDIT-STRANDED'),
   });
 
-  // Neither toggling folder sync off/on nor restarting HTML Clay can clear `identity-mismatch`:
+  // Neither toggling folder sync off/on nor restarting Hyperclay Desktop can clear `identity-mismatch`:
   await act('folder.setSynced', { id: row.id, on: false });
   await act('folder.setSynced', { id: row.id, on: true });
   await wait(1500);

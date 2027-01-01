@@ -18,7 +18,7 @@ final class AppsControlsTests: XCTestCase {
     }
 
     /// The install question shows "I made this", with a label of its own, only
-    /// when HTML Clay offers it. Bugs that fail it: the install screen leaving
+    /// when Hyperclay Desktop offers it. Bugs that fail it: the install screen leaving
     /// the answer out, or the label table falling through to the raw answer
     /// name.
     func testTheInstallQuestionOffersIMadeThis() {
@@ -302,7 +302,7 @@ final class AppsControlsTests: XCTestCase {
     /// Behaviour guarded: A4's AI read lines on the install question, the web
     /// sheet's rule: one line while it runs, naming the AI tool reading, one per
     /// failure reason, a quiet line when the read found nothing, an intro and
-    /// HTML Clay's own sentence per confirmed problem right after the sites
+    /// Hyperclay Desktop's own sentence per confirmed problem right after the sites
     /// line, nothing for an unknown kind, and nothing for your own app.
     /// Bugs that fail it: a line losing the engine's name, a clean read showing
     /// nothing, an unknown kind shown, a failure reason falling through to the

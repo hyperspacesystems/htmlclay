@@ -9,7 +9,7 @@ import (
 )
 
 // installServiceAsBefore records the HTML file at absPath as a background
-// service, as an HTML Clay that still installed new ones did, and starts it
+// service, as a Hyperclay Desktop that still installed new ones did, and starts it
 // when its declaration keeps it running.
 func installServiceAsBefore(t *testing.T, a *app, absPath string) htmlfileapps.Record {
 	t.Helper()

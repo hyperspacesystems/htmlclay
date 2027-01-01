@@ -7,7 +7,7 @@ var keptTemplate = template.Must(template.New("kept").Parse(`<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Recovered changes · HTML Clay</title>
+<title>Recovered changes · Hyperclay Desktop</title>
 <style nonce="{{.Nonce}}">
 :root{color-scheme:light dark;--bg:#F4F2EC;--card:#FCFBF7;--ink:#24211c;--soft:#6c665c;--line:#e3dfd6;--warn:#fbf1dc;--warnline:#e9d3a3;--accent:#2f6fde;--accentink:#f7f9fc;--danger:#C2352B;--dangerbg:#FBE9E7;--pill:#FBF0D9;--pillink:#8A5A00}
 @media (prefers-color-scheme:dark){:root{--bg:#1F2128;--card:#282B34;--ink:#ece8e0;--soft:#a39d92;--line:#37352f;--warn:#3a3122;--warnline:#5c4a2a;--accent:#5b8ff0;--accentink:#0f1420;--danger:#F0857B;--dangerbg:#4A2420;--pill:#4A3B1A;--pillink:#F2C46B}}
@@ -51,7 +51,7 @@ td+td{padding-left:12px}
 <main>
 {{if not .SignedIn}}
 <h1>Recovered changes</h1>
-<p class="lede">This link has expired. Open Recovered changes again from the HTML Clay menu.</p>
+<p class="lede">This link has expired. Open Recovered changes again from the Hyperclay Desktop menu.</p>
 {{else if .Confirm}}
 <h1>{{if and .All (gt .Count 1)}}Delete all {{.Count}} recovered changes?{{else}}Delete this recovered change?{{end}}</h1>
 <section class="card">
@@ -66,7 +66,7 @@ td+td{padding-left:12px}
 </div>
 {{else}}
 <h1>Recovered changes</h1>
-<p class="lede">HTML Clay kept these copies before a change made outside a page removed data, or before you restored an earlier version. They stay on this computer until you delete them.</p>
+<p class="lede">Hyperclay Desktop kept these copies before a change made outside a page removed data, or before you restored an earlier version. They stay on this computer until you delete them.</p>
 {{if .Count}}<p>{{.Count}} {{if eq .Count 1}}recovered change{{else}}recovered changes{{end}} · {{.Total}}</p>{{end}}
 {{with .Done}}<p class="done" role="status">{{.}}</p>{{end}}
 {{if not .Documents}}<p class="empty">No recovered changes left.</p>{{end}}

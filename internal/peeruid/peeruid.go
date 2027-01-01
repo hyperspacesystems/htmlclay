@@ -1,5 +1,5 @@
 // Package peeruid verifies that a loopback TCP connection's peer belongs to the
-// same local OS user account as HTML Clay, closing foreign-account connections
+// same local OS user account as Hyperclay Desktop, closing foreign-account connections
 // at accept before any HTTP bytes are read or written.
 package peeruid
 

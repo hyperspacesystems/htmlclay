@@ -167,17 +167,17 @@ func RepairDesktopLauncher(path string, info LauncherInfo, exe string) (bool, er
 	return true, writeFileAtomic(path, text, 0o644)
 }
 
-// HostProgram is the program that starts HTML Clay again for exe, the binary
-// running now: the AppImage file when HTML Clay runs from one, else exe.
+// HostProgram is the program that starts Hyperclay Desktop again for exe, the binary
+// running now: the AppImage file when Hyperclay Desktop runs from one, else exe.
 func HostProgram(exe string) string {
 	return appImageOr(os.Getenv("APPIMAGE"), os.Getenv("APPDIR"), exe)
 }
 
-// appImageOr is the program a Linux launcher runs: the AppImage file when HTML
-// Clay runs from one, because the running binary sits in a mount that goes
-// away when HTML Clay quits, else exe. It counts only when exe sits inside
-// that AppImage's mount (appDir): another AppImage program that started HTML
-// Clay passes its own $APPIMAGE down, and that one is not HTML Clay.
+// appImageOr is the program a Linux launcher runs: the AppImage file when Hyperclay
+// Desktop runs from one, because the running binary sits in a mount that goes
+// away when Hyperclay Desktop quits, else exe. It counts only when exe sits inside
+// that AppImage's mount (appDir): another AppImage program that started Hyperclay
+// Desktop passes its own $APPIMAGE down, and that one is not Hyperclay Desktop.
 func appImageOr(appImage, appDir, exe string) string {
 	if !filepath.IsAbs(appImage) || !filepath.IsAbs(appDir) || !strings.HasPrefix(exe, filepath.Clean(appDir)+string(filepath.Separator)) {
 		return exe

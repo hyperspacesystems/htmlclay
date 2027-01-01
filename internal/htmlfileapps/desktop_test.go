@@ -11,7 +11,7 @@ import (
 	"testing"
 )
 
-// The launcher runs the app through HTML Clay and carries its install id.
+// The launcher runs the app through Hyperclay Desktop and carries its install id.
 // Bug that fails it: Exec naming the HTML file instead of --app <id>.
 func TestDesktopEntryRunsTheAppAndNamesItsInstall(t *testing.T) {
 	id := NewID()
@@ -118,12 +118,12 @@ func TestAppDataPathsForALinuxApp(t *testing.T) {
 }
 
 // At start, a Linux launcher is pointed at the program running now: the
-// AppImage file when HTML Clay runs from one. Only the desktop file changes;
+// AppImage file when Hyperclay Desktop runs from one. Only the desktop file changes;
 // its icon and the app's data stay, a second start writes nothing, and another
 // app's file is never rewritten. Bugs that fail it: comparing nothing and never
 // rewriting, rewriting a file that names another install, or a launcher that
-// runs the AppImage's mount, which is gone once HTML Clay quits, or trusting an
-// $APPIMAGE that another AppImage program passed down to an HTML Clay outside it.
+// runs the AppImage's mount, which is gone once Hyperclay Desktop quits, or trusting an
+// $APPIMAGE that another AppImage program passed down to a Hyperclay Desktop outside it.
 func TestRepairDesktopLauncherPointsAtTheRunningProgram(t *testing.T) {
 	home := t.TempDir()
 	folder := filepath.Join(home, "share", "applications")
@@ -152,7 +152,7 @@ func TestRepairDesktopLauncherPointsAtTheRunningProgram(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(data, "localstorage"), []byte("kept"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	appImage := filepath.Join(home, "Applications", "HTML Clay.AppImage")
+	appImage := filepath.Join(home, "Applications", "Hyperclay Desktop.AppImage")
 	if err := os.MkdirAll(filepath.Dir(appImage), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -190,7 +190,7 @@ func TestRepairDesktopLauncherPointsAtTheRunningProgram(t *testing.T) {
 	mounted := "/tmp/.mount_HTMLClabc/usr/bin/htmlclay"
 	for _, tc := range []struct{ appImage, appDir, exe, want string }{
 		{"", "/tmp/.mount_HTMLClabc", mounted, mounted},
-		{"HTML Clay.AppImage", "/tmp/.mount_HTMLClabc", mounted, mounted},
+		{"Hyperclay Desktop.AppImage", "/tmp/.mount_HTMLClabc", mounted, mounted},
 		{filepath.Join(home, "missing.AppImage"), "/tmp/.mount_HTMLClabc", mounted, mounted},
 		{filepath.Dir(appImage), "/tmp/.mount_HTMLClabc", mounted, mounted},
 		{appImage, "/tmp/.mount_HTMLClabc", mounted, appImage},

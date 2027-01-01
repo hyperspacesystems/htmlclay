@@ -470,7 +470,7 @@ func TestM3NestedOwnership(t *testing.T) {
 	})
 }
 
-// saveAsBeforeOwnAddress writes the configuration the way HTML Clay saved it
+// saveAsBeforeOwnAddress writes the configuration the way Hyperclay Desktop saved it
 // before a nested trusted folder kept its own address: dir carries no
 // ownAddress, so the next launch routes it the old way, under its parent. Every
 // configuration written before 7.33 is in this state, so the recovery paths

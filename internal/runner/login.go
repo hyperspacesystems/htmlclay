@@ -50,7 +50,7 @@ func withPath(env []string, path string) []string {
 
 // LoginEnv is this process's environment with PATH replaced by the one a login
 // shell reports, resolved once and cached. Programs installed through a shell
-// profile (Homebrew, npm -g, ~/.local/bin) are only on that PATH when HTML Clay
+// profile (Homebrew, npm -g, ~/.local/bin) are only on that PATH when Hyperclay Desktop
 // was started from the Dock.
 func LoginEnv() []string {
 	return withPath(os.Environ(), loginPath())

@@ -23,9 +23,9 @@ func makeDefault(exePath string) error {
 	return runMakeDefault(windowsDefaultApp{exePath: exePath})
 }
 
-// stopOpening removes HTML Clay as the opener of .htmlclay files: each choice
+// stopOpening removes Hyperclay Desktop as the opener of .htmlclay files: each choice
 // the person made in Windows (UserChoiceLatest and UserChoice, which win over
-// the class default) that names HTML Clay, and the class default it registered.
+// the class default) that names Hyperclay Desktop, and the class default it registered.
 // A choice naming another app is that app's, and stays.
 func stopOpening() error {
 	var firstErr error

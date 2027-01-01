@@ -1,4 +1,4 @@
-// Package appcore holds HTML Clay's decisions as pure functions over facts the app
+// Package appcore holds Hyperclay Desktop's decisions as pure functions over facts the app
 // gathers, so every door (tray, command line, dashboard, Mac app) asks the same rules.
 package appcore
 
@@ -54,7 +54,7 @@ const (
 	RefuseNameInvalid      = "name-invalid"
 	RefuseNameTaken        = "name-taken"
 	RefuseNameRetired      = "name-retired"
-	// RefuseServedElsewhere is another HTML Clay process (another profile or build)
+	// RefuseServedElsewhere is another Hyperclay Desktop process (another profile or build)
 	// holding the folder's lock. CheckServe does not return it: the lock is taken
 	// after the check. It is listed here so every door knows the code.
 	RefuseServedElsewhere = "served-elsewhere"
@@ -88,7 +88,7 @@ const (
 	RefuseSyncServerUpdate = "sync-server-update"
 	// RefuseSyncFolderNotEmpty is a team's first sync into a folder that has files.
 	RefuseSyncFolderNotEmpty = "sync-folder-not-empty"
-	// RefuseSyncFolderInUse is a set-up into a folder HTML Clay already has
+	// RefuseSyncFolderInUse is a set-up into a folder Hyperclay Desktop already has
 	// under its own id.
 	RefuseSyncFolderInUse = "sync-folder-in-use"
 	// RefuseConfirmNeeded is syncing into a folder that has files, before the
@@ -151,7 +151,7 @@ const (
 	// RefuseAppsOff is an app action refused because HTML file apps are turned
 	// off in Settings.
 	RefuseAppsOff = "apps-off"
-	// RefuseServicesRetired is an install of a background service. HTML Clay
+	// RefuseServicesRetired is an install of a background service. Hyperclay Desktop
 	// keeps running the ones already installed and installs no new ones.
 	RefuseServicesRetired = "services-retired"
 	// RefuseNoAITool is New app refused because no AI tool is set up.
@@ -164,7 +164,7 @@ const (
 	RefuseRestartStopsWork = "restart-stops-work"
 	// RefuseFinishInSettings is Make default on Windows opening Windows
 	// Settings: another app still holds .htmlclay, and only the person can
-	// choose HTML Clay there.
+	// choose Hyperclay Desktop there.
 	RefuseFinishInSettings = "finish-in-settings"
 	// RefuseNotYet is an action whose effect the app has no code for yet.
 	RefuseNotYet = "not-yet"
@@ -203,7 +203,7 @@ type ServeFacts struct {
 	IsDir       bool
 	Home        pathrel.Relation // how Path stands to the home folder
 	Protected   []OtherFolder    // the config folder, the uploads library
-	Served      []OtherFolder    // folders HTML Clay already serves
+	Served      []OtherFolder    // folders Hyperclay Desktop already serves
 	Trusted     []OtherFolder    // trusted folders that are not served
 	LocalServed []OtherFolder    // folders Hyperclay Local serves now
 	// SyncMarkers are the .hyperclay/sync-root.json files in Path, above it up to

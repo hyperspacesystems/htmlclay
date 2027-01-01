@@ -3,8 +3,8 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 BUILD="${PREVIEW_BUILD_DIR:-$HOME/scratch/htmlclay-preview-cache}"
 DEST="${PREVIEW_INSTALL_DIR:-$HOME/Applications}"
-APP="$DEST/HTML Clay Preview.app"
-STAGE="$(mktemp -d)/HTML Clay Preview.app"
+APP="$DEST/Hyperclay Desktop Preview.app"
+STAGE="$(mktemp -d)/Hyperclay Desktop Preview.app"
 
 xcrun swift build -c release --package-path "$ROOT" --scratch-path "$BUILD"
 BIN="$(swift build -c release --package-path "$ROOT" --scratch-path "$BUILD" --show-bin-path)/HTMLClayPreview"

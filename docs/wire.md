@@ -1,6 +1,6 @@
 # The wire
 
-A page open in HTML Clay can ask a program on your machine to change the file it
+A page open in Hyperclay Desktop can ask a program on your machine to change the file it
 is running from, and watch the change arrive. This is the default raw mode.
 
 That is the whole raw mode feature. The page sends a small request, a program in
@@ -17,13 +17,13 @@ file. It uses the same request transport, but gives the program a bounded JSON
 result and lets the page skip save coordination when the document is not
 involved.
 
-HTML Clay serves documents two ways: on a loose file's site, with one hostname
+Hyperclay Desktop serves documents two ways: on a loose file's site, with one hostname
 per project tree, and in a served folder, a folder you chose to serve at
 `http://<name>.htmlclay.localhost:<port>/`. The wire works on both.
 
 ## What you need
 
-- HTML Clay 1.6.0 or later, with the file open in a browser
+- Hyperclay Desktop 1.6.0 or later, with the file open in a browser
 - clayjs 0.6.0 or later, loaded with the `wire` plugin
 
 ```html
@@ -38,7 +38,7 @@ will say so a few seconds late rather than the moment the text appears.
 
 ### Five minutes
 
-Open a file in HTML Clay, then attach a program to it:
+Open a file in Hyperclay Desktop, then attach a program to it:
 
 ```bash
 htmlclay wire serve ~/notes/page.htmlclay -- ./my-agent.sh
@@ -66,13 +66,13 @@ clay.wire.on(state => console.log(state.state, state.text));
 const outcome = await request.done;   // { state: "done" | "error" | "cancelled", ... }
 ```
 
-The payload is yours. HTML Clay passes it through untouched, and your program
+The payload is yours. Hyperclay Desktop passes it through untouched, and your program
 decides what it means.
 
 ## How a raw request travels
 
 ```
-  page                    HTML Clay                  your program
+  page                    Hyperclay Desktop                  your program
    |  clay.wire.send()        |                            |
    |------------------------->|  wire/request              |
    |                          |--------------------------->|  runs, prints, edits the file
@@ -190,7 +190,7 @@ payload.
 
 ### Request and result
 
-The helper receives the request envelope on stdin, as in raw mode. HTML Clay adds
+The helper receives the request envelope on stdin, as in raw mode. Hyperclay Desktop adds
 `helperProtocol: 1` before starting it:
 
 ```json
@@ -211,7 +211,7 @@ An expected failure is an `error` terminal and an exit status of zero:
 {"type":"error","code":"invalid_request","message":"Query is empty","details":{"field":"query"}}
 ```
 
-HTML Clay holds the terminal record until the child exits zero and stdout reaches
+Hyperclay Desktop holds the terminal record until the child exits zero and stdout reaches
 clean EOF. Any record after the terminal, malformed output, a nonzero exit, or a
 forced stdout close turns the request into a host error. Status is replaceable
 progress and may be dropped, but a record is never truncated into apparent
@@ -271,7 +271,7 @@ allows a short delivery and cleanup grace after that budget.
 | `status.text` and `error.message` | 4 KiB each | Decoded UTF-8 text |
 | `error.code` | 128 bytes | Decoded string |
 | `progress.unit` | 64 bytes | Decoded string |
-| Final encoded wire envelope | 1 MiB | The frame HTML Clay posts |
+| Final encoded wire envelope | 1 MiB | The frame Hyperclay Desktop posts |
 | Structured execution | 5 minutes | Independent of progress |
 
 The 512 KiB terminal limit includes the record wrapper, so a result value must be
@@ -280,7 +280,7 @@ paginate larger answers.
 
 ### `wire/describe`
 
-HTML Clay can start a structured helper with a `wire/describe` request before it
+Hyperclay Desktop can start a structured helper with a `wire/describe` request before it
 sends ordinary work:
 
 ```json
@@ -347,7 +347,7 @@ fi
 AI Editing is turned off in the tray, when no AI tool is set up on the computer and no live agent
 session is bound to the file, or when the person has not allowed this document yet. A helper entry
 may also carry `note`, the host's sentence the page shows instead of one of its own, such as
-`No AI tool is set up yet. Install Claude Code, Codex or Antigravity CLI, then try again.` HTML Clay
+`No AI tool is set up yet. Install Claude Code, Codex or Antigravity CLI, then try again.` Hyperclay Desktop
 answers `ai-edit` itself: it needs no declaration or
 approval, never occupies the handler slot, and runs one request per document at a time. On a
 loose file's site it requires the document's `Save-Token`; in a served folder no token exists, so
@@ -367,7 +367,7 @@ there, because that is the program it needs. When both programs are missing the 
 request that names its agent explicitly never falls back, and neither does an engine configured by
 hand.
 
-Local HTML Clay helper programs live as two-line launchers in `~/apps/bin/` that exec the real code
+Local Hyperclay Desktop helper programs live as two-line launchers in `~/apps/bin/` that exec the real code
 in its repository or install folder (such as `bluesky-studio`, `tweet-score`, and `clay-search`,
 while Finder scripts like `~/bin/clay-search-folder` stay in `~/bin` so they are never picked as a
 helper). Pages declare `data-program-folder="~/apps/bin"`, where `~/` resolves against the user's
@@ -383,22 +383,22 @@ htmlclay wire send   <file> --type <type> ...       send one frame, payload on s
 htmlclay wire where  <file>                         print the origin serving <file>
 ```
 
-Flags may sit on either side of the file. `--origin <url>` names an HTML Clay
+Flags may sit on either side of the file. `--origin <url>` names a Hyperclay Desktop
 site's or served folder's address as the browser shows it, such as
 `http://htmlclay1.localhost:1212` or `http://notes.htmlclay.localhost:1212`;
-`--port <n>` names a Hyperclay Local origin, which has no hostname; HTML Clay's
+`--port <n>` names a Hyperclay Local origin, which has no hostname; Hyperclay Desktop's
 own port looks the file's hostname up on it. Either one reaches a file whose
-folder HTML Clay remembers no origin for: copy the address out of the page's own
+folder Hyperclay Desktop remembers no origin for: copy the address out of the page's own
 address bar. `serve` uses raw mode unless you pass `--protocol=jsonl`.
 
-Discovery reads HTML Clay's config first, both remembered loose sites and served
+Discovery reads Hyperclay Desktop's config first, both remembered loose sites and served
 folders, so `htmlclay wire` finds a file in a served folder by itself and reaches
 it at the folder's address. Next it reads the folders Hyperclay Local publishes
 for the same purpose. When both apps serve the same file, the command cannot tell
 which origin you meant, so it exits 8 and asks for `--origin` or `--port`.
 
 `listen` is an observer unless you pass `--handler`. The handler slot is exclusive
-(one program per file) and it also keeps HTML Clay watching the file while no tab
+(one program per file) and it also keeps Hyperclay Desktop watching the file while no tab
 is open on it, so an edit made while you are away is still versioned and still
 appears when you come back.
 
@@ -406,13 +406,13 @@ appears when you come back.
 |---|---|
 | 0 | fine |
 | 1 | bad arguments |
-| 2 | HTML Clay is not running |
+| 2 | Hyperclay Desktop is not running |
 | 3 | the address is held by the recovery page |
 | 4 | no site or served folder is serving that file, so open it or serve its folder first |
 | 5 | another program holds the handler slot |
 | 6 | refused |
 | 7 | sent, and nothing was attached to take it |
-| 8 | both HTML Clay and Hyperclay Local serve that file, so pass `--origin` or `--port` |
+| 8 | both Hyperclay Desktop and Hyperclay Local serve that file, so pass `--origin` or `--port` |
 
 ## What keeps this safe
 
@@ -426,7 +426,7 @@ away. There is no token to leak and no header to copy.
 
 **A page may only reach its own file.** Requests are addressed by the file's
 absolute path (or the page's URL, resolved to that path), and a page can only name
-the file it was served from. Anything but `same-origin` is rejected: HTML Clay
+the file it was served from. Anything but `same-origin` is rejected: Hyperclay Desktop
 serves one hostname per project tree for loose files and
 `http://<name>.htmlclay.localhost:<port>/` for each served folder, and admitting
 `same-site` or `cross-site` would let one project's or folder's page drive
@@ -441,7 +441,7 @@ a document is looked up:
 1. **A page of this folder.** `Sec-Fetch-Site` is exactly `same-origin`, and
    `Origin` when present is the folder's own origin. It names its document by its
    page URL. A page is never the handler.
-2. **The document's program.** The program runs inside HTML Clay and holds the one
+2. **The document's program.** The program runs inside Hyperclay Desktop and holds the one
    handler slot while its document is bound. A bound channel on a served origin
    admits the document's page, and no token exists there: anyone who may save the
    document in the folder may use its programs.
@@ -476,10 +476,10 @@ using `savetoken` (a served folder has no save token, and `HOST_TOKEN_ATTRS` sti
 
 ## Things that will trip you up
 
-**Open a loose file before attaching.** A loose file registers with HTML Clay on
+**Open a loose file before attaching.** A loose file registers with Hyperclay Desktop on
 its first document navigation, and the wire finds it through that registration.
 Attaching first exits 4 with "open it first". For a served folder, `htmlclay wire`
-finds a file in the folder by itself from HTML Clay's config and reaches it at the
+finds a file in the folder by itself from Hyperclay Desktop's config and reaches it at the
 folder's address.
 
 **A node marked `no-save` must be injected, never authored.** Chrome marked
@@ -502,7 +502,7 @@ has nothing to match and quietly does not appear.
 
 **Print raw status before the work is done.** Frames are dropped for a request
 that has already finished, and exiting finishes it. Structured helpers use a
-terminal result instead, which HTML Clay holds until clean exit and EOF.
+terminal result instead, which Hyperclay Desktop holds until clean exit and EOF.
 
 **Every save after an agent write reports a stale write.** On a loose file's site,
 the save after a program's edit warns that the file changed outside this tab and

@@ -39,7 +39,7 @@ func TestStopOpeningClearsOurChoiceAndKeepsAnotherAppsOne(t *testing.T) {
 		t.Fatalf("after registering: default = %q, want htmlclay", got)
 	}
 	if !keyExists(capabilitiesPath + `\FileAssociations`) {
-		t.Fatal("registering did not list HTML Clay for Settings, Default apps")
+		t.Fatal("registering did not list Hyperclay Desktop for Settings, Default apps")
 	}
 	setChoice(t, htmlclayChoiceKeys[1], progID)
 	setChoice(t, htmlclayChoiceKeys[0], "Another.App")
@@ -49,12 +49,12 @@ func TestStopOpeningClearsOurChoiceAndKeepsAnotherAppsOne(t *testing.T) {
 	}
 
 	if keyExists(htmlclayChoiceKeys[1]) {
-		t.Fatal("Stop opening left the choice that names HTML Clay")
+		t.Fatal("Stop opening left the choice that names Hyperclay Desktop")
 	}
 	if !keyExists(htmlclayChoiceKeys[0]) {
 		t.Fatal("Stop opening deleted another app's choice; only Make default may")
 	}
 	if classDefaultIs(`.htmlclay`, progID) {
-		t.Fatal("Stop opening left HTML Clay as the class default")
+		t.Fatal("Stop opening left Hyperclay Desktop as the class default")
 	}
 }

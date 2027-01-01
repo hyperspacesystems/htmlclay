@@ -31,9 +31,9 @@ func markDownloaded(t *testing.T, path string) {
 
 // A file with a download mark is from elsewhere and its mark is recorded; a
 // file the person made is yours with no mark; a file that carried a mark when
-// HTML Clay first saw it stays from elsewhere after the mark is gone; on the
+// Hyperclay Desktop first saw it stays from elsewhere after the mark is gone; on the
 // Mac, a file a sandboxed app saved (quarantine flags 0082) is yours even when
-// HTML Clay 2.0's first sight called it downloaded; a file that cannot be read
+// Hyperclay Desktop 2.0's first sight called it downloaded; a file that cannot be read
 // is not decided. Bugs that fail it: deciding from the first sight alone, or
 // from the mark alone.
 func TestDecideOwnerReadsTheMark(t *testing.T) {
@@ -64,7 +64,7 @@ func TestDecideOwnerReadsTheMark(t *testing.T) {
 			t.Fatal(err)
 		}
 		if owner, mark, err := DecideOwner(saved, tier.SeenRecord{Path: saved, Downloaded: true}); err != nil || owner != OwnerYours || mark != "" {
-			t.Fatalf("a TextEdit save HTML Clay 2.0 first saw as downloaded: %q, %q, %v", owner, mark, err)
+			t.Fatalf("a TextEdit save Hyperclay Desktop 2.0 first saw as downloaded: %q, %q, %v", owner, mark, err)
 		}
 	}
 	if _, _, err := DecideOwner(filepath.Join(dir, "gone.html"), tier.SeenRecord{}); err == nil {
@@ -80,7 +80,7 @@ func TestDecideOwnerReadsTheMark(t *testing.T) {
 // 1 recorded it is found by its bookmark, unless the bookmark finds a file in
 // the Trash or one with another documentid. Each accepts its current code.
 // installed.json is never written. A later start keeps installed-v2.json's
-// records and adds only the rows an older HTML Clay installed after a
+// records and adds only the rows an older Hyperclay Desktop installed after a
 // downgrade whose launchers are still there. Bugs that fail it: migrating
 // every row as yours, dropping a version 1 claim, ignoring version 1's
 // bookmark, writing the migration over installed.json, migrating again at

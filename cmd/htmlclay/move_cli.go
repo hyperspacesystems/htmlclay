@@ -18,7 +18,7 @@ import (
 
 // `htmlclay move status|start|quit-local` moves folders from Hyperclay Local,
 // as Settings' move offer does. status reads Hyperclay Local's settings and the
-// move receipt itself and writes nothing, so it answers whether or not HTML Clay
+// move receipt itself and writes nothing, so it answers whether or not Hyperclay Desktop
 // runs. start prints the same lines, asks, and only on yes asks the running app
 // to move; quit-local asks the running app to quit Hyperclay Local.
 const moveUsage = "usage: htmlclay move status | start [--folder <path>] | quit-local"

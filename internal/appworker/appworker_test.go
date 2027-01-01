@@ -20,7 +20,7 @@ import (
 )
 
 // fixture is a picked folder with a dot folder, an in-folder link to it, a
-// link that leaves, and HTML Clay's config folder inside (the person picked
+// link that leaves, and Hyperclay Desktop's config folder inside (the person picked
 // their home folder).
 func fixture(t *testing.T) (root, config string) {
 	t.Helper()
@@ -556,7 +556,7 @@ func TestInputEndStopsEverything(t *testing.T) {
 }
 
 // TestFullFileOpsFollowLinksButNeverReachTheConfigFolder: full access reaches
-// any path the person can reach, and still refuses HTML Clay's own config
+// any path the person can reach, and still refuses Hyperclay Desktop's own config
 // folder even through a link. Bug that fails it: doFullFS checking the path it
 // was given rather than the path with its links resolved.
 func TestFullFileOpsFollowLinksButNeverReachTheConfigFolder(t *testing.T) {

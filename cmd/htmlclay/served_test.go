@@ -805,7 +805,7 @@ func TestAStrangerPageInAServedFolderIsSandboxed(t *testing.T) {
 	}
 }
 
-// A folder in HTML Clay is trusted and served together (David, 2026-11-30).
+// A folder in Hyperclay Desktop is trusted and served together (David, 2026-11-30).
 // Bug that fails it: trustFolder no longer calling serveTrustedFolder, which
 // leaves a trusted folder with no address and nothing in Settings to give it one.
 func TestTrustingAFolderServesIt(t *testing.T) {

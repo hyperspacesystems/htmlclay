@@ -26,7 +26,7 @@ func TestWin32QuestionLayoutCRLFAndKeyRouting(t *testing.T) {
 	q := winapi.Question{
 		ID:           "q1",
 		Revision:     1,
-		WindowTitle:  "COPY: HTML Clay",
+		WindowTitle:  "COPY: Hyperclay Desktop",
 		Counter:      "COPY: 1 of 2",
 		Title:        "COPY: Allow Runner to run commands and change files on this PC?",
 		Lines:        []string{"COPY: It is trying to run: git status", "COPY: Runner wasn't made on this PC."},

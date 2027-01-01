@@ -295,7 +295,7 @@ func TestTreeThatLostReports(t *testing.T) {
 	}
 }
 
-// Catches: fseventsd hangs and takes HTML Clay's start or its end with it, or every new try leaves one more thread behind,
+// Catches: fseventsd hangs and takes Hyperclay Desktop's start or its end with it, or every new try leaves one more thread behind,
 // or a stream that opens in the end stays open for ever.
 func TestTreeWhenTheDaemonHangs(t *testing.T) {
 	root := t.TempDir()
@@ -340,7 +340,7 @@ type noSystem struct{}
 func (noSystem) doubt() {}
 func (noSystem) close() {}
 
-// Catches: HTML Clay writes to an idle disk once a minute for ever, because the test of one folder's stream is news to the
+// Catches: Hyperclay Desktop writes to an idle disk once a minute for ever, because the test of one folder's stream is news to the
 // other folder's; or a stream on an idle Mac is never tested, although a dead fseventsd looks the same.
 func TestTreeOnAnIdleMac(t *testing.T) {
 	canary := filepath.Join(t.TempDir(), "canary")

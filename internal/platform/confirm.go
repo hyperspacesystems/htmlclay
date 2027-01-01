@@ -72,7 +72,7 @@ type ConfirmLabels struct {
 	// stored. Either way no keyboard default ever grants.
 	Later string
 	// Deny relabels the refusing button. Empty keeps "Deny". The port dialog uses it,
-	// because there the refusal is "Quit HTML Clay" and a button that says Deny would
+	// because there the refusal is "Quit Hyperclay Desktop" and a button that says Deny would
 	// describe nothing.
 	Deny string
 }

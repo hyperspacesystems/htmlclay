@@ -31,10 +31,10 @@ func (a *app) openFile(filePath string) {
 		return
 	}
 	absPath, _ := filepath.Abs(filePath)
-	msg := fmt.Sprintf("%s is outside your home folder. HTML Clay only opens files inside %s.",
+	msg := fmt.Sprintf("%s is outside your home folder. Hyperclay Desktop only opens files inside %s.",
 		filepath.Base(absPath), a.rt.home)
 	go func() {
-		if nErr := a.notifyUser("HTML Clay can't open this file", msg); nErr != nil {
+		if nErr := a.notifyUser("Hyperclay Desktop can't open this file", msg); nErr != nil {
 			a.rt.logger.Printf("Could not show notification: %v", nErr)
 		}
 	}()

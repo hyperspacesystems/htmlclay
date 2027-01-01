@@ -72,7 +72,7 @@ func main() {
 		err = serveFeed(*dir, *cert, *addr)
 	case "click":
 		fs := flag.NewFlagSet("click", flag.ExitOnError)
-		pid := fs.Int("pid", 0, "pid of the running HTML Clay")
+		pid := fs.Int("pid", 0, "pid of the running Hyperclay Desktop")
 		prefix := fs.String("prefix", "", "start of the row's label (Linux)")
 		id := fs.Int("id", 0, "the row's number, counted from 1 (Windows)")
 		wait := fs.Int("wait", 0, "seconds to wait for the row to appear")
@@ -84,7 +84,7 @@ func main() {
 		err = clickTray(*pid, *prefix, *id, time.Duration(*wait)*time.Second, *list)
 	case "close":
 		fs := flag.NewFlagSet("close", flag.ExitOnError)
-		pid := fs.Int("pid", 0, "pid of the running HTML Clay")
+		pid := fs.Int("pid", 0, "pid of the running Hyperclay Desktop")
 		wait := fs.Int("wait", 0, "seconds to wait for the tray window to appear")
 		fs.Parse(os.Args[2:])
 		if *pid <= 0 || fs.NArg() != 0 {
@@ -144,7 +144,7 @@ func serveFeed(dir, certFile, addrFile string) error {
 	}
 	tmpl := &x509.Certificate{
 		SerialNumber:          serial,
-		Subject:               pkix.Name{CommonName: "HTML Clay update rehearsal"},
+		Subject:               pkix.Name{CommonName: "Hyperclay Desktop update rehearsal"},
 		NotBefore:             time.Now().Add(-time.Hour),
 		NotAfter:              time.Now().Add(24 * time.Hour),
 		KeyUsage:              x509.KeyUsageDigitalSignature | x509.KeyUsageCertSign,

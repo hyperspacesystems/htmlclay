@@ -20,11 +20,11 @@ import (
 // That script asked the user to find it in the zip and run it, then restart
 // Explorer; this is that script, run by the app itself on every launch.
 const (
-	progIDLabel = "HTML Clay File"
+	progIDLabel = "Hyperclay Desktop File"
 	classesPath = `Software\Classes`
 )
 
-// HTML Clay's entry in Windows' list of programs that can be a default app,
+// Hyperclay Desktop's entry in Windows' list of programs that can be a default app,
 // which Settings, Default apps reads and its registeredAppUser link opens.
 const (
 	capabilitiesPath   = `Software\HTMLClay\Capabilities`
@@ -90,7 +90,7 @@ func registerFileTypes(exePath string, opts FileTypeOptions) error {
 		wrote = wrote || changed
 	}
 
-	// Offering HTML Clay for .html and .htm must not take those extensions over.
+	// Offering Hyperclay Desktop for .html and .htm must not take those extensions over.
 	// Creating HKCU\Software\Classes\.html with no default value leaves the
 	// merged HKEY_CLASSES_ROOT view reading the ProgID out of HKLM, so the user's
 	// browser keeps them; only the Open With list gains an entry.
@@ -182,7 +182,7 @@ func setStringValue(path, name, value string) (bool, error) {
 
 type registryValue struct{ path, name, value string }
 
-// capabilities lists HTML Clay as a program that can open .htmlclay files, and
+// capabilities lists Hyperclay Desktop as a program that can open .htmlclay files, and
 // never .html or .htm.
 func capabilities() []registryValue {
 	return []registryValue{
@@ -233,7 +233,7 @@ func setNoneValue(k registry.Key, name string) error {
 	return nil
 }
 
-// addOpenWithProgID lists HTML Clay as an alternative handler for ext.
+// addOpenWithProgID lists Hyperclay Desktop as an alternative handler for ext.
 //
 // The shell builds the Open With list from the value NAMES under
 // OpenWithProgids and never reads their data, but the value is still written as

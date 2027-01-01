@@ -767,7 +767,7 @@ func TestMetaPathIsURLForm(t *testing.T) {
 	}
 }
 
-// HTML Clay serves sibling pages, so a page a person keeps in their folder is
+// Hyperclay Desktop serves sibling pages, so a page a person keeps in their folder is
 // still served as text/html. Only uploads refuse that type.
 func TestServeAssetSiblingHTMLPageKeepsItsType(t *testing.T) {
 	srv, _, _ := setupHandlerTest(t)

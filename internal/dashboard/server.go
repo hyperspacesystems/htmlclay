@@ -39,7 +39,7 @@ const cleanMaxAge = 400 * 86400
 
 // TextHowToOpen is the page a request without a session gets when the person
 // did not start it themselves (another page linked or framed the dashboard).
-const TextHowToOpen = "To open the workspace, choose Open Workspace in the HTML Clay menu." // copy: whole page body, one sentence, max 90 chars
+const TextHowToOpen = "To open the workspace, choose Open Workspace in the Hyperclay Desktop menu." // copy: whole page body, one sentence, max 90 chars
 
 // pagePath is every address the bundle renders: Local's own list, plus the
 // pages the dashboard's own Go routes read for a recent document, a waiting
@@ -135,7 +135,7 @@ func New(o Options) (*Server, error) {
 		s.now = time.Now
 	}
 	if s.product == "" {
-		s.product = "HTML Clay"
+		s.product = "Hyperclay Desktop"
 	}
 	// Cookies ignore the port, so the name carries it, as Local's does.
 	s.cookie = "htmlclay-dashboard"

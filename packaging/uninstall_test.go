@@ -12,8 +12,8 @@ import (
 // uninstall.sh removes every installed HTML file app's desktop file, renamed
 // ones too, and its icon, and leaves other programs' desktop files alone.
 // Bugs that fail it: an uninstall that removes only htmlclay.desktop (2.2.1,
-// where each app stayed in the app grid after HTML Clay was removed and opened
-// nothing), or one that removes desktop files HTML Clay did not write.
+// where each app stayed in the app grid after Hyperclay Desktop was removed and opened
+// nothing), or one that removes desktop files Hyperclay Desktop did not write.
 func TestUninstallRemovesHTMLFileAppLaunchers(t *testing.T) {
 	if runtime.GOOS != "linux" {
 		t.Skip("uninstall.sh is the Linux uninstaller")

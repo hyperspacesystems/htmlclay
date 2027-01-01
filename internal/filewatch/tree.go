@@ -12,7 +12,7 @@ var ErrNoReports = errors.New("the system reports no changes here")
 
 // TreeOptions is what WatchTree needs to know besides the folder.
 type TreeOptions struct {
-	// Canary is a folder of HTML Clay's own, made when it is missing, for a source that has to test whether reports still
+	// Canary is a folder of Hyperclay Desktop's own, made when it is missing, for a source that has to test whether reports still
 	// arrive. Empty means it cannot test that.
 	Canary string
 	// Skip reports whether a path relative to the watched folder is one nobody looks at.

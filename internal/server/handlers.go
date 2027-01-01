@@ -187,7 +187,7 @@ type fileMeta struct {
 	// `document` from a meta answer. But this route exists for the document that
 	// has no other way to learn anything about itself, one served sandboxed with an
 	// opaque origin and no cookie, and a page's own hand-written script is exactly
-	// the reader that would call it. Every shipped HTML Clay answered here with
+	// the reader that would call it. Every shipped Hyperclay Desktop answered here with
 	// `htmlclayid`, so a document that asked in 1.7.0 hardcoded that spelling, and
 	// no update ever reaches its inline script. Dropping the key turns a working
 	// read into `undefined` against an API that still answers 200, which is the
@@ -250,7 +250,7 @@ type documentMeta struct {
 	//
 	// Duplicated, not moved. §5 says a fact about one document belongs in this block,
 	// so a client can tell it from a fact about the host, and a client reading only the
-	// spec looks nowhere else. But every shipped HTML Clay answered with these at the
+	// spec looks nowhere else. But every shipped Hyperclay Desktop answered with these at the
 	// top level, and the reader this route exists for is a sandboxed document's own
 	// inline script, which is frozen the moment the file is saved. Moving them would
 	// turn a working read into `undefined` against an API still answering 200.
@@ -499,7 +499,7 @@ func (s *Server) serveFile(w http.ResponseWriter, r *http.Request, rawPath strin
 
 	f, ok := s.sessions.LookupByPath(absPath)
 	if !ok {
-		// An unregistered HTML Clay document inside a trusted folder registers
+		// An unregistered Hyperclay Desktop document inside a trusted folder registers
 		// itself through the app seam before serving, so a link inside a project
 		// lands on an editable page with no prompt. Everything about the
 		// decision up to the seam call is lock- and string-work only (trusted
@@ -938,7 +938,7 @@ func (s *Server) serveAsset(w http.ResponseWriter, r *http.Request, rawPath stri
 	uploaded := refusedUpload(strings.ToLower(filepath.Ext(real))) && inAssetsFolder(real)
 	stranger := !uploaded && rendersAsPage(real) && s.hooks.Stranger != nil && s.hooks.Stranger(real)
 
-	// A read-only HTML Clay document reached by a real user navigation forks to
+	// A read-only Hyperclay Desktop document reached by a real user navigation forks to
 	// the bannered path: buffered, nonce-bearing, uncacheable. Everything else
 	// (assets, fetches, iframes, non-.htmlclay pages) streams below unchanged.
 	if !uploaded && !stranger && s.shouldOfferOpen(r, real) {
@@ -1081,7 +1081,7 @@ func writeOutsideFolder(w http.ResponseWriter) {
 	w.Write([]byte(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Outside this folder</title></head>` +
 		`<body style="font-family:system-ui,sans-serif;max-width:36em;margin:4em auto;padding:0 1em;line-height:1.5">` +
 		`<h1 style="font-size:1.3em">This file is outside this folder</h1>` +
-		`<p>HTML Clay serves each folder at its own address, and this address only serves the folder it was opened for. ` +
+		`<p>Hyperclay Desktop serves each folder at its own address, and this address only serves the folder it was opened for. ` +
 		`To view the file, open it from your file manager.</p></body></html>`))
 }
 

@@ -22,7 +22,7 @@ import (
 	"github.com/panphora/htmlclay/internal/session"
 )
 
-// journalFixtures are the three real Journals a person opens in HTML Clay: the two the old
+// journalFixtures are the three real Journals a person opens in Hyperclay Desktop: the two the old
 // site shipped and the one the template hands out today.
 var journalFixtures = []struct {
 	label string
@@ -588,7 +588,7 @@ func TestJournalOfflineLateLoads(t *testing.T) {
 	}
 }
 
-// A Journal edited in HTML Clay saves as the file it always was: no local address, no descriptor,
+// A Journal edited in Hyperclay Desktop saves as the file it always was: no local address, no descriptor,
 // the same public runtime URLs byte for byte, every entry intact, and it opens again.
 func TestJournalOfflineSaveAndReopen(t *testing.T) {
 	blockJournalNetwork(t)
@@ -669,7 +669,7 @@ func TestJournalOfflineSaveAndReopen(t *testing.T) {
 				"# Plan for the week",
 				"# Notes from the workshop",
 				`data-id="welcm1"`,
-				"# Written offline in HTML Clay",
+				"# Written offline in Hyperclay Desktop",
 				`data-id="j10new1"`,
 			} {
 				if !strings.Contains(saved, want) {
@@ -745,8 +745,8 @@ func journalEntryCopy(t *testing.T, source string) (string, string) {
 		t.Fatalf("the copied entry record kept its empty data-id: %s", template)
 	}
 	empty := `<code class="entry-body" bind="body"></code>`
-	entry = strings.Replace(entry, empty, `<code class="entry-body" bind="body"># Written offline in HTML Clay</code>`, 1)
-	if !strings.Contains(entry, "# Written offline in HTML Clay") {
+	entry = strings.Replace(entry, empty, `<code class="entry-body" bind="body"># Written offline in Hyperclay Desktop</code>`, 1)
+	if !strings.Contains(entry, "# Written offline in Hyperclay Desktop") {
 		t.Fatalf("the copied entry record has no body to fill: %s", template)
 	}
 	return template, entry

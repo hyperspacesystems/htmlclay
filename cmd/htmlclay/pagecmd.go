@@ -53,19 +53,19 @@ const (
 	pageFolderManyText       = "Commands and file access are off in this folder while it holds %d downloaded HTML files. Move them out, or move this HTML file to another folder."
 	pageFolderTooBigText     = "This folder is too big to check for downloaded HTML files, so HTML files here can't run commands or use your files. Move this HTML file to a smaller folder."
 	pageFolderRefusedText    = "Commands and file access are off in this folder while it holds a downloaded HTML file you did not confirm as yours."
-	pageFolderCannotAskText  = "Commands and file access are off in this folder while it holds %s, a downloaded file HTML Clay cannot ask you about. Move it out of the folder to use them here."
+	pageFolderCannotAskText  = "Commands and file access are off in this folder while it holds %s, a downloaded file Hyperclay Desktop cannot ask you about. Move it out of the folder to use them here."
 	pageFolderAppText        = "Commands and file access are off in this folder while it holds %s, an app you installed from elsewhere. Move it out of the folder to use them here."
 	pageInstalledAppText     = "This HTML file is an installed app, so it runs commands and uses your files only in its own window."
-	pageSharedFolderText     = "Commands and file access are off for HTML files in this folder while HTML Clay asks before new code here runs. Move this HTML file, or turn that off in Settings › Folders if only you change files here."
-	pageGrantsUnreadableText = "HTML Clay can't read its list of HTML files that can run commands, so commands and file access are off. Move %s aside and HTML Clay will start a new list."
-	pageUnpinnedText         = "This HTML file loads %s from another site in a way HTML Clay cannot keep a copy of, so it cannot run commands or use your files. Load the script with a plain script tag from an https address, or save it beside the HTML file."
+	pageSharedFolderText     = "Commands and file access are off for HTML files in this folder while Hyperclay Desktop asks before new code here runs. Move this HTML file, or turn that off in Settings › Folders if only you change files here."
+	pageGrantsUnreadableText = "Hyperclay Desktop can't read its list of HTML files that can run commands, so commands and file access are off. Move %s aside and Hyperclay Desktop will start a new list."
+	pageUnpinnedText         = "This HTML file loads %s from another site in a way Hyperclay Desktop cannot keep a copy of, so it cannot run commands or use your files. Load the script with a plain script tag from an https address, or save it beside the HTML file."
 )
 
 // pageRunID is the id a tab picks for a run, so it can listen before the run
 // starts.
 var pageRunID = regexp.MustCompile(`^[0-9a-f]{16}$`)
 
-// pageScripts runs the commands of pages HTML Clay serves in a browser tab
+// pageScripts runs the commands of pages Hyperclay Desktop serves in a browser tab
 // (page scripts P2): one worker per page with running work, the page's
 // question, Running now, and the event stream each tab reads.
 type pageScripts struct {
@@ -79,7 +79,7 @@ type pageScripts struct {
 	subs    map[string]map[*pageSub]bool // by page path
 	asking  map[string]chan struct{}     // one question per page (or trusted folder) at a time
 	quiet   map[string]time.Time         // a minute of quiet after a dismissed question, by page path
-	looked  time.Time                    // when a missing program last made HTML Clay read the login PATH again
+	looked  time.Time                    // when a missing program last made Hyperclay Desktop read the login PATH again
 	closing bool
 	done    chan struct{}  // closed at quit, once the runs' exit lines are queued, which ends every event stream
 	live    sync.WaitGroup // one per run still executing
@@ -161,7 +161,7 @@ func pageFail(code, message string) []byte {
 }
 
 // fullAccessHas is what clay.use("full-access") may count on, in a tab and in an
-// app window. An older HTML Clay answers without it, and there a tab has no file
+// app window. An older Hyperclay Desktop answers without it, and there a tab has no file
 // methods and an app window no running().
 var fullAccessHas = map[string]bool{"files": true, "running": true}
 
@@ -273,7 +273,7 @@ func (p *pageScripts) noteRun(path, program string) bool {
 	return notice
 }
 
-// pinned refuses a page with an outside script HTML Clay cannot keep a copy
+// pinned refuses a page with an outside script Hyperclay Desktop cannot keep a copy
 // of, which would run with the page's commands while its site could change it
 // at any time (D-P2.11). fetch keeps the copies too, for an allowed page.
 func (p *pageScripts) pinned(ctx context.Context, page pagecall.Ref, path string, fetch bool) (string, string) {
@@ -347,7 +347,7 @@ func (a *app) downloadedPages(root string) (files []string, complete bool) {
 		if !marked && !a.allowedInSomeFolder(path) {
 			return nil
 		}
-		// A file HTML Clay cannot read (too big, or text it cannot decode)
+		// A file Hyperclay Desktop cannot read (too big, or text it cannot decode)
 		// still runs in a browser, so it counts as if it had code.
 		v, data := a.readTier(path)
 		if v.Tier == tier.Unknown && (v.Code != "" || data == nil) && (marked || a.fromStranger(path, v)) {
@@ -794,10 +794,10 @@ func (p *pageScripts) close() {
 // their workers are gone.
 const closeExitWait = 2 * time.Second
 
-// pageUnpinned lists the page's outside scripts HTML Clay cannot keep a copy
+// pageUnpinned lists the page's outside scripts Hyperclay Desktop cannot keep a copy
 // of: module scripts, import maps, http addresses, and scripts that could not
-// be fetched. It pins what it can first, so the page's next load runs HTML
-// Clay's copies. Scripts at the page's own address are files beside it, so
+// be fetched. It pins what it can first, so the page's next load runs Hyperclay
+// Desktop's copies. Scripts at the page's own address are files beside it, so
 // they never count. ok is false when the page could not be read.
 func (a *app) pageUnpinned(ctx context.Context, path, documentURL string, fetch bool) (unpinned []string, ok bool) {
 	base, err := url.Parse(documentURL)
@@ -808,7 +808,7 @@ func (a *app) pageUnpinned(ctx context.Context, path, documentURL string, fetch 
 	if err != nil {
 		return nil, false
 	}
-	// The page is served with its ClayJS tag pointing at HTML Clay's own copy,
+	// The page is served with its ClayJS tag pointing at Hyperclay Desktop's own copy,
 	// so the check reads the tag the same way (serveHtml's projectServed).
 	if utf8.Valid(data) {
 		if r := clayruntime.ProjectRuntimeHTML(data, clayruntime.Options{

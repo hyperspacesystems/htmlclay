@@ -55,8 +55,8 @@ const (
 	dashboardRefuseEtagRequired  = "etag-required"
 	dashboardRefuseNotRestorable = "not-restorable"
 
-	textVersionStale         = "This HTML file changed since you looked, so HTML Clay didn't restore it."
-	textVersionEtagRequired  = "This restore didn't include which version of the HTML file you saw, so HTML Clay didn't restore it. Try again."
+	textVersionStale         = "This HTML file changed since you looked, so Hyperclay Desktop didn't restore it."
+	textVersionEtagRequired  = "This restore didn't include which version of the HTML file you saw, so Hyperclay Desktop didn't restore it. Try again."
 	textVersionNotRestorable = "This HTML file isn't open or in a trusted folder, so its versions aren't available here. Open the HTML file or trust its folder."
 
 	// dashboardPingEvery is how often the event stream sends a comment line, so a
@@ -403,7 +403,7 @@ func (d *dashboardApp) upload(w http.ResponseWriter, r *http.Request, id string)
 	}
 	for _, fh := range files {
 		if _, ok := validUploadLeaf(fh.Filename); !ok {
-			writeDashboardJSON(w, http.StatusBadRequest, map[string]string{"error": "One of the files has a name HTML Clay cannot use.", "reason": "bad-name"})
+			writeDashboardJSON(w, http.StatusBadRequest, map[string]string{"error": "One of the files has a name Hyperclay Desktop cannot use.", "reason": "bad-name"})
 			return
 		}
 	}
@@ -411,7 +411,7 @@ func (d *dashboardApp) upload(w http.ResponseWriter, r *http.Request, id string)
 	for _, fh := range files {
 		relPath, info, err := folder.writeUpload(parentRel, fh)
 		if err == errBadUploadName {
-			writeDashboardJSON(w, http.StatusBadRequest, map[string]string{"error": "One of the files has a name HTML Clay cannot use.", "reason": "bad-name"})
+			writeDashboardJSON(w, http.StatusBadRequest, map[string]string{"error": "One of the files has a name Hyperclay Desktop cannot use.", "reason": "bad-name"})
 			return
 		}
 		if err != nil {

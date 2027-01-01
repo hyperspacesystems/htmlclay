@@ -1,6 +1,6 @@
 #!/bin/bash
-# A throwaway HTML Clay to drive the Mac shell with: the menu bar icon, the
-# panel, Settings and Make default, on this Mac, while the installed HTML Clay
+# A throwaway Hyperclay Desktop to drive the Mac shell with: the menu bar icon, the
+# panel, Settings and Make default, on this Mac, while the installed Hyperclay Desktop
 # is only ever read.
 #
 # The bundle carries the throwaway id com.htmlclay.ShellCheck and claims one
@@ -9,11 +9,11 @@
 # and never on .htmlclay. It runs on a scratch home and config base, with Open
 # at Login off and an update feed nobody serves. Its program is renamed
 # htmlclay-shellcheck, so System Events, which finds a process by name, can
-# never reach the installed HTML Clay's htmlclay process instead.
+# never reach the installed Hyperclay Desktop's htmlclay process instead.
 #
 # `start` builds and launches it and prints the run folder. Drive it, then
 # `stop <run folder>` quits it, unregisters it, removes its defaults and
-# compares the installed HTML Clay's login item, config, process and the app
+# compares the installed Hyperclay Desktop's login item, config, process and the app
 # that opens .htmlclay with what `start` recorded.
 #
 # Usage: scripts/shell-check.sh start | opener <run folder> | stop <run folder>
@@ -73,7 +73,7 @@ SWIFT
   printf '<!doctype html><title>check</title><p>check</p>\n' >"$CHECK_FILE"
   printf '<!doctype html><title>doc</title><p contenteditable>doc</p>\n' >"$FAKE_HOME/docs/doc.htmlclay"
   state >"$DIR/before.txt"
-  say "the installed HTML Clay before: $(tr '\n' '|' <"$DIR/before.txt")"
+  say "the installed Hyperclay Desktop before: $(tr '\n' '|' <"$DIR/before.txt")"
 
   local port
   port="$(free_port)"
@@ -105,8 +105,8 @@ SWIFT
     plutil -remove "$key" "$plist" 2>/dev/null || true
   done
   plutil -insert HTMLClayDocumentType -string "$TYPE_ID" "$plist"
-  plutil -insert UTExportedTypeDeclarations -json "[{\"UTTypeIdentifier\":\"$TYPE_ID\",\"UTTypeDescription\":\"HTML Clay shell check\",\"UTTypeConformsTo\":[\"public.html\"],\"UTTypeTagSpecification\":{\"public.filename-extension\":[\"htmlclaycheck\"]}}]" "$plist"
-  plutil -insert CFBundleDocumentTypes -json "[{\"CFBundleTypeName\":\"HTML Clay shell check\",\"CFBundleTypeRole\":\"Editor\",\"LSHandlerRank\":\"Alternate\",\"LSItemContentTypes\":[\"$TYPE_ID\"]}]" "$plist"
+  plutil -insert UTExportedTypeDeclarations -json "[{\"UTTypeIdentifier\":\"$TYPE_ID\",\"UTTypeDescription\":\"Hyperclay Desktop shell check\",\"UTTypeConformsTo\":[\"public.html\"],\"UTTypeTagSpecification\":{\"public.filename-extension\":[\"htmlclaycheck\"]}}]" "$plist"
+  plutil -insert CFBundleDocumentTypes -json "[{\"CFBundleTypeName\":\"Hyperclay Desktop shell check\",\"CFBundleTypeRole\":\"Editor\",\"LSHandlerRank\":\"Alternate\",\"LSItemContentTypes\":[\"$TYPE_ID\"]}]" "$plist"
   plutil -insert LSEnvironment -json "{\"HTMLCLAY_CANDIDATE_HOME\":\"$FAKE_HOME\",\"HTMLCLAY_CONFIG_BASE\":\"$FAKE_HOME/Library/Application Support\"}" "$plist" 2>/dev/null ||
     plutil -replace LSEnvironment -json "{\"HTMLCLAY_CANDIDATE_HOME\":\"$FAKE_HOME\",\"HTMLCLAY_CONFIG_BASE\":\"$FAKE_HOME/Library/Application Support\"}" "$plist"
   plutil -lint "$plist" >/dev/null || { say "the Info.plist does not lint"; exit 1; }
@@ -163,11 +163,11 @@ stop() {
   done
   state >"$DIR/after.txt"
   if cmp -s "$DIR/before.txt" "$DIR/after.txt"; then
-    say "the installed HTML Clay is unchanged"
+    say "the installed Hyperclay Desktop is unchanged"
     echo "SHELL CHECK CLEAN"
     return 0
   fi
-  say "the installed HTML Clay changed:"
+  say "the installed Hyperclay Desktop changed:"
   diff "$DIR/before.txt" "$DIR/after.txt" >&2
   echo "SHELL CHECK CHANGED THE INSTALLED APP"
   return 1

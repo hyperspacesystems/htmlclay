@@ -12,7 +12,7 @@ func TestAppBundleFor(t *testing.T) {
 		ok     bool
 	}{
 		{"/Applications/HTMLClay.app/Contents/MacOS/htmlclay", "/Applications/HTMLClay.app", true},
-		{"/Users/x/Apps/HTML Clay.app/Contents/MacOS/htmlclay", "/Users/x/Apps/HTML Clay.app", true},
+		{"/Users/x/Apps/Hyperclay Desktop.app/Contents/MacOS/htmlclay", "/Users/x/Apps/Hyperclay Desktop.app", true},
 		{"/Users/x/go/bin/htmlclay", "", false},
 		{"/Applications/HTMLClay.app/Contents/Resources/htmlclay", "", false},
 		{"/tmp/Contents/MacOS/htmlclay", "", false},

@@ -13,7 +13,7 @@ import (
 
 // Install an app… on the Mac's dashboard asks the Mac app to show its chooser,
 // and a page that names the file itself is refused. Bugs that fail it: the
-// dashboard's install answered "Do this in HTML Clay" on the Mac, as every
+// dashboard's install answered "Do this in Hyperclay Desktop" on the Mac, as every
 // grant from a page is there, or a page installing a path the person never
 // chose.
 func TestMacDashboardInstallAsksTheAppToChoose(t *testing.T) {

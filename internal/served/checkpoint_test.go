@@ -93,7 +93,7 @@ func TestControlCheckpointRender(t *testing.T) {
 		t.Fatalf("page.html = %q, want the admitted file", onDisk)
 	}
 	if want := []string{realOrSame(filepath.Join(dir, "page.html")) + "\x00" + admitted}; !slices.Equal(heard.saved, want) || len(heard.outside) != 0 {
-		t.Fatalf("a committed checkpoint told HTML Clay %+v, want one own save of the admitted file", heard)
+		t.Fatalf("a committed checkpoint told Hyperclay Desktop %+v, want one own save of the admitted file", heard)
 	}
 }
 

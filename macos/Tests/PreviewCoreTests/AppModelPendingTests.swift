@@ -122,7 +122,7 @@ final class AppModelPendingTests: XCTestCase {
         XCTAssertEqual(model.snapshot, initial)
         XCTAssertEqual(host.recorded.count, 2)
         XCTAssertNil(model.pending("prefs.yourName"))
-        XCTAssertEqual(model.note, "HTML Clay restarted before that finished. Try again.")
+        XCTAssertEqual(model.note, "Hyperclay Desktop restarted before that finished. Try again.")
     }
 
     func testSampleHostUnchanged() async {

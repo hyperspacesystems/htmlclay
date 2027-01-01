@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-// While HTML Clay runs it notes a file a browser moves into Downloads (Chrome
+// While Hyperclay Desktop runs it notes a file a browser moves into Downloads (Chrome
 // and Firefox write a .crdownload or .part file and rename it into place), one
 // already there when the watch starts, one in a folder an archive tool moves
 // in, and one written later into a folder made in Downloads, so MarkDigest and

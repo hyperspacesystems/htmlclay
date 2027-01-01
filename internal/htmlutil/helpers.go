@@ -34,7 +34,7 @@ func ReadHelperFolders(data []byte) map[string]string {
 
 // ReadHelperFiles returns, per declared helper name, the program file name its
 // declaration expects (data-program-file), such as "clay-search" for the name
-// "search". It is a bare file name, never a path: HTML Clay looks for it only in
+// "search". It is a bare file name, never a path: Hyperclay Desktop looks for it only in
 // folders the person already keeps programs in. An invalid value is ignored.
 func ReadHelperFiles(data []byte) map[string]string {
 	_, _, files := readHelperDeclarations(data)

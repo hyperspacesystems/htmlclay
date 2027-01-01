@@ -43,14 +43,14 @@ func observeServer(t *testing.T, peer servicePeer) (*httptest.Server, *rootServe
 }
 
 // observeHost is one served root with a service attached, the control root its
-// watcher reports to, and what that root told HTML Clay it heard.
+// watcher reports to, and what that root told Hyperclay Desktop it heard.
 func observeHost(t *testing.T, script *consultScript) (*controlRoot, string, *heardWrites) {
 	t.Helper()
 	_, handler, dir := observeServer(t, consultSavePeer(t, script))
 	return handler.control, dir, hearWrites(handler.control)
 }
 
-// heardWrites records the writes a control root tells HTML Clay about: a
+// heardWrites records the writes a control root tells Hyperclay Desktop about: a
 // page's saves and Local's outside edits.
 type heardWrites struct {
 	framesOnly
@@ -91,8 +91,8 @@ func observePageDocument(t *testing.T) (string, string) {
 }
 
 // TestObserveOutsideNone is an outside edit where the service answers `none`:
-// HTML Clay hears the unheard outside edit once, a second observe of the same
-// bytes is not heard again, and a write HTML Clay made itself is never heard as
+// Hyperclay Desktop hears the unheard outside edit once, a second observe of the same
+// bytes is not heard again, and a write Hyperclay Desktop made itself is never heard as
 // outside.
 func TestObserveOutsideNone(t *testing.T) {
 	consultShortAborts(t)
@@ -158,7 +158,7 @@ func TestObserveOutsideNone(t *testing.T) {
 		t.Fatalf("second observeOutside of same bytes heard %d outside writes, want 1", len(heard.outside))
 	}
 
-	// A write HTML Clay made itself is never heard as an outside edit.
+	// A write Hyperclay Desktop made itself is never heard as an outside edit.
 	status, _, respBody := consultSavePost(t, srv, "page.html", ownSave, map[string]string{
 		"Origin":         srv.URL,
 		"Sec-Fetch-Site": "same-origin",
@@ -201,7 +201,7 @@ func TestObserveOutsideRebase(t *testing.T) {
 
 	host.observeOutside("change", "page.html")
 	if want := []string{realOrSame(filepath.Join(dir, "page.html")) + "\x00" + file}; !slices.Equal(heard.outside, want) || len(heard.saved) != 0 {
-		t.Fatalf("a committed rebase told HTML Clay %+v, want one outside edit of the answered file", heard)
+		t.Fatalf("a committed rebase told Hyperclay Desktop %+v, want one outside edit of the answered file", heard)
 	}
 
 	admit := script.only(t, "/v1/admit").Body

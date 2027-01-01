@@ -1,7 +1,7 @@
 #!/bin/bash
 set -uo pipefail
 
-# Asks the HTML Clay running on this Mac to update itself to VERSION through
+# Asks the Hyperclay Desktop running on this Mac to update itself to VERSION through
 # its own update path (Sparkle, then the same restart as the tray's Restart to
 # Update row), and waits for the new version to serve. Only when the trigger
 # cannot be delivered (the app is not running, or the installed or running
@@ -113,7 +113,7 @@ FROM="$(read_key "$PLIST" CFBundleShortVersionString || true)"
 # open, or start the app with it when nothing is running, so only a bundle that
 # declares the command is ever sent it.
 if [ "$(read_key "$PLIST" HCUpdateNowCommand)" != "1" ]; then
-  fallback "the installed HTML Clay ${FROM:-(none)} predates update-now"
+  fallback "the installed Hyperclay Desktop ${FROM:-(none)} predates update-now"
 fi
 
 OLD_PID="$(lock_pid)"
@@ -145,28 +145,28 @@ while [ $((SECONDS - START)) -lt "$DEADLINE" ]; do
             finish self-updated "" 0
           fi
         fi
-        [ "$ACCEPTED" = true ] || say "HTML Clay accepted the update to v$TARGET"
+        [ "$ACCEPTED" = true ] || say "Hyperclay Desktop accepted the update to v$TARGET"
         ACCEPTED=true ;;
       2|4)
         # Not running, or too old to answer. After an accept this is the
         # restart in progress, so keep waiting.
         if [ "$ACCEPTED" != true ]; then
-          if [ "$CODE" = 2 ]; then fallback "HTML Clay is not running"; fi
-          fallback "the running HTML Clay predates update-now"
+          if [ "$CODE" = 2 ]; then fallback "Hyperclay Desktop is not running"; fi
+          fallback "the running Hyperclay Desktop predates update-now"
         fi ;;
       3)
         # A running app that can answer chose not to update, so a hand install
         # would override it: that is a failure, and the app is left alone.
         REASON="${ANSWER#refused }"
-        if [ "$ACCEPTED" != true ]; then finish failed "HTML Clay refused: $REASON" 1; fi
-        finish failed "HTML Clay accepted the update, then refused: $REASON" 1 ;;
+        if [ "$ACCEPTED" != true ]; then finish failed "Hyperclay Desktop refused: $REASON" 1; fi
+        finish failed "Hyperclay Desktop accepted the update, then refused: $REASON" 1 ;;
       5)
         # Either the person cancelled the restart on screen, which the app
         # remembers until it restarts, or an install is already set up, which
         # a hand install would race. Neither is retried by running this again.
         REASON="${ANSWER#failed }"
         case "$REASON" in
-          *"cancelled on screen"*) finish failed "$REASON; restart HTML Clay or use the tray to update" 1 ;;
+          *"cancelled on screen"*) finish failed "$REASON; restart Hyperclay Desktop or use the tray to update" 1 ;;
           *) finish failed "$REASON" 1 ;;
         esac ;;
       6)
@@ -186,11 +186,11 @@ if [ "$ACCEPTED" = true ]; then
   if [ -n "$OLD_PID" ] && kill -0 "$OLD_PID" 2>/dev/null &&
      [ "$(lock_pid)" = "$OLD_PID" ] &&
      [ "$(read_key "$PLIST" CFBundleShortVersionString)" = "$FROM" ]; then
-    finish failed "HTML Clay accepted the update to v$TARGET and was not serving it after ${DEADLINE}s; v$FROM is still running untouched" 1 true
+    finish failed "Hyperclay Desktop accepted the update to v$TARGET and was not serving it after ${DEADLINE}s; v$FROM is still running untouched" 1 true
   fi
-  finish failed "HTML Clay accepted the update to v$TARGET and was not serving it after ${DEADLINE}s" 1
+  finish failed "Hyperclay Desktop accepted the update to v$TARGET and was not serving it after ${DEADLINE}s" 1
 fi
 if [ "$STARTING" = true ]; then
-  finish failed "HTML Clay was still starting after ${DEADLINE}s and never took the update to v$TARGET" 1 true
+  finish failed "Hyperclay Desktop was still starting after ${DEADLINE}s and never took the update to v$TARGET" 1 true
 fi
-finish failed "no answer from HTML Clay within ${DEADLINE}s" 1
+finish failed "no answer from Hyperclay Desktop within ${DEADLINE}s" 1

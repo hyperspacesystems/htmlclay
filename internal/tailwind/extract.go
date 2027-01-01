@@ -139,7 +139,7 @@ func renameRetry(from, to string) error {
 }
 
 // removeStaleTemps deletes extraction temp files an interrupted run left behind.
-// A fresh one may belong to another HTML Clay extracting right now, so only old
+// A fresh one may belong to another Hyperclay Desktop extracting right now, so only old
 // ones go.
 func removeStaleTemps(dir string, before time.Time) {
 	entries, err := os.ReadDir(dir)

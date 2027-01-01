@@ -52,9 +52,9 @@ func env(m map[string]string) func(string) string {
 	return func(k string) string { return m[k] }
 }
 
-// Nothing listening starts HTML Clay once, then resends through starting
+// Nothing listening starts Hyperclay Desktop once, then resends through starting
 // until ok, with the activation token. Bug that fails it: dropping the started
-// guard, which starts a new HTML Clay on every retry.
+// guard, which starts a new Hyperclay Desktop on every retry.
 func TestForwardAppStartsHTMLClayOnceAndResends(t *testing.T) {
 	shortForward(t)
 	id := htmlfileapps.NewID()
@@ -71,8 +71,8 @@ func TestForwardAppStartsHTMLClayOnceAndResends(t *testing.T) {
 }
 
 // A bad id sends nothing; a token with a space is left out; unknown and an old
-// HTML Clay end at once. Bug that fails it: sending the id unchecked, so a
-// desktop file can make HTML Clay parse anything.
+// Hyperclay Desktop end at once. Bug that fails it: sending the id unchecked, so a
+// desktop file can make Hyperclay Desktop parse anything.
 func TestForwardAppChecksWhatItSends(t *testing.T) {
 	shortForward(t)
 	si := &fakeInstance{}
@@ -91,7 +91,7 @@ func TestForwardAppChecksWhatItSends(t *testing.T) {
 	}
 }
 
-// HTML Clay that never comes up ends the forwarder. Bug that fails it: no
+// Hyperclay Desktop that never comes up ends the forwarder. Bug that fails it: no
 // deadline, so a desktop launcher hangs forever.
 func TestForwardAppGivesUp(t *testing.T) {
 	shortForward(t)
@@ -120,11 +120,11 @@ func TestInTrashRecognizesLinuxTrash(t *testing.T) {
 	}
 }
 
-// From an AppImage, a shortcut clicked while HTML Clay is closed starts the
+// From an AppImage, a shortcut clicked while Hyperclay Desktop is closed starts the
 // AppImage file, not the binary inside its mount, which goes away when this
 // forwarder exits. Bug that fails it: starting the running binary as it is.
 func TestStartHostForAppStartsTheAppImage(t *testing.T) {
-	appImage := filepath.Join(t.TempDir(), "HTML Clay.AppImage")
+	appImage := filepath.Join(t.TempDir(), "Hyperclay Desktop.AppImage")
 	if err := os.WriteFile(appImage, []byte("ELF"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -146,7 +146,7 @@ func TestStartHostForAppStartsTheAppImage(t *testing.T) {
 }
 
 // runningFolder is the folder of the test binary, links resolved: what $APPDIR
-// names when HTML Clay runs from an AppImage.
+// names when Hyperclay Desktop runs from an AppImage.
 func runningFolder(t *testing.T) string {
 	t.Helper()
 	exe, err := os.Executable()

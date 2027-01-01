@@ -126,7 +126,7 @@ for arg in "$@"; do
       echo "  --patch        Patch version bump (bug fixes)"
       echo "  --version=     Release exactly this version, e.g. --version=1.9.0"
       echo "  --resume       Finish the release already in the source, without bumping"
-      echo "  --no-install   Do not update the HTML Clay on this Mac (Step 6)"
+      echo "  --no-install   Do not update the Hyperclay Desktop on this Mac (Step 6)"
       echo ""
       echo "If no option is provided, defaults to --patch."
       exit 0
@@ -550,7 +550,7 @@ section "Step 6: Update Locally"
 if [ "$NO_INSTALL" = true ]; then
   info "Skipping the local update (--no-install)"
 elif bash scripts/update-canary.sh "${NEW_VERSION}"; then
-  success "HTML Clay on this Mac updated itself to v${NEW_VERSION}"
+  success "Hyperclay Desktop on this Mac updated itself to v${NEW_VERSION}"
 else
   CANARY_EXIT=$?
   if [ "$CANARY_EXIT" -eq 10 ]; then

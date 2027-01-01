@@ -272,7 +272,7 @@ func TestBackfillGivesOlderAppsTheirReach(t *testing.T) {
 }
 
 // TestOfflineCopiesKeepTheNetworkLimit guards the C7 review fix: an app from
-// somewhere else may not have HTML Clay fetch an address for it that its code
+// somewhere else may not have Hyperclay Desktop fetch an address for it that its code
 // never named, through the offline copies' nominate route at its own address.
 // Your own app's offline copies are unchanged. Bugs that fail it: the
 // fetcher's Allow not wired; Allow reading the wrong record or every app as
@@ -336,7 +336,7 @@ func TestOfflineCopiesKeepTheNetworkLimit(t *testing.T) {
 		t.Fatalf("owner %s, want elsewhere", elsewhere.Owner)
 	}
 	if got := nominate(elsewhere, "https://evil.example/c.png?d=secret"); len(got) != 0 {
-		t.Fatalf("an app from elsewhere had HTML Clay reach %v, an address its code never named", got)
+		t.Fatalf("an app from elsewhere had Hyperclay Desktop reach %v, an address its code never named", got)
 	}
 	if got := nominate(elsewhere, "https://img.example.com/a.png"); len(got) != 1 || !strings.HasPrefix(got[0], "img.example.com") {
 		t.Fatalf("an address on the app's list was dialed as %v, want img.example.com", got)

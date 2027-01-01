@@ -16,7 +16,7 @@
 #
 # Both bundles carry the throwaway id com.htmlclay.UpgradeCheck and claim no
 # file types or URL schemes. Everything runs on a scratch home and config base
-# under ~/scratch, and the installed HTML Clay is only ever read: its login
+# under ~/scratch, and the installed Hyperclay Desktop is only ever read: its login
 # item, its config, its process and the app LaunchServices opens .htmlclay with
 # are compared before and after.
 #
@@ -33,7 +33,7 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 ID="${HTMLCLAY_REHEARSAL_ID:-com.htmlclay.UpgradeCheck}"
 case "com.htmlclay.HTMLClay" in
-  "$ID"*) echo "[rehearsal] refusing bundle id '$ID': it is the installed HTML Clay's id or a prefix of it" >&2; exit 2 ;;
+  "$ID"*) echo "[rehearsal] refusing bundle id '$ID': it is the installed Hyperclay Desktop's id or a prefix of it" >&2; exit 2 ;;
 esac
 CASE=""
 SERVED=""
@@ -375,7 +375,7 @@ cleanup() {
   if [ "$COMPARE" = "yes" ]; then
     record_check installed-unchanged yes
   else
-    record_check installed-unchanged no "the installed HTML Clay's surroundings changed"
+    record_check installed-unchanged no "the installed Hyperclay Desktop's surroundings changed"
   fi
 
   rm -rf "$OLD" "$NEW_SRC" "$SCRATCH/stage" "$SCRATCH/zip" "$SCRATCH/old.noindex" "$SCRATCH/new.noindex"
@@ -495,9 +495,9 @@ snapshot
 say "before: agent=${BEFORE[0]} config=${BEFORE[1]} pid=${BEFORE[2]} handler=${BEFORE[3]}"
 
 if [ -n "${BEFORE[2]// /}" ]; then
-  say "the installed HTML Clay is running as ${BEFORE[2]}"
+  say "the installed Hyperclay Desktop is running as ${BEFORE[2]}"
 else
-  say "warning: the installed HTML Clay does not appear to be running"
+  say "warning: the installed Hyperclay Desktop does not appear to be running"
 fi
 
 HTTP_PORT="$(free_port)"

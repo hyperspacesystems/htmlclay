@@ -3,7 +3,7 @@ import Foundation
 /// The answer strings the host knows, so no view writes them as text.
 public enum RequestAnswer {
     public static let deny = "deny"
-    /// The warning's own "Don't allow", which HTML Clay remembers. A plain deny
+    /// The warning's own "Don't allow", which Hyperclay Desktop remembers. A plain deny
     /// is also what a closed or stopped question answers, so it never is.
     public static let denyDocument = "deny-document"
     public static let allowOnce = "allow-once"
@@ -423,7 +423,7 @@ public enum RequestControls {
         return cleanText(raw)
     }
 
-    /// Why HTML Clay cannot vouch for an unknown document, from the reason the
+    /// Why Hyperclay Desktop cannot vouch for an unknown document, from the reason the
     /// host sends in detail.
     public static func unknownReason(_ request: ProgramRequest) -> String {
         switch request.detail {

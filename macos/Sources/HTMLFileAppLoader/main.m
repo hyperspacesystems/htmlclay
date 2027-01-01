@@ -11,24 +11,24 @@ static void tellPerson(int32_t status) {
     NSString *title, *message;
     switch (status) {
     case HFAHostMissing:
-        title = [NSString stringWithFormat:@"%@ needs HTML Clay", name];
-        message = [NSString stringWithFormat:@"Install HTML Clay in your Applications folder, then open %@ again.", name];
+        title = [NSString stringWithFormat:@"%@ needs Hyperclay Desktop", name];
+        message = [NSString stringWithFormat:@"Install Hyperclay Desktop in your Applications folder, then open %@ again.", name];
         break;
     case HFABundleRefused:
     case HFAAppJSONUnreadable:
-        title = [NSString stringWithFormat:@"%@ was changed after HTML Clay installed it", name];
-        message = @"Open HTML Clay and install this app again from its HTML file.";
+        title = [NSString stringWithFormat:@"%@ was changed after Hyperclay Desktop installed it", name];
+        message = @"Open Hyperclay Desktop and install this app again from its HTML file.";
         break;
     default:
         title = [NSString stringWithFormat:@"%@ can't open", name];
-        message = @"HTML Clay is damaged or couldn't be verified. Install HTML Clay again from htmlclay.com.";
+        message = @"Hyperclay Desktop is damaged or couldn't be verified. Install Hyperclay Desktop again from htmlclay.com.";
         break;
     }
     BOOL download = status != HFABundleRefused && status != HFAAppJSONUnreadable;
     CFOptionFlags answer = kCFUserNotificationCancelResponse;
     SInt32 shown = CFUserNotificationDisplayAlert(0, kCFUserNotificationStopAlertLevel, NULL, NULL, NULL,
                                    (__bridge CFStringRef)title, (__bridge CFStringRef)message,
-                                   download ? CFSTR("Get HTML Clay") : NULL, download ? CFSTR("Not Now") : NULL, NULL, &answer);
+                                   download ? CFSTR("Get Hyperclay Desktop") : NULL, download ? CFSTR("Not Now") : NULL, NULL, &answer);
     if (download && shown == 0 && (answer & 0x3) == kCFUserNotificationDefaultResponse) {
         LSOpenCFURLRef((__bridge CFURLRef)[NSURL URLWithString:@"https://htmlclay.com"], NULL);
     }

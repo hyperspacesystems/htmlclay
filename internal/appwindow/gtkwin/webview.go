@@ -46,7 +46,7 @@ func (d *Driver) newView(s winapi.Spec) error {
 		return errors.New("gtkwin: WebKit made no web view")
 	}
 	settings := wkGetSettings(d.view)
-	// The back and forward cache would show a page HTML Clay did not serve
+	// The back and forward cache would show a page Hyperclay Desktop did not serve
 	// for this load; the bridge's committed check is the second guard.
 	wkSettingsSetEnablePageCache(settings, false)
 	name, version, _ := strings.Cut(s.UserAgent, "/")

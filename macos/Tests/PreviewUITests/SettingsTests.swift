@@ -325,13 +325,13 @@ final class SettingsTests: XCTestCase {
         ]
         base.installedApps = [
             InstalledApp(id: "app-1", name: "Daily Notes", path: "~/Notes/daily.htmlclay",
-                         origin: "mine", launcher: "~/Applications/HTML Clay Apps/Daily Notes.app",
+                         origin: "mine", launcher: "~/Applications/Hyperclay Desktop Apps/Daily Notes.app",
                          owner: "yours"),
         ]
         // Enough apps, and commands below, that both screens are taller than the window's least height, so a new row shows in their size.
         base.installedApps += (2...6).map {
             InstalledApp(id: "app-\($0)", name: "Notes \($0)", path: "~/Notes/\($0).htmlclay",
-                         origin: "mine", launcher: "~/Applications/HTML Clay Apps/Notes \($0).app",
+                         origin: "mine", launcher: "~/Applications/Hyperclay Desktop Apps/Notes \($0).app",
                          owner: "yours")
         }
         XCTAssertGreaterThanOrEqual(paneSize(base).width, 840)

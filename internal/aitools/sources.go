@@ -181,11 +181,11 @@ func gitError(ctx context.Context, folder string, err error) error {
 	var refused *gitread.Refused
 	switch {
 	case errors.As(err, &unsupported):
-		return fail(CodeSourceUnsupported, fmt.Sprintf("This repository uses %s, which HTML Clay cannot read.", unsupported.Feature))
+		return fail(CodeSourceUnsupported, fmt.Sprintf("This repository uses %s, which Hyperclay Desktop cannot read.", unsupported.Feature))
 	case errors.Is(err, gitread.ErrIncomplete):
-		return fail(CodeSourceUnsupported, "This repository is missing commits HTML Clay needs, as a shallow clone is. Fetch its full history, then try again.")
+		return fail(CodeSourceUnsupported, "This repository is missing commits Hyperclay Desktop needs, as a shallow clone is. Fetch its full history, then try again.")
 	case errors.As(err, &refused):
-		return fail(CodeSourceRefused, fmt.Sprintf("The agent asked for the %s %q, which HTML Clay does not read.", refused.What, refused.Value))
+		return fail(CodeSourceRefused, fmt.Sprintf("The agent asked for the %s %q, which Hyperclay Desktop does not read.", refused.What, refused.Value))
 	case errors.Is(err, gitread.ErrUnknownRef):
 		return fail(CodeSourceRefused, "The agent named a branch or commit that does not exist in this folder.")
 	case errors.Is(err, gitread.ErrNoMergeBase):
@@ -197,7 +197,7 @@ func gitError(ctx context.Context, folder string, err error) error {
 	case errors.Is(err, fs.ErrNotExist):
 		return folderMissing(folder)
 	}
-	return fail(CodeSourceRefused, "HTML Clay could not read that git range: "+err.Error())
+	return fail(CodeSourceRefused, "Hyperclay Desktop could not read that git range: "+err.Error())
 }
 
 func fileSource(folder string, ref SourceRef) (Source, []byte, error) {
@@ -207,11 +207,11 @@ func fileSource(folder string, ref SourceRef) (Source, []byte, error) {
 	}
 	name = path.Clean(name)
 	if hasDotPart(name) {
-		return Source{}, nil, fail(CodeSourceRefused, fmt.Sprintf("The agent asked for %q, and HTML Clay blocks files and folders starting with a dot.", ref.Path))
+		return Source{}, nil, fail(CodeSourceRefused, fmt.Sprintf("The agent asked for %q, and Hyperclay Desktop blocks files and folders starting with a dot.", ref.Path))
 	}
 	if real, err := filepath.EvalSymlinks(filepath.Join(folder, filepath.FromSlash(name))); err == nil {
 		if rel, err := filepath.Rel(folder, real); err != nil || hasDotPart(rel) {
-			return Source{}, nil, fail(CodeSourceRefused, fmt.Sprintf("The agent asked for %q, and HTML Clay blocks files and folders starting with a dot.", ref.Path))
+			return Source{}, nil, fail(CodeSourceRefused, fmt.Sprintf("The agent asked for %q, and Hyperclay Desktop blocks files and folders starting with a dot.", ref.Path))
 		}
 	}
 	root, err := os.OpenRoot(folder)
@@ -224,7 +224,7 @@ func fileSource(folder string, ref SourceRef) (Source, []byte, error) {
 		if errors.Is(err, fs.ErrNotExist) {
 			return Source{}, nil, fail(CodeSourceRefused, fmt.Sprintf("The agent named %q, which does not exist in the folder.", name))
 		}
-		return Source{}, nil, fail(CodeSourceRefused, fmt.Sprintf("The agent asked for %q, which is not a file HTML Clay may read inside the folder.", name))
+		return Source{}, nil, fail(CodeSourceRefused, fmt.Sprintf("The agent asked for %q, which is not a file Hyperclay Desktop may read inside the folder.", name))
 	}
 	defer f.Close()
 	if info, err := f.Stat(); err != nil || !info.Mode().IsRegular() {
@@ -236,7 +236,7 @@ func fileSource(folder string, ref SourceRef) (Source, []byte, error) {
 	}
 	text, end, truncated, err := readLines(io.LimitReader(f, maxFileScan), first, last)
 	if err != nil {
-		return Source{}, nil, fail(CodeSourceRefused, fmt.Sprintf("HTML Clay could not read %q.", name))
+		return Source{}, nil, fail(CodeSourceRefused, fmt.Sprintf("Hyperclay Desktop could not read %q.", name))
 	}
 	return Source{Path: name, Lines: []int{first, end}, Truncated: truncated}, text, nil
 }
@@ -279,7 +279,7 @@ func readLines(r io.Reader, first, last int) ([]byte, int, bool, error) {
 }
 
 func folderMissing(folder string) *Error {
-	return fail(CodeFolderMissing, fmt.Sprintf("HTML Clay cannot find the folder %s. It may have been moved or renamed.", baseName(folder)))
+	return fail(CodeFolderMissing, fmt.Sprintf("Hyperclay Desktop cannot find the folder %s. It may have been moved or renamed.", baseName(folder)))
 }
 
 func baseName(folder string) string {

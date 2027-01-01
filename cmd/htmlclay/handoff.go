@@ -344,7 +344,7 @@ func (a *app) restoreHandoffFiles(s *site, entry updateHandoffSite, from string)
 		// MatchDirIdentity, not equality: macOS renumbers a volume's device at each
 		// mount, and the same file must still pass after a reboot. If an atomic
 		// save replaced the inode right before a crash or rollback, matching the
-		// newest version HTML Clay itself saved proves it is still our file.
+		// newest version Hyperclay Desktop itself saved proves it is still our file.
 		if !a.matchesFileIdentity(f.Path, f.Identity) {
 			a.rt.logger.Printf("%s: %s is not the file the tab opened (identity changed or not recorded); skipping it", from, f.Path)
 			continue

@@ -107,9 +107,9 @@ function renderHeader(activePath) {
   const markUrl = versionedUrl('/assets/htmlclay-mark.svg');
   return `  <header class="site-header">
     <nav class="sitenav" aria-label="Primary">
-      <a class="brand" href="/"${cur('/')} aria-label="HTML Clay home">
+      <a class="brand" href="/"${cur('/')} aria-label="Hyperclay Desktop home">
         <img src="${markUrl}" alt="" width="27" height="30">
-        <span>HTML Clay</span>
+        <span>Hyperclay Desktop</span>
       </a>
       <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-navlinks"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>Menu</button>
       <div class="navlinks" id="site-navlinks">
@@ -118,7 +118,7 @@ function renderHeader(activePath) {
         <a href="/security/"${cur('/security/')}>Security</a>
         <a href="/docs/">Docs</a>
         <a href="/changelog"${cur('/changelog')}>Changelog</a>
-        <a class="github-clay" href="https://github.com/hyperspacesystems/htmlclay" target="_blank" rel="noopener" aria-label="View HTML Clay source on GitHub"><span class="github-bracket" aria-hidden="true">&lt;</span><span class="github-mascot" aria-hidden="true"><svg viewBox="0 0 16 16" focusable="false"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></span><span class="github-word" aria-hidden="true">source</span><span class="github-bracket github-close" aria-hidden="true">/&gt;</span></a>
+        <a class="github-clay" href="https://github.com/hyperspacesystems/htmlclay" target="_blank" rel="noopener" aria-label="View Hyperclay Desktop source on GitHub"><span class="github-bracket" aria-hidden="true">&lt;</span><span class="github-mascot" aria-hidden="true"><svg viewBox="0 0 16 16" focusable="false"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></span><span class="github-word" aria-hidden="true">source</span><span class="github-bracket github-close" aria-hidden="true">/&gt;</span></a>
       </div>
       <a class="nav-cta" href="/download/"${cur('/download/')}>Download</a>
     </nav>
@@ -152,7 +152,7 @@ function renderFooter(isHome, isGuide = false) {
       <div class="footer-top">
         <a class="footer-brand" href="/">
           <img src="${markUrl}" alt="" width="27" height="30">
-          <span>HTML Clay</span>
+          <span>Hyperclay Desktop</span>
         </a>
         <p class="footer-tagline">Software in a single HTML file, yours to keep and modify.</p>
       </div>

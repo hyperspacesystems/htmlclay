@@ -38,7 +38,7 @@ const (
 	documentDialogLead    = "If you allow it, this page can:"
 	documentDialogFolder  = "Read and change every file in"
 	documentDialogNet     = "Send what it reads to any website"
-	documentDialogHolds   = "HTML Clay remembers your choice until this file's code changes."
+	documentDialogHolds   = "Hyperclay Desktop remembers your choice until this file's code changes."
 	teamCodeDialogTitle   = "Let %s run its new code?"
 	teamCodeDialogMessage = "This HTML file is in %s, a team folder, and its code changed since you last allowed it. Allowing holds until its code changes again."
 )
@@ -88,7 +88,7 @@ func (a *app) tierStore() *tier.Store {
 	return a.core.tiers
 }
 
-// tierOf decides who vouches for document's code. The first time HTML Clay
+// tierOf decides who vouches for document's code. The first time Hyperclay Desktop
 // sees a document it records whether the file carried a download mark, before
 // a save of its own could change the file.
 func (a *app) tierOf(document string) tier.Verdict {
@@ -133,7 +133,7 @@ func (a *app) readTier(document string) (v tier.Verdict, data []byte) {
 		}
 	}
 	// Developer mode acts through the first sight only: turning it on later
-	// does not adopt documents HTML Clay already saw.
+	// does not adopt documents Hyperclay Desktop already saw.
 	in.Developer = seen.Developer
 	return store.Of(in), data
 }
@@ -194,7 +194,7 @@ func (a *app) trustDocument(document string, how string) error {
 	path := closedPath(document)
 	store := a.tierStore()
 	if store == nil {
-		return fmt.Errorf("HTML Clay has no settings folder to record this in")
+		return fmt.Errorf("Hyperclay Desktop has no settings folder to record this in")
 	}
 	set, readable := a.codeSetOf(path)
 	seen, _ := store.Seen(path)
@@ -207,7 +207,7 @@ func (a *app) trustDocument(document string, how string) error {
 	return store.TrustCodeViaPath(set.Hash, path, how)
 }
 
-// recordMadeDocument records a document HTML Clay itself wrote as the person's
+// recordMadeDocument records a document Hyperclay Desktop itself wrote as the person's
 // own at its path. Its code is not trusted everywhere: a starter template's
 // code is not only the person's, and every page without a script shares the
 // same empty code set.
@@ -215,7 +215,7 @@ func (a *app) recordMadeDocument(document, how string) error {
 	path := closedPath(document)
 	store := a.tierStore()
 	if store == nil {
-		return fmt.Errorf("HTML Clay has no settings folder to record this in")
+		return fmt.Errorf("Hyperclay Desktop has no settings folder to record this in")
 	}
 	marked := platform.FileDownloadMark(path)
 	if seen, ok := store.Seen(path); ok && seen.Downloaded {
@@ -476,7 +476,7 @@ func (a *app) settleRefusedDocument(path string) {
 func (a *app) allowDocument(path, code, folder string) error {
 	store := a.tierStore()
 	if store == nil {
-		return fmt.Errorf("HTML Clay has no settings folder to record this in")
+		return fmt.Errorf("Hyperclay Desktop has no settings folder to record this in")
 	}
 	if err := store.Allow(path, code, folder); err != nil {
 		return err
@@ -488,7 +488,7 @@ func (a *app) allowDocument(path, code, folder string) error {
 func (a *app) denyDocument(path string) error {
 	store := a.tierStore()
 	if store == nil {
-		return fmt.Errorf("HTML Clay has no settings folder to record this in")
+		return fmt.Errorf("Hyperclay Desktop has no settings folder to record this in")
 	}
 	if err := store.Deny(path); err != nil {
 		return err
@@ -516,7 +516,7 @@ func (a *app) allowTeamCode(document string, v tier.Verdict) {
 }
 
 // documentAsk is the question: for the warning, the document, the folder it
-// could reach, and why HTML Clay cannot vouch for it; for a team document, the
+// could reach, and why Hyperclay Desktop cannot vouch for it; for a team document, the
 // program that asked.
 func (a *app) documentAsk(path, program string, v tier.Verdict) confirm.Ask {
 	folder := filepath.Dir(path)
@@ -569,14 +569,14 @@ func unknownDocumentAnswers(goos string) []string {
 }
 
 // claimable is a file This File Is Mine may make the person's own: one nobody
-// vouches for, with code HTML Clay could read, outside a team folder. A signed
+// vouches for, with code Hyperclay Desktop could read, outside a team folder. A signed
 // file keeps its signature's verdict and a team file stays the team's, because
 // a path the person trusts outranks neither (internal/tier.Of).
 func (a *app) claimable(path string, v tier.Verdict) bool {
 	return v.Tier == tier.Unknown && v.Code != "" && a.scopeOf(closedPath(path)).Kind == config.ScopeLocal
 }
 
-// claimAskable reports whether HTML Clay can ask This File Is Mine about the
+// claimAskable reports whether Hyperclay Desktop can ask This File Is Mine about the
 // file at path now: it can read the file, the file may be claimed where it is,
 // and something can show the question.
 func (a *app) claimAskable(path string) bool {
@@ -635,7 +635,7 @@ func (a *app) askClaim(ctx context.Context, path string) bool { return a.askClai
 func (a *app) claimDocument(path string) error {
 	store := a.tierStore()
 	if store == nil {
-		return fmt.Errorf("HTML Clay has no settings folder to record this in")
+		return fmt.Errorf("Hyperclay Desktop has no settings folder to record this in")
 	}
 	path = closedPath(path)
 	seen, _ := store.Seen(path)
@@ -723,7 +723,7 @@ func (d documentDialog) Ask(_ context.Context, ask confirm.Ask) (confirm.Reply, 
 
 func (documentDialog) Close(string) {}
 
-// unknownDocumentMessage is the warning's body as short lines: why HTML Clay
+// unknownDocumentMessage is the warning's body as short lines: why Hyperclay Desktop
 // cannot vouch for the file, what allowing it lets the page do, and how long
 // the answer holds. The two things the page could do are item lines: icon rows
 // in the Windows dialog, bullets in the macOS and Linux ones.
@@ -742,7 +742,7 @@ func unknownDocumentMessage(reason, folder string) string {
 	return strings.Join(lines, "\n")
 }
 
-// unknownDocumentReason is the line that says why HTML Clay cannot vouch for
+// unknownDocumentReason is the line that says why Hyperclay Desktop cannot vouch for
 // the file, the same line the Mac app and the dashboard show.
 func unknownDocumentReason(reason string) string {
 	switch reason {
@@ -751,7 +751,7 @@ func unknownDocumentReason(reason string) string {
 	case tier.ReasonBrokenSignature:
 		return "This file's signature does not match its code."
 	default:
-		return "HTML Clay has no record of where this file came from."
+		return "Hyperclay Desktop has no record of where this file came from."
 	}
 }
 

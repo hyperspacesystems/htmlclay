@@ -39,7 +39,7 @@ type config struct {
 	// onPageLoad hears about a document that answered a top-level page load.
 	onPageLoad func(rootID, rel string)
 	// onUnsavedReport hears a tab say whether its document holds unsaved edits.
-	// inApp is a tab inside an HTML Clay app window.
+	// inApp is a tab inside a Hyperclay Desktop app window.
 	onUnsavedReport func(absPath, tab string, seq int64, unsaved, frozen, inApp bool)
 	// heldCopy is Options.HeldCopy.
 	heldCopy        func(rootID, rel string) (string, bool)

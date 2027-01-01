@@ -46,7 +46,7 @@ type controlRoot struct {
 	watcher         *rootWatcher
 	wirePolicy      wire.Policy
 	onExternalWrite func(absPath string, data []byte)
-	// heardOf holds the etag of the outside edit that HTML Clay's app heard of itself, by file path.
+	// heardOf holds the etag of the outside edit that Hyperclay Desktop's app heard of itself, by file path.
 	heardOf sync.Map
 }
 
@@ -129,7 +129,7 @@ func (r *controlRoot) rememberPage(rel string) {
 	}
 }
 
-// noteHeard remembers bytes of a page that HTML Clay's app heard of itself. The open tabs are still told of them.
+// noteHeard remembers bytes of a page that Hyperclay Desktop's app heard of itself. The open tabs are still told of them.
 func (r *controlRoot) noteHeard(rel string, stored []byte) {
 	if r.commit == nil {
 		return
@@ -144,7 +144,7 @@ func (r *controlRoot) noteHeard(rel string, stored []byte) {
 }
 
 // observeOutside runs the service's observer on what the watcher saw, and
-// tells HTML Clay about a rebase it committed.
+// tells Hyperclay Desktop about a rebase it committed.
 func (r *controlRoot) observeOutside(event, rel string) {
 	if filePath, stored := r.commit.observeOutside(event, rel); filePath != "" {
 		r.heard("external-rebase", filePath, stored)
@@ -182,7 +182,7 @@ func (r *controlRoot) observeOutside(event, rel string) {
 	}
 }
 
-// heard tells HTML Clay's app records about one committed write of kind: a
+// heard tells Hyperclay Desktop's app records about one committed write of kind: a
 // page's save is an own save, and Local's download, rebase and restores are
 // outside edits.
 func (r *controlRoot) heard(kind, filePath string, stored any) {

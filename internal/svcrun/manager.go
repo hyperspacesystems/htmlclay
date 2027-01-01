@@ -39,7 +39,7 @@ const (
 type Config struct {
 	NodePath   string
 	ScriptPath string
-	// OnPowerCall brokers one call of a power into HTML Clay.
+	// OnPowerCall brokers one call of a power into Hyperclay Desktop.
 	OnPowerCall func(ctx context.Context, serviceID string, call PowerCall) PowerReply
 	// OnStateChange is called, outside every lock, when a service's state moves.
 	OnStateChange func(serviceID string, st State)
@@ -54,7 +54,7 @@ type Config struct {
 	StartTimeout            time.Duration
 }
 
-// Manager runs the service workers of one HTML Clay process.
+// Manager runs the service workers of one Hyperclay Desktop process.
 type Manager struct {
 	cfg Config
 
@@ -330,12 +330,12 @@ func (m *Manager) ensure(ctx context.Context, spec Spec) (*worker, error) {
 		m.mu.Lock()
 		if m.closed {
 			m.mu.Unlock()
-			return nil, &ServiceError{Code: CodeHostStopped, Message: "HTML Clay is shutting down."}
+			return nil, &ServiceError{Code: CodeHostStopped, Message: "Hyperclay Desktop is shutting down."}
 		}
 		st := m.stateLocked(spec)
 		if st.failed {
 			m.mu.Unlock()
-			return nil, &ServiceError{Code: CodeFailed, Message: "This service stopped after crashing too many times. Restart it in HTML Clay Settings."}
+			return nil, &ServiceError{Code: CodeFailed, Message: "This service stopped after crashing too many times. Restart it in Hyperclay Desktop Settings."}
 		}
 		w := m.workers[spec.ID]
 		if w != nil {
@@ -508,7 +508,7 @@ func (w *worker) start(ctx context.Context) error {
 	m.mu.Lock()
 	if m.closed {
 		m.mu.Unlock()
-		return w.failed(&ServiceError{Code: CodeHostStopped, Message: "HTML Clay is shutting down."})
+		return w.failed(&ServiceError{Code: CodeHostStopped, Message: "Hyperclay Desktop is shutting down."})
 	}
 	wgTracked := true
 	m.wg.Add(1)
@@ -797,7 +797,7 @@ func (w *worker) read(out io.Reader) {
 			if errors.Is(err, errLineTooLong) {
 				w.mu.Lock()
 				w.tooLarge = true
-				w.lastError = "The service sent a reply larger than HTML Clay accepts."
+				w.lastError = "The service sent a reply larger than Hyperclay Desktop accepts."
 				cmd := w.cmd
 				w.mu.Unlock()
 				if cmd != nil {
@@ -910,7 +910,7 @@ func (w *worker) finish(c *call, r callResult) {
 	}
 }
 
-// powerCall brokereds one power call to HTML Clay on its own goroutine.
+// powerCall brokereds one power call to Hyperclay Desktop on its own goroutine.
 func (w *worker) powerCall(msg message) {
 	ctx, cancel := context.WithCancel(context.Background())
 	w.mu.Lock()
@@ -1049,7 +1049,7 @@ func (w *worker) reap() {
 	failMsg := "The service stopped unexpectedly."
 	if tooLarge {
 		failCode = CodeTooLarge
-		failMsg = "The service sent a reply larger than HTML Clay accepts."
+		failMsg = "The service sent a reply larger than Hyperclay Desktop accepts."
 	} else if stopping != "" {
 		failCode = stopping
 		failMsg = "The service stopped."

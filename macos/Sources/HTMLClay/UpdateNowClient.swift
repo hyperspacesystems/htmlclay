@@ -11,7 +11,7 @@ enum UpdateNowClient {
         let own = Bundle.main.bundlePath
         let running = NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "")
         guard running.contains(where: { $0.bundleURL.map { UpdateNowWire.samePath($0.path, own) } ?? false }) else {
-            FileHandle.standardError.write(Data("htmlclay update-now: HTML Clay is not running\n".utf8))
+            FileHandle.standardError.write(Data("htmlclay update-now: Hyperclay Desktop is not running\n".utf8))
             return UpdateNowWire.exitNotRunning
         }
         let reply = UpdateNowWire.replyPrefix + UUID().uuidString
@@ -29,7 +29,7 @@ enum UpdateNowClient {
         }
         center.removeObserver(observer)
         guard let line = answer.line else {
-            print("refused the running HTML Clay predates update-now")
+            print("refused the running Hyperclay Desktop predates update-now")
             return UpdateNowWire.exitTooOld
         }
         print(line)

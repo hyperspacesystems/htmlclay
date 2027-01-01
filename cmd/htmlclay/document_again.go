@@ -22,7 +22,7 @@ func (a *app) clearDocumentDeny(document string) error {
 	path := closedPath(document)
 	store := a.tierStore()
 	if store == nil {
-		return fmt.Errorf("HTML Clay has no settings folder to record this in")
+		return fmt.Errorf("Hyperclay Desktop has no settings folder to record this in")
 	}
 	if err := store.ClearDeny(path); err != nil {
 		return err

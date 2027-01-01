@@ -17,7 +17,7 @@ import (
 // MarkDigest names the download mark the operating system put on path, or is
 // empty when path carries none: macOS's com.apple.quarantine when its flags say
 // downloaded, Windows' Zone.Identifier with an internet zone, and on Linux the
-// user.xdg.origin.url attribute with an internet origin or, while HTML Clay
+// user.xdg.origin.url attribute with an internet origin or, while Hyperclay Desktop
 // notes the Downloads folder, the file's first sight there. A save that keeps
 // the mark (KeepDownloadMark) keeps the digest, and so does an edit in place; a
 // fresh download gets a new one. It never reads the modification time.
@@ -29,7 +29,7 @@ func MarkDigest(path string) (string, error) {
 // download attribute (macOS quarantine with the download bit, Windows
 // Zone.Identifier for the internet, or Linux user.xdg.origin.url with an
 // internet origin), without consulting the Linux Downloads-folder first-sight
-// table. Used for files HTML Clay itself created, which are not downloads even
+// table. Used for files Hyperclay Desktop itself created, which are not downloads even
 // when saved inside ~/Downloads on Linux.
 func FileDownloadMark(path string) bool {
 	mark, err := fileMarkDigest(path)
@@ -39,7 +39,7 @@ func FileDownloadMark(path string) bool {
 // LocalSaveMark reports whether path carries a mark that says a program on
 // this computer saved it: on the Mac, a quarantine record whose flags lack the
 // download bit 0x0001, which Preview and other sandboxed apps put on their own
-// saves. HTML Clay 2.0 counted any quarantine record as a download when it
+// saves. Hyperclay Desktop 2.0 counted any quarantine record as a download when it
 // first saw a file, and this mark overrules that first sight. It is false on
 // other systems.
 func LocalSaveMark(path string) bool {

@@ -3,7 +3,7 @@ import AppKit
 /// What the window library answers the loader in an installed app's bundle.
 enum Entry {
     /// The oldest loader this library runs under. A loader older than this
-    /// gets loaderTooOld, and HTML Clay rebuilds its bundle at its next start.
+    /// gets loaderTooOld, and Hyperclay Desktop rebuilds its bundle at its next start.
     static let minimumLoader: Int32 = 1
     static let loaderTooOld: Int32 = 3
 

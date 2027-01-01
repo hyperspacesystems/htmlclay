@@ -26,7 +26,7 @@ const mutexName = `Local\htmlclay-single-instance`
 // keeps the name every released version uses, so 1.x and 2.0 exclude each
 // other and an update restart hands over cleanly. Any other folder (a test, a
 // seeded profile under HTMLCLAY_CONFIG_BASE) gets a name of its own, so it
-// neither blocks nor is blocked by the person's real HTML Clay.
+// neither blocks nor is blocked by the person's real Hyperclay Desktop.
 func mutexNameFor(configDir string) string {
 	dir := filepath.Clean(configDir)
 	if base, err := os.UserConfigDir(); err == nil && strings.EqualFold(dir, filepath.Join(base, "htmlclay")) {
@@ -137,7 +137,7 @@ func (s *tcpSingleInstance) handleConnection(c net.Conn) {
 		handler := s.handler
 		s.mu.Unlock()
 		if s.secret == "" {
-			answerCommand(c, r, "this HTML Clay could not write its instance secret, so it takes no commands", nil)
+			answerCommand(c, r, "this Hyperclay Desktop could not write its instance secret, so it takes no commands", nil)
 			return
 		}
 		answerCommand(c, r, "", sealedHandler(s.secret, handler))
@@ -190,7 +190,7 @@ func (s *tcpSingleInstance) SendCommand(cmd string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("cannot read addr file: %w", err)
 	}
-	// A running HTML Clay from before 2.0 writes no secret and takes no commands.
+	// A running Hyperclay Desktop from before 2.0 writes no secret and takes no commands.
 	secret, err := os.ReadFile(s.secretFile)
 	if errors.Is(err, os.ErrNotExist) {
 		return "", ErrNoAnswer

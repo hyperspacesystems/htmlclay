@@ -1,7 +1,7 @@
 package platform
 
 // RegisterFileTypes makes the operating system open .htmlclay documents with
-// the binary at exePath, and offers HTML Clay in the Open With list for plain
+// the binary at exePath, and offers Hyperclay Desktop in the Open With list for plain
 // .html and .htm without touching whichever browser owns them. It is idempotent
 // and safe to call on every launch, which is how a binary the user moved keeps a
 // working association.
@@ -14,27 +14,27 @@ func RegisterFileTypes(exePath string, opts FileTypeOptions) error {
 	return registerFileTypes(exePath, opts)
 }
 
-// FileTypeOptions is what the person chose: whether HTML Clay opens .htmlclay
+// FileTypeOptions is what the person chose: whether Hyperclay Desktop opens .htmlclay
 // files, and whether it is offered in Open With for .html files.
 type FileTypeOptions struct {
 	HTMLClay     bool
 	HTMLOpenWith bool
 }
 
-// FileTypeState is what the system says about HTML Clay's file types.
+// FileTypeState is what the system says about Hyperclay Desktop's file types.
 type FileTypeState struct {
 	// Default is "htmlclay", "other" or "unknown" for .htmlclay files.
 	Default string
-	// HTMLOpenWith is HTML Clay being offered for .html files.
+	// HTMLOpenWith is Hyperclay Desktop being offered for .html files.
 	HTMLOpenWith bool
 }
 
-// ReadFileTypes asks the system who opens .htmlclay files and whether HTML Clay
+// ReadFileTypes asks the system who opens .htmlclay files and whether Hyperclay Desktop
 // is offered for .html files. It may run a program (xdg-mime), so call it off
 // the snapshot path.
 func ReadFileTypes() FileTypeState { return readFileTypes() }
 
-// MakeDefault makes HTML Clay open .htmlclay files. On Windows it may delete
+// MakeDefault makes Hyperclay Desktop open .htmlclay files. On Windows it may delete
 // another app's stored choice for .htmlclay (never .html or .htm), and answers
 // ErrFinishInSettings, with Settings open, when Windows still names that app.
 func MakeDefault(exePath string) error { return makeDefault(exePath) }
@@ -43,12 +43,12 @@ func MakeDefault(exePath string) error { return makeDefault(exePath) }
 // Linux, nothing registered on Windows.
 func StopOpening() error { return stopOpening() }
 
-// SetHTMLOpenWith adds or removes HTML Clay from Open With for .html files.
+// SetHTMLOpenWith adds or removes Hyperclay Desktop from Open With for .html files.
 func SetHTMLOpenWith(exePath string, on bool) error { return setHTMLOpenWith(exePath, on) }
 
 // UnregisterFileTypes removes everything RegisterFileTypes wrote. It exists
 // because there is otherwise no way back out short of editing the registry by
-// hand: HTML Clay ships as a binary, not an installer, so uninstalling is
+// hand: Hyperclay Desktop ships as a binary, not an installer, so uninstalling is
 // deleting the file, and a deleted file leaves its associations behind.
 func UnregisterFileTypes() error {
 	return unregisterFileTypes()

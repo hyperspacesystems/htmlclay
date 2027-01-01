@@ -30,7 +30,7 @@ func (a *app) aiToolsService() *aitools.Service {
 }
 
 // closeAITools stops the self-tests and sign-in renewals still running, when
-// AI Editing is turned off or HTML Clay quits.
+// AI Editing is turned off or Hyperclay Desktop quits.
 func (a *app) closeAITools() {
 	if a.toolsService != nil {
 		a.toolsService.Close()

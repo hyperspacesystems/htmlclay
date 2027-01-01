@@ -24,7 +24,7 @@ type AskJob struct {
 	Agent string
 	Model string
 	// Start runs the agent where macOS judges its reads as the app's; nil runs
-	// it in HTML Clay's own process.
+	// it in Hyperclay Desktop's own process.
 	Start Starter
 }
 
@@ -39,7 +39,7 @@ type AskResult struct {
 // a string, because Codex refuses a schema that leaves a value's type open.
 var askSchema = Wrap(json.RawMessage(`{"type":"string"}`), false)
 
-const askNote = `You are answering a question from an installed HTML file app through HTML Clay, an app on this computer. The person who owns this computer let the app pass you the current folder to read.
+const askNote = `You are answering a question from an installed HTML file app through Hyperclay Desktop, an app on this computer. The person who owns this computer let the app pass you the current folder to read.
 
 Rules:
 - Work only with the files in the current folder. Never try to read, list or search anything outside it, not even through a link.

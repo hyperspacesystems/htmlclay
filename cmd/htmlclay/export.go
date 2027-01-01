@@ -11,7 +11,7 @@ import (
 	"github.com/panphora/htmlclay/internal/tray"
 )
 
-// exportDocumentRows lists every document open in HTML Clay, labelled with a
+// exportDocumentRows lists every document open in Hyperclay Desktop, labelled with a
 // ~/ path, for the Export as Zip submenu.
 func (a *app) exportDocumentRows() []tray.Row {
 	a.mu.Lock()
@@ -88,7 +88,7 @@ func (a *app) zipDocumentToDownloads(path string) (string, error) {
 	}
 	if err := open(downloads); err != nil {
 		a.rt.logger.Printf("Error opening the Downloads folder: %v", err)
-		if err := a.informUser("HTML Clay", "Saved "+filepath.Base(out)+" in Downloads."); err != nil {
+		if err := a.informUser("Hyperclay Desktop", "Saved "+filepath.Base(out)+" in Downloads."); err != nil {
 			a.rt.logger.Printf("Could not notify about the export: %v", err)
 		}
 	}
@@ -107,7 +107,7 @@ func (a *app) exportDocumentFailed(path string, err error) []tray.Row {
 // same way every other notification does, so a test asserting what the user was
 // told never puts a real banner on their screen.
 func (a *app) notifyExport(message string) {
-	if err := a.notifyUser("HTML Clay", message); err != nil {
+	if err := a.notifyUser("Hyperclay Desktop", message); err != nil {
 		a.rt.logger.Printf("Could not notify about the export: %v", err)
 	}
 }

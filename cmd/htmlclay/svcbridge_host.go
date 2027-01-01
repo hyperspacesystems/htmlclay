@@ -586,7 +586,7 @@ func (a *app) serviceForCall(service string) (htmlfileapps.Record, svcrun.Spec, 
 }
 
 // originsForPage is who a page is as a service caller, most specific first: the
-// file itself, then the folder HTML Clay serves (or the page's own folder).
+// file itself, then the folder Hyperclay Desktop serves (or the page's own folder).
 func (p *pageServices) originsForPage(page pagecall.Ref, path string) ([]string, []string, bool) {
 	origins := []string{serviceFilePrefix + path}
 	labels := []string{filepath.Base(path)}

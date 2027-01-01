@@ -20,7 +20,7 @@ fi
 
 # ~/.local/bin, and no sudo. It is on PATH on every current desktop distribution
 # and it is where the freedesktop base directory spec puts a single user's own
-# programs. HTML Clay runs as one user, keeps its state under that user's config
+# programs. Hyperclay Desktop runs as one user, keeps its state under that user's config
 # directory, and registers its file type for that user alone, so asking for the
 # root password to put the binary somewhere every account can see it was asking
 # for more than the program ever uses.
@@ -83,7 +83,7 @@ case ":$PATH:" in
 esac
 
 if ! command -v zenity >/dev/null 2>&1 && ! command -v kdialog >/dev/null 2>&1; then
-  echo "Note: install zenity or kdialog to get HTML Clay's permission prompts. Without one,"
+  echo "Note: install zenity or kdialog to get Hyperclay Desktop's permission prompts. Without one,"
   echo "      a file opened from outside a trusted folder is refused rather than asked about."
 fi
 

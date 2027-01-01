@@ -60,7 +60,7 @@ public struct WireSnapshot: Codable, Equatable, Sendable {
     public var update: WireUpdateState
     public var preferences: WirePreferences
     public var move: WireMove?
-    /// How many edits HTML Clay saved aside. Nil from a host older than this round.
+    /// How many edits Hyperclay Desktop saved aside. Nil from a host older than this round.
     public var recoveredChanges: Int?
     /// Who opens .htmlclay files on Windows and Linux. Nil on the Mac.
     public var fileTypes: WireFileTypes?
@@ -542,7 +542,7 @@ public struct WireProgram: Codable, Equatable, Sendable {
     public var allowedDocuments: [String]
     public var allTrustedFolders: Bool
     public var removedDocuments: [String]
-    /// True for the programs HTML Clay ships. Nil from a host older than this round.
+    /// True for the programs Hyperclay Desktop ships. Nil from a host older than this round.
     public var builtin: Bool?
     /// Whether a built-in program is switched on. Nil from a host older than this round.
     public var on: Bool?
@@ -773,7 +773,7 @@ public struct WirePreferences: Codable, Equatable, Sendable {
     public var aiEditTools: [WireAIEditTool]?
     /// Whether a document's menu offers to install it as an app. Nil from an older host.
     public var htmlFileApps: Bool?
-    /// Whether HTML Clay keeps offline copies. Nil from a host older than this round.
+    /// Whether Hyperclay Desktop keeps offline copies. Nil from a host older than this round.
     public var offlineCopies: Bool?
     /// What offline copies keep while they are on. Nil from a host older than this round.
     public var offlinePolicy: WireOfflinePolicy?

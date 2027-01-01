@@ -6,12 +6,12 @@ import (
 	"testing"
 )
 
-// A shortcut that starts the right program with arguments an older HTML Clay
+// A shortcut that starts the right program with arguments an older Hyperclay Desktop
 // wrote is rewritten as well, and one that already matches is left alone.
 // Bug that fails it: comparing only the target (deferred W2 item), which keeps
 // a shortcut whose arguments no longer open the app.
 func TestRepairLNKFixesStaleArguments(t *testing.T) {
-	target := `C:\Users\tester\AppData\Local\Programs\HTML Clay\htmlclay.exe`
+	target := `C:\Users\tester\AppData\Local\Programs\Hyperclay Desktop\htmlclay.exe`
 	want := LNKSpec{Target: target, Arguments: "--app " + lnkTestID, WorkingDir: filepath.Dir(target), Name: "Notes", AppUserModel: WindowsAppID(lnkTestID)}
 	stale := want
 	stale.Arguments = "--app-window " + lnkTestID

@@ -146,11 +146,11 @@ func TestRealRefusesHTMLClaysOwnFolders(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := Real(home, grants, Document, cfg); err == nil {
-		t.Error("a file inside HTML Clay's own folder must be refused")
+		t.Error("a file inside Hyperclay Desktop's own folder must be refused")
 	}
 	if _, err := os.Stat(filepath.Join(home, "CFG")); err == nil {
 		if _, err := Real(home, filepath.Join(home, "CFG", "grants.json"), Document, cfg); err == nil {
-			t.Error("a file inside HTML Clay's own folder spelled in another case must be refused")
+			t.Error("a file inside Hyperclay Desktop's own folder spelled in another case must be refused")
 		}
 	} else {
 		t.Log("this disk is case-sensitive; the other-case check is skipped")

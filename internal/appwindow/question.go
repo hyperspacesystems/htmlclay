@@ -191,7 +191,7 @@ func questionOriginLine(origin, goos string) string {
 	case "mine":
 		return fmt.Sprintf("Made on %s.", questionComputer(goos, false))
 	case "ecosystem", "verified":
-		return "Signed by HTML Clay."
+		return "Signed by Hyperclay Desktop."
 	case "team":
 		return "From a shared folder."
 	case "unknown":
@@ -228,7 +228,7 @@ func questionFixLine(fix htmlfileapps.ScriptFix) string {
 		case "deferred":
 			return fmt.Sprintf("%s: can't fix here because it loads with async, defer or module from a site that blocks hash checks.", src)
 		case "unreadable":
-			return fmt.Sprintf("%s: can't fix here because HTML Clay couldn't download or read this script.", src)
+			return fmt.Sprintf("%s: can't fix here because Hyperclay Desktop couldn't download or read this script.", src)
 		case "too-large":
 			return fmt.Sprintf("%s: can't fix here because it is larger than 5 MB.", src)
 		case "markup":
@@ -344,7 +344,7 @@ func BuildQuestion(q htmlfileapps.Question, goos string, position, total int) wi
 	out := winapi.Question{
 		ID:          q.ID,
 		Revision:    q.Revision,
-		WindowTitle: "HTML Clay",
+		WindowTitle: "Hyperclay Desktop",
 	}
 	if total > 1 && position >= 1 {
 		out.Counter = fmt.Sprintf("%d of %d", position, total)
@@ -436,7 +436,7 @@ func BuildQuestion(q htmlfileapps.Question, goos string, position, total int) wi
 				addLine("Showing only the first 400 changed lines.")
 			}
 			if ch.NoBefore {
-				addLine("HTML Clay has no saved copy of the version you last allowed, so only permission changes are shown.")
+				addLine("Hyperclay Desktop has no saved copy of the version you last allowed, so only permission changes are shown.")
 			}
 		} else {
 			addLoads(q.Loads)
@@ -455,10 +455,10 @@ func BuildQuestion(q htmlfileapps.Question, goos string, position, total int) wi
 		if q.Typed && q.Origin == "mine" {
 			// A file the person claimed ("I made this"): no "wasn't made here".
 			addLine(fmt.Sprintf("Full access lets %s run any command and read, change or delete any file you can reach.", app))
-			addLine(fmt.Sprintf("A command can also make changes on %s that stay after the app stops, and can change HTML Clay's own settings.", yourPC))
+			addLine(fmt.Sprintf("A command can also make changes on %s that stay after the app stops, and can change Hyperclay Desktop's own settings.", yourPC))
 		} else if q.Typed {
 			addLine(fmt.Sprintf("%s wasn't made on %s. Full access lets it run any command and read, change or delete any file you can reach.", app, thisPC))
-			addLine(fmt.Sprintf("A command can also make changes on %s that stay after the app stops, and can change HTML Clay's own settings.", yourPC))
+			addLine(fmt.Sprintf("A command can also make changes on %s that stay after the app stops, and can change Hyperclay Desktop's own settings.", yourPC))
 		}
 		addLoads(q.Loads)
 		if q.CodeChange != nil && len(q.CodeChange.Diff) > 0 {
@@ -466,7 +466,7 @@ func BuildQuestion(q htmlfileapps.Question, goos string, position, total int) wi
 			out.HideChanges = "Hide code"
 			out.Changes = cleanDiffLines(q.CodeChange.Diff)
 		} else {
-			addLine("HTML Clay couldn't show the code for this version of the HTML file.")
+			addLine("Hyperclay Desktop couldn't show the code for this version of the HTML file.")
 		}
 
 	case "runCommand":
@@ -478,7 +478,7 @@ func BuildQuestion(q htmlfileapps.Question, goos string, position, total int) wi
 		if dir := cleanQuestionText(q.Dir, questionCommandRunes); dir != "" {
 			addLine(fmt.Sprintf("The program starts in %s.", dir))
 		}
-		addLine("This HTML file can run this exact command any time it is open and send any text to the program. HTML Clay does not limit what the program does.")
+		addLine("This HTML file can run this exact command any time it is open and send any text to the program. Hyperclay Desktop does not limit what the program does.")
 		addLine("You can change this anytime in Settings › Apps.")
 
 	case "appUnpinned":
@@ -486,7 +486,7 @@ func BuildQuestion(q htmlfileapps.Question, goos string, position, total int) wi
 		if q.Origin == "mine" {
 			if canFix {
 				out.Title = fmt.Sprintf("%s can't have full access yet because this HTML file loads outside scripts without a fixed hash.", app)
-				addLine("HTML Clay can update your HTML file now and keep the previous version in history.")
+				addLine("Hyperclay Desktop can update your HTML file now and keep the previous version in history.")
 			} else {
 				out.Title = fmt.Sprintf("%s can't have full access yet because this HTML file loads outside scripts without a fixed hash.", app)
 				addLine("Update the scripts listed below in your HTML file, then try again.")
@@ -508,7 +508,7 @@ func BuildQuestion(q htmlfileapps.Question, goos string, position, total int) wi
 			target = app
 		}
 		out.Title = fmt.Sprintf("Treat %s as an HTML file you made?", target)
-		addLine("HTML Clay stops warning about this HTML file, and an app installed from it runs as your own. Only this file counts as yours, not other copies of it.")
+		addLine("Hyperclay Desktop stops warning about this HTML file, and an app installed from it runs as your own. Only this file counts as yours, not other copies of it.")
 		addLine("Do not choose this if you did not write this HTML file and do not trust where it came from.")
 		if q.CodeChange != nil && len(q.CodeChange.Diff) > 0 {
 			out.ShowChanges = "Show code"
@@ -548,7 +548,7 @@ func BuildQuestion(q htmlfileapps.Question, goos string, position, total int) wi
 	return out
 }
 
-// questionCommandRunes fits the longest command line HTML Clay asks about alone,
+// questionCommandRunes fits the longest command line Hyperclay Desktop asks about alone,
 // so the question always shows all of what an answer covers.
 const questionCommandRunes = 1000
 

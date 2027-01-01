@@ -29,9 +29,9 @@ const fullAccessHTML = `<!DOCTYPE html><html><head><title>Journal</title>` +
 	`<script type="text/x-clay-app">{"can":["full-access"]}</script>` +
 	`<script>function mount() { return 1; }</script></head><body></body></html>`
 
-// TestCommandEnv: a command gets the person's login environment without HTML
-// Clay's own names, and the page's env on top. Guards D18: a command never sees
-// HTML Clay's secrets, and keeps the person's SSH agent. Bug that fails it: the
+// TestCommandEnv: a command gets the person's login environment without Hyperclay
+// Desktop's own names, and the page's env on top. Guards D18: a command never sees
+// Hyperclay Desktop's secrets, and keeps the person's SSH agent. Bug that fails it: the
 // name check comparing case sensitively, so htmlclay_port leaks.
 func TestCommandEnv(t *testing.T) {
 	login := []string{"PATH=/a", "HOME=/h", "SSH_AUTH_SOCK=/s", "HTMLCLAY_TOKEN=x", "htmlclay_port=1"}
@@ -456,7 +456,7 @@ func TestCommandTextShowsWhatWillRun(t *testing.T) {
 }
 
 // TestFullFileWriteAndRead: a full-access file call reads and writes any path
-// the person can reach, and still refuses HTML Clay's own config folder. Bug
+// the person can reach, and still refuses Hyperclay Desktop's own config folder. Bug
 // that fails it: checkFile dropping Deny, so the worker never refuses it.
 func TestFullFileWriteAndRead(t *testing.T) {
 	r := fullRig(t)
@@ -484,7 +484,7 @@ func TestFullFileWriteAndRead(t *testing.T) {
 }
 
 // TestAFullAccessWriteOntoAnAppIsAnOutsideEdit: full access may write an
-// installed app's HTML file, and HTML Clay records it on that app as an edit no
+// installed app's HTML file, and Hyperclay Desktop records it on that app as an edit no
 // person chose: an app from elsewhere waits for the person to accept the new
 // code, and your app takes it as an outside edit. Bug that fails it: the write
 // left for the file watcher, which hears an edit the person made and accepts an

@@ -132,7 +132,7 @@ func claudeHasRestricted(ctx context.Context, program string, loginEnv []string,
 }
 
 // runClaude runs one Claude Code call in c.Folder with token. It stops the
-// run as soon as Claude reports tools or MCP servers HTML Clay did not ask
+// run as soon as Claude reports tools or MCP servers Hyperclay Desktop did not ask
 // for, and answers errSignIn when Anthropic refused the token.
 func runClaude(ctx context.Context, program string, loginEnv []string, token string, c call) (reply, error) {
 	allowed := append(slices.Clone(claudeTools(c.Level)), claudeAnswerTool)
@@ -185,7 +185,7 @@ func runClaude(ctx context.Context, program string, loginEnv []string, token str
 		return reply{Output: out, Tools: tools}, err
 	}
 	if unexpected != "" {
-		return reply{Output: out}, fail(CodeEngineUnsupported, fmt.Sprintf("This Claude Code started with %s, which this HTML Clay does not know, so HTML Clay stopped it before it read anything. HTML Clay needs an update to work with this Claude Code.", unexpected))
+		return reply{Output: out}, fail(CodeEngineUnsupported, fmt.Sprintf("This Claude Code started with %s, which this Hyperclay Desktop does not know, so Hyperclay Desktop stopped it before it read anything. Hyperclay Desktop needs an update to work with this Claude Code.", unexpected))
 	}
 	if result == nil {
 		message := "Claude Code stopped without an answer."
@@ -221,7 +221,7 @@ func runClaude(ctx context.Context, program string, loginEnv []string, token str
 
 // renewClaude runs one short Claude Code call with no folder, no tools and
 // the person's real home, exactly as if they ran claude in Terminal, so Claude
-// refreshes its own sign-in record. HTML Clay never refreshes the token
+// refreshes its own sign-in record. Hyperclay Desktop never refreshes the token
 // itself: refresh tokens rotate, and a refresh Claude does not write back
 // would sign the person out of Claude Code.
 func renewClaude(ctx context.Context, program string, loginEnv []string, home, scratch string) error {

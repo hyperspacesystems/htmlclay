@@ -36,7 +36,7 @@ public protocol UpdatePresenter: QuitPresenter {
     func askAboutRunningWork() async -> Bool
     /// Restart to update was chosen but no quit began within the wait.
     func updateNotStarted()
-    /// The host could not get ready for a restart; HTML Clay keeps running.
+    /// The host could not get ready for a restart; Hyperclay Desktop keeps running.
     func restartFailed()
     /// A check the person asked for found nothing newer, or could not check.
     /// Sparkle's convention for a manual check; a timed check stays silent.
@@ -135,7 +135,7 @@ public final class UpdateCoordinator {
     public func start(allowed: Bool) async {
         guard !started, offReason == nil else { return }
         guard allowed else {
-            turnOff("this copy of HTML Clay cannot update itself (no feed or key, not X.Y.Z, translocated or read-only)")
+            turnOff("this copy of Hyperclay Desktop cannot update itself (no feed or key, not X.Y.Z, translocated or read-only)")
             return
         }
         guard let driver else {

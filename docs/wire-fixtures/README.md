@@ -12,7 +12,7 @@ A case has `name`, `hosts` (`loose`, `served`), `served` (`released` or
 `local-with-cookie`. `subscribe` and `send` carry `expect.status`. A
 `knownDifference` string reports, rather than fails, the body comparison. A
 `skip` string reports why this host no longer runs a case: every case whose setup
-names a program is skipped, because HTML Clay no longer runs programs.
+names a program is skipped, because Hyperclay Desktop no longer runs programs.
 
 Run it with:
 

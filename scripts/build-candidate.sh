@@ -7,7 +7,7 @@ USAGE="usage: scripts/build-candidate.sh (--unsigned | --developer-id) --output 
 IDENTITY="Hyperspace Systems LLC (JC7YGGXYKH)"
 UNSIGNED=""
 DEVELOPER_ID=""
-NAME="HTML Clay Candidate"
+NAME="Hyperclay Desktop Candidate"
 FIXED_HOME=""
 SYNC_SERVER=""
 OUT=""
@@ -62,7 +62,7 @@ case "$OUT" in
 esac
 INSTALLED="/Applications/HTMLClay.app"
 if [ "$OUT" = "$INSTALLED" ] || [ "$OUT" = "$(dirname "$INSTALLED")" ]; then
-  echo "BUILD FAILED: the candidate must not replace the installed HTML Clay ($OUT)" >&2
+  echo "BUILD FAILED: the candidate must not replace the installed Hyperclay Desktop ($OUT)" >&2
   exit 1
 fi
 

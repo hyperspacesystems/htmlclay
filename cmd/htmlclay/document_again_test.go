@@ -19,7 +19,7 @@ func TestADontAllowShowsOnProgramsAndAskAgainClearsIt(t *testing.T) {
 	a := newShellTestApp(t, home)
 	t.Cleanup(a.stopRequests)
 
-	// 1. A document HTML Clay made is Mine: DocumentTrust is ready and needs no dialog.
+	// 1. A document Hyperclay Desktop made is Mine: DocumentTrust is ready and needs no dialog.
 	mineDoc := filepath.Join(home, "docs", "mine.html")
 	writeTestFile(t, mineDoc, `<!doctype html><html><head><script>console.log("mine")</script></head><body><p>Mine</p></body></html>`)
 	if err := a.recordMadeDocument(mineDoc, tier.HowCreated); err != nil {

@@ -858,8 +858,8 @@ func TestOpenFileStillNotifies(t *testing.T) {
 
 	select {
 	case title := <-titles:
-		if title != "HTML Clay can't open this file" {
-			t.Fatalf("notification title = %q, want %q", title, "HTML Clay can't open this file")
+		if title != "Hyperclay Desktop can't open this file" {
+			t.Fatalf("notification title = %q, want %q", title, "Hyperclay Desktop can't open this file")
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("opening a file outside home did not notify")

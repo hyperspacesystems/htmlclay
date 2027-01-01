@@ -88,7 +88,7 @@ func (s *m4Session) await(t *testing.T, id string, done bool) m4Result {
 }
 
 // TestM4RealLauncher runs full access's process lifetime through a real
-// launcher that Launch Services started, with HTML Clay's real worker: a
+// launcher that Launch Services started, with Hyperclay Desktop's real worker: a
 // command leaves three kinds of sleep (one in its group, one that left its
 // session but kept the sentinel pipe, one daemon that closed every descriptor,
 // which only the coalition rule finds). Stop leaves only the daemon; a reload's

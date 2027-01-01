@@ -108,7 +108,7 @@ func runAgent(configDir string, args []string, stdout, stderr io.Writer) int {
 	client := &http.Client{Timeout: agentCallTimeout}
 	resp, err := client.Do(req)
 	if err != nil {
-		fmt.Fprintf(stderr, "htmlclay agent %s: HTML Clay is not running: %v\n", which, err)
+		fmt.Fprintf(stderr, "htmlclay agent %s: Hyperclay Desktop is not running: %v\n", which, err)
 		return agentExitFailed
 	}
 	defer resp.Body.Close()
@@ -118,7 +118,7 @@ func runAgent(configDir string, args []string, stdout, stderr io.Writer) int {
 		return agentExitFailed
 	}
 	if resp.StatusCode != http.StatusOK {
-		fmt.Fprintf(stderr, "htmlclay agent %s: HTML Clay refused the report (%d).\n", which, resp.StatusCode)
+		fmt.Fprintf(stderr, "htmlclay agent %s: Hyperclay Desktop refused the report (%d).\n", which, resp.StatusCode)
 		return agentExitFailed
 	}
 	fmt.Fprintf(stdout, "ok %s\n", turnID)
@@ -138,7 +138,7 @@ func agentTarget(configDir string) (int, string, error) {
 	}
 	port := cfg.Port()
 	if port == 0 {
-		return 0, "", fmt.Errorf("HTML Clay has not chosen a port yet")
+		return 0, "", fmt.Errorf("Hyperclay Desktop has not chosen a port yet")
 	}
 	raw, err := os.ReadFile(filepath.Join(configDir, agentTokenName))
 	if err != nil {

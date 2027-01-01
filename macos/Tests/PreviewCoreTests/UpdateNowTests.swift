@@ -31,7 +31,7 @@ private final class NowRig {
 
 @MainActor
 final class UpdateNowTests: XCTestCase {
-    private let own = "/Applications/HTML Clay.app"
+    private let own = "/Applications/Hyperclay Desktop.app"
 
     private func request(_ path: String, _ version: String = "9.0.2",
                          reply: String = UpdateNowWire.replyPrefix + "r") -> String {
@@ -54,7 +54,7 @@ final class UpdateNowTests: XCTestCase {
         XCTAssertNil(other)
         XCTAssertEqual(decided, [])
 
-        for ownPath in [own, own + "/", "/Applications/../Applications/HTML Clay.app"] {
+        for ownPath in [own, own + "/", "/Applications/../Applications/Hyperclay Desktop.app"] {
             let answer = UpdateNowWire.answer(object: request(own), ownBundlePath: ownPath,
                                               decide: { "accepted \($0)" })
             XCTAssertEqual(answer?.reply, UpdateNowWire.replyPrefix + "r")

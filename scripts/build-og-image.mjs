@@ -166,7 +166,7 @@ function buildForegroundSvg() {
   <svg x="${sqX + 50}" y="${sqY + 41}" width="148" height="166" viewBox="236 208 564 632">${markInner}</svg>
 
   <!-- Right Typography -->
-  <text x="${colX}" y="116" class="eyebrow">HTML Clay</text>
+  <text x="${colX}" y="116" class="eyebrow">Hyperclay Desktop</text>
   <text x="${colX}" y="184" class="headline">Software in a</text>
   <text x="${colX}" y="252" class="headline">single HTML file</text>
 

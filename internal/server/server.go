@@ -72,7 +72,7 @@ type Server struct {
 	// site is the lifetime boundary for an instruction channel, so untrusting a
 	// folder (which closes the site) cannot leave a live wire into it.
 	*wire.Core
-	// guard judges every write to a document against the baseline HTML Clay last
+	// guard judges every write to a document against the baseline Hyperclay Desktop last
 	// wrote, so a save or an outside edit that destroys data can raise a notice.
 	// guardQueue serializes its observations and resolves per history key, and
 	// guardStore keeps its state in the document's versions folder.

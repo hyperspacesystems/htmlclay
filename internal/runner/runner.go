@@ -1,6 +1,6 @@
-// Package runner starts the child processes HTML Clay runs for a page, such as
+// Package runner starts the child processes Hyperclay Desktop runs for a page, such as
 // an agent. A child gets only the environment its caller builds (CleanEnv),
-// never HTML Clay's own, and it runs in its own process group (a job object on
+// never Hyperclay Desktop's own, and it runs in its own process group (a job object on
 // Windows), so Kill, a cancelled context and the child's own exit all end
 // every program it started. Nothing here confines what a child can read: the
 // caller picks a program whose own rules do that.
@@ -24,7 +24,7 @@ type Spec struct {
 	// Dir is the absolute working folder.
 	Dir string
 	// Env is the whole environment. A nil Env is an empty one: nothing is
-	// inherited from HTML Clay.
+	// inherited from Hyperclay Desktop.
 	Env    []string
 	Stdin  io.Reader
 	Stdout io.Writer

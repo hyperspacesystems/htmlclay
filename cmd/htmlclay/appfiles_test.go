@@ -127,7 +127,7 @@ func (r *bridgeRig) installBeside(name, html string, prepare func(*testing.T, *a
 // installed apps' HTML files, its own among them, and a files call never
 // writes or removes one, even through a hard link, while the rest of the folder
 // works. Bug that fails it: fileOp writing any file in the root, so an app
-// from elsewhere rewrites its own code or a neighbour app's, and HTML Clay
+// from elsewhere rewrites its own code or a neighbour app's, and Hyperclay Desktop
 // hears it as an edit the person made.
 func TestAFilesCallNeverChangesAnInstalledApp(t *testing.T) {
 	r := newElsewhereRig(t, appBridgeHTML)
@@ -232,7 +232,7 @@ func TestFileHandlesIgnoreThePagePath(t *testing.T) {
 
 // TestKeepComesBackNextLaunch: keeping a picked folder asks nothing beyond the
 // system picker, makes and follows its Mac bookmark inside the app's worker
-// rather than HTML Clay's host process (so macOS attributes any privacy prompt
+// rather than Hyperclay Desktop's host process (so macOS attributes any privacy prompt
 // to the app), writes the row, and a new window lists the folder again after a
 // Finder move without asking. Bugs that
 // fail it: the kept list minting new handles instead of the row's root, or

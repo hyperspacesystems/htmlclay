@@ -149,7 +149,7 @@ func TestClaudeSourceDiscovery(t *testing.T) {
 	}
 }
 
-// TestClaudeSourceResumableOnly guards a session HTML Clay can resume when its
+// TestClaudeSourceResumableOnly guards a session Hyperclay Desktop can resume when its
 // process is gone: the transcript is the whole claim, and its first line's cwd
 // is recovered so resume runs in the right project folder.
 func TestClaudeSourceResumableOnly(t *testing.T) {
@@ -569,7 +569,7 @@ func TestAgySendAnswers(t *testing.T) {
 }
 
 // TestCLITransportAgyResume guards the fallback a bound but closed session
-// takes: the send tool says the conversation is not found, and HTML Clay
+// takes: the send tool says the conversation is not found, and Hyperclay Desktop
 // starts it again detached, in the session's own folder.
 func TestCLITransportAgyResume(t *testing.T) {
 	dir := t.TempDir()

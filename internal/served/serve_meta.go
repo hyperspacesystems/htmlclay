@@ -361,7 +361,7 @@ func (s *rootServer) metaDocument(name, pathToken string) *orderedObject {
 	return &document
 }
 
-// appWindowUserAgent is the token an HTML Clay app window adds to its user agent.
+// appWindowUserAgent is the token a Hyperclay Desktop app window adds to its user agent.
 const appWindowUserAgent = "HTMLClayApp/"
 
 // appActions is the page menu's app item for a served document: Install as app,

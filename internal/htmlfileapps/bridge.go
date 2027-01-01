@@ -44,7 +44,7 @@ type Frame struct {
 // lives at file on disk, after a rename or a move while it was open.
 func Moved(path, file string) Frame { return Frame{Type: "moved", Path: path, File: file} }
 
-// Question is one permission or code question HTML Clay asks an open app
+// Question is one permission or code question Hyperclay Desktop asks an open app
 // window to draw natively over itself (Frame.Type == "question"). Its fields
 // mirror the app-question subset of appcore.Request (C3.4).
 type Question struct {

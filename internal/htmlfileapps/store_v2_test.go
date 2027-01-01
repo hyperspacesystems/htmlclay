@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-// A store a later HTML Clay wrote keeps what this build does not know through
+// A store a later Hyperclay Desktop wrote keeps what this build does not know through
 // a write: keys at file level, on a record and in its code state. This build
 // reads a later file that says this reader is enough, and writes its own
 // version. Bugs that fail it: decoding into the structs and writing them back

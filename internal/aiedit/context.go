@@ -23,7 +23,7 @@ func resolveContext(refs []string, baseDir string, internal func(string) bool, f
 	if !files {
 		for _, ref := range refs {
 			if ref != "page" {
-				return nil, contextFailure("@%s cannot be attached. Only documents you trust can share other files with AI. Choose Trust it like a file I made when HTML Clay asks, or run htmlclay trust on this file.", ref)
+				return nil, contextFailure("@%s cannot be attached. Only documents you trust can share other files with AI. Choose Trust it like a file I made when Hyperclay Desktop asks, or run htmlclay trust on this file.", ref)
 			}
 		}
 	}

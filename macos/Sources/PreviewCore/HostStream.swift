@@ -50,7 +50,7 @@ public enum HostStreamChange: Equatable, Sendable {
     case openSettings(SettingsPane)
     /// Install an app… on the dashboard: show the chooser for an HTML file to install.
     case chooseAppToInstall
-    /// An HTML Clay *.localhost HTTP address the host wants opened.
+    /// A Hyperclay Desktop *.localhost HTTP address the host wants opened.
     case openURL(String)
 }
 
@@ -70,7 +70,7 @@ public struct HostNotice: Equatable, Sendable {
 
     /// Where the card's button takes the person: a conflict to the dashboard's
     /// Needs you page, a stopped key to Settings › Sync to replace it, a new team
-    /// to Settings › Folders to set it up, scripts HTML Clay could not pin or
+    /// to Settings › Folders to set it up, scripts Hyperclay Desktop could not pin or
     /// copy into an app's HTML file to Settings › Apps.
     public var opens: HostNoticeTarget {
         switch kind {

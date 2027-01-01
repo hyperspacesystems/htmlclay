@@ -1,4 +1,4 @@
-// Command signfeed signs an HTML Clay update feed payload, or creates a signing keypair.
+// Command signfeed signs a Hyperclay Desktop update feed payload, or creates a signing keypair.
 //
 //	signfeed keygen                       prints a new seed and public key, both base64
 //	signfeed sign -key-id ID payload.json  reads the seed from HTMLCLAY_UPDATE_SEED, prints the envelope

@@ -233,7 +233,7 @@ func TestRunningFromFindsAProcessByItsFolder(t *testing.T) {
 }
 
 // TestPageWorkerSweeperNeverUsesTheCoalitionRules keeps the page worker from
-// sweeping HTML Clay's own coalition: its launcher is HTML Clay itself.
+// sweeping Hyperclay Desktop's own coalition: its launcher is Hyperclay Desktop itself.
 // Bug: building the page worker's sweeper with ForWorker().
 func TestPageWorkerSweeperNeverUsesTheCoalitionRules(t *testing.T) {
 	s := ForPageWorker()

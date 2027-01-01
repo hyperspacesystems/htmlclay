@@ -153,7 +153,7 @@ func pipeCDN(t *testing.T, handler http.HandlerFunc) string {
 //     refreshed file bookmark, falls back to FolderBookmark when the file bookmark
 //     cannot resolve (refusing when two files match), heals a moved launcher, and
 //     refuses a file in the Trash as RefuseMissing.
-//   - On Linux (no bookmarks): after watches stop, a file renamed while HTML Clay
+//   - On Linux (no bookmarks): after watches stop, a file renamed while Hyperclay Desktop
 //     is not running asks Locate (RefuseMissing).
 //
 // Bugs that fail it: skipping bookmark refresh on disk changes, omitting
@@ -206,7 +206,7 @@ func TestAppDiskChangeAISaveThenRenameAndFolderFallback(t *testing.T) {
 	}
 	cur, _ := a.htmlFileApps.store.Get(rec.ID)
 	if runtime.GOOS != "darwin" {
-		// Linux has no bookmarks: a file renamed while HTML Clay is not running asks Locate.
+		// Linux has no bookmarks: a file renamed while Hyperclay Desktop is not running asks Locate.
 		launch := a.resolveLaunch(cur)
 		if launch.Type != "refuse" || launch.Code != htmlfileapps.RefuseMissing {
 			t.Fatalf("resolveLaunch on %s after offline rename = %+v, want RefuseMissing", runtime.GOOS, launch)
@@ -688,7 +688,7 @@ func TestStartupKeepsAppData(t *testing.T) {
 
 // TestOutsideScriptPinnedAndSiblingFullAccess guards C4.4:
 //   - Classic outside scripts (<script src="https://...">) are fetched once and
-//     served from HTML Clay's local /_/appscript/<key>.js copy without touching
+//     served from Hyperclay Desktop's local /_/appscript/<key>.js copy without touching
 //     the saved HTML file on disk.
 //   - Module scripts (<script type="module" src="https://...">) stay at their
 //     remote address so relative imports inside the module keep working.
@@ -696,7 +696,7 @@ func TestStartupKeepsAppData(t *testing.T) {
 //     has an empty Unpinned list, has both allowed in ScriptPolicy, and gets
 //     full-access.
 //   - When a later check of the outside script address returns different bytes,
-//     HTML Clay keeps serving its original copy and raises a notice naming
+//     Hyperclay Desktop keeps serving its original copy and raises a notice naming
 //     the script address.
 //
 // Bugs that fail it: leaving sibling or /_/appscript/ scripts in UnpinnedV2,
@@ -865,7 +865,7 @@ func TestOutsideScriptPinnedAndSiblingFullAccess(t *testing.T) {
 		t.Fatalf("saved disk file lost original widgetURL:\n%s", savedDisk)
 	}
 
-	// 3. Remote server changes widget.js bytes -> HTML Clay keeps serving original
+	// 3. Remote server changes widget.js bytes -> Hyperclay Desktop keeps serving original
 	// copy and raises a notice naming widgetURL.
 	noticeCh, unsub := a.rt.notices.subscribe()
 	t.Cleanup(unsub)
@@ -1260,7 +1260,7 @@ func TestProjectAppScriptsRespectsPendingReachAndHTTPS(t *testing.T) {
 
 // TestDangerSwitchKeepsAnElsewhereAppsOutsideScriptPinned guards C2: with the
 // danger switch on, an app from elsewhere counts as yours, so its own save is
-// taken as the person's edit when HTML Clay decides whether code waits for an
+// taken as the person's edit when Hyperclay Desktop decides whether code waits for an
 // answer. Its outside script stays pinned, full access is not a code-change
 // question, and Settings does not show pending code. Bugs that fail it: a
 // NeedsAnswer check that ignores the owner now, or Settings reading the
@@ -1633,7 +1633,7 @@ func extractAttrValue(htmlText, attr string) string {
 }
 
 // Somebody has an app installed whose document is in a served folder, edits its code and opens it at once, for the first time
-// since HTML Clay started. Catches: the page load makes the served folder take the new code for what was there all along, so
+// since Hyperclay Desktop started. Catches: the page load makes the served folder take the new code for what was there all along, so
 // the edit is never the person's own and the app asks about it, or keeps running the old code without a window.
 func TestAppEditedAndOpenedAtOnceIsAnOutsideEdit(t *testing.T) {
 	a, _, _ := htmlFileAppsTestApp(t)

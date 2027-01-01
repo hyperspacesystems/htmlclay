@@ -47,7 +47,7 @@ type Options struct {
 	OnPageLoad func(rootID, rel string)
 	// OnUnsavedReport hears an open tab of a served document say whether it
 	// holds edits not saved yet (unsaved-report-v1), with the document's
-	// absolute path. inApp is a tab inside an HTML Clay app window. Nil hears
+	// absolute path. inApp is a tab inside a Hyperclay Desktop app window. Nil hears
 	// nothing.
 	OnUnsavedReport func(absPath, tab string, seq int64, unsaved, frozen, inApp bool)
 	// BeforePage hears about a top-level page load of a served document before
@@ -89,7 +89,7 @@ type Options struct {
 	// own app: "install", "open" or "". inApp is a request from the app's own
 	// window, which gets neither.
 	HTMLFileApp func(absPath string, inApp bool) string
-	// AppServed is asked for each document response to an HTML Clay app window.
+	// AppServed is asked for each document response to a Hyperclay Desktop app window.
 	// It records the code the served bytes hold and returns the nonce for
 	// X-Clay-Served and, when the document declares full-access, the window's
 	// script policy. Both are "" when no installed app opens absPath.
@@ -98,7 +98,7 @@ type Options struct {
 	// network limit of an installed app from somewhere else, or "".
 	DocumentPolicy func(absPath, documentURL string) string
 	// AppScripts rewrites classic outside scripts in an installed app's
-	// served HTML onto HTML Clay's local cached copies before AppServed reads it.
+	// served HTML onto Hyperclay Desktop's local cached copies before AppServed reads it.
 	AppScripts func(ctx context.Context, absPath string, served []byte, documentURL string) []byte
 	// AppID returns the installed app's id when absPath is an installed app's
 	// HTML file, so document GETs stamp data-clay-app="<id>" on <html>. Nil or
@@ -144,7 +144,7 @@ type Options struct {
 	HeldCopy func(rootID, rel string) (string, bool)
 	// OnBeforeWrite hears the bytes this host is about to place on disk
 	// immediately before the atomic rename lands, so direct file watchers
-	// recognize the write as HTML Clay's own before any disk event arrives.
+	// recognize the write as Hyperclay Desktop's own before any disk event arrives.
 	OnBeforeWrite func(absPath string, data []byte)
 	// OnExternalWrite hears the bytes a program or sync wrote into a served
 	// document. Nil ignores them.
@@ -624,7 +624,7 @@ func (h *Host) WroteLast(absPath string, data []byte) bool {
 	return false
 }
 
-// LookAt has every served folder that the document at absPath is in look at it now, because HTML Clay heard of an outside
+// LookAt has every served folder that the document at absPath is in look at it now, because Hyperclay Desktop heard of an outside
 // edit itself. data is what it heard, so OnExternalWrite is not told of that again.
 func (h *Host) LookAt(absPath string, data []byte) {
 	if h == nil || absPath == "" {

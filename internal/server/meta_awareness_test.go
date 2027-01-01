@@ -44,7 +44,7 @@ func awarenessOf(t *testing.T, meta map[string]any) map[string]any {
 	return awareness
 }
 
-// HTML Clay has no presence relay and never will: a document's tabs, and the people in
+// Hyperclay Desktop has no presence relay and never will: a document's tabs, and the people in
 // them, are in one browser on one machine. So it advertises the capability names a
 // client gates on AND says where the frames actually travel, which is the only thing
 // that keeps a client from opening an HTTP endpoint this host does not serve. The

@@ -151,7 +151,7 @@ func TestMutexNameIsItsOwnForACustomConfigFolder(t *testing.T) {
 // TestWindowsSingleInstanceRefusesAForeignAccountsFilePath guards that another
 // Windows account connecting to the loopback single-instance listener cannot
 // deliver a bare file-path frame (which carries no instance secret) to make
-// HTML Clay open a file or launch an app.
+// Hyperclay Desktop open a file or launch an app.
 // Bug that fails it: taking a bare file-path frame without the peer check.
 func TestWindowsSingleInstanceRefusesAForeignAccountsFilePath(t *testing.T) {
 	prev := peerIsSelf

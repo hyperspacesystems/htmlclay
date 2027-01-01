@@ -115,7 +115,7 @@ func TestWireTargetReadsDocumentURL(t *testing.T) {
 // it from a fact about the host. This host answered with them at the top level only, so
 // a client reading only the spec found an almost empty block.
 //
-// Both places carry them now. The top level is what every shipped HTML Clay answered
+// Both places carry them now. The top level is what every shipped Hyperclay Desktop answered
 // with, and this route exists for the reader that cannot be updated: a sandboxed
 // document's own inline script, frozen into the file at its first save.
 func TestMetaRepeatsDocumentFactsInTheDocumentBlock(t *testing.T) {

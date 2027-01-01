@@ -12,7 +12,7 @@ import (
 // keychain keeps items in the login Keychain through /usr/bin/security. Every
 // command, the value included, goes to the tool's stdin (its -i mode), so a
 // value never appears in a process's arguments. The item belongs to the system
-// tool, which never changes, so a rebuilt HTML Clay is not asked again.
+// tool, which never changes, so a rebuilt Hyperclay Desktop is not asked again.
 type keychain struct {
 	service string
 	tool    string

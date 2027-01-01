@@ -1,5 +1,5 @@
-// Package pageopen holds the rules for the three things any page may ask HTML
-// Clay to do with a path, with no question: show it in the file manager, open a
+// Package pageopen holds the rules for the three things any page may ask Hyperclay
+// Desktop to do with a path, with no question: show it in the file manager, open a
 // folder, open a document in its default app. ParseKind, Lexical and CheckKind
 // decide from the request's text alone, so the answer a page gets never says
 // whether a file exists. Real checks what only the disk can say; its errors are
@@ -123,7 +123,7 @@ func IsDocument(p string) bool {
 // Real follows links and checks what only the disk can say: the real path is
 // still inside the real home with no hidden component, a document is a regular
 // file with no execute bit (Unix) and a document's real name, a folder is a
-// folder and not a package, and the path is not inside one of HTML Clay's own
+// folder and not a package, and the path is not inside one of Hyperclay Desktop's own
 // folders (deny: its settings and mirror, which on Windows sit under AppData
 // with no dot). Its errors are for the log, never for the page.
 func Real(home, p string, kind Kind, deny ...string) (string, error) {
@@ -148,7 +148,7 @@ func Real(home, p string, kind Kind, deny ...string) (string, error) {
 		}
 	}
 	if under(real, denied) {
-		return "", errors.New("inside HTML Clay's own files")
+		return "", errors.New("inside Hyperclay Desktop's own files")
 	}
 	if kind == Document && uploaded(real) {
 		return "", errors.New("a file a page uploaded")
@@ -202,7 +202,7 @@ func under(p string, denied []os.FileInfo) bool {
 	}
 }
 
-// uploaded reports whether p sits where HTML Clay stores a page's uploads, in
+// uploaded reports whether p sits where Hyperclay Desktop stores a page's uploads, in
 // the uploads library or a served folder: uploads/assets-<name>/<file>. A page
 // can write a file there, so it must not then open it.
 func uploaded(p string) bool {

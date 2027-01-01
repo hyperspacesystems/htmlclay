@@ -6,11 +6,11 @@ import (
 )
 
 // ErrFinishInSettings is Make default on Windows ending in the system's own
-// Settings page: HTML Clay cleared another app's choice for .htmlclay and
+// Settings page: Hyperclay Desktop cleared another app's choice for .htmlclay and
 // Windows still names that app, so only the person can finish it there.
-var ErrFinishInSettings = errors.New("finish choosing HTML Clay in Windows Settings")
+var ErrFinishInSettings = errors.New("finish choosing Hyperclay Desktop in Windows Settings")
 
-// progID is the class HTML Clay registers for .htmlclay documents.
+// progID is the class Hyperclay Desktop registers for .htmlclay documents.
 const progID = "HTMLClay.Document"
 
 // fileExtsPath is where Explorer keeps the person's choice of opener for one
@@ -25,7 +25,7 @@ var htmlclayChoiceKeys = []string{
 	fileExtsPath + `.htmlclay\UserChoice`,
 }
 
-// defaultAppsSettingsURI opens Windows Settings at HTML Clay's own default apps
+// defaultAppsSettingsURI opens Windows Settings at Hyperclay Desktop's own default apps
 // page; registeredAppUser is the name under HKCU\Software\RegisteredApplications.
 const defaultAppsSettingsURI = "ms-settings:defaultapps?registeredAppUser=HTML%20Clay"
 
@@ -68,7 +68,7 @@ type defaultAppSystem interface {
 	openSettings() error
 }
 
-// runMakeDefault makes HTML Clay the opener of .htmlclay files where Windows
+// runMakeDefault makes Hyperclay Desktop the opener of .htmlclay files where Windows
 // lets a program do that, deleting another app's stored choice at most once,
 // and answers ErrFinishInSettings when only the person can finish it.
 func runMakeDefault(sys defaultAppSystem) error {
@@ -84,7 +84,7 @@ func runMakeDefault(sys defaultAppSystem) error {
 		case stepClearChoice:
 			// Windows may refuse the delete (an antivirus, or the user choice
 			// protection driver). The class default is written either way, so
-			// Settings lists HTML Clay, and the next look sends the person
+			// Settings lists Hyperclay Desktop, and the next look sends the person
 			// there if the other app still wins.
 			_ = sys.deleteChoice()
 			if err := sys.writeClassDefault(); err != nil {

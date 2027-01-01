@@ -13,7 +13,7 @@ import (
 )
 
 // startHTMLFileApps opens the install records where this computer can show an
-// app window. No listener: every window here is a process this HTML Clay
+// app window. No listener: every window here is a process this Hyperclay Desktop
 // starts, and it talks over its own pipes.
 func (a *app) startHTMLFileApps() {
 	if !htmlfileapps.Available() || !appWindowsCanOpen() {
@@ -62,7 +62,7 @@ func (a *app) serveHTMLFileApps() {
 var repairLauncher = htmlfileapps.RepairLauncher
 
 // repairHTMLFileAppLaunchers points each installed app's launcher at the
-// program running now, so an app still opens after HTML Clay moved or a new
+// program running now, so an app still opens after Hyperclay Desktop moved or a new
 // AppImage replaced the old one. A launcher the person renamed is found by its
 // install id first. It rewrites only a launcher that names its own install,
 // and never touches the app's data.
@@ -80,9 +80,9 @@ func (a *app) repairHTMLFileAppLaunchers() {
 		}
 		changed, err := repairLauncher(r.LauncherPath, d.launcherInfo(r.ID, r.Name))
 		if err != nil {
-			a.rt.logger.Printf("HTML file apps: could not point %s at this HTML Clay: %v", r.Name, err)
+			a.rt.logger.Printf("HTML file apps: could not point %s at this Hyperclay Desktop: %v", r.Name, err)
 		} else if changed {
-			a.rt.logger.Printf("HTML file apps: %s now opens with this HTML Clay", r.Name)
+			a.rt.logger.Printf("HTML file apps: %s now opens with this Hyperclay Desktop", r.Name)
 			if err := registerLauncher(r.LauncherPath); err != nil {
 				a.rt.logger.Printf("HTML file apps: the desktop may show the old %s for a while: %v", r.Name, err)
 			}

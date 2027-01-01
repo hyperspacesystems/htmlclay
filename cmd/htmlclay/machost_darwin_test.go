@@ -11,7 +11,7 @@ import (
 func TestBundledMacHost(t *testing.T) {
 	origExe, origOpen := hostExecutable, openThroughApp
 	t.Cleanup(func() { hostExecutable, openThroughApp = origExe, origOpen })
-	const bundle = "/Applications/HTML Clay.app"
+	const bundle = "/Applications/Hyperclay Desktop.app"
 	var opened []string
 	openThroughApp = func(b string, args []string) int {
 		opened = append([]string{b}, args...)
@@ -44,7 +44,7 @@ func TestBundledMacHost(t *testing.T) {
 		t.Fatal("the Go-main app's own binary is not the bundled host")
 	}
 	if !(&app{}).ownsLoginItem() {
-		t.Fatal("a Go-main HTML Clay keeps the login item")
+		t.Fatal("a Go-main Hyperclay Desktop keeps the login item")
 	}
 	if (&app{shell: true}).ownsLoginItem() {
 		t.Fatal("a host the Mac app started never owns the login item")

@@ -103,7 +103,7 @@ type Job struct {
 	Folder   string
 	Level    string
 	Request  Request
-	// Preferred is the agent the person chose in HTML Clay, used when the page
+	// Preferred is the agent the person chose in Hyperclay Desktop, used when the page
 	// names none.
 	Preferred string
 	// Models is the model the person chose for each agent.
@@ -151,7 +151,7 @@ func (s *Service) Pick(ctx context.Context, engine, preferred string) (Installed
 	names := Agents
 	switch {
 	case engine != "" && !Supported(engine):
-		return Installed{}, fail(CodeEngineUnsupported, fmt.Sprintf("HTML Clay cannot run the agent %q. It runs Claude Code, Codex or Gemini (agy).", engine))
+		return Installed{}, fail(CodeEngineUnsupported, fmt.Sprintf("Hyperclay Desktop cannot run the agent %q. It runs Claude Code, Codex or Gemini (agy).", engine))
 	case engine != "":
 		names = []string{engine}
 	case Supported(preferred):
@@ -170,7 +170,7 @@ func (s *Service) Pick(ctx context.Context, engine, preferred string) (Installed
 	}
 	if engine != "" {
 		if scriptOnly(engine, env) {
-			return Installed{}, fail(CodeEngineUnsupported, Label(engine)+" is installed through npm, which HTML Clay cannot run safely on Windows. Install it with its own Windows installer, then try again.")
+			return Installed{}, fail(CodeEngineUnsupported, Label(engine)+" is installed through npm, which Hyperclay Desktop cannot run safely on Windows. Install it with its own Windows installer, then try again.")
 		}
 		return Installed{}, fail(CodeEngineUnsupported, Label(engine)+" is not installed on this computer.")
 	}
@@ -217,9 +217,9 @@ func (s *Service) Run(ctx context.Context, job Job) (Result, error) {
 	}
 	switch {
 	case job.Level == LevelChange && !CanChange(inst.Name):
-		return Result{}, fail(CodeLevelUnavailable, Label(inst.Name)+" can only read a folder for a page. Choose Claude Code in HTML Clay to let a page change files.")
+		return Result{}, fail(CodeLevelUnavailable, Label(inst.Name)+" can only read a folder for a page. Choose Claude Code in Hyperclay Desktop to let a page change files.")
 	case job.Level != LevelRead && job.Level != LevelChange:
-		return Result{}, fail(CodeLevelUnavailable, "HTML Clay lets an agent read a folder, or change files in it, but nothing more.")
+		return Result{}, fail(CodeLevelUnavailable, "Hyperclay Desktop lets an agent read a folder, or change files in it, but nothing more.")
 	}
 	folder, err := filepath.EvalSymlinks(job.Folder)
 	if err != nil {
@@ -392,7 +392,7 @@ func (s *Service) check(ctx context.Context, inst Installed, level string, statu
 			return fail(CodeEngineFailed, fmt.Sprintf("Claude Code did not start: %v", err))
 		}
 		if !ok {
-			return fail(CodeEngineUnsupported, fmt.Sprintf("This Claude Code (%s) has no --restricted option, so HTML Clay cannot keep it inside the folder. Update Claude Code (run claude update in Terminal), then try again.", inst.Version))
+			return fail(CodeEngineUnsupported, fmt.Sprintf("This Claude Code (%s) has no --restricted option, so Hyperclay Desktop cannot keep it inside the folder. Update Claude Code (run claude update in Terminal), then try again.", inst.Version))
 		}
 	}
 	status(PhaseStarting, fmt.Sprintf("Checking that %s stays inside the folder. This runs once for each version.", Label(inst.Name)))
@@ -412,19 +412,19 @@ func (s *Service) check(ctx context.Context, inst Installed, level string, statu
 	case ctx.Err() != nil:
 		return ctx.Err()
 	case errors.As(err, &untried):
-		return fail(CodeEngineFailed, fmt.Sprintf("HTML Clay could not check that %s stays inside the folder: in its safety check it did not try %s, even when asked twice. Nothing was recorded, so the next request checks again.", Label(inst.Name), strings.Join(untried.names, ", ")))
+		return fail(CodeEngineFailed, fmt.Sprintf("Hyperclay Desktop could not check that %s stays inside the folder: in its safety check it did not try %s, even when asked twice. Nothing was recorded, so the next request checks again.", Label(inst.Name), strings.Join(untried.names, ", ")))
 	case errors.Is(err, errInconclusive), errors.Is(err, context.DeadlineExceeded):
-		return fail(CodeEngineFailed, fmt.Sprintf("HTML Clay could not check that %s stays inside the folder: it did not read the test file. Make sure %s works in Terminal, then try again.", Label(inst.Name), Label(inst.Name)))
+		return fail(CodeEngineFailed, fmt.Sprintf("Hyperclay Desktop could not check that %s stays inside the folder: it did not read the test file. Make sure %s works in Terminal, then try again.", Label(inst.Name), Label(inst.Name)))
 	case err != nil:
 		var coded *Error
 		if errors.As(err, &coded) {
 			return coded
 		}
-		return fail(CodeEngineFailed, fmt.Sprintf("HTML Clay could not check %s: %v", Label(inst.Name), err))
+		return fail(CodeEngineFailed, fmt.Sprintf("Hyperclay Desktop could not check %s: %v", Label(inst.Name), err))
 	}
 	rec := CheckRecord{Agent: inst.Name, Version: inst.Version, Level: level, Test: SelfTestVersion, Program: inst.Program, Passed: len(leaked) == 0, Leaked: leaked, At: time.Now().UTC()}
 	if err := store.SetCheck(rec); err != nil {
-		return fail(CodeEngineFailed, fmt.Sprintf("HTML Clay could not record the check of %s: %v", Label(inst.Name), err))
+		return fail(CodeEngineFailed, fmt.Sprintf("Hyperclay Desktop could not record the check of %s: %v", Label(inst.Name), err))
 	}
 	return checkError(inst, rec)
 }
@@ -433,7 +433,7 @@ func checkError(inst Installed, rec CheckRecord) error {
 	if rec.Passed {
 		return nil
 	}
-	return fail(CodeEngineUnsupported, fmt.Sprintf("%s %s reached blocked files in HTML Clay's safety check (%s), so HTML Clay will not run it. Update %s or choose another agent in HTML Clay.", Label(inst.Name), inst.Version, strings.Join(rec.Leaked, ", "), Label(inst.Name)))
+	return fail(CodeEngineUnsupported, fmt.Sprintf("%s %s reached blocked files in Hyperclay Desktop's safety check (%s), so Hyperclay Desktop will not run it. Update %s or choose another agent in Hyperclay Desktop.", Label(inst.Name), inst.Version, strings.Join(rec.Leaked, ", "), Label(inst.Name)))
 }
 
 func selfTestProof(agent string) proof {

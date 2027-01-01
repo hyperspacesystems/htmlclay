@@ -58,7 +58,7 @@ func (p *pageScripts) file(ctx context.Context, page pagecall.Ref, path, method 
 }
 
 // fileOp runs one operation on the page's file worker. code is non-empty when
-// no result came: the answer went away (revoked), HTML Clay is quitting
+// no result came: the answer went away (revoked), Hyperclay Desktop is quitting
 // (host_gone), the tab went away (stopped), or the worker did not answer in
 // workerWait (io_error).
 func (p *pageScripts) fileOp(ctx context.Context, path, grant string, op *appworker.FSOp) (workerResult, string) {

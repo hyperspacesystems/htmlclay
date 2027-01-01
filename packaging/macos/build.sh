@@ -82,7 +82,7 @@ SPARKLE_FW="$FRAMEWORKS/Sparkle.framework"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
-echo "Building HTMLClay v${VERSION} (${ARCH}) as ${BUNDLE_ID} into ${OUT_DIR}..."
+echo "Building Hyperclay Desktop v${VERSION} (${ARCH}) as ${BUNDLE_ID} into ${OUT_DIR}..."
 
 rm -rf "$APP"
 mkdir -p "$MACOS" "$RESOURCES" "$FRAMEWORKS"

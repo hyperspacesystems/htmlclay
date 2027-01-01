@@ -33,7 +33,7 @@ func WindowsAppsFolder(home string) string {
 	} else {
 		base = filepath.Join(home, "AppData", "Roaming")
 	}
-	return filepath.Join(base, "Microsoft", "Windows", "Start Menu", "Programs", "HTML Clay Apps")
+	return filepath.Join(base, "Microsoft", "Windows", "Start Menu", "Programs", "Hyperclay Desktop Apps")
 }
 
 // WindowsAppDataDir is the folder an installed app keeps its icon, its window
@@ -165,7 +165,7 @@ func WindowsRecordedProfilePath(home, id string) string {
 }
 
 // webViewProfileID is the install id in a WebView2 profile folder's name:
-// app-<id> as HTML Clay names the profile, or WV2Profile_app-<id> as WebView2
+// app-<id> as Hyperclay Desktop names the profile, or WV2Profile_app-<id> as WebView2
 // names the folder on disk.
 func webViewProfileID(name string) (string, bool) {
 	name = strings.TrimPrefix(strings.ToLower(name), webViewProfilePrefix)
@@ -287,7 +287,7 @@ const (
 	// lnkShowMinNoActive is SW_SHOWMINNOACTIVE. A shortcut launches
 	// htmlclay.exe --app <id>, which gives up the console Explorer handed it;
 	// with SW_SHOWNORMAL that console shows for a moment first. The app's own
-	// window is spawned by the running HTML Clay and is unaffected.
+	// window is spawned by the running Hyperclay Desktop and is unaffected.
 	lnkShowMinNoActive uint32 = 7
 
 	lnkFlagHasLinkTargetIDList uint32 = 0x00000001
@@ -657,7 +657,7 @@ func readCString(b []byte) string {
 }
 
 // LNKInstallID is the install id a shortcut carries: its AppUserModelID, or the
-// `--app <id>` it runs with. It answers "" for a shortcut HTML Clay did not
+// `--app <id>` it runs with. It answers "" for a shortcut Hyperclay Desktop did not
 // write.
 func LNKInstallID(data []byte) string {
 	spec, err := ParseLNK(data)

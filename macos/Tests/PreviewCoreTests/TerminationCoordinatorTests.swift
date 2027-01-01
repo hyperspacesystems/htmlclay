@@ -187,7 +187,7 @@ final class TerminationCoordinatorTests: XCTestCase {
 
     func testAnUnreachableHostIsShownAsNoAnswer() async {
         let host = ScriptedQuitHost()
-        host.answers = [.refused(HostRefusal(code: "unreachable", text: "HTML Clay isn't responding.")),
+        host.answers = [.refused(HostRefusal(code: "unreachable", text: "Hyperclay Desktop isn't responding.")),
                         .done(HostSnapshot())]
         let process = ScriptedQuitProcess()
         let presenter = ScriptedPresenter([.retry])

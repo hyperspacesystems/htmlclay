@@ -79,7 +79,7 @@ func (f *fakeDriver) After(delay time.Duration, fn func()) func() {
 }
 func (f *fakeDriver) Run() int { return 0 }
 
-// fireWatch runs the pending HTML Clay watch timers once, as two seconds passing would.
+// fireWatch runs the pending Hyperclay Desktop watch timers once, as two seconds passing would.
 func (f *fakeDriver) fireWatch() {
 	pending := append([]*fakeTimer(nil), f.timers...)
 	for _, ft := range pending {
@@ -264,7 +264,7 @@ func (r *rig) post(body string) *string {
 	return got
 }
 
-// A call reaches HTML Clay under its load's key, and HTML Clay's answer
+// A call reaches Hyperclay Desktop under its load's key, and Hyperclay Desktop's answer
 // reaches the page. Bug that fails it: keying calls by the page's id alone, so
 // a stale reply from the last load answers this one.
 func TestACallReachesHTMLClayAndItsAnswerReachesThePage(t *testing.T) {
@@ -283,9 +283,9 @@ func TestACallReachesHTMLClayAndItsAnswerReachesThePage(t *testing.T) {
 	}
 }
 
-// A service power reaches HTML Clay by its service:<slug> name with up to four
+// A service power reaches Hyperclay Desktop by its service:<slug> name with up to four
 // megabytes of arguments. Bug that fails it: the power shape and the one
-// megabyte cap, which refuse every service call before HTML Clay sees it.
+// megabyte cap, which refuse every service call before Hyperclay Desktop sees it.
 func TestAServicePowerReachesHTMLClay(t *testing.T) {
 	r := newRig(t)
 	r.launch()
@@ -326,7 +326,7 @@ func TestTheBridgeChecksBeforeHTMLClayDoes(t *testing.T) {
 	}
 }
 
-// A commit with no response of its own reloads from HTML Clay, once in ten
+// A commit with no response of its own reloads from Hyperclay Desktop, once in ten
 // seconds. Bug that fails it: no time guard, so a host that never names a load
 // makes the window reload forever.
 func TestABackForwardCommitReloadsOnceInTenSeconds(t *testing.T) {
@@ -339,9 +339,9 @@ func TestABackForwardCommitReloadsOnceInTenSeconds(t *testing.T) {
 	}
 }
 
-// A power the desktop lacks answers unavailable and never reaches HTML Clay,
+// A power the desktop lacks answers unavailable and never reaches Hyperclay Desktop,
 // so the person is never asked for it. Bug that fails it: sending the call
-// first, which makes HTML Clay ask about a menu bar item GNOME cannot show.
+// first, which makes Hyperclay Desktop ask about a menu bar item GNOME cannot show.
 func TestAPowerTheDesktopLacksIsUnavailable(t *testing.T) {
 	r := newRig(t)
 	r.launch()
@@ -357,7 +357,7 @@ func TestAPowerTheDesktopLacksIsUnavailable(t *testing.T) {
 
 // A native reply runs the method the window recorded: an empty title is the
 // app's name and a width under 100 becomes 100. Bug that fails it: acting on
-// the method HTML Clay's line names instead of the recorded one.
+// the method Hyperclay Desktop's line names instead of the recorded one.
 func TestNativeWindowMethods(t *testing.T) {
 	r := newRig(t)
 	r.launch()
@@ -374,13 +374,13 @@ func TestNativeWindowMethods(t *testing.T) {
 }
 
 // A refused pick says why, then shows the panel again, and the choice goes
-// back to HTML Clay as a native frame. Bug that fails it: dropping the refusal.
+// back to Hyperclay Desktop as a native frame. Bug that fails it: dropping the refusal.
 func TestARefusedPickSaysWhyThenAsksAgain(t *testing.T) {
 	r := newRig(t)
 	r.launch()
 	r.d.pickPath = "/home/sam/Notes"
 	r.post(`{"id":"p","power":"files","method":"chooseFolder","args":{"keep":true}}`)
-	r.w.heard(&hostLine{Frame: htmlfileapps.Frame{Type: "reply", ID: "1.p", Native: true, Message: "That folder holds HTML Clay's settings."}})
+	r.w.heard(&hostLine{Frame: htmlfileapps.Frame{Type: "reply", ID: "1.p", Native: true, Message: "That folder holds Hyperclay Desktop's settings."}})
 	if len(r.d.alerts) != 1 || !strings.Contains(r.d.alerts[0].Title, "settings") {
 		t.Fatalf("alerts %+v", r.d.alerts)
 	}
@@ -469,7 +469,7 @@ func TestClosingAsksWhenThePageNeverAnswersTheSave(t *testing.T) {
 	}
 }
 
-// The missing flow: Locate File sends the pick, and HTML Clay's launch opens
+// The missing flow: Locate File sends the pick, and Hyperclay Desktop's launch opens
 // the window. Bug that fails it: missingAnswer ignoring the launch.
 func TestAMissingFileIsLocatedAndOpens(t *testing.T) {
 	r := newRig(t)
@@ -488,10 +488,10 @@ func TestAMissingFileIsLocatedAndOpens(t *testing.T) {
 	}
 }
 
-// TestLosingHTMLClayKeepsTheWindow: when HTML Clay's pipe closes the window
-// stays open with a bar, commands or not, and once HTML Clay answers it saves,
-// asks the new HTML Clay to open the app and closes. Bug that fails it: the
-// window closing on a crash, or handing over before HTML Clay answers.
+// TestLosingHTMLClayKeepsTheWindow: when Hyperclay Desktop's pipe closes the window
+// stays open with a bar, commands or not, and once Hyperclay Desktop answers it saves,
+// asks the new Hyperclay Desktop to open the app and closes. Bug that fails it: the
+// window closing on a crash, or handing over before Hyperclay Desktop answers.
 func TestLosingHTMLClayKeepsTheWindow(t *testing.T) {
 	for _, busy := range []bool{false, true} {
 		r := newRig(t)
@@ -514,12 +514,12 @@ func TestLosingHTMLClayKeepsTheWindow(t *testing.T) {
 		}
 		r.d.fireWatch()
 		if r.d.quit != nil || len(opened) != 0 {
-			t.Fatalf("busy %v: handed over before HTML Clay answered", busy)
+			t.Fatalf("busy %v: handed over before Hyperclay Desktop answered", busy)
 		}
 		up = true
 		r.d.fireWatch()
 		if len(opened) != 1 || opened[0] != r.w.id || r.d.quit == nil || *r.d.quit != 0 || r.d.barText != "" {
-			t.Fatalf("busy %v: after HTML Clay answered opened %v, quit %v, bar %q; want the app opened and this window closed", busy, opened, r.d.quit, r.d.barText)
+			t.Fatalf("busy %v: after Hyperclay Desktop answered opened %v, quit %v, bar %q; want the app opened and this window closed", busy, opened, r.d.quit, r.d.barText)
 		}
 	}
 }
@@ -670,7 +670,7 @@ func TestAskOpenInBrowserPromptsBeforeOpeningUnlistedAddress(t *testing.T) {
 }
 
 // A page that calls history.pushState under its HTML file path stays the app's
-// own document, and a moved message from HTML Clay moves the window's document
+// own document, and a moved message from Hyperclay Desktop moves the window's document
 // check to the new path while keeping bridge calls working. Bugs that fail it:
 // exact path equality in isDocument (breaks pushState), ignoring moved, or
 // leaving the driver's URL at the old path so bridge calls fail with
@@ -769,7 +769,7 @@ globalThis.window = win;
 // on Windows, a post-W3 app opens with WebViewDataDir pointing at the shared
 // WebView2 folder and WebViewProfile "app-<id>", while a pre-W3 app that
 // already has <appDir>/EBWebView keeps its own folder and empty profile so zero
-// web storage or cookies are lost; and when HTML Clay answers "done" on
+// web storage or cookies are lost; and when Hyperclay Desktop answers "done" on
 // uninstall, the window calls DeleteProfile before Quit (never on normal quit).
 // Bugs that fail it: leaving WebViewProfile empty on new Windows apps, moving a
 // pre-W3 app away from its existing EBWebView folder, or forgetting to call

@@ -4,7 +4,7 @@ set -euo pipefail
 # Undoes install.sh. It leaves ~/.config/htmlclay alone except the extracted
 # Tailwind compiler in ~/.config/htmlclay/tailwind, which is a copy of what the
 # binary carried rather than user data. The rest of that directory holds the
-# trusted-folder list and every saved version of every file HTML Clay has ever
+# trusted-folder list and every saved version of every file Hyperclay Desktop has ever
 # written, which is user data that happens to live next to the program rather
 # than part of the installation.
 
@@ -56,7 +56,7 @@ remove "$ICONS_ROOT/256x256/mimetypes/application-x-htmlclay.png"
 remove "$ICONS_ROOT/scalable/mimetypes/application-x-htmlclay.svg"
 remove "$CONFIG_DIR/autostart/htmlclay.desktop"
 
-# Installed HTML file apps: each desktop file HTML Clay wrote, found by the key
+# Installed HTML file apps: each desktop file Hyperclay Desktop wrote, found by the key
 # it writes into each one, whatever the person renamed it to, and each app's
 # icon. The apps' settings stay in the config directory with the rest.
 for entry in "$DATA_DIR"/applications/*.desktop; do
@@ -74,7 +74,7 @@ gtk-update-icon-cache -f -t "$ICONS_ROOT" 2>/dev/null || true
 
 echo ""
 if [ "$removed" -eq 0 ]; then
-  echo "Nothing to remove; HTML Clay was not installed for this user."
+  echo "Nothing to remove; Hyperclay Desktop was not installed for this user."
 else
   echo "Uninstalled."
 fi

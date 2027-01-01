@@ -78,7 +78,7 @@ func TestAIEditToolComesFromTheKeptList(t *testing.T) {
 }
 
 // TestAIEditToolAppearsAfterItIsInstalled guards that a person who installs a
-// tool while HTML Clay runs sees it without a restart: the first lookup against
+// tool while Hyperclay Desktop runs sees it without a restart: the first lookup against
 // the login PATH finds nothing, and the background refresh resolves that PATH
 // again after the install. Bug that fails it: a tool list that is never looked
 // up again, so the picker and every page keep saying no tool is set up.

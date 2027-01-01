@@ -221,7 +221,7 @@ final class M3ExportedContractTests: XCTestCase {
                 "codeState": "pending",
                 "clipboardReads": 5,
                 "claimable": true,
-                "launcher": "/Users/sam/Applications/HTML Clay Apps/Budget Tracker.app",
+                "launcher": "/Users/sam/Applications/Hyperclay Desktop Apps/Budget Tracker.app",
                 "shared": NSNull(),
             ],
             [
@@ -232,7 +232,7 @@ final class M3ExportedContractTests: XCTestCase {
                 "origin": "mine",
                 "owner": "yours",
                 "codeState": "accepted",
-                "launcher": "/Users/sam/Applications/HTML Clay Apps/Daily Notes.app",
+                "launcher": "/Users/sam/Applications/Hyperclay Desktop Apps/Daily Notes.app",
                 "shared": NSNull(),
             ],
         ]

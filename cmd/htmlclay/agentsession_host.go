@@ -320,7 +320,7 @@ func (a *app) relayToBinding(ctx context.Context, b sessionbind.Binding, msg str
 
 // relayAgentMessage sends one host-written message into the bound session.
 func (a *app) relayAgentMessage(ctx context.Context, path string, b sessionbind.Binding, action string) (int, []byte) {
-	msg := fmt.Sprintf("Send to Agent was pressed on %s. Read the answers with: %s\n(Delivered by HTML Clay. This HTML file is linked to this session; HTML Clay checked it is yours and not downloaded.)", path, notifyCommand(path, b))
+	msg := fmt.Sprintf("Send to Agent was pressed on %s. Read the answers with: %s\n(Delivered by Hyperclay Desktop. This HTML file is linked to this session; Hyperclay Desktop checked it is yours and not downloaded.)", path, notifyCommand(path, b))
 	delivery, err := a.relayToBinding(ctx, b, msg)
 	a.noteAgentActivity(path, b.Kind, action, delivery.Via, err, remoteActivity{})
 	if err != nil {

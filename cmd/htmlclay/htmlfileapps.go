@@ -44,8 +44,8 @@ const (
 	textInstallDeclined = "Not installed."
 	textInstallQuiet    = "Not installed. Wait 30 seconds before trying to install again."
 	textAppGone         = "The app was removed. Install it again from this menu."
-	textInstallHidden   = "Install as app is turned off in HTML Clay Settings."
-	textInstallChanged  = "This HTML file changed while HTML Clay was asking, so it wasn't installed. Try again."
+	textInstallHidden   = "Install as app is turned off in Hyperclay Desktop Settings."
+	textInstallChanged  = "This HTML file changed while Hyperclay Desktop was asking, so it wasn't installed. Try again."
 )
 
 // htmlFileAppsHost is what this host keeps for document apps: the install records and,
@@ -75,7 +75,7 @@ type htmlFileAppsHost struct {
 	sweptAt      time.Time
 
 	// keptApartLeft lists, by served folder, the paths apps from somewhere else had there before
-	// a move or an uninstall while HTML Clay runs (keepApartAfter), behind keptApartMu.
+	// a move or an uninstall while Hyperclay Desktop runs (keepApartAfter), behind keptApartMu.
 	keptApartMu   sync.Mutex
 	keptApartLeft map[string][]string
 
@@ -100,13 +100,13 @@ type htmlFileAppsHost struct {
 	asks  askSlots
 	runMu sync.Mutex
 	runs  map[string]*runningItem
-	// closing is set when HTML Clay quits, so a command still open records
+	// closing is set when Hyperclay Desktop quits, so a command still open records
 	// host-gone rather than quit.
 	closing    atomic.Bool
 	noticeMu   sync.Mutex
 	lastNotice string
 
-	// children are the window processes this HTML Clay started, one per open
+	// children are the window processes this Hyperclay Desktop started, one per open
 	// app, on Windows and Linux. raisedAt limits how often a question opens
 	// the browser dashboard where there is no Mac app window.
 	childMu  sync.Mutex
@@ -184,7 +184,7 @@ func (a *app) isInstalledAppDocument(absPath string) bool {
 	return ok
 }
 
-// installHTMLFileApp asks the person in HTML Clay's own window, builds and signs
+// installHTMLFileApp asks the person in Hyperclay Desktop's own window, builds and signs
 // the launcher, records it and opens it.
 func (a *app) installHTMLFileApp(absPath string) error {
 	d := a.htmlFileApps
@@ -208,7 +208,7 @@ func (a *app) installHTMLFileApp(absPath string) error {
 		return err
 	}
 	if len(facts.ignored) > 0 {
-		a.rt.logger.Printf("HTML file apps: %s lists powers HTML Clay does not know: %s", filepath.Base(absPath), strings.Join(facts.ignored, ", "))
+		a.rt.logger.Printf("HTML file apps: %s lists powers Hyperclay Desktop does not know: %s", filepath.Base(absPath), strings.Join(facts.ignored, ", "))
 	}
 	choice, err := a.askInstall(absPath, &facts)
 	if err != nil {
@@ -338,7 +338,7 @@ func (f installFacts) sameAs(g installFacts) bool {
 // changed while the question was open, the question is asked again with what
 // it holds now, and facts becomes that; a file that changes during that
 // question too is not installed. A background service is refused without a
-// question: only the ones an earlier HTML Clay installed still run.
+// question: only the ones an earlier Hyperclay Desktop installed still run.
 func (a *app) askInstall(absPath string, facts *installFacts) (string, error) {
 	d := a.htmlFileApps
 	presenter := a.registry()
@@ -395,7 +395,7 @@ func (a *app) askInstall(absPath string, facts *installFacts) (string, error) {
 // question is asked; the answer arrives in the Request window. The person asked,
 // so the 30 quiet seconds after they declined the page's question do not
 // apply. It refuses what no app could open: with HTML file apps turned off, a
-// file outside the home folder, or one inside a folder HTML Clay keeps for
+// file outside the home folder, or one inside a folder Hyperclay Desktop keeps for
 // itself, as every launch would.
 func (a *app) installAppEffect(path string) *appcore.Refusal {
 	d := a.htmlFileApps
@@ -469,7 +469,7 @@ func (a *app) openHTMLFileApp(absPath string) error {
 	return nil
 }
 
-// noteBeforeOwnWrite records bytes HTML Clay is about to place on disk before
+// noteBeforeOwnWrite records bytes Hyperclay Desktop is about to place on disk before
 // the atomic rename lands, so direct file watches never misread an own save or
 // full-access app write as an outside edit.
 func (a *app) noteBeforeOwnWrite(document string, data []byte) {
@@ -719,7 +719,7 @@ func documentIDAt(path string) string {
 // file's documentid. follow records a documentid match as the app's file; only
 // a deliberate open passes it, so a menu that only shows Open in app never
 // moves an app onto a copy. A file in the Trash, outside the home folder, or
-// inside HTML Clay's own data never matches by documentid, and neither does a
+// inside Hyperclay Desktop's own data never matches by documentid, and neither does a
 // file that is not the app's own (Record.SameFile): a download carrying the
 // app's documentid is a new file, offered as a new app, and the app keeps
 // waiting for its own file. A launcher renamed or moved in Finder is found
@@ -1065,7 +1065,7 @@ func (a *app) windowedAppFor(path string) (htmlfileapps.Record, bool) {
 	return r, true
 }
 
-// How long HTML Clay waits on an open app window: to save before HTML Clay
+// How long Hyperclay Desktop waits on an open app window: to save before Hyperclay Desktop
 // quits, and to close before a rename or uninstall.
 const (
 	appFlushWait = 5 * time.Second
@@ -1113,7 +1113,7 @@ func originOf(v tier.Verdict) string {
 	return htmlfileapps.OriginUnknown
 }
 
-// isHTMLFile reports whether path is a file HTML Clay opens as an HTML file.
+// isHTMLFile reports whether path is a file Hyperclay Desktop opens as an HTML file.
 func isHTMLFile(path string) bool {
 	switch strings.ToLower(filepath.Ext(path)) {
 	case ".htmlclay", ".html":
@@ -1152,7 +1152,7 @@ func launcherIcon(docPath, name string) ([]byte, error) {
 
 // locateHTMLFileApp points an app whose HTML file went missing at the file the
 // person picked in its Locate File… panel, then answers the launcher as a
-// launch would. Nothing is recorded until HTML Clay can open the file, so a
+// launch would. Nothing is recorded until Hyperclay Desktop can open the file, so a
 // refused pick leaves Locate File… on offer.
 func (a *app) locateHTMLFileApp(r htmlfileapps.Record, picked string) htmlfileapps.Launch {
 	path := canonicalPath(picked)
@@ -1286,7 +1286,7 @@ func (a *app) pickFor(path string) (htmlfileapps.Pick, error) {
 }
 
 // decideAppOwner decides whose app a file makes, for install and Locate File.
-// A file HTML Clay made is yours. A file from somewhere else that the person
+// A file Hyperclay Desktop made is yours. A file from somewhere else that the person
 // already said they made (This File Is Mine in a tab, which for a download is
 // the only answer that records it, or `htmlclay trust`) is yours too, as that
 // question promises, and claimed, so its first full access still asks for the
@@ -1309,7 +1309,7 @@ func (a *app) decideAppOwner(path string) (owner htmlfileapps.Owner, mark string
 }
 
 // firstSight is the tier store's first sight of path, which says whether the
-// file carried a download mark when HTML Clay first saw it.
+// file carried a download mark when Hyperclay Desktop first saw it.
 func (a *app) firstSight(path string) (tier.SeenRecord, bool) {
 	store := a.tierStore()
 	if store == nil {
@@ -1340,7 +1340,7 @@ func (a *app) locateHTMLFileAppAt(id, picked string) error {
 	return err
 }
 
-// refusalError carries a refusal HTML Clay already words for the person.
+// refusalError carries a refusal Hyperclay Desktop already words for the person.
 type refusalError struct{ refusal *appcore.Refusal }
 
 func (e refusalError) Error() string { return e.refusal.Code }
@@ -1348,7 +1348,7 @@ func (e refusalError) Error() string { return e.refusal.Code }
 // uninstallHTMLFileApp closes the app, moves it to the Trash and forgets it with
 // its saved window, zoom and web storage. The HTML file and its versions stay.
 // fromLauncher is the app's own File menu, which has already saved and closes
-// itself once HTML Clay answers.
+// itself once Hyperclay Desktop answers.
 func (a *app) uninstallHTMLFileApp(r htmlfileapps.Record, fromLauncher bool) error {
 	d := a.htmlFileApps
 	if d == nil {
@@ -1498,7 +1498,7 @@ func (a *app) placeLauncher(r htmlfileapps.Record) htmlfileapps.Record {
 	return placed
 }
 
-// flushHTMLFileApps asks every open app window to save before HTML Clay quits, so an
+// flushHTMLFileApps asks every open app window to save before Hyperclay Desktop quits, so an
 // edit typed a moment ago reaches its file instead of being named unsaved. A
 // window that saved has its own report cleared, because its page may not have
 // sent its new state yet; a browser tab of the same file keeps its report. It
@@ -1523,8 +1523,8 @@ func (a *app) flushHTMLFileApps() []string {
 	return failed
 }
 
-// closeHTMLFileApps stops answering launchers as HTML Clay shuts down, so an app
-// opened now waits for the next HTML Clay instead of being refused.
+// closeHTMLFileApps stops answering launchers as Hyperclay Desktop shuts down, so an app
+// opened now waits for the next Hyperclay Desktop instead of being refused.
 func (a *app) closeHTMLFileApps() {
 	d := a.htmlFileApps
 	if d == nil {
@@ -1566,7 +1566,7 @@ func (a *app) closeHTMLFileApps() {
 // writes. It asks each connected window to save, which is the only save a Mac
 // app window makes (it is its own launcher and stays open), then ends the
 // window processes of Windows and Linux, which save once more as they close.
-// The next HTML Clay opens those again, and so does cancelRestart when the
+// The next Hyperclay Desktop opens those again, and so does cancelRestart when the
 // restart does not happen.
 func (a *app) saveAppWindowsBeforeRestart() {
 	if a.htmlFileApps == nil {

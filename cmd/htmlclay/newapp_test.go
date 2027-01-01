@@ -144,7 +144,7 @@ func TestNewAppSavesMyFileAndOffersInstall(t *testing.T) {
 		t.Fatalf("the new file is %s %s, want the person's own", v.Tier, v.Reason)
 	}
 	if rec, ok := a.tierStore().PathTrust(real(t, path)); !ok || rec.How != tier.HowCreated {
-		t.Fatalf("the new file's record = %+v (%v), want one HTML Clay made", rec, ok)
+		t.Fatalf("the new file's record = %+v (%v), want one Hyperclay Desktop made", rec, ok)
 	}
 	waitNoNewApp(t, a, 5*time.Second)
 	select {
@@ -158,7 +158,7 @@ func TestNewAppSavesMyFileAndOffersInstall(t *testing.T) {
 }
 
 // TestNewAppThatGetsNoHTMLSavesNothingAndSaysSo: an answer with no HTML file
-// writes nothing and shows HTML Clay's notification. Bug that fails it: a
+// writes nothing and shows Hyperclay Desktop's notification. Bug that fails it: a
 // non-HTML answer written to a file.
 func TestNewAppThatGetsNoHTMLSavesNothingAndSaysSo(t *testing.T) {
 	a, _, _ := htmlFileAppsTestApp(t)
@@ -239,9 +239,9 @@ func TestNewAppSavesInTheChosenFolder(t *testing.T) {
 	}
 }
 
-// TestNewAppRefusesAFolderOutsideHome: HTML Clay writes only where it can open
+// TestNewAppRefusesAFolderOutsideHome: Hyperclay Desktop writes only where it can open
 // the file. Bug that fails it: a folder outside home accepted, leaving a file
-// HTML Clay then refuses to open.
+// Hyperclay Desktop then refuses to open.
 func TestNewAppRefusesAFolderOutsideHome(t *testing.T) {
 	a, _, _ := htmlFileAppsTestApp(t)
 	if refusal := a.startNewApp("a focus timer", t.TempDir()); refusal == nil || refusal.Code != appcore.RefuseFileOutsideHome {

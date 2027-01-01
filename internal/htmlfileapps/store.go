@@ -29,9 +29,9 @@ import (
 )
 
 // The store is installed-v2.json, version 2. Version 1's installed.json is
-// never written, so an older HTML Clay keeps opening the apps it knew. It is
+// never written, so an older Hyperclay Desktop keeps opening the apps it knew. It is
 // read whole when installed-v2.json does not exist yet, and at every later
-// start for the apps an older HTML Clay installed after a downgrade.
+// start for the apps an older Hyperclay Desktop installed after a downgrade.
 const (
 	storeVersion   = 2
 	storeV1Version = 1
@@ -73,7 +73,7 @@ type Record struct {
 	// yours, and its first full access asks for the typed phrase.
 	Owner   Owner `json:"owner"`
 	Claimed bool  `json:"claimed,omitempty"`
-	// Mark is the digest of the download mark the file carried when HTML Clay
+	// Mark is the digest of the download mark the file carried when Hyperclay Desktop
 	// last accepted it, empty for none.
 	Mark string    `json:"mark,omitempty"`
 	Code CodeState `json:"code"`
@@ -86,7 +86,7 @@ type Record struct {
 	Windowless  bool         `json:"windowless,omitempty"`
 	ServiceName string       `json:"serviceName,omitempty"`
 	Provides    *ServiceSpec `json:"provides,omitempty"`
-	// Extra holds the keys a later HTML Clay wrote, written back unchanged.
+	// Extra holds the keys a later Hyperclay Desktop wrote, written back unchanged.
 	Extra map[string]json.RawMessage `json:"-"`
 }
 
@@ -214,9 +214,9 @@ func NewID() string {
 }
 
 // AppsFolderName is the folder every Mac launcher goes in.
-const AppsFolderName = "HTML Clay Apps"
+const AppsFolderName = "Hyperclay Desktop Apps"
 
-// MacAppsFolder is where every launcher goes: HTML Clay Apps inside the account's
+// MacAppsFolder is where every launcher goes: Hyperclay Desktop Apps inside the account's
 // own ~/Applications, where Claude's and Chrome's apps go too. Each account keeps
 // its own apps, and installing never needs an administrator.
 func MacAppsFolder(home string) string {
@@ -235,7 +235,7 @@ type Seal struct {
 func Dir(configDir string) string { return filepath.Join(configDir, "apps") }
 
 // FirstSight is the tier store's first sight of a path: whether the file
-// carried a download mark when HTML Clay first saw it.
+// carried a download mark when Hyperclay Desktop first saw it.
 type FirstSight func(path string) (tier.SeenRecord, bool)
 
 // OpenStore is OpenStoreSeen with no first sights to read.
@@ -246,7 +246,7 @@ func OpenStore(configDir string) (*Store, error) { return OpenStoreSeen(configDi
 // migrates every record into installed-v2.json, deciding whose app each is as
 // install does, with seen for the first sights; installed.json stays as it was.
 // At a later start it adds the records of installed.json whose apps it lacks
-// and whose launcher is still there: apps an older HTML Clay installed after
+// and whose launcher is still there: apps an older Hyperclay Desktop installed after
 // a downgrade. An installed.json it cannot read then changes nothing.
 func OpenStoreSeen(configDir string, seen FirstSight) (*Store, error) {
 	s := &Store{path: filepath.Join(Dir(configDir), storeFileName)}
@@ -371,8 +371,8 @@ func movedByBookmark(v1 recordV1) (string, bool) {
 }
 
 // DecideOwner is whose app the HTML file at path is: from elsewhere when it
-// carries a download mark now, or carried one when HTML Clay first saw it, and
-// yours otherwise. A first sight HTML Clay 2.0 recorded for a file a program
+// carries a download mark now, or carried one when Hyperclay Desktop first saw it, and
+// yours otherwise. A first sight Hyperclay Desktop 2.0 recorded for a file a program
 // on this computer saved (platform.LocalSaveMark) does not count. mark is the
 // digest of the mark it carries now.
 func DecideOwner(path string, seen tier.SeenRecord) (owner Owner, mark string, err error) {

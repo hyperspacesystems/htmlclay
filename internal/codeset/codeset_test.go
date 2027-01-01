@@ -218,7 +218,7 @@ func TestSignatures(t *testing.T) {
 		"signed-handler-added.html": "invalid",
 		"signed-other-app.html":     "invalid",
 		// A signature covers a script's URL, not what the URL serves, so it
-		// counts only for scripts pinned with integrity or from HTML Clay's
+		// counts only for scripts pinned with integrity or from Hyperclay Desktop's
 		// own sites.
 		"signed-unpinned-script.html":      "unpinned",
 		"signed-relative-script.html":      "unpinned",

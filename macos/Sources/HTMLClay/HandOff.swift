@@ -1,7 +1,7 @@
 import AppKit
 import PreviewCore
 
-/// A second HTML Clay hands its files to the copy already running and quits (decision 17).
+/// A second Hyperclay Desktop hands its files to the copy already running and quits (decision 17).
 /// If the running copy is a 1.x app, 2.0 asks it to quit first so a manual download
 /// over a running 1.x instance upgrades cleanly instead of silently exiting.
 @MainActor
@@ -41,7 +41,7 @@ enum HandOff {
     static func alertLegacyStillRunning() {
         NSApp.activate(ignoringOtherApps: true)
         let alert = NSAlert()
-        alert.messageText = "HTML Clay is already running"
+        alert.messageText = "Hyperclay Desktop is already running"
         alert.informativeText = "Quit the older HTML Clay in the menu bar, then open this one again."
         alert.addButton(withTitle: "OK")
         _ = alert.runModal()

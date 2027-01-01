@@ -24,7 +24,7 @@ func isolate(cmd *exec.Cmd) {
 	cmd.SysProcAttr.CreationFlags |= windows.CREATE_NO_WINDOW
 }
 
-// assign puts a started worker in a job object that kills it with HTML Clay.
+// assign puts a started worker in a job object that kills it with Hyperclay Desktop.
 func assign(cmd *exec.Cmd) *job {
 	handle, err := windows.CreateJobObject(nil, nil)
 	if err != nil {

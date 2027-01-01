@@ -36,7 +36,7 @@ func (d *htmlFileAppsHost) launchersOf(r htmlfileapps.Record) []string {
 // a copy Launch Services knows by the app's bundle id, or the launcher's name
 // in ~/.Trash, whichever is in the Trash and carries r's install id. A copy
 // Launch Services names for r's bundle id is r's (bundle ids are unique per
-// install), and a ~/.Trash entry HTML Clay may not look at counts too, so the
+// install), and a ~/.Trash entry Hyperclay Desktop may not look at counts too, so the
 // data waits there instead of going at once.
 func (d *htmlFileAppsHost) trashedLauncher(home string, r htmlfileapps.Record) string {
 	type candidate struct {
@@ -123,7 +123,7 @@ func (a *app) startHTMLFileApps() {
 
 // windowLibraryTeam is the team that signed the window library inside bundle,
 // which each app bundle's loader requires of it. A build without one (signed
-// ad hoc) names the release team, so its apps open once a signed HTML Clay is
+// ad hoc) names the release team, so its apps open once a signed Hyperclay Desktop is
 // installed.
 func (a *app) windowLibraryTeam(bundle string) string {
 	if bundle == "" {
@@ -131,7 +131,7 @@ func (a *app) windowLibraryTeam(bundle string) string {
 	}
 	team, err := htmlfileapps.TeamID(filepath.Join(bundle, "Contents", "Frameworks", htmlfileapps.LibraryName))
 	if err != nil || team == "" {
-		a.rt.logger.Printf("HTML file apps: the window library in %s has no team (%v), so apps installed now open only with a signed HTML Clay", bundle, err)
+		a.rt.logger.Printf("HTML file apps: the window library in %s has no team (%v), so apps installed now open only with a signed Hyperclay Desktop", bundle, err)
 		return htmlfileapps.ReleaseTeamID
 	}
 	return team
@@ -191,8 +191,8 @@ func keepCustomIcon(from, to string) {
 	_ = unix.Setxattr(to, "com.apple.FinderInfo", info, 0)
 }
 
-// updateStays reports whether this HTML Clay is past an update's verdict and
-// kept. Every bundle it builds holds a loader, which the older HTML Clay a
+// updateStays reports whether this Hyperclay Desktop is past an update's verdict and
+// kept. Every bundle it builds holds a loader, which the older Hyperclay Desktop a
 // rollback puts back cannot open, so nothing is rebuilt before the verdict or
 // after a rollback; a later start does it.
 func (a *app) updateStays() bool {
@@ -205,7 +205,7 @@ func (a *app) updateStays() bool {
 var launcherRunning = procsweep.RunningFrom
 
 // repairHTMLFileAppLaunchers rebuilds, once, each app bundle that holds an
-// older loader than this HTML Clay builds, such as a full copy of the window
+// older loader than this Hyperclay Desktop builds, such as a full copy of the window
 // program. A bundle whose window is still open from before this start is left
 // alone: its window's close reseals it. An update still being judged is waited
 // for first (resealHTMLFileApp says why).
@@ -252,7 +252,7 @@ func bundleIdentifier(bundle string) string {
 	return ""
 }
 
-// resealHTMLFileApp rebuilds a launcher an older HTML Clay built, once its
+// resealHTMLFileApp rebuilds a launcher an older Hyperclay Desktop built, once its
 // window is closed. The new bundle is built beside the old one and swapped into
 // its place in one rename, so the path the Dock and Finder know never points at
 // nothing; the record's code hash and loader change only after the swap
@@ -286,7 +286,7 @@ func (a *app) resealHTMLFileApp(r htmlfileapps.Record) {
 	}
 	seal, err := htmlfileapps.BuildLauncher(filepath.Dir(current.LauncherPath), d.template, d.launcherInfo(current.ID, current.Name), icns)
 	if err != nil {
-		a.rt.logger.Printf("Could not rebuild %s for this HTML Clay: %v", current.Name, err)
+		a.rt.logger.Printf("Could not rebuild %s for this Hyperclay Desktop: %v", current.Name, err)
 		return
 	}
 	if seal.LauncherPath == current.LauncherPath {

@@ -7,7 +7,7 @@ import (
 	"syscall"
 )
 
-// detach starts HTML Clay with no console and, when breakaway is true, outside
+// detach starts Hyperclay Desktop with no console and, when breakaway is true, outside
 // any job this window runs in, so it outlives the window.
 func detach(cmd *exec.Cmd, breakaway bool) {
 	flags := uint32(0x00000008) // DETACHED_PROCESS

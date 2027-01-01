@@ -71,7 +71,7 @@ type appSession struct {
 	qSyncMu       sync.Mutex
 	questions     bool
 	sentQuestions map[string]sentQuestion
-	// reopening is set while HTML Clay waits for this window to close before
+	// reopening is set while Hyperclay Desktop waits for this window to close before
 	// opening the app again, so two changes at once do not open it twice.
 	reopening atomic.Bool
 }
@@ -334,7 +334,7 @@ func newHandleID() string {
 // appsOffMessage is the developer sentence for a call refused because HTML file
 // apps are turned off in Settings. The window's own facts (the free "app"
 // power) still answer, so a page that stayed open can save and close.
-const appsOffMessage = "HTML file apps are turned off in HTML Clay Settings, so this call was refused. It will work again once they are turned back on, so fall back cleanly."
+const appsOffMessage = "HTML file apps are turned off in Hyperclay Desktop Settings, so this call was refused. It will work again once they are turned back on, so fall back cleanly."
 
 // appErrorMessage is the developer sentence for each error code, seen in the
 // browser console.
@@ -345,35 +345,35 @@ func appErrorMessage(code string) string {
 	case "dismissed":
 		return "The person chose Not Now. Requests the page makes by itself are refused for one minute without asking, while a request started by a click or key press asks again."
 	case "never":
-		return "This permission is turned off for this HTML file app, and can only be turned back on in HTML Clay Settings."
+		return "This permission is turned off for this HTML file app, and can only be turned back on in Hyperclay Desktop Settings."
 	case "permission_denied":
 		return "This call came from outside the main app window or used a restricted path, so run it in the top page on a file or folder the person picked."
 	case "code_changed":
 		return "The HTML file's code changed since permissions were granted, so wait for the app window to reload and try again."
 	case "unpinned_script":
-		return "This HTML file loads an outside script without an integrity hash, so choose Pin These Scripts in HTML Clay on your own file, or add integrity and crossorigin attributes to the script in error.url or copy it into the file."
+		return "This HTML file loads an outside script without an integrity hash, so choose Pin These Scripts in Hyperclay Desktop on your own file, or add integrity and crossorigin attributes to the script in error.url or copy it into the file."
 	case "revoked":
-		return "Access to this permission or folder was removed in HTML Clay Settings, so ask the person to choose or allow it again."
+		return "Access to this permission or folder was removed in Hyperclay Desktop Settings, so ask the person to choose or allow it again."
 	case "stopped":
-		return "The call was stopped by the page, by Stop in HTML Clay, or by a page reload, so start a new call if the result is still needed."
+		return "The call was stopped by the page, by Stop in Hyperclay Desktop, or by a page reload, so start a new call if the result is still needed."
 	case "busy":
 		return "Too many calls are running at once or another Ask AI request is still in flight, so wait for the current call to finish before starting another."
 	case "rate_limited":
 		return "This HTML file app reached 60 Ask AI requests in an hour and the person did not allow more today, so wait before sending another request."
 	case "no_engine":
-		return "Ask AI needs Claude Code, Codex, or Gemini set up in HTML Clay Settings under AI Editing before this app can ask questions."
+		return "Ask AI needs Claude Code, Codex, or Gemini set up in Hyperclay Desktop Settings under AI Editing before this app can ask questions."
 	case "bad_json":
 		return "The AI reply was not valid JSON, so ask the model to return only raw JSON or call ask without the json option."
 	case "too_large":
-		return "The request, a file, or the AI reply was longer than the AI model accepts or past HTML Clay's 4 MiB limit, so send less text or ask for a shorter reply."
+		return "The request, a file, or the AI reply was longer than the AI model accepts or past Hyperclay Desktop's 4 MiB limit, so send less text or ask for a shorter reply."
 	case "invalid":
 		return "The call's arguments or handle are invalid, so check the parameter types, lengths, and handle ID passed to ClayJS."
 	case "unavailable":
-		return "This feature is not available in this version of HTML Clay or on this platform, so check whether clay.use returned it or fall back cleanly."
+		return "This feature is not available in this version of Hyperclay Desktop or on this platform, so check whether clay.use returned it or fall back cleanly."
 	case "io_error":
 		return "Reading or writing the file or folder failed, so check that it still exists and is writable before trying again."
 	case "host_gone":
-		return "The app window lost its connection to HTML Clay, so make sure HTML Clay is running and reopen the app if needed."
+		return "The app window lost its connection to Hyperclay Desktop, so make sure Hyperclay Desktop is running and reopen the app if needed."
 	case "service_not_installed":
 		return "No installed background service provides that name, so install one from its HTML file or check the name in the declaration."
 	case "unknown_op":
@@ -381,17 +381,17 @@ func appErrorMessage(code string) string {
 	case "invalid_args":
 		return "The op\u0027s arguments do not match the shape the service declares for it."
 	case "no_root":
-		return "This files call named a folder the app was not given, or one removed in HTML Clay Settings. Ask for it again with chooseFolder."
+		return "This files call named a folder the app was not given, or one removed in Hyperclay Desktop Settings. Ask for it again with chooseFolder."
 	case "shared_folder":
-		return "This HTML file is in a folder other people or programs can change (such as a sync service, git remote or shared folder), so HTML Clay refuses background services and page commands for it there."
+		return "This HTML file is in a folder other people or programs can change (such as a sync service, git remote or shared folder), so Hyperclay Desktop refuses background services and page commands for it there."
 	case "caller_untrusted":
 		return "Only HTML files the person made or claimed as theirs can use background services or run commands from a browser tab, and this HTML file came from somewhere else."
 	case "caller_denied":
 		return "The person did not allow this HTML file to use that background service, or dismissed the question a moment ago, so the call was refused."
 	case svcrun.CodeHostStopped:
-		return "HTML Clay stopped before the service answered. Try again once HTML Clay is running."
+		return "Hyperclay Desktop stopped before the service answered. Try again once Hyperclay Desktop is running."
 	case svcrun.CodeFailed:
-		return "The background service failed while answering. Check its log in HTML Clay Settings."
+		return "The background service failed while answering. Check its log in Hyperclay Desktop Settings."
 	case "folder_downloads":
 		return "HTML files in the Downloads folder cannot use this. Move the HTML file to one of your own folders."
 	}
@@ -459,7 +459,7 @@ func (s *appSession) input(rec htmlfileapps.Record, key, scope string) (in htmlf
 	return in, current
 }
 
-// noteDiskCode records code found in the app's file that HTML Clay never heard
+// noteDiskCode records code found in the app's file that Hyperclay Desktop never heard
 // written, as an outside edit: on your app it is the person's edit, and on an
 // app whose code already waits it only moves what waits.
 func (s *appSession) noteDiskCode(rec htmlfileapps.Record, code string) {

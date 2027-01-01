@@ -26,7 +26,7 @@ const (
 	fetchParallel = 4
 )
 
-// Fetcher is HTML Clay's own GET for a copy: files a page loaded before its worker took
+// Fetcher is Hyperclay Desktop's own GET for a copy: files a page loaded before its worker took
 // control, opaque files the worker could not read, and the files a stylesheet loads. It
 // reaches the public internet only, keeps no cookies and sends no credentials.
 type Fetcher struct {

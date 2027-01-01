@@ -1,13 +1,13 @@
 #!/bin/bash
 # Launches the candidate bundle on a throwaway home and proves it works on the
-# real Go host without touching the installed HTML Clay: it starts and reports a
+# real Go host without touching the installed Hyperclay Desktop: it starts and reports a
 # real snapshot, a file opened with the app reaches the host's file.open (logged,
 # never opened in a browser), Quit stops the app and its host, and the installed
 # app's login item, config and running process are unchanged. A second run launches
 # with --profile servedFolder on a fresh home and waits until the host has seeded it.
 set -euo pipefail
 
-APP="${1:-$HOME/scratch/htmlclay-mac-candidate/HTML Clay Candidate.app}"
+APP="${1:-$HOME/scratch/htmlclay-mac-candidate/Hyperclay Desktop Candidate.app}"
 ID="com.htmlclay.HTMLClayCandidate"
 LOGIN_ITEM="$HOME/Library/LaunchAgents/com.htmlclay.plist"
 CONFIG="$HOME/Library/Application Support/htmlclay/config.json"

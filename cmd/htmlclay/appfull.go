@@ -24,7 +24,7 @@ import (
 )
 
 // commandEnv is a full-access command's whole environment: the person's login
-// environment without HTML Clay's own HTMLCLAY_* names, then the page's env on
+// environment without Hyperclay Desktop's own HTMLCLAY_* names, then the page's env on
 // top, then HTMLCLAY_FILE, the calling HTML file's real path. Nothing else is
 // removed: the person's own app needs their SSH agent and git settings (D18).
 func commandEnv(login []string, extra map[string]string, document string) []string {
@@ -99,7 +99,7 @@ type runCall struct {
 	dir  string
 	// document is the real path of the HTML file that asked.
 	document string
-	// program is the full path HTML Clay found the command at before it asked
+	// program is the full path Hyperclay Desktop found the command at before it asked
 	// (find). When it is empty the worker finds the command.
 	program string
 }

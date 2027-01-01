@@ -1,5 +1,5 @@
 #!/bin/bash
-# One throwaway update rehearsal on Linux: the last public HTML Clay (1.x)
+# One throwaway update rehearsal on Linux: the last public Hyperclay Desktop (1.x)
 # updates itself to this checkout's build through its own updater, and the
 # supervisor that judges the new version is the one 1.x shipped, unchanged.
 #
@@ -25,7 +25,7 @@
 #                     runs again from the copy it unpacked before the update
 #   next-start        2.0 to the version after it, installed at the next start: a browser
 #                     tab presses Check for updates, the app downloads the update and
-#                     keeps it waiting, the person quits, and starting HTML Clay again
+#                     keeps it waiting, the person quits, and starting Hyperclay Desktop again
 #                     with a file installs the update and opens that file
 #   next-button       the same as next, started by a browser tab pressing Check for
 #                     updates and then the Update button, the way the dashboard does
@@ -200,7 +200,7 @@ else
     say "cloning the public $OLD_TAG"
     git clone --quiet --depth 1 --branch "$OLD_TAG" "$PUBLIC_URL" "$OLD_SRC" >"$LOGS/clone.log" 2>&1 || die "could not clone $OLD_TAG from $PUBLIC_URL"
   fi
-  [ -f "$OLD_SRC/internal/update/keys.go" ] || die "$OLD_SRC is not an HTML Clay source tree"
+  [ -f "$OLD_SRC/internal/update/keys.go" ] || die "$OLD_SRC is not a Hyperclay Desktop source tree"
   if [ -d "$OLD_SRC/.git" ] && [ -n "$(git -C "$OLD_SRC" status --porcelain)" ]; then
     die "$OLD_SRC differs from its tag: $(git -C "$OLD_SRC" status --porcelain | head -3)"
   fi
@@ -560,7 +560,7 @@ if [ "$CASE" = "first" ] || [ "$CASE" = "next" ] || [ "$CASE" = "next-start" ] |
   if [ "$CASE" = "next-start" ]; then
     [ -e "$UPDATES/waiting.json" ] && fail "waiting.json is still there after the update" || pass "waiting.json is gone"
     for _ in $(seq 1 40); do [ "$(grep -c 'a.htmlclay' "$LAB/opened-urls")" -gt "$OPENED_BEFORE" ] && break; sleep 0.25; done
-    [ "$(grep -c 'a.htmlclay' "$LAB/opened-urls")" -gt "$OPENED_BEFORE" ] && pass "the file HTML Clay was started with opened after the update" \
+    [ "$(grep -c 'a.htmlclay' "$LAB/opened-urls")" -gt "$OPENED_BEFORE" ] && pass "the file Hyperclay Desktop was started with opened after the update" \
       || fail "a.htmlclay did not open after the update: $(tail -n 3 "$LAB/opened-urls")"
   fi
   if [ "$CASE" != "first" ]; then

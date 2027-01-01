@@ -258,7 +258,7 @@ func TestADownloadWithAnAppsDocumentIDIsANewApp(t *testing.T) {
 
 // Every file install decides is from elsewhere is offered "I made this", also
 // one whose first sight said downloaded and whose mark is gone now. On the Mac
-// a file a sandboxed app saved (quarantine flags 0082), which HTML Clay 2.0
+// a file a sandboxed app saved (quarantine flags 0082), which Hyperclay Desktop 2.0
 // first saw as downloaded under its old rule, installs as yours. Bugs that
 // fail it: offering installMine only for a file with a mark now, or trusting
 // 2.0's first sight over the file's own mark.
@@ -302,7 +302,7 @@ func TestInstallOffersIMadeThisForEveryFileFromElsewhere(t *testing.T) {
 		t.Fatalf("a TextEdit save was offered %v", got)
 	}
 	if rec := installedFor(t, a, saved); rec.Owner != htmlfileapps.OwnerYours || rec.Claimed {
-		t.Fatalf("a TextEdit save HTML Clay 2.0 first saw as downloaded installed %+v, want yours", rec)
+		t.Fatalf("a TextEdit save Hyperclay Desktop 2.0 first saw as downloaded installed %+v, want yours", rec)
 	}
 }
 

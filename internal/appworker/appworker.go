@@ -3,7 +3,7 @@
 // a child of the app's launcher, so macOS judges its file access as the app's.
 // It holds no policy: the host decides, then sends one Op per line. The worker
 // only refuses what no grant can allow: a reused op id, a path that leaves its
-// folder, a link, a dot name, and HTML Clay's own config folder.
+// folder, a link, a dot name, and Hyperclay Desktop's own config folder.
 package appworker
 
 import (
@@ -30,7 +30,7 @@ import (
 	"github.com/panphora/htmlclay/internal/procsweep"
 )
 
-// Arg, as the first argument, starts the HTML Clay binary as an app worker.
+// Arg, as the first argument, starts the Hyperclay Desktop binary as an app worker.
 const Arg = "--app-worker"
 
 const (
@@ -111,7 +111,7 @@ type FSOp struct {
 	Root string `json:"root,omitempty"` // the real path of the picked folder; required in milestone 3
 	Path string `json:"path"`           // relative to Root; "" is Root itself (list and stat only)
 	Data []byte `json:"data,omitempty"`
-	Deny string `json:"deny,omitempty"` // HTML Clay's config folder, refused by identity
+	Deny string `json:"deny,omitempty"` // Hyperclay Desktop's config folder, refused by identity
 	// Full makes Path one absolute path the person can reach, with no Root and
 	// no dot-name or link rule: milestone 4's full access.
 	Full bool `json:"full,omitempty"`
@@ -227,7 +227,7 @@ func (w *worker) serve(in io.Reader) int {
 }
 
 // shutdown stops every command once: the launcher closed the worker's input
-// (the window closed, the app quit, or HTML Clay went away) or sent a signal.
+// (the window closed, the app quit, or Hyperclay Desktop went away) or sent a signal.
 // A copy-view still running ends early only after w.cancel, which a signal or
 // broken input calls; at the input's end it finishes, so its answer is sent.
 func (w *worker) shutdown() {
@@ -271,7 +271,7 @@ type worker struct {
 	// stopped is set once the worker may start no more commands.
 	stopped bool
 	sweep   procsweep.Sweeper
-	// session is the session pipe HTML Clay made for this window process, or
+	// session is the session pipe Hyperclay Desktop made for this window process, or
 	// nil: every command holds it too, so a sweep finds what a command left.
 	session *procsweep.Pipe
 	// leaders are the process IDs of commands whose exec.Cmd has not waited
@@ -623,7 +623,7 @@ func copyView(ctx context.Context, f FSOp) (json.RawMessage, string) {
 }
 
 // makeBookmark makes a Mac file bookmark inside the app's own worker, so macOS
-// judges the access as the app's rather than HTML Clay's.
+// judges the access as the app's rather than Hyperclay Desktop's.
 func makeBookmark(f FSOp) (json.RawMessage, string) {
 	if f.Path == "" || !filepath.IsAbs(f.Path) || f.Deny == "" {
 		return nil, CodeInvalid
@@ -648,7 +648,7 @@ func makeBookmark(f FSOp) (json.RawMessage, string) {
 }
 
 // followBookmark resolves a Mac file bookmark inside the app's own worker, so
-// macOS judges the access as the app's rather than HTML Clay's.
+// macOS judges the access as the app's rather than Hyperclay Desktop's.
 func followBookmark(f FSOp) (json.RawMessage, string) {
 	if len(f.Data) == 0 || f.Deny == "" {
 		return nil, CodeInvalid
@@ -679,7 +679,7 @@ func ioCode(err error) string {
 }
 
 // doFullFS is one full-access file operation on any absolute path the person
-// can reach. Dot names and links are fine. HTML Clay's config folder is refused
+// can reach. Dot names and links are fine. Hyperclay Desktop's config folder is refused
 // after links are resolved, so no link reaches it, and so is moving to the
 // Trash a folder that holds it. A command can still reach it; the warning says so.
 func doFullFS(f FSOp) (json.RawMessage, string) {

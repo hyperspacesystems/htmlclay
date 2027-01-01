@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 
-# Installs a released HTMLClay build into /Applications and relaunches it.
+# Installs a released Hyperclay Desktop build into /Applications and relaunches it.
 # The DMG is the notarized artifact CI published to R2, so this installs
 # exactly what users download. Defaults to the version in cmd/htmlclay/main.go.
 
@@ -92,7 +92,7 @@ mv "$STAGE" "$DEST"
 rm -rf "$ASIDE"
 hdiutil detach "$MOUNT_POINT" -quiet
 MOUNT_POINT=""
-success "Installed HTMLClay v${VERSION} to ${APPS_DIR}"
+success "Installed Hyperclay Desktop v${VERSION} to ${APPS_DIR}"
 
 open -a "$DEST"
-success "Launched HTMLClay"
+success "Launched Hyperclay Desktop"

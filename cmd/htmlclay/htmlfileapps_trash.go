@@ -19,11 +19,11 @@ type trashedApp struct {
 
 // trashKeep is the longest the data waits: Finder and the Linux desktops can
 // empty items older than 30 days by themselves, and it bounds a Trash this
-// computer will not let HTML Clay look into.
+// computer will not let Hyperclay Desktop look into.
 const trashKeep = 30 * 24 * time.Hour
 
 // stillTrashed reports whether t's launcher is still where it went in the
-// Trash. A launcher HTML Clay may not look at counts as still there.
+// Trash. A launcher Hyperclay Desktop may not look at counts as still there.
 func stillTrashed(t trashedApp, now time.Time) bool {
 	if now.Sub(t.Since) > trashKeep {
 		return false

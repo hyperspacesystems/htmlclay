@@ -1,4 +1,4 @@
-HTML Clay for Windows
+Hyperclay Desktop for Windows
 =====================
 
 Unzip both files somewhere you will keep them, such as
@@ -6,17 +6,17 @@ Unzip both files somewhere you will keep them, such as
 
 That first run registers .htmlclay files with Windows for your account only, so
 no administrator prompt appears. From then on, double-clicking a .htmlclay file
-opens it. HTML Clay adds itself to the "Open with" list for .html and .htm too,
+opens it. Hyperclay Desktop adds itself to the "Open with" list for .html and .htm too,
 without taking those file types away from your browser.
 
 Every later launch checks the registration again, so moving htmlclay.exe to
 another folder is enough to fix it: just run it once from its new home.
 
 
-Removing HTML Clay
+Removing Hyperclay Desktop
 ------------------
 
-Quit HTML Clay from the tray icon, then run:
+Quit Hyperclay Desktop from the tray icon, then run:
 
     htmlclay.exe --unregister
 

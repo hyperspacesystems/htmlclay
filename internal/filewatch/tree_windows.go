@@ -21,8 +21,8 @@ const (
 	// driveBuffer is how much Windows keeps for a drive between two reads, about 5,000 reports. More than that is lost, and
 	// Windows says so.
 	driveBuffer = 1 << 20
-	// driveRest is how long a drive is left alone after a few reports, so that a program that writes all day wakes HTML
-	// Clay ten times a second and not a thousand times.
+	// driveRest is how long a drive is left alone after a few reports, so that a program that writes all day wakes Hyperclay
+	// Desktop ten times a second and not a thousand times.
 	driveRest = 100 * time.Millisecond
 
 	driveNews = windows.FILE_NOTIFY_CHANGE_FILE_NAME | windows.FILE_NOTIFY_CHANGE_DIR_NAME |

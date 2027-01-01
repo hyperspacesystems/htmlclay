@@ -242,7 +242,7 @@ func brokerFetch(ctx context.Context, rawArgs json.RawMessage) PowerReply {
 		return PowerReply{Code: CodeFailed, Message: "The fetch body could not be read: " + err.Error()}
 	}
 	if len(data) > maxFetchResponseBody {
-		return PowerReply{Code: CodeTooLarge, Message: "The fetch answered a body larger than HTML Clay accepts."}
+		return PowerReply{Code: CodeTooLarge, Message: "The fetch answered a body larger than Hyperclay Desktop accepts."}
 	}
 	headers := map[string]string{}
 	for key, values := range resp.Header {

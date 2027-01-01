@@ -182,7 +182,7 @@ func signalGroup(pgid int, sig syscall.Signal) {
 
 // Find finds argv0 the way a shell would for this command: a name with a slash
 // is a path, relative to dir; a bare name is searched on env's PATH. The worker
-// calls it for every command. HTML Clay calls it too for an HTML file in a
+// calls it for every command. Hyperclay Desktop calls it too for an HTML file in a
 // browser tab, before the question, and starts the path it answered. An
 // installed app's command is found only here in its worker, so a guarded folder
 // on PATH is read by the app's own process and any macOS prompt names the app.

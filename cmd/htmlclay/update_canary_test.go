@@ -42,7 +42,7 @@ case "$FAKE_MODE" in
     exit 2 ;;
   refused) echo 'refused self-update is off: config sets "updates": "off"'; exit 3 ;;
   not-newer) echo "refused v$3 is not newer than the running v9.9.9"; exit 3 ;;
-  old) echo "refused the running HTML Clay predates update-now"; exit 4 ;;
+  old) echo "refused the running Hyperclay Desktop predates update-now"; exit 4 ;;
   cancelled) echo "failed the restart to v$3 was cancelled on screen"; exit 5 ;;
   held) echo "failed Sparkle holds v9.9.9 prepared, which installs at the next quit"; exit 5 ;;
   rollback)
@@ -112,7 +112,7 @@ func TestUpdateCanary(t *testing.T) {
 		{name: "fallback install fails", env: []string{"FAKE_MODE=down", "FAKE_INSTALL_CODE=1"}, code: 1, outcome: "failed", reason: "install-local.sh failed", installs: 1, calls: 1},
 		{name: "refused is a failure, not a fallback", env: []string{"FAKE_MODE=refused"}, code: 1, outcome: "failed", reason: `"updates": "off"`, calls: 1},
 		{name: "not newer is a failure, not a downgrade", env: []string{"FAKE_MODE=not-newer"}, code: 1, outcome: "failed", reason: "is not newer than the running v9.9.9", calls: 1},
-		{name: "cancelled on screen", env: []string{"FAKE_MODE=cancelled"}, code: 1, outcome: "failed", reason: "cancelled on screen; restart HTML Clay or use the tray to update", calls: 1},
+		{name: "cancelled on screen", env: []string{"FAKE_MODE=cancelled"}, code: 1, outcome: "failed", reason: "cancelled on screen; restart Hyperclay Desktop or use the tray to update", calls: 1},
 		{name: "another version held", env: []string{"FAKE_MODE=held"}, code: 1, outcome: "failed", reason: "Sparkle holds v9.9.9", calls: 1},
 		{name: "rolled back after the accept", env: []string{"FAKE_MODE=rollback"}, code: 1, outcome: "failed", reason: "rolled back: never served", calls: 1},
 		{name: "rolled back, build without the key", env: []string{"FAKE_MODE=self"}, noKey: true, rolledBack: true, code: 1, outcome: "failed", reason: "rolled back: never served"},

@@ -161,7 +161,7 @@ final class PanelControlsTests: XCTestCase {
 
         var refused: [String] = []
         model.onInstallRefused = { name, refusal in refused.append("\(name) \(refusal.code)") }
-        recorder.refusal = HostRefusal(code: "file-outside-home", text: "HTML Clay only installs files in your home folder.")
+        recorder.refusal = HostRefusal(code: "file-outside-home", text: "Hyperclay Desktop only installs files in your home folder.")
         chooser.nextInstallPath = "/Volumes/USB/timer.html"
         model.chooseAppToInstall()
         try? await Task.sleep(nanoseconds: 30_000_000)

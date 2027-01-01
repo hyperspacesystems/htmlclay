@@ -53,7 +53,7 @@ var cur *Driver
 var _ winapi.Driver = (*Driver)(nil)
 
 // New loads WebKitGTK, starts GTK and returns the window's driver. The window
-// itself is built by Open, once HTML Clay answered.
+// itself is built by Open, once Hyperclay Desktop answered.
 func New(id string) (*Driver, error) {
 	if err := load(); err != nil {
 		return nil, err

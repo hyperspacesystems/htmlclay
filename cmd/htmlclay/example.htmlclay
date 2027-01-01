@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Welcome to HTML Clay</title>
+  <title>Welcome to Hyperclay Desktop</title>
   <style>
     :root { color-scheme: light dark; }
     * { box-sizing: border-box; }
@@ -89,7 +89,7 @@
 </head>
 <body>
   <main>
-    <h1>Welcome to HTML Clay</h1>
+    <h1>Welcome to Hyperclay Desktop</h1>
     <p class="sub">This page is a regular HTML file saved at ~/htmlclay/examples/welcome.htmlclay. It can edit itself and save itself.</p>
 
     <div class="card">
@@ -107,7 +107,7 @@
 
     <div class="card">
       <h2>Your own files work too</h2>
-      <p>Right-click any HTML file, choose Open With, then HTML Clay. The page gets a Save endpoint, and images, styles, and scripts next to the file are served automatically.</p>
+      <p>Right-click any HTML file, choose Open With, then Hyperclay Desktop. The page gets a Save endpoint, and images, styles, and scripts next to the file are served automatically.</p>
     </div>
 
     <div class="card meta">
@@ -136,11 +136,11 @@
       async function save() {
         // Both spellings, current one first. This file is a document, and a saved
         // document is a frozen client: whatever it reads today it goes on reading
-        // for years, including on an older HTML Clay that still serves the
+        // for years, including on an older Hyperclay Desktop that still serves the
         // pre-spec name.
         const token = html.getAttribute('savetoken') || html.getAttribute('htmlclaytoken');
         if (!token) {
-          setStatus('No token: open this file through the HTML Clay app, not directly in a browser.', 'err');
+          setStatus('No token: open this file through the Hyperclay Desktop app, not directly in a browser.', 'err');
           return;
         }
 

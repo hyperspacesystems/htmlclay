@@ -160,22 +160,22 @@ func sendInstanceFrame(si platform.SingleInstance, frame, command string, stdout
 func instanceAnswer(si platform.SingleInstance, frame, command string, stdout, stderr io.Writer) (answer string, code int, ok bool) {
 	answer, err := si.SendCommand(frame)
 	// "starting": the app holds the lock but runs no command yet, so this one ran
-	// nothing and is safe to send again. Someone who opens HTML Clay and types a
+	// nothing and is safe to send again. Someone who opens Hyperclay Desktop and types a
 	// command a moment later waits for it instead of reading "starting".
 	for deadline := time.Now().Add(instanceStartingWait); err == nil && answer == platform.CommandStarting && time.Now().Before(deadline); {
 		time.Sleep(100 * time.Millisecond)
 		answer, err = si.SendCommand(frame)
 	}
 	if err == nil && answer == platform.CommandStarting {
-		fmt.Fprintf(stderr, "htmlclay %s: HTML Clay is still starting; try again in a moment\n", command)
+		fmt.Fprintf(stderr, "htmlclay %s: Hyperclay Desktop is still starting; try again in a moment\n", command)
 		return "", serveExitNotRunning, false
 	}
 	if errors.Is(err, platform.ErrNoAnswer) {
-		fmt.Fprintf(stdout, "the running HTML Clay predates htmlclay %s\n", command)
+		fmt.Fprintf(stdout, "the running Hyperclay Desktop predates htmlclay %s\n", command)
 		return "", serveExitTooOld, false
 	}
 	if err != nil {
-		fmt.Fprintf(stderr, "htmlclay %s: HTML Clay is not running: %v\n", strings.Fields(frame)[0], err)
+		fmt.Fprintf(stderr, "htmlclay %s: Hyperclay Desktop is not running: %v\n", strings.Fields(frame)[0], err)
 		return "", serveExitNotRunning, false
 	}
 	return answer, serveExitOK, true

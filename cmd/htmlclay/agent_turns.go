@@ -18,7 +18,7 @@ import (
 )
 
 // Agent sessions off, the same sentence the Send to Agent refusal uses.
-const agentSessionsOffText = "Turn on agent sessions in HTML Clay Settings under AI Editing to send edits here."
+const agentSessionsOffText = "Turn on agent sessions in Hyperclay Desktop Settings under AI Editing to send edits here."
 
 // sessionGoneText is what a page is told when the handle it sent names nothing.
 const sessionGoneText = "That session is no longer available. Reopen the menu to pick a session."
@@ -154,7 +154,7 @@ func (a *app) RunAgentSessionTurn(ctx context.Context, req wire.SessionTurnReque
 
 	turnID := agentturns.NewTurnID()
 	if turnID == "" {
-		return wire.SessionTurnResult{}, errors.New("HTML Clay could not start this turn.")
+		return wire.SessionTurnResult{}, errors.New("Hyperclay Desktop could not start this turn.")
 	}
 	beforeVersion, err := access.KeepVersion(ctx, data)
 	if err != nil {
@@ -174,7 +174,7 @@ func (a *app) RunAgentSessionTurn(ctx context.Context, req wire.SessionTurnReque
 		CreatedAt:      time.Now().UTC().Format(time.RFC3339),
 	}, req.ElementHTML)
 	if err != nil {
-		return wire.SessionTurnResult{}, errors.New("HTML Clay could not write this turn's request.")
+		return wire.SessionTurnResult{}, errors.New("Hyperclay Desktop could not write this turn's request.")
 	}
 
 	targetLabel := entry.Label
@@ -312,7 +312,7 @@ func (a *app) UndoAgentSessionTurn(ctx context.Context, docPath, turnID string) 
 		if errors.As(err, &stale) {
 			return errors.New("This HTML file changed after the turn finished, so Undo was skipped.")
 		}
-		return errors.New("HTML Clay could not put the previous version back.")
+		return errors.New("Hyperclay Desktop could not put the previous version back.")
 	}
 	a.changed()
 	return nil

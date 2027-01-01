@@ -207,7 +207,7 @@ func renameRetry(from, to string) error {
 
 // prune removes other extracted versions and extractions an interrupted run
 // left behind more than ten minutes ago (a fresh one may belong to another
-// HTML Clay extracting now). With keepOthers the other versions stay and only
+// Hyperclay Desktop extracting now). With keepOthers the other versions stay and only
 // the interrupted extractions go.
 func prune(root, keep string, keepOthers bool) {
 	entries, err := os.ReadDir(root)

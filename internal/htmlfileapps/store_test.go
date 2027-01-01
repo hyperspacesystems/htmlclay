@@ -234,7 +234,7 @@ func TestInstallIDOf(t *testing.T) {
 		t.Fatal(err)
 	}
 	id := "0123456789abcdef"
-	info := LauncherInfo{ID: id, Name: "Notes", HostBundleID: "com.htmlclay.dev", HostAppPath: "/Applications/HTML Clay.app", SocketPath: "/tmp/s.sock", OwnerUID: "501"}
+	info := LauncherInfo{ID: id, Name: "Notes", HostBundleID: "com.htmlclay.dev", HostAppPath: "/Applications/Hyperclay Desktop.app", SocketPath: "/tmp/s.sock", OwnerUID: "501"}
 	if err := os.WriteFile(filepath.Join(contents, "Info.plist"), InfoPlist(info), 0o644); err != nil {
 		t.Fatal(err)
 	}

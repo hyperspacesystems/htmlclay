@@ -16,10 +16,10 @@ import (
 
 // Developer sentences for the smaller powers (Carbon's copy, milestone 5).
 const (
-	msgShortcutReserved = "HTML Clay refused this shortcut because it has no ⌘, ⌃ or ⌥ key, uses ⌘ with only one key like ⌘C, or uses a shortcut macOS keeps for itself (⌘Tab, ⌘Space, ⌘⌥Esc, ⌘⇧Q, ⌃⌘Q), so choose another combination."
+	msgShortcutReserved = "Hyperclay Desktop refused this shortcut because it has no ⌘, ⌃ or ⌥ key, uses ⌘ with only one key like ⌘C, or uses a shortcut macOS keeps for itself (⌘Tab, ⌘Space, ⌘⌥Esc, ⌘⇧Q, ⌃⌘Q), so choose another combination."
 	msgMenuTooBig       = "This menu has more than 24 items, a label longer than 60 characters, or a reserved shortcut (⌘Q, ⌘W, ⌘H, ⌘M), so shorten the menu or remove that shortcut."
 
-	msgShortcutReservedOther = "HTML Clay refused this shortcut because a desktop shortcut needs Ctrl with Alt or Shift, or Alt with Shift, and Ctrl+Alt with F1 to F12 belongs to the system, so choose another combination."
+	msgShortcutReservedOther = "Hyperclay Desktop refused this shortcut because a desktop shortcut needs Ctrl with Alt or Shift, or Alt with Shift, and Ctrl+Alt with F1 to F12 belongs to the system, so choose another combination."
 	msgMenuTooBigOther       = "This menu has more than 24 items, a label longer than 60 characters, or a reserved shortcut (Ctrl+Q, Ctrl+W, Ctrl+H, Ctrl+M), so shorten the menu or remove that shortcut."
 )
 

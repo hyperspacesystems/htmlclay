@@ -40,7 +40,7 @@ func equalOrUnderFold(path, root string) bool {
 // Policy answers "may this folder be trusted, and on whose say-so".
 type Policy struct {
 	Home string
-	// Guard reports whether dir touches HTML Clay's own config tree, in either
+	// Guard reports whether dir touches Hyperclay Desktop's own config tree, in either
 	// direction. The app owns it because only the app knows where that tree is.
 	Guard func(dir string) bool
 }
@@ -54,7 +54,7 @@ var personalNames = append([]string{
 	"Pictures", "Public",
 }, SyncRootNames...)
 
-// SyncRootNames are the sync roots HTML Clay knows by name in the home folder.
+// SyncRootNames are the sync roots Hyperclay Desktop knows by name in the home folder.
 // "Sync" is a common name for such a folder but names no service, so the shared
 // folder rule (internal/syncdetect) skips it.
 var SyncRootNames = []string{"Dropbox", "Google Drive", "Nextcloud", "Sync", "Box", "OneDrive"}
@@ -203,7 +203,7 @@ func onDiskSpelling(path string) string {
 // Canonical resolves and validates a folder the user asked to trust, returning
 // the canonical path to store. The folder must resolve, sit strictly inside
 // home (so home itself is refused), carry no hidden component, and not be
-// HTML Clay's own config/versions tree. Storing the same canonical form the
+// Hyperclay Desktop's own config/versions tree. Storing the same canonical form the
 // session manager keys its roots on is what keeps live-revoke able to find the
 // root later.
 //
@@ -225,7 +225,7 @@ func (p Policy) Canonical(dir string) (string, error) {
 		return "", fmt.Errorf("%s is a hidden folder", canonical)
 	}
 	if p.Guard != nil && p.Guard(canonical) {
-		return "", fmt.Errorf("%s is used by HTML Clay and can't be trusted", canonical)
+		return "", fmt.Errorf("%s is used by Hyperclay Desktop and can't be trusted", canonical)
 	}
 	return canonical, nil
 }

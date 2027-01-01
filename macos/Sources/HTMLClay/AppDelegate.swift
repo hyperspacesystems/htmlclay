@@ -41,7 +41,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             do {
                 home = try CandidateHome.resolve()
             } catch {
-                FileHandle.standardError.write(Data("HTML Clay Candidate: \(error)\n".utf8))
+                FileHandle.standardError.write(Data("Hyperclay Desktop Candidate: \(error)\n".utf8))
                 exit(1)
             }
             self.home = home
@@ -51,7 +51,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 candidateFresh = try CandidateHome.prepare(home, hasProfile: profile != nil)
                 if profile != nil { try CandidateHome.requireFresh(home) }
             } catch {
-                FileHandle.standardError.write(Data("HTML Clay Candidate: \(error)\n".utf8))
+                FileHandle.standardError.write(Data("Hyperclay Desktop Candidate: \(error)\n".utf8))
                 exit(2)
             }
         }
@@ -99,7 +99,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 guard let self,
                       let (reply, line) = UpdateNowWire.answer(object: object, ownBundlePath: Bundle.main.bundlePath,
                                                              decide: { self.updates?.updateNow($0) ?? HostCLI.starting }) else { return }
-                FileHandle.standardError.write(Data("HTML Clay: update-now \(object.split(separator: "\n").dropFirst().first ?? ""): \(line)\n".utf8))
+                FileHandle.standardError.write(Data("Hyperclay Desktop: update-now \(object.split(separator: "\n").dropFirst().first ?? ""): \(line)\n".utf8))
                 DistributedNotificationCenter.default().postNotificationName(Notification.Name(reply), object: line, userInfo: nil, deliverImmediately: true)
             }
         }
@@ -209,10 +209,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         do {
             let answer = try await host.confirm()
             if answer != "confirmed" {
-                FileHandle.standardError.write(Data("HTML Clay: update-confirm answered \(answer)\n".utf8))
+                FileHandle.standardError.write(Data("Hyperclay Desktop: update-confirm answered \(answer)\n".utf8))
             }
         } catch {
-            FileHandle.standardError.write(Data("HTML Clay: update-confirm failed: \(error)\n".utf8))
+            FileHandle.standardError.write(Data("Hyperclay Desktop: update-confirm failed: \(error)\n".utf8))
         }
     }
 

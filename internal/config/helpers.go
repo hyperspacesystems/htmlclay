@@ -21,7 +21,7 @@ var (
 	ErrHelperNameInvalid   = errors.New("invalid helper name")
 	ErrHelperRegistryFull  = errors.New("helper program registry is full")
 	ErrHelperDecisionsFull = errors.New("helper decision registry is full")
-	ErrHelperNameReserved  = errors.New("That name belongs to a program built into HTML Clay. Choose another name.")
+	ErrHelperNameReserved  = errors.New("That name belongs to a program built into Hyperclay Desktop. Choose another name.")
 )
 
 // HelperProgram is one registered program. ID is a stable opaque local id and is

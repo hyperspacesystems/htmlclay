@@ -49,8 +49,8 @@ type Policy interface {
 	// RelayBlockedDocument reports a document live sync must not push a
 	// snapshot into beyond an installed HTML file app.
 	RelayBlockedDocument(document string) bool
-	// NoteRetiredHelper hears that a page asked for a program or AI tools HTML
-	// Clay no longer runs, so the home notice can show to everyone who used one.
+	// NoteRetiredHelper hears that a page asked for a program or AI tools Hyperclay
+	// Desktop no longer runs, so the home notice can show to everyone who used one.
 	NoteRetiredHelper()
 }
 

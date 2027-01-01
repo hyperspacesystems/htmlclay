@@ -82,7 +82,7 @@ func TestOwnedByCurrentAndForeignAccount(t *testing.T) {
 		}
 
 		// With the client's descriptor closed and the server's kept open, only
-		// HTML Clay's own server socket is left, so a lookup that matched the
+		// Hyperclay Desktop's own server socket is left, so a lookup that matched the
 		// server end instead of the client end would wrongly answer yes. On the
 		// Mac the closed descriptor leaves no process holding the client end.
 		if runtime.GOOS == "darwin" {

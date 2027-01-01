@@ -18,7 +18,7 @@ const syncNotifiedCap = 500
 
 // ErrSyncVersion refuses a sync.json written by a newer build. The file is left
 // exactly as it is.
-var ErrSyncVersion = errors.New("sync.json was written by a newer HTML Clay")
+var ErrSyncVersion = errors.New("sync.json was written by a newer Hyperclay Desktop")
 
 // Sync is sync.json: what the person chose about syncing. It sits beside
 // config.json, as team-folders.json does, because an older build rewrites

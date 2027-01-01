@@ -245,7 +245,7 @@ func (a *app) runAppWatch(appID string, w *filewatch.Watcher) {
 			}
 			a.followDocument(r, newPath)
 		case filewatch.Missing:
-			// While HTML Clay runs, renames are already followed through Moved;
+			// While Hyperclay Desktop runs, renames are already followed through Moved;
 			// never run the folder scan on Missing so deleting/trashing a file
 			// cannot move the app onto a sibling duplicate or template file.
 			moved, _ := a.relocateByFileBookmark(r)

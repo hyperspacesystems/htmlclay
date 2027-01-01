@@ -5,7 +5,7 @@ import PreviewCore
 
 /// When a question's answers may be used. Answers that grant, install or change
 /// something wait `RequestWindow.buttonDelay` after each `rearm()`, which runs
-/// when a question appears or changes and whenever an HTML Clay window becomes
+/// when a question appears or changes and whenever a Hyperclay Desktop window becomes
 /// key again, so a page's alert that covered the question cannot pass a click
 /// through to it. Refusals never wait.
 @MainActor
@@ -36,7 +36,7 @@ final class RequestArming: ObservableObject {
     }
 }
 
-/// Window level and placement rules for HTML Clay's Mac question panel.
+/// Window level and placement rules for Hyperclay Desktop's Mac question panel.
 ///
 /// Installed app windows may float at `.floating` (`always-on-top.set` needs no
 /// permission), so the question panel sits at `.modalPanel`: strictly above

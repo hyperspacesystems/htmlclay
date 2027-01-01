@@ -142,11 +142,11 @@ func runUpdateNow(si platform.SingleInstance, args []string, stdout, stderr io.W
 	}
 	answer, err := si.SendCommand("update-now " + *target)
 	if errors.Is(err, platform.ErrNoAnswer) {
-		fmt.Fprintln(stdout, "refused the running HTML Clay predates update-now")
+		fmt.Fprintln(stdout, "refused the running Hyperclay Desktop predates update-now")
 		return updateNowExitTooOld
 	}
 	if err != nil {
-		fmt.Fprintf(stderr, "htmlclay update-now: HTML Clay is not running: %v\n", err)
+		fmt.Fprintf(stderr, "htmlclay update-now: Hyperclay Desktop is not running: %v\n", err)
 		return updateNowExitNotRunning
 	}
 	fmt.Fprintln(stdout, answer)
@@ -172,11 +172,11 @@ func runUpdateConfirm(si platform.SingleInstance, args []string, stdout, stderr 
 	}
 	answer, err := si.SendCommand("update-confirm")
 	if errors.Is(err, platform.ErrNoAnswer) {
-		fmt.Fprintln(stdout, "refused the running HTML Clay predates update-confirm")
+		fmt.Fprintln(stdout, "refused the running Hyperclay Desktop predates update-confirm")
 		return updateNowExitTooOld
 	}
 	if err != nil {
-		fmt.Fprintf(stderr, "htmlclay update-confirm: HTML Clay is not running: %v\n", err)
+		fmt.Fprintf(stderr, "htmlclay update-confirm: Hyperclay Desktop is not running: %v\n", err)
 		return updateNowExitNotRunning
 	}
 	fmt.Fprintln(stdout, answer)
@@ -195,11 +195,11 @@ func runUpdateConfirm(si platform.SingleInstance, args []string, stdout, stderr 
 func runHostCommand(si platform.SingleInstance, name string, args []string, ok []string, stdout, stderr io.Writer) int {
 	answer, err := si.SendCommand(strings.Join(append([]string{name}, args...), " "))
 	if errors.Is(err, platform.ErrNoAnswer) {
-		fmt.Fprintf(stdout, "refused the running HTML Clay predates %s\n", name)
+		fmt.Fprintf(stdout, "refused the running Hyperclay Desktop predates %s\n", name)
 		return updateNowExitTooOld
 	}
 	if err != nil {
-		fmt.Fprintf(stderr, "htmlclay %s: HTML Clay is not running: %v\n", name, err)
+		fmt.Fprintf(stderr, "htmlclay %s: Hyperclay Desktop is not running: %v\n", name, err)
 		return updateNowExitNotRunning
 	}
 	fmt.Fprintln(stdout, answer)
@@ -316,7 +316,7 @@ func (a *app) updateNow(target string) string {
 		return "refused self-update is off: " + a.updateOff
 	}
 	if updateNowOS == "darwin" {
-		return "refused update-now is answered by the HTML Clay app, not by htmlclay-host"
+		return "refused update-now is answered by the Hyperclay Desktop app, not by htmlclay-host"
 	}
 	a.updates.mu.Lock()
 	ready, apply, ch, checking := a.updates.ready, a.updates.apply, a.updates.checkNow, a.updates.checking
@@ -334,7 +334,7 @@ func (a *app) updateNow(target string) string {
 		return updateNowChecking
 	}
 	if ready != target {
-		return fmt.Sprintf("refused the update HTML Clay has downloaded is v%s, not v%s", ready, target)
+		return fmt.Sprintf("refused the update Hyperclay Desktop has downloaded is v%s, not v%s", ready, target)
 	}
 	if apply == nil {
 		return "refused this build does not update itself"

@@ -29,7 +29,7 @@ var onNotifyRe = regexp.MustCompile(`^[a-z][a-z0-9-]* [a-z][a-z0-9-]* \{path\}$`
 // ErrInvalid is a binding the store refuses to write.
 var ErrInvalid = errors.New("invalid binding")
 
-// ValidOnNotify reports whether cmd is a command HTML Clay will put on a
+// ValidOnNotify reports whether cmd is a command Hyperclay Desktop will put on a
 // command line: a program, one verb starting with a letter, and the file's own
 // path.
 func ValidOnNotify(cmd string) bool { return cmd == "" || onNotifyRe.MatchString(cmd) }
@@ -239,7 +239,7 @@ func (s *Store) Put(b Binding) (Binding, error) {
 		return Binding{}, fmt.Errorf("%w: %q is not a session id", ErrInvalid, b.Session)
 	}
 	if !ValidOnNotify(b.OnNotify) {
-		return Binding{}, fmt.Errorf("%w: %q is not a command HTML Clay runs", ErrInvalid, b.OnNotify)
+		return Binding{}, fmt.Errorf("%w: %q is not a command Hyperclay Desktop runs", ErrInvalid, b.OnNotify)
 	}
 	b.Name = clampRunes(b.Name, 80)
 	if b.ID == "" {

@@ -71,5 +71,5 @@ ET.register_namespace("sparkle", SPARKLE)
 with open(out_path, "w", encoding="utf-8") as handle:
     handle.write(ET.tostring(newest, encoding="unicode"))
     handle.write("\n")
-print(f"Captured HTML Clay {version} (floor 11.0) into {out_path}")
+print(f"Captured Hyperclay Desktop {version} (floor 11.0) into {out_path}")
 PY

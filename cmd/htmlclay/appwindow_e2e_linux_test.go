@@ -235,7 +235,7 @@ func TestLinuxAppWindowEndToEnd(t *testing.T) {
 	closed := func(id string) {
 		t.Helper()
 		if !d.server.Quit(id, 15*time.Second) {
-			t.Fatal("the window did not close when HTML Clay asked")
+			t.Fatal("the window did not close when Hyperclay Desktop asked")
 		}
 		waitUntil(t, "the window process to end", 10*time.Second, func() bool { return len(running(appwindow.Arg+"\x00"+id)) == 0 })
 	}

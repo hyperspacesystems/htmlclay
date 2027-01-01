@@ -1,14 +1,14 @@
 // Package tier decides who vouches for a document's code, which decides
-// whether HTML Clay asks before the document's programs or AI reach a folder.
+// whether Hyperclay Desktop asks before the document's programs or AI reach a folder.
 //
 // Trust follows the code set (internal/codeset), never the data, so editing
 // data never moves a document between tiers:
 //
 //   - Mine: the person trusts this code (a trusted code set), or this document
-//     at its path (HTML Clay made it, htmlclay trust, the warning's second
+//     at its path (Hyperclay Desktop made it, htmlclay trust, the warning's second
 //     answer, developer mode, or the upgrade). No dialogs.
 //   - Ecosystem: the code carries a valid signature from a key compiled into
-//     HTML Clay. No dialogs.
+//     Hyperclay Desktop. No dialogs.
 //   - Team: a document in a team folder whose code is not trusted. Asks once
 //     per code change.
 //   - Unknown: everything else: downloaded, carrying a signature that does not
@@ -87,7 +87,7 @@ func (v Verdict) Trusted() bool { return v.Tier == Mine || v.Tier == Ecosystem }
 // programs or AI reach a folder.
 func (v Verdict) Warn() bool { return !v.Trusted() && !v.Allowed }
 
-// Input is what HTML Clay knows about a document at one moment.
+// Input is what Hyperclay Desktop knows about a document at one moment.
 type Input struct {
 	// Path is the document's absolute path, symlinks resolved.
 	Path string
@@ -96,7 +96,7 @@ type Input struct {
 	// Set is the document's code set when the caller already has it, so an
 	// unchanged document is not parsed again. Nil means Of reads it from Data.
 	Set *codeset.Set
-	// Unreadable is a document HTML Clay could not read.
+	// Unreadable is a document Hyperclay Desktop could not read.
 	Unreadable bool
 	// Team is a document in a team folder, or one whose team record cannot
 	// be read.
@@ -194,7 +194,7 @@ func (s *Store) answered(v Verdict, path string) Verdict {
 	return v
 }
 
-// Sight is a document as HTML Clay first opens it.
+// Sight is a document as Hyperclay Desktop first opens it.
 type Sight struct {
 	Path string
 	// Code is the document's code set hash, empty when unreadable.
@@ -207,7 +207,7 @@ type Sight struct {
 	Changed time.Time
 }
 
-// Note records the first sight of a document, before anything HTML Clay does
+// Note records the first sight of a document, before anything Hyperclay Desktop does
 // can erase its download mark, and records it as the person's when nothing
 // else vouches for it and one of these holds: its code is already trusted (a
 // copy or a move), developer mode is on, or it sat unchanged in a folder the

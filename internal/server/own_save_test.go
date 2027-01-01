@@ -50,7 +50,7 @@ func (p recordingWirePolicy) NoteDocumentSaved(doc string, data []byte) {
 //     and a restore the person starts (the page's route or the dashboard's) is
 //     treated as an own save, never as a program write, while a program's
 //     POST /_/api without fetch headers is an outside edit.
-//  4. The ExternalWrite hook may take the file's lock, as HTML Clay's does.
+//  4. The ExternalWrite hook may take the file's lock, as Hyperclay Desktop's does.
 //
 // Bugs that make it fail: comparing OwnSave only against the newest hash on
 // disk ("keep mine" asks), failing to suppress the watcher's echo of a server

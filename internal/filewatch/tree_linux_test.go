@@ -192,7 +192,7 @@ func TestTreeWithAFolderMadeAgain(t *testing.T) {
 	hintsUntil(t, tree, "an edit in the folder that took its place", names("dist"))
 }
 
-// Somebody serves a folder with more folders than Linux allows. Catches: HTML Clay takes every watch there is, so an editor or
+// Somebody serves a folder with more folders than Linux allows. Catches: Hyperclay Desktop takes every watch there is, so an editor or
 // a build tool does not start; or two served folders take a share each; or a folder without a watch is said to have one; or it
 // never gets one when others are gone.
 func TestTreeBeyondTheLimit(t *testing.T) {
@@ -234,7 +234,7 @@ func TestTreeBeyondTheLimit(t *testing.T) {
 		t.Fatal(err)
 	}
 	if limit, _ := strconv.Atoi(strings.TrimSpace(string(setting))); linuxShare() != limit/4 {
-		t.Errorf("HTML Clay takes %d of %d watches, want a quarter", linuxShare(), limit)
+		t.Errorf("Hyperclay Desktop takes %d of %d watches, want a quarter", linuxShare(), limit)
 	}
 }
 

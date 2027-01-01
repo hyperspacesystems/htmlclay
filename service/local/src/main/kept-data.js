@@ -61,7 +61,7 @@ function isLater(tags, known) {
   }
 }
 
-// Tags as some HTML Clay wrote them, here or on another computer that shares the folder. Each names the text it was made for.
+// Tags as some Hyperclay Desktop wrote them, here or on another computer that shares the folder. Each names the text it was made for.
 function savedByAnApp(tags) {
   const { liveTags, serializeLive, textHash } = rooms();
   try {

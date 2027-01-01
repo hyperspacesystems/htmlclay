@@ -176,7 +176,7 @@ func TestM4SetUpFolder(t *testing.T) {
 		}
 	})
 
-	t.Run("a folder already in HTML Clay is refused before the counts", func(t *testing.T) {
+	t.Run("a folder already in Hyperclay Desktop is refused before the counts", func(t *testing.T) {
 		dir := filepath.Join(a.rt.home, "Old")
 		writeTestFile(t, filepath.Join(dir, "notes.html"), "<p>old</p>")
 		if err := a.rt.cfg.TrustFolderWithID(dir, "", "fedcba9876543210"); err != nil {

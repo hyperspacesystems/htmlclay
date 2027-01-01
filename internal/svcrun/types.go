@@ -1,7 +1,7 @@
 // Package svcrun supervises headless service workers: the locked-down Node
 // processes that run an HTML file's service code. It owns their cold start,
 // their idle stop, their crash backoff, and the NDJSON conversation with the
-// svc.cjs runner, including the calls it makes back into HTML Clay's powers.
+// svc.cjs runner, including the calls it makes back into Hyperclay Desktop's powers.
 package svcrun
 
 import (

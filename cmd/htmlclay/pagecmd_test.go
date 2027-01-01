@@ -527,7 +527,7 @@ func TestAPageWithAnUnpinnableOutsideScriptCannotRunCommands(t *testing.T) {
 	if err := os.WriteFile(beside, []byte("let b = 2"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	// ClayJS's documented tag is served as HTML Clay's own copy, so it counts
+	// ClayJS's documented tag is served as Hyperclay Desktop's own copy, so it counts
 	// as pinned (a Windows VM pass found every such page refused).
 	if err := os.WriteFile(page, []byte(`<script src="https://clayjs.com/v1/clay.js?plugins=cms"></script><script src="lib.js"></script>`), 0o644); err != nil {
 		t.Fatal(err)
@@ -554,14 +554,14 @@ func TestAGrantedPagesOutsideScriptsAreServedFromHTMLClaysCopy(t *testing.T) {
 	}
 	docURL := "http://127.0.0.1:1/page.html"
 	if served := a.projectAppScripts(context.Background(), page, data, docURL); !strings.Contains(string(served), `src="`+cdn+`"`) {
-		t.Fatalf("an unanswered page already serves HTML Clay's copy: %q", served)
+		t.Fatalf("an unanswered page already serves Hyperclay Desktop's copy: %q", served)
 	}
 	if err := a.pageCommands().grants.Put(pagegrants.Row{Path: page, Name: "page.html", Answer: pagegrants.AnswerAllow, Owner: "yours", At: "2026-01-01T00:00:00Z"}); err != nil {
 		t.Fatal(err)
 	}
 	served := string(a.projectAppScripts(context.Background(), page, data, docURL))
 	if !strings.Contains(served, `src="`+htmlfileapps.AppScriptPrefix+key+`.js"`) {
-		t.Fatalf("a granted page serves %q, want HTML Clay's copy in src", served)
+		t.Fatalf("a granted page serves %q, want Hyperclay Desktop's copy in src", served)
 	}
 }
 
@@ -655,7 +655,7 @@ func TestADownloadedPageInAServedFolderAsksToClaimItFirst(t *testing.T) {
 		t.Fatalf("a question was left pending: %+v", pending.Ask)
 	}
 
-	// A downloaded page HTML Clay cannot read still runs in a browser: it is
+	// A downloaded page Hyperclay Desktop cannot read still runs in a browser: it is
 	// sandboxed, it counts, and as it cannot be asked about, the refusal names it.
 	wide := filepath.Join(folder, "wide.html")
 	if err := os.WriteFile(wide, append([]byte{0xff, 0xfe}, "<\x00s\x00>\x00"...), 0o644); err != nil {
@@ -663,19 +663,19 @@ func TestADownloadedPageInAServedFolderAsksToClaimItFirst(t *testing.T) {
 	}
 	markDownloaded(t, wide)
 	if !a.stranger(wide) {
-		t.Fatal("a downloaded page HTML Clay cannot read is served with its scripts on")
+		t.Fatal("a downloaded page Hyperclay Desktop cannot read is served with its scripts on")
 	}
 	a.pageGate().InvalidateFolders()
 	refused = runPage(t, a, page, folder, "0000000000000005", "printf", "hi")
 	if refused["code"] != "folder_downloads" || !strings.Contains(fmt.Sprint(refused["message"]), "wide.html") {
-		t.Fatalf("a run beside a downloaded page HTML Clay cannot read = %v, want folder_downloads naming it", refused)
+		t.Fatalf("a run beside a downloaded page Hyperclay Desktop cannot read = %v, want folder_downloads naming it", refused)
 	}
 	noQuestion(t, a)
 }
 
-// Guards: a page nobody allowed makes HTML Clay fetch nothing, so a slow or
+// Guards: a page nobody allowed makes Hyperclay Desktop fetch nothing, so a slow or
 // unreachable script site never holds up its question and an unanswered page
-// cannot make HTML Clay request addresses. Fails when the script check fetches
+// cannot make Hyperclay Desktop request addresses. Fails when the script check fetches
 // before the answer.
 func TestAnUnansweredPageFetchesNothing(t *testing.T) {
 	a, page := pageTestApp(t)
@@ -697,11 +697,11 @@ func TestAnUnansweredPageFetchesNothing(t *testing.T) {
 	}
 	<-asked
 	if n := conns.Load(); n != 0 {
-		t.Fatalf("HTML Clay opened %d connections to the page's script site before the person answered", n)
+		t.Fatalf("Hyperclay Desktop opened %d connections to the page's script site before the person answered", n)
 	}
 }
 
-// Guards: a tab listening when HTML Clay quits hears how its command ended,
+// Guards: a tab listening when Hyperclay Desktop quits hears how its command ended,
 // before its stream closes, so the page shows the end at once instead of after
 // its reconnect tries run out. Fails when quit ends the streams before the runs
 // report their end.

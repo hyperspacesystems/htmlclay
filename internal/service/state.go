@@ -1,4 +1,4 @@
-// Package service supervises HTML Clay's live-room service: the JavaScript
+// Package service supervises Hyperclay Desktop's live-room service: the JavaScript
 // process that keeps tabs on one document live and writes their unsaved edits
 // back through Go. It runs only while a folder is served.
 package service

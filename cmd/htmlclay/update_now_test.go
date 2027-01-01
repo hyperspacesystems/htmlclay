@@ -52,7 +52,7 @@ func TestUpdateNowClientExitCodes(t *testing.T) {
 		{"failed", "failed the restart was cancelled", nil, updateNowExitFailed, "failed the restart was cancelled\n"},
 		{"starting", platform.CommandStarting, nil, updateNowExitStarting, "starting\n"},
 		{"checking", updateNowChecking, nil, updateNowExitStarting, "checking\n"},
-		{"old app", "", platform.ErrNoAnswer, updateNowExitTooOld, "refused the running HTML Clay predates update-now\n"},
+		{"old app", "", platform.ErrNoAnswer, updateNowExitTooOld, "refused the running Hyperclay Desktop predates update-now\n"},
 		{"not running", "", errors.New("dial unix: connection refused"), updateNowExitNotRunning, ""},
 	}
 	for _, tc := range cases {
@@ -161,15 +161,15 @@ func TestUpdateNowRefusesWithAReason(t *testing.T) {
 	updateNowOS = "darwin"
 }
 
-// On macOS the HTML Clay app runs Sparkle and answers update-now itself, so a
+// On macOS the Hyperclay Desktop app runs Sparkle and answers update-now itself, so a
 // host started on its own refuses and points at the app.
 func TestUpdateNowOnMacIsTheAppsJob(t *testing.T) {
 	orig := updateNowOS
 	t.Cleanup(func() { updateNowOS = orig })
 	updateNowOS = "darwin"
 	a, _ := updateTestApp(t)
-	a.updateOff = "on macOS the HTML Clay app updates itself"
-	if got := a.updateNow("9.9.9"); got != "refused self-update is off: on macOS the HTML Clay app updates itself" {
+	a.updateOff = "on macOS the Hyperclay Desktop app updates itself"
+	if got := a.updateNow("9.9.9"); got != "refused self-update is off: on macOS the Hyperclay Desktop app updates itself" {
 		t.Fatalf("updateNow = %q", got)
 	}
 }
@@ -545,7 +545,7 @@ func TestHostCommandClients(t *testing.T) {
 		{"prepared", "prepared tx1", nil, updateNowExitOK, "prepared tx1\n"},
 		{"refused", `refused unsaved ["notes/index.html"]`, nil, updateNowExitRefused, `refused unsaved ["notes/index.html"]` + "\n"},
 		{"starting", platform.CommandStarting, nil, updateNowExitStarting, platform.CommandStarting + "\n"},
-		{"old app", "", platform.ErrNoAnswer, updateNowExitTooOld, "refused the running HTML Clay predates update-prepare\n"},
+		{"old app", "", platform.ErrNoAnswer, updateNowExitTooOld, "refused the running Hyperclay Desktop predates update-prepare\n"},
 	}
 	for _, tc := range cases {
 		si := &commandSI{answer: tc.answer, err: tc.err}

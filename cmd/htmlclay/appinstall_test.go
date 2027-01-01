@@ -20,7 +20,7 @@ import (
 // app.install from the Mac app asks the install question the page's Install as
 // App… asks and writes the same record; "I made this" on a marked file installs
 // it as yours and claimed, and a launch keeps it so; a missing file, one that is not an HTML file, one
-// outside the home folder, one in a folder HTML Clay keeps for itself, and any
+// outside the home folder, one in a folder Hyperclay Desktop keeps for itself, and any
 // file while HTML file apps are turned off are refused before any question; and
 // the person's own request asks again right after they declined the page's
 // question. Bugs that fail it: the action installing without the question,
@@ -63,7 +63,7 @@ func TestAppInstallAction(t *testing.T) {
 		t.Fatal(err)
 	}
 	if refusal := act(backup); refusal == nil || refusal.Code != appcore.RefuseProtectedFolder {
-		t.Fatalf("app.install of a file in a folder HTML Clay keeps = %+v, want it refused", refusal)
+		t.Fatalf("app.install of a file in a folder Hyperclay Desktop keeps = %+v, want it refused", refusal)
 	}
 	a.rt.cfg.SetHTMLFileAppsEnabled(false)
 	if refusal := act(doc); refusal == nil || refusal.Code != appcore.RefuseAppsOff {

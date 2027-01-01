@@ -69,7 +69,7 @@ func TestANetworkPathIsNotTouchedBeforeTheAnswer(t *testing.T) {
 				t.Fatalf("the question is %+v, want the one about any command", ask.Ask)
 			}
 			if looked(500 * time.Millisecond) {
-				t.Fatal("HTML Clay looked at the path before the person answered")
+				t.Fatal("Hyperclay Desktop looked at the path before the person answered")
 			}
 			if err := a.registry().Answer(ask.ID, ask.Revision, "allow", "", ""); err != nil {
 				t.Fatal(err)

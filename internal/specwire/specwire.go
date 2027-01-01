@@ -3,7 +3,7 @@
 //
 // It is the Go twin of hyperclay's server-lib/spec-wire.js, and the two must stay
 // byte-compatible. An etag is a promise across hosts, not within one: a document
-// moved between hyperclay and HTML Clay carries the stamp it last saw, and if the
+// moved between hyperclay and Hyperclay Desktop carries the stamp it last saw, and if the
 // two disagree about how a stamp is computed, every such save is refused with a
 // conflict nobody can explain. Change either implementation and change both.
 package specwire

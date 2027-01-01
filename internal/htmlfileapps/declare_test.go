@@ -205,7 +205,7 @@ func floatPtr(f float64) *float64 { return &f }
 
 // The service's code is the text of its own script tags, never one inside a
 // template and never one in a src file: the code a person installs is the code
-// HTML Clay hashed.
+// Hyperclay Desktop hashed.
 func TestExtractServiceScript(t *testing.T) {
 	doc := `<!doctype html><title>Search</title>
 <script type="text/x-clay-service">globalThis.clay.provide('one', async () => 1);</script>

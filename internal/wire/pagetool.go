@@ -19,7 +19,7 @@ import (
 // and the same one-request-per-document slot so a tool and an edit can never
 // race on one document.
 
-const pageToolOffText = "AI Editing is off. Turn it on in HTML Clay's menu."
+const pageToolOffText = "AI Editing is off. Turn it on in Hyperclay Desktop's menu."
 
 // PageToolBudget is a variable so a test can shorten it.
 var PageToolBudget = 5 * time.Minute

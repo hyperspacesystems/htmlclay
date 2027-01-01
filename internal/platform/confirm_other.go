@@ -18,5 +18,5 @@ func confirmTwoButtons(title, message, allowLabel, refuseLabel string) (bool, er
 // missingDialogAdvice says so plainly, because confirmDialog above can only
 // deny on this platform and the tray row is the only place that shows.
 func missingDialogAdvice() string {
-	return "HTML Clay cannot show permission dialogs on this platform, so files outside a trusted folder will not open."
+	return "Hyperclay Desktop cannot show permission dialogs on this platform, so files outside a trusted folder will not open."
 }

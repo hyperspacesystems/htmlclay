@@ -40,7 +40,7 @@ func AppUnpinned(set codeset.Set, documentURL string) []string {
 // AppUnpinnedV2 lists the scripts a full-access app window would load that
 // version 2 cannot cover: UnpinnedV2 plus any ClayJS release address the host
 // did not rewrite to its own local copy, excluding the host's copy, offline
-// boot script and HTML Clay's local outside-script copies.
+// boot script and Hyperclay Desktop's local outside-script copies.
 func AppUnpinnedV2(set codeset.Set, documentURL string) []string {
 	unpinned, _ := FilterAppScripts(set, documentURL, "")
 	return unpinned
@@ -48,7 +48,7 @@ func AppUnpinnedV2(set codeset.Set, documentURL string) []string {
 
 // FilterAppScripts filters a window's version 2 script list for Decide row 4
 // and ScriptPolicy: it removes the host's ClayJS copy, the offline boot script,
-// HTML Clay's local outside-script copies (/_/appscript/<key>.js), and, when
+// Hyperclay Desktop's local outside-script copies (/_/appscript/<key>.js), and, when
 // reachPrefix is non-empty, same-origin sibling scripts under reachPrefix.
 // allowedLocal lists the exact /_/appscript/ and sibling script addresses to
 // include in ScriptPolicy so the window's Content-Security-Policy lets them run.

@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=HTML Clay
+Name=Hyperclay Desktop
 Comment=Edit .htmlclay files
 Exec=htmlclay %f
 Icon=htmlclay

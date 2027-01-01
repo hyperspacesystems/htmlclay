@@ -55,14 +55,14 @@ func TestWindowsICO(t *testing.T) {
 //
 // Bugs that fail it: dropping the property store's AppUserModelID, so Windows
 // cannot group the app's window and its notifications; leaving the arguments
-// without --app, so the shortcut starts HTML Clay with nothing to open; and
+// without --app, so the shortcut starts Hyperclay Desktop with nothing to open; and
 // launching with SW_SHOWNORMAL, which flashes the console window Explorer gave
 // htmlclay.exe before it lets the console go.
 func TestWindowsLNK(t *testing.T) {
 	spec := LNKSpec{
-		Target:       `C:\Users\tester\Program Files\HTML Clay\htmlclay.exe`,
+		Target:       `C:\Users\tester\Program Files\Hyperclay Desktop\htmlclay.exe`,
 		Arguments:    "--app " + lnkTestID,
-		WorkingDir:   `C:\Users\tester\Program Files\HTML Clay`,
+		WorkingDir:   `C:\Users\tester\Program Files\Hyperclay Desktop`,
 		Name:         "Jöhn's notes",
 		IconLocation: `C:\Users\tester\AppData\Local\htmlclay-apps\` + lnkTestID + `\app.ico`,
 		AppUserModel: WindowsAppID(lnkTestID),
@@ -106,7 +106,7 @@ func TestWindowsLNK(t *testing.T) {
 	if _, err := BuildLNK(LNKSpec{Arguments: "--app " + lnkTestID}); err == nil {
 		t.Error("BuildLNK wrote a shortcut with no target")
 	}
-	// A shortcut HTML Clay did not write carries no install id, so nothing may
+	// A shortcut Hyperclay Desktop did not write carries no install id, so nothing may
 	// adopt or trash it.
 	foreign, err := BuildLNK(LNKSpec{Target: `C:\Windows\notepad.exe`, Name: "Notepad"})
 	if err != nil {
@@ -116,7 +116,7 @@ func TestWindowsLNK(t *testing.T) {
 		t.Errorf("LNKInstallID(notepad) = %q, want empty", id)
 	}
 	// A shortcut with only --app still names its app, so a shortcut written by
-	// an older HTML Clay keeps working.
+	// an older Hyperclay Desktop keeps working.
 	older, err := BuildLNK(LNKSpec{Target: `C:\htmlclay.exe`, Arguments: "--app " + lnkTestID})
 	if err != nil {
 		t.Fatal(err)
@@ -203,7 +203,7 @@ func TestWindowsPaths(t *testing.T) {
 	t.Setenv("APPDATA", "")
 	t.Setenv("LOCALAPPDATA", "")
 	home := filepath.Join(string(filepath.Separator), "Users", "tester")
-	want := filepath.Join(home, "AppData", "Roaming", "Microsoft", "Windows", "Start Menu", "Programs", "HTML Clay Apps")
+	want := filepath.Join(home, "AppData", "Roaming", "Microsoft", "Windows", "Start Menu", "Programs", "Hyperclay Desktop Apps")
 	if got := WindowsAppsFolder(home); got != want {
 		t.Errorf("WindowsAppsFolder = %q, want %q", got, want)
 	}
@@ -298,14 +298,14 @@ func TestRepairLNKPointsAtTheRunningProgram(t *testing.T) {
 		return LNKSpec{Target: target, Arguments: "--app " + lnkTestID, WorkingDir: filepath.Dir(target), Name: "Notes", AppUserModel: WindowsAppID(lnkTestID)}
 	}
 	path := filepath.Join(t.TempDir(), "Notes.lnk")
-	old, err := BuildLNK(spec(`C:\Users\tester\AppData\Local\Programs\HTML Clay 2.0\htmlclay.exe`))
+	old, err := BuildLNK(spec(`C:\Users\tester\AppData\Local\Programs\Hyperclay Desktop 2.0\htmlclay.exe`))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(path, old, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	now := `C:\Users\tester\AppData\Local\Programs\HTML Clay\htmlclay.exe`
+	now := `C:\Users\tester\AppData\Local\Programs\Hyperclay Desktop\htmlclay.exe`
 	if changed, err := RepairLNK(path, spec(now), lnkTestID); err != nil || !changed {
 		t.Fatalf("repair = %v, %v, want a rewrite", changed, err)
 	}

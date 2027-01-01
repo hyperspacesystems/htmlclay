@@ -840,7 +840,7 @@ func TestUploadAndLibraryWithoutALibraryDirectory(t *testing.T) {
 	}
 }
 
-// The name is the only secret an upload has. Every HTML Clay site serves the
+// The name is the only secret an upload has. Every Hyperclay Desktop site serves the
 // library by path with no token, so a name a page can compute from the bytes --
 // the SHA-256 of a short text or a known image -- is a name it can probe for. It
 // is keyed by the library's own random key instead, and that key is created once,

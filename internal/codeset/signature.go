@@ -17,7 +17,7 @@ import (
 // and the code set hash. Data never enters it, so saving data keeps a document
 // signed, and any change to its code breaks the signature.
 
-// Keys is the list of ecosystem keys HTML Clay accepts, and what it revoked.
+// Keys is the list of ecosystem keys Hyperclay Desktop accepts, and what it revoked.
 type Keys struct {
 	// Signing maps a key id to its public key.
 	Signing map[string]ed25519.PublicKey

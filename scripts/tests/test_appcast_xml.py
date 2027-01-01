@@ -24,7 +24,7 @@ SIGNATURE = "new-signature"
 PUB_DATE = "Mon, 05 Jan 2026 00:00:00 +0000"
 
 LEGACY = """<item xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
-      <title>HTML Clay 1.16.4</title>
+      <title>Hyperclay Desktop 1.16.4</title>
       <pubDate>Mon, 01 Dec 2025 00:00:00 +0000</pubDate>
       <sparkle:version>1.16.4</sparkle:version>
       <sparkle:shortVersionString>1.16.4</sparkle:shortVersionString>
@@ -104,7 +104,7 @@ class CaptureTests(unittest.TestCase):
         return f"""<?xml version="1.0" encoding="utf-8"?>
 <rss version="2.0" xmlns:sparkle="{SPARKLE}">
   <channel>
-    <title>HTML Clay</title>
+    <title>Hyperclay Desktop</title>
 {legacy_item(version=second_version)}
 {legacy_item(version=top_version, signature=top_signature)}
   </channel>
@@ -125,7 +125,7 @@ class CaptureTests(unittest.TestCase):
     def test_capture_legacy_item(self):
         result, written = self.run_capture(self.fixture("1.16.4"))
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("Captured HTML Clay 1.16.4 (floor 11.0)", result.stdout)
+        self.assertIn("Captured Hyperclay Desktop 1.16.4 (floor 11.0)", result.stdout)
         captured = written.read_text(encoding="utf-8")
         self.assertIn("sparkle:", captured)
         self.assertNotIn("ns0:", captured)

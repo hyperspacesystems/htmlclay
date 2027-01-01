@@ -69,7 +69,7 @@ func (a *app) aiEditTools() []appcore.AIEditTool {
 }
 
 // startAIToolsRefresh resolves the login PATH again in the background, so a
-// tool the person installs while HTML Clay runs shows up without a restart.
+// tool the person installs while Hyperclay Desktop runs shows up without a restart.
 // One runs at a time and they are a fresh period apart, and it never holds the
 // cache while the login shell runs. The caller holds a.aiTools.mu.
 func (a *app) startAIToolsRefresh() {

@@ -85,7 +85,7 @@ func runSessionBind(configDir string, args []string, stdout, stderr io.Writer) i
 		return trustExitFailed
 	}
 	if !sessionbind.ValidOnNotify(*onNotify) {
-		fmt.Fprintf(stderr, "htmlclay session bind: %q is not a command HTML Clay runs.\n", *onNotify)
+		fmt.Fprintf(stderr, "htmlclay session bind: %q is not a command Hyperclay Desktop runs.\n", *onNotify)
 		return trustExitFailed
 	}
 	path, _, _, err := trustTarget(file)
@@ -98,11 +98,11 @@ func runSessionBind(configDir string, args []string, stdout, stderr io.Writer) i
 		return trustExitFailed
 	}
 	if sharedFolderOn(configDir, path) {
-		fmt.Fprintf(stderr, "htmlclay session bind: HTML Clay will not link %s because its folder is shared.\n", filepath.Base(path))
+		fmt.Fprintf(stderr, "htmlclay session bind: Hyperclay Desktop will not link %s because its folder is shared.\n", filepath.Base(path))
 		return trustExitFailed
 	}
 	if installedAppAt(configDir, path) {
-		fmt.Fprintf(stderr, "htmlclay session bind: HTML Clay will not link %s because it is an installed app.\n", filepath.Base(path))
+		fmt.Fprintf(stderr, "htmlclay session bind: Hyperclay Desktop will not link %s because it is an installed app.\n", filepath.Base(path))
 		return trustExitFailed
 	}
 	store, _, err := tier.Open(filepath.Join(configDir, "trust"))
@@ -116,7 +116,7 @@ func runSessionBind(configDir string, args []string, stdout, stderr io.Writer) i
 		return trustExitFailed
 	}
 	if owner != htmlfileapps.OwnerYours {
-		fmt.Fprintf(stderr, "htmlclay session bind: HTML Clay only links a file you made, and %s is a download.\n", filepath.Base(path))
+		fmt.Fprintf(stderr, "htmlclay session bind: Hyperclay Desktop only links a file you made, and %s is a download.\n", filepath.Base(path))
 		return trustExitFailed
 	}
 	// Record path-only trust (matching recordMadeDocument) — never TrustCodeViaPath,

@@ -56,7 +56,7 @@ func orderedSaveRefusal(ifMatch string, sent bool, current, body []byte) (int, s
 }
 
 // foldRecord gives a sheet's commit record a new generation when a writer other than a tab
-// replaces the document: a version restore or a data API write (plan 09 section 2.5, HTML Clay: the
+// replaces the document: a version restore or a data API write (plan 09 section 2.5, Hyperclay Desktop: the
 // record fold, with no room to back up). The open tabs then read the file, see the cut, and judge
 // their unsaved edits against it. A record that cannot be read leaves the incoming bytes as they
 // are, the weaker promise for a raw overwrite (contract rule 23).
@@ -150,7 +150,7 @@ type flushPayload struct {
 // FlushOpenSheets runs before a quit closes the streams (H7): every stream on a document that
 // carries a commit record gets one {"type":"flush"} frame, asking its tab to save what it holds now
 // and then close the stream, and the quit waits until those streams have closed or wait has passed,
-// while the HTTP server still takes the saves. Story: a person types into a sheet and quits HTML Clay
+// while the HTTP server still takes the saves. Story: a person types into a sheet and quits Hyperclay Desktop
 // from the tray a second later; without this the window's last edit has no host to save to. Only
 // documents with a record get the frame, because only ClayJS's live-room client knows it.
 func (ls *LiveSync) FlushOpenSheets(wait time.Duration) {

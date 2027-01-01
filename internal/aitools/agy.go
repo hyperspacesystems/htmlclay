@@ -68,7 +68,7 @@ func agyArgs(folder, prompt, model string, schema json.RawMessage) []string {
 }
 
 // copyView makes agy's dot-free copy in the process the agent runs under, so
-// an app's ask never reads the folder as HTML Clay.
+// an app's ask never reads the folder as Hyperclay Desktop.
 func copyView(ctx context.Context, c call, view string) error {
 	if c.Start != nil {
 		return c.Start.CopyView(ctx, c.Folder, view)
@@ -102,7 +102,7 @@ func runAgy(ctx context.Context, program string, loginEnv []string, home string,
 		if errors.Is(err, agyview.ErrTooBig) {
 			return reply{}, fail(CodeTooLarge, "This folder is too big or has too many files for Gemini (agy). Pick a smaller folder, or choose another agent.")
 		}
-		e := fail(CodeEngineFailed, fmt.Sprintf("HTML Clay could not prepare this folder for Gemini (agy): %v", err))
+		e := fail(CodeEngineFailed, fmt.Sprintf("Hyperclay Desktop could not prepare this folder for Gemini (agy): %v", err))
 		e.cause = err
 		return reply{}, e
 	}
@@ -126,7 +126,7 @@ func runAgy(ctx context.Context, program string, loginEnv []string, home string,
 		return reply{Output: out}, err
 	}
 	if m := agyRefusedTool.FindSubmatch(res.Stderr); m != nil {
-		what := "use a tool HTML Clay does not allow"
+		what := "use a tool Hyperclay Desktop does not allow"
 		switch string(m[1]) {
 		case "read_file":
 			what = "read a file outside " + baseName(c.Folder)

@@ -203,7 +203,7 @@ test('frames start the host\'s own commit only when no tab is on a live stream',
 });
 
 // Bug: a tab that joined and crashed before its stream opened kept the room's edits out of the
-// file until HTML Clay quit.
+// file until Hyperclay Desktop quit.
 test('the sweep lets go of a tab that never opened a stream, and the room is saved', async () => {
   const h = hosted();
   await opened(h);
@@ -240,7 +240,7 @@ test('a write from outside the room hands back the page holding the edits it end
   assert.equal(h.host.accepted('doc', SHEET, h.port.file('doc').etag), null);
 });
 
-// Bug: quitting HTML Clay dropped a room nobody had saved, without naming it.
+// Bug: quitting Hyperclay Desktop dropped a room nobody had saved, without naming it.
 test('flush commits every dirty room and names the ones it could not save', async () => {
   const h = hosted();
   await opened(h);

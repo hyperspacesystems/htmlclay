@@ -275,7 +275,7 @@ func TestReplacingACopyDeletesTheOldBlob(t *testing.T) {
 	}
 }
 
-// A cache cleaner can empty the folder while HTML Clay runs. A copy whose blob is gone
+// A cache cleaner can empty the folder while Hyperclay Desktop runs. A copy whose blob is gone
 // must stop counting as held, so the next open fetches it again, and the index must
 // still be written.
 func TestACopyWhoseFileVanishedIsNoLongerHeld(t *testing.T) {

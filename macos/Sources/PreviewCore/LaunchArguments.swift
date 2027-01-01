@@ -28,7 +28,7 @@ public enum LaunchArguments {
         return prop.typeCodeValue == launchedAsLoginItemCode
     }
 
-    /// What a launch shows. Welcome shows once; after that, opening HTML Clay by hand
+    /// What a launch shows. Welcome shows once; after that, opening Hyperclay Desktop by hand
     /// brings up the dashboard, since the app has no Dock icon and an open must show something.
     public static func firstWindow(welcomeDone: Bool, isLoginItem: Bool, hasPendingOpens: Bool, arguments: [String], hasProfile: Bool,
                                    afterUpdateRestart: Bool = false) -> LaunchWindow {

@@ -26,7 +26,7 @@ final class LoaderCoreTests: XCTestCase {
         }
     }
 
-    /// The loader tries HTML Clay in /Applications first, then the one in the
+    /// The loader tries Hyperclay Desktop in /Applications first, then the one in the
     /// home Applications folder, then the rest, and never one in a Trash.
     /// Bugs that fail it: taking the first path Launch Services lists,
     /// missing the Trash of another disk (.Trashes), or taking a folder that
@@ -41,9 +41,9 @@ final class LoaderCoreTests: XCTestCase {
             }
             return Array(out.prefix(n))
         }
-        XCTAssertEqual(order(["/Users/a/.Trash/HTML Clay.app", "/Users/a/Downloads/HTML Clay.app", "/Applications/HTML Clay.app", "/Users/a/Applications/HTML Clay.app"]), [2, 3, 1])
-        XCTAssertEqual(order(["/Users/ab/Applications/HTML Clay.app", "/Users/a/Applications/HTML Clay.app"]), [1, 0])
-        XCTAssertEqual(order(["/Users/a/.Trash/HTML Clay.app", "/Volumes/Disk/.Trashes/501/HTML Clay.app"]), [])
+        XCTAssertEqual(order(["/Users/a/.Trash/Hyperclay Desktop.app", "/Users/a/Downloads/Hyperclay Desktop.app", "/Applications/Hyperclay Desktop.app", "/Users/a/Applications/Hyperclay Desktop.app"]), [2, 3, 1])
+        XCTAssertEqual(order(["/Users/ab/Applications/Hyperclay Desktop.app", "/Users/a/Applications/Hyperclay Desktop.app"]), [1, 0])
+        XCTAssertEqual(order(["/Users/a/.Trash/Hyperclay Desktop.app", "/Volumes/Disk/.Trashes/501/Hyperclay Desktop.app"]), [])
         XCTAssertEqual(order([]), [])
     }
 
@@ -72,7 +72,7 @@ final class LoaderCoreTests: XCTestCase {
     }
 
     /// The loader checks its own bundle before it trusts app.json, so an
-    /// app.json edited after HTML Clay signed the bundle is refused. A custom
+    /// app.json edited after Hyperclay Desktop signed the bundle is refused. A custom
     /// Finder icon is not an edit. Bug that fails it: no bundle check.
     func testBundleEditedAfterSigningIsRefused() throws {
         let bundle = try signedBundle()
@@ -100,7 +100,7 @@ final class LoaderCoreTests: XCTestCase {
         let hosts = [strdup(broken.path), strdup(good.path)]
         defer { hosts.forEach { free($0) } }
         let first = hosts.map { UnsafePointer($0!) }.withUnsafeBufferPointer { HFAFirstLibrary($0.baseAddress, $0.count, &library, library.count) }
-        XCTAssertEqual(first, Int32(HFAReady), "a broken HTML Clay hid a good one")
+        XCTAssertEqual(first, Int32(HFAReady), "a broken Hyperclay Desktop hid a good one")
         XCTAssertEqual(String(cString: library), good.appendingPathComponent(HFA_LIBRARY_IN_HOST).path)
         XCTAssertEqual(HFACheckLibrary(ours.path, "ABCDE12345"), Int32(HFALibraryRefused), "another team")
         let other = try copySigned(identity: identity, identifier: "com.htmlclay.framework.other")
@@ -111,9 +111,9 @@ final class LoaderCoreTests: XCTestCase {
         XCTAssertEqual(HFACheckLibrary(ours.path, "JC7YGGXYKH"), Int32(HFALibraryRefused), "tampered")
     }
 
-    /// HTML Clay is found through Launch Services, and an unknown ID finds
-    /// nothing. The loader then stops in order: its bundle, app.json, HTML
-    /// Clay, the library. Bug that fails it: checking the library before the
+    /// Hyperclay Desktop is found through Launch Services, and an unknown ID finds
+    /// nothing. The loader then stops in order: its bundle, app.json, Hyperclay
+    /// Desktop, the library. Bug that fails it: checking the library before the
     /// bundle, which trusts an edited app.json.
     func testFindLibraryStopsAtTheFirstFailedStep() throws {
         var path = [CChar](repeating: 0, count: Int(PATH_MAX))
@@ -151,7 +151,7 @@ final class LoaderCoreTests: XCTestCase {
         return url
     }
 
-    /// A folder shaped like HTML Clay.app holding library as its window library.
+    /// A folder shaped like Hyperclay Desktop.app holding library as its window library.
     private func host(library: URL) throws -> URL {
         let app = folder.appendingPathComponent("Host-\(UUID().uuidString).app")
         let target = app.appendingPathComponent(HFA_LIBRARY_IN_HOST)
@@ -160,7 +160,7 @@ final class LoaderCoreTests: XCTestCase {
         return app
     }
 
-    /// A bundle signed the way HTML Clay signs an installed app's bundle.
+    /// A bundle signed the way Hyperclay Desktop signs an installed app's bundle.
     private func signedBundle(appJSON: String = #"{"entry":1}"#) throws -> URL {
         let bundle = folder.appendingPathComponent("App-\(UUID().uuidString).app")
         let contents = bundle.appendingPathComponent("Contents")

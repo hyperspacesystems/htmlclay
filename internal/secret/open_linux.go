@@ -8,7 +8,7 @@ import (
 	"github.com/godbus/dbus/v5"
 )
 
-// Open answers the Secret Service for one HTML Clay profile. With no session bus,
+// Open answers the Secret Service for one Hyperclay Desktop profile. With no session bus,
 // no Secret Service on it, or a collection that stays locked, the key goes in a
 // private file in the profile's config folder instead, and Kind says so.
 func Open(profile, configDir string) (Store, error) {

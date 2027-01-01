@@ -10,7 +10,7 @@ import (
 	"github.com/panphora/htmlclay/internal/htmlfileapps"
 )
 
-// hostLine is any line HTML Clay sends a window: a launch or refusal, or a frame.
+// hostLine is any line Hyperclay Desktop sends a window: a launch or refusal, or a frame.
 type hostLine struct {
 	htmlfileapps.Frame
 	Origin    string                   `json:"origin,omitempty"`
@@ -49,7 +49,7 @@ func (l *link) send(v any) bool {
 	return true
 }
 
-// listen reads HTML Clay's lines until its pipe closes and hands each to the
+// listen reads Hyperclay Desktop's lines until its pipe closes and hands each to the
 // UI thread in order, then nil. It never waits on the UI thread: Post queues.
 func (l *link) listen(post func(func()), heard func(*hostLine)) {
 	for {

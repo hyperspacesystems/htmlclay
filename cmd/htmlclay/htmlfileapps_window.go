@@ -25,14 +25,14 @@ import (
 )
 
 // appWindowsInProcess: on Windows and Linux an installed app is a window
-// process this HTML Clay starts; on a Mac it is a signed launcher.
+// process this Hyperclay Desktop starts; on a Mac it is a signed launcher.
 const appWindowsInProcess = runtime.GOOS != "darwin"
 
-// appEndWait is how long HTML Clay waits for its window processes to save and
+// appEndWait is how long Hyperclay Desktop waits for its window processes to save and
 // close as it quits, and for a closing window before opening the app again.
 const appEndWait = 3 * time.Second
 
-var errAppWindowsClosed = errors.New("HTML Clay is not serving app windows")
+var errAppWindowsClosed = errors.New("Hyperclay Desktop is not serving app windows")
 
 // openAppWith opens an installed app. Tests replace it.
 var openAppWith = func(a *app, r htmlfileapps.Record) error {
@@ -146,8 +146,8 @@ func (a *app) openAppWindow(r htmlfileapps.Record, token string) error {
 	return nil
 }
 
-// appReopenWait is how long a window may take to save and close before HTML
-// Clay gives up opening it again; the person may be answering its
+// appReopenWait is how long a window may take to save and close before Hyperclay
+// Desktop gives up opening it again; the person may be answering its
 // unsaved-changes question.
 const appReopenWait = time.Minute
 
@@ -163,7 +163,7 @@ var launcherAlive = procsweep.Alive
 // a claim or the danger switch, needs a new window: a reloaded one keeps them.
 // In the Windows VM pass a reloaded window's fetches to a local service hung
 // until the person reopened it, and a Mac launcher only ever turns WebRTC off.
-// On Windows and Linux the window is a process HTML Clay started; on a Mac it
+// On Windows and Linux the window is a process Hyperclay Desktop started; on a Mac it
 // is a launcher, gone once its connection has closed and its process ended.
 func (a *app) reopenAppWindow(rec htmlfileapps.Record, why string) {
 	d := a.htmlFileApps
@@ -271,8 +271,8 @@ func (a *app) startAppChild(id, token string) (*appChild, error) {
 	return c, nil
 }
 
-// appChildEnv is the window process's environment: HTML Clay's own, without
-// HTML Clay's activation token, with the one this open came with.
+// appChildEnv is the window process's environment: Hyperclay Desktop's own, without
+// Hyperclay Desktop's activation token, with the one this open came with.
 func appChildEnv(env []string, token string) []string {
 	out := make([]string, 0, len(env)+1)
 	for _, kv := range env {
@@ -314,22 +314,22 @@ func (a *app) watchAppChild(c *appChild, cmd *exec.Cmd, session *procsweep.Pipe)
 }
 
 const (
-	textAppNoWebViewTitle = "HTML Clay can't open this HTML file app"
+	textAppNoWebViewTitle = "Hyperclay Desktop can't open this HTML file app"
 	textAppNoDisplay      = "No desktop display is available right now. Open the HTML file app from your desktop session."
 	// A notification for a shortcut whose app is no longer installed.
 	textAppUninstalledTitle = "This app was uninstalled"
 	textAppUninstalled      = "This shortcut's app was uninstalled. Remove the shortcut, or install the HTML file again from its menu."
 	// The text under the app's name when its shortcut opens while HTML file
 	// apps are turned off, or when its window would not start.
-	textAppsOffNotice = "HTML file apps are turned off. Turn on Allow HTML file apps in HTML Clay Settings, Apps to open this app."
-	textAppNotOpened  = "HTML Clay could not open this app right now. Try again in a moment, or open it from HTML Clay Settings, Apps."
+	textAppsOffNotice = "HTML file apps are turned off. Turn on Allow HTML file apps in Hyperclay Desktop Settings, Apps to open this app."
+	textAppNotOpened  = "Hyperclay Desktop could not open this app right now. Try again in a moment, or open it from Hyperclay Desktop Settings, Apps."
 )
 
 func textAppNoWebView() string {
 	if runtime.GOOS == "windows" {
-		return "Install the Microsoft Edge WebView2 Runtime, then quit and reopen HTML Clay and open this HTML file app again."
+		return "Install the Microsoft Edge WebView2 Runtime, then quit and reopen Hyperclay Desktop and open this HTML file app again."
 	}
-	return "Install WebKitGTK (libwebkitgtk-6.0-4 or libwebkit2gtk-4.1-0) with your package manager, then quit and reopen HTML Clay and open this HTML file app again."
+	return "Install WebKitGTK (libwebkitgtk-6.0-4 or libwebkit2gtk-4.1-0) with your package manager, then quit and reopen Hyperclay Desktop and open this HTML file app again."
 }
 
 func appsNeed() string {
@@ -341,15 +341,15 @@ func appsNeedFor(inProcess, available, canOpen bool, goos string) string {
 		return ""
 	}
 	if goos == "windows" {
-		return "Install the Microsoft Edge WebView2 Runtime, then quit and reopen HTML Clay to install and open HTML file apps."
+		return "Install the Microsoft Edge WebView2 Runtime, then quit and reopen Hyperclay Desktop to install and open HTML file apps."
 	}
-	return "Install WebKitGTK (libwebkitgtk-6.0-4 or libwebkit2gtk-4.1-0) with your package manager, then quit and reopen HTML Clay to install and open HTML file apps."
+	return "Install WebKitGTK (libwebkitgtk-6.0-4 or libwebkit2gtk-4.1-0) with your package manager, then quit and reopen Hyperclay Desktop to install and open HTML file apps."
 }
 
-// endAppWindows closes every window process's pipe as HTML Clay quits. Each
+// endAppWindows closes every window process's pipe as Hyperclay Desktop quits. Each
 // saves once and closes, or stays open and says why (section 1.6). A restart
 // for an update or a port change records the windows that closed, so the next
-// HTML Clay opens them again. A restart calls it twice, before it closes writes
+// Hyperclay Desktop opens them again. A restart calls it twice, before it closes writes
 // and again as it quits, so the second call waits only on windows opened in
 // between and adds them to the list the first call wrote.
 func (a *app) endAppWindows() {
@@ -411,7 +411,7 @@ func reopenAppsPath(configDir string) string {
 // sweepWindowsWebViewProfiles cleans leftover app-<id> profile folders from a
 // prior uninstall whose shared WebView2 process was still open, while keeping
 // every installed app's profile, Default, Local State and legacy per-app data.
-// Only the account's own HTML Clay sweeps: a candidate build or a test host on
+// Only the account's own Hyperclay Desktop sweeps: a candidate build or a test host on
 // HTMLCLAY_CONFIG_BASE has its own app list but shares the WebView2 folder.
 func (a *app) sweepWindowsWebViewProfiles() {
 	d := a.htmlFileApps
@@ -427,7 +427,7 @@ func (a *app) sweepWindowsWebViewProfiles() {
 	htmlfileapps.SweepWindowsWebViewProfiles(a.rt.home, installed)
 }
 
-// reopenAppWindows opens the windows the last HTML Clay closed to restart. A
+// reopenAppWindows opens the windows the last Hyperclay Desktop closed to restart. A
 // list older than five minutes is from a restart that never came back, so it
 // is dropped.
 func (a *app) reopenAppWindows() {
@@ -455,7 +455,7 @@ func (a *app) reopenAppWindows() {
 }
 
 // openAppCommand answers open-app from htmlclay --app: ok, unknown, starting
-// (HTML Clay is not serving apps yet), off (HTML file apps are turned off), or
+// (Hyperclay Desktop is not serving apps yet), off (HTML file apps are turned off), or
 // failed. A shortcut that opens nothing says why in a notification, because
 // the htmlclay --app that asked has no window of its own.
 func (a *app) openAppCommand(id, token string) string {

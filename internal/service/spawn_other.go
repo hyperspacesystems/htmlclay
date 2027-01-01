@@ -4,7 +4,7 @@ package service
 
 import "os/exec"
 
-// beforeStart does nothing off Windows, where a child shares HTML Clay's terminal
+// beforeStart does nothing off Windows, where a child shares Hyperclay Desktop's terminal
 // or has none.
 func beforeStart(cmd *exec.Cmd) {}
 

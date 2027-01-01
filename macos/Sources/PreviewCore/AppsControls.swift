@@ -348,7 +348,7 @@ public enum AppsControls {
     /// The install question's AI read lines, only for an app from elsewhere,
     /// the web sheet's rule (request-model.ts aiReadLines): one line while it
     /// runs, naming the AI tool reading, or when it failed, a quiet line when
-    /// the read found nothing, and HTML Clay's own sentence for each confirmed
+    /// the read found nothing, and Hyperclay Desktop's own sentence for each confirmed
     /// problem.
     public static func aiReadLines(_ request: ProgramRequest) -> [String] {
         guard request.owner == "elsewhere", let read = request.aiRead else { return [] }

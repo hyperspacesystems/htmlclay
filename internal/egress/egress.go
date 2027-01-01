@@ -1,6 +1,6 @@
-// Package egress is how HTML Clay connects to the network on a page's behalf,
+// Package egress is how Hyperclay Desktop connects to the network on a page's behalf,
 // such as a carried program's clay.fetch. It reaches the public internet only:
-// never this computer, where HTML Clay's own server answers a local caller as
+// never this computer, where Hyperclay Desktop's own server answers a local caller as
 // trusted, and never a private or link-local network.
 package egress
 

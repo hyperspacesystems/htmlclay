@@ -226,7 +226,7 @@ func TestArtifactInAnotherEncoding(t *testing.T) {
 	t.Run("by itself", func(t *testing.T) { check(t, openArtifactByItself(t, evalTempHome(t), nil)) })
 }
 
-// Two computers share a folder through Dropbox, and HTML Clay runs on both.
+// Two computers share a folder through Dropbox, and Hyperclay Desktop runs on both.
 func TestArtifactInASharedFolder(t *testing.T) {
 	serviceRepoTarget(t)
 	homeHere, homeThere := evalTempHome(t), evalTempHome(t)

@@ -18,7 +18,7 @@ const downloadsEvents = unix.IN_CLOSE_WRITE | unix.IN_MOVED_TO | unix.IN_CREATE
 // WatchDownloads opens the table at table and notes every HTML file that lands
 // in dir, the Downloads folder, or in a folder inside it down to
 // downloadsDepth: the ones there now, and each one a browser finishes writing
-// or moves in, or an unpacked archive puts in a new folder, while HTML Clay
+// or moves in, or an unpacked archive puts in a new folder, while Hyperclay Desktop
 // runs. MarkDigest then knows the file as downloaded wherever it goes on the
 // same disk. stop ends the watch and closes the table; it is safe to call when
 // err is not nil.

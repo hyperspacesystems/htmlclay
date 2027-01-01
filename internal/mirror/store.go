@@ -2,7 +2,7 @@
 // document opened once online keeps working offline. The copies live in the user's
 // cache folder, never in the document: content-addressed blobs shared by every origin,
 // plus one small index per origin, so one folder's page can never plant bytes another
-// folder runs. Copies HTML Clay fetched on its own, with no page supplying the bytes,
+// folder runs. Copies Hyperclay Desktop fetched on its own, with no page supplying the bytes,
 // go in one shared index every origin may read.
 package mirror
 
@@ -23,7 +23,7 @@ import (
 	"time"
 )
 
-// Shared names the index of copies HTML Clay fetched itself. No hostname can spell it,
+// Shared names the index of copies Hyperclay Desktop fetched itself. No hostname can spell it,
 // so no page request ever reaches it.
 const Shared = "*"
 
@@ -675,7 +675,7 @@ func (s *Store) deleteOrphansLocked(temps bool) {
 }
 
 // writeAtomic writes data to path through a temporary file and a rename, creating the
-// folder first: a cache cleaner may have emptied it while HTML Clay runs.
+// folder first: a cache cleaner may have emptied it while Hyperclay Desktop runs.
 func writeAtomic(path string, data []byte) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err

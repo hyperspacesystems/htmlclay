@@ -16,7 +16,7 @@ import (
 
 const HelperName = "ai-edit"
 
-// NoToolText is the one message for "no AI tool is set up", everywhere HTML Clay says it.
+// NoToolText is the one message for "no AI tool is set up", everywhere Hyperclay Desktop says it.
 // COPY:C19
 const NoToolText = "No AI tool is set up yet. Install Claude Code, Codex or Antigravity CLI, then try again."
 
@@ -56,7 +56,7 @@ type Options struct {
 	Mock     bool                   // deterministic fake reply, for tests and MOCK_MODEL=1
 	Status   func(text string)      // lifecycle status for the page; nil means none
 	// ContextFiles lets @file references attach the document's sibling files.
-	// HTML Clay sets it only for a document whose code the person or a signed
+	// Hyperclay Desktop sets it only for a document whose code the person or a signed
 	// release vouches for; anything else edits with the page alone.
 	ContextFiles bool
 }

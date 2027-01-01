@@ -31,7 +31,7 @@ const (
 	guardTempPrefix = ".htmlclay-guard-"
 )
 
-// Baseline is the last island data HTML Clay itself wrote, and the hash of the
+// Baseline is the last island data Hyperclay Desktop itself wrote, and the hash of the
 // file bytes that carried it. An outside write is anything whose bytes hash to
 // something else.
 type Baseline struct {

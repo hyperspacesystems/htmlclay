@@ -1,7 +1,7 @@
 // Package svcgrants keeps the person's answers about which pages may call an
 // installed headless service: one row per (service, caller) pair, keyed by the
 // caller's origin ("folder:<canonicalRoot>", "file:<canonicalPath>" or
-// "app:<appID>"). It decides nothing; HTML Clay's gate reads it.
+// "app:<appID>"). It decides nothing; Hyperclay Desktop's gate reads it.
 package svcgrants
 
 import (
@@ -71,11 +71,11 @@ type Store struct {
 	path string
 	rows []Row
 	// kept is every row this version does not understand, written back as it
-	// was so a later HTML Clay's answers survive a trip through this one.
+	// was so a later Hyperclay Desktop's answers survive a trip through this one.
 	kept  []json.RawMessage
 	extra map[string]json.RawMessage
 	// err is why the file could not be read. Every change refuses with it, so a
-	// file a later HTML Clay wrote is never overwritten.
+	// file a later Hyperclay Desktop wrote is never overwritten.
 	err error
 }
 
@@ -90,7 +90,7 @@ func IDFor(serviceID, callerOrigin string) string {
 // refuses every change (Err).
 func Open(configDir string) *Store {
 	if configDir == "" {
-		return &Store{err: errors.New("svcgrants: HTML Clay has no settings folder")}
+		return &Store{err: errors.New("svcgrants: Hyperclay Desktop has no settings folder")}
 	}
 	s := &Store{path: filepath.Join(configDir, "services", "grants.json")}
 	data, err := os.ReadFile(s.path)
@@ -276,7 +276,7 @@ func (s *Store) DeleteForCaller(callerOrigin string, allowOnly bool) ([]Row, err
 	return gone, nil
 }
 
-// DeleteForService removes every row for one service, which HTML Clay calls when
+// DeleteForService removes every row for one service, which Hyperclay Desktop calls when
 // the person uninstalls it: its callers are forgotten with it.
 func (s *Store) DeleteForService(serviceID string) error {
 	s.mu.Lock()

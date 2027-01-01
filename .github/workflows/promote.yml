@@ -1,4 +1,4 @@
-name: Promote qualified HTML Clay
+name: Promote qualified Hyperclay Desktop
 run-name: promote ${{ inputs.record_sha256 }}
 on:
   workflow_dispatch:

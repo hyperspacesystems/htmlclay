@@ -14,7 +14,7 @@ import (
 )
 
 // childRig is one installed app and one window process talking over io.Pipe,
-// as HTML Clay and a window it started do over the window's standard pipes.
+// as Hyperclay Desktop and a window it started do over the window's standard pipes.
 type childRig struct {
 	srv    *Server
 	record Record

@@ -23,7 +23,7 @@ const (
 	AgentAgy    = "agy"
 )
 
-// Agents is the order HTML Clay looks for an agent when the person picked none.
+// Agents is the order Hyperclay Desktop looks for an agent when the person picked none.
 var Agents = []string{AgentClaude, AgentCodex, AgentAgy}
 
 // Label is how the person knows an agent.
@@ -60,9 +60,9 @@ const (
 	maxOutput      = 8 << 20
 )
 
-// Starter is where an agent process runs. Nil is HTML Clay's own process. An
+// Starter is where an agent process runs. Nil is Hyperclay Desktop's own process. An
 // app's ask passes the app's worker, so macOS judges every read the agent
-// makes as the app's, not HTML Clay's.
+// makes as the app's, not Hyperclay Desktop's.
 type Starter interface {
 	Start(ctx context.Context, spec runner.Spec) (runner.Process, error)
 	// CopyView copies folder into view without its dot entries, for agy, in the
@@ -250,7 +250,7 @@ func find(name string, loginEnv []string) (string, bool) {
 }
 
 // scriptOnly reports an agent installed on Windows only as a .cmd or .bat
-// script, such as an npm install, which HTML Clay does not start: cmd.exe would
+// script, such as an npm install, which Hyperclay Desktop does not start: cmd.exe would
 // read the page's text in its arguments as commands.
 func scriptOnly(name string, loginEnv []string) bool {
 	if runtime.GOOS != "windows" {

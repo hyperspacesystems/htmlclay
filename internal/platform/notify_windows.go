@@ -61,7 +61,7 @@ func messageBox(title, message string, icon uintptr) error {
 }
 
 // raiseBox brings the message box that thread owner is opening to the front.
-// HTML Clay is rarely the foreground process when it reports something, and
+// Hyperclay Desktop is rarely the foreground process when it reports something, and
 // Windows then ignores MB_SETFOREGROUND and MB_TOPMOST alike: the box opens
 // behind the browser and only its taskbar button flashes.
 func raiseBox(title *uint16, owner uint32, done <-chan struct{}) {

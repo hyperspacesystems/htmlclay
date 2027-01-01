@@ -335,7 +335,7 @@ func (w *Warmer) fetchReferences(ctx context.Context, refs []string, p Policy, c
 // StaticReferences lists the absolute http and https addresses an HTML document loads
 // from its static tags: scripts, stylesheets, icons, preloads, images, picture sources
 // inside <picture>, and video posters. It leaves out relative addresses (the document's own folder),
-// credentialed loads (crossorigin="use-credentials") and clayjs.com, which HTML Clay
+// credentialed loads (crossorigin="use-credentials") and clayjs.com, which Hyperclay Desktop
 // bundles.
 func StaticReferences(doc []byte) []string { return staticReferences(doc, true, true, true) }
 

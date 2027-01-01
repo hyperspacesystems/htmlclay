@@ -54,7 +54,7 @@ func TestServeHostBareLoopbackIsTheIndexPage(t *testing.T) {
 		if rec.Code != http.StatusOK {
 			t.Errorf("%s: status = %d, want 200", host, rec.Code)
 		}
-		if !strings.Contains(rec.Body.String(), "HTML Clay is running") {
+		if !strings.Contains(rec.Body.String(), "Hyperclay Desktop is running") {
 			t.Errorf("%s: body = %q, want the index page", host, rec.Body.String())
 		}
 	}
@@ -676,7 +676,7 @@ func TestOfflineBootFollowsTheSwitch(t *testing.T) {
 }
 
 // On macOS 14 and 15, mDNSResponder does not synthesize *.localhost, so
-// HTMLFileApp's WKWebView routes its own .localhost hostname to HTML Clay's
+// HTMLFileApp's WKWebView routes its own .localhost hostname to Hyperclay Desktop's
 // loopback port over HTTP CONNECT. Bugs that fail it: serveHost treats CONNECT
 // like GET and returns the recovery or document page before establishing the
 // tunnel, or accepts CONNECT for non-.localhost hosts or other ports.

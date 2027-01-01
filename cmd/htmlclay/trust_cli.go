@@ -25,7 +25,7 @@ const (
 )
 
 // copy: Carbon, milestone 6, copy-carbon.md line 3
-const programsRetiredCLIText = "HTML Clay no longer runs programs. Choose Install an app\u2026 in HTML Clay's menu bar panel to install an HTML file app instead."
+const programsRetiredCLIText = "Hyperclay Desktop no longer runs programs. Choose Install an app\u2026 in Hyperclay Desktop's menu bar panel to install an HTML file app instead."
 
 // copy: Carbon, milestone 6, copy-carbon.md line 4
 const developerModeOnAppsText = "Developer mode is on. Local HTML files you open that were not downloaded count as yours."
@@ -94,7 +94,7 @@ func runTrust(storeDir, home string, args []string, stdout, stderr io.Writer) in
 		if tools, err := aitools.OpenStore(filepath.Join(filepath.Dir(storeDir), "aitools")); err == nil {
 			_ = tools.ForgetFolder(path)
 		}
-		fmt.Fprintf(stdout, "Cleared your saved choice for %s. HTML Clay will ask before it uses your files.\n", filepath.Base(path))
+		fmt.Fprintf(stdout, "Cleared your saved choice for %s. Hyperclay Desktop will ask before it uses your files.\n", filepath.Base(path))
 		return trustExitOK
 	}
 	path, code, parts, err := trustTarget(args[1])
@@ -110,7 +110,7 @@ func runTrust(storeDir, home string, args []string, stdout, stderr io.Writer) in
 		fmt.Fprintf(stderr, "htmlclay trust: %v\n", err)
 		return trustExitFailed
 	}
-	fmt.Fprintf(stdout, "HTML Clay now treats %s like a file you made. Any file with the same code runs without asking.\n", filepath.Base(path))
+	fmt.Fprintf(stdout, "Hyperclay Desktop now treats %s like a file you made. Any file with the same code runs without asking.\n", filepath.Base(path))
 	return trustExitOK
 }
 
@@ -128,7 +128,7 @@ func trustTarget(arg string) (path, code string, parts int, err error) {
 		return "", "", 0, fmt.Errorf("%s is not a file", arg)
 	}
 	if info.Size() > codeset.MaxDocument {
-		return "", "", 0, fmt.Errorf("%s is larger than HTML Clay opens", arg)
+		return "", "", 0, fmt.Errorf("%s is larger than Hyperclay Desktop opens", arg)
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {

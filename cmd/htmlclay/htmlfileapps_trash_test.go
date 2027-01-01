@@ -11,7 +11,7 @@ import (
 
 // TestTrashedAppDataWaitsAtMostThirtyDays: data held for an app in the Trash
 // goes after 30 days even when the Trash cannot be read. Bug that fails it:
-// data kept for ever on a computer that hides its Trash from HTML Clay.
+// data kept for ever on a computer that hides its Trash from Hyperclay Desktop.
 func TestTrashedAppDataWaitsAtMostThirtyDays(t *testing.T) {
 	a, _, _ := htmlFileAppsTestApp(t)
 	launcher := filepath.Join(a.rt.home, ".Trash", "Focus Timer.app")
@@ -36,7 +36,7 @@ func TestTrashedAppDataWaitsAtMostThirtyDays(t *testing.T) {
 }
 
 // TestTrashedAppDataGoesWhenNoAppIsStale: an app held in trashed.json whose
-// launcher left the Trash is emptied while HTML Clay runs, even though no
+// launcher left the Trash is emptied while Hyperclay Desktop runs, even though no
 // recorded app is missing its launcher. Bug that fails it: the data kept for
 // ever because only a stale live app starts the sweep.
 func TestTrashedAppDataGoesWhenNoAppIsStale(t *testing.T) {

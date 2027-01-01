@@ -7,7 +7,7 @@ import (
 
 // Downloaded reports whether the operating system marked path as having come
 // from the internet: macOS's com.apple.quarantine, Windows' Zone.Identifier
-// with an internet zone, Linux's user.xdg.origin.url. HTML Clay never offers
+// with an internet zone, Linux's user.xdg.origin.url. Hyperclay Desktop never offers
 // such a file as a program suggestion. Not com.apple.provenance: macOS puts
 // that on every file an app touches, downloaded or not.
 func Downloaded(path string) bool {

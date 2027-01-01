@@ -10,7 +10,7 @@ final class SparkleDriver: UpdateDriver {
     static func make(bundle: Bundle = .main) -> SparkleDriver? {
         let path = bundle.bundleURL.appendingPathComponent("Contents/Frameworks/Sparkle.framework").path
         if let reason = HCSparkleBridge.loadFramework(atPath: path) {
-            FileHandle.standardError.write(Data("HTML Clay: updates are off: \(reason)\n".utf8))
+            FileHandle.standardError.write(Data("Hyperclay Desktop: updates are off: \(reason)\n".utf8))
             return nil
         }
         return SparkleDriver()

@@ -14,7 +14,7 @@ import (
 // hostExecutable is the running binary with symlinks resolved; tests replace it.
 var hostExecutable = update.InstallPath
 
-// bundledMacHost answers the HTML Clay.app that holds this binary when it is
+// bundledMacHost answers the Hyperclay Desktop.app that holds this binary when it is
 // the Go host inside the Swift app's bundle (X.app/Contents/MacOS/htmlclay-host).
 func bundledMacHost() (string, bool) {
 	exe, err := hostExecutable()

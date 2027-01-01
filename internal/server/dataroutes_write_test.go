@@ -843,7 +843,7 @@ func TestDataWriteSheetPatchClearWithoutAVersionIsRefused(t *testing.T) {
 }
 
 // A rules write whose rules read a value a page's script computes answers that the value is old:
-// HTML Clay runs no page script, so after {"qty":"7"} the invoice's total still reads 10. The
+// Hyperclay Desktop runs no page script, so after {"qty":"7"} the invoice's total still reads 10. The
 // answer says so in a last __meta__ key and a Clay-Stale header, and the file it wrote carries one
 // stale mark so a later read can say the same. A page with a script that computes nothing the
 // rules read answers plain data and gets no mark.

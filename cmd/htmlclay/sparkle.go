@@ -149,7 +149,7 @@ func (a *app) giveUpShellUpdateLater(txid string) {
 			return
 		}
 		a.shellGiveUp.timer = nil
-		a.rt.logger.Printf("HTML Clay did not quit for the update within %s; taking saves again", after)
+		a.rt.logger.Printf("Hyperclay Desktop did not quit for the update within %s; taking saves again", after)
 		a.takeBackShellUpdate(txid)
 	})
 	a.shellGiveUp.timer = timer

@@ -196,7 +196,7 @@ func TestM3DashboardOriginClean(t *testing.T) {
 
 	t.Run("a browser is cleared on its first entry and its first page, and not again", func(t *testing.T) {
 		at := &clock{at: time.Date(2026, 11, 14, 9, 0, 0, 0, time.UTC)}
-		s, err := New(Options{Host: host, ProductName: "HTML Clay", Now: at.now, CleanMark: mark})
+		s, err := New(Options{Host: host, ProductName: "Hyperclay Desktop", Now: at.now, CleanMark: mark})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -332,7 +332,7 @@ func TestM3DashboardOriginClean(t *testing.T) {
 	t.Run("a tab a page on this origin opens goes out through the old host and comes back cut off", func(t *testing.T) {
 		const oldHost = "dashboard.htmlclay.localhost:1212"
 		at := &clock{at: time.Date(2026, 11, 14, 9, 0, 0, 0, time.UTC)}
-		s, err := New(Options{Host: host, ProductName: "HTML Clay", Now: at.now, Detour: oldHost})
+		s, err := New(Options{Host: host, ProductName: "Hyperclay Desktop", Now: at.now, Detour: oldHost})
 		if err != nil {
 			t.Fatal(err)
 		}

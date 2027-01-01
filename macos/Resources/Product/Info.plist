@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleDisplayName</key>
-	<string>HTML Clay</string>
+	<string>Hyperclay Desktop</string>
 	<key>CFBundleDocumentTypes</key>
 	<array>
 		<dict>
@@ -45,7 +45,7 @@
 	<key>CFBundleIdentifier</key>
 	<string>com.htmlclay.HTMLClay</string>
 	<key>CFBundleName</key>
-	<string>HTML Clay</string>
+	<string>Hyperclay Desktop</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
@@ -80,7 +80,7 @@
 			<key>UTTypeIdentifier</key>
 			<string>com.htmlclay.document</string>
 			<key>UTTypeDescription</key>
-			<string>HTML Clay document</string>
+			<string>Hyperclay Desktop document</string>
 			<key>UTTypeConformsTo</key>
 			<array>
 				<string>public.html</string>

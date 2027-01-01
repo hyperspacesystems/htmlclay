@@ -1,5 +1,5 @@
 /**
- * The data people add to a page that was opened by itself, in no folder HTML Clay serves. Go has the file, the streams of the
+ * The data people add to a page that was opened by itself, in no folder Hyperclay Desktop serves. Go has the file, the streams of the
  * tabs and the last known data. Here is only the room that puts the changes of the tabs in order, and nothing writes a file.
  */
 

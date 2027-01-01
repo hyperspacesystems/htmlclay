@@ -11,7 +11,7 @@ import (
 // runtimeDir is where Local keeps its bundled ClayJS releases.
 const runtimeDir = "src/main/offline-runtime"
 
-// ProductFS is FS with HTML Clay's own ClayJS releases mounted where Local keeps its
+// ProductFS is FS with Hyperclay Desktop's own ClayJS releases mounted where Local keeps its
 // bundled ones: src/main/offline-runtime/manifest.json is clayruntime's lock.json,
 // and src/main/offline-runtime/<version>/... is clayruntime's <version>/....
 // Every file reports the Local commit's time, as FS does.
@@ -26,7 +26,7 @@ func ProductFS() fs.FS {
 	}
 }
 
-// productFS serves the Local files and HTML Clay's runtime releases as one tree.
+// productFS serves the Local files and Hyperclay Desktop's runtime releases as one tree.
 type productFS struct {
 	local   fs.FS
 	runtime fs.FS

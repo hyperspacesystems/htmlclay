@@ -37,7 +37,7 @@ type servedMount struct {
 	ctx     context.Context
 	cancel  context.CancelFunc
 	// lock is held for as long as the folder is served: it is what keeps another
-	// HTML Clay process from writing the same files.
+	// Hyperclay Desktop process from writing the same files.
 	lock *folderlock.Lock
 }
 
@@ -112,7 +112,7 @@ func (a *app) newServedHost() *served.Host {
 
 // keptApartApps lists the documents in the served folder rootID names that are HTML file apps
 // installed from somewhere else, by their path inside the folder, the path AppLens serves them
-// at, and every path such an app left there by a move or an uninstall while HTML Clay runs. Such
+// at, and every path such an app left there by a move or an uninstall while Hyperclay Desktop runs. Such
 // an app may load only its own uploads, so it hears about changes to nothing else.
 func (a *app) keptApartApps(rootID string) []string {
 	if a.htmlFileApps == nil || a.htmlFileApps.store == nil {
@@ -135,7 +135,7 @@ func (a *app) keptApartApps(rootID string) []string {
 
 // keepApartAfter remembers the served path an app from somewhere else leaves by a move or an
 // uninstall. A tab open on it keeps its stream and still runs the app's code, so the path stays
-// kept apart until HTML Clay quits; after a restart the app's lens refuses a stream there.
+// kept apart until Hyperclay Desktop quits; after a restart the app's lens refuses a stream there.
 func (a *app) keepApartAfter(r htmlfileapps.Record, docPath string) {
 	d := a.htmlFileApps
 	if d == nil || r.Owner == htmlfileapps.OwnerYours || docPath == "" {
@@ -194,7 +194,7 @@ func (a *app) noteServedStructure(rootID, from, to string, isDir bool) {
 			a.rt.logger.Printf("Could not move the trust records of %s to %s: %v", fromPath, toPath, err)
 		}
 	}
-	// A page's answer about running commands follows HTML Clay's own rename.
+	// A page's answer about running commands follows Hyperclay Desktop's own rename.
 	oldPage := filepath.Join(canonicalPath(filepath.Dir(fromPath)), filepath.Base(fromPath))
 	if err := a.pageCommands().rebind(oldPage, canonicalPath(toPath)); err != nil {
 		a.rt.logger.Printf("Could not move the command answers of %s to %s: %v", fromPath, toPath, err)
@@ -399,7 +399,7 @@ func (a *app) startServed() {
 	a.served.SetSyncSink(a.takeSyncReport)
 	a.served.SetAgentRemote(served.AgentRemoteSinks{Wanted: a.remoteWanted, Deliver: a.deliverRemoteSend, Passkeys: a.listRemotePasskeys})
 	board, err := dashboard.New(dashboard.Options{
-		Host: fmt.Sprintf("%s:%d", appcore.DashboardHost, a.rt.port), ProductName: "HTML Clay", API: a.dashboardAPI(a.served.DashboardAPI()),
+		Host: fmt.Sprintf("%s:%d", appcore.DashboardHost, a.rt.port), ProductName: "Hyperclay Desktop", API: a.dashboardAPI(a.served.DashboardAPI()),
 		Detour:    fmt.Sprintf("%s:%d", oldDashboardHost, a.rt.port),
 		CleanMark: a.rt.cfg.CleanMark(),
 	})
@@ -424,7 +424,7 @@ func (a *app) startServed() {
 		}
 		if err := a.mountServed(f); err != nil {
 			if errors.Is(err, folderlock.ErrHeld) {
-				a.rt.logger.Printf("Served folder %s is served by another HTML Clay process; it is not served here", f.Path)
+				a.rt.logger.Printf("Served folder %s is served by another Hyperclay Desktop process; it is not served here", f.Path)
 				continue
 			}
 			a.rt.logger.Printf("Could not serve folder %s: %v", f.Path, err)
@@ -443,11 +443,11 @@ func (a *app) startServed() {
 }
 
 // serveTrustedFolder serves a trusted folder at its own address, because a folder in
-// HTML Clay is trusted and served together (David, 2026-11-30). It runs after
+// Hyperclay Desktop is trusted and served together (David, 2026-11-30). It runs after
 // every trust and, at launch, for each trusted folder trusted before this. A
 // folder the serve rules refuse (the home folder or one outside it, a protected
 // folder, one around another trusted folder, one Hyperclay Local still holds
-// or another HTML Clay serves) stays trusted only, and the log says why. A folder
+// or another Hyperclay Desktop serves) stays trusted only, and the log says why. A folder
 // inside a trusted folder is served only when a person asks for it, because its
 // documents answer at the outer folder's address until then.
 func (a *app) serveTrustedFolder(path string) {
@@ -657,7 +657,7 @@ func (a *app) serveFolder(path, name string) (config.ServedFolder, *appcore.Refu
 		return config.ServedFolder{}, refusal, nil
 	}
 
-	// The lock comes before anything written: a folder another HTML Clay process
+	// The lock comes before anything written: a folder another Hyperclay Desktop process
 	// serves is refused while this profile's config is still untouched.
 	lock, err := a.servedFolderLock(facts.Path)
 	if err != nil {

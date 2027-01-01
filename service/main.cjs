@@ -1,6 +1,6 @@
 'use strict';
 
-// HTML Clay's live-room service: Hyperclay Local's room code (service/local, htmlclay's own
+// Hyperclay Desktop's live-room service: Hyperclay Local's room code (service/local, htmlclay's own
 // source since SP18a) as a child of the Go host. Go starts it, so the protocol is
 // the trial's (local/trial/protocol/v1.md, "Transport and bootstrap"): stdin's
 // first line is {"v":1,"secret":"<64 hex>"}, answered with READY {"url","epoch","pid"};

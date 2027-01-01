@@ -306,7 +306,7 @@ func writeNoFolder(w http.ResponseWriter) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(http.StatusNotFound)
-	w.Write([]byte(`{"error":"No open folder","message":"No folder HTML Clay is serving right now contains this file. Open the file in HTML Clay first, or send the request to its folder's address, which htmlclay wire where <file> prints."}` + "\n"))
+	w.Write([]byte(`{"error":"No open folder","message":"No folder Hyperclay Desktop is serving right now contains this file. Open the file in Hyperclay Desktop first, or send the request to its folder's address, which htmlclay wire where <file> prints."}` + "\n"))
 }
 
 // writeServedElsewhere answers a bare-host data API request for a file a served
@@ -386,7 +386,7 @@ var indexPage = []byte(`<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>HTML Clay</title>
+<title>Hyperclay Desktop</title>
 <style>
   :root { color-scheme: light dark; }
   body { margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center;
@@ -399,9 +399,9 @@ var indexPage = []byte(`<!doctype html>
 </head>
 <body>
 <main>
-  <h1>HTML Clay is running</h1>
+  <h1>Hyperclay Desktop is running</h1>
   <p>Each folder you open has its own address ending in <code>.localhost</code>. Nothing is served at this one.</p>
-  <p>To open a file, double-click it in Finder or your file manager, or use the HTML Clay menu.</p>
+  <p>To open a file, double-click it in Finder or your file manager, or use the Hyperclay Desktop menu.</p>
 </main>
 </body>
 </html>

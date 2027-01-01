@@ -82,7 +82,7 @@ func TestHostFollowsTheSystemsReports(t *testing.T) {
 	}
 }
 
-// renameSoon tries for a second. Right after an outside edit HTML Clay keeps a copy of the page in its folder, and Windows
+// renameSoon tries for a second. Right after an outside edit Hyperclay Desktop keeps a copy of the page in its folder, and Windows
 // refuses to rename the folder until the copy is written.
 func renameSoon(t *testing.T, from, to string) error {
 	t.Helper()
@@ -120,7 +120,7 @@ func TestLostReportsDoNotKeepTheDiskBusy(t *testing.T) {
 	}
 }
 
-// Catches: a page that is edited while HTML Clay starts, after its folder was listed and before the system reports anything,
+// Catches: a page that is edited while Hyperclay Desktop starts, after its folder was listed and before the system reports anything,
 // is found by the first full check, 10 minutes later.
 func TestReportsStartBeforeTheFolderIsListed(t *testing.T) {
 	site := controlTestRoot(t, "root-a")
@@ -251,7 +251,7 @@ func TestFolderThatGetsNoReports(t *testing.T) {
 	}
 }
 
-// HTML Clay starts at login and the drive with the served folder is plugged in later. Catches: that folder never gets
+// Hyperclay Desktop starts at login and the drive with the served folder is plugged in later. Catches: that folder never gets
 // reports, or nobody listens to them; and a folder that is no longer served keeps its stream.
 func TestServedFolderThatAppearsLater(t *testing.T) {
 	site := controlTestRoot(t, "root-a")

@@ -30,7 +30,7 @@ const (
 	RefusedHome    = "home"    // the home folder or a folder above it: /Users, /
 	RefusedLibrary = "library" // ~/Library or inside it, outside iCloud Drive and the cloud storage folders
 	RefusedHidden  = "hidden"  // a name starting with a dot
-	RefusedConfig  = "config"  // HTML Clay's own settings folder
+	RefusedConfig  = "config"  // Hyperclay Desktop's own settings folder
 	RefusedKind    = "kind"    // not a folder, not a file, or a save name that cannot be used
 )
 
@@ -60,7 +60,7 @@ const (
 // RootAllowed checks a path the person picked in a system panel and returns
 // its real path. A folder must be a folder, a file a regular file, and a save
 // target a name (that may not exist yet) in an existing folder. The real path
-// may not have a component starting with ".", and may not be HTML Clay's config
+// may not have a component starting with ".", and may not be Hyperclay Desktop's config
 // folder or inside it, judged by file identity because macOS file names ignore
 // case. It may not be ~/Library, a folder above it, or inside it outside its
 // cloud folders (libraryRefused).

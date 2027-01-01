@@ -76,9 +76,9 @@ public enum SampleData {
         waiting: [WaitingItem(id: "w-clay-search", kind: .programFileMissing, title: "clay-search can't be found", detail: "~/bin/clay-search", subjectID: "clay-search")],
         installedApps: [
             InstalledApp(id: "focus-timer", name: "Focus Timer", path: "~/htmlclay/workspace/focus-timer.htmlclay", origin: "mine",
-                         launcher: "~/Applications/HTML Clay Apps/Focus Timer.app"),
+                         launcher: "~/Applications/Hyperclay Desktop Apps/Focus Timer.app"),
             InstalledApp(id: "daily-journal", name: "Daily Journal", path: "~/Notes/journal.htmlclay", missing: true, origin: "mine",
-                         launcher: "~/Applications/HTML Clay Apps/Daily Journal.app"),
+                         launcher: "~/Applications/Hyperclay Desktop Apps/Daily Journal.app"),
         ])
 
     static let syncedWithTeams = HostSnapshot(

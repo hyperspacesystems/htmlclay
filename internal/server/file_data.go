@@ -159,7 +159,7 @@ func (d *fileDataStore) ask(ctx context.Context, request FileDataRequest) (FileD
 	keeper, quitting := d.keeper, d.quitting
 	d.mu.Unlock()
 	if quitting {
-		return FileDataAnswer{}, errors.New("HTML Clay is quitting")
+		return FileDataAnswer{}, errors.New("Hyperclay Desktop is quitting")
 	}
 	if request.Tabs == nil {
 		request.Tabs = []FileTab{}

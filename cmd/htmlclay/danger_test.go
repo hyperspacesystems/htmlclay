@@ -10,7 +10,7 @@ import (
 )
 
 // The danger switch makes an app from somewhere else count as yours wherever
-// HTML Clay decides what it may do, while its record still says where it came
+// Hyperclay Desktop decides what it may do, while its record still says where it came
 // from: its pages lose the network limit, the offline warmer fetches for it,
 // its launch says yours (so its window keeps WebRTC), Decide sees the switch,
 // and an open window starts again to take all of that. Turning the switch off

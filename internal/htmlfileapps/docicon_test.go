@@ -172,7 +172,7 @@ func TestDocumentIconNeverFollowsALinkOutOfItsFolder(t *testing.T) {
 }
 
 // An icon wider or taller than 4096 pixels is skipped before it is decoded, so
-// a small file cannot make HTML Clay allocate gigabytes. Bug that fails it:
+// a small file cannot make Hyperclay Desktop allocate gigabytes. Bug that fails it:
 // decoding before checking the size in the header.
 func TestDocumentIconSkipsAnOversizedImage(t *testing.T) {
 	dir := t.TempDir()

@@ -85,7 +85,7 @@ func (a *app) pickAndServeFolder() []tray.Row {
 	}
 	address := a.servedAddress(entry)
 	go func() {
-		if nErr := a.notifyUser("HTML Clay", fmt.Sprintf(appcore.TextNowServed, entry.Name, address)); nErr != nil {
+		if nErr := a.notifyUser("Hyperclay Desktop", fmt.Sprintf(appcore.TextNowServed, entry.Name, address)); nErr != nil {
 			a.rt.logger.Printf("Could not show notification: %v", nErr)
 		}
 	}()

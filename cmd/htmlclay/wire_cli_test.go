@@ -322,7 +322,7 @@ func fakeWireOrigin(t *testing.T, file string, log *wireQueryLog, wantHost ...st
 	return port
 }
 
-// ambiguousWirePair serves one file from both apps: an HTML Clay site whose hostname
+// ambiguousWirePair serves one file from both apps: a Hyperclay Desktop site whose hostname
 // and port are in config.json, and a Hyperclay Local root published in
 // served-roots.json. The returned harness reads both.
 func ambiguousWirePair(t *testing.T) (h *wireHarness, file string, htmlclayPort, localPort int, log *wireQueryLog) {
@@ -427,8 +427,8 @@ func TestWireAllCandidatesMergesBothApps(t *testing.T) {
 	}
 }
 
-// A remembered ancestor can be stale: a broad folder HTML Clay once opened answers
-// 404 for a file a narrower live origin serves. Reading that miss as "HTML Clay
+// A remembered ancestor can be stale: a broad folder Hyperclay Desktop once opened answers
+// 404 for a file a narrower live origin serves. Reading that miss as "Hyperclay Desktop
 // does not serve it" would route an ambiguous file to one app silently, so the
 // check walks each app's ancestors until one serves the file.
 func TestWireAmbiguityWalksPastStaleAncestor(t *testing.T) {
@@ -474,7 +474,7 @@ func TestWireAmbiguityWalksPastStaleAncestor(t *testing.T) {
 	}
 }
 
-// A file nobody opened in HTML Clay can still be served by Hyperclay Local, and
+// A file nobody opened in Hyperclay Desktop can still be served by Hyperclay Local, and
 // the roots that app publishes are how the CLI finds its origin.
 func TestWireWhereFindsAHyperclayLocalOrigin(t *testing.T) {
 	home, _ := filepath.EvalSymlinks(t.TempDir())
@@ -485,7 +485,7 @@ func TestWireWhereFindsAHyperclayLocalOrigin(t *testing.T) {
 	rootsPath := filepath.Join(t.TempDir(), "served-roots.json")
 	writeServedRoots(t, rootsPath, os.Getpid(), []wireLocalRoot{{Path: filepath.Dir(file), Port: port}})
 
-	h := newWireHarness(t, t.TempDir()) // no HTML Clay config at all
+	h := newWireHarness(t, t.TempDir()) // no Hyperclay Desktop config at all
 	h.env.localRootsPath = rootsPath
 	if code := h.run("where", file); code != wireExitOK {
 		t.Fatalf("where exited %d; stderr:\n%s", code, h.errs.String())
@@ -510,7 +510,7 @@ func TestWireAmbiguousFileAsksForPort(t *testing.T) {
 	}
 }
 
-// The port given here is HTML Clay's own, so it reaches the file by its hostname
+// The port given here is Hyperclay Desktop's own, so it reaches the file by its hostname
 // rather than as the bare loopback address. Either way it names one origin outright,
 // which is what skips the ambiguity check.
 func TestWirePortFlagSkipsTheAmbiguityCheck(t *testing.T) {
@@ -908,7 +908,7 @@ func TestWireAcceptsFlagsOnEitherSideOfTheFile(t *testing.T) {
 	}
 }
 
-// --origin is the way to reach a file whose folder HTML Clay remembers no
+// --origin is the way to reach a file whose folder Hyperclay Desktop remembers no
 // origin for, which is every file loose in the home directory.
 func TestWirePortFlagReachesAnUnrememberedOrigin(t *testing.T) {
 	file, s, _ := openTestSite(t)
@@ -939,7 +939,7 @@ func TestWirePortFlagReachesAHyperclayLocalRoot(t *testing.T) {
 	}
 }
 
-// HTML Clay's own port is not any one folder's address: every folder lives on it under
+// Hyperclay Desktop's own port is not any one folder's address: every folder lives on it under
 // its own hostname, and the bare host answers only an index page. So --port with the
 // app's own port must look the file's hostname up on that port instead of probing the
 // bare host and reporting the app as not running.
@@ -1041,7 +1041,7 @@ func TestWireOriginFlagRefusesBadInputWithoutProbing(t *testing.T) {
 	}
 }
 
-// A remembered port can be held by something that is not HTML Clay. Following
+// A remembered port can be held by something that is not Hyperclay Desktop. Following
 // its redirect would repost the envelope, with the absolute path of a local file
 // and whatever the page sent, to wherever it points.
 func TestWireNeverFollowsARedirect(t *testing.T) {

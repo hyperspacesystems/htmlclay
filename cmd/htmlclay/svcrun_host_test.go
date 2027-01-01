@@ -120,7 +120,7 @@ func refusesNewService(t *testing.T, a *app, doc string) {
 	}
 }
 
-// Someone follows an old guide and installs a background service: HTML Clay
+// Someone follows an old guide and installs a background service: Hyperclay Desktop
 // refuses and says what to use instead, for their own file, a downloaded one,
 // one that takes an installed service's name, and one they removed before.
 // Bugs that fail it: a question asked for a new service, a new file replacing
@@ -176,7 +176,7 @@ func TestAFileThatTurnsIntoAServiceIsNotInstalled(t *testing.T) {
 	}
 }
 
-// Someone moves an installed service's HTML file while HTML Clay is closed and
+// Someone moves an installed service's HTML file while Hyperclay Desktop is closed and
 // chooses Install as service again: it is the service they have, so nothing is
 // refused and its record follows the file. Bug that fails it: looking for a
 // launcher, which a service never has, so the moved file counts as new.

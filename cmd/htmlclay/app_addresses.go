@@ -42,7 +42,7 @@ func (s *site) isAppSite() bool {
 	return ok
 }
 
-// madeByHTMLClay reports a file HTML Clay itself created (or duplicated as a
+// madeByHTMLClay reports a file Hyperclay Desktop itself created (or duplicated as a
 // blank new document) and that carries no unaccepted download mark. Only those
 // loose files gain read reach over their sibling files without an added folder.
 func (a *app) madeByHTMLClay(absPath string) bool {
@@ -63,7 +63,7 @@ func (a *app) madeByHTMLClay(absPath string) bool {
 }
 
 // looseFolderSite reports whether an uninstalled loose file shares its parent
-// folder's numbered site in a browser tab: files HTML Clay created, files
+// folder's numbered site in a browser tab: files Hyperclay Desktop created, files
 // opened in developer mode with no download mark, or a tester's own pre-C5
 // loose file whose folder already has a remembered numbered slug.
 func (a *app) looseFolderSite(absPath string) bool {

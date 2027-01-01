@@ -1,7 +1,7 @@
 'use strict';
 
 // Somebody serves a folder with sync on and has a client's server mounted in it, with sshfs for example, or a disk.
-// The connection drops, another disk takes the place, or HTML Clay starts before the server is mounted again.
+// The connection drops, another disk takes the place, or Hyperclay Desktop starts before the server is mounted again.
 // Catches: what is missing is taken for deleted and deleted on hyperclay.com; or a page is put into the empty folder,
 // under the place where the server comes back; or the folder stays left alone when it is back or given up; or a page that
 // is not on it when it is back is deleted online, or put back, before the person has answered.

@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-One throwaway update rehearsal on Windows: the last public HTML Clay (1.x)
+One throwaway update rehearsal on Windows: the last public Hyperclay Desktop (1.x)
 updates itself to this checkout's build through its own updater, and the
 supervisor that judges the new version is the one 1.x shipped, unchanged.
 
@@ -29,7 +29,7 @@ Cases:
                     started with `htmlclay update-now`, with no click
   next-start        the same 2.0 pair, installed at the next start: a browser tab presses
                     Check for updates, the update downloads and waits, the app quits
-                    the way its tray's Quit does, and starting HTML Clay again with a
+                    the way its tray's Quit does, and starting Hyperclay Desktop again with a
                     document installs the update and opens that document
   next-button       the same 2.0 pair, started by a browser tab pressing Check for
                     updates and then the Update button, the way the dashboard does
@@ -41,7 +41,7 @@ Why the VM only, and why elevated:
     never leaves the feed process and it is valid for one day.
   - The app registers its file types and its start-on-login entry for the
     signed-in user. No environment variable moves those.
-  - 1.x holds one machine-wide single-instance name, so no other HTML Clay may
+  - 1.x holds one machine-wide single-instance name, so no other Hyperclay Desktop may
     be running.
   - The tray lives on the signed-in desktop. A session with no desktop (ssh, a
     service) has no tray window to click.
@@ -86,7 +86,7 @@ foreach ($tool in 'go', 'node', 'git') {
   if (-not (Get-Command $tool -ErrorAction SilentlyContinue)) { Say "$tool is missing"; exit 2 }
 }
 if (Get-Process -Name htmlclay -ErrorAction SilentlyContinue) {
-  Say 'an HTML Clay is already running. Quit it first: 1.x holds one single-instance name for the whole machine'
+  Say 'a Hyperclay Desktop is already running. Quit it first: 1.x holds one single-instance name for the whole machine'
   exit 2
 }
 
@@ -445,7 +445,7 @@ fs.writeFileSync(sum, crypto.createHash('sha256').update(out).digest('hex') + ' 
       if ($clone.Code -ne 0) { Die "could not clone $OldTag from $PublicUrl" }
     }
     $OldSrc = (Resolve-Path $OldSrc).Path
-    if (-not (Test-Path "$OldSrc\internal\update\keys.go")) { Die "$OldSrc is not an HTML Clay source tree" }
+    if (-not (Test-Path "$OldSrc\internal\update\keys.go")) { Die "$OldSrc is not a Hyperclay Desktop source tree" }
     if (Test-Path "$OldSrc\.git") {
       $dirty = (Invoke-Tool $Git @('-C', $OldSrc, 'status', '--porcelain')).Out.Trim()
       if ($dirty) { Die "$OldSrc differs from its tag: $dirty" }
@@ -854,7 +854,7 @@ process.exit(u.ready === process.argv[3] && !u.finishing && ((s.host || {}).can 
         if ($at -ge 0) { $opened = [bool](@($lines[($at + 1)..($lines.Count - 1)] | Where-Object { $_.Contains("Serving $name at http") }).Count) }
         if (-not $opened) { Start-Sleep -Milliseconds 250 }
       }
-      if ($opened) { Pass 'the document HTML Clay was started with opened after the update' } else { Fail "the new version never opened $($Documents[0])" }
+      if ($opened) { Pass 'the document Hyperclay Desktop was started with opened after the update' } else { Fail "the new version never opened $($Documents[0])" }
       if (Test-Path -LiteralPath "$Config\open-after-update.json") { Fail 'open-after-update.json is still there' } else { Pass 'open-after-update.json is gone' }
     }
     if ($Next) {

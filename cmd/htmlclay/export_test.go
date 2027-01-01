@@ -78,7 +78,7 @@ func TestExportDocumentRefusesAFileThatIsNoLongerOpen(t *testing.T) {
 	if len(rows) != 0 {
 		t.Errorf("rows = %+v, want no open documents", rows)
 	}
-	if len(told) != 1 || told[0] != "HTML Clay: That file is no longer open." {
+	if len(told) != 1 || told[0] != "Hyperclay Desktop: That file is no longer open." {
 		t.Errorf("told = %q, want the refusal alone", told)
 	}
 	if _, err := os.Stat(filepath.Join(home, "Downloads")); !errors.Is(err, fs.ErrNotExist) {

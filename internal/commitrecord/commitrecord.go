@@ -2,7 +2,7 @@
 // <script type="application/json" sheet-commit> element a ClayJS live-room sheet keeps inside its
 // [sheet-workbook] region (plan 09 section 1.10; the sheet codec is sapjs src/grid/room-codec.js).
 //
-// HTML Clay runs no room, so it never writes a record of its own. It changes one only when a writer
+// Hyperclay Desktop runs no room, so it never writes a record of its own. It changes one only when a writer
 // other than a tab replaces the document (a version restore, a data API write): OutsideFold is the
 // Go port of ClayJS's file-only outsideFold (src/live-room/core/fileonly.js), so the open tabs learn
 // the file moved to a new generation and nothing counted in the ledger is applied twice.

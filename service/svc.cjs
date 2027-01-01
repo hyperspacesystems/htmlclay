@@ -1,7 +1,7 @@
 'use strict';
 // The headless service runner: one HTML file's service code, run under Node's
-// permission model with no addons and no code generation from strings. HTML
-// Clay starts it as
+// permission model with no addons and no code generation from strings. Hyperclay
+// Desktop starts it as
 //
 //   node --permission --allow-fs-read=<this file> --no-addons \
 //        --disallow-code-generation-from-strings <this file>
@@ -102,9 +102,9 @@ function blockedHost(rawHost) {
   return false;
 }
 
-// fetch reaches the internet through HTML Clay and nothing on this computer: a
-// service cannot ask HTML Clay's own control port, another local program, or a
-// cloud metadata endpoint what it may do. HTML Clay does the network call
+// fetch reaches the internet through Hyperclay Desktop and nothing on this computer: a
+// service cannot ask Hyperclay Desktop's own control port, another local program, or a
+// cloud metadata endpoint what it may do. Hyperclay Desktop does the network call
 // itself, checking every address and refusing every redirect, so no dispatcher,
 // no redirect and no DNS answer can route around this.
 const RequestCtor = globalThis.Request;
@@ -184,7 +184,7 @@ try {
 } catch {}
 
 // The network clients and Node internals a service might use to reach around
-// HTML Clay's fetch are closed before any service code runs.
+// Hyperclay Desktop's fetch are closed before any service code runs.
 function lockGlobal(name, value) {
   try {
     Object.defineProperty(globalThis, name, { value, writable: false, configurable: false });
@@ -269,8 +269,8 @@ function failure(reply) {
   return err;
 }
 
-// powerRequest sends one call of a power to HTML Clay and answers its reply
-// object. A signal asks HTML Clay to stop the work on the other side.
+// powerRequest sends one call of a power to Hyperclay Desktop and answers its reply
+// object. A signal asks Hyperclay Desktop to stop the work on the other side.
 function powerRequest(power, method, args, signal, onStdout, onStderr) {
   return new Promise((resolve, reject) => {
     const id = 'p' + (powerSeq += 1);

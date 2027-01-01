@@ -29,7 +29,7 @@ type Snapshot struct {
 	Update      UpdateState   `json:"update"`
 	Preferences Preferences   `json:"preferences"`
 	Move        *Move         `json:"move"`
-	// RecoveredChanges is how many copies HTML Clay saved aside when a page could
+	// RecoveredChanges is how many copies Hyperclay Desktop saved aside when a page could
 	// not save normally (the Recovered changes page). 0 hides every menu row for it.
 	RecoveredChanges int       `json:"recoveredChanges"`
 	FileTypes        FileTypes `json:"fileTypes"`
@@ -115,7 +115,7 @@ type InstalledApp struct {
 	ServiceError       string   `json:"serviceError,omitempty"`
 }
 
-// PageGrant is one page HTML Clay serves in a browser tab that the person
+// PageGrant is one page Hyperclay Desktop serves in a browser tab that the person
 // answered about running commands (page scripts P2), for Settings.
 type PageGrant struct {
 	ID     string `json:"id"`
@@ -423,7 +423,7 @@ type Program struct {
 	AllowedDocuments  []string `json:"allowedDocuments"`
 	AllTrustedFolders bool     `json:"allTrustedFolders"`
 	RemovedDocuments  []string `json:"removedDocuments"`
-	// Builtin is a program HTML Clay runs itself: it has no file and no path.
+	// Builtin is a program Hyperclay Desktop runs itself: it has no file and no path.
 	// On is its switch; ai-edit's On is the AI Editing switch.
 	Builtin bool `json:"builtin"`
 	On      bool `json:"on"`
@@ -654,7 +654,7 @@ type Preferences struct {
 	// HTMLFileApps shows "Install as app" in document menus. Off only hides the
 	// item; installed apps keep opening.
 	HTMLFileApps bool `json:"htmlFileApps"`
-	// OfflineCopies is whether HTML Clay keeps offline copies of the files documents
+	// OfflineCopies is whether Hyperclay Desktop keeps offline copies of the files documents
 	// load; OfflinePolicy is what those copies keep.
 	OfflineCopies bool          `json:"offlineCopies"`
 	OfflinePolicy OfflinePolicy `json:"offlinePolicy"`
@@ -665,7 +665,7 @@ type Preferences struct {
 	// elsewhere while its install question is open. Off by default.
 	AIReadApps bool `json:"aiReadApps,omitempty"`
 	// DangerApps is the danger switch: every installed app from somewhere else
-	// counts as yours when HTML Clay decides what it may do.
+	// counts as yours when Hyperclay Desktop decides what it may do.
 	DangerApps bool `json:"dangerApps"`
 }
 
@@ -705,7 +705,7 @@ const (
 )
 
 // OfflineState is what the offline copies take on disk now. Available is false when
-// HTML Clay could not open its cache folder.
+// Hyperclay Desktop could not open its cache folder.
 type OfflineState struct {
 	Available bool  `json:"available"`
 	Bytes     int64 `json:"bytes"`
@@ -750,13 +750,13 @@ type AIEditTool struct {
 	ID     string `json:"id"`
 	Custom bool   `json:"custom"`
 	Found  bool   `json:"found"`
-	// ScriptOnly is a Windows install HTML Clay found only as a .cmd or .bat
+	// ScriptOnly is a Windows install Hyperclay Desktop found only as a .cmd or .bat
 	// script, which it will not run: the tool is set up, so a page may send.
 	ScriptOnly   bool     `json:"-"`
 	Model        string   `json:"model"`
 	DefaultModel string   `json:"defaultModel"`
 	Models       []string `json:"models"`
-	// Effort is the reasoning effort chosen for the tool, "" for HTML Clay's
+	// Effort is the reasoning effort chosen for the tool, "" for Hyperclay Desktop's
 	// default; Efforts is empty for a tool with no effort setting.
 	Effort        string              `json:"effort"`
 	DefaultEffort string              `json:"defaultEffort"`
@@ -765,14 +765,14 @@ type AIEditTool struct {
 	Command       string              `json:"command"`
 }
 
-// FileTypes is what HTML Clay knows about the system's file types. Managed is
+// FileTypes is what Hyperclay Desktop knows about the system's file types. Managed is
 // false where the host does not own them (the Mac app reads and sets its own).
 type FileTypes struct {
 	Managed bool `json:"managed"`
-	// Default is "htmlclay" when HTML Clay opens .htmlclay files, "other" when
+	// Default is "htmlclay" when Hyperclay Desktop opens .htmlclay files, "other" when
 	// another app does, and "unknown" when the system cannot say.
 	Default string `json:"default"`
-	// HTMLOpenWith is HTML Clay being offered in Open With for .html files.
+	// HTMLOpenWith is Hyperclay Desktop being offered in Open With for .html files.
 	HTMLOpenWith bool `json:"htmlOpenWith"`
 	// Stopped is true after Stop opening .htmlclay files.
 	Stopped bool `json:"stopped"`

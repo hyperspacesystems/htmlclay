@@ -246,7 +246,7 @@ func TestAllowHoldsForTheFolderItNamed(t *testing.T) {
 	}
 }
 
-// Catches: a page whose code HTML Clay cannot read whole, which changes it and runs with the old answer, or which asks a
+// Catches: a page whose code Hyperclay Desktop cannot read whole, which changes it and runs with the old answer, or which asks a
 // question whose Allow does nothing.
 func TestPagesAnAllowCannotCover(t *testing.T) {
 	f := openStrangerFolder(t)

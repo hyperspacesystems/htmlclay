@@ -10,7 +10,7 @@ import (
 )
 
 // noConsoleWindow stops a console child such as powershell from opening a
-// terminal window of its own, which it does whenever HTML Clay has no console
+// terminal window of its own, which it does whenever Hyperclay Desktop has no console
 // to share, as when Explorer starts it.
 func noConsoleWindow(cmd *exec.Cmd) {
 	if cmd.SysProcAttr == nil {

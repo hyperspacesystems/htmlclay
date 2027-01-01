@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// skipOnWindows skips a test of the launcher socket, which HTML Clay opens
+// skipOnWindows skips a test of the launcher socket, which Hyperclay Desktop opens
 // only on macOS (cmd/htmlclay/htmlfileapps_darwin.go).
 func skipOnWindows(t *testing.T) {
 	t.Helper()

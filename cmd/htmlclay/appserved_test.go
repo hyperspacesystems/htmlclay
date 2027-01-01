@@ -62,7 +62,7 @@ func projectForTest(t *testing.T, html []byte) []byte {
 }
 
 // fullAccessPage is an installed app's file that declares full access and loads
-// ClayJS from HTML Clay's site and a pinned CDN script.
+// ClayJS from Hyperclay Desktop's site and a pinned CDN script.
 func fullAccessPage(clayjs string) []byte {
 	return []byte(`<!DOCTYPE html><html><head><title>Timer</title>
 <script type="text/x-clay-app">{"can":["full-access"]}</script>

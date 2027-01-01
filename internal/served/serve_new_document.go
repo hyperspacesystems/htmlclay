@@ -37,7 +37,7 @@ func (t *newDocumentTurns) take(now time.Time) bool {
 }
 
 // serveNewDocument is the page menu's "New [item name]" on a served document:
-// the page builds the blank copy, and HTML Clay writes it beside the document
+// the page builds the blank copy, and Hyperclay Desktop writes it beside the document
 // and answers where it serves. It needs the page's own token, as serveOpenPath
 // does. Without this route ClayJS downloads the copy instead.
 func (s *rootServer) serveNewDocument(w http.ResponseWriter, r *http.Request, pathToken string) error {

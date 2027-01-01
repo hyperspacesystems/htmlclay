@@ -1,4 +1,4 @@
-// /_/offline/sw.js, served by the HTML Clay host. Version: {{VERSION}}
+// /_/offline/sw.js, served by the Hyperclay Desktop host. Version: {{VERSION}}
 // It carries no app's network limit as a policy: the page's limit stops a
 // request first. REACH is that limit's list ("*" for none), written into the
 // script so a wider reach changes its bytes and the browser installs it again;

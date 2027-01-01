@@ -44,7 +44,7 @@ type file struct {
 	Items []item `json:"items"`
 }
 
-// A later HTML Clay adds keys to the file and to each record; this build reads
+// A later Hyperclay Desktop adds keys to the file and to each record; this build reads
 // the file, changes a field it knows and writes it back, and every key it did
 // not know is still there with its value, and a kept key never brings back a
 // field this build cleared, in any case of its name. Bugs that fail it: Write

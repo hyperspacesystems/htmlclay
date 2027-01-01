@@ -22,8 +22,8 @@ public final class CoreSpotlightIndex: SpotlightIndex {
 
 /// Hands Spotlight one entry per installed HTML file app and keeps them in step
 /// with the host's list: a new or renamed app is indexed again, an uninstalled
-/// one is removed. Picking an entry opens the app through HTML Clay, waiting for
-/// the host's list when the pick is what started HTML Clay.
+/// one is removed. Picking an entry opens the app through Hyperclay Desktop, waiting for
+/// the host's list when the pick is what started Hyperclay Desktop.
 @MainActor
 public final class SpotlightApps {
     public static let domain = "installed-apps"

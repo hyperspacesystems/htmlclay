@@ -10,12 +10,12 @@ import (
 )
 
 // --unregister removes the Start menu shortcuts of installed HTML file apps,
-// renamed ones too, and nothing else, then the HTML Clay Apps folder once it
+// renamed ones too, and nothing else, then the Hyperclay Desktop Apps folder once it
 // is empty. Bugs that fail it: leaving the shortcuts (2.2.1, where each app
-// stayed in Start after HTML Clay was removed and opened nothing), or deleting
+// stayed in Start after Hyperclay Desktop was removed and opened nothing), or deleting
 // a shortcut the person put there that is not an app's.
 func TestRemoveAppShortcutsRemovesOnlyAppShortcuts(t *testing.T) {
-	folder := filepath.Join(t.TempDir(), "HTML Clay Apps")
+	folder := filepath.Join(t.TempDir(), "Hyperclay Desktop Apps")
 	if err := os.MkdirAll(folder, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -32,7 +32,7 @@ func TestRemoveAppShortcutsRemovesOnlyAppShortcuts(t *testing.T) {
 		return p
 	}
 	app := func(name, id string) string {
-		return write(name, htmlfileapps.LNKSpec{Target: `C:\HTML Clay\htmlclay.exe`, Arguments: "--app " + id, AppUserModel: htmlfileapps.WindowsAppID(id)})
+		return write(name, htmlfileapps.LNKSpec{Target: `C:\Hyperclay Desktop\htmlclay.exe`, Arguments: "--app " + id, AppUserModel: htmlfileapps.WindowsAppID(id)})
 	}
 	apps := []string{app("Notes.lnk", "0123456789abcdef"), app("My timer.lnk", "fedcba9876543210")}
 	mine := write("Notepad.lnk", htmlfileapps.LNKSpec{Target: `C:\Windows\notepad.exe`})
@@ -52,6 +52,6 @@ func TestRemoveAppShortcutsRemovesOnlyAppShortcuts(t *testing.T) {
 	}
 	removeAppShortcuts(folder)
 	if _, err := os.Stat(folder); !errors.Is(err, os.ErrNotExist) {
-		t.Fatal("the empty HTML Clay Apps folder is still there")
+		t.Fatal("the empty Hyperclay Desktop Apps folder is still there")
 	}
 }

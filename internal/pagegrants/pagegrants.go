@@ -24,8 +24,8 @@ const (
 	fileVersion = 1
 	AnswerAllow = "allow"
 	AnswerNever = "never"
-	// AnswerAllowCommand and AnswerNeverCommand answer for Row.Command only. An
-	// HTML Clay from before they existed keeps such a row and allows nothing
+	// AnswerAllowCommand and AnswerNeverCommand answer for Row.Command only. A
+	// Hyperclay Desktop from before they existed keeps such a row and allows nothing
 	// from it, because it knows only the two answers above.
 	AnswerAllowCommand = "allow-command"
 	AnswerNeverCommand = "never-command"
@@ -41,7 +41,7 @@ const (
 //
 // Mark is the page's download-mark digest when the person answered, so a new
 // download over the page asks again. Code is the page's code hash at its last
-// run and Edited is an edit from outside HTML Clay seen since the answer; Ran
+// run and Edited is an edit from outside Hyperclay Desktop seen since the answer; Ran
 // lists the programs run since. Only an any-command row carries those three.
 type Row struct {
 	ID      string   `json:"id"`
@@ -117,11 +117,11 @@ type Store struct {
 	path string
 	rows []Row
 	// kept is every row this version does not understand, written back as it
-	// was so a later HTML Clay's answers survive a trip through this one.
+	// was so a later Hyperclay Desktop's answers survive a trip through this one.
 	kept  []json.RawMessage
 	extra map[string]json.RawMessage
 	// err is why the file could not be read. Every change refuses with it, so a
-	// file a later HTML Clay wrote is never overwritten.
+	// file a later Hyperclay Desktop wrote is never overwritten.
 	err error
 }
 
@@ -145,7 +145,7 @@ func IDForCommand(path string, command []string, dir string) string {
 // refuses every change (Err).
 func Open(configDir string) *Store {
 	if configDir == "" {
-		return &Store{err: errors.New("pagegrants: HTML Clay has no settings folder")}
+		return &Store{err: errors.New("pagegrants: Hyperclay Desktop has no settings folder")}
 	}
 	s := &Store{path: filepath.Join(configDir, "pages", "grants.json")}
 	data, err := os.ReadFile(s.path)
@@ -329,7 +329,7 @@ func (s *Store) Put(r Row) error {
 }
 
 // Rebind moves the rows at or under from to the same place under to, when
-// HTML Clay itself renames or moves a page or a folder of pages. Rows already at
+// Hyperclay Desktop itself renames or moves a page or a folder of pages. Rows already at
 // a new path give way to the moved ones. A row's command keeps its program's path.
 // ids maps each moved row's old id to its new one, and to nothing the id of a
 // row that gave way.
@@ -403,8 +403,8 @@ func (s *Store) Delete(id string) (Row, bool, error) {
 }
 
 // NoteRun records that the page at path starts program while its code hash is
-// code. ownWrite says HTML Clay itself wrote the bytes the page holds now. A
-// code change HTML Clay did not write marks the row edited; notice reports the
+// code. ownWrite says Hyperclay Desktop itself wrote the bytes the page holds now. A
+// code change Hyperclay Desktop did not write marks the row edited; notice reports the
 // Stop notice's case: an edited page starting a program it never ran before.
 func (s *Store) NoteRun(path, program, code string, ownWrite bool) (notice bool, err error) {
 	s.mu.Lock()

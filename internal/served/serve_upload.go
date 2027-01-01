@@ -399,7 +399,7 @@ func (s *rootServer) serveDocumentAction(w http.ResponseWriter, r *http.Request,
 }
 
 // serveAppAction is the page menu's Install as app and Open in app on a served
-// document. HTML Clay asks the person in its own window before installing, so
+// document. Hyperclay Desktop asks the person in its own window before installing, so
 // that reply waits on them and gets its own write deadline.
 func (s *rootServer) serveAppAction(w http.ResponseWriter, r *http.Request, install bool, pathToken string) error {
 	answer := func(status int, message string) error {

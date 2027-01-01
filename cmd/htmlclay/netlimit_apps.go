@@ -175,7 +175,7 @@ func (a *app) serveAppPlaceholder(w http.ResponseWriter, r *http.Request, rec ht
 // localServiceWhy is the reason line above This File Is Mine when an app from
 // somewhere else was blocked from a service on this computer: the app's name,
 // then the blocked address.
-const localServiceWhy = "%[1]s tried to reach %[2]s, a service on this computer. HTML Clay blocks that for apps from elsewhere. If you made this HTML file, confirm it's yours so the app can reach it."
+const localServiceWhy = "%[1]s tried to reach %[2]s, a service on this computer. Hyperclay Desktop blocks that for apps from elsewhere. If you made this HTML file, confirm it's yours so the app can reach it."
 
 // serveBlockedReport answers the network limit's reports at an app's word
 // address (netlimit.ReportPath). When an app from somewhere else was blocked
@@ -315,7 +315,7 @@ func (l *policyWriter) Unwrap() http.ResponseWriter { return l.ResponseWriter }
 
 // limitAppResponses wraps w so every response for an app that is not yours,
 // with the danger switch off, carries its network limit. The offline worker is
-// HTML Clay's own code and goes without: a worker keeps the policy it was
+// Hyperclay Desktop's own code and goes without: a worker keeps the policy it was
 // installed with until its script's bytes change, so a limit on it would
 // outlive "This File Is Mine" or a wider reach, and the page's own limit stops
 // a request before the worker sees it.

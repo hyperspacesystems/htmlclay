@@ -13,7 +13,7 @@ import (
 
 // textUnregisteredApps is the line --unregister prints after it removed the
 // Start menu shortcuts of installed HTML file apps; %d is how many.
-const textUnregisteredApps = "Removed %d Start menu shortcuts for installed HTML file apps. App settings stay with the rest of HTML Clay's settings."
+const textUnregisteredApps = "Removed %d Start menu shortcuts for installed HTML file apps. App settings stay with the rest of Hyperclay Desktop's settings."
 
 // unregisterAppShortcuts is --unregister's part for HTML file apps on Windows:
 // it removes their Start menu shortcuts, which would otherwise stay in Start

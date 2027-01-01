@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Describe and validate publication-disabled HTML Clay candidates."""
+"""Describe and validate publication-disabled Hyperclay Desktop candidates."""
 
 import json
 from pathlib import Path

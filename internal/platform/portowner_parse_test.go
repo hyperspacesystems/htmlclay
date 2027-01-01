@@ -46,7 +46,7 @@ func TestParseNetTCPPicksTheLoopbackListener(t *testing.T) {
 }
 
 // A wildcard listener and an exact loopback listener on the same port: on macOS only the
-// exact one blocks HTML Clay's bind, so it is the one to name, whichever comes first.
+// exact one blocks Hyperclay Desktop's bind, so it is the one to name, whichever comes first.
 func TestOwnerParsersPreferTheExactLoopbackListener(t *testing.T) {
 	lsof := "p100\ncwildcard\nn*:24190\np200\ncblocker\nn[::1]:24190\n"
 	if pid, name, ok := parseLsof(lsof, 24190); !ok || pid != 200 || name != "blocker" {

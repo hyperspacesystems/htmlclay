@@ -1,6 +1,6 @@
 // Package winapi is the one drawing surface an app window's controller uses.
 // A Driver draws, loads and reports; it decides nothing about what the app may
-// do, which the controller and HTML Clay check first. Windows and Linux build
+// do, which the controller and Hyperclay Desktop check first. Windows and Linux build
 // their own driver on it (WebView2 and WebKitGTK); this package only names the
 // types, so it is pure Go and builds everywhere.
 //
@@ -52,7 +52,7 @@ type Driver interface {
 	Reload()
 	// URL is the window's current address.
 	URL() string
-	// SetDocumentPath updates the document URL path after HTML Clay reports moved.
+	// SetDocumentPath updates the document URL path after Hyperclay Desktop reports moved.
 	SetDocumentPath(oldPath, newPath string)
 	// Eval runs script as the body of an async function and calls done with its
 	// JSON answer.
@@ -119,7 +119,7 @@ type Events interface {
 	// page's promise. user is the shim's mark that a click or key press started
 	// the call.
 	Message(body string, user bool, reply func(string))
-	// Response is the main frame's response: its URL and the nonce HTML Clay
+	// Response is the main frame's response: its URL and the nonce Hyperclay Desktop
 	// served it with.
 	Response(url, served string)
 	// Committed is a main frame commit.

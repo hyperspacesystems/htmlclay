@@ -278,7 +278,7 @@ func (c *Config) AIEditEfforts() map[string]string {
 }
 
 // SetAIEditEffort records the reasoning effort an engine runs with. "" goes
-// back to HTML Clay's default for the engine.
+// back to Hyperclay Desktop's default for the engine.
 func (c *Config) SetAIEditEffort(engine, effort string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -344,7 +344,7 @@ func (c *Config) SetAIEditEngine(name string, argv []string) []string {
 	return previous
 }
 
-// SetStopOpeningFiles records whether the person stopped HTML Clay opening .htmlclay files.
+// SetStopOpeningFiles records whether the person stopped Hyperclay Desktop opening .htmlclay files.
 func (c *Config) SetStopOpeningFiles(on bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -358,21 +358,21 @@ func (c *Config) StoppedOpeningFiles() bool {
 	return c.StopOpeningFiles
 }
 
-// SetHTMLOpenWith records whether HTML Clay is in Open With for .html files.
+// SetHTMLOpenWith records whether Hyperclay Desktop is in Open With for .html files.
 func (c *Config) SetHTMLOpenWith(on bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.HTMLOpenWithOff = !on
 }
 
-// HTMLOpenWith reports whether HTML Clay should be in Open With for .html files.
+// HTMLOpenWith reports whether Hyperclay Desktop should be in Open With for .html files.
 func (c *Config) HTMLOpenWith() bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return !c.HTMLOpenWithOff
 }
 
-// SetOfflineCopies records whether HTML Clay keeps offline copies of the files
+// SetOfflineCopies records whether Hyperclay Desktop keeps offline copies of the files
 // documents load.
 func (c *Config) SetOfflineCopies(on bool) {
 	c.mu.Lock()
@@ -463,7 +463,7 @@ func (c *Config) SetOfflineSettings(s OfflineSettings) {
 	}
 }
 
-// OfflineCopies reports whether HTML Clay keeps offline copies.
+// OfflineCopies reports whether Hyperclay Desktop keeps offline copies.
 func (c *Config) OfflineCopies() bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()

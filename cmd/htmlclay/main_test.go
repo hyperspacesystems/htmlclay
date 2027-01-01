@@ -13,7 +13,7 @@ import (
 )
 
 // appChildHelperMode makes this test binary a window process without a
-// window, for the test that checks how HTML Clay serves and cleans up one.
+// window, for the test that checks how Hyperclay Desktop serves and cleans up one.
 const appChildHelperMode = "HTMLCLAY_TEST_FAKE_APP_CHILD"
 
 func TestMain(m *testing.M) {

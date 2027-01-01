@@ -1882,7 +1882,7 @@ func forBrowser(data []byte, key, documentURL string) string {
 }
 
 // forBrowserFile is forBrowser plus installed-app outside-script projection so
-// live-sync frames carry HTML Clay's local cached script addresses.
+// live-sync frames carry Hyperclay Desktop's local cached script addresses.
 func (s *Server) forBrowserFile(f *session.File, data []byte, key, documentURL string) string {
 	out := []byte(forBrowser(data, key, documentURL))
 	if s.hooks.AppScripts != nil {

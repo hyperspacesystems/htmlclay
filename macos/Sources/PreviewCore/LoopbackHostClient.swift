@@ -2,9 +2,9 @@ import Foundation
 
 enum LoopbackText {
     static let unavailable = "This isn't available yet."
-    static let interrupted = "HTML Clay didn't get that. Try again."
-    static let unreachable = "HTML Clay isn't responding."
-    static let hostError = "HTML Clay couldn't do that."
+    static let interrupted = "Hyperclay Desktop didn't get that. Try again."
+    static let unreachable = "Hyperclay Desktop isn't responding."
+    static let hostError = "Hyperclay Desktop couldn't do that."
 }
 
 private struct LoopbackRefusalBody: Decodable {

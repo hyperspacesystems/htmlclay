@@ -190,6 +190,6 @@ func refreshShell() error {
 	return nil
 }
 
-// VerifyPeer refuses every socket peer: on Windows HTML Clay starts every app
+// VerifyPeer refuses every socket peer: on Windows Hyperclay Desktop starts every app
 // window itself and checks its secret instead (ServeChild).
 func VerifyPeer(conn net.Conn, want string) error { return ErrPeerRefused }

@@ -1,5 +1,5 @@
 /* ============================================================================
-   HTML Clay — Kiln & Graphite Full System (Light & Dark CSS Custom Properties)
+   Hyperclay Desktop — Kiln & Graphite Full System (Light & Dark CSS Custom Properties)
    ============================================================================ */
 
 *, *::before, *::after {
@@ -1842,7 +1842,7 @@ svg.ico-lg {
   background: #F2C86B;
 }
 
-/* Quiet dismissible "Get HTML Clay" bar (ClayJS followLook ~80% page-bg match) */
+/* Quiet dismissible "Get Hyperclay Desktop" bar (ClayJS followLook ~80% page-bg match) */
 .get-clay-bar {
   display: flex;
   align-items: center;

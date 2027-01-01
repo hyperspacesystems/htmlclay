@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Builds the live-room service blob one HTML Clay platform embeds (tag
+// Builds the live-room service blob one Hyperclay Desktop platform embeds (tag
 // service_bundle): the official Node binary pinned in node-pins.json, plus
 // app/ (main.cjs, the vendored Local tree, and its packages installed from
 // package-lock.json with optional packages left out, so the tree is the same
@@ -138,7 +138,7 @@ const DATA_FILES = [
 ];
 
 // The one warning left: shell-server.js resolves the workspace manifest as a
-// default that HTML Clay never uses (shell.cjs passes the manifest in); the
+// default that Hyperclay Desktop never uses (shell.cjs passes the manifest in); the
 // file ships anyway, so the path stays valid.
 const ALLOWED_WARNING = '@panphora/hyperclay-workspace/local-app/manifest.json';
 const JSDOM_SYNC_XHR = 'require.resolve ? require.resolve("./xhr-sync-worker.js") : null';

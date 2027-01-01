@@ -32,7 +32,7 @@ func TestNextDefaultStep(t *testing.T) {
 
 // fakeWindows answers the opener the way Windows does: a stored choice wins over
 // the class default, and kept stands for a Windows that goes on naming the other
-// app whatever HTML Clay changes.
+// app whatever Hyperclay Desktop changes.
 type fakeWindows struct {
 	choice, classDefault, kept string
 	choiceStays, deleteRefused bool

@@ -39,7 +39,7 @@ const (
 	// DefaultSweepAge is how old an envelope must be before a sweep removes it.
 	DefaultSweepAge = 24 * time.Hour
 
-	// DefaultSettleWindow is how long after a file write HTML Clay waits for
+	// DefaultSettleWindow is how long after a file write Hyperclay Desktop waits for
 	// follow-up edits from the same turn before reporting it done. Cooperative
 	// agents call `htmlclay agent done` right away; 25s covers ordinary model
 	// pacing between multi-edit tool calls when an agent forgets `done`.
@@ -784,5 +784,5 @@ func clampRunes(text string, n int) string {
 // Prompt is the whole message a turn relays into an agent session: the quoted
 // file and envelope paths, and nothing the page wrote.
 func Prompt(quotedFile, quotedJSONPath, turnID string) string {
-	return fmt.Sprintf("HTML Clay edit request for %s.\nRead the instruction and target details from: %s\nEdit the HTML file through HTML Clay's agent lane (/_/agent/v1) using the operationId and etag in that file (on 412, re-read the file and reapply), or edit the file directly. Report progress with: htmlclay agent status %s \"<note>\". When finished, run: htmlclay agent done %s [--note \"<summary>\"].", quotedFile, quotedJSONPath, turnID, turnID)
+	return fmt.Sprintf("Hyperclay Desktop edit request for %s.\nRead the instruction and target details from: %s\nEdit the HTML file through Hyperclay Desktop's agent lane (/_/agent/v1) using the operationId and etag in that file (on 412, re-read the file and reapply), or edit the file directly. Report progress with: htmlclay agent status %s \"<note>\". When finished, run: htmlclay agent done %s [--note \"<summary>\"].", quotedFile, quotedJSONPath, turnID, turnID)
 }

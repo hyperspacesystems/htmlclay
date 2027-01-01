@@ -359,7 +359,7 @@ func EncodeUTF16Fixed(dst []uint16, text string) {
 // FormatFileDialogSpec normalizes Pick extensions into a semicolon-joined
 // COMDLG_FILTERSPEC pattern (such as "*.png;*.jpg") and the first extension
 // without a dot for IFileDialog::SetDefaultExtension. An "html" locate panel
-// with no explicit list defaults to HTML Clay's HTML file extensions.
+// with no explicit list defaults to Hyperclay Desktop's HTML file extensions.
 func FormatFileDialogSpec(kind string, extensions []string) (pattern, defaultExt string) {
 	list := extensions
 	if kind == "html" && len(list) == 0 {

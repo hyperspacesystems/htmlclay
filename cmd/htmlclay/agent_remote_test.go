@@ -172,7 +172,7 @@ func lastActivity(t *testing.T, a *app) map[string]any {
 }
 
 // TestRemoteSendDeliversHostMessage guards the whole computer half: a Send
-// that passes every check relays exactly HTML Clay's own message, which names
+// that passes every check relays exactly Hyperclay Desktop's own message, which names
 // hyperclay.com, the path and the stored command, records a delivered receipt,
 // and logs the source and the Send id without the path. Bug it catches: a
 // message missing its source, or a log line carrying the path.

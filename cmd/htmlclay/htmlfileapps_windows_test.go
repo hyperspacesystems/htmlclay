@@ -130,8 +130,8 @@ func TestWindowsInstallRenameUninstallShortcutLifecycle(t *testing.T) {
 		t.Fatal("startHTMLFileApps left htmlFileApps nil")
 	}
 	folder := a.htmlFileApps.appsFolder
-	if filepath.Base(folder) != "HTML Clay Apps" {
-		t.Fatalf("the shortcut folder is %s, want HTML Clay Apps", folder)
+	if filepath.Base(folder) != "Hyperclay Desktop Apps" {
+		t.Fatalf("the shortcut folder is %s, want Hyperclay Desktop Apps", folder)
 	}
 
 	doc := filepath.Join(home, "timer.htmlclay")

@@ -15,7 +15,7 @@ import (
 )
 
 // Receipt states. A Send is delivering from the moment before its relay starts
-// until the relay answers; one still delivering when HTML Clay stops is
+// until the relay answers; one still delivering when Hyperclay Desktop stops is
 // uncertain forever after, because nobody knows whether the agent got it.
 const (
 	StateDelivering = "delivering"

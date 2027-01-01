@@ -14,7 +14,7 @@ func inform(title, message string) error {
 	return notifySend("normal", title, message)
 }
 
-// notifySend names the sender HTML Clay with the icon and launcher install.sh
+// notifySend names the sender Hyperclay Desktop with the icon and launcher install.sh
 // puts in place; without them GNOME heads the notification "notify-send".
 func notifySend(urgency, title, message string) error {
 	return exec.Command("notify-send", notifySendArgs(urgency, title, message)...).Run()
@@ -23,7 +23,7 @@ func notifySend(urgency, title, message string) error {
 func notifySendArgs(urgency, title, message string) []string {
 	return []string{
 		"--urgency=" + urgency,
-		"--app-name=HTML Clay",
+		"--app-name=Hyperclay Desktop",
 		"--icon=htmlclay",
 		"--hint=string:desktop-entry:htmlclay",
 		"--",

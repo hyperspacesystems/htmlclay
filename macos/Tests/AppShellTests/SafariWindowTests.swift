@@ -255,7 +255,7 @@ final class SafariWindowTests: XCTestCase {
     /// Behaviour guarded: `handlePopupRequest` (`createWebViewWith` for
     /// `window.open` / `target="_blank"`) returns a child `WKWebView` backed by
     /// a new `SafariWebController` for user-initiated or `recentInput` local
-    /// HTML Clay URLs (so ClayJS `New` and `Duplicate` get a real popup window
+    /// Hyperclay Desktop URLs (so ClayJS `New` and `Duplicate` get a real popup window
     /// instead of overwriting the parent page), opens outside `https://` popups
     /// in Safari on a gesture, and blocks uninitiated popups.
     /// Bugs that fail it: returning `nil` for local `window.open` (causing

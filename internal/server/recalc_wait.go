@@ -26,7 +26,7 @@ const (
 	// recalcTabWait is how long a waited write waits for open tabs.
 	recalcTabWait = 3 * time.Second
 	// recalcBusyGrace is how long a waited write still waits for a save once every tab said busy.
-	// The host counts browsers, not tabs: on HTML Clay a browser's tabs share one subscription
+	// The host counts browsers, not tabs: on Hyperclay Desktop a browser's tabs share one subscription
 	// through the sync worker, so one tab's busy note can arrive while a sibling tab, or the busy
 	// tab's own merge save, is still saving.
 	recalcBusyGrace = 750 * time.Millisecond

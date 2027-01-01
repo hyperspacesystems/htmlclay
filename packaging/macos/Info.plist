@@ -5,9 +5,9 @@
     <key>CFBundleIdentifier</key>
     <string>com.htmlclay.HTMLClay</string>
     <key>CFBundleName</key>
-    <string>HTML Clay</string>
+    <string>Hyperclay Desktop</string>
     <key>CFBundleDisplayName</key>
-    <string>HTML Clay</string>
+    <string>Hyperclay Desktop</string>
     <key>CFBundleExecutable</key>
     <string>htmlclay</string>
     <key>CFBundleVersion</key>

@@ -3,7 +3,7 @@ import Foundation
 import PreviewCore
 import WebKit
 
-/// Native `NSWindow` hosting a `WKWebView` for HTML Clay's Safari fallback on
+/// Native `NSWindow` hosting a `WKWebView` for Hyperclay Desktop's Safari fallback on
 /// macOS 14 and 15. Implements responder-chain menu actions and validation so
 /// web menu items enable only when a `SafariWebWindow` is key.
 @MainActor
@@ -218,7 +218,7 @@ final class SafariWebController: NSObject, NSWindowDelegate, WKNavigationDelegat
         win.collectionBehavior.insert(.fullScreenPrimary)
         win.backgroundColor = backgroundColor
         win.isReleasedWhenClosed = false
-        win.title = initialURL.map(SafariNavigation.initialTitle(for:)) ?? "HTML Clay"
+        win.title = initialURL.map(SafariNavigation.initialTitle(for:)) ?? "Hyperclay Desktop"
         self.window = win
 
         super.init()
@@ -297,7 +297,7 @@ final class SafariWebController: NSObject, NSWindowDelegate, WKNavigationDelegat
         window.setContentSize(NSSize(width: width, height: height))
     }
 
-    /// Moves the window to HTML Clay's new port: the host refuses the old port
+    /// Moves the window to Hyperclay Desktop's new port: the host refuses the old port
     /// through the proxy, so the page is loaded again at the same address on
     /// the new port. Returns true when the window shows the Dashboard, which
     /// needs a fresh sign-in from the host on the new port.

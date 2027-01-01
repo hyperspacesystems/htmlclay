@@ -1,7 +1,7 @@
 import Foundation
 
 private enum RelayText {
-    static let notRunning = "HTML Clay isn't running."
+    static let notRunning = "Hyperclay Desktop isn't running."
 }
 
 @MainActor

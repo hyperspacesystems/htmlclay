@@ -3,7 +3,7 @@ import Network
 import UniformTypeIdentifiers
 import WebKit
 
-/// What HTML Clay wrote into this launcher's Info.plist when it installed it.
+/// What Hyperclay Desktop wrote into this launcher's Info.plist when it installed it.
 struct LauncherInfo {
     let installID: String
     let socketPath: String
@@ -187,27 +187,27 @@ enum Words {
         case "missing":
             return ("\(name) can't find its HTML file", "It was at \(path). Choose Locate File… if it moved, or uninstall the app if the file is gone for good.")
         case "unknown", "untrusted":
-            return ("\(name) isn't an app HTML Clay installed", "Install it again from the HTML file's menu.")
+            return ("\(name) isn't an app Hyperclay Desktop installed", "Install it again from the HTML file's menu.")
         case "appsOff":
-            return ("\(name) cannot open: HTML file apps are off", "Turn on Allow HTML file apps in HTML Clay Settings, Apps to open this app.")
+            return ("\(name) cannot open: HTML file apps are off", "Turn on Allow HTML file apps in Hyperclay Desktop Settings, Apps to open this app.")
         case "noHost":
-            return ("\(name) can't open", "HTML Clay didn't start. Open HTML Clay, then try again.")
+            return ("\(name) can't open", "Hyperclay Desktop didn't start. Open Hyperclay Desktop, then try again.")
         case "otherAccount":
-            return ("\(name) belongs to another account on this Mac", "Only the account that installed it can open it. To use it here, open the HTML file in HTML Clay and install it from your own account.")
+            return ("\(name) belongs to another account on this Mac", "Only the account that installed it can open it. To use it here, open the HTML file in Hyperclay Desktop and install it from your own account.")
         default:
-            return ("\(name) can't open", "HTML Clay couldn't open the HTML file. Try again, or open it from HTML Clay.")
+            return ("\(name) can't open", "Hyperclay Desktop couldn't open the HTML file. Try again, or open it from Hyperclay Desktop.")
         }
     }
-    static let hostGoneBar = "HTML Clay stopped, so this app cannot save or use its powers until HTML Clay is open again. It will reconnect on its own."
-    static let openHTMLClay = "Open HTML Clay"
+    static let hostGoneBar = "Hyperclay Desktop stopped, so this app cannot save or use its powers until Hyperclay Desktop is open again. It will reconnect on its own."
+    static let openHTMLClay = "Open Hyperclay Desktop"
     static func downloadFailed(_ name: String) -> String { "\(name) couldn't be downloaded." }
     static let unsavedTitle = "Your last changes aren't saved"
-    static let unsavedLead = "HTML Clay couldn't save them. Close anyway and lose them?"
+    static let unsavedLead = "Hyperclay Desktop couldn't save them. Close anyway and lose them?"
     static let closeAnyway = "Close Anyway"
     static let keepOpen = "Keep Open"
-    static let reloadLead = "HTML Clay couldn't save them. Reload anyway and lose them?"
+    static let reloadLead = "Hyperclay Desktop couldn't save them. Reload anyway and lose them?"
     static let reloadAnyway = "Reload Anyway"
-    static let starting = "Starting HTML Clay…"
+    static let starting = "Starting Hyperclay Desktop…"
     static func crashedTitle(_ name: String) -> String { "\(name) stopped working" }
     static let crashedLead = "The page stopped twice in a minute. Reload it, or close the window."
     static let reload = "Reload"
@@ -230,9 +230,9 @@ enum Words {
     static let locateFile = "Locate File…"
     static let uninstallApp = "Uninstall App"
     static let quit = "Quit"
-    static let locateNotHTML = "HTML Clay can't open that file. Choose an HTML file."
-    static let locateFailed = "HTML Clay couldn't use that file for this app. Try again."
-    static let uninstallFailed = "HTML Clay couldn't uninstall this app. Try again."
+    static let locateNotHTML = "Hyperclay Desktop can't open that file. Choose an HTML file."
+    static let locateFailed = "Hyperclay Desktop couldn't use that file for this app. Try again."
+    static let uninstallFailed = "Hyperclay Desktop couldn't uninstall this app. Try again."
     static func uninstallMenu(_ name: String) -> String { "Uninstall \(name)…" }
     static func uninstallTitle(_ name: String) -> String { "Uninstall \(name)?" }
     static let actionsMenu = "Actions"
@@ -242,7 +242,7 @@ enum Words {
     static let notificationsOff = "Notifications for this app are off in macOS System Settings, so turn them on there or show the message in the app instead."
     static func keepPanel(_ app: String, folder: Bool) -> String { "\(app) keeps access to this \(folder ? "folder" : "file") until you remove it in Settings." }
     static func loaderTooOld(_ app: String) -> (String, String) {
-        ("\(app) needs to be set up again", "Open HTML Clay, which updates \(app), then open \(app) again.")
+        ("\(app) needs to be set up again", "Open Hyperclay Desktop, which updates \(app), then open \(app) again.")
     }
     static let askOpenTitle = "Open this address in your browser?"
     static let askOpenConfirm = "Open in Browser"
@@ -316,7 +316,7 @@ final class LauncherApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         Task { await connect(info, startHost: true) }
     }
 
-    /// Asks the host for the document, starting HTML Clay first when it is not
+    /// Asks the host for the document, starting Hyperclay Desktop first when it is not
     /// running. It starts with --no-welcome and without taking focus, so only this
     /// window comes forward.
     private func connect(_ info: LauncherInfo, startHost: Bool) async {
@@ -542,8 +542,8 @@ final class LauncherApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     }
 
     /// The host quit or restarted. The page keeps working on what it has, a bar
-    /// says HTML Clay stopped, and the window reconnects as soon as HTML Clay
-    /// answers, or when the person presses Open HTML Clay or comes back to the
+    /// says Hyperclay Desktop stopped, and the window reconnects as soon as Hyperclay Desktop
+    /// answers, or when the person presses Open Hyperclay Desktop or comes back to the
     /// window.
     private func lostHost() {
         _ = bridge.hostLost()
@@ -552,7 +552,7 @@ final class LauncherApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         showHostBar()
         watchHost()
         // A window already in front gets no "became active", so its saves would
-        // fail until the person switched away and back. Start HTML Clay again
+        // fail until the person switched away and back. Start Hyperclay Desktop again
         // once the one that quit has had time to finish.
         guard NSApp.isActive else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
@@ -561,7 +561,7 @@ final class LauncherApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         }
     }
 
-    /// After HTML Clay stops, a bar under the title says so and offers to open it.
+    /// After Hyperclay Desktop stops, a bar under the title says so and offers to open it.
     private func showHostBar() {
         guard hostBar == nil, let window else { return }
         let label = NSTextField(labelWithString: Words.hostGoneBar)
@@ -591,7 +591,7 @@ final class LauncherApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         window.removeTitlebarAccessoryViewController(at: index)
     }
 
-    /// While HTML Clay is gone, look for it every 2 seconds and reconnect once it answers.
+    /// While Hyperclay Desktop is gone, look for it every 2 seconds and reconnect once it answers.
     private func watchHost() {
         hostWatch?.invalidate()
         hostWatch = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
@@ -605,15 +605,15 @@ final class LauncherApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         comeBack()
     }
 
-    /// The person is back in the window after HTML Clay stopped: start it, save
-    /// what waits, and reload so the new HTML Clay serves the page.
+    /// The person is back in the window after Hyperclay Desktop stopped: start it, save
+    /// what waits, and reload so the new Hyperclay Desktop serves the page.
     private func comeBack(startHost: Bool = true) {
         guard hostGone, let info else { return }
         let before = launchURL
         Task {
             await connect(info, startHost: startHost)
             guard !hostGone, !launchURL.isEmpty, let url = URL(string: launchURL) else { return }
-            // A new HTML Clay knows nothing of this window's load, so the bridge
+            // A new Hyperclay Desktop knows nothing of this window's load, so the bridge
             // works again only after a load it served.
             guard await flushed() || askLoseChanges(lead: Words.reloadLead, button: Words.reloadAnyway) else { return }
             if let webView {
@@ -643,7 +643,7 @@ final class LauncherApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         return window
     }
 
-    /// Puts the window up while HTML Clay starts, so the click is never met with
+    /// Puts the window up while Hyperclay Desktop starts, so the click is never met with
     /// a Dock icon and nothing else.
     private func showStarting() {
         guard window == nil else { return }

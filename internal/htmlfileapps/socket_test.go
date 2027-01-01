@@ -171,7 +171,7 @@ func readMessage(t *testing.T, conn net.Conn) Message {
 	return m
 }
 
-// HTML Clay's quit asks a running app to save first. Bug that fails it: Flush
+// Hyperclay Desktop's quit asks a running app to save first. Bug that fails it: Flush
 // returning before the app answers.
 func TestFlushReachesARunningLauncher(t *testing.T) {
 	f := startSocket(t)
@@ -532,7 +532,7 @@ func TestVersion1HelloIsServedAndResealedAfterItCloses(t *testing.T) {
 	}
 }
 
-// A hello from a newer HTML Clay is refused, not half-served.
+// A hello from a newer Hyperclay Desktop is refused, not half-served.
 func TestHelloAboveVersion3IsRefused(t *testing.T) {
 	f := startSocket(t)
 	launch, _ := f.ask(t, `{"type":"hello","v":4,"id":"`+f.record.ID+`"}`)
@@ -657,7 +657,7 @@ func TestVersion2HelloIsServedAndResealedAfterItCloses(t *testing.T) {
 
 // A Mac bundle that holds a full copy of the window program (Loader 0) speaks
 // protocol 3 and is rebuilt with the loader once its window closes, so an app
-// that was open while HTML Clay started is not missed; a loader bundle is never
+// that was open while Hyperclay Desktop started is not missed; a loader bundle is never
 // rebuilt. Bugs that fail it: resealing on the protocol alone (the old bundle
 // keeps its window copy until the next start), or resealing every bundle.
 func TestAnOldFullBundleIsResealedAfterItCloses(t *testing.T) {

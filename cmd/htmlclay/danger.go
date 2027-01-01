@@ -6,12 +6,12 @@ import (
 )
 
 // dangerOn reports the danger switch: every installed app from somewhere else
-// counts as yours when HTML Clay decides what it may do. It is read each time a
+// counts as yours when Hyperclay Desktop decides what it may do. It is read each time a
 // decision is made and never written into an app's record, so turning it off
 // puts every app back where it was.
 func (a *app) dangerOn() bool { return a.rt.cfg.DangerAppsOn() }
 
-// ownerNow is the owner HTML Clay acts on for rec: yours while the danger
+// ownerNow is the owner Hyperclay Desktop acts on for rec: yours while the danger
 // switch is on, else the record's own. Where a file came from (the files it
 // may reach, install, claim and code bookkeeping, the tab placeholder,
 // services) still reads rec.Owner.

@@ -16,7 +16,7 @@ func TestSetHTMLOpenWithRewritesTheDesktopFile(t *testing.T) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	original := "[Desktop Entry]\nName=HTML Clay\nMimeType=application/x-htmlclay;text/html;\nExec=htmlclay %U\n"
+	original := "[Desktop Entry]\nName=Hyperclay Desktop\nMimeType=application/x-htmlclay;text/html;\nExec=htmlclay %U\n"
 	if err := os.WriteFile(path, []byte(original), 0o644); err != nil {
 		t.Fatal(err)
 	}

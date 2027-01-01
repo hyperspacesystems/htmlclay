@@ -18,8 +18,8 @@ import (
 	"github.com/panphora/htmlclay/internal/served/assets"
 )
 
-// Somebody has a page open and renames, moves or deletes its folder or one above it. Catches: Windows refuses because HTML
-// Clay holds something below that folder open; and after the return HTML Clay does not see what was edited meanwhile, or
+// Somebody has a page open and renames, moves or deletes its folder or one above it. Catches: Windows refuses because Hyperclay
+// Desktop holds something below that folder open; and after the return Hyperclay Desktop does not see what was edited meanwhile, or
 // what is edited from then on.
 func TestServedFolderCanBeRenamed(t *testing.T) {
 	top := filepath.Join(t.TempDir(), "My web pages")
@@ -99,7 +99,7 @@ func TestServedFolderCanBeRenamed(t *testing.T) {
 		if err := test.rename(t, test.folder, aside); err != nil {
 			t.Fatalf("%s: %v", test.name, err)
 		}
-		until(test.name+" went and HTML Clay does not know", func() bool { return gone.Load() > before })
+		until(test.name+" went and Hyperclay Desktop does not know", func() bool { return gone.Load() > before })
 		edit(filepath.Join(aside, strings.TrimPrefix(dir, test.folder)), both)
 		reported(test.name+" is back with an edit", both, func() {
 			if err := test.rename(t, aside, test.folder); err != nil {
@@ -121,7 +121,7 @@ func TestServedFolderCanBeRenamed(t *testing.T) {
 	if err := os.RemoveAll(top); err != nil {
 		t.Fatalf("delete: %v", err)
 	}
-	until("the folder was deleted and HTML Clay does not know", func() bool { return gone.Load() > before })
+	until("the folder was deleted and Hyperclay Desktop does not know", func() bool { return gone.Load() > before })
 	reported("the folder was made again", both, func() { edit(dir, both) })
 	for _, heard := range watcherHeard(t, control.events) {
 		if strings.HasPrefix(heard, "unlink") {
@@ -130,7 +130,7 @@ func TestServedFolderCanBeRenamed(t *testing.T) {
 	}
 }
 
-// Somebody renames a folder at the moment HTML Clay looks at something in it. Catches: Windows refuses, although it can wait
+// Somebody renames a folder at the moment Hyperclay Desktop looks at something in it. Catches: Windows refuses, although it can wait
 // for the look to end.
 func TestFolderIsRenamedDuringALook(t *testing.T) {
 	top := filepath.Join(t.TempDir(), "top")

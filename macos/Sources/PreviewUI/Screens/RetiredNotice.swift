@@ -1,7 +1,7 @@
 import SwiftUI
 import PreviewCore
 
-/// A one-time notice about something HTML Clay retires, with Got it.
+/// A one-time notice about something Hyperclay Desktop retires, with Got it.
 struct RetiredNotice: View {
     let text: String
     let dismiss: () -> Void

@@ -339,7 +339,7 @@ public final class WindowManager: NSObject, NSWindowDelegate {
         welcome?.close()
     }
 
-    /// Saves pending ClayJS changes in every fallback window before HTML Clay
+    /// Saves pending ClayJS changes in every fallback window before Hyperclay Desktop
     /// quits. Returns false when a window could not save and the person keeps it open.
     public func flushSafariWindowsBeforeQuit() async -> Bool {
         let open = safariWindows

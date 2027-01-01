@@ -44,7 +44,7 @@ func TestM4TrayItems(t *testing.T) {
 	t.Run("the conflicts row opens Needs you", func(t *testing.T) {
 		a, _, _ := connectTestApp(t, false)
 		host := fmt.Sprintf("%s:%d", appcore.DashboardHost, a.rt.port)
-		board, err := dashboard.New(dashboard.Options{Host: host, ProductName: "HTML Clay", API: a.dashboardAPI(http.NotFoundHandler())})
+		board, err := dashboard.New(dashboard.Options{Host: host, ProductName: "Hyperclay Desktop", API: a.dashboardAPI(http.NotFoundHandler())})
 		if err != nil {
 			t.Fatal(err)
 		}

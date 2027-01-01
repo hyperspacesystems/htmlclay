@@ -45,10 +45,10 @@ func appTestHost(t *testing.T, home string, opened *[]string) *app {
 }
 
 // At start, an installed app's desktop file is pointed at the program running
-// now: the AppImage file when HTML Clay runs from one. The app keeps its
+// now: the AppImage file when Hyperclay Desktop runs from one. The app keeps its
 // install id and data, and a second start writes nothing. Bugs that fail it:
 // no repair at start, or a launcher left on the AppImage's mount, which is gone
-// once HTML Clay quits.
+// once Hyperclay Desktop quits.
 func TestStartPointsEachLauncherAtTheRunningProgram(t *testing.T) {
 	a, doc, _ := htmlFileAppsTestApp(t)
 	go answerInstall(t, a, installAnswerInstall)
@@ -67,7 +67,7 @@ func TestStartPointsEachLauncherAtTheRunningProgram(t *testing.T) {
 	if err := os.WriteFile(r.LauncherPath, moved, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	appImage := filepath.Join(a.rt.home, "HTML Clay.AppImage")
+	appImage := filepath.Join(a.rt.home, "Hyperclay Desktop.AppImage")
 	if err := os.WriteFile(appImage, []byte("ELF"), 0o755); err != nil {
 		t.Fatal(err)
 	}

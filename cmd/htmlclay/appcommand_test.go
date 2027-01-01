@@ -327,7 +327,7 @@ func TestAWriteInOtherLetterCaseIsOurs(t *testing.T) {
 	d := &htmlFileAppsHost{}
 	d.recordOwnWrite("/Apps/focustimer.htmlclay", []byte("new"))
 	if !d.isOwnWrite("/Apps/FocusTimer.htmlclay", []byte("new")) {
-		t.Fatal("HTML Clay's write is read as someone else's edit")
+		t.Fatal("Hyperclay Desktop's write is read as someone else's edit")
 	}
 }
 

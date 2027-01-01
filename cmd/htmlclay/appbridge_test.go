@@ -477,7 +477,7 @@ func TestADriftedWindowWithARowIsAskedThenReloaded(t *testing.T) {
 	}
 }
 
-// TestAnUnheardWriteIsAskedAboutOnAnAppFromElsewhere: code HTML Clay never
+// TestAnUnheardWriteIsAskedAboutOnAnAppFromElsewhere: code Hyperclay Desktop never
 // heard written (a write while it was not running) is asked about before a
 // kept folder works on an app from elsewhere, and Allow accepts exactly the
 // code the window loaded. A window still running accepted code reloads first,
@@ -814,7 +814,7 @@ func TestAppWindowQuestions(t *testing.T) {
 		`<script>function boot() { return 1; }</script></head><body></body></html>`
 
 	r := newElsewhereRig(t, elsewhereHTML)
-	board, err := dashboard.New(dashboard.Options{Host: "htmlclay.localhost:1212", ProductName: "HTML Clay", API: http.NotFoundHandler()})
+	board, err := dashboard.New(dashboard.Options{Host: "htmlclay.localhost:1212", ProductName: "Hyperclay Desktop", API: http.NotFoundHandler()})
 	if err != nil {
 		t.Fatal(err)
 	}

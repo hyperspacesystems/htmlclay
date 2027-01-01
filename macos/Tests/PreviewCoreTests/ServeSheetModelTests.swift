@@ -5,7 +5,7 @@ import XCTest
 @MainActor
 private final class InterruptedHost: HostClient {
     private(set) var performed: [HostAction] = []
-    static let refusal = HostRefusal(code: "interrupted", text: "HTML Clay restarted before that finished. Try again.", retryable: true)
+    static let refusal = HostRefusal(code: "interrupted", text: "Hyperclay Desktop restarted before that finished. Try again.", retryable: true)
 
     func load() async throws -> HostSnapshot { HostSnapshot() }
 

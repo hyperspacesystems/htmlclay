@@ -27,7 +27,7 @@ async function settleKept(engine, rel) {
   await engine.settlePage(rel).catch((error) => console.error(`[SYNC] The data of ${rel} did not reach its file:`, error.message));
 }
 
-/** A version somebody sent without the data: an older HTML Clay, or a server that does not join. */
+/** A version somebody sent without the data: an older Hyperclay Desktop, or a server that does not join. */
 const cameWithoutData = async (engine, rel, html) => PAGE.test(rel) && !keptTags(html) && asksClaude(html) && Boolean(await readKept(engine.syncFolder, rel));
 
 async function noteSynced(engine, nodeId, rel, html) {

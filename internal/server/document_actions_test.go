@@ -252,7 +252,7 @@ func postNewDocument(t *testing.T, srv *Server, token, contentType, body string,
 	if sameOrigin {
 		sameOriginHeaders(req)
 	} else {
-		// Another HTML Clay site, such as a stranger's own origin, is another port
+		// Another Hyperclay Desktop site, such as a stranger's own origin, is another port
 		// on the same host: same-site to a browser, never same-origin.
 		req.Header.Set("Sec-Fetch-Site", "same-site")
 		req.Header.Set("Origin", "http://127.0.0.1:1")

@@ -20,7 +20,7 @@ import (
 	"github.com/panphora/htmlclay/internal/versions"
 )
 
-// artifactPage is a page as Claude writes it: it keeps votes through window.claude and knows nothing of HTML Clay.
+// artifactPage is a page as Claude writes it: it keeps votes through window.claude and knows nothing of Hyperclay Desktop.
 func artifactPage(heading string) string {
 	return "<!doctype html>\r\n<html lang=\"en\">\n<head><meta charset=\"utf-8\"><title>Lunch</title></head>\n<body>\n<h1>" + heading + "</h1>\n" +
 		"<script type=\"module\">\nconst db = await window.claude.use(\"db\");\nconst user = await window.claude.use(\"user\");\n</script>\n</body>\n</html>\n  "
@@ -181,7 +181,7 @@ func TestArtifactSaves(t *testing.T) {
 	within(t, 3*time.Second, "the last vote is lost with the tab", func() bool { return holds(a.file(t), "ann", "bob", "cy") })
 }
 
-// stop quits HTML Clay, as at the end of a day.
+// stop quits Hyperclay Desktop, as at the end of a day.
 func (a *artifactApp) stop() {
 	a.shutdown()
 	a.served.Close()

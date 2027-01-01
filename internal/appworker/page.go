@@ -11,11 +11,11 @@ import (
 	"github.com/panphora/htmlclay/internal/procsweep"
 )
 
-// PageArg, as the first argument, starts the HTML Clay binary as the command
-// worker of one page HTML Clay serves in a browser tab (page scripts P2).
+// PageArg, as the first argument, starts the Hyperclay Desktop binary as the command
+// worker of one page Hyperclay Desktop serves in a browser tab (page scripts P2).
 const PageArg = "--page-worker"
 
-// PageMain is `htmlclay --page-worker`. HTML Clay starts it with the page's
+// PageMain is `htmlclay --page-worker`. Hyperclay Desktop starts it with the page's
 // session pipe as fd 3 (not on Windows, where each command has its own Job
 // Object), sends ops on standard input and reads results on standard output.
 // Input ending, or SIGTERM, SIGINT or SIGHUP, stops every command and what it

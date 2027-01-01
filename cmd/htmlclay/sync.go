@@ -57,7 +57,7 @@ func syncProfile(configDir string) string {
 	return "c" + hex.EncodeToString(sum[:6])
 }
 
-// standardConfigDir is the account's own HTML Clay config folder, or "" when the
+// standardConfigDir is the account's own Hyperclay Desktop config folder, or "" when the
 // system has none. A candidate build or HTMLCLAY_CONFIG_BASE uses another folder.
 func standardConfigDir() string {
 	base, err := os.UserConfigDir()

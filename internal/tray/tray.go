@@ -162,7 +162,7 @@ type Tray struct {
 	// shown is what each item last showed; render and build only.
 	shown map[*systray.MenuItem]slotState
 
-	// notice is a permanent row for something about this machine that HTML Clay
+	// notice is a permanent row for something about this machine that Hyperclay Desktop
 	// cannot fix and the person can. Empty means there is nothing to say.
 	notice string
 }
@@ -190,7 +190,7 @@ func (t *Tray) onReady() {
 	} else {
 		systray.SetTemplateIcon(iconTemplateBytes, iconBytes)
 	}
-	systray.SetTooltip("HTML Clay")
+	systray.SetTooltip("Hyperclay Desktop")
 	if t.menu.Tapped != nil {
 		systray.SetOnTapped(t.menu.Tapped)
 	}

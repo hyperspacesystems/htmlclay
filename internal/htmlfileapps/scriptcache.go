@@ -20,7 +20,7 @@ import (
 	"golang.org/x/net/html"
 )
 
-// AppScriptPrefix is where HTML Clay serves its local copies of classic outside scripts.
+// AppScriptPrefix is where Hyperclay Desktop serves its local copies of classic outside scripts.
 const AppScriptPrefix = "/_/appscript/"
 
 const (
@@ -288,7 +288,7 @@ func ProjectOutsideScripts(doc []byte, resolve func(rawURL string) (localPath st
 
 // RestoreOutsideScripts turns projected /_/appscript/<key>.js script tags back
 // into their authored outside URLs and strips the projection attributes, so the
-// saved HTML file on disk never records HTML Clay's local script route.
+// saved HTML file on disk never records Hyperclay Desktop's local script route.
 func RestoreOutsideScripts(doc []byte, configDir string) []byte {
 	if !utf8.Valid(doc) ||
 		(!bytes.Contains(doc, []byte(AppScriptPrefix)) && !bytes.Contains(doc, []byte(attrClayAuthoredURL))) {

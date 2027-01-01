@@ -527,7 +527,7 @@ extension RequestFlowTests {
         XCTAssertTrue(body.hasPrefix("caller.html wants to use your \u{201c}local-search\u{201d} background service (Find your notes)."), body)
         let bare = ProgramRequest(id: "r4", kind: .serviceCaller, document: "/tmp/caller.html", program: "",
                                   detail: "Search", serviceName: "local-search")
-        XCTAssertTrue(RequestControls.serviceCallerBody(bare).contains("background service. HTML Clay"),
+        XCTAssertTrue(RequestControls.serviceCallerBody(bare).contains("background service. Hyperclay Desktop"),
                       RequestControls.serviceCallerBody(bare))
     }
 }

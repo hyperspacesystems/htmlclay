@@ -152,7 +152,7 @@ func planScriptFixes(ctx context.Context, doc []byte, unpinned []string, documen
 				f.Action, f.body = "copy", body
 			}
 		case u.Scheme == "" && u.Host == "":
-			f.Why = "root-relative" // from the top of a served folder, which HTML Clay cannot place; the panel says it cannot fix it
+			f.Why = "root-relative" // from the top of a served folder, which Hyperclay Desktop cannot place; the panel says it cannot fix it
 		default:
 			f.Why = "http"
 		}
@@ -480,7 +480,7 @@ func (a *app) appOrigin(rec htmlfileapps.Record) string {
 // from /_/appscript/<key>.js without modifying the saved HTML file. Module
 // scripts are left at their original addresses so relative imports keep
 // working. When a later check finds different bytes at an app's remote
-// address, HTML Clay keeps serving its original copy and raises a one-time
+// address, Hyperclay Desktop keeps serving its original copy and raises a one-time
 // notice.
 func (a *app) projectAppScripts(ctx context.Context, absPath string, served []byte, documentURL string) []byte {
 	path := canonicalPath(absPath)
@@ -516,8 +516,8 @@ func httpsScript(u *url.URL) bool {
 	return u != nil && u.Scheme == "https" && u.Host != "" && u.User == nil
 }
 
-// pinnableScript reports an outside script HTML Clay keeps a copy of, by its
-// address alone: not the ClayJS runtime HTML Clay serves itself, and an
+// pinnableScript reports an outside script Hyperclay Desktop keeps a copy of, by its
+// address alone: not the ClayJS runtime Hyperclay Desktop serves itself, and an
 // address allowURL admits.
 func pinnableScript(rawURL, documentURL string, allowURL func(*url.URL) bool) (*url.URL, bool) {
 	if clayruntime.ParseRuntimeURL(rawURL, clayruntime.Options{
@@ -534,7 +534,7 @@ func pinnableScript(rawURL, documentURL string, allowURL func(*url.URL) bool) (*
 	return fetchURL, true
 }
 
-// pinOutsideScripts serves HTML Clay's copy of each classic outside script
+// pinOutsideScripts serves Hyperclay Desktop's copy of each classic outside script
 // allowURL admits, fetching it the first time. rec is the installed app whose
 // copies are checked against their remote address later, or nil for a page.
 func (a *app) pinOutsideScripts(ctx context.Context, served []byte, documentURL string, allowURL func(*url.URL) bool, rec *htmlfileapps.Record) []byte {

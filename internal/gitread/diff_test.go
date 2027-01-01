@@ -365,7 +365,7 @@ func TestDiffCapsTheSkippedList(t *testing.T) {
 
 // A diff closes every object file it opens. On Windows an open file cannot be
 // deleted, so a file left open makes the person's git gc stop on "Unlink of
-// file failed" while HTML Clay runs. Bug that fails it: asking go-git for an
+// file failed" while Hyperclay Desktop runs. Bug that fails it: asking go-git for an
 // object's size, which leaves the loose object open.
 func TestDiffLeavesNoObjectFileOpen(t *testing.T) {
 	r := newRepo(t, t.TempDir())

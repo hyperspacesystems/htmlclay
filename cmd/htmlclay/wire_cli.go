@@ -27,11 +27,11 @@ import (
 	"github.com/panphora/htmlclay/internal/update"
 )
 
-// The wire CLI is a client of a RUNNING HTML Clay, never a second instance of
+// The wire CLI is a client of a RUNNING Hyperclay Desktop, never a second instance of
 // one. It binds no port, takes no single-instance lock, opens no file, and does
 // everything through the two routes in internal/server/wire.go over loopback. That is
 // what keeps `wire serve` inside the app's constraints: the handler runs in the
-// terminal the user launched it from, so HTML Clay gains no responsibility for
+// terminal the user launched it from, so Hyperclay Desktop gains no responsibility for
 // models, credentials, or long-lived processes.
 //
 // It sends no Origin and no Sec-Fetch-Site, and must never start: attesting
@@ -116,7 +116,7 @@ type wireFrame struct {
 	Payload json.RawMessage `json:"payload,omitempty"`
 }
 
-const wireUsage = `htmlclay wire — talk to one open HTML Clay file from this terminal
+const wireUsage = `htmlclay wire — talk to one open Hyperclay Desktop file from this terminal
 
   htmlclay wire serve  <file> [--protocol=jsonl] -- <cmd> [args...]
                                                    run <cmd> for every request
@@ -125,8 +125,8 @@ const wireUsage = `htmlclay wire — talk to one open HTML Clay file from this t
   htmlclay wire where  <file>                      print the origin serving <file>
 
 Flags may come before or after <file>. Every command also takes --origin <url> to
-name an HTML Clay site's address as the browser shows it, which is how you reach a
-file whose folder HTML Clay remembers no origin for (a file loose in your home
+name a Hyperclay Desktop site's address as the browser shows it, which is how you reach a
+file whose folder Hyperclay Desktop remembers no origin for (a file loose in your home
 directory, say): copy it out of the address bar. --port <n> names a Hyperclay
 Local origin, which has no hostname.
 
@@ -139,13 +139,13 @@ serve --protocol=jsonl requires JSON Lines helper output, returns result payload
 and runs the helper from the file's directory with a five minute deadline.
 
 listen is an observer unless --handler is given. The handler slot is exclusive
-and also keeps HTML Clay watching the file while no tab is open on it.
+and also keeps Hyperclay Desktop watching the file while no tab is open on it.
 
 Frames go to stdout, one JSON object per line. Everything else goes to stderr.
 
-Exit codes: 1 usage, 2 HTML Clay is not running, 3 the address is held by the
+Exit codes: 1 usage, 2 Hyperclay Desktop is not running, 3 the address is held by the
 recovery page, 4 no site is serving that file, 5 the handler slot is taken,
-6 refused, 7 sent with no handler attached, 8 both HTML Clay and Hyperclay Local
+6 refused, 7 sent with no handler attached, 8 both Hyperclay Desktop and Hyperclay Local
 serve that file, so pass --origin or --port.
 `
 
@@ -303,11 +303,11 @@ func (c wireCandidate) hostHeader() string {
 func (c wireCandidate) origin() string { return "http://" + c.hostHeader() }
 
 var (
-	errWireAppDown  = errors.New("HTML Clay is not running, or has never served this file's folder")
-	errWireNoFile   = errors.New("no HTML Clay site is serving this file; open it first")
-	errWireRecovery = errors.New("this address is held by HTML Clay's recovery page, so nothing is open here")
+	errWireAppDown  = errors.New("Hyperclay Desktop is not running, or has never served this file's folder")
+	errWireNoFile   = errors.New("no Hyperclay Desktop site is serving this file; open it first")
+	errWireRecovery = errors.New("this address is held by Hyperclay Desktop's recovery page, so nothing is open here")
 
-	errWireAmbiguous = errors.New("both HTML Clay and Hyperclay Local serve this file")
+	errWireAmbiguous = errors.New("both Hyperclay Desktop and Hyperclay Local serve this file")
 )
 
 // 8: both apps serve the file, and only --origin or --port can say which origin is meant.
@@ -483,8 +483,8 @@ func wireAllCandidates(cfg wireConfig, local []wireLocalRoot, file string) []wir
 }
 
 // wireOriginCandidate parses --origin. It takes what the address bar shows, with or
-// without the scheme, with or without a path: the host and port are all it keeps. HTML
-// Clay serves plain http, so https is a mistake, and a port is required because the
+// without the scheme, with or without a path: the host and port are all it keeps. Hyperclay
+// Desktop serves plain http, so https is a mistake, and a port is required because the
 // hostname alone names nothing. Dialed at 127.0.0.1 with that Host, so it needs no name
 // resolution.
 func wireOriginCandidate(origin string) (wireCandidate, error) {
@@ -497,7 +497,7 @@ func wireOriginCandidate(origin string) (wireCandidate, error) {
 		return wireCandidate{}, fmt.Errorf("--origin %q is not an address: %v", origin, err)
 	}
 	if !strings.EqualFold(u.Scheme, "http") {
-		return wireCandidate{}, fmt.Errorf("--origin %q: HTML Clay serves plain http, not %s", origin, u.Scheme)
+		return wireCandidate{}, fmt.Errorf("--origin %q: Hyperclay Desktop serves plain http, not %s", origin, u.Scheme)
 	}
 	if u.User != nil {
 		return wireCandidate{}, fmt.Errorf("--origin %q must not carry credentials", origin)
@@ -532,7 +532,7 @@ func wireResolveCandidates(env *wireEnv, file string, port int, origin string) (
 		return []wireCandidate{c}, nil
 	}
 	if port > 0 {
-		// HTML Clay's own port names no folder by itself: every folder lives on it under its
+		// Hyperclay Desktop's own port names no folder by itself: every folder lives on it under its
 		// own hostname, and the bare host answers only an index page. Look the file's
 		// hostname up on that port instead of probing the bare host.
 		if cfg := wireReadConfig(env.configPath); cfg.Port > 0 && port == cfg.Port {
@@ -557,9 +557,9 @@ func wireResolveCandidates(env *wireEnv, file string, port int, origin string) (
 // answers truthfully for its own server.
 //
 // It walks past a miss rather than trusting the first ancestor, because a
-// remembered ancestor can be stale: a broad folder HTML Clay once opened answers
-// 404 for a file a narrower live origin serves, and reading that miss as "HTML
-// Clay does not serve it" would silently route the file to the other app.
+// remembered ancestor can be stale: a broad folder Hyperclay Desktop once opened answers
+// 404 for a file a narrower live origin serves, and reading that miss as "Hyperclay
+// Desktop does not serve it" would silently route the file to the other app.
 func wireAmbiguity(ctx context.Context, cands []wireCandidate, file string) error {
 	has := map[string]bool{}
 	for _, c := range cands {
@@ -595,7 +595,7 @@ func wireAmbiguity(ctx context.Context, cands []wireCandidate, file string) erro
 	h, okH := found["htmlclay"]
 	l, okL := found["hyperclay-local"]
 	if okH && okL {
-		return fmt.Errorf("%w: HTML Clay at %s and Hyperclay Local at %s; pass --origin or --port to choose one", errWireAmbiguous, h.origin(), l.origin())
+		return fmt.Errorf("%w: Hyperclay Desktop at %s and Hyperclay Local at %s; pass --origin or --port to choose one", errWireAmbiguous, h.origin(), l.origin())
 	}
 	return nil
 }
@@ -607,7 +607,7 @@ const (
 	wireHit                          // this origin owns the file and answered
 	wireRefused                      // a site answered, but not with success
 	wireParked                       // the recovery listener holds this port
-	wireUnrelated                    // something that is not HTML Clay holds this port
+	wireUnrelated                    // something that is not Hyperclay Desktop holds this port
 )
 
 // wireClassify reads status and content type as an answer about WHICH origin
@@ -988,7 +988,7 @@ func wireReadStream(body io.Reader, lastID string, onFrame func(raw []byte, f wi
 func wireWhereCmd(env *wireEnv, args []string) int {
 	fs := wireFlagSet(env, "where")
 	port := fs.Int("port", 0, "the origin's loopback port, instead of looking one up")
-	origin := fs.String("origin", "", "the site's address as the browser shows it, e.g. http://htmlclay1.localhost:1212; HTML Clay sites only")
+	origin := fs.String("origin", "", "the site's address as the browser shows it, e.g. http://htmlclay1.localhost:1212; Hyperclay Desktop sites only")
 	operands, err := wireParse(fs, args)
 	if err != nil {
 		return wireExitUsage
@@ -1056,7 +1056,7 @@ func wireListenCmd(env *wireEnv, args []string) int {
 	fs := wireFlagSet(env, "listen")
 	handler := fs.Bool("handler", false, "take the exclusive handler slot and keep the file watched")
 	port := fs.Int("port", 0, "the origin's loopback port, instead of looking one up")
-	origin := fs.String("origin", "", "the site's address as the browser shows it, e.g. http://htmlclay1.localhost:1212; HTML Clay sites only")
+	origin := fs.String("origin", "", "the site's address as the browser shows it, e.g. http://htmlclay1.localhost:1212; Hyperclay Desktop sites only")
 	operands, err := wireParse(fs, args)
 	if err != nil {
 		return wireExitUsage
@@ -1105,7 +1105,7 @@ func wireSendCmd(env *wireEnv, args []string) int {
 	id := fs.String("id", "", "request id (default: a fresh uuid)")
 	text := fs.String("text", "", "free-form text")
 	port := fs.Int("port", 0, "the origin's loopback port, instead of looking one up")
-	origin := fs.String("origin", "", "the site's address as the browser shows it, e.g. http://htmlclay1.localhost:1212; HTML Clay sites only")
+	origin := fs.String("origin", "", "the site's address as the browser shows it, e.g. http://htmlclay1.localhost:1212; Hyperclay Desktop sites only")
 	operands, err := wireParse(fs, args)
 	if err != nil {
 		return wireExitUsage
@@ -1261,7 +1261,7 @@ func wireServeCmd(env *wireEnv, args []string) int {
 
 	fs := wireFlagSet(env, "serve")
 	port := fs.Int("port", 0, "the origin's loopback port, instead of looking one up")
-	origin := fs.String("origin", "", "the site's address as the browser shows it, e.g. http://htmlclay1.localhost:1212; HTML Clay sites only")
+	origin := fs.String("origin", "", "the site's address as the browser shows it, e.g. http://htmlclay1.localhost:1212; Hyperclay Desktop sites only")
 	protocol := fs.String("protocol", "raw", "helper output protocol: raw or jsonl")
 	operands, err := wireParse(fs, args[:sep])
 	if err != nil {

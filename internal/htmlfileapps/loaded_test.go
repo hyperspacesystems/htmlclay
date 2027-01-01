@@ -60,7 +60,7 @@ func TestServedKeepsAtMostItsCap(t *testing.T) {
 // newest accepted hash with Stale marking drift; and an app from elsewhere
 // reloads rather than showing a power question for stale code, or rather than
 // using full access or a kept folder over code on disk it never accepted and
-// HTML Clay never heard written. Bugs that fail it: returning StepReload for
+// Hyperclay Desktop never heard written. Bugs that fail it: returning StepReload for
 // your app on disk drift, allowing calls when loadedHash is empty, comparing
 // AskCodeChange against an empty Prior, or granting full access while the file
 // holds unheard code.
@@ -112,10 +112,10 @@ func TestJudge(t *testing.T) {
 		{"shared your app power question with drifted disk reloads",
 			Input{Rec: yours, Declared: all, Power: "full-access", Shared: true},
 			codeA, codeB, StepReload, "code_changed", "", false},
-		{"elsewhere full access over code HTML Clay never heard written reloads to ask about it",
+		{"elsewhere full access over code Hyperclay Desktop never heard written reloads to ask about it",
 			Input{Rec: elsewhere, Declared: all, Power: "full-access", Rows: []Grant{typedFull}},
 			codeA, codeB, StepReload, "code_changed", "", false},
-		{"elsewhere kept folder over code HTML Clay never heard written reloads to ask about it",
+		{"elsewhere kept folder over code Hyperclay Desktop never heard written reloads to ask about it",
 			Input{Rec: elsewhere, Declared: all, Power: "files", Scope: rootID, Rows: []Grant{kept}},
 			codeA, codeB, StepReload, "code_changed", "", false},
 		{"elsewhere full access over disk code already accepted goes on",

@@ -234,7 +234,7 @@ func TestServiceDescribeAnswersWithoutAsking(t *testing.T) {
 
 // TestServiceInvokeRefusesADownloadedCallerWithoutAsking keeps a page from
 // somewhere else away from a service's powers without a dialog.
-// Bug that fails it: prompting for, or running, a caller HTML Clay cannot vouch
+// Bug that fails it: prompting for, or running, a caller Hyperclay Desktop cannot vouch
 // for.
 func TestServiceInvokeRefusesADownloadedCallerWithoutAsking(t *testing.T) {
 	a, _, _ := htmlFileAppsTestApp(t)

@@ -2,8 +2,8 @@ import AppKit
 import UniformTypeIdentifiers
 import PreviewCore
 
-/// HTML Clay's file type on this Mac: who opens .htmlclay files, and the switch
-/// to make HTML Clay that app again or hand the files to the default browser.
+/// Hyperclay Desktop's file type on this Mac: who opens .htmlclay files, and the switch
+/// to make Hyperclay Desktop that app again or hand the files to the default browser.
 @MainActor
 public enum FileTypes {
     /// A shell check bundle names its own throwaway type in HTMLClayDocumentType,

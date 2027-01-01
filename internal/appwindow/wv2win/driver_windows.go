@@ -150,7 +150,7 @@ func (d *driver) createWindow() error {
 		}
 	}
 	style := uintptr(wsOverlappedWindow | wsClipChildren | wsClipSiblings)
-	winTitle := utf16("HTML Clay App")
+	winTitle := utf16("Hyperclay Desktop App")
 	h, _, err := procCreateWindowExW.Call(wsExAppWindow, uintptr(unsafe.Pointer(class)), uintptr(unsafe.Pointer(winTitle)),
 		style, cwUseDefault, cwUseDefault, 800, 600, 0, 0, uintptr(instance), 0)
 	runtime.KeepAlive(class)
@@ -455,7 +455,7 @@ func (d *driver) afterEmbed() error {
 		_ = settings.PutIsStatusBarEnabled(false)
 		_ = settings.PutIsZoomControlEnabled(false)
 		if settings2 := settings.GetICoreWebView2Settings2(); settings2 != nil && spec.UserAgent != "" {
-			// Without the app's own name on the end of the user agent, HTML Clay's
+			// Without the app's own name on the end of the user agent, Hyperclay Desktop's
 			// server does not mint X-Clay-Served for the load, and the page gets
 			// no powers at all. go-webview2 v1.0.23 passes nil instead of &_userAgent
 			// in GetUserAgent, so read slot 21 directly.
@@ -791,7 +791,7 @@ func (d *driver) URL() string {
 }
 
 // SetDocumentPath updates the driver's document path and rewrites the page's
-// location in place when HTML Clay reports moved.
+// location in place when Hyperclay Desktop reports moved.
 func (d *driver) SetDocumentPath(oldPath, newPath string) {
 	cleanNew := winapi.CleanDocumentPath(newPath)
 	d.mu.Lock()

@@ -1,7 +1,7 @@
 'use strict';
 
 // The move from Hyperclay Local, as the sync engine sees it. A folder synced by
-// one engine ("Local") is taken over by a second one ("HTML Clay") the way
+// one engine ("Local") is taken over by a second one ("Hyperclay Desktop") the way
 // internal/localimport does it: the session's bookkeeping folder is copied, and
 // the folder id is rewritten in identity.json and in the folder's marker.
 // Proves: (1) the new owner moves no file and holds no conflict, (2) it syncs
@@ -18,7 +18,7 @@ const { startService } = require('./harness.cjs');
 const { call, SKIP, FAKE, KEY, wait, until, decode, recordingGo, commitsOf } = require('./sync-fixture.cjs');
 
 const OLD = '0d9c2f0e-6a51-4d6c-9a39-2f5a8f6f1c11'; // Local's root ids are UUIDs
-const NEW = 'b1b2b3b4b5b6b7b8'; // HTML Clay's folder ids are 16 hex
+const NEW = 'b1b2b3b4b5b6b7b8'; // Hyperclay Desktop's folder ids are 16 hex
 const SESSION = 'f3a1c7d2-58a4-4c0b-8a57-6d3e2b1a9c44';
 
 const mutating = (fake, from) => fake.requests.slice(from).filter((r) => !['GET', 'HEAD'].includes(r.method));
@@ -86,7 +86,7 @@ test('import from Local: copy the bookkeeping, rewrite the folder id', { skip: S
     fs.renameSync(`${marker}.tmp`, marker);
   }
 
-  // 4. HTML Clay starts the same session id on the new folder id.
+  // 4. Hyperclay Desktop starts the same session id on the new folder id.
   const requestsBefore = fake.requests.length;
   await key(clay);
   assert.deepEqual((await configure(clay, NEW)).body, { ok: true, running: [SESSION] });

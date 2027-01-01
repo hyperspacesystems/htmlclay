@@ -12,12 +12,12 @@ import (
 	"github.com/panphora/htmlclay/internal/platform"
 )
 
-// `htmlclay service install <file>` reports a background service an earlier HTML
-// Clay installed, so a setup script that runs again still succeeds. A new one is
+// `htmlclay service install <file>` reports a background service an earlier Hyperclay
+// Desktop installed, so a setup script that runs again still succeeds. A new one is
 // refused, with what to use instead.
 //
-// Exit codes are serve's: 0 installed, 1 bad arguments, 2 HTML Clay is not
-// running, 3 refused, 4 HTML Clay predates the command, 5 failed.
+// Exit codes are serve's: 0 installed, 1 bad arguments, 2 Hyperclay Desktop is not
+// running, 3 refused, 4 Hyperclay Desktop predates the command, 5 failed.
 
 const serviceInstallUsage = "usage: htmlclay service install <file>"
 

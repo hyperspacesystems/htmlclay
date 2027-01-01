@@ -105,7 +105,7 @@ func (a *app) setUpSyncFolder(e appcore.Effect) *appcore.Refusal {
 	if _, refusal := a.serveFacts(resolved, name); refusal != nil {
 		return refusal
 	}
-	// A folder already in HTML Clay keeps its own id for life, so it cannot take
+	// A folder already in Hyperclay Desktop keeps its own id for life, so it cannot take
 	// the account's: say so before the counts, not after them.
 	for _, tf := range a.rt.cfg.TrustedFolderList() {
 		if tf.Path == resolved && tf.ID != row.FolderID {

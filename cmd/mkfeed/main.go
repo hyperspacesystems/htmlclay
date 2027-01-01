@@ -1,4 +1,4 @@
-// Command mkfeed builds and checks the HTML Clay update feed in the release workflow.
+// Command mkfeed builds and checks the Hyperclay Desktop update feed in the release workflow.
 //
 //	mkfeed payload -version V -source-sha SHA [-base-url URL] [-date RFC3339] DIR
 //	    prints the schema 1 payload naming the update artifacts in DIR

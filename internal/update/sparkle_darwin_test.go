@@ -42,7 +42,7 @@ func writeBundle(t *testing.T, path, version, mode string) {
 	copyFile(t, helper(t, version, mode), filepath.Join(path, bundleExe))
 }
 
-// sparkleFixture is HTML Clay 1.0.0 installed as a bundle, with 2.0.0 in
+// sparkleFixture is Hyperclay Desktop 1.0.0 installed as a bundle, with 2.0.0 in
 // newMode prepared beside it the way Sparkle stages an update.
 type sparkleFixture struct {
 	bundle, incoming, updates, markers, handoff string

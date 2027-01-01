@@ -1,4 +1,4 @@
-// What HTML Clay costs while nothing changes: the real app serves a large folder, and the processor time of the app and of
+// What Hyperclay Desktop costs while nothing changes: the real app serves a large folder, and the processor time of the app and of
 // its service together is read before the dashboard is open, while it is, and after it is closed.
 //   node scripts/watcher-cpu.mjs --bin <htmlclay> [--files 100000] [--folders 4000] [--seconds 200] [--limit 0.5]
 // --bin needs the service in it (service/build.mjs, then go build -tags service_bundle). --no-dashboard measures a build

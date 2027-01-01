@@ -20,7 +20,7 @@ func (c *clock) now() time.Time { return c.at }
 func newTestServer(t *testing.T, api http.Handler) (*Server, *clock) {
 	t.Helper()
 	c := &clock{at: time.Date(2026, 11, 13, 9, 0, 0, 0, time.UTC)}
-	s, err := New(Options{Host: host, ProductName: "HTML Clay", API: api, Now: c.now})
+	s, err := New(Options{Host: host, ProductName: "Hyperclay Desktop", API: api, Now: c.now})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -142,8 +142,8 @@ func TestThePageWithASession(t *testing.T) {
 	body := w.Body.String()
 	for _, want := range []string{
 		`<meta name="workspace-token" content="` + s.token + `">`,
-		`<meta name="workspace-product" content="HTML Clay">`,
-		`<title>HTML Clay Dashboard</title>`,
+		`<meta name="workspace-product" content="Hyperclay Desktop">`,
+		`<title>Hyperclay Desktop Dashboard</title>`,
 		`<link rel="icon" href="/favicon.svg" type="image/svg+xml">`,
 		`<link rel="stylesheet" href="/` + s.manifest.Entry.CSS[0] + `">`,
 		`<script type="module" src="/` + s.manifest.Entry.JavaScript + `">`,

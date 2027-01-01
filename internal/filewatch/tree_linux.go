@@ -239,7 +239,7 @@ func (l *linuxTree) watchAbove() {
 func (l *linuxTree) sayShort() {
 	if !l.short {
 		l.short = true
-		l.logf("there are more folders than HTML Clay may watch (fs.inotify.max_user_watches); the others are checked at intervals")
+		l.logf("there are more folders than Hyperclay Desktop may watch (fs.inotify.max_user_watches); the others are checked at intervals")
 	}
 }
 

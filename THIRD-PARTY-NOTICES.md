@@ -1039,7 +1039,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 - Module: `github.com/klauspost/compress` `v1.20.1` (the `zstd`, `fse`, `huff0`, `internal/le`, `internal/snapref` and `zstd/internal/xxhash` packages)
 - Upstream: https://github.com/klauspost/compress
-- License: BSD-3-Clause for the module, BSD-3-Clause for `internal/snapref`, MIT for `zstd/internal/xxhash`; full texts below. The module's LICENSE also carries Apache-2.0 for `gzhttp`, which HTML Clay does not use.
+- License: BSD-3-Clause for the module, BSD-3-Clause for `internal/snapref`, MIT for `zstd/internal/xxhash`; full texts below. The module's LICENSE also carries Apache-2.0 for `gzhttp`, which Hyperclay Desktop does not use.
 
 ```
 Copyright (c) 2012 The Go Authors. All rights reserved.

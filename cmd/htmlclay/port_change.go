@@ -135,7 +135,7 @@ func (a *app) restartForPort() {
 		if err != nil {
 			a.cancelRestart()
 			a.rt.logger.Printf("Could not restart for the new port: %v", err)
-			if nerr := a.informUser("HTML Clay", appcore.TextPortRestartFailed); nerr != nil {
+			if nerr := a.informUser("Hyperclay Desktop", appcore.TextPortRestartFailed); nerr != nil {
 				a.rt.logger.Printf("Could not show the port notice: %v", nerr)
 			}
 			return

@@ -141,7 +141,7 @@ type appRuntime struct {
 	moveRunning bool
 	moveMoved   []string
 	// folderLockDir is where the per-folder serve locks live. It is shared by every
-	// profile on this account, so two HTML Clay processes never serve one folder.
+	// profile on this account, so two Hyperclay Desktop processes never serve one folder.
 	folderLockDir string
 	// port is the one loopback port every site is served on, bound by startListener.
 	port  int
@@ -345,7 +345,7 @@ type app struct {
 	builtinQuiet  map[string]time.Time
 	// documentAsking holds the documents whose warning or team code question
 	// is open, and documentQuiet those whose question closed without an answer
-	// HTML Clay keeps, until when. Guarded by helperStateMu.
+	// Hyperclay Desktop keeps, until when. Guarded by helperStateMu.
 	documentAsking map[string]bool
 	documentQuiet  map[string]time.Time
 	// servedAskMu holds back the next dialog about a page of a served folder
@@ -388,7 +388,7 @@ type app struct {
 	// building the snapshot does not read PATH every time.
 	aiTools aiToolsCache
 	// aiToolsEnv is the environment the picker finds Claude, Codex and agy in;
-	// nil means the login shell's, which is what a person's HTML Clay uses.
+	// nil means the login shell's, which is what a person's Hyperclay Desktop uses.
 	aiToolsEnv []string
 	// recovered is the count of recovered changes the menus last saw, and
 	// stopRecovered ends the loop that keeps it fresh.
@@ -515,12 +515,12 @@ func main() {
 		appworker.ResolveBookmark = workerResolveBookmark
 		os.Exit(appworker.Main())
 	}
-	// A page worker is this binary started by HTML Clay to run the commands of
+	// A page worker is this binary started by Hyperclay Desktop to run the commands of
 	// one page open in a browser tab, or to touch files for it (page scripts P2).
 	if len(os.Args) > 1 && os.Args[1] == appworker.PageArg {
 		os.Exit(pageWorkerMain())
 	}
-	// An app window is this binary started by HTML Clay on Windows and Linux
+	// An app window is this binary started by Hyperclay Desktop on Windows and Linux
 	// to show one installed app.
 	if len(os.Args) > 2 && os.Args[1] == appwindow.Arg {
 		appworker.Trash = workerTrash
@@ -529,7 +529,7 @@ func main() {
 		os.Exit(appwindow.Main(os.Args[2]))
 	}
 	// An app launcher on the desktop runs htmlclay --app <id>: it asks the
-	// running HTML Clay to open the app, starting HTML Clay if needed.
+	// running Hyperclay Desktop to open the app, starting Hyperclay Desktop if needed.
 	if len(os.Args) > 1 && os.Args[1] == appwindow.ForwardArg {
 		releaseOwnConsole()
 		os.Exit(forwardAppDispatch(os.Args[2:]))
@@ -571,7 +571,7 @@ func main() {
 	releaseOwnConsole()
 
 	noTray := flag.Bool("no-tray", false, "Run without system tray (signal-based shutdown)")
-	shellStdin := flag.Bool("shell-stdin", false, "Started by the HTML Clay Mac app: read a secret from stdin and serve the app's private listener")
+	shellStdin := flag.Bool("shell-stdin", false, "Started by the Hyperclay Desktop Mac app: read a secret from stdin and serve the app's private listener")
 	unregister := flag.Bool("unregister", false, "Remove file associations, Start on Login and Windows HTML file app shortcuts, then exit")
 	finishUpdate := flag.Bool("finish-update", false, "Internal: finish an update this binary's previous version started")
 	afterPID := flag.Int("after-pid", 0, "Internal: wait for this process to exit first (a port change restart)")
@@ -589,7 +589,7 @@ func main() {
 	// Before initConfig, and so before the single-instance lock, on purpose. A
 	// launch that finds the lock held forwards its arguments to the running app
 	// and exits, so an --unregister placed after it would quietly do nothing
-	// whenever HTML Clay happened to be running, which is the state a person is
+	// whenever Hyperclay Desktop happened to be running, which is the state a person is
 	// most likely to be in while uninstalling.
 	if *unregister {
 		os.Exit(runUnregister())
@@ -608,7 +608,7 @@ func main() {
 	// The previous copy can take about 25 s to shut down (sync's flush, the
 	// service, the listeners), and this copy cannot start until it has.
 	if *afterPID > 0 && !update.WaitGone(*afterPID, 40*time.Second) {
-		fmt.Fprintf(os.Stderr, "[htmlclay] The previous HTML Clay (pid %d) did not exit\n", *afterPID)
+		fmt.Fprintf(os.Stderr, "[htmlclay] The previous Hyperclay Desktop (pid %d) did not exit\n", *afterPID)
 	}
 
 	// The Mac app writes the secret on stdin and expects the private listener to
@@ -799,7 +799,7 @@ func (a *app) initConfig() {
 			}
 			if errors.Is(err, platform.ErrNoAnswer) || strings.HasPrefix(reply, "refused") {
 				_ = platform.Notify(
-					"HTML Clay is already running",
+					"Hyperclay Desktop is already running",
 					"Quit the older HTML Clay in the system tray, then open this one again.",
 				)
 			}
@@ -1192,10 +1192,10 @@ func (a *app) finishUpgrade() {
 	}
 	a.rt.logger.Printf("Removed the old App Mode browser profile at %s", profile)
 	go func() {
-		msg := "HTML Clay now always opens files in your normal browser, so App Mode is gone.\n\n" +
+		msg := "Hyperclay Desktop now always opens files in your normal browser, so App Mode is gone.\n\n" +
 			"Its separate browser profile has been removed. If a page saved anything in that " +
 			"profile's own storage, it is no longer available."
-		if err := a.notifyUser("HTML Clay", msg); err != nil {
+		if err := a.notifyUser("Hyperclay Desktop", msg); err != nil {
 			a.rt.logger.Printf("Could not notify about the removed App Mode profile: %v", err)
 		}
 	}()
@@ -1240,10 +1240,10 @@ func runUnregister() int {
 		// "set up itself" is the honest wording on all three platforms: on Windows
 		// that is four registry keys, and on macOS and Linux it is none, because
 		// the app bundle and the freedesktop MIME database own those.
-		fmt.Fprintln(os.Stderr, "[htmlclay] Removed the Start on Login entry and every file association HTML Clay set up itself.")
+		fmt.Fprintln(os.Stderr, "[htmlclay] Removed the Start on Login entry and every file association Hyperclay Desktop set up itself.")
 	}
 	fmt.Fprintln(os.Stderr, "[htmlclay] Your files, your trusted folders and your saved versions are untouched.")
-	fmt.Fprintln(os.Stderr, "[htmlclay] Starting HTML Clay again puts them back, so delete the program now if you are done with it.")
+	fmt.Fprintln(os.Stderr, "[htmlclay] Starting Hyperclay Desktop again puts them back, so delete the program now if you are done with it.")
 	return code
 }
 
@@ -1323,9 +1323,9 @@ func (a *app) warnMissingDialogs() {
 	a.rt.logger.Printf("%s", a.dialogAdvice)
 	msg := a.dialogAdvice + "\n\nUntil then, a file opened from outside a trusted folder is refused, " +
 		"because the prompt that would allow it cannot be shown. Trusted folders themselves still work: " +
-		"add one from the HTML Clay menu and its files open with no prompt at all."
+		"add one from the Hyperclay Desktop menu and its files open with no prompt at all."
 	go func() {
-		if err := a.notifyUser("HTML Clay", msg); err != nil {
+		if err := a.notifyUser("Hyperclay Desktop", msg); err != nil {
 			a.rt.logger.Printf("Could not show the missing-dialog notice: %v", err)
 		}
 	}()
@@ -1364,7 +1364,7 @@ func (a *app) refreshLoginItem() {
 	}
 }
 
-// ownsLoginItem: only a Go-main HTML Clay keeps the login item and file types.
+// ownsLoginItem: only a Go-main Hyperclay Desktop keeps the login item and file types.
 func (a *app) ownsLoginItem() bool {
 	_, mac := bundledMacHost()
 	return !a.shell && !mac

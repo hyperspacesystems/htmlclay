@@ -450,7 +450,7 @@ func (h *commitHost) canonicalForWrite(html string) string {
 }
 
 // projectLiveHTML rewrites classic outside scripts in a live-sync HTML frame
-// onto HTML Clay's local cached script addresses for installed apps.
+// onto Hyperclay Desktop's local cached script addresses for installed apps.
 func (h *commitHost) projectLiveHTML(name, filePath, html string) string {
 	if h == nil || h.appScripts == nil {
 		return html

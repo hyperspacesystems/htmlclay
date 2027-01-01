@@ -42,7 +42,7 @@ var (
 var remoteBusy = served.AgentRemoteAnswer{Outcome: served.AgentRemoteDeferred, Code: "syncing"}
 
 // remoteStarting defers a Send whose session an earlier Send is starting
-// again: HTML Clay waits out the restart before it tries that session again.
+// again: Hyperclay Desktop waits out the restart before it tries that session again.
 var remoteStarting = served.AgentRemoteAnswer{Outcome: served.AgentRemoteDeferred, Code: "session_starting"}
 
 // remoteWaits is what the service may hold a Send back for: its file is not
@@ -255,7 +255,7 @@ func (a *app) deliverRemoteSend(ctx context.Context, req served.AgentRemoteSend)
 	return answer
 }
 
-// relayRemoteSend records the Send before its relay runs, relays HTML Clay's
+// relayRemoteSend records the Send before its relay runs, relays Hyperclay Desktop's
 // own message, and records how the relay ended. A Send that already has a
 // receipt is answered from it and never relayed again.
 func (a *app) relayRemoteSend(ctx context.Context, path string, b sessionbind.Binding, req served.AgentRemoteSend) served.AgentRemoteAnswer {

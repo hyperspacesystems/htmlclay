@@ -41,7 +41,7 @@ async function textOf(tag, id) {
   return blocksFromYValue(value)[id]?.c;
 }
 
-// A page the way HTML Clay leaves it after saves: each file the one a save of its
+// A page the way Hyperclay Desktop leaves it after saves: each file the one a save of its
 // state writes, the sidecar holding the newest records of one generation.
 async function servedPage() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'catch-up-observer-'));

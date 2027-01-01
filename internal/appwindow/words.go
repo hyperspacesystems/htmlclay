@@ -26,21 +26,21 @@ var words = struct {
 	findShow: "Find…", findNext: "Find Next", findPrevious: "Find Previous", findUseSelection: "Use Selection for Find",
 	actualSize: "Actual Size", zoomIn: "Zoom In", zoomOut: "Zoom Out", actionsMenu: "Actions",
 	unsavedTitle:     "Your last changes aren't saved",
-	unsavedLead:      "HTML Clay couldn't save them. Close anyway and lose them?",
+	unsavedLead:      "Hyperclay Desktop couldn't save them. Close anyway and lose them?",
 	closeAnyway:      "Close Anyway",
 	keepOpen:         "Keep Open",
-	reloadLead:       "HTML Clay couldn't save them. Reload anyway and lose them?",
+	reloadLead:       "Hyperclay Desktop couldn't save them. Reload anyway and lose them?",
 	reloadAnyway:     "Reload Anyway",
 	crashedLead:      "The page stopped twice in a minute. Reload it, or close the window.",
-	hostGoneBar:      "HTML Clay stopped, so this app cannot save or use its powers until HTML Clay is open again. It will reconnect on its own.",
-	openHTMLClay:     "Open HTML Clay",
-	hostStartFailed:  "HTML Clay could not be started. Open HTML Clay from the Start menu or your applications menu.",
+	hostGoneBar:      "Hyperclay Desktop stopped, so this app cannot save or use its powers until Hyperclay Desktop is open again. It will reconnect on its own.",
+	openHTMLClay:     "Open Hyperclay Desktop",
+	hostStartFailed:  "Hyperclay Desktop could not be started. Open Hyperclay Desktop from the Start menu or your applications menu.",
 	uninstallLead:    "This removes the app and its permissions, and deletes data it stored in its own window outside the HTML file. The HTML file and its versions stay where they are.",
 	uninstallConfirm: "Uninstall", uninstallCancel: "Cancel",
 	locateFile: "Locate File…", uninstallApp: "Uninstall App", quit: "Quit",
-	locateNotHTML:   "HTML Clay can't open that file. Choose an HTML file.",
-	locateFailed:    "HTML Clay couldn't use that file for this app. Try again.",
-	uninstallFailed: "HTML Clay couldn't uninstall this app. Try again.",
+	locateNotHTML:   "Hyperclay Desktop can't open that file. Choose an HTML file.",
+	locateFailed:    "Hyperclay Desktop couldn't use that file for this app. Try again.",
+	uninstallFailed: "Hyperclay Desktop couldn't uninstall this app. Try again.",
 	chooseAgain:     "Choose Again…", cancel: "Cancel",
 	shortcutTaken:    "Another app already uses this shortcut, so choose a different key combination.",
 	shortcutsWayland: "Global shortcuts need an X11 session on Linux, so this desktop can't set one.",
@@ -71,11 +71,11 @@ func refusal(code, name, path string) (title, lead string) {
 	case "missing":
 		return name + " can't find its HTML file", fmt.Sprintf("It was at %s. Choose Locate File… if it moved, or uninstall the app if the file is gone for good.", path)
 	case "unknown", "untrusted":
-		return name + " isn't an app HTML Clay installed", "Install it again from the HTML file's menu."
+		return name + " isn't an app Hyperclay Desktop installed", "Install it again from the HTML file's menu."
 	case "appsOff":
-		return name + " cannot open: HTML file apps are off", "Turn on Allow HTML file apps in HTML Clay Settings, Apps to open this app."
+		return name + " cannot open: HTML file apps are off", "Turn on Allow HTML file apps in Hyperclay Desktop Settings, Apps to open this app."
 	}
-	return name + " can't open", "HTML Clay couldn't open the HTML file. Try again, or open it from HTML Clay."
+	return name + " can't open", "Hyperclay Desktop couldn't open the HTML file. Try again, or open it from Hyperclay Desktop."
 }
 
 func uninstallMenu(name string) string  { return "Uninstall " + name + "…" }

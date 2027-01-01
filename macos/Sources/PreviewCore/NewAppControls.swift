@@ -1,6 +1,6 @@
 import Foundation
 
-/// New App's Choose a location, the dashboard's rule: the person's choice, else the workspace folder HTML Clay made, else the first served folder.
+/// New App's Choose a location, the dashboard's rule: the person's choice, else the workspace folder Hyperclay Desktop made, else the first served folder.
 public enum NewAppControls {
     public struct Place: Equatable, Sendable {
         public let id: String

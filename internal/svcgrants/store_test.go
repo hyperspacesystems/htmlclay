@@ -250,7 +250,7 @@ func TestRecursiveFolderGrantReachesItsTree(t *testing.T) {
 }
 
 // TestUnreadableStoreRefusesWrites keeps a file this build cannot read for a
-// newer HTML Clay. Bugs that fail it: a write that clobbers it, or an Open that
+// newer Hyperclay Desktop. Bugs that fail it: a write that clobbers it, or an Open that
 // forgets to say why it refuses.
 func TestUnreadableStoreRefusesWrites(t *testing.T) {
 	dir := t.TempDir()
@@ -264,7 +264,7 @@ func TestUnreadableStoreRefusesWrites(t *testing.T) {
 	}
 	s := Open(dir)
 	if s.Err() == nil {
-		t.Fatal("Open read a file written for a newer HTML Clay")
+		t.Fatal("Open read a file written for a newer Hyperclay Desktop")
 	}
 	if err := s.Put(Row{ServiceID: "svc1", ServiceName: "local-search", CallerOrigin: "app:a", CallerLabel: "a", Answer: AnswerAllow, At: at("x")}); err == nil {
 		t.Fatal("Put wrote over a file it could not read")

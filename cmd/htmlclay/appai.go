@@ -21,7 +21,7 @@ import (
 )
 
 // Ask AI limits (01-design.md, "Ask AI reading files" and "Powers"). The sizes
-// only guard HTML Clay's memory: each engine refuses what its model cannot
+// only guard Hyperclay Desktop's memory: each engine refuses what its model cannot
 // take, and that refusal reaches the page as too_large. At 60 asks in an hour
 // the person is asked whether the app may keep asking today.
 const (
@@ -290,7 +290,7 @@ func (s *appSession) readPath(ctx context.Context, rec htmlfileapps.Record, path
 
 // askFolder is the real path of a folder an Ask AI agent will read. The agent
 // reads everything under it and follows links, so the folder is refused when,
-// once links are followed, it is HTML Clay's config folder, inside it or holds
+// once links are followed, it is Hyperclay Desktop's config folder, inside it or holds
 // it, as file calls refuse those.
 func (s *appSession) askFolder(path string) (string, bool) {
 	real, err := filepath.EvalSymlinks(path)

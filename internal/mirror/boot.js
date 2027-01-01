@@ -1,5 +1,5 @@
-// /_/offline/boot.js, served by the HTML Clay host. It removes its own tag before any
-// other script runs, so no save ever contains it, then registers HTML Clay's offline
+// /_/offline/boot.js, served by the Hyperclay Desktop host. It removes its own tag before any
+// other script runs, so no save ever contains it, then registers Hyperclay Desktop's offline
 // worker for this origin unless the page runs a worker of its own.
 (function () {
   var me = document.currentScript;
@@ -78,7 +78,7 @@
     setTimeout(unwrap, 10000);
   }
 
-  // A page that runs its own worker registers it while it loads. HTML Clay watches for
+  // A page that runs its own worker registers it while it loads. Hyperclay Desktop watches for
   // that call, waits for load, and steps aside when the page registered a worker or the
   // origin's scope-root worker is not its own.
   var pageRegistered = false;

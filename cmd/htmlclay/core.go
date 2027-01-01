@@ -826,7 +826,7 @@ func (a *app) reopenRefusal(id string) *appcore.Refusal {
 		return nil
 	}
 	// An installed app's file opens as the app, whose own launch checks its
-	// code, as app.open does from the dashboard. HTML Clay's own saves rename a
+	// code, as app.open does from the dashboard. Hyperclay Desktop's own saves rename a
 	// new file over the old one, so the identity alone would refuse every app
 	// that has ever saved.
 	if r, ok := a.installedAppAtPath(entry.Path); ok && !r.Windowless && a.rt.cfg.HTMLFileAppsEnabled() {

@@ -147,7 +147,7 @@ func worktreeGitDir(d, file string) string {
 }
 
 // remoteHost reads a git config: ok when it has a [remote ...] section, with
-// the host of the first remote's url ("" when it has none HTML Clay can read).
+// the host of the first remote's url ("" when it has none Hyperclay Desktop can read).
 func remoteHost(config string) (host string, ok bool) {
 	f, err := os.Open(config)
 	if err != nil {

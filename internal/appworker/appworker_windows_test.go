@@ -213,7 +213,7 @@ func TestWindowsFindEnvPathAndPathExt(t *testing.T) {
 	if found, ok := Find(script, t.TempDir(), nil); !ok || found != script {
 		t.Fatalf("Find(path) = %q, %v", found, ok)
 	}
-	// HTML Clay finds a program once before its question and starts the path it
+	// Hyperclay Desktop finds a program once before its question and starts the path it
 	// found, so finding that path again must answer the same path.
 	for _, name := range []string{"both.exe", "both.cmd", "only.bat", "dotted.v2.exe"} {
 		if err := os.WriteFile(filepath.Join(dir, name), nil, 0o644); err != nil {

@@ -60,7 +60,7 @@ type call struct {
 
 type response struct{ url, served string }
 
-// bridge checks every call before it reaches HTML Clay, which checks again.
+// bridge checks every call before it reaches Hyperclay Desktop, which checks again.
 // Everything but the worker relay runs on the UI thread.
 type bridge struct {
 	w                 *window
@@ -111,7 +111,7 @@ func (b *bridge) message(body string, user bool, reply func(string)) {
 		reply(`{"ok":true}`)
 		return
 	}
-	// HTML Clay knows this load and is still there.
+	// Hyperclay Desktop knows this load and is still there.
 	if !b.reported || !b.w.connected() {
 		reply(denied("host_gone"))
 		return
@@ -141,7 +141,7 @@ func (b *bridge) message(body string, user bool, reply func(string)) {
 		reply(denied("busy"))
 		return
 	}
-	// A power this desktop cannot give at all: clay.use is null, and HTML Clay
+	// A power this desktop cannot give at all: clay.use is null, and Hyperclay Desktop
 	// never asks the person for something that cannot happen.
 	if b.w.d.Lacks(m.Power) {
 		reply(denied("unavailable"))
@@ -176,9 +176,9 @@ func (b *bridge) finish(key, text string) {
 func (b *bridge) response(url, served string) { b.last = &response{url, served} }
 
 // committed: every main frame commit is a new load. The old load's calls end
-// and HTML Clay learns which code this load runs. A commit with no response
-// of its own came from the back and forward cache, so it reloads from HTML
-// Clay, at most once every 10 seconds.
+// and Hyperclay Desktop learns which code this load runs. A commit with no response
+// of its own came from the back and forward cache, so it reloads from Hyperclay
+// Desktop, at most once every 10 seconds.
 func (b *bridge) committed(url string) {
 	b.powers.dropAll()
 	b.w.lastGesture = time.Time{}
@@ -213,7 +213,7 @@ func rawOrNull(r json.RawMessage) json.RawMessage {
 	return r
 }
 
-// heard handles one HTML Clay line meant for the bridge and reports whether
+// heard handles one Hyperclay Desktop line meant for the bridge and reports whether
 // it was one.
 func (b *bridge) heard(f *hostLine) bool {
 	switch f.Type {
@@ -280,8 +280,8 @@ func (b *bridge) signal(name, id string) {
 	b.deliver(map[string]any{"kind": "signal", "name": name, "id": id})
 }
 
-// native: HTML Clay said yes to this call id. The window acts only on the
-// method it recorded for that id, never on anything HTML Clay's line carries.
+// native: Hyperclay Desktop said yes to this call id. The window acts only on the
+// method it recorded for that id, never on anything Hyperclay Desktop's line carries.
 func (b *bridge) native(key, message string) {
 	c := b.pending[key]
 	if c == nil {
@@ -373,8 +373,8 @@ func prefix(s string, n int) string {
 	return s
 }
 
-// pick shows the panel for a pick HTML Clay approved and reports the choice
-// back; HTML Clay checks the path and answers the page. When HTML Clay refused
+// pick shows the panel for a pick Hyperclay Desktop approved and reports the choice
+// back; Hyperclay Desktop checks the path and answers the page. When Hyperclay Desktop refused
 // the last choice, refusal says why before the panel opens again.
 func (b *bridge) pick(key, kind string, raw json.RawMessage, refusal string) {
 	if b.pickOpen {
@@ -454,7 +454,7 @@ func (b *bridge) relayToWorker(data json.RawMessage) {
 }
 
 // workerOut takes the worker's answers, one line per Write, from the worker's
-// goroutines, and sends each to HTML Clay.
+// goroutines, and sends each to Hyperclay Desktop.
 type workerOut struct{ b *bridge }
 
 func (o workerOut) Write(p []byte) (int, error) {
@@ -472,7 +472,7 @@ func (o workerOut) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-// hostLost: HTML Clay went away. Every waiting call answers host_gone and the
+// hostLost: Hyperclay Desktop went away. Every waiting call answers host_gone and the
 // worker stops, which stops every command and what it started, off the UI
 // thread. done gets whether a command was running.
 func (b *bridge) hostLost(done func(hadCommands bool)) {

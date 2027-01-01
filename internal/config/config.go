@@ -74,7 +74,7 @@ type Config struct {
 	// still free with a redirect to the folder's hostname, and drops the entry the first
 	// time the port is found taken. Nothing new is ever written here.
 	SitePorts map[string]int `json:"sitePorts,omitempty"`
-	// TrustedFolders are folders the user declared theirs. HTML Clay files under
+	// TrustedFolders are folders the user declared theirs. Hyperclay Desktop files under
 	// one open editable with no prompts, including files added later, and any
 	// file in it can change any other. This is the app's one durable permission
 	// fact: it grants read and write, it anchors exactly one origin, and it is
@@ -116,9 +116,9 @@ type Config struct {
 	BuiltinPrograms map[string]*BuiltinProgram `json:"builtinPrograms,omitempty"`
 	// StopOpeningFiles is true after the person chose "Stop opening .htmlclay
 	// files", so the startup file type refresh leaves the system's choice alone.
-	// Make HTML Clay the default clears it.
+	// Make Hyperclay Desktop the default clears it.
 	StopOpeningFiles bool `json:"stopOpeningFiles,omitempty"`
-	// HTMLOpenWithOff is true when the person took HTML Clay out of Open With for
+	// HTMLOpenWithOff is true when the person took Hyperclay Desktop out of Open With for
 	// .html files (Windows and Linux; the Mac's claim is fixed in Info.plist).
 	HTMLOpenWithOff bool `json:"htmlOpenWithOff,omitempty"`
 	// OfflineCopiesOff is true when the person switched off offline copies of the
@@ -141,7 +141,7 @@ type Config struct {
 	// OfflineLimitMB is the space a fully offline copy with limits may take in MB. Zero,
 	// or anything under 50, reads as no limit. Read through OfflineSettings().
 	OfflineLimitMB int `json:"offlineLimitMB,omitempty"`
-	// Profile is the person HTML Clay names in files it serves, when Enabled. Nil
+	// Profile is the person Hyperclay Desktop names in files it serves, when Enabled. Nil
 	// means never set up, which reads as off. The id survives renames and toggles.
 	Profile *Profile `json:"profile,omitempty"`
 	// AppearanceSetting is the person's chosen appearance: "system", "light" or
@@ -165,14 +165,14 @@ type Config struct {
 	HTMLFileApps *bool `json:"htmlFileApps,omitempty"`
 	// AIReadApps turns on the AI read of HTML file apps from elsewhere: while
 	// one's install question is open, the person's Claude Code reads it with no
-	// tools and no web, and the question shows what HTML Clay confirmed. Off
+	// tools and no web, and the question shows what Hyperclay Desktop confirmed. Off
 	// unless the person turned it on.
 	AIReadApps bool `json:"aiReadApps,omitempty"`
 	// AppsSwitchReset is true once the apps switch was reset after it came to
 	// stop installed apps on the Mac too, so the reset happens only once.
 	AppsSwitchReset bool `json:"appsSwitchReset,omitempty"`
 	// DangerApps is the danger switch: every installed HTML file app from
-	// somewhere else counts as yours when HTML Clay decides what it may do. It
+	// somewhere else counts as yours when Hyperclay Desktop decides what it may do. It
 	// is read at decision time only and never written into an app's record.
 	DangerApps bool `json:"dangerApps,omitempty"`
 	// SharedFolders are the shared folder switches, one per folder the person
@@ -212,7 +212,7 @@ type TrustedFolder struct {
 	OwnAddress bool `json:"ownAddress,omitempty"`
 }
 
-// ServedFolder is one folder HTML Clay serves whole. ID is 16 lowercase hex, made once;
+// ServedFolder is one folder Hyperclay Desktop serves whole. ID is 16 lowercase hex, made once;
 // it is the folder's root id on the control API. Serving is false while the person has
 // stopped serving it but kept it in the list.
 type ServedFolder struct {
@@ -248,7 +248,7 @@ type AIEditSettings struct {
 	// empty entry is the engine's own default.
 	Models map[string]string `json:"models,omitempty"`
 	// Efforts is the reasoning effort each engine runs with, by engine name. A
-	// missing or empty entry is HTML Clay's default for that engine.
+	// missing or empty entry is Hyperclay Desktop's default for that engine.
 	Efforts map[string]string `json:"efforts,omitempty"`
 	// AgentSessions lets HTML files send to agent sessions from a page's own
 	// Cmd+J bar. A missing setting reads as on.
@@ -1409,7 +1409,7 @@ func (c *Config) AIEditEngines() (string, map[string][]string) {
 	return c.AIEdit.Default, engines
 }
 
-// Profile is the app-wide person for files opened with HTML Clay: a random id and a
+// Profile is the app-wide person for files opened with Hyperclay Desktop: a random id and a
 // display name, shared with documents only while Enabled.
 type Profile struct {
 	Enabled bool   `json:"enabled"`
@@ -1435,7 +1435,7 @@ var (
 )
 
 // isJSSpace is JavaScript's whitespace set (String.prototype.trim and \s), so a name
-// HTML Clay accepts is one ClayJS accepts too.
+// Hyperclay Desktop accepts is one ClayJS accepts too.
 func isJSSpace(r rune) bool {
 	switch r {
 	case '\t', '\n', '\v', '\f', '\r', ' ',

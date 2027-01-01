@@ -57,7 +57,7 @@ func treeSums(t *testing.T, dirs ...string) map[string][32]byte {
 
 // TestMoveStatusShowsAndChangesNothing guards htmlclay move status: it names
 // every Hyperclay Local folder with what a move would do, asks for the sync key
-// a synced folder needs, and writes nothing and sends nothing to HTML Clay.
+// a synced folder needs, and writes nothing and sends nothing to Hyperclay Desktop.
 // Bug it catches: status saving the receipt, or reaching the running app.
 func TestMoveStatusShowsAndChangesNothing(t *testing.T) {
 	configDir, userData, plain, studio := fakeLocal(t)
@@ -82,7 +82,7 @@ func TestMoveStatusShowsAndChangesNothing(t *testing.T) {
 		}
 	}
 	if len(si.frames) != 0 {
-		t.Fatalf("status sent %q to HTML Clay", si.frames)
+		t.Fatalf("status sent %q to Hyperclay Desktop", si.frames)
 	}
 	after := treeSums(t, configDir, userData)
 	if fmt.Sprint(before) != fmt.Sprint(after) {
@@ -127,7 +127,7 @@ func TestMoveStatusSaysWhyItCannotRead(t *testing.T) {
 		}
 	}
 	if len(si.frames) != 0 {
-		t.Fatalf("unreadable settings sent %q to HTML Clay", si.frames)
+		t.Fatalf("unreadable settings sent %q to Hyperclay Desktop", si.frames)
 	}
 }
 

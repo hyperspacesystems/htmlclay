@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Installs HTML Clay on macOS or Linux for the person running it, with no sudo.
+# Installs Hyperclay Desktop on macOS or Linux for the person running it, with no sudo.
 #
 #   curl -fsSL https://htmlclay.com/install.sh | bash
 #   curl -fsSL https://htmlclay.com/install.sh | bash -s -- --dry-run
@@ -71,7 +71,7 @@ fetch_large() {
     || fail "Could not download $1 (the connection stalled or dropped). Nothing was installed."
 }
 
-# Whether this person's own HTML Clay is running, so the install can stop before downloading.
+# Whether this person's own Hyperclay Desktop is running, so the install can stop before downloading.
 running() {
   case "$1" in
     Darwin) pgrep -u "$(id -u)" -f "HTMLClay.app/Contents/MacOS/" >/dev/null 2>&1 ;;
@@ -92,7 +92,7 @@ main() {
   done
 
   # sudo would install for root and miss the person's own running copy.
-  [ -z "${SUDO_USER:-}" ] || fail "Run this without sudo: HTML Clay installs for your own account. Nothing was installed."
+  [ -z "${SUDO_USER:-}" ] || fail "Run this without sudo: Hyperclay Desktop installs for your own account. Nothing was installed."
   need curl
   local os arch file="" dest
   os="$(uname -s)"
@@ -102,7 +102,7 @@ main() {
   mount=""
   trap cleanup EXIT
 
-  say "Reading the latest HTML Clay release..."
+  say "Reading the latest Hyperclay Desktop release..."
   fetch "$base/htmlclay-release-info.json" "$tmp/release-info.json"
   fetch "$base/SHA256SUMS" "$tmp/SHA256SUMS"
   local version
@@ -119,15 +119,15 @@ main() {
       case "$arch" in
         x86_64|amd64) file="htmlclay-linux-amd64.tar.gz" ;;
         aarch64|arm64) file="htmlclay-linux-arm64.tar.gz" ;;
-        *) fail "HTML Clay has no Linux build for $arch. Nothing was installed." ;;
+        *) fail "Hyperclay Desktop has no Linux build for $arch. Nothing was installed." ;;
       esac
       release_value "$tmp/release-info.json" files | grep -qxF "$file" || file=""
       dest="${BIN_DIR:-$HOME/.local/bin}"
       case "$dest" in /*) ;; *) dest="$PWD/$dest" ;; esac
       ;;
-    *) fail "This script installs HTML Clay on macOS and Linux. On Windows, use https://htmlclay.com/install.ps1." ;;
+    *) fail "This script installs Hyperclay Desktop on macOS and Linux. On Windows, use https://htmlclay.com/install.ps1." ;;
   esac
-  [ -n "$file" ] || fail "The release has no HTML Clay file for this computer. Nothing was installed."
+  [ -n "$file" ] || fail "The release has no Hyperclay Desktop file for this computer. Nothing was installed."
 
   local listed summed actual
   listed="$(release_value "$tmp/release-info.json" "sha256:$file")"
@@ -137,17 +137,17 @@ main() {
   [ "$listed" = "$summed" ] || fail "The two checksum lists disagree. Nothing was installed."
 
   if [ "$dry_run" != 1 ] && running "$os"; then
-    fail "HTML Clay is open. Quit it from the menu bar or tray icon, then run this again. Nothing was installed."
+    fail "Hyperclay Desktop is open. Quit it from the menu bar or tray icon, then run this again. Nothing was installed."
   fi
 
-  say "Downloading HTML Clay $version ($file)..."
+  say "Downloading Hyperclay Desktop $version ($file)..."
   fetch_large "$base/$file" "$tmp/$file"
   actual="$(sha256_of "$tmp/$file")"
   [ "$actual" = "$listed" ] || fail "The checksum does not match. Nothing was installed."
   say "Checksum matches."
 
   if [ "$dry_run" = 1 ]; then
-    say "Dry run: would install HTML Clay $version to $dest."
+    say "Dry run: would install Hyperclay Desktop $version to $dest."
     return 0
   fi
 
@@ -169,13 +169,13 @@ install_macos() {
     || { mount=""; fail "Could not open the downloaded disk image. Nothing was installed."; }
   app="$mount/HTMLClay.app"
   [ -d "$app" ] || fail "The disk image holds no HTMLClay.app. Nothing was installed."
-  # Signed by HTML Clay's own Apple team, not just by someone Apple knows.
+  # Signed by Hyperclay Desktop's own Apple team, not just by someone Apple knows.
   /usr/bin/codesign --verify --deep --strict -R="anchor apple generic and certificate leaf[subject.OU] = \"$TEAM_ID\"" "$app" 2>/dev/null \
-    || fail "HTML Clay's signature does not check out. Nothing was installed."
+    || fail "Hyperclay Desktop's signature does not check out. Nothing was installed."
   /usr/sbin/spctl --assess --type execute "$app" 2>/dev/null \
-    || fail "macOS does not accept this copy of HTML Clay. Nothing was installed."
+    || fail "macOS does not accept this copy of Hyperclay Desktop. Nothing was installed."
   if running Darwin; then
-    fail "HTML Clay is open. Quit it from the menu bar, then run this again. Nothing was installed."
+    fail "Hyperclay Desktop is open. Quit it from the menu bar, then run this again. Nothing was installed."
   fi
   mkdir -p "$dest"
   local left
@@ -183,9 +183,9 @@ install_macos() {
     rm -rf "$left" 2>/dev/null || fail "Could not remove $left, left by an earlier install. Delete it in Finder, then run this again. Nothing was installed."
   done
   ditto "$app" "$dest/HTMLClay.app.installing" \
-    || { rm -rf "$dest/HTMLClay.app.installing" 2>/dev/null; fail "Could not copy HTML Clay into $dest. Nothing was installed."; }
+    || { rm -rf "$dest/HTMLClay.app.installing" 2>/dev/null; fail "Could not copy Hyperclay Desktop into $dest. Nothing was installed."; }
   # The installed copy moves aside in one step and comes back if the new one cannot take its
-  # place, so a refused or interrupted update never leaves the person without HTML Clay.
+  # place, so a refused or interrupted update never leaves the person without Hyperclay Desktop.
   if [ -e "$dest/HTMLClay.app" ] && ! mv "$dest/HTMLClay.app" "$dest/HTMLClay.app.previous"; then
     rm -rf "$dest/HTMLClay.app.installing"
     fail "Could not replace $dest/HTMLClay.app. Your installed copy is unchanged."
@@ -197,13 +197,13 @@ install_macos() {
   rm -rf "$dest/HTMLClay.app.previous" 2>/dev/null || true
   say "Installed to $dest/HTMLClay.app."
   /usr/bin/open "$dest/HTMLClay.app"
-  say "HTML Clay is starting."
+  say "Hyperclay Desktop is starting."
 }
 
 install_linux() {
   local tarball="$1" dest="$2" keep
   if running Linux; then
-    fail "HTML Clay is open. Quit it from the tray icon, then run this again. Nothing was installed."
+    fail "Hyperclay Desktop is open. Quit it from the tray icon, then run this again. Nothing was installed."
   fi
   # The tarball's own installer prints an uninstall command inside the folder it ran from, so it
   # runs from a folder that stays.
@@ -214,9 +214,9 @@ install_linux() {
   BIN_DIR="$dest" bash "$keep/install.sh"
   if [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then
     ("$dest/htmlclay" >/dev/null 2>&1 &)
-    say "HTML Clay is starting."
+    say "Hyperclay Desktop is starting."
   else
-    say "Start HTML Clay from your applications menu, or run: $dest/htmlclay"
+    say "Start Hyperclay Desktop from your applications menu, or run: $dest/htmlclay"
   fi
 }
 

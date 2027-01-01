@@ -33,7 +33,7 @@ func TestLaunchersInFindsRenamedLaunchers(t *testing.T) {
 	}
 	shortcut := func(id string) []byte {
 		t.Helper()
-		data, err := BuildLNK(LNKSpec{Target: `C:\HTML Clay\htmlclay.exe`, Arguments: "--app " + id, AppUserModel: WindowsAppID(id)})
+		data, err := BuildLNK(LNKSpec{Target: `C:\Hyperclay Desktop\htmlclay.exe`, Arguments: "--app " + id, AppUserModel: WindowsAppID(id)})
 		if err != nil {
 			t.Fatal(err)
 		}

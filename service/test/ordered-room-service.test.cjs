@@ -197,7 +197,7 @@ test('a served folder announces ordered-room and presence-editing', async (t) =>
   assert.ok(meta.body.extensions.includes('presence-editing'), meta.body.extensions.join(','));
 });
 
-// Bug: HTML Clay re-vendors a ClayJS whose sheet codec moved on while the service keeps an older
+// Bug: Hyperclay Desktop re-vendors a ClayJS whose sheet codec moved on while the service keeps an older
 // one, so every tab's join throws "sheet codec" and the sheet stops saving.
 test("the service's room host reads the sheet codec version of the ClayJS Go serves to pages", async () => {
   const { orderedRoomKit } = require('../local/trial/service.cjs');
@@ -240,7 +240,7 @@ test("a quit's flush while Go fails the final save saves the room, and the servi
 
 // Bug: Go refused the final save as `unconfirmed` (it was still checking the file after a service
 // restart), the host took the refusal for a moved file and dropped the save, and the edit stayed in
-// memory until HTML Clay quit.
+// memory until Hyperclay Desktop quit.
 test('a final save Go refuses for now is tried again until the edit reaches the file', async (t) => {
   const unconfirmed = { outcome: 'refused', reason: 'unconfirmed', refusal: { status: 503, code: 'unconfirmed', body: { reason: 'unconfirmed', retryable: true }, headers: { 'Retry-After': '1' } } };
   const { go, file, ana, ben } = await roomWithEdit(t, (body, n) => (body.kind === 'room-final' && n === 1 ? unconfirmed : null));
@@ -250,7 +250,7 @@ test('a final save Go refuses for now is tried again until the edit reaches the 
   assert.deepEqual(go.commits, ['room-establish', 'room-final', 'room-final']);
 });
 
-// Bug: HTML Clay quit ("Quit anyway") while a room held edits for a file another program had
+// Bug: Hyperclay Desktop quit ("Quit anyway") while a room held edits for a file another program had
 // deleted, and the edits were lost with no copy kept.
 test("a quit's flush that cannot save a room keeps its edits as a recovered copy", async (t) => {
   const { s, go, file } = await roomWithEdit(t);

@@ -1,4 +1,4 @@
-# Shared setup for the Linux checks. Every check runs HTML Clay as an ordinary user
+# Shared setup for the Linux checks. Every check runs Hyperclay Desktop as an ordinary user
 # inside a throwaway HOME, with xdg-open and notify-send replaced by stubs that
 # record what the app asked the desktop to do. Source this, do not run it.
 set -euo pipefail

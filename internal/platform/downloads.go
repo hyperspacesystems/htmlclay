@@ -23,13 +23,13 @@ const (
 	downloadsKeep    = 90 * 24 * time.Hour
 )
 
-// downloadsDepth is how many folders deep under Downloads HTML Clay notes HTML
+// downloadsDepth is how many folders deep under Downloads Hyperclay Desktop notes HTML
 // files: an app unpacked from an archive lands a folder or two down.
 const downloadsDepth = 3
 
-// downloadsTable is what HTML Clay noted in the Downloads folder on Linux: each
+// downloadsTable is what Hyperclay Desktop noted in the Downloads folder on Linux: each
 // HTML file by device and inode, with when it was first seen there, so a file
-// moved out of Downloads before HTML Clay ever opened it still counts as
+// moved out of Downloads before Hyperclay Desktop ever opened it still counts as
 // downloaded. Mark is the digest MarkDigest answers for it, made once at first
 // sight, so an edit in place or a save that keeps the mark keeps it.
 type downloadsTable struct {

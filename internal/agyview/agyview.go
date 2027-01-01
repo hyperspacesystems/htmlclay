@@ -19,7 +19,7 @@ var (
 // ErrTooBig is a folder past the copy's file or byte limit.
 var ErrTooBig = errors.New("agyview: the folder is too big to copy for agy")
 
-// dotName reports a name that starts with a dot, which HTML Clay keeps out of
+// dotName reports a name that starts with a dot, which Hyperclay Desktop keeps out of
 // the copy.
 func dotName(name string) bool { return strings.HasPrefix(name, ".") }
 
@@ -30,7 +30,7 @@ func dotName(name string) bool { return strings.HasPrefix(name, ".") }
 // in the view instead. Plain files are cloned where the volume can, else
 // copied. Links are copied as links: one out of the folder still points out
 // of agy's working folder and is refused, and one into a dot folder points
-// at nothing. Other entries, and files HTML Clay cannot read, are left out.
+// at nothing. Other entries, and files Hyperclay Desktop cannot read, are left out.
 func Build(ctx context.Context, folder, view string) error {
 	if err := os.MkdirAll(view, 0o700); err != nil {
 		return err

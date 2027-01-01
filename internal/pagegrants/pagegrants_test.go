@@ -115,7 +115,7 @@ func TestAFileItCannotReadIsNeverOverwritten(t *testing.T) {
 	}
 }
 
-// TestNoteRunMarksOutsideEditsAndNoticesNewProgramsOnce tells HTML Clay's own
+// TestNoteRunMarksOutsideEditsAndNoticesNewProgramsOnce tells Hyperclay Desktop's own
 // writes from outside ones, and notices each new program once.
 // Bug: an own write counted as an outside edit, or the notice repeating.
 func TestNoteRunMarksOutsideEditsAndNoticesNewProgramsOnce(t *testing.T) {
@@ -132,7 +132,7 @@ func TestNoteRunMarksOutsideEditsAndNoticesNewProgramsOnce(t *testing.T) {
 		why           string
 	}{
 		{"npm", "c1", false, false, "first sight of the code"},
-		{"node", "c2", true, false, "HTML Clay wrote the change"},
+		{"node", "c2", true, false, "Hyperclay Desktop wrote the change"},
 		{"git", "c3", false, true, "outside edit, new program"},
 		{"git", "c3", false, false, "ran before"},
 		{"make", "c3", false, true, "still edited, new program"},
@@ -188,7 +188,7 @@ func TestDeleteRemovesOnlyThatPage(t *testing.T) {
 	}
 }
 
-// TestRebindFollowsHTMLClaysOwnRename keeps the answer with a page HTML Clay
+// TestRebindFollowsHTMLClaysOwnRename keeps the answer with a page Hyperclay Desktop
 // renames, and with the pages of a folder it renames. Bug: a renamed page
 // asking again while Settings lists a file that is gone.
 func TestRebindFollowsHTMLClaysOwnRename(t *testing.T) {

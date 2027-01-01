@@ -266,7 +266,7 @@ func TestStaticReferencesKeepsCommasInsideSrcsetURLs(t *testing.T) {
 	}
 }
 
-// HTML Clay often starts at login before the network is up. A file whose references
+// Hyperclay Desktop often starts at login before the network is up. A file whose references
 // could not be fetched then must be tried again on a later pass.
 // Catches: every five minutes the app walks through every file of a large folder in which nothing changed; or a page that
 // could not be warmed is forgotten because its folder did not change.
@@ -316,7 +316,7 @@ func TestAFolderWhoseListStandsIsNotWalked(t *testing.T) {
 	}
 }
 
-// Somebody with 10,000 pages starts HTML Clay every morning. Catches: a start reads every page again; a page that
+// Somebody with 10,000 pages starts Hyperclay Desktop every morning. Catches: a start reads every page again; a page that
 // changed while the app was off is not read; a copy that is gone is not fetched again; or clearing the copies leaves the
 // list of pages behind.
 func TestAStartReadsOnlyThePagesThatChanged(t *testing.T) {
@@ -384,7 +384,7 @@ func TestAStartReadsOnlyThePagesThatChanged(t *testing.T) {
 	}
 }
 
-// A page in the folder is a link to a file somewhere else, which somebody edits while HTML Clay is off. Catches: the
+// A page in the folder is a link to a file somewhere else, which somebody edits while Hyperclay Desktop is off. Catches: the
 // link's own size and time are taken for the page's, so its new script is never copied.
 func TestAPageBehindALinkIsReadAgainWhenItChanges(t *testing.T) {
 	cdn := newStandInCDN(t, map[string]struct{ kind, body string }{
@@ -416,8 +416,8 @@ func TestAPageBehindALinkIsReadAgainWhenItChanges(t *testing.T) {
 	}
 }
 
-// Somebody clears the offline copies while HTML Clay looks through the folders. Catches: that look then marks every page
-// as done, so nothing is copied again until HTML Clay starts again.
+// Somebody clears the offline copies while Hyperclay Desktop looks through the folders. Catches: that look then marks every page
+// as done, so nothing is copied again until Hyperclay Desktop starts again.
 func TestCopiesClearedDuringAPassAreFetchedAgain(t *testing.T) {
 	cdn := newStandInCDN(t, map[string]struct{ kind, body string }{"/lib/a.js": {"text/javascript", "window.a=1"}})
 	dir := t.TempDir()

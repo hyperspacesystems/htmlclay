@@ -112,7 +112,7 @@ type Gate struct {
 //   - On an app from elsewhere (or in a shared folder), a power question whose
 //     window loaded older code than the file holds reloads first so the prompt
 //     never describes stale code, and so does full access or a kept folder
-//     while the file holds code the person never accepted and HTML Clay never
+//     while the file holds code the person never accepted and Hyperclay Desktop never
 //     heard written: the reloaded window asks about it.
 func Judge(in Input, current string) Gate {
 	v := Decide(in)

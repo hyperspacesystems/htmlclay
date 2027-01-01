@@ -60,7 +60,7 @@ func (p *pageScripts) gate(ctx context.Context, page pagecall.Ref, path string, 
 		return "", "io_error", fmt.Sprintf(pageGrantsUnreadableText, p.grants.Path())
 	}
 	// An installed app runs commands through its own window and grant, never
-	// through a tab's (D10), on whichever route its page reached HTML Clay.
+	// through a tab's (D10), on whichever route its page reached Hyperclay Desktop.
 	if _, ok := p.a.installedAppAtPath(path); ok {
 		return "", "invalid", pageInstalledAppText
 	}
@@ -151,7 +151,7 @@ func (p *pageScripts) gate(ctx context.Context, page pagecall.Ref, path string, 
 	return p.admit(ctx, page, path, row)
 }
 
-// pathRefreshEvery is how often a missing program may make HTML Clay start the
+// pathRefreshEvery is how often a missing program may make Hyperclay Desktop start the
 // person's login shell to read their PATH again, so a page that keeps calling a
 // program this computer lacks does not keep it busy.
 const pathRefreshEvery = 5 * time.Second
@@ -177,7 +177,7 @@ func (p *pageScripts) admit(ctx context.Context, page pagecall.Ref, path string,
 	return row.ID, "", ""
 }
 
-// standing is what HTML Clay knows about a page before it asks.
+// standing is what Hyperclay Desktop knows about a page before it asks.
 type standing struct {
 	row      pagegrants.Row
 	answered bool
@@ -282,7 +282,7 @@ func (r runCall) judged() (command []string, anyOnly bool) {
 	return r.command(), oneCommand(r) == nil
 }
 
-// inlineCode is every shell and interpreter HTML Clay knows, with the options
+// inlineCode is every shell and interpreter Hyperclay Desktop knows, with the options
 // that give one its code on the command line.
 var inlineCode = map[string][]string{
 	"sh": {"-c"}, "bash": {"-c"}, "zsh": {"-c"}, "dash": {"-c"}, "ksh": {"-c"}, "fish": {"-c"}, "csh": {"-c"}, "tcsh": {"-c"},

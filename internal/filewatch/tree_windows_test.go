@@ -68,7 +68,7 @@ func shortPath(t *testing.T, path string) string {
 
 // Somebody edits a page and a neighbour of the served folder changes too. Catches: a report leads to the wrong folder or to
 // none because the program wrote through capitals or through short names; the bytes of an online-only page that arrive go
-// unnoticed; and what happens outside the served folder wakes HTML Clay.
+// unnoticed; and what happens outside the served folder wakes Hyperclay Desktop.
 func TestTreeNamesTheFolder(t *testing.T) {
 	above := filepath.Join(t.TempDir(), "My web pages")
 	root := filepath.Join(above, "The first site")
@@ -205,7 +205,7 @@ func TestTreeWhoseDriveStopsReporting(t *testing.T) {
 }
 
 // Catches: a report about a folder that is reached through a junction or another drive letter never comes, and it is relied
-// on; or HTML Clay keeps a drive open that somebody wants to eject. HTMLCLAY_OTHER_DRIVES names folders on such drives.
+// on; or Hyperclay Desktop keeps a drive open that somebody wants to eject. HTMLCLAY_OTHER_DRIVES names folders on such drives.
 func TestFoldersWithoutReports(t *testing.T) {
 	real := t.TempDir()
 	put(t, real, "site", "page.html")

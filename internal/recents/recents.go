@@ -1,4 +1,4 @@
-// Package recents keeps HTML Clay's own list of recently opened documents. It is
+// Package recents keeps Hyperclay Desktop's own list of recently opened documents. It is
 // history, not capability: a row says a document was opened and never grants it
 // anything, and nothing is reopened at start. The record lives in its own file in
 // the config folder, never inside a person's document or folder, so no mark is ever

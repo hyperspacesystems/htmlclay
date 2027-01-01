@@ -110,7 +110,7 @@ func TestRealLauncherOpensItsDocument(t *testing.T) {
 }
 
 // loaderTestHost is what a real launcher test needs to open a window through
-// the loader: the built loader as the template, and a stand-in HTML Clay that
+// the loader: the built loader as the template, and a stand-in Hyperclay Desktop that
 // Launch Services knows, holding the built window library signed as a release
 // signs it. It skips unless HTMLFILEAPPS_LAUNCHER names the built loader (swift
 // build --product HTMLFileAppLoader, in macos), HTMLFILEAPPS_WINDOW_LIBRARY the
@@ -122,7 +122,7 @@ func loaderTestHost(t *testing.T) (string, LauncherInfo) {
 	if template == "" || library == "" || identity == "" {
 		t.Skip("set HTMLFILEAPPS_LAUNCHER, HTMLFILEAPPS_WINDOW_LIBRARY and HTMLFILEAPP_TEST_SIGN_IDENTITY to the built loader, the built window library and a Developer ID")
 	}
-	host := filepath.Join(t.TempDir(), "HTML Clay Test Host.app")
+	host := filepath.Join(t.TempDir(), "Hyperclay Desktop Test Host.app")
 	frameworks := filepath.Join(host, "Contents", "Frameworks")
 	if err := os.MkdirAll(frameworks, 0o755); err != nil {
 		t.Fatal(err)

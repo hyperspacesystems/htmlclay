@@ -30,11 +30,11 @@ const (
 	DefaultFolderManyText      = "Access is off in this folder while it holds %d downloaded HTML files. Move them out, or keep the page in another folder."
 	DefaultFolderTooBigText    = "This folder is too big to check for downloaded HTML files, so its pages can't use this capability. Move the page to a smaller folder."
 	DefaultFolderRefusedText   = "Access is off in this folder while it holds a downloaded HTML file you did not confirm as yours."
-	DefaultFolderCannotAskText = "Access is off in this folder while it holds %s, a downloaded file HTML Clay cannot ask you about. Move it out of the folder to continue here."
+	DefaultFolderCannotAskText = "Access is off in this folder while it holds %s, a downloaded file Hyperclay Desktop cannot ask you about. Move it out of the folder to continue here."
 	DefaultFolderAppText       = "Access is off in this folder while it holds %s, an app you installed from elsewhere. Move it out of the folder to continue here."
-	DefaultSharedFolderText    = "Access is off for pages in this folder while HTML Clay asks before new code here runs, because someone else can change the files. Turn that off in Settings › Folders to continue."
+	DefaultSharedFolderText    = "Access is off for pages in this folder while Hyperclay Desktop asks before new code here runs, because someone else can change the files. Turn that off in Settings › Folders to continue."
 	DefaultInstalledAppText    = "This HTML file is an installed app, so it runs only through its own app rules."
-	DefaultUnpinnedText        = "This page loads %s from another site in a way HTML Clay cannot keep a copy of. Load it with a plain script tag from an https address, or save it beside the page."
+	DefaultUnpinnedText        = "This page loads %s from another site in a way Hyperclay Desktop cannot keep a copy of. Load it with a plain script tag from an https address, or save it beside the page."
 )
 
 // Need declares the admission checks required by one browser-tab capability.
@@ -301,7 +301,7 @@ func (g *Gate) Check(ctx context.Context, page pagecall.Ref, need Need) (Result,
 	return res, "", ""
 }
 
-// CheckPinned refuses a page with an outside script HTML Clay cannot keep a
+// CheckPinned refuses a page with an outside script Hyperclay Desktop cannot keep a
 // copy of. When fetch is true, allowed copies are fetched and cached.
 func (g *Gate) CheckPinned(ctx context.Context, page pagecall.Ref, path string, fetch bool, customText string) (string, string) {
 	path = g.canonical(path)

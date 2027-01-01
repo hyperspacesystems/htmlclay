@@ -2,7 +2,7 @@
 // `service/sync.cjs:340-346`) neither disables/stops sessions belonging to a previous
 // `ActorID` nor calls `manager.adoptKey()` on running `SyncEngine` instances:
 //   1) Cross-account security/privacy leak: when `@alex` connects his API key on a
-//      machine where `@maya` was connected, HTML Clay shows `connected: true, username: "alex"`,
+//      machine where `@maya` was connected, Hyperclay Desktop shows `connected: true, username: "alex"`,
 //      yet Maya's SyncEngine stays live in memory holding Maya's API key — uploading local
 //      edits to Maya's hyperclay.com account and downloading Maya's new private files!
 //   2) Broken key rotation for the same account: when `@maya` connects a new key `keyMayaNew`
@@ -196,7 +196,7 @@ try {
   signedInUser = connectedAsAlex.username;
   alexConnected = true;
 
-  // Local edit inside maya2 while HTML Clay says Connected as @alex:
+  // Local edit inside maya2 while Hyperclay Desktop says Connected as @alex:
   const row2 = (await d2.send('snapshot')).folders.find((f) => f.fullPath === folder2 || f.path === folder2);
   const served2 = new URL(row2.url);
   await save({ port: Number(served2.port), host: served2.host, doc: 'secret.html', body: page('secret.html', 'LEAKED-WHILE-ALEX-CONNECTED') });

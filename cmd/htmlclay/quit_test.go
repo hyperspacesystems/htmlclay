@@ -368,7 +368,7 @@ func TestUntrustForgetsItsTabsReports(t *testing.T) {
 	}
 }
 
-// Quitting HTML Clay saves open app windows first and forgets what they
+// Quitting Hyperclay Desktop saves open app windows first and forgets what they
 // reported, but a browser tab of the same file keeps its unsaved report, so
 // Quit still asks about it. Bug that fails it: forgetting every tab's report
 // for the file.

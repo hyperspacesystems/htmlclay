@@ -364,8 +364,8 @@ func TestAskReadsAPickedFolderThroughAITools(t *testing.T) {
 		t.Fatalf("activity = %+v, want the newest ai record rooted at the folder", records)
 	}
 
-	// The picked folder replaced by a link to the folder that holds HTML
-	// Clay's config: the agent would follow it, so the ask is refused.
+	// The picked folder replaced by a link to the folder that holds Hyperclay
+	// Desktop's config: the agent would follow it, so the ask is refused.
 	if err := os.Remove(folder); err != nil {
 		t.Fatal(err)
 	}
@@ -380,7 +380,7 @@ func TestAskReadsAPickedFolderThroughAITools(t *testing.T) {
 }
 
 // TestAFolderAskNeverCoversHTMLClaysConfig: with full access, a folder ask on a
-// folder that holds HTML Clay's own config folder is refused, while another
+// folder that holds Hyperclay Desktop's own config folder is refused, while another
 // folder still works. Bug that fails it: the agent reading the sync key and
 // grants through a parent folder that file calls would refuse.
 func TestAFolderAskNeverCoversHTMLClaysConfig(t *testing.T) {
@@ -499,8 +499,8 @@ func TestEngineTooLongReachesThePageAsTooLarge(t *testing.T) {
 }
 
 // TestAskSendsUpToFourMiB: a 3 MiB prompt, a 900 KiB picked file and the app's
-// own 100 KiB file go to the engine whole, because the sizes only guard HTML
-// Clay's memory, while one byte past 4 MiB is refused before any question or
+// own 100 KiB file go to the engine whole, because the sizes only guard Hyperclay
+// Desktop's memory, while one byte past 4 MiB is refused before any question or
 // engine. Guards: the new total. Bug that fails it: a leftover 256 KiB or 1 MiB
 // check.
 func TestAskSendsUpToFourMiB(t *testing.T) {
@@ -818,7 +818,7 @@ func TestAskPastTheHourlyLimitAsksThePerson(t *testing.T) {
 }
 
 // TestAFolderAskPassesTheWorkerStarter: a folder ask's job carries the app's
-// own worker as its starter, so the agent never runs in HTML Clay's process.
+// own worker as its starter, so the agent never runs in Hyperclay Desktop's process.
 // Guards: the app path. Bug that fails it: the job built without Start.
 func TestAFolderAskPassesTheWorkerStarter(t *testing.T) {
 	t.Setenv("MOCK_MODEL", "1")

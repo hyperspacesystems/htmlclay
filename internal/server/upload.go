@@ -192,7 +192,7 @@ func splitUploadName(filename string) (stem, ext string) {
 }
 
 // uploadHashMin is how many hex characters of the keyed digest the shortest
-// candidate name carries. 32 is 128 bits: every HTML Clay site can read the
+// candidate name carries. 32 is 128 bits: every Hyperclay Desktop site can read the
 // library by path, so a name must not be guessable from the document's own name,
 // which is the only other thing an attacker knows. Same bytes still converge on
 // one file; a real prefix collision lengthens the tail, up to the whole digest.
@@ -309,7 +309,7 @@ func (s *Server) uploadKeyBytes() ([]byte, error) {
 
 // uploadDigest is the hex HMAC-SHA256 of a file's bytes under the library key,
 // scoped to the folder the file is stored in. Keyed, not a bare content hash: the
-// hash of a short text or a known image is something any page on any HTML Clay
+// hash of a short text or a known image is something any page on any Hyperclay Desktop
 // port can compute, and a name it can compute is a name it can probe for.
 //
 // The folder is inside the digest so that a name learned in one document's folder

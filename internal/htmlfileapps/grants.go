@@ -46,7 +46,7 @@ const KeyClipboardRead = "clipboard-read"
 
 // PowerCommand is the grant key of an answer about one exact command line: the
 // row's Command started in its Dir, with CommandScope of both as its Scope. It
-// is a power of its own, so an HTML Clay from before it keeps the row and lets
+// is a power of its own, so a Hyperclay Desktop from before it keeps the row and lets
 // nothing run on it.
 const PowerCommand = "command"
 
@@ -166,7 +166,7 @@ func OpenGrants(configDir string) (*Grants, error) {
 
 // openGrants is OpenGrants that, at a later start, also migrates the rows of
 // readded, the apps the store took from installed.json at this start (apps an
-// older HTML Clay installed after a downgrade), when they hold no row yet; an
+// older Hyperclay Desktop installed after a downgrade), when they hold no row yet; an
 // app whose rows the person revoked holds a record already, so its old rows
 // never come back.
 func openGrants(configDir string, readded []string) (*Grants, error) {
@@ -527,7 +527,7 @@ type Input struct {
 	AnyOnly  bool
 	Rows     []Grant
 	Declared []string // the declaration's powers, re-read on every disk change
-	Unpinned []string // UnpinnedV2 of this window load, less siblings and HTML Clay's copies
+	Unpinned []string // UnpinnedV2 of this window load, less siblings and Hyperclay Desktop's copies
 	Code     string   // the version 2 hash of the code this window loaded
 	Shared   bool     // the folder's shared switch is on (C8)
 	Danger   bool     // the danger switch (A1); false until it lands
@@ -650,7 +650,7 @@ func Decide(in Input) Verdict {
 	}
 	// 5. full-access or a kept folder on a checked app while Pending code waits
 	// for an answer, or while the window runs code it never accepted (a write
-	// HTML Clay did not hear).
+	// Hyperclay Desktop did not hear).
 	if codeGated(power, in.Scope) && in.Checked() &&
 		(NeedsAnswer(in.Rec) || in.Code != "" && !slices.Contains(in.Rec.Code.Accepted, in.Code)) {
 		return Verdict{Kind: AskCodeChange}

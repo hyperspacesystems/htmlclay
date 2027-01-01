@@ -209,7 +209,7 @@ func (a *app) buildSite(anchor, key string, trusted bool) *site {
 	sessions.SetOnChange(a.keptTokensChanged)
 	if key != anchor {
 		sessions.SetFileOnly()
-		// A loose file on its own site reaches only itself unless HTML Clay
+		// A loose file on its own site reaches only itself unless Hyperclay Desktop
 		// created the file.
 		sessions.SetStranger(func(p string) bool { return !a.madeByHTMLClay(p) })
 	}
@@ -347,7 +347,7 @@ func (a *app) onSharedTrustedAddress(absPath string) bool {
 	return ok && canonicalPath(anchor) != canonicalPath(a.rt.home) && !a.ownOrigin(absPath)
 }
 
-// stranger reports a document HTML Clay knows came from someone else, a
+// stranger reports a document Hyperclay Desktop knows came from someone else, a
 // download or one whose signature does not count, that nobody has vouched for
 // since. Its page runs only on an origin of its own, and another site serves
 // it sandboxed (Hooks.Stranger).
@@ -397,7 +397,7 @@ func (a *app) fromStranger(absPath string, v tier.Verdict) bool {
 	case tier.ReasonDownloaded, tier.ReasonBrokenSignature:
 		return true
 	case tier.ReasonUnreadable:
-		// A downloaded page HTML Clay cannot read (too big, or text it cannot
+		// A downloaded page Hyperclay Desktop cannot read (too big, or text it cannot
 		// decode) still runs in a browser, and nothing vouches for it.
 		return !a.madeByHTMLClay(absPath) && platform.Downloaded(absPath)
 	}

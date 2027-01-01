@@ -710,7 +710,7 @@ func TestStopTrustingEndsAGrantSpelledByThePage(t *testing.T) {
 	}
 }
 
-// A page that needs the warning after a restart (here HTML Clay now knows it
+// A page that needs the warning after a restart (here Hyperclay Desktop now knows it
 // was downloaded) gets its tab back but not its read grant: a page nobody
 // vouches for never widens what it can read, so its next read asks again.
 func TestKeptReadGrantStaysBehindForAPageNobodyVouchesFor(t *testing.T) {

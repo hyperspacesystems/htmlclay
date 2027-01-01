@@ -286,7 +286,7 @@ async function samePath(world, { marked, gapMs = 0, watchMs = 20000 }) {
   console.log(`${name}: with the copy at the folder's path and no click the row reads state=${row.state} sync=${row.sync?.state} pause=${world.pausedReason()}`);
   console.log(`${name}: writes the server received with no click: ${serverWrites(world, from).join(', ') || 'none'}`);
   if (lostOnServer(world, since).length > 0) {
-    return report(world, since, "an older copy was put back at the folder's own path while the app ran, with no click in HTML Clay");
+    return report(world, since, "an older copy was put back at the folder's own path while the app ran, with no click in Hyperclay Desktop");
   }
 
   const plain = await world.send('folder.relink', { id: world.rowId, path: folder });

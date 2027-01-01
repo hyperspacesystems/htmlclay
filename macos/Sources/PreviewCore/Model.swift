@@ -331,7 +331,7 @@ public struct Program: Codable, Equatable, Identifiable, Sendable {
     public var allowedDocuments: [String]
     public var allTrustedFolders: Bool
     public var removedDocuments: [String]
-    /// One of the programs HTML Clay ships rather than one somebody added.
+    /// One of the programs Hyperclay Desktop ships rather than one somebody added.
     public var isBuiltin: Bool
     /// Whether a built-in program is switched on. Built-in programs start off.
     public var isOn: Bool
@@ -344,7 +344,7 @@ public struct Program: Codable, Equatable, Identifiable, Sendable {
 
 /// The person's AI read of an HTML file from elsewhere, on its install
 /// question: advice that grants and refuses nothing. Findings are only
-/// problems HTML Clay confirmed; the sheet words each in its own sentence.
+/// problems Hyperclay Desktop confirmed; the sheet words each in its own sentence.
 /// `engine` names the AI tool that read the file, so a line can say which one.
 public struct AIRead: Codable, Equatable, Sendable {
     public var state: String
@@ -655,7 +655,7 @@ public struct PreferenceState: Codable, Equatable, Sendable {
     public var aiEditTools: [AIEditTool]
     /// Shows Install as app in document menus. On by default; off only hides the item.
     public var htmlFileApps: Bool
-    /// Whether HTML Clay keeps offline copies of the files HTML files load.
+    /// Whether Hyperclay Desktop keeps offline copies of the files HTML files load.
     public var offlineCopies: Bool
     /// What offline copies keep while they are on.
     public var offlinePolicy: OfflinePolicy
@@ -850,7 +850,7 @@ public struct RunningItem: Codable, Equatable, Identifiable, Sendable {
     }
 }
 
-/// A page HTML Clay serves in a browser tab that the person answered about
+/// A page Hyperclay Desktop serves in a browser tab that the person answered about
 /// running commands, for Settings, Apps.
 public struct PageGrant: Codable, Equatable, Identifiable, Sendable {
     public var id: String
@@ -971,7 +971,7 @@ public struct HostSnapshot: Codable, Equatable, Sendable {
     public var moveBlockers: MoveBlockers
     /// Only the preview's SampleHost sets this: a host snapshot is never sample data.
     public var isSample: Bool
-    /// How many edits HTML Clay saved aside; the menu and the panel hide the row at 0.
+    /// How many edits Hyperclay Desktop saved aside; the menu and the panel hide the row at 0.
     public var recoveredChanges: Int
     /// Settings, Folders: the read permissions list, hidden when empty.
     public var readAccess: [ReadAccess]

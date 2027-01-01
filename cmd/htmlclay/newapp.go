@@ -24,7 +24,7 @@ import (
 )
 
 // New App (01-design.md, "Making a new app"): the panel's card takes one
-// sentence, the person's own AI engine writes an HTML file, and HTML Clay
+// sentence, the person's own AI engine writes an HTML file, and Hyperclay Desktop
 // saves it in the folder the person chose as theirs, pins any outside script, and offers
 // Install.
 const (
@@ -45,13 +45,13 @@ type newAppRun struct {
 
 // newAppSystem is the system prompt New App sends the person's engine. It is
 // not copy a person reads. It follows the ClayJS guide's save model (the
-// saved HTML is the record), so the file saves itself in HTML Clay.
-const newAppSystem = `You write one complete HTML file that works as a small app, from the person's one-sentence description. HTML Clay saves your answer as an HTML file on {computer} and offers to install it as {app}.
+// saved HTML is the record), so the file saves itself in Hyperclay Desktop.
+const newAppSystem = `You write one complete HTML file that works as a small app, from the person's one-sentence description. Hyperclay Desktop saves your answer as an HTML file on {computer} and offers to install it as {app}.
 
 Answer with the HTML file only. Start with <!DOCTYPE html> and end with </html>. No Markdown fences and no words before or after it.
 
 The file:
-- Starts with <html lang="en" autosave opens-in="edit"> so HTML Clay saves it by itself and the person can change it right away.
+- Starts with <html lang="en" autosave opens-in="edit"> so Hyperclay Desktop saves it by itself and the person can change it right away.
 - Loads ClayJS in <head> with exactly <script src="https://clayjs.com/v1/clay.js"></script> and loads nothing else from outside: no other scripts, stylesheets, fonts or images. All CSS goes in one <style> element and all other JavaScript in inline <script> elements.
 - Has a <title> that names the app in two or three words.
 - Keeps every piece of the person's data in the page itself, because the saved HTML is the record: text in elements, settings in attributes, and form controls marked with the persist attribute. Each repeated item gets a data-id. Never keep data in localStorage, IndexedDB or cookies.
@@ -166,7 +166,7 @@ func (a *app) newAppFacts() *appcore.NewAppRun {
 }
 
 // makeNewApp writes, saves and offers the new app. A failure the person did
-// not cause shows HTML Clay's notification; a Stop shows nothing.
+// not cause shows Hyperclay Desktop's notification; a Stop shows nothing.
 func (a *app) makeNewApp(ctx context.Context, run *newAppRun) {
 	def, engines := a.rt.cfg.AIEditEngines()
 	result, err := askAIWith(ctx, aiedit.AskRequest{System: newAppSystemFor(runtime.GOOS), Prompt: run.sentence},
@@ -275,7 +275,7 @@ func pinNewAppScripts(ctx context.Context, doc []byte) []byte {
 }
 
 // saveNewApp writes the new file to a free name in dir and records it as the
-// person's own, because HTML Clay wrote it for them.
+// person's own, because Hyperclay Desktop wrote it for them.
 func (a *app) saveNewApp(doc []byte, dir string) (string, error) {
 	path, err := createFreeDocument(dir, numberedName(newAppSlug(documentTitle(doc)), "-", ".htmlclay"), doc)
 	if err != nil {
@@ -288,8 +288,8 @@ func (a *app) saveNewApp(doc []byte, dir string) (string, error) {
 }
 
 // newAppDir is the folder New App saves in: the one the person chose, else the
-// workspace folder HTML Clay made, as the dashboard's Choose a location
-// starts. It must be a folder inside home, where HTML Clay can open what it
+// workspace folder Hyperclay Desktop made, as the dashboard's Choose a location
+// starts. It must be a folder inside home, where Hyperclay Desktop can open what it
 // writes. ~/htmlclay itself is no longer a default (David, 2026-11-30).
 func (a *app) newAppDir(folder string) (string, *appcore.Refusal) {
 	if folder == "" {

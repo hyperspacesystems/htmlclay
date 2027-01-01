@@ -44,7 +44,7 @@
     };
 
     var downloadHint = {
-      mac: "Open the download, drag HTML Clay to Applications, then open it.",
+      mac: "Open the download, drag Hyperclay Desktop to Applications, then open it.",
       windows: "Unzip the download, then open htmlclay.exe inside it.",
       linux: "Unpack the download, then run htmlclay from the folder inside it."
     };
@@ -72,7 +72,7 @@
       } else {
         btn.href = fallbackHref;
         btn.removeAttribute("download");
-        label.textContent = "Download HTML Clay";
+        label.textContent = "Download Hyperclay Desktop";
         if (sub) {
           sub.innerHTML = '<a href="/download/">All platforms &amp; SHA-256 checksums</a>';
         }
@@ -195,10 +195,10 @@
       title: "General: Startup, .htmlclay file opening & appearance",
       bullets: [
         "Open your local browser dashboard at <code>htmlclay.localhost:1212</code> or revisit the Welcome guide anytime.",
-        "Start HTML Clay automatically at login and double-click <code>.htmlclay</code> files to open them, leaving your default <code>.html</code> browser untouched (with HTML Clay ready in Open With).",
+        "Start Hyperclay Desktop automatically at login and double-click <code>.htmlclay</code> files to open them, leaving your default <code>.html</code> browser untouched (with Hyperclay Desktop ready in Open With).",
         "Set an optional author name for HTML files and choose System, Light, or Dark appearance."
       ],
-      alt: "HTML Clay General settings pane showing local dashboard link, Welcome window button, Open at login toggle, .htmlclay file association toggle, optional author name, and System/Light/Dark appearance.",
+      alt: "Hyperclay Desktop General settings pane showing local dashboard link, Welcome window button, Open at login toggle, .htmlclay file association toggle, optional author name, and System/Light/Dark appearance.",
       badgesHtml:
         '<span class="filechip">htmlclay.localhost:1212</span><span class="filechip">.htmlclay &amp; Open With .html</span>'
     },
@@ -210,7 +210,7 @@
         "Choose your preferred CLI tool, model, and reasoning effort across Claude, Codex, Gemini (<code>agy</code>), or any custom command.",
         "Sends only the selected HTML and your instruction with tool execution locked off, so you can keep or revert inline."
       ],
-      alt: "HTML Clay AI Editing settings pane showing Enable AI editing toggle and model plus effort pickers for Claude, Codex, Gemini (agy), and a custom CLI command.",
+      alt: "Hyperclay Desktop AI Editing settings pane showing Enable AI editing toggle and model plus effort pickers for Claude, Codex, Gemini (agy), and a custom CLI command.",
       badgesHtml:
         '<span class="kiln-pill kiln-pill-amber">\u2318J inline AI</span><span class="filechip">Claude \u00b7 Codex \u00b7 Gemini</span>'
     },
@@ -222,7 +222,7 @@
         "<strong>Served:</strong> gives a project folder its own local web address so pages can share images, scripts, and links.",
         "<strong>Synced:</strong> mirrors chosen served folders live with your personal or team Hyperclay workspace."
       ],
-      alt: "HTML Clay Folders settings pane showing local Notes and prototypes folders alongside synced Hyperclay team folders with Trusted, Served, and Synced pills plus Open in Dashboard, Open in Finder, and More controls.",
+      alt: "Hyperclay Desktop Folders settings pane showing local Notes and prototypes folders alongside synced Hyperclay team folders with Trusted, Served, and Synced pills plus Open in Dashboard, Open in Finder, and More controls.",
       badgesHtml:
         '<span class="kiln-pill kiln-pill-trusted">Trusted</span>' +
         '<span class="kiln-pill kiln-pill-served">Served</span>' +
@@ -236,7 +236,7 @@
         "Inspect the exact file path on disk, try built-in search or image helper examples, and pin binary identity against swaps.",
         "Review which files have permission for each program and revoke access in one click anytime."
       ],
-      alt: "HTML Clay Programs settings pane showing a waiting request from todo.htmlclay for todo-search and per-file access rules.",
+      alt: "Hyperclay Desktop Programs settings pane showing a waiting request from todo.htmlclay for todo-search and per-file access rules.",
       badgesHtml:
         '<span class="kiln-pill kiln-pill-amber">Per-file consent</span><span class="filechip">Pinned binary identity</span>'
     },
@@ -248,7 +248,7 @@
         "Connect a Hyperclay sync key whenever you want cloud backups, live web hosting, or shared team folders.",
         "Pause or resume syncing in one click and settle two-way edit conflicts cleanly in the dashboard."
       ],
-      alt: "HTML Clay Sync settings pane showing connected Hyperclay account, pause syncing control, and per-folder sync status.",
+      alt: "Hyperclay Desktop Sync settings pane showing connected Hyperclay account, pause syncing control, and per-folder sync status.",
       badgesHtml:
         '<span class="kiln-pill kiln-pill-synced">Live Hyperclay sync</span>'
     },
@@ -260,7 +260,7 @@
         "Choose automatic background updates or check manually whenever you prefer.",
         "Finishes active saves before restarting and reopens every open HTML file right where you left off."
       ],
-      alt: "HTML Clay Updates settings pane showing current version status, Check now button, and Update automatically toggle.",
+      alt: "Hyperclay Desktop Updates settings pane showing current version status, Check now button, and Update automatically toggle.",
       badgesHtml:
         '<span class="kiln-pill kiln-pill-synced">Signed update feed</span>'
     },
@@ -272,7 +272,7 @@
         "Check folder service health and reveal stored version history or uploaded assets directly in Finder.",
         "Open plain-text app and sync logs in one click whenever you want to inspect what ran."
       ],
-      alt: "HTML Clay Advanced settings pane showing port 1212, running folder service, Finder buttons for versions and uploads storage, and log viewers.",
+      alt: "Hyperclay Desktop Advanced settings pane showing port 1212, running folder service, Finder buttons for versions and uploads storage, and log viewers.",
       badgesHtml:
         '<span class="filechip">Port 1212</span><span class="filechip">Show in Finder</span>'
     }

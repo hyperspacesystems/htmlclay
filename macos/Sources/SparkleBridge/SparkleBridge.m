@@ -121,7 +121,7 @@ static void hcSend(HCSparkleBridge *bridge, HCSparkleEvent event, NSString *text
     if ([error.domain isEqualToString:@"SUSparkleErrorDomain"] && error.code == hcSUInstallationCanceledError) {
         return;
     }
-    // No newer version, or only one HTML Clay refuses because it failed to
+    // No newer version, or only one Hyperclay Desktop refuses because it failed to
     // start before (shouldProceedWithUpdate): either way this is the newest
     // version that runs, which is not a failed check.
     if (([error.domain isEqualToString:@"SUSparkleErrorDomain"] && error.code == hcSUNoUpdateError)

@@ -4,7 +4,7 @@
 // scripts that are not JSON data (program and instruction tags included),
 // event handler and framework attributes, script URLs, srcdoc, and the tags
 // that load or frame other content. Everything else is data, and editing data
-// never changes the hash. HTML Clay's trust list and the ecosystem signature
+// never changes the hash. Hyperclay Desktop's trust list and the ecosystem signature
 // both key on the version 1 hash, pinned by the vectors in testdata/vectors.json.
 // Installed apps key on the version 2 hash (v2.go), whose code list ClayJS owns.
 package codeset
@@ -32,12 +32,12 @@ const Version = "clay-codeset-v1"
 // signature. It is never part of the code set.
 const SignatureMeta = "clay-signature"
 
-// artifactScript answers the calls to Claude in a page Claude wrote. HTML Clay
+// artifactScript answers the calls to Claude in a page Claude wrote. Hyperclay Desktop
 // writes the line that loads it into such a page, with the first data somebody
 // adds there (the service's kept-data.js).
 const artifactScript = "https://clayjs.com/v1/artifact.js"
 
-// MaxDocument is the largest document Of reads, HTML Clay's own save limit.
+// MaxDocument is the largest document Of reads, Hyperclay Desktop's own save limit.
 const MaxDocument = 50 << 20
 
 var (
@@ -46,7 +46,7 @@ var (
 	dataScripts = map[string]bool{"application/json": true, "application/ld+json": true}
 	sriToken    = regexp.MustCompile(`^(sha256|sha384|sha512)-[A-Za-z0-9+/_-]+={0,2}(\?\S*)?$`)
 	// scriptHosts serve code a signed document may load without integrity:
-	// HTML Clay's own sites, which serve ClayJS.
+	// Hyperclay Desktop's own sites, which serve ClayJS.
 	scriptHosts = map[string]bool{"clayjs.com": true, "hyperclay.com": true}
 )
 
@@ -154,7 +154,7 @@ func isSignatureMeta(n *html.Node, tag string) bool {
 	return true
 }
 
-// isArtifactLine reports whether n is the line HTML Clay adds, and nothing more.
+// isArtifactLine reports whether n is the line Hyperclay Desktop adds, and nothing more.
 // It is not part of the code set: counting it would take back what a person
 // allowed, although nobody changed the page. Any other attribute, or text in
 // it, makes it a script like any other.
@@ -210,7 +210,7 @@ func (w *walker) element(n *html.Node, tag string) {
 // script loads href or xlink:href. Only an HTML script's integrity is checked by
 // a browser, and only a well-formed sha256, sha384 or sha512 value pins, so an
 // SVG script never counts as pinned. A source that is not pinned is excused when
-// it comes from HTML Clay's own sites.
+// it comes from Hyperclay Desktop's own sites.
 func scriptSources(n *html.Node) (pinned, unpinned, excused []string) {
 	var sources []string
 	for _, name := range []string{"src", "href", "xlink:href"} {

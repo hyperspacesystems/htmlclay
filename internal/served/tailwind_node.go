@@ -14,7 +14,7 @@ import (
 
 // tailwind-compile.cjs is the compiler this host runs: tailwind-hyperclay's own
 // compileTailwind, loaded from the Local checkout named by --local-source, so
-// the stylesheet is byte-identical to the one Local writes. HTML Clay's own
+// the stylesheet is byte-identical to the one Local writes. Hyperclay Desktop's own
 // `internal/tailwind` runs a different compiler with different plugins, which is
 // why this host does not use it.
 //

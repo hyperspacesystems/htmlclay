@@ -2,7 +2,7 @@ import Foundation
 
 public enum Strings {
     public enum App {
-        public static let name = "HTML Clay Preview"
+        public static let name = "Hyperclay Desktop Preview"
     }
     public enum Panel {
         public static let openDashboard = "Open dashboard"
@@ -56,7 +56,7 @@ public enum Strings {
     public enum Menu {
         public static let settings = "Settings…"
         public static let checkForUpdates = "Check for updates…"
-        public static let quit = "Quit HTML Clay"
+        public static let quit = "Quit Hyperclay Desktop"
         public static let rowOpen = "Open"
         public static let versionHistory = "Version history…"
         public static let installApp = "Install an app…"
@@ -66,21 +66,21 @@ public enum Strings {
         public static let removeFromRecent = "Remove from Recent"
         public static let recoveredChanges = "Recovered changes…"
         public static let noRecent = "No recent HTML files"
-        public static let gear = "HTML Clay menu"
+        public static let gear = "Hyperclay Desktop menu"
         public static func needsYou(_ count: Int) -> String { "Needs you (\(count))" }
-        public static func version(_ version: String) -> String { "HTML Clay \(version)" }
+        public static func version(_ version: String) -> String { "Hyperclay Desktop \(version)" }
         public static func restartToUpdate(_ version: String) -> String { "Restart to update to \(version)" }
     }
     public enum Welcome {
-        public static let appName = "HTML Clay"
+        public static let appName = "Hyperclay Desktop"
         // COPY:C27.title
-        public static let windowTitle = "Welcome to HTML Clay"
+        public static let windowTitle = "Welcome to Hyperclay Desktop"
         public static let title = "Build software in a single HTML file"
         public static let lead = "Open or create any HTML file with whatever interface you want. It saves changes straight back into itself, talks to local tools on your Mac, and syncs live with Hyperclay."
         public static let filesTitle = "Any interface you can imagine"
         public static let filesSub = "Edit in the browser. The file on your Mac updates as you go."
         public static let versionsTitle = "Single portable HTML file"
-        public static let versionsSub = "HTML Clay keeps earlier versions of each HTML file."
+        public static let versionsSub = "Hyperclay Desktop keeps earlier versions of each HTML file."
         public static let localTitle = "Reshape files with your local AI agent"
         public static let localSub = "No account needed. It works offline."
         public static let moreTitle = "Local sites and folder sync"
@@ -89,7 +89,7 @@ public enum Strings {
         public static let openFile = "Open an .htmlclay file"
         public static let allSet = "I'm all set"
         public static let openSettings = "Open Settings"
-        public static let menuBarHint = "HTML Clay stays in your menu bar:"
+        public static let menuBarHint = "Hyperclay Desktop stays in your menu bar:"
     }
     public enum Settings {
         public static func title(_ pane: SettingsPane) -> String {
@@ -105,7 +105,7 @@ public enum Strings {
         }
     }
     public enum Apps {
-        public static let retiredBanner = "On the Mac, installed HTML file apps replace programs and AI tools in folders. To install one, open an HTML file and choose Install as app… in its menu. HTML Clay leaves your script files in ~/htmlclay/programs and keeps your old settings."
+        public static let retiredBanner = "On the Mac, installed HTML file apps replace programs and AI tools in folders. To install one, open an HTML file and choose Install as app… in its menu. Hyperclay Desktop leaves your script files in ~/htmlclay/programs and keeps your old settings."
         public static let retiredDismiss = "Got it"
         public static let servicesRetiredBanner = "Background services will be removed in a later release. Yours keep working for now, and new ones can't be installed. HTML files can now run programs themselves, so ask each service's maker for a version that does."
         public static let showInstall = "Allow HTML file apps"
@@ -130,7 +130,7 @@ public enum Strings {
         public static let uninstall = "Uninstall…"
         public static let locate = "Locate File…"
         public static let originMine = "Made on this Mac"
-        public static let originEcosystem = "Signed by HTML Clay"
+        public static let originEcosystem = "Signed by Hyperclay Desktop"
         public static let originTeam = "From a shared folder"
         public static let originUnknown = "From outside this Mac"
         public static let unnamedApp = "HTML file app"
@@ -234,10 +234,10 @@ public enum Strings {
         public static func pageTreeAllowed(_ command: String) -> String { "HTML files in this folder and its subfolders can run \(command)" }
         public static func pageFolderNever(_ command: String) -> String { "HTML files in this folder never run \(command)" }
         public static func pageCommandStarts(_ dir: String) -> String { ", started in \(dir)" }
-        public static func pageRemoveCommandBody(_ command: String) -> String { "If \(command) is running, it stops now. HTML Clay asks again the next time it runs." }
+        public static func pageRemoveCommandBody(_ command: String) -> String { "If \(command) is running, it stops now. Hyperclay Desktop asks again the next time it runs." }
         public static let pageRemove = "Remove…"
         public static func pageRemoveTitle(_ page: String) -> String { "Remove \(page)?" }
-        public static let pageRemoveBody = "Commands it started stop now, and HTML Clay asks again the next time it runs a command or uses a file."
+        public static let pageRemoveBody = "Commands it started stop now, and Hyperclay Desktop asks again the next time it runs a command or uses a file."
         public static let pageRemoveCancel = "Cancel"
         public static let pageRemoveConfirm = "Remove"
         public static let activityTitle = "Recent activity"
@@ -282,7 +282,7 @@ public enum Strings {
             case "reload": base = "\(subject) stopped when the page reloaded"
             case "quit": base = "\(subject) stopped when the app quit"
             case "code-change": base = "\(subject) stopped because the file's code changed"
-            case "host-gone": base = "\(subject) stopped when HTML Clay quit"
+            case "host-gone": base = "\(subject) stopped when Hyperclay Desktop quit"
             default: base = "\(subject) ended"
             }
             return duration.isEmpty ? base : "\(base) · \(duration)"
@@ -362,7 +362,7 @@ public enum Strings {
         public static let finder = "Finder"
         public static let more = "More"
         public static let less = "Less"
-        // David's wording (2026-11-30): removes the folder from HTML Clay, which stops trusting, serving and syncing it
+        // David's wording (2026-11-30): removes the folder from Hyperclay Desktop, which stops trusting, serving and syncing it
         public static let remove = "Remove"
         // David (2026-11-30): the button under More
         public static let removeFolder = "Remove folder"
@@ -398,7 +398,7 @@ public enum Strings {
             return pages.count == 1 ? "Readable by \(first)" : "Readable by \(first) and \(pages.count - 1) more"
         }
         public static let moveTitle = "Add Hyperclay Local folders"
-        public static let moveSub = "Trust and serve your existing folders in HTML Clay. Your files stay where they are."
+        public static let moveSub = "Trust and serve your existing folders in Hyperclay Desktop. Your files stay where they are."
         public static let move = "Add folders…"
         public static let onThisMac = "On this Mac"
         public static let onlyOnThisMac = "Only on this Mac"
@@ -438,7 +438,7 @@ public enum Strings {
         public static let disconnect = "Disconnect…"
         public static let viewOnly = "Can't sync here"
         public static let disconnectTitle = "Disconnect from Hyperclay?"
-        public static let disconnectMessage = "Syncing stops and HTML Clay removes your sync key from this Mac. Your files stay here. Connect the same account again to sync the same folders."
+        public static let disconnectMessage = "Syncing stops and Hyperclay Desktop removes your sync key from this Mac. Your files stay here. Connect the same account again to sync the same folders."
         public static let disconnectConfirm = "Disconnect"
         public static let syncing = "Syncing to Hyperclay"
         public static let folders = "Folders"
@@ -527,9 +527,9 @@ public enum Strings {
         public static func versionsNote(folder: String) -> String { "Build 1: this would list the versions and uploads kept in \(folder)." }
         public static func accountTitle(username: String) -> String { "@\(username)" }
         // Carbon High, copy-trust-serve-move/carbon-remove.json (2026-11-30)
-        public static func removeTitle(_ name: String) -> String { "Remove \(name) from HTML Clay?" }
-        public static let removeMessage = "HTML Clay stops serving this folder. Open HTML files there stop saving until you open them in HTML Clay or add the folder again. Your files stay on this Mac."
-        public static let removeSyncedMessage = "HTML Clay stops serving and syncing this folder. Open HTML files there stop saving. Your files stay on this Mac, and the copy on Hyperclay is not deleted."
+        public static func removeTitle(_ name: String) -> String { "Remove \(name) from Hyperclay Desktop?" }
+        public static let removeMessage = "Hyperclay Desktop stops serving this folder. Open HTML files there stop saving until you open them in Hyperclay Desktop or add the folder again. Your files stay on this Mac."
+        public static let removeSyncedMessage = "Hyperclay Desktop stops serving and syncing this folder. Open HTML files there stop saving. Your files stay on this Mac, and the copy on Hyperclay is not deleted."
         public static func unsavedRemoveTitle(_ name: String) -> String { "Unsaved edits in \(name)" }
         public static func unsavedRemoveMessage(_ documents: [String]) -> String {
             "Open HTML files with unsaved edits: \(documents.joined(separator: ", ")). Save them in their browser tabs first, or discard those edits and remove this folder."
@@ -617,7 +617,7 @@ public enum Strings {
     }
     public enum General {
         public static let title = "General"
-        public static let openAtLogin = "Open HTML Clay at login"
+        public static let openAtLogin = "Open Hyperclay Desktop at login"
         public static let aiTitle = "AI editing"
         public static let aiEnableTitle = "Enable AI editing"
         public static let aiSub = "Press ⌘J in an HTML file to rewrite selected elements using an AI CLI on this Mac. Only the selected HTML and your prompt are sent."
@@ -665,14 +665,14 @@ public enum Strings {
         public static let aiCustomSub = "Use any other command line tool on this Mac"
         public static let aiCustomButton = "Configure…"
         public static let aiCustomSheetTitle = "Custom AI command"
-        public static let aiCustomLead = "Enter the command HTML Clay should run when you rewrite selected text. HTML Clay sends your selection and request to this command and puts its reply into the page."
+        public static let aiCustomLead = "Enter the command Hyperclay Desktop should run when you rewrite selected text. Hyperclay Desktop sends your selection and request to this command and puts its reply into the page."
         public static let aiCommand = "Command"
         public static let aiCommandPlaceholder = "ollama run qwen2.5-coder:14b"
-        public static let aiCommandNote = "Write {prompt} where the request text belongs. If you leave {prompt} out, HTML Clay sends the request straight into the command."
+        public static let aiCommandNote = "Write {prompt} where the request text belongs. If you leave {prompt} out, Hyperclay Desktop sends the request straight into the command."
         public static let aiSaveCommand = "Save command"
         public static let aiSaveFailed = "That command could not be saved."
         public static let appearanceTitle = "Appearance"
-        public static let appearanceSub = "Controls HTML Clay's Mac windows and the browser dashboard."
+        public static let appearanceSub = "Controls Hyperclay Desktop's Mac windows and the browser dashboard."
         public static let appearanceSystem = "System"
         public static let appearanceLight = "Light"
         public static let appearanceDark = "Dark"
@@ -696,61 +696,61 @@ public enum Strings {
     }
     public enum Files {
         public static let title = ".htmlclay files"
-        public static let switchTitle = "Open .htmlclay files in HTML Clay"
+        public static let switchTitle = "Open .htmlclay files in Hyperclay Desktop"
         public static let headline = "Single files that save their own changes"
         public static let lead = "Double-click any .htmlclay file in Finder. It opens in your default browser, and every edit saves right back into that same file on your Mac."
-        public static let opensTitle = "HTML Clay opens .htmlclay files"
+        public static let opensTitle = "Hyperclay Desktop opens .htmlclay files"
         public static let opensSub = "Double-click any .htmlclay file to open it in your browser and save changes back to disk."
         public static let defaultPill = "Default"
         public static let otherTitle = "Another app opens .htmlclay files"
-        public static let otherUnknownSub = "HTML Clay is not currently the default app for .htmlclay files."
-        public static let makeDefault = "Make HTML Clay the default"
-        public static let openWithTitle = "Show HTML Clay in Open With for .html files"
-        public static let openWithSub = "Right-click any regular .html file in Finder and choose Open With to edit and save it in HTML Clay. Your default app for .html files stays the same."
-        public static let openWithMac = "macOS always includes HTML Clay in Open With for .html files while HTML Clay is installed on your Mac."
-        public static let openWithTip = "Tip: Right-click any regular .html file in Finder and choose Open With › HTML Clay."
+        public static let otherUnknownSub = "Hyperclay Desktop is not currently the default app for .htmlclay files."
+        public static let makeDefault = "Make Hyperclay Desktop the default"
+        public static let openWithTitle = "Show Hyperclay Desktop in Open With for .html files"
+        public static let openWithSub = "Right-click any regular .html file in Finder and choose Open With to edit and save it in Hyperclay Desktop. Your default app for .html files stays the same."
+        public static let openWithMac = "macOS always includes Hyperclay Desktop in Open With for .html files while Hyperclay Desktop is installed on your Mac."
+        public static let openWithTip = "Tip: Right-click any regular .html file in Finder and choose Open With › Hyperclay Desktop."
         public static let stopTitle = "Stop opening .htmlclay files"
         public static let stopSubOn = "Turns off double-click opening in Finder so macOS hands .htmlclay files to another app."
-        public static let stopSubOff = "HTML Clay is not currently set to open .htmlclay files."
+        public static let stopSubOff = "Hyperclay Desktop is not currently set to open .htmlclay files."
         public static let turnOff = "Turn off…"
-        public static let stopConfirmTitle = "Stop opening .htmlclay files with HTML Clay?"
-        public static let stopConfirmBody = "Double-clicking a .htmlclay file in Finder will no longer open it in HTML Clay. Your files do not change, and you can make HTML Clay the default again here anytime."
+        public static let stopConfirmTitle = "Stop opening .htmlclay files with Hyperclay Desktop?"
+        public static let stopConfirmBody = "Double-clicking a .htmlclay file in Finder will no longer open it in Hyperclay Desktop. Your files do not change, and you can make Hyperclay Desktop the default again here anytime."
         public static let stopConfirm = "Stop opening"
         public static let cancel = "Cancel"
         public static func otherSub(_ app: String) -> String {
-            "Currently opens in \(app). Turn on to make HTML Clay the default."
+            "Currently opens in \(app). Turn on to make Hyperclay Desktop the default."
         }
     }
     public enum Updates {
         public static let youAreOnLatest = "You're on the latest version"
         public static let unavailableTitle = "Automatic updates are off for this build"
         public static func unavailableBuildSub(_ version: String) -> String {
-            "HTML Clay \(version) · Test and development builds don't auto-update"
+            "Hyperclay Desktop \(version) · Test and development builds don't auto-update"
         }
         public static func unavailableMoveSub(_ version: String) -> String {
-            "HTML Clay \(version) · Move HTML Clay to Applications to enable updates"
+            "Hyperclay Desktop \(version) · Move Hyperclay Desktop to Applications to enable updates"
         }
-        public static func latest(_ version: String) -> String { "HTML Clay \(version)" }
-        public static func latest(_ version: String, checked: String) -> String { "HTML Clay \(version) · Checked \(checked)" }
+        public static func latest(_ version: String) -> String { "Hyperclay Desktop \(version)" }
+        public static func latest(_ version: String, checked: String) -> String { "Hyperclay Desktop \(version) · Checked \(checked)" }
         public static let justNow = "just now"
         public static let checkFailed = "Couldn't check for updates"
-        public static func checkFailedSub(_ version: String, tried: String) -> String { "HTML Clay \(version) · Tried \(tried)" }
+        public static func checkFailedSub(_ version: String, tried: String) -> String { "Hyperclay Desktop \(version) · Tried \(tried)" }
         public static let checking = "Checking for updates…"
-        public static func checkingYouHave(_ version: String) -> String { "You have HTML Clay \(version)" }
+        public static func checkingYouHave(_ version: String) -> String { "You have Hyperclay Desktop \(version)" }
         public static func readySub(_ current: String) -> String { "You have \(current) · Downloaded and ready to install" }
-        public static func ready(_ version: String) -> String { "HTML Clay \(version) is ready" }
+        public static func ready(_ version: String) -> String { "Hyperclay Desktop \(version) is ready" }
         public static func youHave(_ version: String, checked: String) -> String { "You have \(version) · checked \(checked)" }
         public static let restart = "Restart to update"
-        public static func current(_ version: String) -> String { "HTML Clay \(version)" }
+        public static func current(_ version: String) -> String { "Hyperclay Desktop \(version)" }
         public static func upToDate(checked: String) -> String { "Up to date · checked \(checked)" }
         public static let checkNow = "Check now"
         public static let automatic = "Update automatically"
-        public static let restartNote = "HTML Clay finishes saves and sync before it restarts."
+        public static let restartNote = "Hyperclay Desktop finishes saves and sync before it restarts."
         public static let whatsNew = "What's new"
         public static let changelogRowTitle = "See our latest updates"
         public static let viewChangelog = "View changelog"
         public static let versionDot = "."
-        public static func wouldRestart(_ version: String) -> String { "Build 1: this would restart HTML Clay into \(version)." }
+        public static func wouldRestart(_ version: String) -> String { "Build 1: this would restart Hyperclay Desktop into \(version)." }
         public static let wouldCheck = "Build 1: this would check for a new version."
         public static let whatsNewURL = "https://htmlclay.com/changelog"
         /// What's new opens the changelog page at the running version's entry.
@@ -761,25 +761,25 @@ public enum Strings {
         // copy: dialog title when an AI edit or a document's program is still running at Restart to update, max 50 chars
         public static let runningWorkTitle = "Something is still running"
         // copy: dialog body for the same, says restarting stops it, max 140 chars
-        public static let runningWorkBody = "Restarting HTML Clay stops any running AI edit, Ask AI request, command or sync."
+        public static let runningWorkBody = "Restarting Hyperclay Desktop stops any running AI edit, Ask AI request, command or sync."
         // copy: the destructive button in that dialog, max 20 chars
         public static let restartAnyway = "Restart anyway"
-        // copy: notice title when Restart to update was chosen but HTML Clay has not restarted after 40 seconds, max 50 chars
+        // copy: notice title when Restart to update was chosen but Hyperclay Desktop has not restarted after 40 seconds, max 50 chars
         public static let notStartedTitle = "The update hasn't started yet"
         // copy: notice body for the same, what the person can do, max 140 chars
-        public static let notStartedBody = "Quit and reopen HTML Clay to finish the update, or keep working and it will install the next time you quit."
-        // copy: notice title when HTML Clay could not get ready to restart for an update, max 50 chars
-        public static let restartFailedTitle = "HTML Clay couldn't restart to update"
+        public static let notStartedBody = "Quit and reopen Hyperclay Desktop to finish the update, or keep working and it will install the next time you quit."
+        // copy: notice title when Hyperclay Desktop could not get ready to restart for an update, max 50 chars
+        public static let restartFailedTitle = "Hyperclay Desktop couldn't restart to update"
         // copy: notice body for the same, says nothing was lost and it keeps running, max 140 chars
-        public static let restartFailedBody = "Nothing was lost and HTML Clay is still running. Try Restart to update again in a moment."
+        public static let restartFailedBody = "Nothing was lost and Hyperclay Desktop is still running. Try Restart to update again in a moment."
         // copy: Updates pane status row, the status menu row and the panel while Sparkle downloads a found update, %@ is the version, max 40 chars
-        public static func downloading(_ version: String) -> String { "Downloading HTML Clay \(version)…" }
+        public static func downloading(_ version: String) -> String { "Downloading Hyperclay Desktop \(version)…" }
         // copy: alert title after a Check for updates the person asked for found nothing newer, max 50 chars
-        public static let latestAlertTitle = "HTML Clay is up to date"
+        public static let latestAlertTitle = "Hyperclay Desktop is up to date"
         // copy: alert body for the same, %@ is this version, max 140 chars
-        public static func latestAlertBody(_ version: String) -> String { "HTML Clay \(version) is the newest version." }
+        public static func latestAlertBody(_ version: String) -> String { "Hyperclay Desktop \(version) is the newest version." }
         // copy: alert title when a Check for updates the person asked for could not check, max 50 chars
-        public static let failedAlertTitle = "HTML Clay couldn't check for updates"
+        public static let failedAlertTitle = "Hyperclay Desktop couldn't check for updates"
         // copy: alert body for the same, what to do, max 140 chars
         public static let failedAlertBody = "The update server could not be reached, or the download stopped. Check your connection and try again in a moment."
     }
@@ -788,7 +788,7 @@ public enum Strings {
         public static let portSub = "The number at the end of every local web address on this Mac, such as htmlclay.localhost:1212."
         public static let portNumber = "1212"
         public static let changePort = "Change port…"
-        public static let changePortTitle = "Change HTML Clay's port?"
+        public static let changePortTitle = "Change Hyperclay Desktop's port?"
         public static let changePortField = "New port"
         public static let changePortAction = "Change port"
         public static let portRange = "Enter a port number between 1024 and 65535."
@@ -798,7 +798,7 @@ public enum Strings {
         public static let syncLogSub = "Uploads, downloads, and connection details for Hyperclay."
         public static func portCurrent(_ port: Int) -> String { "Currently \(port)" }
         public static func portMoveBody(_ port: Int) -> String {
-            "Every HTML Clay address on this Mac will use the new port, so you will need to update your bookmarks. Anything a page saved in your browser stays with the old address and starts fresh at the new one. Visits to port \(port) will keep forwarding to the new port."
+            "Every Hyperclay Desktop address on this Mac will use the new port, so you will need to update your bookmarks. Anything a page saved in your browser stays with the old address and starts fresh at the new one. Visits to port \(port) will keep forwarding to the new port."
         }
         public static func openDocuments(_ documents: [String]) -> String { documents.joined(separator: ", ") }
         public static let liveService = "Serving folders"
@@ -817,13 +817,13 @@ public enum Strings {
         public static let logs = "Logs"
         public static let showAppLog = "Show app log"
         public static let showSyncLog = "Show sync log"
-        public static let stopOpening = "Stop opening .htmlclay files with HTML Clay"
+        public static let stopOpening = "Stop opening .htmlclay files with Hyperclay Desktop"
         public static let remove = "Remove…"
         public static let wouldShowVersions = "Build 1: this would show the versions folder in Finder."
         public static let wouldShowUploads = "Build 1: this would show the uploads folder in Finder."
         public static let wouldShowAppLog = "Build 1: this would open the app log."
         public static let wouldShowSyncLog = "Build 1: this would open the sync log."
-        public static let wouldRemoveFileType = "Build 1: this would ask before HTML Clay stops opening .htmlclay files."
+        public static let wouldRemoveFileType = "Build 1: this would ask before Hyperclay Desktop stops opening .htmlclay files."
     }
     public enum Offline {
         public static let title = "Works offline"
@@ -832,7 +832,7 @@ public enum Strings {
         public static let modeDefault = "Default"
         public static let modeDefaultHelp = "Copies scripts, stylesheets, fonts, data, and images from pages you open. Also copies online files for trusted and served folders ahead of time, except images. Skips video and audio."
         public static let space = "Space limit"
-        public static let spaceHelp = "When full, HTML Clay removes the copies used longest ago first. Copies unused for 180 days are also removed."
+        public static let spaceHelp = "When full, Hyperclay Desktop removes the copies used longest ago first. Copies unused for 180 days are also removed."
         public static let space500 = "500 MB"
         public static let space2 = "2 GB"
         public static let space10 = "10 GB"
@@ -864,7 +864,7 @@ public enum Strings {
         public static let offConfirmBody = "Turning this off deletes every offline copy on this Mac and leaves your saved HTML files untouched."
         public static let offConfirmButton = "Turn off"
         public static let privacyNote = "Copies stay on this Mac and are never synced or uploaded. They never include anything sent with a login, and your saved HTML files never change."
-        public static let unavailable = "HTML Clay could not open its cache folder on this Mac, so offline copies are unavailable right now."
+        public static let unavailable = "Hyperclay Desktop could not open its cache folder on this Mac, so offline copies are unavailable right now."
         public static let cancel = "Cancel"
     }
     // Carbon High, agent sessions and linked HTML files (matching hyperclay-workspace settings-copy.ts).
@@ -879,7 +879,7 @@ public enum Strings {
         public static let unlinkAllTitle = "Unlink all HTML files?"
         public static let unlinkAllBody = "This removes every session link and leaves your HTML files untouched on disk."
         public static let unlinkAllConfirm = "Unlink all"
-        public static let runningTurnStopNote = "Stopping leaves your terminal session running and only stops watching in HTML Clay."
+        public static let runningTurnStopNote = "Stopping leaves your terminal session running and only stops watching in Hyperclay Desktop."
         public static let cancel = "Cancel"
     }
     public enum Request {
@@ -888,7 +888,7 @@ public enum Strings {
         public static let allow = "Allow"
         public static let keepAskingToday = "Keep Asking Today"
         public static func installTitle(_ name: String) -> String { "Install \(name) as an app?" }
-        public static func installLead(_ document: String) -> String { "It opens in its own window and saves to \(document). It goes in HTML Clay Apps, in the Applications folder in your home folder." }
+        public static func installLead(_ document: String) -> String { "It opens in its own window and saves to \(document). It goes in Hyperclay Desktop Apps, in the Applications folder in your home folder." }
         public static let installApp = "Install"
         public static let installMine = "I made this"
         public static let installCancel = "Cancel"
@@ -912,7 +912,7 @@ public enum Strings {
             let lead = trimmed.isEmpty
                 ? "\(caller) wants to use your \u{201c}\(service)\u{201d} background service."
                 : "\(caller) wants to use your \u{201c}\(service)\u{201d} background service (\(trimmed))."
-            return lead + " HTML Clay remembers your choice, and you can change it anytime in Settings \u{203a} Apps."
+            return lead + " Hyperclay Desktop remembers your choice, and you can change it anytime in Settings \u{203a} Apps."
         }
         public static let serviceCallerFullAccessWarning = "This service has full access to run commands and change files on this Mac."
         public static let serviceCallerAllowFile = "Allow This HTML File"
@@ -922,7 +922,7 @@ public enum Strings {
         public static func runCommandTitle(caller: String, program: String) -> String { "Let \(caller) run \(program)?" }
         public static func runCommandElsewhere(_ caller: String) -> String { "\(caller) wasn't made on this Mac." }
         public static func runCommandStarts(_ dir: String) -> String { "The program starts in \(dir)." }
-        public static let runCommandBody = "This HTML file can run this exact command any time it is open and send any text to the program. HTML Clay does not limit what the program does."
+        public static let runCommandBody = "This HTML file can run this exact command any time it is open and send any text to the program. Hyperclay Desktop does not limit what the program does."
         public static func runCommandWholeFolder(_ folder: String) -> String { "Your answer is for every HTML file in \(folder) and its subfolders, because you trust the whole folder." }
         public static let runCommandChange = "You can change this anytime in Settings \u{203a} Apps."
         public static let runCommandNever = "Never for This Command"
@@ -937,10 +937,10 @@ public enum Strings {
         public static let aiReadNoTool = "The AI read did not run because no AI tool (Claude Code, Codex or Antigravity CLI) was found on this Mac. Install one and sign in to use it."
         public static let aiReadTooLarge = "This HTML file is too large for the AI read, so it was not read."
         public static func aiReadFailed(_ engine: String) -> String { "The AI read by \(engine) did not finish (it may be signed out, offline or too slow), so there are no notes about this HTML file." }
-        public static func aiReadFound(_ engine: String) -> String { "\(engine) found these items and HTML Clay checked them in the HTML file. Weigh this advice before you choose:" }
+        public static func aiReadFound(_ engine: String) -> String { "\(engine) found these items and Hyperclay Desktop checked them in the HTML file. Weigh this advice before you choose:" }
         public static func aiReadClean(_ engine: String) -> String { "\(engine) read this HTML file and found none of the problems it looks for. This does not mean the HTML file is safe." }
         /// The sentence for one confirmed problem of the AI read, or nil for a
-        /// kind HTML Clay has no sentence for.
+        /// kind Hyperclay Desktop has no sentence for.
         public static func aiReadFinding(_ kind: String, host: String, line: Int) -> String? {
             switch kind {
             case "sendsData": return "This HTML file may send what you type or open to \(host), on line \(line)."
@@ -1013,7 +1013,7 @@ public enum Strings {
         public static let codeChangeValuesOnly = "Only values inside event handlers changed, which usually means the app keeps its data in its code. That is usually harmless, but check what changed if you're not sure."
         public static let showWhatChanged = "Show what changed"
         public static let diffCutNote = "Showing only the first 400 changed lines."
-        public static let noBeforeNote = "HTML Clay has no saved copy of the version you last allowed, so only permission changes are shown."
+        public static let noBeforeNote = "Hyperclay Desktop has no saved copy of the version you last allowed, so only permission changes are shown."
 
         /// The full-access question: one click on the person's own file, the
         /// typed warning on anyone else's.
@@ -1035,7 +1035,7 @@ public enum Strings {
         public static let allowFullAccess = "Allow Full Access"
         public static let followMineCheckbox = "Don't ask again while this file stays mine"
         public static let showCode = "Show Code"
-        public static let noCodeNote = "HTML Clay couldn't show the code for this version of the HTML file."
+        public static let noCodeNote = "Hyperclay Desktop couldn't show the code for this version of the HTML file."
 
         /// The typed warning for a file that was not made on this Mac.
         public static func fullAccessWarning(_ app: String) -> String {
@@ -1044,11 +1044,11 @@ public enum Strings {
         public static func fullAccessClaimedWarning(_ app: String) -> String {
             "Full access lets \(app) run any command and read, change or delete any file you can reach."
         }
-        public static let fullAccessLimit = "A command can also make changes on your Mac that stay after the app stops, and can change HTML Clay's own settings."
+        public static let fullAccessLimit = "A command can also make changes on your Mac that stay after the app stops, and can change Hyperclay Desktop's own settings."
         public static let typeToConfirm = "Type I UNDERSTAND to confirm"
         public static let keepLimited = "Keep Limited"
         public static let codeChangeNeedsPhrase = "This HTML file wasn't made on this Mac, so its updated code needs I UNDERSTAND again to keep full access."
-        public static let followMineNote = "Covers every permission this app has now and any you allow later when this HTML file's code changes. HTML Clay asks again if the file stops being yours or you choose Ask Again on Code Changes in Settings."
+        public static let followMineNote = "Covers every permission this app has now and any you allow later when this HTML file's code changes. Hyperclay Desktop asks again if the file stops being yours or you choose Ask Again on Code Changes in Settings."
 
         /// The refusal panel for outside scripts no hash covers.
         public static func unpinnedOtherLead(_ app: String) -> String {
@@ -1057,7 +1057,7 @@ public enum Strings {
         public static let ok = "OK"
         public static func unpinnedMineLead(_ app: String, canFix: Bool = true) -> String {
             canFix
-                ? "\(app) can't have full access yet because this HTML file loads outside scripts without a fixed hash. HTML Clay can update your file now and keep the previous version in history."
+                ? "\(app) can't have full access yet because this HTML file loads outside scripts without a fixed hash. Hyperclay Desktop can update your file now and keep the previous version in history."
                 : "\(app) can't have full access yet because this HTML file loads outside scripts without a fixed hash. Update the scripts marked below in your file, then try again."
         }
         public static let notNowUnpinned = "Not Now"
@@ -1078,7 +1078,7 @@ public enum Strings {
             }
         }
         public static let unpinnedNoVersionWarning = "If this script changes later, it will stop loading until you pin it again."
-        public static let windowTitle = "HTML Clay"
+        public static let windowTitle = "Hyperclay Desktop"
         public static func counter(_ position: Int, _ total: Int) -> String { "\(position) of \(total)" }
         public static let ended = "This request ended"
         public static func callsIt(_ program: String) -> String { "The HTML file calls it “\(program)”." }
@@ -1090,7 +1090,7 @@ public enum Strings {
         public static func runNamed(document: String, program: String) -> String { "Let \(document) run “\(program)”?" }
         public static func useAIEditing(document: String) -> String { "Let \(document) use AI editing?" }
         public static func aiEditTeamLead(_ folder: String) -> String { "This HTML file is in \(folder), a team folder where others can edit HTML files later." }
-        public static let noFileLead = "HTML Clay didn't find this program on your Mac. The HTML file should come with instructions. If you're not sure, choose Don't allow: the HTML file still opens and saves."
+        public static let noFileLead = "Hyperclay Desktop didn't find this program on your Mac. The HTML file should come with instructions. If you're not sure, choose Don't allow: the HTML file still opens and saves."
         public static let chooseAFile = "Choose a file…"
         public static func fromTeam(_ folder: String) -> String { "From \(folder). Its editors can change this HTML file later." }
         public static let teamAsksEachTime = "Team HTML files always ask one at a time."
@@ -1125,15 +1125,15 @@ public enum Strings {
         public static let unknownLead = "If you allow it, this page can:"
         public static let unknownCanFolder = "Read and change every file in"
         public static let unknownCanInternet = "Send what it reads to any website"
-        public static let unknownHolds = "HTML Clay remembers your choice until this file's code changes."
+        public static let unknownHolds = "Hyperclay Desktop remembers your choice until this file's code changes."
         public static func unknownProgram(_ name: String) -> String { "If you allow this page, the question about running “\(name)” comes next." }
         public static let unknownDownloaded = "This file was downloaded from the internet."
-        public static let unknownUnrecorded = "HTML Clay has no record of where this file came from."
+        public static let unknownUnrecorded = "Hyperclay Desktop has no record of where this file came from."
         public static let unknownBrokenSignature = "This file's signature does not match its code."
         public static let trustLikeMine = "Trust it like a file I made"
         public static let thisFileIsMine = "This File Is Mine"
         public static func claimTitle(_ document: String) -> String { "Treat \(document) as an HTML file you made?" }
-        public static let claimLead = "HTML Clay stops warning about this HTML file, and AI editing works without that warning. An HTML file app installed from it asks fewer questions, such as showing notifications without asking and offering the checkbox to skip prompts after code changes. Only this file counts as yours, not other copies of it."
+        public static let claimLead = "Hyperclay Desktop stops warning about this HTML file, and AI editing works without that warning. An HTML file app installed from it asks fewer questions, such as showing notifications without asking and offering the checkbox to skip prompts after code changes. Only this file counts as yours, not other copies of it."
         public static let claimLimit = "Do not choose this if you did not write this HTML file and do not trust where it came from. You can undo it later by running htmlclay untrust on the file in Terminal."
         public static let useThisFile = "Use this file?"
         public static let riskyNote = "Programs that just arrived are the most common way to be tricked."
@@ -1169,7 +1169,7 @@ public enum Strings {
             case "script-interpreter":
                 return "It's a script another program runs for you."
             case "scope-unknown":
-                return "HTML Clay can't tell which folder this program may touch."
+                return "Hyperclay Desktop can't tell which folder this program may touch."
             case "main-folder":
                 return "This is one of your main folders."
             default:
@@ -1356,7 +1356,7 @@ public enum Strings {
         // copy: the same note when the Mac lacks room for the team's files, max 100 chars
         public static let firstDownloadDiskFull = "There isn't enough free space on this Mac. Free up space, then try Set up again."
         // copy: the same note when hyperclay.com could not be reached, max 100 chars
-        public static let firstDownloadOffline = "HTML Clay couldn't reach Hyperclay. Check your connection, then try Set up again."
+        public static let firstDownloadOffline = "Hyperclay Desktop couldn't reach Hyperclay. Check your connection, then try Set up again."
         public static func firstDownloadFailed(_ reason: String?) -> String {
             switch reason {
             case "disk-full": return firstDownloadDiskFull
@@ -1383,7 +1383,7 @@ public enum Strings {
         public static let nameHint = "The name HTML files ask for. Lowercase letters, numbers and hyphens."
         public static let add = "Add"
         public static let relinkTitle = "Find the program file"
-        public static let relinkLead = "HTML Clay will run the file you choose instead. Nothing else about the program changes."
+        public static let relinkLead = "Hyperclay Desktop will run the file you choose instead. Nothing else about the program changes."
         public static let useFile = "Use this file"
         public static let beforeYouAdd = "Before you add it"
         public static let beforeYouUse = "Before you use it"
@@ -1413,16 +1413,16 @@ public enum Strings {
             case "account-already-synced": return "Stayed: this account already syncs to another folder here. Disconnect that one first."
             case "local-running": return "Stayed: Hyperclay Local opened during the move. Quit it, then try again."
             // copy: the four reasons below, from the milestone 5 review (copy pass 5)
-            case "folder-trusted-here": return "HTML Clay already has this folder. Remove it from Folders in Settings and try again."
+            case "folder-trusted-here": return "Hyperclay Desktop already has this folder. Remove it from Folders in Settings and try again."
             case "nested-trusted": return "A folder in Folders is inside or contains this one. Remove that folder and try again."
-            case "overlaps-served": return "HTML Clay serves a folder in or containing this one. Stop serving that one and try again."
+            case "overlaps-served": return "Hyperclay Desktop serves a folder in or containing this one. Stop serving that one and try again."
             case "account-gone": return "This folder synced with a team your sync key cannot reach. It stays in Hyperclay Local."
             default: return "Stayed with Hyperclay Local. Try adding it again, or check the app log in Settings."
             }
         }
         public static let wouldQuitLocal = "Build 1: this would quit Hyperclay Local after it saves."
         public static func wouldShowUnsaved(_ document: String) -> String { "Build 1: this would show \(document) in Hyperclay Local." }
-        public static let movedTitle = "Folders added to HTML Clay"
+        public static let movedTitle = "Folders added to Hyperclay Desktop"
         public static let switchesTitle = "Serve and sync switches"
         public static let switchesWhere = "Settings › Folders"
         public static let noticesTitle = "Notices"
@@ -1447,19 +1447,19 @@ public enum Strings {
             "Edits in these HTML files aren't saved yet:\n\n\(lines.joined(separator: "\n"))\n\nSave any open page in its browser tab (Ctrl+S or Cmd+S), then check again. Quitting anyway loses unsaved edits."
         }
         public static let cancel = "Cancel"
-        public static let noAnswer = "Pages edited live that HTML Clay could not check"
+        public static let noAnswer = "Pages edited live that Hyperclay Desktop could not check"
         public static let checkAndQuit = "Check and quit"
         public static let discardAndQuit = "Discard and quit"
         public static let keepOpen = "Keep open"
         public static func portTitle(_ port: String, process: String) -> String { "Port \(port) is in use by “\(process)”" }
         public static func portTakenTitle(_ port: Int) -> String { "Port \(port) is in use" }
-        public static let portTakenMessage = "Another app is using the port HTML Clay needs. Quit that app, then open HTML Clay again."
-        public static let portMessage = "HTML Clay can use another port, but every page's saved browser data starts over at the new address."
+        public static let portTakenMessage = "Another app is using the port Hyperclay Desktop needs. Quit that app, then open Hyperclay Desktop again."
+        public static let portMessage = "Hyperclay Desktop can use another port, but every page's saved browser data starts over at the new address."
         public static func quitProcess(_ process: String) -> String { "Quit \(process) and retry" }
         public static func usePort(_ port: Int) -> String { "Use port \(port)" }
-        public static let wouldQuit = "Build 1: HTML Clay would quit now. The preview stays open."
+        public static let wouldQuit = "Build 1: Hyperclay Desktop would quit now. The preview stays open."
         public static func wouldRetrySave(_ document: String) -> String { "Build 1: this would try saving \(document) again." }
-        public static func wouldQuitProcess(_ process: String) -> String { "Build 1: this would quit \(process) and start HTML Clay on port 1212." }
+        public static func wouldQuitProcess(_ process: String) -> String { "Build 1: this would quit \(process) and start Hyperclay Desktop on port 1212." }
         public static func wouldUsePort(_ port: Int) -> String { "Build 1: this would move every address to port \(port). Saved browser data starts over." }
     }
     public enum Open {
@@ -1475,7 +1475,7 @@ public enum Strings {
             case .conflict: return "Design Team: index.html changed in both places"
             case .keyStopped: return "Your sync key no longer works"
             case .addedToTeam: return "You were added to Marketing"
-            case .wentBack: return "HTML Clay went back to 2.0"
+            case .wentBack: return "Hyperclay Desktop went back to 2.0"
             case .cantOpen: return "Can't open trip-plan.htmlclay"
             }
         }
@@ -1485,10 +1485,10 @@ public enum Strings {
             case .keyStopped: return "Syncing stopped. Your files are safe. Replace your sync key."
             case .addedToTeam: return "Set it up on this Mac in Settings › Folders."
             case .wentBack: return "2.1 didn't start correctly."
-            case .cantOpen: return "HTML Clay only opens files in your home folder."
+            case .cantOpen: return "Hyperclay Desktop only opens files in your home folder."
             }
         }
-        public static let fallbackNote = "Shown here because notifications are off for HTML Clay Preview."
+        public static let fallbackNote = "Shown here because notifications are off for Hyperclay Desktop Preview."
         // copy: live notifications, one title and body per kind; folder is the synced folder's name, max 70 chars
         public static func title(_ notice: HostNotice, folder: String?) -> String {
             switch notice.kind {
@@ -1509,7 +1509,7 @@ public enum Strings {
             case .keyStopped: return "Syncing stopped. Your files are safe. Replace your sync key."
             case .addedToTeam: return "Set it up on this Mac in Settings › Folders."
             case .scriptsNotFixed: return "Its HTML file changed or couldn't be saved, so the file was left untouched. Try again in the app."
-            case .newAppFailed: return "Your AI engine stopped or didn\u{2019}t return a usable HTML file, so HTML Clay saved nothing. Try again from the menu bar, or check AI Editing settings."
+            case .newAppFailed: return "Your AI engine stopped or didn\u{2019}t return a usable HTML file, so Hyperclay Desktop saved nothing. Try again from the menu bar, or check AI Editing settings."
             case .appFirstCommandAfterEdit: return "First time after an outside edit to its HTML file. Open Settings › Apps to stop it if you didn't expect this."
             }
         }
@@ -1525,7 +1525,7 @@ public enum Strings {
             }
         }
         // copy: live notification card, why it shows in the corner instead of Notification Center, max 80 chars
-        public static let fallbackNoteLive = "Shown here because notifications are off for HTML Clay."
+        public static let fallbackNoteLive = "Shown here because notifications are off for Hyperclay Desktop."
     }
 }
 
@@ -1575,13 +1575,13 @@ extension Strings {
 extension Strings.Panel {
     public static let keyRefused = "Your sync key no longer works. Syncing stopped."
     public static func offline(_ changes: Int) -> String { "Can't reach Hyperclay. \(changes) changes will sync when you're back online." }
-    public static func updateReady(_ version: String) -> String { "HTML Clay \(version) is ready" }
+    public static func updateReady(_ version: String) -> String { "Hyperclay Desktop \(version) is ready" }
     public static let restart = "Restart"
     public static let finishing = "Finishing saves and sync…"
-    public static let restartsSoon = "HTML Clay restarts in a moment"
-    public static let hostStopped = "HTML Clay stopped working."
+    public static let restartsSoon = "Hyperclay Desktop restarts in a moment"
+    public static let hostStopped = "Hyperclay Desktop stopped working."
     public static let hostStoppedSub = "Your files are safe. Open HTML files can't save until it restarts."
-    public static let notReady = "HTML Clay is still starting. Try again in a moment."
+    public static let notReady = "Hyperclay Desktop is still starting. Try again in a moment."
 }
 extension Strings.FolderPage {
     public static let pausedAll = "Syncing is paused for all folders"
@@ -1631,14 +1631,14 @@ extension Strings.Preview {
 extension Strings { public enum SafariWindow {
     public static let copyAddress = "Copy Address"
     public static let unsavedTitle = "Your last changes aren't saved"
-    public static let closeLead = "HTML Clay couldn't save them. Close anyway and lose them?"
+    public static let closeLead = "Hyperclay Desktop couldn't save them. Close anyway and lose them?"
     public static let closeAnyway = "Close Anyway"
     public static let keepOpen = "Keep Open"
-    public static let reloadLead = "HTML Clay couldn't save them. Reload anyway and lose them?"
+    public static let reloadLead = "Hyperclay Desktop couldn't save them. Reload anyway and lose them?"
     public static let reloadAnyway = "Reload Anyway"
-    public static let quitLead = "HTML Clay couldn't save them. Quit anyway and lose them?"
+    public static let quitLead = "Hyperclay Desktop couldn't save them. Quit anyway and lose them?"
     public static let quitAnyway = "Quit Anyway"
-    public static let leaveLead = "HTML Clay couldn't save them. Leave this page anyway and lose them?"
+    public static let leaveLead = "Hyperclay Desktop couldn't save them. Leave this page anyway and lose them?"
     public static let leaveAnyway = "Leave Page"
     public static func downloadFailed(_ name: String) -> String { "\(name) couldn't be downloaded." }
     public static func crashedTitle(_ title: String) -> String { "\(title) stopped working" }

@@ -44,8 +44,8 @@ func blocked(name string) bool {
 	return false
 }
 
-// CleanEnv is the whole environment for a child. Nothing comes from HTML
-// Clay's own environment except, on Windows, the system names a program needs
+// CleanEnv is the whole environment for a child. Nothing comes from Hyperclay
+// Desktop's own environment except, on Windows, the system names a program needs
 // to start. HOME (USERPROFILE on Windows) is the scratch folder, so an engine
 // keeps its own files there and never reads the person's own settings or
 // hooks. extra entries ("NAME=value") come last and win, except the names in

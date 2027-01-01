@@ -1,7 +1,7 @@
 # Sourced by build.sh and sparkle-appcast.sh: the pinned Sparkle release and a
 # cached, checksum-verified copy of it.
 #
-# 2.9.6 is the last line that supports macOS 11, HTML Clay's minimum; 2.10
+# 2.9.6 is the last line that supports macOS 11, Hyperclay Desktop's minimum; 2.10
 # needs macOS 12. The sha256 is GitHub's own digest for the release asset.
 SPARKLE_VERSION="2.9.6"
 SPARKLE_SHA256="52bf9e88cdd972fc0c81501377a880e90d47031bd8ca5462488f843e2609e192"

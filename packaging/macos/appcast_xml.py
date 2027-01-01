@@ -62,7 +62,7 @@ def feed(version, zip_name, sha256, length, signature, floor, base_url, pub_date
         if legacy_floor > new_floor:
             raise FeedError(f"the legacy item's floor is above {floor}")
     items = [f"""    <item>
-      <title>HTML Clay {version}</title>
+      <title>Hyperclay Desktop {version}</title>
       <pubDate>{pub_date}</pubDate>
       <sparkle:version>{version}</sparkle:version>
       <sparkle:shortVersionString>{version}</sparkle:shortVersionString>
@@ -75,7 +75,7 @@ def feed(version, zip_name, sha256, length, signature, floor, base_url, pub_date
     return f"""<?xml version="1.0" encoding="utf-8"?>
 <rss version="2.0" xmlns:sparkle="{SPARKLE}">
   <channel>
-    <title>HTML Clay</title>
+    <title>Hyperclay Desktop</title>
 {body}
   </channel>
 </rss>

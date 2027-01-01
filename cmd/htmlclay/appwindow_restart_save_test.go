@@ -57,8 +57,8 @@ func saveFromWindow(base string) int {
 	return resp.StatusCode
 }
 
-// startWindowProcess is an app window on Windows and Linux: a process HTML
-// Clay started, which saves once as HTML Clay ends it and then leaves the
+// startWindowProcess is an app window on Windows and Linux: a process Hyperclay
+// Desktop started, which saves once as Hyperclay Desktop ends it and then leaves the
 // host's list, as watchAppChild does. Each save's status goes on saves.
 func startWindowProcess(t *testing.T, a *app, id, base string, saves chan<- int) {
 	d := a.htmlFileApps
@@ -78,7 +78,7 @@ func startWindowProcess(t *testing.T, a *app, id, base string, saves chan<- int)
 }
 
 // connectMacWindow is an app window on a Mac: its own launcher, connected to
-// HTML Clay's socket, which saves when HTML Clay asks it to and stays open.
+// Hyperclay Desktop's socket, which saves when Hyperclay Desktop asks it to and stays open.
 // Each save's status goes on saves.
 func connectMacWindow(t *testing.T, a *app, id, base string, saves chan<- int) {
 	t.Helper()
@@ -113,7 +113,7 @@ func connectMacWindow(t *testing.T, a *app, id, base string, saves chan<- int) {
 }
 
 // Every restart closes writes before it quits, so each app window's last save
-// must land first. A window process on Windows and Linux saves as HTML Clay
+// must land first. A window process on Windows and Linux saves as Hyperclay Desktop
 // ends it; a Mac window saves only when asked, because it stays open. Bugs for
 // the planted checks: a restart path that never calls
 // saveAppWindowsBeforeRestart (update, port change, Mac update), or one that
@@ -198,7 +198,7 @@ func TestCancelledRestartReopensAppWindows(t *testing.T) {
 }
 
 // A restart ends the app windows twice: before it closes writes, and again as
-// HTML Clay quits. The second call must not wait again on a window that stayed
+// Hyperclay Desktop quits. The second call must not wait again on a window that stayed
 // open, and must keep the windows the first call listed for reopening. Bugs for
 // the planted checks: endAppWindows taking every window each time (a second
 // three-second wait), or writing only its own list (the first window does not
@@ -238,7 +238,7 @@ func TestRestartEndsEachAppWindowOnce(t *testing.T) {
 
 // An app's window starts again when what its launch sets changes: a claim, or
 // the danger switch. A window takes its owner, its reach and its WebRTC
-// setting when it starts, so HTML Clay closes it (it saves first) and opens
+// setting when it starts, so Hyperclay Desktop closes it (it saves first) and opens
 // the app again, on a Mac too. Bugs that fail it: a Mac window that only
 // reloads, so a claimed or danger-switched window keeps WebRTC off and its
 // network limit (A1); a window process reloaded in place (in the Windows VM
@@ -361,7 +361,7 @@ func TestAnAppWindowStartsAgainWhenItsLaunchChanges(t *testing.T) {
 		}
 	})
 
-	t.Run("closing HTML Clay while the window closes", func(t *testing.T) {
+	t.Run("closing Hyperclay Desktop while the window closes", func(t *testing.T) {
 		mu.Lock()
 		frames = nil
 		mu.Unlock()
@@ -381,7 +381,7 @@ func TestAnAppWindowStartsAgainWhenItsLaunchChanges(t *testing.T) {
 		close(child.done)
 		select {
 		case <-opened:
-			t.Fatal("the app opened again while HTML Clay was closing")
+			t.Fatal("the app opened again while Hyperclay Desktop was closing")
 		case <-time.After(200 * time.Millisecond):
 		}
 	})

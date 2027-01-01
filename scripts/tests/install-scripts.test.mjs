@@ -204,7 +204,7 @@ test('a dry run reports a matching checksum and would install the latest version
   const result = await runBash(release.base, tmpdir);
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /Checksum matches\./);
-  assert.match(result.stdout, /Dry run: would install HTML Clay 9\.9\.9/);
+  assert.match(result.stdout, /Dry run: would install Hyperclay Desktop 9\.9\.9/);
   assert.deepEqual(fs.readdirSync(tmpdir), []);
 });
 
@@ -246,7 +246,7 @@ test('a script download cut short runs nothing, and the whole script through std
   const wholeTmp = makeTempDir();
   const result = await run('bash', ['-s', '--', '--dry-run'], bashEnv(whole.base, wholeTmp), script);
   assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stdout, /Dry run: would install HTML Clay 9\.9\.9/);
+  assert.match(result.stdout, /Dry run: would install Hyperclay Desktop 9\.9\.9/);
 });
 
 test('a script download cut anywhere inside the last line runs nothing, and the whole script does run', { timeout: serverTimeout }, async () => {
@@ -304,7 +304,7 @@ test('the PowerShell installer matches the same checksum rules', { timeout: serv
     const result = await runPwsh(release.base, tmpdir);
     assert.equal(result.status, 0, result.stdout + result.stderr);
     assert.match(result.stdout + result.stderr, /Checksum matches\./);
-    assert.match(result.stdout + result.stderr, /Dry run: would install HTML Clay 9\.9\.9/);
+    assert.match(result.stdout + result.stderr, /Dry run: would install Hyperclay Desktop 9\.9\.9/);
     assert.deepEqual(fs.readdirSync(tmpdir), []);
   });
 

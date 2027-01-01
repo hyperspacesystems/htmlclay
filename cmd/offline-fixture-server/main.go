@@ -1,6 +1,6 @@
 // Command offline-fixture-server serves a folder of fixture documents through
-// HTML Clay's real server, so another host's contract test can fetch and save
-// them without a browser, a tray or any of the user's own HTML Clay state.
+// Hyperclay Desktop's real server, so another host's contract test can fetch and save
+// them without a browser, a tray or any of the user's own Hyperclay Desktop state.
 //
 //	offline-fixture-server --root DIR
 //
@@ -75,7 +75,7 @@ func run(root string, stdout io.Writer, stdin io.Reader) error {
 	// The server reads the user's home for the uploads library and the session
 	// manager holds a home root. Point home at a throwaway directory and hand
 	// the session manager the served folder itself, so this process cannot see
-	// or write the user's real HTML Clay config, history or uploads.
+	// or write the user's real Hyperclay Desktop config, history or uploads.
 	home, err := os.MkdirTemp("", "htmlclay-offline-fixture-")
 	if err != nil {
 		return err

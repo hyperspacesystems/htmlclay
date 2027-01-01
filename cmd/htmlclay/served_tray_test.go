@@ -129,7 +129,7 @@ func TestServedTrayPickServesNotifiesAndLaunches(t *testing.T) {
 		t.Fatalf("launched %q, want exactly %q", capture.launched, address)
 	}
 	got := testutil.Receive(t, 10*time.Second, "the now-served notification", capture.notified)
-	want := "HTML Clay: " + fmt.Sprintf(appcore.TextNowServed, "notes", strings.TrimSuffix(address, "/"))
+	want := "Hyperclay Desktop: " + fmt.Sprintf(appcore.TextNowServed, "notes", strings.TrimSuffix(address, "/"))
 	if got != want {
 		t.Fatalf("notification = %q, want %q", got, want)
 	}

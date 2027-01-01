@@ -3,8 +3,8 @@ package htmlfileapps
 // AIRead is what the person's own AI tool found in an HTML file from
 // elsewhere, shown on its install question beside the address list. It is
 // advice: it is never stored, and it grants and refuses nothing. Findings
-// hold only problems HTML Clay confirmed (the host is written on the cited
-// line); the sheets word each one in HTML Clay's own sentence for its kind.
+// hold only problems Hyperclay Desktop confirmed (the host is written on the cited
+// line); the sheets word each one in Hyperclay Desktop's own sentence for its kind.
 // Engine names the AI tool that read the file, so a line can say which one.
 type AIRead struct {
 	State    string      `json:"state"`

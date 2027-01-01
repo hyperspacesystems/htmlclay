@@ -1,4 +1,4 @@
-// Package pagecall is what HTML Clay's two page servers hand the app for a
+// Package pagecall is what Hyperclay Desktop's two page servers hand the app for a
 // page's commands (page scripts P2): which page asked, and the event stream
 // both servers answer with.
 package pagecall
@@ -46,7 +46,7 @@ func Bound(w http.ResponseWriter, r *http.Request) (context.Context, context.Can
 	return context.WithDeadline(r.Context(), now.Add(CallDeadline-answerRoom))
 }
 
-// FromAppWindow reports a request from an HTML Clay app window. App windows
+// FromAppWindow reports a request from a Hyperclay Desktop app window. App windows
 // reach commands through their own bridge, never through a tab's routes.
 func FromAppWindow(r *http.Request) bool {
 	return strings.Contains(r.UserAgent(), "HTMLClayApp/")

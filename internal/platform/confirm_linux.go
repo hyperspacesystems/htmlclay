@@ -138,7 +138,7 @@ func confirmTwoButtons(title, message, allowLabel, refuseLabel string) (bool, er
 	return false, errors.New("no native dialog tool (zenity or kdialog) found")
 }
 
-// missingDialogAdvice reports the one machine state that makes HTML Clay look
+// missingDialogAdvice reports the one machine state that makes Hyperclay Desktop look
 // broken for no visible reason: a desktop with neither zenity nor kdialog, where
 // confirmDialog and confirmTwoButtons above can only fail closed.
 //
@@ -152,5 +152,5 @@ func missingDialogAdvice() string {
 			return ""
 		}
 	}
-	return "HTML Clay cannot show permission dialogs on this desktop. Install zenity or kdialog."
+	return "Hyperclay Desktop cannot show permission dialogs on this desktop. Install zenity or kdialog."
 }

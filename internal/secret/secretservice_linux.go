@@ -13,7 +13,7 @@ import (
 
 // The freedesktop Secret Service (GNOME Keyring, KWallet) on the session bus.
 // Items live in the default collection with the attributes {app, profile, name},
-// so each HTML Clay profile has its own items. The plain session transfers the
+// so each Hyperclay Desktop profile has its own items. The plain session transfers the
 // value unencrypted over the private session bus, as libsecret's default does.
 const (
 	ssName          = "org.freedesktop.secrets"
@@ -25,7 +25,7 @@ const (
 	ssNoPrompt      = dbus.ObjectPath("/")
 	ssCallTimeout   = 5 * time.Second
 	ssAttributeApp  = "htmlclay"
-	ssLabelTemplate = "HTML Clay %s (%s)"
+	ssLabelTemplate = "Hyperclay Desktop %s (%s)"
 )
 
 // errSecretLocked is a collection that stays locked without a prompt.

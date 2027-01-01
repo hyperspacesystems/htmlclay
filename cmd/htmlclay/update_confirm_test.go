@@ -122,7 +122,7 @@ func TestUpdateConfirmClientExitCodes(t *testing.T) {
 		{"confirmed", "confirmed", nil, updateNowExitOK, "confirmed\n"},
 		{"starting", platform.CommandStarting, nil, updateNowExitStarting, platform.CommandStarting + "\n"},
 		{"refused", "refused unknown command", nil, updateNowExitRefused, "refused unknown command\n"},
-		{"too old", "", platform.ErrNoAnswer, updateNowExitTooOld, "refused the running HTML Clay predates update-confirm\n"},
+		{"too old", "", platform.ErrNoAnswer, updateNowExitTooOld, "refused the running Hyperclay Desktop predates update-confirm\n"},
 		{"not running", "", errors.New("dial: no such file"), updateNowExitNotRunning, ""},
 	}
 	for _, c := range cases {

@@ -50,12 +50,12 @@ final class SafariFallbackTests: XCTestCase {
     }
 
     /// Behaviour guarded: `SafariNavigation.decideInSafariWindow` keeps all
-    /// HTML Clay `*.localhost:<port>` and local loopback pages inside the
+    /// Hyperclay Desktop `*.localhost:<port>` and local loopback pages inside the
     /// fallback window (even without a user gesture, for `/enter` and detour
     /// redirects), hands user-initiated outside `http`/`https`/`mailto` links
     /// to Safari (`.openInBrowser`), cancels uninitiated outside top-level
     /// redirects and unsafe schemes/paths, and restricts local downloads to
-    /// `blob:`, `data:`, and HTML Clay's port.
+    /// `blob:`, `data:`, and Hyperclay Desktop's port.
     /// Bugs that fail it: sending a cross-origin `*.localhost` file link out to
     /// Safari (where it fails on macOS 14/15), cancelling a dashboard 302
     /// redirect with `gesture: false`, opening an outside `https://` popup
@@ -71,7 +71,7 @@ final class SafariFallbackTests: XCTestCase {
         XCTAssertEqual(SafariNavigation.decideInSafariWindow(target: try u("http://127.0.0.1:1212/programs"), port: port, mainFrame: true, gesture: false), .allowInWindow)
         XCTAssertEqual(SafariNavigation.decideInSafariWindow(target: try u("http://notes.htmlclay.localhost:1212/embed.html"), port: port, mainFrame: false, gesture: false), .allowInWindow)
 
-        // Outside addresses go to real Safari only on a user click; another local port is outside HTML Clay.
+        // Outside addresses go to real Safari only on a user click; another local port is outside Hyperclay Desktop.
         XCTAssertEqual(SafariNavigation.decideInSafariWindow(target: try u("https://hyperclay.com/docs"), port: port, mainFrame: true, gesture: true), .openInBrowser)
         XCTAssertEqual(SafariNavigation.decideInSafariWindow(target: try u("https://hyperclay.com/docs"), port: port, mainFrame: true, gesture: false), .cancel)
         XCTAssertEqual(SafariNavigation.decideInSafariWindow(target: try u("http://other.localhost:3000/"), port: port, mainFrame: true, gesture: true), .openInBrowser)
@@ -79,7 +79,7 @@ final class SafariFallbackTests: XCTestCase {
         XCTAssertEqual(SafariNavigation.decideInSafariWindow(target: try u("mailto:team@example.com"), port: port, mainFrame: true, gesture: false), .cancel)
         XCTAssertEqual(SafariNavigation.decideInSafariWindow(target: try u("https://player.example.com/embed"), port: port, mainFrame: false, gesture: false), .allowInWindow)
 
-        // Traversal, userinfo, and dangerous schemes cancel even on HTML Clay's host.
+        // Traversal, userinfo, and dangerous schemes cancel even on Hyperclay Desktop's host.
         XCTAssertEqual(SafariNavigation.decideInSafariWindow(target: try u("http://htmlclay.localhost:1212/a%2fb"), port: port, mainFrame: true, gesture: true), .cancel)
         XCTAssertEqual(SafariNavigation.decideInSafariWindow(target: try u("http://htmlclay.localhost:1212/a%5cb"), port: port, mainFrame: true, gesture: true), .cancel)
         XCTAssertEqual(SafariNavigation.decideInSafariWindow(target: try u("http://user@htmlclay.localhost:1212/"), port: port, mainFrame: true, gesture: true), .cancel)
@@ -94,7 +94,7 @@ final class SafariFallbackTests: XCTestCase {
     }
 
     /// Behaviour guarded: `SafariFallback.shouldUseWindow` activates only when
-    /// (A) the URL is an HTML Clay `http://*.localhost:<port>` address, (B) the
+    /// (A) the URL is a Hyperclay Desktop `http://*.localhost:<port>` address, (B) the
     /// default browser is Safari or Safari Technology Preview, AND (C) the
     /// system resolver does not resolve that host to a loopback IP (`127.0.0.0/8`
     /// or `::1`).
@@ -244,7 +244,7 @@ final class SafariFallbackTests: XCTestCase {
         SafariDownload.markDownloaded(first, from: source)
         let marked = try first.resourceValues(forKeys: [.quarantinePropertiesKey]).quarantineProperties
         XCTAssertEqual(marked?[kLSQuarantineTypeKey as String] as? String, kLSQuarantineTypeWebDownload as String)
-        XCTAssertEqual(marked?[kLSQuarantineAgentNameKey as String] as? String, "HTML Clay")
+        XCTAssertEqual(marked?[kLSQuarantineAgentNameKey as String] as? String, "Hyperclay Desktop")
     }
 
     /// Behaviour guarded: `reloadTarget` reloads the underlying `.html`/`.htmlclay`

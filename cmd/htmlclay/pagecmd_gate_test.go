@@ -413,7 +413,7 @@ func TestLiveSyncStaysOnInATrustedFolder(t *testing.T) {
 }
 
 // TestNetworkPathsAreNamed finds the run arguments that would make Windows sign
-// in to a server when HTML Clay looks for the program. Bug that fails it: a page
+// in to a server when Hyperclay Desktop looks for the program. Bug that fails it: a page
 // sending the person's login to a server before any question.
 func TestNetworkPathsAreNamed(t *testing.T) {
 	for _, c := range []struct {

@@ -73,7 +73,7 @@ func TestPutValidates(t *testing.T) {
 }
 
 // TestStoreReloadsWhenAnotherProcessWrites guards the command line: `htmlclay
-// session bind` writes the file while HTML Clay is open, and the running app
+// session bind` writes the file while Hyperclay Desktop is open, and the running app
 // must answer the link it wrote without a restart.
 func TestStoreReloadsWhenAnotherProcessWrites(t *testing.T) {
 	dir := t.TempDir()
@@ -128,7 +128,7 @@ func TestChangedSeesAnotherProcessWrite(t *testing.T) {
 	}
 }
 
-// TestStoreKeepsUnknownKeys guards a file a later HTML Clay wrote: this build
+// TestStoreKeepsUnknownKeys guards a file a later Hyperclay Desktop wrote: this build
 // rewrites the rows it knows and leaves every key it does not.
 func TestStoreKeepsUnknownKeys(t *testing.T) {
 	dir := t.TempDir()

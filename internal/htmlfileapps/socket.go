@@ -27,7 +27,7 @@ const (
 	RefuseMissing   = "missing"
 	RefuseFailed    = "failed"
 	// RefuseNotHTML is a file picked in Locate File… that is not an HTML file
-	// HTML Clay opens.
+	// Hyperclay Desktop opens.
 	RefuseNotHTML = "notHTML"
 	// RefuseAppsOff is a launch while HTML file apps are turned off in Settings.
 	RefuseAppsOff = "appsOff"
@@ -39,7 +39,7 @@ type Hello struct {
 	V    int    `json:"v"`
 	ID   string `json:"id"`
 	PID  int    `json:"pid,omitempty"`
-	// Secret is what HTML Clay handed a window process it started itself on
+	// Secret is what Hyperclay Desktop handed a window process it started itself on
 	// Windows and Linux. A Mac launcher proves itself by its code signature.
 	Secret string `json:"secret,omitempty"`
 	// Questions reports that this window process draws its own native permission
@@ -56,7 +56,7 @@ type Launch struct {
 	Path   string `json:"path,omitempty"`
 	Title  string `json:"title,omitempty"`
 	Code   string `json:"code,omitempty"`
-	// Worker is the worker binary's absolute path: HTML Clay's own executable,
+	// Worker is the worker binary's absolute path: Hyperclay Desktop's own executable,
 	// which the launcher starts so macOS judges its file access as the app's.
 	Worker string `json:"worker,omitempty"`
 	// Window is the declared window size, nil when the declaration sets none.
@@ -84,7 +84,7 @@ type launcherConn struct {
 }
 
 // ErrPeerRefused is a connection whose process is not the launcher that was sealed.
-var ErrPeerRefused = errors.New("htmlfileapps: the connecting app is not the one HTML Clay installed")
+var ErrPeerRefused = errors.New("htmlfileapps: the connecting app is not the one Hyperclay Desktop installed")
 
 // Refuse builds a refusal answer.
 func Refuse(code string) Launch { return Launch{Type: "refuse", Code: code} }
@@ -120,7 +120,7 @@ type Server struct {
 	Bridge func(r Record, pid int, send func(Frame) bool) Session
 	// Reseal rebuilds a launcher from the current template once its window
 	// has closed: one that spoke an older protocol, or a Mac bundle that
-	// holds an older loader than this HTML Clay builds.
+	// holds an older loader than this Hyperclay Desktop builds.
 	Reseal func(Record)
 
 	// OpenURL opens an address the window process may not open itself (it
@@ -172,7 +172,7 @@ func (s *Server) handle(conn net.Conn) {
 	s.serve(conn, 5*time.Second, func(_ Hello, r Record) error { return s.Verify(conn, r.CDHash) })
 }
 
-// ServeChild speaks protocol 3 with a window process HTML Clay started itself,
+// ServeChild speaks protocol 3 with a window process Hyperclay Desktop started itself,
 // over conn: the window's standard output and input. The window proves it is
 // that process by echoing secret in its hello. It returns when the window goes.
 func (s *Server) ServeChild(conn net.Conn, id, secret string) {

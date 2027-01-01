@@ -65,22 +65,22 @@ type Sweeper struct {
 }
 
 // ForWindow is an app window process's sweeper on Windows and Linux: Self is
-// the window process, and HTML Clay, its parent, is never touched.
+// the window process, and Hyperclay Desktop, its parent, is never touched.
 func ForWindow() Sweeper {
 	return Sweeper{Self: os.Getpid(), Launcher: os.Getppid(), Descendants: descendantsAvailable}
 }
 
 // ForPageWorker is the sweeper of htmlclay --page-worker, the command worker of
-// one page HTML Clay serves in a browser tab: Self is the worker, and HTML
-// Clay, its parent, is never touched. It never uses ForWorker's coalition and
-// responsibility rules: the worker's parent is HTML Clay itself, so those rules
-// would reach HTML Clay and everything in its coalition. On Linux, after
+// one page Hyperclay Desktop serves in a browser tab: Self is the worker, and Hyperclay
+// Desktop, its parent, is never touched. It never uses ForWorker's coalition and
+// responsibility rules: the worker's parent is Hyperclay Desktop itself, so those rules
+// would reach Hyperclay Desktop and everything in its coalition. On Linux, after
 // BecomeSubreaper, it also stops what the commands left behind.
 func ForPageWorker() Sweeper {
 	return Sweeper{Self: os.Getpid(), Launcher: os.Getppid(), Descendants: descendantsAvailable}
 }
 
-// Inherited wraps the session pipe's write end, which HTML Clay passed this
+// Inherited wraps the session pipe's write end, which Hyperclay Desktop passed this
 // window process as fd. It is marked close-on-exec, so only commands (which
 // get it as an extra descriptor) hold it, never the web view's helpers. ok is
 // false when fd is not a pipe.

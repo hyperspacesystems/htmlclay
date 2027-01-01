@@ -44,7 +44,7 @@ func testIcon(t *testing.T, name string) []byte {
 // Bugs that fail it: reading the hash before signing, a plist without the ATS
 // block or the installing account, or a bundle that keeps its staging name.
 func TestBuildLauncherSealsANamedBundle(t *testing.T) {
-	folder := filepath.Join(t.TempDir(), "HTML Clay Apps")
+	folder := filepath.Join(t.TempDir(), "Hyperclay Desktop Apps")
 	info := LauncherInfo{ID: NewID(), Name: "Focus Timer", HostBundleID: "com.htmlclay.HTMLClay", HostAppPath: "/Applications/HTMLClay.app", SocketPath: "/tmp/x.sock", OwnerUID: "501"}
 	seal, err := BuildLauncher(folder, testTemplate(t), info, testIcon(t, info.Name))
 	if err != nil {
@@ -145,7 +145,7 @@ func TestBuildLauncherRefusesASwapDuringSigning(t *testing.T) {
 // fails it: copying the whole template, which leaves a fat launcher whose hash is
 // the pair's, not the running slice's.
 func TestBuildLauncherKeepsOnlyThisMacsSlice(t *testing.T) {
-	folder := filepath.Join(t.TempDir(), "HTML Clay Apps")
+	folder := filepath.Join(t.TempDir(), "Hyperclay Desktop Apps")
 	info := LauncherInfo{ID: NewID(), Name: "Focus Timer", HostBundleID: "com.htmlclay.HTMLClay", HostAppPath: "/Applications/HTMLClay.app", SocketPath: "/tmp/x.sock", OwnerUID: "501"}
 	seal, err := BuildLauncher(folder, "/usr/bin/true", info, testIcon(t, info.Name))
 	if err != nil {
@@ -166,13 +166,13 @@ func TestBuildLauncherKeepsOnlyThisMacsSlice(t *testing.T) {
 }
 
 // A bundle holds the loader's facts in app.json, is signed with exactly the one
-// entitlement that lets the loader load HTML Clay's window library, and its seal
+// entitlement that lets the loader load Hyperclay Desktop's window library, and its seal
 // names the loader version for the record. Bugs that fail it: signing without
 // the entitlement (the loader is refused the library), writing app.json after
 // signing or not at all, or a seal that leaves the record at 0, so the bundle
 // is rebuilt at every start.
 func TestBuildLauncherHoldsTheLoaderAndOneEntitlement(t *testing.T) {
-	folder := filepath.Join(t.TempDir(), "HTML Clay Apps")
+	folder := filepath.Join(t.TempDir(), "Hyperclay Desktop Apps")
 	info := LauncherInfo{ID: NewID(), Name: "Focus Timer", HostBundleID: "com.htmlclay.HTMLClay", HostAppPath: "/Applications/HTMLClay.app", SocketPath: "/tmp/x.sock", OwnerUID: "501", TeamID: "JC7YGGXYKH"}
 	seal, err := BuildLauncher(folder, testTemplate(t), info, testIcon(t, info.Name))
 	if err != nil {

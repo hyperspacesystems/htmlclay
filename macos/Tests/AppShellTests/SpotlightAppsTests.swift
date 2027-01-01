@@ -18,9 +18,9 @@ private final class FakeSpotlightIndex: SpotlightIndex {
 @MainActor
 final class SpotlightAppsTests: XCTestCase {
     private let a = InstalledApp(id: "focus-timer", name: "Focus Timer", path: "~/Notes/focus-timer.htmlclay",
-                                launcher: "~/Applications/HTML Clay Apps/Focus Timer.app")
+                                launcher: "~/Applications/Hyperclay Desktop Apps/Focus Timer.app")
     private let b = InstalledApp(id: "daily-journal", name: "Daily Journal", path: "~/Notes/journal.htmlclay",
-                                launcher: "~/Applications/HTML Clay Apps/Daily Journal.app")
+                                launcher: "~/Applications/Hyperclay Desktop Apps/Daily Journal.app")
 
     func testFirstListClearsOldEntriesThenIndexesEveryApp() {
         let index = FakeSpotlightIndex()

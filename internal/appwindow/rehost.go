@@ -12,13 +12,13 @@ import (
 )
 
 // After a crash an app window stays open (David, 2026-12-02): it saves once,
-// shows a bar with Open HTML Clay, watches for HTML Clay at the app's port,
-// and hands the page over to a window the new HTML Clay opens once the page
-// has saved. A quit never comes here: HTML Clay closes its windows first.
+// shows a bar with Open Hyperclay Desktop, watches for Hyperclay Desktop at the app's port,
+// and hands the page over to a window the new Hyperclay Desktop opens once the page
+// has saved. A quit never comes here: Hyperclay Desktop closes its windows first.
 
 const hostWatchEvery = 2 * time.Second
 
-// lostHost: HTML Clay's pipe closed. Commands stop and the page saves once. A
+// lostHost: Hyperclay Desktop's pipe closed. Commands stop and the page saves once. A
 // window not open yet ends; an open one stays with the bar.
 func (w *window) lostHost() {
 	if w.hostGone {
@@ -38,8 +38,8 @@ func (w *window) lostHost() {
 	})
 }
 
-// openHost is the bar's button: when HTML Clay already answers it hands over
-// at once, otherwise it starts HTML Clay and the watch hands over.
+// openHost is the bar's button: when Hyperclay Desktop already answers it hands over
+// at once, otherwise it starts Hyperclay Desktop and the watch hands over.
 func (w *window) openHost() {
 	origin := w.origin
 	w.async(func() {
@@ -58,7 +58,7 @@ func (w *window) openHost() {
 	})
 }
 
-// watchHost checks every two seconds whether HTML Clay answers at the app's port.
+// watchHost checks every two seconds whether Hyperclay Desktop answers at the app's port.
 func (w *window) watchHost() {
 	if w.watching || w.closing {
 		return
@@ -86,9 +86,9 @@ func (w *window) checkHost() {
 	})
 }
 
-// handOver saves the page to the HTML Clay that now answers, asks it to open
+// handOver saves the page to the Hyperclay Desktop that now answers, asks it to open
 // this app as the desktop launcher does, and closes this window, whose pipe
-// went to the HTML Clay that stopped. A page that cannot save asks first; a
+// went to the Hyperclay Desktop that stopped. A page that cannot save asks first; a
 // person who keeps the window keeps the bar, and its button tries again.
 func (w *window) handOver() {
 	if w.handingOver || w.closing {
@@ -118,10 +118,10 @@ func (w *window) handOver() {
 	})
 }
 
-// startHTMLClay starts HTML Clay with no arguments, as its menu entry does.
+// startHTMLClay starts Hyperclay Desktop with no arguments, as its menu entry does.
 func startHTMLClay() error { return startDetached() }
 
-// openAppWindow asks HTML Clay to open app id, as a desktop launcher does
+// openAppWindow asks Hyperclay Desktop to open app id, as a desktop launcher does
 // (htmlclay --app <id>).
 func openAppWindow(id string) error { return startDetached(ForwardArg, id) }
 
@@ -151,7 +151,7 @@ func startDetached(args ...string) error {
 }
 
 // hostAnswers reports whether something listens on the app's port on this
-// computer, which after a crash is the new HTML Clay.
+// computer, which after a crash is the new Hyperclay Desktop.
 func hostAnswers(origin string) bool {
 	u, err := url.Parse(origin)
 	if err != nil || u.Port() == "" {

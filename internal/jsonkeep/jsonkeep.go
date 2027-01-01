@@ -1,5 +1,5 @@
-// Package jsonkeep reads and writes HTML Clay's stored JSON files so that a key
-// this build does not know survives a read and a write. A later HTML Clay that
+// Package jsonkeep reads and writes Hyperclay Desktop's stored JSON files so that a key
+// this build does not know survives a read and a write. A later Hyperclay Desktop that
 // only adds fields can then write a file this build still reads, and this
 // build never drops what the later one wrote. Every file carries a version and
 // the oldest reader version that may read it; a reader older than that refuses
@@ -23,7 +23,7 @@ type Header struct {
 }
 
 // ErrTooNew is a file written for readers newer than this one.
-var ErrTooNew = errors.New("jsonkeep: written by a newer HTML Clay")
+var ErrTooNew = errors.New("jsonkeep: written by a newer Hyperclay Desktop")
 
 // Read decodes data into known, a pointer to a struct, and returns the file's
 // header and every top-level key known does not name. reader is the version

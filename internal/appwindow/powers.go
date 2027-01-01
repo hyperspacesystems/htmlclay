@@ -10,8 +10,8 @@ import (
 	"github.com/panphora/htmlclay/internal/htmlfileapps"
 )
 
-// powerCalls are the smaller powers' methods the window acts on after HTML
-// Clay replied native for the call.
+// powerCalls are the smaller powers' methods the window acts on after Hyperclay
+// Desktop replied native for the call.
 var powerCalls = map[string]bool{
 	"notifications.show": true, "clipboard.writeText": true, "clipboard.readText": true,
 	"shortcuts.register": true, "shortcuts.unregister": true, "shortcuts.unregisterAll": true,

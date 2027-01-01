@@ -30,8 +30,8 @@ const (
 	sessionListBudget   = 5 * time.Second
 	aiEditProgressEvery = 250 * time.Millisecond
 	maxAIEditEnvelope   = 1 << 20
-	aiEditOffText       = "AI Editing is off. Turn it on in HTML Clay's menu."
-	aiEditAskText       = "Allow this version of the page in HTML Clay to run AI editing."
+	aiEditOffText       = "AI Editing is off. Turn it on in Hyperclay Desktop's menu."
+	aiEditAskText       = "Allow this version of the page in Hyperclay Desktop to run AI editing."
 )
 
 // HelperMeta is one helper's entry in a document's discovery.

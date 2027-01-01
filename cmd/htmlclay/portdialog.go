@@ -201,9 +201,9 @@ func (a *app) startListener() bool {
 			}
 			a.adoptPort(moved)
 			a.rt.logger.Printf("Port moved: previous=%d current=%d; bookmarks and page data on the old port are lost", remembered, moved.port)
-			msg := fmt.Sprintf("HTML Clay now uses port %d instead of %d.\n\nBookmarks with the old port stop working, and anything pages stored in the browser under the old address starts over.", moved.port, remembered)
+			msg := fmt.Sprintf("Hyperclay Desktop now uses port %d instead of %d.\n\nBookmarks with the old port stop working, and anything pages stored in the browser under the old address starts over.", moved.port, remembered)
 			go func() {
-				if nErr := a.notifyUser("HTML Clay", msg); nErr != nil {
+				if nErr := a.notifyUser("Hyperclay Desktop", msg); nErr != nil {
 					a.rt.logger.Printf("Could not notify about the port move: %v", nErr)
 				}
 			}()
@@ -306,8 +306,8 @@ func (a *app) bindRandom(skip int) *boundPort {
 
 func (a *app) reportNoPort() {
 	a.rt.logger.Printf("No port could be bound; tried %v and %d random ports", a.rt.portCandidates, randomPortTries)
-	msg := fmt.Sprintf("HTML Clay could not find a free port. It tried %v and %d random ports on this computer, and every one was in use.", a.rt.portCandidates, randomPortTries)
-	if err := a.notifyUser("HTML Clay can't start", msg); err != nil {
+	msg := fmt.Sprintf("Hyperclay Desktop could not find a free port. It tried %v and %d random ports on this computer, and every one was in use.", a.rt.portCandidates, randomPortTries)
+	if err := a.notifyUser("Hyperclay Desktop can't start", msg); err != nil {
 		a.rt.logger.Printf("Could not notify about the missing port: %v", err)
 	}
 }
@@ -406,10 +406,10 @@ func (a *app) afterStartup(next http.Handler) http.Handler {
 // announceHostnames is the one-time notice for a config upgraded from per-folder ports or
 // from the old default port: the addresses changed, and page data does not follow.
 func (a *app) announceHostnames(port int) {
-	msg := fmt.Sprintf("HTML Clay now serves every folder from port %d, each at its own address, such as http://htmlclay1.localhost:%d/.\n\n"+
+	msg := fmt.Sprintf("Hyperclay Desktop now serves every folder from port %d, each at its own address, such as http://htmlclay1.localhost:%d/.\n\n"+
 		"Bookmarks to older addresses may stop working, and anything a page stored in the browser (localStorage) under an old address is not carried over.", port, port)
 	go func() {
-		if err := a.informUser("HTML Clay", msg); err != nil {
+		if err := a.informUser("Hyperclay Desktop", msg); err != nil {
 			a.rt.logger.Printf("Could not show the hostname notice: %v", err)
 		}
 	}()
@@ -440,12 +440,12 @@ func (a *app) askPortTaken(port, pid int, name string, known bool) portDecision 
 	if known {
 		retry = "Quit It and Retry"
 	}
-	labels := platform.ConfirmLabels{Allow: "Use a New Port", Always: retry, Deny: "Quit HTML Clay"}
+	labels := platform.ConfirmLabels{Allow: "Use a New Port", Always: retry, Deny: "Quit Hyperclay Desktop"}
 	confirm := platform.Confirm
 	if a.rt.confirmPort != nil {
 		confirm = a.rt.confirmPort
 	}
-	choice, err := confirm("HTML Clay can't start", portTakenMessage(port, pid, name, known), labels)
+	choice, err := confirm("Hyperclay Desktop can't start", portTakenMessage(port, pid, name, known), labels)
 	if err != nil {
 		a.rt.logger.Printf("Port dialog error: %v", err)
 	}
@@ -462,16 +462,16 @@ func portTakenMessage(port, pid int, name string, known bool) string {
 	var head, retry string
 	if known {
 		head = fmt.Sprintf("Port %d is in use by %s (PID %d).", port, name, pid)
-		retry = fmt.Sprintf("Quit It and Retry: quit %s, then start HTML Clay on port %d as usual.", name, port)
+		retry = fmt.Sprintf("Quit It and Retry: quit %s, then start Hyperclay Desktop on port %d as usual.", name, port)
 	} else {
-		head = fmt.Sprintf("Port %d is in use, and HTML Clay could not tell by which program. On Windows this can also mean the port sits in a range reserved by Hyper-V or WSL.", port)
+		head = fmt.Sprintf("Port %d is in use, and Hyperclay Desktop could not tell by which program. On Windows this can also mean the port sits in a range reserved by Hyper-V or WSL.", port)
 		retry = "Retry: try the port again once you have freed it."
 	}
 	return head + "\n\n" +
-		fmt.Sprintf("HTML Clay serves your files at addresses ending in .localhost:%d. Your bookmarks, and anything pages have stored in the browser, belong to that port.", port) + "\n\n" +
+		fmt.Sprintf("Hyperclay Desktop serves your files at addresses ending in .localhost:%d. Your bookmarks, and anything pages have stored in the browser, belong to that port.", port) + "\n\n" +
 		retry + "\n" +
 		"Use a New Port: start on another port. Bookmarks stop working and page data stored in the browser starts over.\n" +
-		"Quit HTML Clay: change nothing and try again later."
+		"Quit Hyperclay Desktop: change nothing and try again later."
 }
 
 // quitPortOwner asks the owner to quit and waits for the port to free, politely first and

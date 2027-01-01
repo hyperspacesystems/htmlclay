@@ -16,14 +16,14 @@ import (
 const maxTemplateNameTries = 99
 
 // newFileDir is ~/htmlclay, made if missing, and refused when it leads outside
-// home, where HTML Clay could not open what it writes.
+// home, where Hyperclay Desktop could not open what it writes.
 func (a *app) newFileDir() (string, *appcore.Refusal) {
 	dir := a.appDataDir()
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		a.rt.logger.Printf("Could not make %s for a new document: %v", dir, err)
 		return "", &appcore.Refusal{Code: appcore.RefuseFailed}
 	}
-	// ~/htmlclay may be a link to another drive. HTML Clay only opens files
+	// ~/htmlclay may be a link to another drive. Hyperclay Desktop only opens files
 	// inside home, so refuse before writing a document it could not open.
 	if real, err := resolveSymlinks(dir); err != nil {
 		a.rt.logger.Printf("Could not resolve %s: %v", dir, err)

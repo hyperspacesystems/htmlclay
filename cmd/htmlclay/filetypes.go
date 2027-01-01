@@ -99,7 +99,7 @@ func fileTypeRefusal(err error) *appcore.Refusal {
 const welcomeExampleName = "welcome.htmlclay"
 
 // welcomeExamplePath writes the welcome example if it is missing and returns
-// its path. A welcome example HTML Clay wrote is the person's own.
+// its path. A welcome example Hyperclay Desktop wrote is the person's own.
 func (a *app) welcomeExamplePath() (string, error) {
 	path := filepath.Join(a.appDataDir(), "examples", welcomeExampleName)
 	_, statErr := os.Stat(path)

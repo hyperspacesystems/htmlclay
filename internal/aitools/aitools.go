@@ -127,7 +127,7 @@ var engineName = regexp.MustCompile(`^[a-z0-9_-]{0,32}$`)
 func Parse(payload []byte) (Request, *Error) {
 	var r Request
 	if err := json.Unmarshal(payload, &r); err != nil {
-		return Request{}, fail(CodeInvalidRequest, "HTML Clay could not read this request.")
+		return Request{}, fail(CodeInvalidRequest, "Hyperclay Desktop could not read this request.")
 	}
 	if strings.TrimSpace(r.Request) == "" {
 		return Request{}, fail(CodeInvalidRequest, "Write a request first.")

@@ -183,7 +183,7 @@ final class NavigationTests: XCTestCase {
             XCTAssertEqual(result, "/renamed%20(2)'s.html/today/a%2Fb?tab=1#top", "pathname \(pathname)")
         }
 
-        // A new launch line (HTML Clay started again) wins over an older moved file.
+        // A new launch line (Hyperclay Desktop started again) wins over an older moved file.
         app.applyLaunch(launch, target: target)
         XCTAssertEqual(app.revealPath, "/Users/sam/notes.html")
     }

@@ -69,7 +69,7 @@ type Hooks struct {
 	OfflineBoot func(html []byte) []byte
 
 	// UnsavedReport hears an open tab say whether its document holds edits not
-	// saved yet (unsaved-report-v1). inApp is a tab inside an HTML Clay app
+	// saved yet (unsaved-report-v1). inApp is a tab inside a Hyperclay Desktop app
 	// window. Nil hears nothing.
 	UnsavedReport func(absPath, tab string, seq int64, unsaved, frozen, inApp bool)
 
@@ -226,7 +226,7 @@ type Hooks struct {
 	InstallApp func(absPath string) error
 	OpenApp    func(absPath string) error
 
-	// AppServed is asked for each document response to an HTML Clay app
+	// AppServed is asked for each document response to a Hyperclay Desktop app
 	// window. It records the code the served bytes hold and returns the nonce
 	// for X-Clay-Served and, when the document declares full-access, the
 	// window's script policy. Both are "" when no installed app opens absPath.
@@ -238,7 +238,7 @@ type Hooks struct {
 	DocumentPolicy func(absPath, documentURL string) string
 
 	// AppScripts rewrites classic outside scripts in an installed app's
-	// served HTML onto HTML Clay's local cached copies before AppServed reads it.
+	// served HTML onto Hyperclay Desktop's local cached copies before AppServed reads it.
 	AppScripts func(ctx context.Context, absPath string, served []byte, documentURL string) []byte
 
 	// AppID returns the installed app's id when absPath is an installed app's
@@ -257,7 +257,7 @@ const (
 	AppOfferOpen
 )
 
-// AppWindowUserAgent is the token an HTML Clay app window adds to its user agent.
+// AppWindowUserAgent is the token a Hyperclay Desktop app window adds to its user agent.
 // It decides only which menu items a page is offered, never a permission.
 const AppWindowUserAgent = "HTMLClayApp/"
 

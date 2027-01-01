@@ -163,8 +163,8 @@ func TestClaudeStartingWithOtherToolsIsStopped(t *testing.T) {
 	f := newFakes(t)
 	f.set(t, "claude.tools", `"Read","Grep","Glob","StructuredOutput","Bash"`)
 	_, err := f.service(t).Run(context.Background(), Job{Folder: realTemp(t), Level: LevelRead, Request: request(t, `{"request":"x","engine":"claude"}`), Put: (&runFiles{}).put})
-	if codeOf(err) != CodeEngineUnsupported || !strings.Contains(err.Error(), "the tool Bash") || !strings.Contains(err.Error(), "HTML Clay needs an update") {
-		t.Fatalf("the refusal must name the tool and say HTML Clay needs an update: %v", err)
+	if codeOf(err) != CodeEngineUnsupported || !strings.Contains(err.Error(), "the tool Bash") || !strings.Contains(err.Error(), "Hyperclay Desktop needs an update") {
+		t.Fatalf("the refusal must name the tool and say Hyperclay Desktop needs an update: %v", err)
 	}
 }
 
@@ -873,7 +873,7 @@ func (r *recordingStarter) CopyView(ctx context.Context, folder, view string) er
 // TestAskRunsTheAgentThroughTheStarter: a job with a starter runs the agent
 // exactly once through it, with the argv, the token in its environment and the
 // prompt on stdin that internal/aitools built, and the self-test's runs stay in
-// HTML Clay's own process. Guards: the app's ask runs where macOS judges its
+// Hyperclay Desktop's own process. Guards: the app's ask runs where macOS judges its
 // reads as the app's. Bug that fails it: run ignoring p.Start, or one runner
 // not passing c.Start.
 func TestAskRunsTheAgentThroughTheStarter(t *testing.T) {
@@ -902,7 +902,7 @@ func TestAskRunsTheAgentThroughTheStarter(t *testing.T) {
 		}
 	}
 	if token != "tok-1" {
-		t.Fatalf("the token in the environment = %q, want the one HTML Clay read", token)
+		t.Fatalf("the token in the environment = %q, want the one Hyperclay Desktop read", token)
 	}
 	for _, arg := range spec.Argv {
 		if strings.Contains(arg, "tok-1") {

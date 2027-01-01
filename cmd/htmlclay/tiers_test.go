@@ -24,7 +24,7 @@ import (
 
 const tierTestPage = `<!doctype html><html><head><script src="https://clayjs.com/v1/clay.js"></script></head><body><p>Old</p></body></html>`
 
-// madeHere records documents as the person's own, as HTML Clay does for a
+// madeHere records documents as the person's own, as Hyperclay Desktop does for a
 // document it creates.
 func madeHere(t *testing.T, a *app, paths ...string) {
 	t.Helper()
@@ -35,7 +35,7 @@ func madeHere(t *testing.T, a *app, paths ...string) {
 	}
 }
 
-// downloadedHere records that HTML Clay first saw a document carrying a
+// downloadedHere records that Hyperclay Desktop first saw a document carrying a
 // download mark, which is what the first sight of a download writes on every
 // system that marks one.
 func downloadedHere(t *testing.T, a *app, path string) {
@@ -278,7 +278,7 @@ func TestUnknownLooseDocumentHasItsOwnOrigin(t *testing.T) {
 		t.Fatal("the download's page can read its neighbours")
 	}
 	// Once the person trusts the page, it keeps the origin it already had, so
-	// its storage stays, and as a loose file not made by HTML Clay it reaches
+	// its storage stays, and as a loose file not made by Hyperclay Desktop it reaches
 	// only itself — never its neighbours in Downloads.
 	if err := a.tierStore().TrustPath(real(t, stranger), true, tier.HowAnswer); err != nil {
 		t.Fatal(err)

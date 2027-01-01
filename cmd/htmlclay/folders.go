@@ -17,7 +17,7 @@ import (
 	"github.com/panphora/htmlclay/internal/trust"
 )
 
-// trustFolder trusts dir and then serves it, because a folder in HTML Clay is
+// trustFolder trusts dir and then serves it, because a folder in Hyperclay Desktop is
 // trusted and served together. A folder the serve rules refuse stays trusted
 // only (see serveTrustedFolder). It returns a human-readable error for the
 // caller to surface, nil on success.
@@ -627,7 +627,7 @@ func (a *app) trustFromPage(requestingFile string, openedByUser bool) (string, b
 	if !openedByUser {
 		reached = "You reached this file from a link rather than opening it yourself.\n\n"
 	}
-	msg := fmt.Sprintf("%s%s wants to trust its folder:\n\n%s\n\nEvery HTML Clay file in that folder becomes editable without asking, including files added later, and any file in it will be able to change any other. Only allow this for a folder you control completely.",
+	msg := fmt.Sprintf("%s%s wants to trust its folder:\n\n%s\n\nEvery Hyperclay Desktop file in that folder becomes editable without asking, including files added later, and any file in it will be able to change any other. Only allow this for a folder you control completely.",
 		reached, requestingFile, canonical)
 	detail := ""
 	if a.isMainFolder(canonical) {
@@ -641,7 +641,7 @@ func (a *app) trustFromPage(requestingFile string, openedByUser bool) (string, b
 		Detail:   detail,
 		Answers:  []string{confirm.ChoiceDeny, readChoiceTrustFolder},
 	}
-	reply, err := a.trustConfirmer("HTML Clay", msg).Ask(context.Background(), ask)
+	reply, err := a.trustConfirmer("Hyperclay Desktop", msg).Ask(context.Background(), ask)
 	if err != nil {
 		a.rt.logger.Printf("Trust dialog error for %s: %v", canonical, err)
 		return "", false
@@ -720,9 +720,9 @@ func (a *app) confirmTrayChange(title, message, affirmative string) (bool, error
 // would never raise another permission dialog for the rest of its life.
 func (a *app) reportTrustRefused(dir, reason string) {
 	msg := dir + " was not added to your trusted folders.\n\n" + reason +
-		"\n\nIt stays readable as long as this page can save. You can add it yourself from the HTML Clay menu."
+		"\n\nIt stays readable as long as this page can save. You can add it yourself from the Hyperclay Desktop menu."
 	go func() {
-		if nErr := a.notifyUser("HTML Clay", msg); nErr != nil {
+		if nErr := a.notifyUser("Hyperclay Desktop", msg); nErr != nil {
 			a.rt.logger.Printf("Could not notify about the refused trust of %s: %v", dir, nErr)
 		}
 	}()
@@ -732,9 +732,9 @@ func (a *app) reportTrustRefused(dir, reason string) {
 // Detached for the same reason as reportTrustRefused: this runs on a prompt path
 // that must never block.
 func (a *app) reportPageTrustRefused(dir string) {
-	msg := dir + " was not trusted.\n\nA page requested it, and it is one of your main personal folders. You can add a trusted folder yourself from the HTML Clay menu."
+	msg := dir + " was not trusted.\n\nA page requested it, and it is one of your main personal folders. You can add a trusted folder yourself from the Hyperclay Desktop menu."
 	go func() {
-		if nErr := a.notifyUser("HTML Clay", msg); nErr != nil {
+		if nErr := a.notifyUser("Hyperclay Desktop", msg); nErr != nil {
 			a.rt.logger.Printf("Could not notify about the refused trust of %s: %v", dir, nErr)
 		}
 	}()
@@ -789,7 +789,7 @@ func (a *app) shadowedBy(dir string) (string, bool) {
 // once for a personal folder, because picking ~/Documents by accident from a
 // file dialog is easy and the consequence is the whole tree.
 func (a *app) pickAndTrustFolder() []tray.Row {
-	dir, ok, err := a.selectFolder("Choose a folder to trust. Every HTML Clay file inside it (including files added later) opens editable with no prompts, and any file in it can change any other.")
+	dir, ok, err := a.selectFolder("Choose a folder to trust. Every Hyperclay Desktop file inside it (including files added later) opens editable with no prompts, and any file in it can change any other.")
 	if err != nil {
 		a.rt.logger.Printf("Folder picker failed: %v", err)
 		return a.trustedFolderRows()
@@ -799,8 +799,8 @@ func (a *app) pickAndTrustFolder() []tray.Row {
 	}
 	canonical, cErr := a.rt.policy.Canonical(dir)
 	if cErr == nil && a.rt.policy.IsPersonal(canonical) {
-		msg := fmt.Sprintf("%s is one of your main personal folders.\n\nTrusting it makes every HTML Clay file anywhere inside it editable with no prompts, and lets any of them change any other. Most people want a single project folder instead.", canonical)
-		proceed, cfErr := a.confirmTrayChange("HTML Clay", msg, "Trust folder")
+		msg := fmt.Sprintf("%s is one of your main personal folders.\n\nTrusting it makes every Hyperclay Desktop file anywhere inside it editable with no prompts, and lets any of them change any other. Most people want a single project folder instead.", canonical)
+		proceed, cfErr := a.confirmTrayChange("Hyperclay Desktop", msg, "Trust folder")
 		if cfErr != nil || !proceed {
 			return a.trustedFolderRows()
 		}
@@ -811,7 +811,7 @@ func (a *app) pickAndTrustFolder() []tray.Row {
 	if cErr != nil {
 		a.rt.logger.Printf("Could not trust folder %s: %v", dir, cErr)
 		go func() {
-			if nErr := a.notifyUser("HTML Clay can't trust this folder", cErr.Error()); nErr != nil {
+			if nErr := a.notifyUser("Hyperclay Desktop can't trust this folder", cErr.Error()); nErr != nil {
 				a.rt.logger.Printf("Could not show notification: %v", nErr)
 			}
 		}()
@@ -842,7 +842,7 @@ func (a *app) removeTrustedFolder(dir string) []tray.Row {
 		}
 		affirmative = "Remove"
 	}
-	proceed, err := a.confirmTrayChange("HTML Clay", msg, affirmative)
+	proceed, err := a.confirmTrayChange("Hyperclay Desktop", msg, affirmative)
 	if err != nil || !proceed {
 		return a.trustedFolderRows()
 	}

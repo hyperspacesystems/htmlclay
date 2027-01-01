@@ -9,7 +9,7 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// The bar an app window shows after HTML Clay stops: a line of text and one
+// The bar an app window shows after Hyperclay Desktop stops: a line of text and one
 // button across the top, drawn as Win32 children like the find bar.
 const (
 	hostBarHeight96 = 36

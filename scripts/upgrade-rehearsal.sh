@@ -14,7 +14,7 @@
 #
 # Both bundles carry the throwaway id com.htmlclay.SparkleCheck and claim no
 # file types or URL schemes, everything runs on a scratch HOME and config base
-# under ~/scratch, and the installed HTML Clay is only ever read: its login
+# under ~/scratch, and the installed Hyperclay Desktop is only ever read: its login
 # item, its config, its process and the app LaunchServices opens .htmlclay with
 # are compared before and after.
 #
@@ -28,7 +28,7 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 ID="com.htmlclay.SparkleCheck"
 case "com.htmlclay.HTMLClay" in
-  "$ID"*) echo "[rehearsal] refusing bundle id '$ID': it is the installed HTML Clay's id or a prefix of it" >&2; exit 2 ;;
+  "$ID"*) echo "[rehearsal] refusing bundle id '$ID': it is the installed Hyperclay Desktop's id or a prefix of it" >&2; exit 2 ;;
 esac
 CASE=""
 WELCOME="no"
@@ -41,7 +41,7 @@ LSREGISTER="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchS
 
 SCRATCH="${HTMLCLAY_SPARKLE_CHECK_DIR:-$HOME/scratch/u$(( RANDOM % 9000 + 1000 ))}"
 OLD="$SCRATCH/old/HTMLClay.app"
-NEW_SRC="$SCRATCH/new/HTML Clay Candidate.app"
+NEW_SRC="$SCRATCH/new/Hyperclay Desktop Candidate.app"
 NEW_ZIP="$SCRATCH/zip/HTMLClay-$NEW_VERSION.app.zip"
 FEED_HTTP="$SCRATCH/feed-http"
 FAKE_HOME="$SCRATCH/home"
@@ -310,7 +310,7 @@ cleanup() {
   if [ "$COMPARE" = "yes" ]; then
     record_check installed-unchanged yes
   else
-    record_check installed-unchanged no "the installed HTML Clay's surroundings changed"
+    record_check installed-unchanged no "the installed Hyperclay Desktop's surroundings changed"
   fi
 
   rm -rf "$OLD" "$NEW_SRC" "$FEED_HTTP" "$SCRATCH/zip" "$SCRATCH/new" "$SCRATCH/old" "$SCRATCH/stage"
@@ -417,7 +417,7 @@ write_report() {
     cat "$LOGS"/*-canary.err 2>/dev/null | tail -n 40
     echo '```'
     echo
-    echo "## Before and after, the installed HTML Clay"
+    echo "## Before and after, the installed Hyperclay Desktop"
     echo
     echo "| what | before | after |"
     echo "| --- | --- | --- |"
@@ -526,9 +526,9 @@ snapshot
 say "before: agent=${BEFORE[0]} config=${BEFORE[1]} pid=${BEFORE[2]} handler=${BEFORE[3]}"
 
 if [ -n "${BEFORE[2]// /}" ]; then
-  say "the installed HTML Clay is running as ${BEFORE[2]}"
+  say "the installed Hyperclay Desktop is running as ${BEFORE[2]}"
 else
-  say "warning: the installed HTML Clay does not appear to be running"
+  say "warning: the installed Hyperclay Desktop does not appear to be running"
 fi
 
 PORT="$(free_port)"
@@ -723,7 +723,7 @@ make_appcast() {
   if [ "$CASE" = "floor" ]; then
     cat >"$SCRATCH/legacy-item.xml" <<XML
 <item xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
-  <title>HTML Clay $OLD_VERSION</title>
+  <title>Hyperclay Desktop $OLD_VERSION</title>
   <sparkle:version>$OLD_VERSION</sparkle:version>
   <sparkle:shortVersionString>$OLD_VERSION</sparkle:shortVersionString>
   <sparkle:minimumSystemVersion>11.0</sparkle:minimumSystemVersion>

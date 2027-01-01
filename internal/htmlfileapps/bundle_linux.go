@@ -16,7 +16,7 @@ func AppsFolder(home string) string { return DesktopAppsFolder(home) }
 
 // launcherExecutable is the binary a desktop file runs: this one, with links
 // resolved, so a launcher keeps working when the person's PATH changes, or the
-// AppImage file HTML Clay runs from.
+// AppImage file Hyperclay Desktop runs from.
 var launcherExecutable = func() (string, error) {
 	exe, err := os.Executable()
 	if err != nil {
@@ -79,6 +79,6 @@ func refreshDesktop(folder string) {
 	run("gtk-update-icon-cache", "--quiet", "--ignore-theme-index", filepath.Join(filepath.Dir(folder), "icons", "hicolor"))
 }
 
-// VerifyPeer refuses every socket peer: on Linux HTML Clay starts every app
+// VerifyPeer refuses every socket peer: on Linux Hyperclay Desktop starts every app
 // window itself and checks its secret instead (ServeChild).
 func VerifyPeer(conn net.Conn, want string) error { return ErrPeerRefused }

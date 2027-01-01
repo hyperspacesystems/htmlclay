@@ -220,7 +220,7 @@ func (s *Server) writableFile(r *http.Request, relPath string) (*session.File, i
 	if !ok {
 		return nil, http.StatusForbidden, writeErrorBody{
 			Error:   "Not writable",
-			Message: "Open this document in HTML Clay, or keep it in a trusted folder, before writing to it.",
+			Message: "Open this document in Hyperclay Desktop, or keep it in a trusted folder, before writing to it.",
 		}
 	}
 	if s.trustedWriteRevoked(f) {

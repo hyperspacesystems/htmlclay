@@ -138,7 +138,7 @@ final class RequestTests: XCTestCase {
     /// take via `always-on-top.set`) and keeps it at or below `NSOpenPanel`'s
     /// `.modalPanel` level without `.fullScreenAuxiliary`. Bug that fails it:
     /// leaving `panel.level = .floating` so an always-on-top app window covers
-    /// HTML Clay's question.
+    /// Hyperclay Desktop's question.
     func testQuestionPanelLevelExceedsAlwaysOnTopAppWindows() {
         _ = NSApplication.shared
         let panel = NSPanel(contentRect: .zero, styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: true)

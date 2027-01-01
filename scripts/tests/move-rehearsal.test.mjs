@@ -141,7 +141,7 @@ test('the move from Hyperclay Local, end to end', { skip: SKIP, timeout: 600000 
   const localIdentity = readFileSync(path.join(userData, 'sync-meta', 'v2', SESSION, 'identity.json'), 'utf8');
   const before = { index: sha(readFileSync(path.join(studio, 'index.html'))), todo: sha(readFileSync(path.join(studio, 'notes', 'todo.html'))) };
 
-  // 2. HTML Clay: a synctest host on its own config, connected with the same key.
+  // 2. Hyperclay Desktop: a synctest host on its own config, connected with the same key.
   process.env.HTMLCLAY_LOCAL_USERDATA = userData;
   const built = build(path.join(base, 'bin'));
   const d = driver();

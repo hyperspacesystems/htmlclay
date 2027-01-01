@@ -53,7 +53,7 @@ type turnFixture struct {
 }
 
 // newTurnFixture builds the fixture on the lane's trusted-folder document: it is
-// one this person made, in a folder HTML Clay serves, so the gate admits it.
+// one this person made, in a folder Hyperclay Desktop serves, so the gate admits it.
 func newTurnFixture(t *testing.T) *turnFixture {
 	t.Helper()
 	base := newAgentLaneFixture(t)
@@ -170,7 +170,7 @@ func TestAgentSessionTurnListKeepsOthersSessionsPrivate(t *testing.T) {
 	}
 }
 
-// TestAgentSessionTurnListIsEmptyForADownload guards the file HTML Clay did not
+// TestAgentSessionTurnListIsEmptyForADownload guards the file Hyperclay Desktop did not
 // make: it is told nothing about any session, and no question is raised.
 func TestAgentSessionTurnListIsEmptyForADownload(t *testing.T) {
 	fx := newTurnFixture(t)
@@ -269,7 +269,7 @@ func TestAgentSessionTurnIsPrivateAndCompletesFromTheLane(t *testing.T) {
 		t.Fatalf("the element is not in a file of its own: %v", err)
 	}
 
-	// The agent lane writes through HTML Clay's real DocumentAccess, which
+	// The agent lane writes through Hyperclay Desktop's real DocumentAccess, which
 	// triggers NotifyFileUpdated("agent-lane") and settles after the quiet window.
 	access, err := fx.app.documentAccess(fx.path)
 	if err != nil {
@@ -463,7 +463,7 @@ func TestAgentSessionTurnUndoWorksOnBothLooseAndServedFolders(t *testing.T) {
 }
 
 // TestAgentSessionTurnCompletesOnAnOutsideWrite guards the second way a turn
-// completes: the file changed on disk under HTML Clay.
+// completes: the file changed on disk under Hyperclay Desktop.
 func TestAgentSessionTurnCompletesOnAnOutsideWrite(t *testing.T) {
 	fx := newTurnFixture(t)
 	list := fx.listSessions(t, fx.path, fx.root)

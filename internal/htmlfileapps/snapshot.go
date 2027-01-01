@@ -91,7 +91,7 @@ func SaveSnapshot(configDir, appID string, s Snapshot, keep []string) error {
 	return nil
 }
 
-// LoadSnapshot reads the snapshot of code, if HTML Clay kept one.
+// LoadSnapshot reads the snapshot of code, if Hyperclay Desktop kept one.
 func LoadSnapshot(configDir, appID, code string) (Snapshot, bool) {
 	if !ValidID(appID) || !validCode(code) {
 		return Snapshot{}, false

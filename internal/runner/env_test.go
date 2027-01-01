@@ -28,7 +28,7 @@ func TestCleanEnvDropsLoaderAndGitOverrides(t *testing.T) {
 }
 
 // A Windows child needs SystemRoot and its kin to start, and gets nothing
-// else from HTML Clay's environment.
+// else from Hyperclay Desktop's environment.
 func TestWindowsEnvCopiesOnlySystemNames(t *testing.T) {
 	host := []string{`SystemRoot=C:\Windows`, "PATHEXT=.COM;.EXE", "ANTHROPIC_API_KEY=secret", `USERPROFILE=C:\Users\me`, `=C:=C:\`}
 	env := systemEnv("windows", host, `C:\scratch`)

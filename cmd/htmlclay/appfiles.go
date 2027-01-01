@@ -47,8 +47,8 @@ const (
 	// is AppData.
 	pickRefusedLibraryWindows = "Your AppData folder holds other apps' settings and sign-in data, so an HTML file app cannot use it. Choose another folder instead, such as Documents or a project folder."
 	pickRefusedHidden         = "Names starting with a dot hold settings and keys, so an HTML file app cannot use them. Choose a folder or file without any name starting with a dot in its path."
-	pickRefusedConfig         = "HTML Clay keeps its own settings in this folder, so an HTML file app cannot use it. Choose another folder."
-	pickRefusedSaveName       = "HTML Clay cannot save to that file name because it starts with a dot or matches a folder or link already there. Choose another name."
+	pickRefusedConfig         = "Hyperclay Desktop keeps its own settings in this folder, so an HTML file app cannot use it. Choose another folder."
+	pickRefusedSaveName       = "Hyperclay Desktop cannot save to that file name because it starts with a dot or matches a folder or link already there. Choose another name."
 	pickRefusedKind           = "That item does not match what this app asked to open. Choose a regular folder or file instead."
 )
 
@@ -300,7 +300,7 @@ func (s *appSession) followRoot(ctx context.Context, appID string, r htmlfileapp
 }
 
 // bookmarkRoot makes a Mac bookmark for a picked root inside the app's worker,
-// so macOS attributes any privacy check to the app rather than HTML Clay.
+// so macOS attributes any privacy check to the app rather than Hyperclay Desktop.
 func (s *appSession) bookmarkRoot(ctx context.Context, path string) []byte {
 	res, code := s.workerOp(ctx, appworker.Op{Op: "fs", FS: &appworker.FSOp{Call: "bookmark", Path: path, Deny: s.a.rt.configDir}})
 	if code != "" || res.Code != "" {
@@ -314,7 +314,7 @@ func (s *appSession) bookmarkRoot(ctx context.Context, path string) []byte {
 }
 
 // resolveRootBookmark resolves a kept root's Mac bookmark inside the app's
-// worker, so macOS attributes any privacy check to the app rather than HTML Clay.
+// worker, so macOS attributes any privacy check to the app rather than Hyperclay Desktop.
 func (s *appSession) resolveRootBookmark(ctx context.Context, bookmark []byte) string {
 	res, code := s.workerOp(ctx, appworker.Op{Op: "fs", FS: &appworker.FSOp{Call: "resolve-bookmark", Data: bookmark, Deny: s.a.rt.configDir}})
 	if code != "" || res.Code != "" {
@@ -373,7 +373,7 @@ func (s *appSession) fileOp(ctx context.Context, c *appCall, f htmlfileapps.Fram
 		}
 	}
 	// An installed app's HTML file changes only through its own page's saves
-	// or the person's tools, where HTML Clay hears whose write it is.
+	// or the person's tools, where Hyperclay Desktop hears whose write it is.
 	if (call == "write" || call == "remove") && len(s.a.htmlFileApps.installedAppsAt(filepath.Join(opRoot, filepath.FromSlash(rel)), false)) > 0 {
 		s.fail(c.id, "permission_denied")
 		return

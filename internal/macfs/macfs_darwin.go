@@ -1,6 +1,6 @@
 //go:build darwin && cgo
 
-// Package macfs is the few Foundation and Launch Services calls HTML Clay needs
+// Package macfs is the few Foundation and Launch Services calls Hyperclay Desktop needs
 // for installed apps: bookmarks that follow a moved file, finding an app by its
 // bundle ID without Spotlight, and moving a file to the Trash.
 package macfs

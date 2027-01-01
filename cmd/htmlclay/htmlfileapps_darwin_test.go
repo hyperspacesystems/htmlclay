@@ -44,8 +44,8 @@ func appTestHost(t *testing.T, home string, opened *[]string) *app {
 	return a
 }
 
-// Install asks once in HTML Clay's window, then builds the launcher in
-// ~/Applications/HTML Clay Apps, registers it and opens it. Bugs that fail it:
+// Install asks once in Hyperclay Desktop's window, then builds the launcher in
+// ~/Applications/Hyperclay Desktop Apps, registers it and opens it. Bugs that fail it:
 // building anywhere else, or opening before the launcher is registered.
 func TestInstallHTMLFileAppAsksThenBuildsAndOpens(t *testing.T) {
 	a, doc, opened := htmlFileAppsTestApp(t)
@@ -59,7 +59,7 @@ func TestInstallHTMLFileAppAsksThenBuildsAndOpens(t *testing.T) {
 	if err := a.installHTMLFileApp(doc); err != nil {
 		t.Fatalf("install: %v", err)
 	}
-	launcher := filepath.Join(a.rt.home, "Applications", "HTML Clay Apps", "Focus & Timer.app")
+	launcher := filepath.Join(a.rt.home, "Applications", "Hyperclay Desktop Apps", "Focus & Timer.app")
 	if len(*opened) != 2 || (*opened)[0] != "registered:"+launcher || (*opened)[1] != launcher {
 		t.Fatalf("opened %v, want %s registered, then opened", *opened, launcher)
 	}
@@ -747,7 +747,7 @@ func TestASavedFileIsStillFollowedAfterAMove(t *testing.T) {
 	}
 }
 
-// Locate File… records nothing when HTML Clay cannot open the picked file, so
+// Locate File… records nothing when Hyperclay Desktop cannot open the picked file, so
 // the app keeps offering Locate File…. Bug that fails it: recording the pick
 // before asking whether it can be served.
 func TestLocateRecordsNothingHTMLClayCannotOpen(t *testing.T) {
@@ -763,7 +763,7 @@ func TestLocateRecordsNothingHTMLClayCannotOpen(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := a.locateHTMLFileAppAt(id, outside); err == nil {
-		t.Fatal("Settings' Locate accepted a file HTML Clay cannot open")
+		t.Fatal("Settings' Locate accepted a file Hyperclay Desktop cannot open")
 	}
 	r, _ := a.htmlFileApps.store.Get(id)
 	if launch := a.locateHTMLFileApp(r, outside); launch.Type != "refuse" {
@@ -798,8 +798,8 @@ func TestARenameThatChangesOnlyCaseKeepsTheName(t *testing.T) {
 	}
 }
 
-// TestResealSwapsInPlaceAndUpdatesTheCodeHash: an app built by an older HTML
-// Clay is rebuilt at the same path, keeps its identity, its icon and a custom
+// TestResealSwapsInPlaceAndUpdatesTheCodeHash: an app built by an older Hyperclay
+// Desktop is rebuilt at the same path, keeps its identity, its icon and a custom
 // icon the person pasted in Finder, and its record names the new code and
 // loader. Bugs that fail it: the record written before the swap, so a failed
 // swap leaves a record no launcher matches, a record left at loader 0, so every
@@ -947,11 +947,11 @@ func TestResealSkipsAChangedRecord(t *testing.T) {
 	}
 }
 
-// At start, a bundle an older HTML Clay built with a full copy of the window
+// At start, a bundle an older Hyperclay Desktop built with a full copy of the window
 // program (Loader 0) is rebuilt with the loader at the same path, once: a
 // second start leaves it alone, and a bundle whose window is still open from
 // before the start waits for that window's close. Nothing is rebuilt after an
-// update rolled back, because the HTML Clay put back cannot open a loader
+// update rolled back, because the Hyperclay Desktop put back cannot open a loader
 // bundle. Bugs that fail it: rebuilding at every start, rebuilding an open app
 // under its window, rebuilding after a rollback, or a record that keeps Loader
 // 0 after the rebuild.
@@ -1004,11 +1004,11 @@ func TestStartRebuildsEachOldBundleOnce(t *testing.T) {
 
 // A window library without a team (an ad hoc build), or no bundle at all, names
 // the release team, so the apps a tester's unsigned build installs open once a
-// signed HTML Clay is installed. Bug that fails it: writing an empty team,
+// signed Hyperclay Desktop is installed. Bug that fails it: writing an empty team,
 // which every loader refuses until the app is installed again.
 func TestWindowLibraryTeamFallsBackToTheReleaseTeam(t *testing.T) {
 	a := newShellTestApp(t, t.TempDir())
-	bundle := filepath.Join(t.TempDir(), "HTML Clay.app")
+	bundle := filepath.Join(t.TempDir(), "Hyperclay Desktop.app")
 	library := filepath.Join(bundle, "Contents", "Frameworks", htmlfileapps.LibraryName)
 	data, err := os.ReadFile("/usr/bin/true")
 	if err != nil {
@@ -1029,9 +1029,9 @@ func TestWindowLibraryTeamFallsBackToTheReleaseTeam(t *testing.T) {
 
 // TestATrashedBundleLaunchServicesKnowsNeedsNoInstallID: a bundle in the Trash
 // that Launch Services names for the app's bundle id is the app's launcher even
-// when HTML Clay may not read its Info.plist for the install id, so its data
+// when Hyperclay Desktop may not read its Info.plist for the install id, so its data
 // waits instead of going at once. Bug that fails it: asking only for the
-// install id, which a Trash macOS hides from HTML Clay cannot give.
+// install id, which a Trash macOS hides from Hyperclay Desktop cannot give.
 func TestATrashedBundleLaunchServicesKnowsNeedsNoInstallID(t *testing.T) {
 	a, doc, _ := htmlFileAppsTestApp(t)
 	saved := appsForBundleID

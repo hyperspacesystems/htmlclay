@@ -1,4 +1,4 @@
-// End-to-end proof that a document served by the real HTML Clay host keeps working
+// End-to-end proof that a document served by the real Hyperclay Desktop host keeps working
 // offline. One folder is served by a real `cmd/htmlclay` binary; a stand-in CDN on
 // 127.0.0.1 plays the internet and can be stopped, made to hang, or switched to new
 // bytes. Each check prints `PASS <name>` or `FAIL <name>: <detail>`, and the run exits
@@ -277,7 +277,7 @@ const OWN_SW_PAGE = `<!DOCTYPE html>
 `;
 const OWN_SW = "self.addEventListener('fetch', () => {});\n";
 
-// ------------------------------------------------------------- the real HTML Clay host
+// ------------------------------------------------------------- the real Hyperclay Desktop host
 
 const READY_TIMEOUT_MS = 30000;
 

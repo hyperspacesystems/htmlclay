@@ -75,7 +75,7 @@ func TestScriptPolicy(t *testing.T) {
 }
 
 // TestFilterAppScriptsAndScriptCache guards C4.4's script filtering and copy
-// projection: sibling scripts under the app's reachable folder and HTML Clay's
+// projection: sibling scripts under the app's reachable folder and Hyperclay Desktop's
 // /_/appscript/<key>.js copies leave UnpinnedV2 and join ScriptPolicy, while
 // paths above reachPrefix, /_/ routes, module scripts, and saved disk bytes
 // stay protected. Bug that fails it: leaving sibling scripts in UnpinnedV2 or

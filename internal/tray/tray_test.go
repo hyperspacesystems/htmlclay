@@ -33,7 +33,7 @@ func TestNoticeRowAppearsOnlyWhenThereIsSomethingToSay(t *testing.T) {
 		t.Errorf("an empty notice added a row: %s", item)
 	}
 
-	const notice = "HTML Clay cannot show permission dialogs on this desktop. Install zenity or kdialog."
+	const notice = "Hyperclay Desktop cannot show permission dialogs on this desktop. Install zenity or kdialog."
 	item := (&Tray{notice: notice}).addNotice()
 	if item == nil {
 		t.Fatal("a notice must get a row of its own")
@@ -49,7 +49,7 @@ func TestNoticeRowAppearsOnlyWhenThereIsSomethingToSay(t *testing.T) {
 // Settings is one plain row that opens the Settings pages: no submenu.
 func TestSettingsIsOnePlainRow(t *testing.T) {
 	top, children := planRows([]MenuItem{
-		{ID: appcore.MenuStatus, Title: "HTML Clay 2.0"},
+		{ID: appcore.MenuStatus, Title: "Hyperclay Desktop 2.0"},
 		{ID: appcore.MenuSettings, Title: "Settings…", Enabled: true},
 		{ID: appcore.MenuQuit, Title: "Exit", Enabled: true},
 	})
@@ -153,14 +153,14 @@ func TestTheMenuRebuildsOnlyWhenItsShapeChanges(t *testing.T) {
 			{ID: appcore.MenuQuit, Title: "Exit", Enabled: true},
 		}
 	}
-	before := base("HTML Clay 2.0")
+	before := base("Hyperclay Desktop 2.0")
 	retitled := base("Checking for updates…", MenuItem{ID: "d1", Title: "a.htmlclay", Enabled: true})
 	if !slices.Equal(menuShape(before), menuShape(retitled)) {
 		t.Fatalf("a new title and a new Recent document changed the shape: %v then %v", menuShape(before), menuShape(retitled))
 	}
-	synced := append(base("HTML Clay 2.0")[:2:2],
+	synced := append(base("Hyperclay Desktop 2.0")[:2:2],
 		MenuItem{ID: appcore.MenuSyncLine, Title: "Up to date"}, MenuItem{ID: appcore.MenuPauseSync, Title: "Pause syncing", Enabled: true}, sep)
-	synced = append(synced, base("HTML Clay 2.0")[2:]...)
+	synced = append(synced, base("Hyperclay Desktop 2.0")[2:]...)
 	if slices.Equal(menuShape(before), menuShape(synced)) {
 		t.Fatal("sync connecting left the shape alone, so the menu would keep its old lines")
 	}

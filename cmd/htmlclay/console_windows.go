@@ -29,6 +29,6 @@ func releaseOwnConsole() {
 const asfwAny = ^uintptr(0)
 
 // allowAnyForeground passes on the permission Windows gives the program the
-// person just clicked: the app window HTML Clay is about to open is another
+// person just clicked: the app window Hyperclay Desktop is about to open is another
 // process, and without this it opens behind the window in front.
 func allowAnyForeground() { procAllowSetForeground.Call(asfwAny) }

@@ -11,9 +11,9 @@ import (
 )
 
 // beforeStart stops the service's node.exe from opening a console window of its
-// own, which Windows shows as an empty terminal whenever HTML Clay has no console
+// own, which Windows shows as an empty terminal whenever Hyperclay Desktop has no console
 // to share, as when Explorer starts it. Closing that window killed the service.
-// The pipes HTML Clay reads stay connected.
+// The pipes Hyperclay Desktop reads stay connected.
 func beforeStart(cmd *exec.Cmd) {
 	if cmd.SysProcAttr == nil {
 		cmd.SysProcAttr = &syscall.SysProcAttr{}
@@ -22,7 +22,7 @@ func beforeStart(cmd *exec.Cmd) {
 }
 
 // afterStart puts the service in a job object that kills it when the job's last
-// handle closes, so the service dies with HTML Clay even if stdin never ends.
+// handle closes, so the service dies with Hyperclay Desktop even if stdin never ends.
 // The handle stays open for the process's lifetime and closes after Wait.
 func afterStart(cmd *exec.Cmd) (func(), error) {
 	job, err := windows.CreateJobObject(nil, nil)

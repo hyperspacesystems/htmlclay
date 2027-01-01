@@ -45,8 +45,8 @@ func pickFile(prompt, dir, filter string) (string, bool, error) {
 }
 
 // selectFileScript builds the picker. An OpenFileDialog has no Shown event to
-// bring it forward, and without one it opens behind the browser whenever HTML
-// Clay is not the foreground process, with no taskbar button to find it by. So
+// bring it forward, and without one it opens behind the browser whenever Hyperclay
+// Desktop is not the foreground process, with no taskbar button to find it by. So
 // it is owned by an invisible window in the middle of the screen that is
 // brought to the foreground first, the way the other dialogs are.
 //

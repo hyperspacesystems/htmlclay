@@ -39,7 +39,7 @@ const (
 
 var (
 	errEngineMissing = &DeliveryError{Code: CodeEngineMissing, Message: "The agent program is not installed on this computer."}
-	errCooldown      = &DeliveryError{Code: CodeResumeCooldown, Message: "HTML Clay just started this session. Wait a moment and send again."}
+	errCooldown      = &DeliveryError{Code: CodeResumeCooldown, Message: "Hyperclay Desktop just started this session. Wait a moment and send again."}
 	errNotLive       = &DeliveryError{Code: CodeNotLive, Message: "This session is not running and cannot be resumed."}
 	errRelayFailed   = &DeliveryError{Code: CodeRelayFailed, Message: "The session did not take the message."}
 )
@@ -267,7 +267,7 @@ func agyRelayPrompt(id, text string) string {
 func (t *CLITransport) Deliver(ctx context.Context, s Session, text string) (Delivery, error) {
 	if t.WorkDir != "" {
 		if err := os.MkdirAll(t.WorkDir, 0o700); err != nil {
-			return Delivery{}, &DeliveryError{Code: CodeNotLive, Message: "HTML Clay could not make the folder the agent runs in."}
+			return Delivery{}, &DeliveryError{Code: CodeNotLive, Message: "Hyperclay Desktop could not make the folder the agent runs in."}
 		}
 	}
 	switch s.Kind {
@@ -333,7 +333,7 @@ func (t *CLITransport) deliverClaude(ctx context.Context, s Session, text string
 			if errors.Is(err, errEngineMissing) {
 				return Delivery{}, errEngineMissing
 			}
-			return Delivery{}, &DeliveryError{Code: CodeResumeFailed, Message: "HTML Clay could not resume this session."}
+			return Delivery{}, &DeliveryError{Code: CodeResumeFailed, Message: "Hyperclay Desktop could not resume this session."}
 		}
 		return Delivery{Via: "resume", Target: LabelFor(KindClaude)}, nil
 	}
@@ -391,7 +391,7 @@ func (t *CLITransport) deliverAgy(ctx context.Context, s Session, text string) (
 			if errors.Is(err, exec.ErrNotFound) {
 				return Delivery{}, errEngineMissing
 			}
-			return Delivery{}, &DeliveryError{Code: CodeResumeFailed, Message: "HTML Clay could not resume this session."}
+			return Delivery{}, &DeliveryError{Code: CodeResumeFailed, Message: "Hyperclay Desktop could not resume this session."}
 		}
 		return Delivery{Via: "resume", Target: LabelFor(KindAgy)}, nil
 	}
@@ -477,7 +477,7 @@ func (t *CLITransport) relayAgyDaemon(ctx context.Context, base string, daemon a
 		} `json:"conversation"`
 	}
 	createReq := map[string]any{
-		"title":  "HTML Clay relay",
+		"title":  "Hyperclay Desktop relay",
 		"model":  "flash_lite",
 		"tags":   []string{"automation", "relay"},
 		"prompt": []map[string]string{{"text": agyRelayPrompt(sessionID, text)}},

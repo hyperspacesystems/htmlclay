@@ -30,7 +30,7 @@ func TestAIEditQuestionComesForward(t *testing.T) {
 	}
 }
 
-const aiEditAskRefusal = "Allow this version of the page in HTML Clay to run AI editing."
+const aiEditAskRefusal = "Allow this version of the page in Hyperclay Desktop to run AI editing."
 
 // aiEditStand is one host with a document and its neighbor in one folder, and
 // the two things a row needs from it: send the page's ai-edit request and read

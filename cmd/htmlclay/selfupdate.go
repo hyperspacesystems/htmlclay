@@ -112,11 +112,11 @@ func (a *app) selfUpdateInstallPath() (string, error) {
 	// The restart is offered from the tray, so a run without one has no way to
 	// apply what it would download.
 	if a.noTray {
-		return "", errors.New("HTML Clay is running without its tray")
+		return "", errors.New("Hyperclay Desktop is running without its tray")
 	}
 	if updateNowOS == "darwin" {
-		// On macOS the HTML Clay app runs Sparkle; a host started on its own keeps the download-page link.
-		return "", errors.New("on macOS the HTML Clay app updates itself")
+		// On macOS the Hyperclay Desktop app runs Sparkle; a host started on its own keeps the download-page link.
+		return "", errors.New("on macOS the Hyperclay Desktop app updates itself")
 	}
 	installPath, err := update.InstallPath()
 	if err == nil {
@@ -204,8 +204,8 @@ func (a *app) clickApplyUpdate(r update.Ready, installPath string) {
 // this version is still running.
 func (a *app) reportRestartFailure(target string, err error) {
 	a.rt.logger.Printf("Update to v%s not applied, still running v%s: %v", target, version, err)
-	msg := fmt.Sprintf("HTML Clay could not restart into %s just now, so it is still running %s. Try Restart to update again in a moment.", target, version)
-	if notifyErr := a.informUser("HTML Clay", msg); notifyErr != nil {
+	msg := fmt.Sprintf("Hyperclay Desktop could not restart into %s just now, so it is still running %s. Try Restart to update again in a moment.", target, version)
+	if notifyErr := a.informUser("Hyperclay Desktop", msg); notifyErr != nil {
 		a.rt.logger.Printf("Could not show the update notice: %v", notifyErr)
 	}
 }
@@ -286,8 +286,8 @@ func (a *app) restartForUpdate(target string, install func(handoffPath string) e
 	}()
 
 	if a.runningWork() > 0 {
-		msg := fmt.Sprintf("Restart HTML Clay now to update to HTML Clay %s?\n\nAn AI edit or a program started by an HTML file is still running, and restarting stops it.", target)
-		ok, err := a.confirmTrayChange("HTML Clay", msg, appcore.TextUpdateSyncBusyRestart)
+		msg := fmt.Sprintf("Restart Hyperclay Desktop now to update to Hyperclay Desktop %s?\n\nAn AI edit or a program started by an HTML file is still running, and restarting stops it.", target)
+		ok, err := a.confirmTrayChange("Hyperclay Desktop", msg, appcore.TextUpdateSyncBusyRestart)
 		if err != nil || !ok {
 			return errUpdateCancelled
 		}

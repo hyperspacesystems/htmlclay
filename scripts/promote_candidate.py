@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Publish qualified HTML Clay bytes, with no build or signing toolchain."""
+"""Publish qualified Hyperclay Desktop bytes, with no build or signing toolchain."""
 
 import base64
 import datetime

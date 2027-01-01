@@ -73,7 +73,7 @@ class SyncManager extends EventEmitter {
     // v1 settings never stored a server, so the manager falls back to the same default the
     // engine does; without it discovery asks `null/_/sync/accounts` and every session 428s.
     // holdRoot(rootId, path) names folders that never sync here: Hyperclay Local's
-    // last release passes the folders that moved to HTML Clay, by id and by path.
+    // last release passes the folders that moved to Hyperclay Desktop, by id and by path.
     Object.assign(this, { userData, deviceId, serverUrl: getServerBaseUrl(serverUrl), getApiKey, settingsStore, takeSnapshot, settlePage, localAuthority, logsDir, sealKey, holdRoot });
     this.observerFor = observerFor;
     this.sessions = new Map();
@@ -908,7 +908,7 @@ class SyncManager extends EventEmitter {
    */
   async bind({ session, root, account, mode = 'new', actorId = this.discovery?.actor?.id }) {
     if (this.holdRoot(root.id, root.path)) {
-      const error = new Error('This folder moved to HTML Clay, which syncs it now.');
+      const error = new Error('This folder moved to Hyperclay Desktop, which syncs it now.');
       error.code = 'folder-moved';
       throw error;
     }

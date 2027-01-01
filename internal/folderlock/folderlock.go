@@ -1,5 +1,5 @@
 // Package folderlock is the exclusive OS lock a process holds on a folder while it
-// serves it. The lock lives on a file in a directory shared by every HTML Clay
+// serves it. The lock lives on a file in a directory shared by every Hyperclay Desktop
 // profile on this account, named by the folder's identity, so another profile, a
 // candidate build, or a later Hyperclay Local release asking for the same folder
 // is refused. The OS drops the lock when the process ends, even on a crash.

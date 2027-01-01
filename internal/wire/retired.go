@@ -5,13 +5,13 @@ import (
 	"github.com/panphora/htmlclay/internal/builtin"
 )
 
-// Programs are retired: HTML Clay runs none of them for a page. The names stay
+// Programs are retired: Hyperclay Desktop runs none of them for a page. The names stay
 // here so a page that still asks for one is told what replaced it instead of
 // waiting for a program that will never be there.
 
 const carriedHelperName = "programs"
 
-const programsUnavailableText = "This HTML file's code needs updating to work in HTML Clay. AI Editing can update it."
+const programsUnavailableText = "This HTML file's code needs updating to work in Hyperclay Desktop. AI Editing can update it."
 
 const aiToolsUnavailableText = "This HTML file's code needs updating. AI Editing can update it."
 
@@ -66,7 +66,7 @@ func isRetiredHelper(name string) bool {
 	return builtin.Is(name) || name == carriedHelperName || name == aitools.HelperName
 }
 
-// startRetiredHelper answers a page's request to a helper HTML Clay no longer
+// startRetiredHelper answers a page's request to a helper Hyperclay Desktop no longer
 // runs, so the page learns what to use instead of waiting for an answer.
 func (s *Core) startRetiredHelper(request Envelope) {
 	if s.policy != nil {

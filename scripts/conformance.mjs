@@ -1,4 +1,4 @@
-// HTML Clay's standalone conformance gate. It boots this repo's own fixture server on a
+// Hyperclay Desktop's standalone conformance gate. It boots this repo's own fixture server on a
 // scratch document root, hands that host to the installed @panphora/host-conformance
 // package, and answers with the package's exit codes: 0 nothing failed, 1 a check
 // failed, 3 the run could not answer. 3 is also this launcher's answer for a setup step
@@ -52,14 +52,14 @@ export const REQUIRED_EXTENSIONS = [
 // The folder host serves no /_/file or /_/copies route, so announcing those two would be false.
 export const FOLDER_HOST_EXTENSIONS = REQUIRED_EXTENSIONS.filter((name) => name !== 'ordered-file' && name !== 'recovery-copies');
 
-const PROBE_TITLE = 'Conformance probe · HTML Clay';
+const PROBE_TITLE = 'Conformance probe · Hyperclay Desktop';
 const PROBE_HTML = [
   '<!DOCTYPE html>',
   '<html lang="en">',
   `<head><meta charset="utf-8"><title>${PROBE_TITLE}</title></head>`,
   '<body>',
   `<h1>${PROBE_TITLE}</h1>`,
-  '<p>Written by HTML Clay\u2019s conformance gate; the suite overwrites it on every run.</p>',
+  '<p>Written by Hyperclay Desktop\u2019s conformance gate; the suite overwrites it on every run.</p>',
   '</body>',
   '</html>',
   '',

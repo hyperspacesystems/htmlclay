@@ -160,7 +160,7 @@ func TestRootAllowedSaysWhy(t *testing.T) {
 		{"~/Library", lib, PickFolder, RefusedLibrary},
 		{"a folder inside ~/Library", filepath.Join(lib, "Preferences"), PickFolder, RefusedLibrary},
 		{"a hidden folder", filepath.Join(home, ".ssh"), PickFolder, RefusedHidden},
-		{"HTML Clay's settings folder", config, PickFolder, RefusedConfig},
+		{"Hyperclay Desktop's settings folder", config, PickFolder, RefusedConfig},
 		{"a file picked as a folder", file, PickFolder, RefusedKind},
 	} {
 		_, err := RootAllowed(c.path, c.kind, config)

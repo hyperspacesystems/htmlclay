@@ -242,7 +242,7 @@ func (a *app) movedSiteTarget(r *http.Request) (string, bool) {
 
 // siteMovedMessage is what a page open on the first site before the update that
 // moved it shows when its save is refused at the dashboard's address.
-const siteMovedMessage = "Your latest change wasn't saved because this page's address moved when HTML Clay updated. Copy the text you just changed first, reload to go to the new address, and paste it back to save."
+const siteMovedMessage = "Your latest change wasn't saved because this page's address moved when Hyperclay Desktop updated. Copy the text you just changed first, reload to go to the new address, and paste it back to save."
 
 // refuseMovedFirstSiteWrite answers a write from a page that was open on the
 // first site before an update moved it off the dashboard's address. The
@@ -382,7 +382,7 @@ var recoveryPage = []byte(`<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>HTML Clay</title>
+<title>Hyperclay Desktop</title>
 <style>
   :root { color-scheme: light dark; }
   body { margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center;
@@ -398,10 +398,10 @@ var recoveryPage = []byte(`<!doctype html>
 <body>
 <main>
   <h1>Nothing is open at this address</h1>
-  <p>HTML Clay is running and holding this address for you, but no file is being served here right now.</p>
+  <p>Hyperclay Desktop is running and holding this address for you, but no file is being served here right now.</p>
   <ul>
     <li>Open the file from Finder or your file manager to find its current address.</li>
-    <li>For bookmarks that reopen without setup, trust the file's project folder in the HTML Clay menu. If its address is remembered and a trusted folder still covers it, HTML Clay can take you to its current address.</li>
+    <li>For bookmarks that reopen without setup, trust the file's project folder in the Hyperclay Desktop menu. If its address is remembered and a trusted folder still covers it, Hyperclay Desktop can take you to its current address.</li>
   </ul>
 </main>
 </body>
@@ -413,7 +413,7 @@ var deadFolderPage = []byte(`<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>HTML Clay</title>
+<title>Hyperclay Desktop</title>
 <style>
   :root { color-scheme: light dark; }
   body { margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center;
@@ -429,12 +429,12 @@ var deadFolderPage = []byte(`<!doctype html>
 <body>
 <main>
   <h1>This trusted folder needs approving again</h1>
-  <p>HTML Clay can no longer confirm that the folder at this location is the one you trusted.
+  <p>Hyperclay Desktop can no longer confirm that the folder at this location is the one you trusted.
      It may have been moved, deleted, or replaced. Nothing is served at this address until you approve it again.</p>
   <ul>
-    <li>If the folder is still there and you trust it, open HTML Clay Settings, go to
+    <li>If the folder is still there and you trust it, open Hyperclay Desktop Settings, go to
         <strong>Folders</strong>, choose <strong>Trust a folder…</strong>, and select the same folder.</li>
-    <li>Then reload this page. HTML Clay will use the folder's current address.</li>
+    <li>Then reload this page. Hyperclay Desktop will use the folder's current address.</li>
   </ul>
 </main>
 </body>

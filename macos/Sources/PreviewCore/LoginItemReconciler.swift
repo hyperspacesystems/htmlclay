@@ -60,7 +60,7 @@ public final class LoginItemReconciler {
     }
 
     /// fromSwitch: the person changed the setting, so register even after an earlier move. On its own
-    /// the app registers only once, so turning HTML Clay off in System Settings is not overridden.
+    /// the app registers only once, so turning Hyperclay Desktop off in System Settings is not overridden.
     func reconcile(wanted: Bool, fromSwitch: Bool) {
         applied = wanted
         guard wanted else {

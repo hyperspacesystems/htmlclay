@@ -8,7 +8,7 @@ import (
 )
 
 // TestProductFSLoadsInTheHost proves a served root in the product can start: the
-// one assets view reads Local's files and HTML Clay's own ClayJS releases.
+// one assets view reads Local's files and Hyperclay Desktop's own ClayJS releases.
 func TestProductFSLoadsInTheHost(t *testing.T) {
 	runtime, err := loadRuntimeReleases(assets.ProductFS())
 	if err != nil {

@@ -74,7 +74,7 @@ type Decision struct {
 }
 
 // AllowsIn answers Local's allows for documents inside one of folders. A refusal
-// stays behind: HTML Clay never stores one, so that document asks again.
+// stays behind: Hyperclay Desktop never stores one, so that document asks again.
 func (s *Settings) AllowsIn(folders []string) []Decision {
 	var out []Decision
 	for _, d := range s.Decisions {

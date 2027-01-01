@@ -26,7 +26,7 @@ var codeListPins = map[string]string{
 // with:, from: and mount:, whose values run code or steer it. The hash keeps
 // version 2's tag (v2.go), so a document that uses none of them hashes exactly
 // as it did under version 2 and every app trusted then stays trusted with no
-// question; a document that uses one hashes differently, and HTML Clay asks
+// question; a document that uses one hashes differently, and Hyperclay Desktop asks
 // again.
 const Version3 = "clay-codeset-v3"
 

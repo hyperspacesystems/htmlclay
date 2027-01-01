@@ -33,7 +33,7 @@ const (
 //go:embed sw.js
 var workerSource []byte
 
-const offWorker = `// /_/offline/sw.js, served by the HTML Clay host with offline copies switched off.
+const offWorker = `// /_/offline/sw.js, served by the Hyperclay Desktop host with offline copies switched off.
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (event) => event.waitUntil(self.registration.unregister()));
 `

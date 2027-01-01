@@ -29,7 +29,7 @@ type rootServer struct {
 	// (Options.OnPageLoad). Nil hears nothing.
 	onPageLoad func(rootID, rel string)
 	// onUnsavedReport hears an open tab say whether its document holds unsaved
-	// edits (Options.OnUnsavedReport). inApp is a tab inside an HTML Clay app
+	// edits (Options.OnUnsavedReport). inApp is a tab inside a Hyperclay Desktop app
 	// window. Nil hears nothing.
 	onUnsavedReport func(absPath, tab string, seq int64, unsaved, frozen, inApp bool)
 	// htmlFileApp is what the page menu offers for running a document as its
@@ -106,7 +106,7 @@ type rootServer struct {
 	// control is this root as the control listener and the watcher see it.
 	control *controlRoot
 	// framePolicy is the one frame rule this folder's answers carry: its own
-	// pages, the dashboard and every other page HTML Clay serves on this
+	// pages, the dashboard and every other page Hyperclay Desktop serves on this
 	// computer (any *.localhost name on its port), never an outside site.
 	framePolicy string
 	// wire is this root's wire core, nil when the root carries none; wireMux is

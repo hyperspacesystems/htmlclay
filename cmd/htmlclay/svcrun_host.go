@@ -456,7 +456,7 @@ func (b *servicePowerBridge) isDead() bool {
 	return b.dead
 }
 
-// servicePowerBridge is one service's connection to HTML Clay's powers: an
+// servicePowerBridge is one service's connection to Hyperclay Desktop's powers: an
 // appSession judging them, and an app worker doing the file work.
 type servicePowerBridge struct {
 	a       *app

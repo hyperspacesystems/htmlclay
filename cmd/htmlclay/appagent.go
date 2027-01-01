@@ -14,8 +14,8 @@ import (
 )
 
 // workerAgent starts an Ask AI agent in the app's worker, the launcher's
-// child, so macOS judges every read the agent makes as the app's, not HTML
-// Clay's (m7b plan, D20). The argv, environment and stdin are exactly what
+// child, so macOS judges every read the agent makes as the app's, not Hyperclay
+// Desktop's (m7b plan, D20). The argv, environment and stdin are exactly what
 // internal/aitools built; only the process that starts them changes.
 type workerAgent struct{ s *appSession }
 

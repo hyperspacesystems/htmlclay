@@ -6,7 +6,7 @@
   <title>Notepad</title>
   <!--
     A notepad in one HTML file. The notes are the HTML inside <article id="notes">.
-    Opened in HTML Clay (https://htmlclay.com), the file saves itself as you type. Opened as a plain
+    Opened in Hyperclay Desktop (https://htmlclay.com), the file saves itself as you type. Opened as a plain
     .html file, the browser keeps your typing and "Download a copy" writes it into a new file.
   -->
   <style>

@@ -262,7 +262,7 @@ func TestUpdateNowOnLinuxStartsTheDownloadedUpdate(t *testing.T) {
 
 	applied := make(chan struct{}, 1)
 	a.setUpdateReady("9.0.1", "", func() { applied <- struct{}{} })
-	if got := a.updateNow("9.0.2"); got != "refused the update HTML Clay has downloaded is v9.0.1, not v9.0.2" {
+	if got := a.updateNow("9.0.2"); got != "refused the update Hyperclay Desktop has downloaded is v9.0.1, not v9.0.2" {
 		t.Fatalf("update-now for another version = %q", got)
 	}
 	if got := a.updateNow("9.0.1"); got != "accepted" {

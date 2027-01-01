@@ -21,7 +21,7 @@ func TestTheLinesHTMLClayAddsAreNotCode(t *testing.T) {
 	before := with("")
 	// Catches: a page a person allowed that asks again after the first vote, although nobody changed its code.
 	if after := with(artifactLines); after.Hash != before.Hash || after.HashV2 != before.HashV2 {
-		t.Fatalf("the lines HTML Clay adds changed the code of the page")
+		t.Fatalf("the lines Hyperclay Desktop adds changed the code of the page")
 	}
 	// Catches: an installed page that asks again after each vote, because one entry looks like a page tool or holds half an emoji.
 	for _, entry := range []string{`{"artifact":{"html":"<b>cup</b>","code":"brew()"}}`, `"tea \ud83c"`} {

@@ -1,4 +1,4 @@
-# Installs HTML Clay on Windows for the person running it, with no administrator rights.
+# Installs Hyperclay Desktop on Windows for the person running it, with no administrator rights.
 #
 #   powershell -ExecutionPolicy ByPass -c "irm https://htmlclay.com/install.ps1 | iex"
 #   & ([scriptblock]::Create((irm https://htmlclay.com/install.ps1))) -DryRun
@@ -31,16 +31,16 @@ function Install-HTMLClay([switch]$DryRun) {
   $arch = switch ($processor) {
     { $_ -in 'AMD64', 'X64' } { 'amd64' }
     'ARM64' { 'arm64' }
-    default { throw "HTML Clay has no Windows build for $processor. Nothing was installed." }
+    default { throw "Hyperclay Desktop has no Windows build for $processor. Nothing was installed." }
   }
   $file = "htmlclay-windows-$arch.zip"
 
-  Write-Host 'Reading the latest HTML Clay release...'
+  Write-Host 'Reading the latest Hyperclay Desktop release...'
   $info = Invoke-RestMethod -Uri "$base/htmlclay-release-info.json" -UseBasicParsing -TimeoutSec 60
   $sums = (Invoke-WebRequest -Uri "$base/SHA256SUMS" -UseBasicParsing -TimeoutSec 60).Content
   if ($sums -is [byte[]]) { $sums = [Text.Encoding]::UTF8.GetString($sums) }
   if (-not $info.latest) { throw 'The release info names no version. Nothing was installed.' }
-  if (@($info.files) -notcontains $file) { throw 'The release has no HTML Clay file for this computer. Nothing was installed.' }
+  if (@($info.files) -notcontains $file) { throw 'The release has no Hyperclay Desktop file for this computer. Nothing was installed.' }
 
   $listed = [string]$info.sha256.$file
   $summed = ''
@@ -55,7 +55,7 @@ function Install-HTMLClay([switch]$DryRun) {
 
   $session = [Diagnostics.Process]::GetCurrentProcess().SessionId
   if (-not $DryRun -and (Get-Process -Name 'htmlclay*' -ErrorAction SilentlyContinue | Where-Object { $_.SessionId -eq $session })) {
-    throw 'HTML Clay is open. Quit it from the tray icon, then run this again. Nothing was installed.'
+    throw 'Hyperclay Desktop is open. Quit it from the tray icon, then run this again. Nothing was installed.'
   }
 
   $dest = Join-Path $env:LOCALAPPDATA 'Programs\HTMLClay'
@@ -63,7 +63,7 @@ function Install-HTMLClay([switch]$DryRun) {
   New-Item -ItemType Directory -Path $tmp | Out-Null
   try {
     $zip = Join-Path $tmp $file
-    Write-Host "Downloading HTML Clay $($info.latest) ($file)..."
+    Write-Host "Downloading Hyperclay Desktop $($info.latest) ($file)..."
     Invoke-WebRequest -Uri "$base/$file" -OutFile $zip -UseBasicParsing -TimeoutSec 900
     $stream = [IO.File]::OpenRead($zip)
     try {
@@ -75,7 +75,7 @@ function Install-HTMLClay([switch]$DryRun) {
     Write-Host 'Checksum matches.'
 
     if ($DryRun) {
-      Write-Host "Dry run: would install HTML Clay $($info.latest) to $dest."
+      Write-Host "Dry run: would install Hyperclay Desktop $($info.latest) to $dest."
       return
     }
 
@@ -86,7 +86,7 @@ function Install-HTMLClay([switch]$DryRun) {
     if (-not (Test-Path -LiteralPath $exe)) { throw 'The download holds no htmlclay.exe. Nothing was installed.' }
     $sig = Get-AuthenticodeSignature -LiteralPath $exe
     if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.GetNameInfo('SimpleName', $false) -ne 'Hyperspace Systems LLC') {
-      throw "HTML Clay's signature does not check out. Nothing was installed."
+      throw "Hyperclay Desktop's signature does not check out. Nothing was installed."
     }
     New-Item -ItemType Directory -Path $dest -Force | Out-Null
     # Only the files a release zip holds: anything else in it (a stray DLL beside the exe) stays out.
@@ -97,7 +97,7 @@ function Install-HTMLClay([switch]$DryRun) {
     Write-Host "Installed to $dest."
     # Its first run registers .htmlclay files for this account only (see README.txt in the zip).
     Start-Process -FilePath (Join-Path $dest 'htmlclay.exe')
-    Write-Host 'HTML Clay is starting.'
+    Write-Host 'Hyperclay Desktop is starting.'
   } finally {
     Remove-Item -Recurse -Force -LiteralPath $tmp -ErrorAction SilentlyContinue
   }

@@ -1,7 +1,7 @@
 // Package gitread reads a person's git repository for a page: the diff of a
 // branch against its base, the branch's commits, the branch list, a file at a
-// commit and the working tree status. It reads through go-git inside HTML
-// Clay and never starts a process, so no program a repository names can run:
+// commit and the working tree status. It reads through go-git inside Hyperclay
+// Desktop and never starts a process, so no program a repository names can run:
 // not fsmonitor, an external diff, a diff driver, a filter, a signature
 // program, a pager, a hook or a lazy fetch. It never writes to the repository.
 //
@@ -75,7 +75,7 @@ type Unsupported struct {
 }
 
 func (e *Unsupported) Error() string {
-	return "gitread: this repository uses " + e.Feature + ", which HTML Clay cannot read"
+	return "gitread: this repository uses " + e.Feature + ", which Hyperclay Desktop cannot read"
 }
 
 // Refused is input no call accepts: a ref that could read as an option or a

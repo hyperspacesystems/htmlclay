@@ -369,7 +369,7 @@ func guardPlural(count int, word string) string {
 	return fmt.Sprintf("%d %ss", count, word)
 }
 
-// guardBarHTML is the notice HTML Clay puts in the top-right corner of a document whose saved
+// guardBarHTML is the notice Hyperclay Desktop puts in the top-right corner of a document whose saved
 // data was overwritten, for the pages whose own runtime cannot draw it: a
 // document pinned to a ClayJS older than the notice module, or one using no
 // ClayJS at all, never loads that module. It follows setupBarHTML: the same

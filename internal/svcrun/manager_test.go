@@ -506,13 +506,13 @@ func TestServiceCloseCleansUp(t *testing.T) {
 	select {
 	case err := <-done:
 		if !isCode(err, CodeHostStopped) {
-			t.Fatalf("the call when HTML Clay quit = %v, want %s", err, CodeHostStopped)
+			t.Fatalf("the call when Hyperclay Desktop quit = %v, want %s", err, CodeHostStopped)
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("the call was still waiting after the quit")
 	}
 	if pidAlive(pid) {
-		t.Fatalf("process %d outlived HTML Clay", pid)
+		t.Fatalf("process %d outlived Hyperclay Desktop", pid)
 	}
 }
 

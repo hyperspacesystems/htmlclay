@@ -36,7 +36,7 @@ func appChildGone(pid int) bool {
 	return s == "" || strings.HasPrefix(s, "Z")
 }
 
-// HTML Clay starts a window process, serves it after its secret, sends it
+// Hyperclay Desktop starts a window process, serves it after its secret, sends it
 // focus with the token, and once it ends stops the command it left behind.
 // Bugs that fail it: skipping the session sweep in watchAppChild (the sleep
 // lives on), or starting a second process for an open app.
@@ -117,7 +117,7 @@ func TestAppChildIsServedFocusedAndCleanedUp(t *testing.T) {
 	select {
 	case <-child.done:
 	case <-time.After(5 * time.Second):
-		t.Fatal("HTML Clay never saw the window process end")
+		t.Fatal("Hyperclay Desktop never saw the window process end")
 	}
 	d.childMu.Lock()
 	left := len(d.children)

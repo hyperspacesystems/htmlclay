@@ -83,17 +83,17 @@ func offersTrust(ask confirm.Ask) bool {
 func ReadDialogText(ask confirm.Ask) (string, string) {
 	who := ask.Document
 	if who == "" {
-		who = "A page you opened in HTML Clay"
+		who = "A page you opened in Hyperclay Desktop"
 	}
 	if !offersTrust(ask) {
-		return "HTML Clay", fmt.Sprintf(
+		return "Hyperclay Desktop", fmt.Sprintf(
 			"%s is trying to read files in:\n\n%s\n\nAllow read-only access to that folder and everything inside it?",
 			who, ask.Path)
 	}
-	return "HTML Clay", fmt.Sprintf(
+	return "Hyperclay Desktop", fmt.Sprintf(
 		"%s is trying to read files in:\n\n%s\n\n"+
 			"Allow once gives it read access to that folder while this page can save.\n\n"+
-			"Trust this folder is permanent: every HTML Clay file in it opens editable with no prompts, "+
+			"Trust this folder is permanent: every Hyperclay Desktop file in it opens editable with no prompts, "+
 			"including files added later, and any file in it can change any other.",
 		who, ask.Path)
 }

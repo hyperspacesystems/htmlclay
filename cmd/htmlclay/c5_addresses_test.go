@@ -432,7 +432,7 @@ func TestAppAddressServedFolderAndRouter(t *testing.T) {
 }
 
 // TestLooseFileReachesItself guards C5.2 + Fable's word-site run: in an
-// unserved, untrusted folder, a loose file HTML Clay made (madeHere) reaches
+// unserved, untrusted folder, a loose file Hyperclay Desktop made (madeHere) reaches
 // sibling assets and redirects neighbour HTML on its word site, while a loose
 // download or a loose file trusted via TrustPath(..., tier.HowAnswer/HowCommand)
 // gets a word address, saves itself, and gets 403 on sibling assets, and
@@ -537,9 +537,9 @@ func TestLooseFileReachesItself(t *testing.T) {
 		t.Fatalf("downloaded app GET sibling css = %d, want 403", dCSS.Code)
 	}
 
-	// 3. Loose file HTML Clay made (madeHere), installed as an app, loads sibling .css 200,
+	// 3. Loose file Hyperclay Desktop made (madeHere), installed as an app, loads sibling .css 200,
 	//    redirects neighbour .html 302, and gets C4 appReachPrefix; an OwnerYours loose app
-	//    not made by HTML Clay gets empty appReachPrefix.
+	//    not made by Hyperclay Desktop gets empty appReachPrefix.
 	go answerInstall(t, a, installAnswerInstall)
 	if err := a.installHTMLFileApp(made); err != nil {
 		t.Fatalf("install made: %v", err)

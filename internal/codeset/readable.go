@@ -11,7 +11,7 @@ import (
 // Readable returns each code part Of hashes, in document order, as text a
 // person can read: a first line naming the part ("script type=module",
 // "tag iframe src=…", "button onclick=…"), then a script's text. The hash
-// does not change; this is only what HTML Clay shows and diffs when an app's
+// does not change; this is only what Hyperclay Desktop shows and diffs when an app's
 // code changes.
 func Readable(data []byte) ([]string, error) {
 	doc, err := html.Parse(bytes.NewReader(data))

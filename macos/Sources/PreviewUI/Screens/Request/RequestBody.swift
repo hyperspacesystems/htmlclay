@@ -275,7 +275,7 @@ struct RequestBody: View {
         return kiln.ink2
     }
 
-    /// A page asks to install itself as an app. HTML Clay asks here, never the
+    /// A page asks to install itself as an app. Hyperclay Desktop asks here, never the
     /// page, so a page cannot install itself.
     private var installAppContent: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -422,7 +422,7 @@ struct RequestBody: View {
     }
 
     /// One warning per document nobody vouches for: what it could reach and
-    /// why HTML Clay cannot vouch for it. It replaces every program question.
+    /// why Hyperclay Desktop cannot vouch for it. It replaces every program question.
     private var unknownDocumentContent: some View {
         VStack(alignment: .leading, spacing: 0) {
             titleLine(Strings.Request.unknownTitle(RequestControls.documentName(request)))
@@ -450,7 +450,7 @@ struct RequestBody: View {
     }
 
     /// This File Is Mine: the typed question that makes this one HTML file the
-    /// person's own, with what changed since the code HTML Clay last saw.
+    /// person's own, with what changed since the code Hyperclay Desktop last saw.
     private var claimDocumentContent: some View {
         VStack(alignment: .leading, spacing: 0) {
             titleLine(Strings.Request.claimTitle(RequestControls.documentName(request)))

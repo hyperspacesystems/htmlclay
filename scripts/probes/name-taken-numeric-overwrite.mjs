@@ -52,7 +52,7 @@ try {
     content: page('11-notes.html', otherDeviceMarker),
   });
 
-  // User creates/saves `11-notes.html` locally in HTML Clay.
+  // User creates/saves `11-notes.html` locally in Hyperclay Desktop.
   const { host, port } = await world.served();
   const saved = await save({ port, host, doc: '11-notes.html', body: page('11-notes.html', localNotesMarker) });
   if (saved.status !== 200) throw new Error(`save failed: ${JSON.stringify(saved)}`);

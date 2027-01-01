@@ -20,7 +20,7 @@ const serviceScriptType = "text/x-clay-service"
 // joined by newlines. The tree is parsed the way a browser parses it, so a tag
 // inside <template>, <noscript> or a foreign namespace is not code, and a
 // service whose code lives in a src file is refused, because the code a person
-// installs must be the code in the file HTML Clay hashed.
+// installs must be the code in the file Hyperclay Desktop hashed.
 func ExtractServiceScript(doc []byte) (string, bool) {
 	if codeset.IsUTF16(doc) {
 		return "", false

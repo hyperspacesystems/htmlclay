@@ -188,7 +188,7 @@ public final class AppModel {
         if wasPending { say(Self.interruptedText) }
     }
 
-    private static let interruptedText = "HTML Clay restarted before that finished. Try again."
+    private static let interruptedText = "Hyperclay Desktop restarted before that finished. Try again."
 
     private func key(_ action: HostAction) -> String {
         Self.slot(of: action) ?? String(describing: action)

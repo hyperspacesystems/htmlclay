@@ -121,7 +121,7 @@ func (w WindowSpec) MarshalJSON() ([]byte, error) {
 // ok is false when there is none, there are two or more (both are ignored), or
 // its JSON is not one object of at most 16 KiB. The tree is parsed the way a
 // browser parses it, so a tag inside <template>, <noscript> or a foreign
-// namespace is not a declaration, and the whole file is read, up to HTML Clay's
+// namespace is not a declaration, and the whole file is read, up to Hyperclay Desktop's
 // save limit, so a large data block ahead of the tag never hides it.
 func ParseDeclaration(doc []byte) (d Declaration, ok bool) {
 	if codeset.IsUTF16(doc) {
@@ -213,7 +213,7 @@ const (
 var (
 	serviceNameRe   = regexp.MustCompile("^[a-z][a-z0-9-]{1,30}[a-z0-9]$")
 	serviceOpNameRe = regexp.MustCompile("^[a-zA-Z][a-zA-Z0-9_.-]{0,63}$")
-	// reservedServiceNames are the names HTML Clay itself answers for, so no
+	// reservedServiceNames are the names Hyperclay Desktop itself answers for, so no
 	// service may take them.
 	reservedServiceNames = []string{"open", "wire", "data", "ai-edit", "live-room", "agent", "app", "ai", "files", "full-access", "clipboard", "notifications", "shortcuts", "menu-bar", "always-on-top", "services", "service"}
 	// serviceWindowOnlyPowers are powers that only mean something with a

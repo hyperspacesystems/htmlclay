@@ -1,5 +1,5 @@
-// Hyperclay Local's last release passes holdRoot: a folder that moved to HTML
-// Clay never syncs there again, whether its old session starts or it is set up
+// Hyperclay Local's last release passes holdRoot: a folder that moved to Hyperclay
+// Desktop never syncs there again, whether its old session starts or it is set up
 // again by path.
 const test = require('node:test');
 const assert = require('node:assert/strict');

@@ -17,7 +17,7 @@ import (
 
 const page = `<!DOCTYPE html><html><head><title>Notes</title><script src="https://clayjs.com/v1/clay.js"></script></head><body><ul><li>milk</li></ul><button onclick="add()">Add</button></body></html>`
 
-// keptLines are what HTML Clay adds to a page with the first data somebody adds to it.
+// keptLines are what Hyperclay Desktop adds to a page with the first data somebody adds to it.
 const keptLines = `<script type="application/json" merge="claude" clay="live kept" live-at="0123456789abcdef:1:0011223344556677">{"docs":{"votes/ann":{"n":1}}}</script><script src="https://clayjs.com/v1/artifact.js" data-calls="db"></script>`
 
 func openStore(t *testing.T) *Store {
@@ -202,7 +202,7 @@ func TestNoteRecordsACopyOfTrustedCode(t *testing.T) {
 	}
 	edited := strings.Replace(page, "add()", "add(2)", 1)
 	if v := s.Of(Input{Path: doc, Data: []byte(edited)}); v.Tier != Mine {
-		t.Fatalf("a moved trusted file edited outside HTML Clay is %s", v.Tier)
+		t.Fatalf("a moved trusted file edited outside Hyperclay Desktop is %s", v.Tier)
 	}
 }
 

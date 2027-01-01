@@ -105,8 +105,8 @@ func (s *Server) openDeniedCovers(path string) bool {
 	return false
 }
 
-// shouldOfferOpen reports whether this read-only serve gets the banner: an
-// HTML Clay document, fetched by a real user navigation (Sec-Fetch-User is only
+// shouldOfferOpen reports whether this read-only serve gets the banner: a
+// Hyperclay Desktop document, fetched by a real user navigation (Sec-Fetch-User is only
 // sent on user-activated navigations, and Dest must be document — a silent
 // fetch() or iframe never mints a nonce), with the trust seam wired and the
 // file's directory not under a this-session Deny.

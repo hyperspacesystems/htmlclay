@@ -62,8 +62,8 @@ jobs:
           START=$(date '+%Y-%m-%d %H:%M:%S')
           open /Applications/HTMLClay.app || echo "open failed: $?"
           sleep 20
-          pgrep -lf HTMLClay.app || echo "HTML Clay: not running"
+          pgrep -lf HTMLClay.app || echo "Hyperclay Desktop: not running"
           pgrep -lx CoreServicesUIAgent || echo "CoreServicesUIAgent: none"
           swift "$RUNNER_TEMP/windows.swift" || echo "window list failed: $?"
-          lsof -nP -iTCP -sTCP:LISTEN | grep -i htmlclay || echo "HTML Clay listening: none"
+          lsof -nP -iTCP -sTCP:LISTEN | grep -i htmlclay || echo "Hyperclay Desktop listening: none"
           log show --start "$START" --style compact --predicate 'process == "syspolicyd" OR process == "CoreServicesUIAgent"' | tail -40 || true

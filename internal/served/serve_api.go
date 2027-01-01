@@ -20,7 +20,7 @@ import (
 // The data API, ported from Local's src/main/server.js, src/main/utils/data-api.js
 // and src/main/utils/data-query.js: `GET /_/api/<name>`, `POST /_/api/<name>`,
 // `GET /_/api`, and the plain-URL pair `<name>.html?data={...}`. Extraction and
-// writing are HTML Clay's own engine (internal/dataapi) and the answers are
+// writing are Hyperclay Desktop's own engine (internal/dataapi) and the answers are
 // Local's, because a page reading its own data must see the same values here.
 //
 // The native stage runs with no local authority, so every branch that needs a

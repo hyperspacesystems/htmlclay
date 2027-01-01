@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// Somebody installed a page as an app and later renames a folder above it. Catches: Windows refuses, because HTML Clay holds
+// Somebody installed a page as an app and later renames a folder above it. Catches: Windows refuses, because Hyperclay Desktop holds
 // the page's folder open; or the page is not watched any more when the folder has its old name again.
 func TestFolderAboveAnInstalledAppIsRenamed(t *testing.T) {
 	top := filepath.Join(canonicalWatchPath(t.TempDir()), "top")

@@ -43,6 +43,6 @@ func TestDocumentCarriesAIReadsAsFarAsProgramsRun(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !DocumentCarriesAI(path) {
-		t.Fatal("a program tag 1 MB into the file does not block live sync, though HTML Clay runs it")
+		t.Fatal("a program tag 1 MB into the file does not block live sync, though Hyperclay Desktop runs it")
 	}
 }

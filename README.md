@@ -1,4 +1,4 @@
-# HTML Clay™
+# Hyperclay Desktop™
 
 > **License: First Million of Revenue from Building a Competing Service Stays Yours License.** Free to use, fork, and modify. Even competing products built with this code are free up to $1 million in revenue a year, with only a small 3% fee beyond that $1 million.
 >
@@ -21,8 +21,8 @@ Worth stating once, because the three get mixed up:
 
 - **The format** is an **HTML file app**, and its real extension is `.html`. It is specified at
   [htmlfileapp.com](https://htmlfileapp.com/) and several programs can host one.
-- **HTML Clay** is *this app*. It is one of those programs, not the format.
-- **`.htmlclay`** is an operating system convention. It tells your OS to open the file with HTML Clay,
+- **Hyperclay Desktop** is *this app*. It is one of those programs, not the format.
+- **`.htmlclay`** is an operating system convention. It tells your OS to open the file with Hyperclay Desktop,
   the same way `.psd` names Photoshop rather than naming the image format.
 
 Rename any `.htmlclay` file to `.html` and it opens in any browser, unchanged. Nothing about the file
@@ -30,13 +30,13 @@ depends on this app.
 
 ## What is it?
 
-HTML Clay lets you double-click an HTML file, edit it visually, and save your changes — just like you would with a Word document or a Photoshop file.
+Hyperclay Desktop lets you double-click an HTML file, edit it visually, and save your changes — just like you would with a Word document or a Photoshop file.
 
-HTML is the most powerful document format ever created. It can render rich interfaces, run code, play media, and work offline. But unlike every other document format, an HTML file can't save changes back to itself. HTML Clay fixes that.
+HTML is the most powerful document format ever created. It can render rich interfaces, run code, play media, and work offline. But unlike every other document format, an HTML file can't save changes back to itself. Hyperclay Desktop fixes that.
 
 **How it works:**
 
-1. Install HTML Clay (one time)
+1. Install Hyperclay Desktop (one time)
 2. Double-click any `.htmlclay` file
 3. It opens in a window — edit it however you like
 4. Hit save — your changes write back to the same file on disk
@@ -80,9 +80,9 @@ It's just HTML. Here's a minimal example — a page with editable text and a sav
 </body></html>
 ```
 
-The key line is `fetch('/_/save/' + token, ...)` — that's the save call. HTML Clay injects a `savetoken` attribute into the `<html>` tag when serving the file, and the page reads it to know where to save. The token is a cryptographic session identifier that maps to the file on disk.
+The key line is `fetch('/_/save/' + token, ...)` — that's the save call. Hyperclay Desktop injects a `savetoken` attribute into the `<html>` tag when serving the file, and the page reads it to know where to save. The token is a cryptographic session identifier that maps to the file on disk.
 
-Before the save protocol settled on `savetoken`, HTML Clay called the attribute `htmlclaytoken`. It serves both names carrying the same token, and strips both on save, so an HTML file written against the old name goes on saving forever. Read `savetoken` in anything new.
+Before the save protocol settled on `savetoken`, Hyperclay Desktop called the attribute `htmlclaytoken`. It serves both names carrying the same token, and strips both on save, so an HTML file written against the old name goes on saving forever. Read `savetoken` in anything new.
 
 ## What can you build with it?
 
@@ -129,11 +129,11 @@ A `.htmlclay` file can be anything you'd build as a web page that benefits from 
 
 ## Ask an agent to rewrite a selection
 
-Select a sentence in any HTML file that loads ClayJS, press ⌘J (Ctrl+J on Windows and Linux), and type what you want. HTML Clay runs Claude Code on your computer with no tools, the rewrite appears in place, and Keep saves it. Start the request with `@fable` or `@codex` to pick another agent. The agent you use must be installed and signed in. Turn AI editing off with **AI Editing** in the tray menu. [SECURITY.md](SECURITY.md#ai-editing) says exactly what is sent and where.
+Select a sentence in any HTML file that loads ClayJS, press ⌘J (Ctrl+J on Windows and Linux), and type what you want. Hyperclay Desktop runs Claude Code on your computer with no tools, the rewrite appears in place, and Keep saves it. Start the request with `@fable` or `@codex` to pick another agent. The agent you use must be installed and signed in. Turn AI editing off with **AI Editing** in the tray menu. [SECURITY.md](SECURITY.md#ai-editing) says exactly what is sent and where.
 
 ## Let a program edit the file you're looking at
 
-A page open in HTML Clay can ask a program on your machine to change the file it is running from, and watch the change arrive. You point at a paragraph and say "make this shorter", and an AI agent, a script, or a formatter running in your own terminal does it.
+A page open in Hyperclay Desktop can ask a program on your machine to change the file it is running from, and watch the change arrive. You point at a paragraph and say "make this shorter", and an AI agent, a script, or a formatter running in your own terminal does it.
 
 ```bash
 htmlclay wire serve ~/notes/page.htmlclay -- ./my-agent.sh
@@ -145,19 +145,19 @@ See [`docs/wire.md`](docs/wire.md) for the page API, the handler contract, the C
 
 ## Style an HTML file with Tailwind
 
-Link a stylesheet named `/tailwindcss/<name>.css` and HTML Clay builds it from the classes the HTML file uses, the same way [Hyperclay](https://hyperclay.com) and Hyperclay Local do:
+Link a stylesheet named `/tailwindcss/<name>.css` and Hyperclay Desktop builds it from the classes the HTML file uses, the same way [Hyperclay](https://hyperclay.com) and Hyperclay Local do:
 
 ```html
 <link rel="stylesheet" href="/tailwindcss/notes.css">
 ```
 
-The stylesheet comes from the page that asked for it, so an HTML file keeps its styles after a rename or a copy, and HTML Clay never edits the link or anything else in your file. It uses Tailwind v4 with the typography and forms (class mode) plugins and an `ephemeral-<word>:` variant for ClayJS's per-tab `ephemeral` attribute. Tailwind's compiler ships inside HTML Clay and runs on your computer: nothing is downloaded, and nothing leaves the machine. The first stylesheet after a change takes about a second to build; after that it comes from a cache until the file changes.
+The stylesheet comes from the page that asked for it, so an HTML file keeps its styles after a rename or a copy, and Hyperclay Desktop never edits the link or anything else in your file. It uses Tailwind v4 with the typography and forms (class mode) plugins and an `ephemeral-<word>:` variant for ClayJS's per-tab `ephemeral` attribute. Tailwind's compiler ships inside Hyperclay Desktop and runs on your computer: nothing is downloaded, and nothing leaves the machine. The first stylesheet after a change takes about a second to build; after that it comes from a cache until the file changes.
 
 ## Why does this need to exist?
 
 Every other document format has self-saving figured out. Photoshop files open, edit, save. Word documents open, edit, save. Even macro-laden Excel spreadsheets — which execute arbitrary code — open, edit, save.
 
-HTML can't do this because browsers run it in a sandbox designed for the web. But a file you downloaded and double-clicked isn't the web — you trust it the same way you trust a `.docx`. HTML Clay bridges this gap safely by running a tiny local server that handles file reads and writes.
+HTML can't do this because browsers run it in a sandbox designed for the web. But a file you downloaded and double-clicked isn't the web — you trust it the same way you trust a `.docx`. Hyperclay Desktop bridges this gap safely by running a tiny local server that handles file reads and writes.
 
 For a deeper exploration of the problem and the landscape of existing solutions, see [docs/malleable-html-file.md](docs/malleable-html-file.md).
 
@@ -165,17 +165,17 @@ For a deeper exploration of the problem and the landscape of existing solutions,
 
 ## Security
 
-HTML Clay only saves files you chose: a file you opened yourself, or a file inside a folder you have trusted. A page can only read inside the folder you opened it from; anything outside that pauses and asks. [`SECURITY.md`](SECURITY.md) explains the model, what each protection covers, and the current known limitations.
+Hyperclay Desktop only saves files you chose: a file you opened yourself, or a file inside a folder you have trusted. A page can only read inside the folder you opened it from; anything outside that pauses and asks. [`SECURITY.md`](SECURITY.md) explains the model, what each protection covers, and the current known limitations.
 
 ## Technical deep dive
 
 ### Architecture
 
-HTML Clay is a Go application with a simple architecture: a localhost HTTP server that bridges the browser sandbox with the filesystem.
+Hyperclay Desktop is a Go application with a simple architecture: a localhost HTTP server that bridges the browser sandbox with the filesystem.
 
 ```
 User double-clicks .htmlclay file
-  → OS launches HTML Clay (registered handler for .htmlclay)
+  → OS launches Hyperclay Desktop (registered handler for .htmlclay)
     → App picks the file's origin: the trusted folder containing it, else its own folder
       → App serves the folder at its own hostname on the app's one port, and mints a session token
         → App opens the default browser at http://htmlclay<n>.localhost:1212/
@@ -187,7 +187,7 @@ User double-clicks .htmlclay file
 
 The app's one port is bound at startup, on both loopback addresses, before a file is opened, and
 every folder answers at its own hostname on it. If another program holds the port at launch, a
-dialog names it and offers to quit it, move HTML Clay to a new port, or quit. If trusting an
+dialog names it and offers to quit it, move Hyperclay Desktop to a new port, or quit. If trusting an
 enclosing folder changes the active origin, an ordinary remembered `127.0.0.1:<port>` address
 redirects an eligible top-level document navigation to the folder's current hostname while its old
 port is free. The old listener serves no files and grants no permissions. Missing trust, a failed
@@ -199,7 +199,7 @@ not permanent bookmark records.
 
 ### Programs
 
-The Programs page, opened from the HTML Clay menu in your menu bar or system tray, is served only on
+The Programs page, opened from the Hyperclay Desktop menu in your menu bar or system tray, is served only on
 `http://127.0.0.1:<port>/programs` through a one-time link and has no JavaScript. It lists registered
 programs and which HTML files may run them, programs whose file is missing under **Needs attention**,
 blocked files that can ask again, and **Open files** with the programs declared by registered files
@@ -230,7 +230,7 @@ Content is served at the top level; actions live under the `/_/` marker, matchin
 
 ### Reading a file as JSON
 
-Any `.html` or `.htmlclay` file HTML Clay will serve can also be read as JSON, using the same
+Any `.html` or `.htmlclay` file Hyperclay Desktop will serve can also be read as JSON, using the same
 extraction rules as the [Hyperclay](https://hyperclay.com) platform. Two ways in:
 
 ```bash
@@ -254,7 +254,7 @@ Invoke-RestMethod http://127.0.0.1:1212/_/api/Documents/notes/notes.htmlclay
 ```
 
 The path is relative to your home folder, the same path the address bar shows. If no open folder
-contains the file, the answer is a 404 `No open folder`; open the file in HTML Clay first.
+contains the file, the answer is a 404 `No open folder`; open the file in Hyperclay Desktop first.
 
 The second reads a tag the page publishes:
 
@@ -278,7 +278,7 @@ snapshot. There is no CORS header on either route, so only a program you run you
 
 Deliberate, and each one measured against the platform's own engine rather than assumed.
 
-| Behavior | HTML Clay | Platform |
+| Behavior | Hyperclay Desktop | Platform |
 |---|---|---|
 | A selector the two engines read differently | refused with a reason, e.g. `:is`, `:empty`, `:gt`, `:matches`, CSS comments, the `[a=b s]` flag | answered, sometimes differently |
 | A positional that is not last, e.g. `li:first span` | refused | answered |
@@ -292,7 +292,7 @@ Deliberate, and each one measured against the platform's own engine rather than 
 
 The full ledger, with the measurement behind every row, is in
 `internal/dataapi/testdata/selector-parity.json`: one list of constructs that must match the platform exactly,
-and one of constructs HTML Clay refuses, each recorded with the answer the platform gives so the cost
+and one of constructs Hyperclay Desktop refuses, each recorded with the answer the platform gives so the cost
 of the refusal is written down rather than guessed at.
 
 ### Writing a file as JSON
@@ -320,7 +320,7 @@ The response uses the same rules as the request. GET and POST return the source 
 `ETag`; send it as `If-Match` to refuse a stale write with `412`.
 
 
-POST JSON to the same `/_/api/` address and HTML Clay writes it into the file through the page's own
+POST JSON to the same `/_/api/` address and Hyperclay Desktop writes it into the file through the page's own
 `api` rules tag. The body has the same shape a GET returns:
 
 ```bash
@@ -346,8 +346,8 @@ curl -X POST 'http://htmlclay1.localhost:1212/_/api/notes.htmlclay' \
   `412`.
 - **Who can write.** A program you run yourself, such as `curl` or an agent, needs nothing extra. A
   browser page must send the target file's save token in a `Save-Token` header, so a page cannot
-  write a sibling it has not been handed the token for. The file must be one HTML Clay has open, or
-  an HTML Clay file inside a trusted folder; anything else is `403 Not writable`. Bodies are
+  write a sibling it has not been handed the token for. The file must be one Hyperclay Desktop has open, or
+  a Hyperclay Desktop file inside a trusted folder; anything else is `403 Not writable`. Bodies are
   `application/json` (`415` otherwise), at most 1 MB.
 
 ### Package structure
@@ -505,7 +505,7 @@ prompt then fails closed. The folder picker also falls back to the XDG desktop p
 (`org.freedesktop.portal.FileChooser`), which needs no helper binary, so trusting a folder still works
 on a machine with neither tool.
 
-On Linux, HTML file apps open in their own window through WebKitGTK. Install `libwebkitgtk-6.0-4` (or `libwebkit2gtk-4.1-0`) with your package manager. HTML Clay's Linux binary requires glibc.
+On Linux, HTML file apps open in their own window through WebKitGTK. Install `libwebkitgtk-6.0-4` (or `libwebkit2gtk-4.1-0`) with your package manager. Hyperclay Desktop's Linux binary requires glibc.
 
 ### Releasing
 

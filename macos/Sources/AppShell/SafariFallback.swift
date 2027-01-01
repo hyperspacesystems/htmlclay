@@ -33,7 +33,7 @@ public struct SafariNavRequest: Sendable {
     }
 }
 
-/// W1's navigation rule (`Navigation.decide`) applied to HTML Clay's Safari
+/// W1's navigation rule (`Navigation.decide`) applied to Hyperclay Desktop's Safari
 /// fallback window on macOS 14 and 15, without touching `HTMLFileApp`.
 public enum SafariNavigation {
     public static func decide(_ r: SafariNavRequest) -> SafariNavAction {
@@ -84,9 +84,9 @@ public enum SafariNavigation {
         }
     }
 
-    /// Applies W1's `decide` to HTML Clay's Safari fallback window:
+    /// Applies W1's `decide` to Hyperclay Desktop's Safari fallback window:
     /// - Any clean `http://*.localhost:<port>`, `http://127.0.0.1:<port>`, or
-    ///   `http://localhost:<port>` address served by HTML Clay stays inside the
+    ///   `http://localhost:<port>` address served by Hyperclay Desktop stays inside the
     ///   window (`.allowInWindow`), because handing a `*.localhost` address back
     ///   to Safari on macOS 14 or 15 would fail to resolve.
     /// - Outside `http:`, `https:`, and `mailto:` addresses follow W1 with
@@ -157,7 +157,7 @@ public enum SafariNavigation {
         return host == "htmlclay.localhost" || host == "dashboard.htmlclay.localhost"
     }
 
-    /// A window's address may still carry HTML Clay's former port for a moment
+    /// A window's address may still carry Hyperclay Desktop's former port for a moment
     /// after a port change, so window reuse compares hosts, not ports.
     public static func reusesDashboardWindow(target: URL, current: URL?, port: Int) -> Bool {
         guard isHTMLClayLocalhost(target, port: port), isDashboardHost(target.host),
@@ -177,8 +177,8 @@ public enum SafariNavigation {
         return targetDoc != "/" && curDoc.hasPrefix(targetDoc + "/")
     }
 
-    /// The same HTML Clay address on the new port, or nil when url is not on
-    /// HTML Clay's former port.
+    /// The same Hyperclay Desktop address on the new port, or nil when url is not on
+    /// Hyperclay Desktop's former port.
     public static func moved(_ url: URL, from old: Int, to new: Int) -> URL? {
         guard isHTMLClayLocal(url, port: old),
               var parts = URLComponents(url: url, resolvingAgainstBaseURL: false)
@@ -242,10 +242,10 @@ public enum SafariNavigation {
     }
 
     public static func initialTitle(for url: URL) -> String {
-        if isDashboardHost(url.host) { return "HTML Clay" }
+        if isDashboardHost(url.host) { return "Hyperclay Desktop" }
         let name = (cleanDocumentPath(url.path) as NSString).lastPathComponent
         if !name.isEmpty, name != "/" { return name }
-        return cleanHost(url.host) ?? "HTML Clay"
+        return cleanHost(url.host) ?? "Hyperclay Desktop"
     }
 
     public static func isElsewhere(_ owner: String) -> Bool {
@@ -372,7 +372,7 @@ final class ResolverContinuationGate: @unchecked Sendable {
     }
 }
 
-/// Detects when HTML Clay must use its own `WKWebView` window instead of
+/// Detects when Hyperclay Desktop must use its own `WKWebView` window instead of
 /// Safari (default browser is Safari AND the system resolver cannot resolve the
 /// `*.localhost` name to a loopback address) and configures the loopback proxy.
 public enum SafariFallback {
@@ -497,7 +497,7 @@ public enum SafariDownload {
     public static func markDownloaded(_ file: URL, from source: URL?) {
         var properties: [String: Any] = [
             kLSQuarantineTypeKey as String: kLSQuarantineTypeWebDownload as String,
-            kLSQuarantineAgentNameKey as String: "HTML Clay",
+            kLSQuarantineAgentNameKey as String: "Hyperclay Desktop",
         ]
         if let source, let scheme = source.scheme?.lowercased(), scheme == "http" || scheme == "https" {
             properties[kLSQuarantineDataURLKey as String] = source

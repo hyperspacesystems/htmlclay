@@ -1,6 +1,6 @@
 'use strict';
 
-// Somebody starts HTML Clay while a build removes a page, or while a program keeps one locked. Catches: the session's
+// Somebody starts Hyperclay Desktop while a build removes a page, or while a program keeps one locked. Catches: the session's
 // first comparison fails on that page, and nothing in the folder is synced until the app starts again; or the locked page
 // is forgotten and keeps its old text.
 

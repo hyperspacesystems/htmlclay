@@ -194,7 +194,7 @@ public enum SettingsControls {
     /// The sync log row is offered once this Mac has had sync on.
     public static func showsSyncLog(_ sync: SyncState) -> Bool { sync.everOn }
 
-    /// The port typed into Change port…: nil when it is one HTML Clay can use.
+    /// The port typed into Change port…: nil when it is one Hyperclay Desktop can use.
     public static func portProblem(_ text: String) -> String? {
         let trimmed = text.trimmingCharacters(in: .whitespaces)
         guard !trimmed.isEmpty, trimmed.allSatisfy(\.isNumber), let port = Int(trimmed),

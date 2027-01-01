@@ -42,7 +42,7 @@ func WindowSecret(configDir string) ([]byte, error) {
 
 // WindowKey is the clay-window cookie an app's window carries: the first 32
 // hex characters of HMAC-SHA256 over "clay-window:" and the app id. A page
-// cannot work it out, and it stays the same across HTML Clay restarts, so an
+// cannot work it out, and it stays the same across Hyperclay Desktop restarts, so an
 // open window still reloads its app.
 func WindowKey(secret []byte, appID string) string {
 	mac := hmac.New(sha256.New, secret)

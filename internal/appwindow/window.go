@@ -42,7 +42,7 @@ type window struct {
 	name        string
 	origin      string
 	docPath     string // the URL path of the HTML file
-	launch      string // the URL HTML Clay launched
+	launch      string // the URL Hyperclay Desktop launched
 	filePath    string // the HTML file on disk, for messages
 	owner       string
 	address     string
@@ -58,7 +58,7 @@ type window struct {
 	zoom        float64
 	questions   questionQueue
 
-	// After a crash (rehost.go): the seams that start HTML Clay, ask it to open
+	// After a crash (rehost.go): the seams that start Hyperclay Desktop, ask it to open
 	// this app, check that it answers, and run work off the UI thread.
 	startHTMLClay func() error
 	openApp       func(id string) error
@@ -89,7 +89,7 @@ func (w *window) send(v any) bool            { return w.link.send(v) }
 func (w *window) connected() bool            { return !w.hostGone && !w.link.gone.Load() }
 func (w *window) sweeper() procsweep.Sweeper { return procsweep.ForWindow() }
 
-// heard is every line HTML Clay sends, and nil once its pipe closed.
+// heard is every line Hyperclay Desktop sends, and nil once its pipe closed.
 func (w *window) heard(f *hostLine) {
 	if f == nil {
 		w.lostHost()
@@ -135,7 +135,7 @@ func (w *window) heard(f *hostLine) {
 	}
 }
 
-// answered is HTML Clay's answer to the hello.
+// answered is Hyperclay Desktop's answer to the hello.
 func (w *window) answered(f *hostLine) {
 	if f.Title != "" {
 		w.name = f.Title
