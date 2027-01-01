@@ -334,6 +334,15 @@ public struct PanelView: View {
                         }
                     }
                 }
+                if PanelControls.showsDocumentAction(HostActionType.documentDownload, in: snapshot) {
+                    Button(Strings.Menu.downloadFile) {
+                        if snapshot.isSample {
+                            model.say(Strings.Preview.wouldDownload(document.name))
+                        } else {
+                            model.send(.downloadDocument(id: document.id))
+                        }
+                    }
+                }
                 if PanelControls.showsExport(isSample: snapshot.isSample, can: model.can(HostActionType.documentExport)) {
                     Button(Strings.Menu.exportZip) {
                         if snapshot.isSample {

@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/panphora/htmlclay/internal/appcore"
+	"github.com/panphora/htmlclay/internal/downloadpage"
 )
 
 // The export menu lists documents, not helper bindings: a document that declares
@@ -116,6 +118,35 @@ func zipIn(t *testing.T, dir string) []string {
 		}
 	}
 	return zips
+}
+
+// Catches: the row opens the page itself, or a page that asks for another file, or the row is there although the bundled ClayJS
+// cannot pack and the person gets an error.
+func TestDownloadAsOneFile(t *testing.T) {
+	a, file, opened := exportHome(t)
+	snapshot, refusal := a.do(context.Background(), coreAction(t, "download-open", "file.open", map[string]string{"path": file}), ChannelShell)
+	if refusal != nil {
+		t.Fatalf("file.open refused: %+v", refusal)
+	}
+	if snapshot.Host.Can["document.download"] != downloadpage.Offered() {
+		t.Errorf("the row is offered: %v, the bundled ClayJS can pack: %v", snapshot.Host.Can["document.download"], downloadpage.Offered())
+	}
+	if _, refusal = a.do(context.Background(), coreAction(t, "download-1", "document.download", map[string]string{"id": snapshot.Documents[0].ID}), ChannelDashboard); refusal != nil {
+		t.Fatalf("document.download refused: %+v", refusal)
+	}
+	if len(*opened) != 2 {
+		t.Fatalf("opened %q, want the page and then its download page", *opened)
+	}
+	at, err := url.Parse((*opened)[1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := at.Scheme + "://" + at.Host + at.Query().Get("page"); at.Path != downloadpage.Path || want != (*opened)[0] {
+		t.Errorf("the download of %s opened %s", (*opened)[0], (*opened)[1])
+	}
+	if _, refusal = a.do(context.Background(), coreAction(t, "download-2", "document.download", map[string]string{"id": "dnowhere"}), ChannelShell); refusal == nil || refusal.Code != appcore.RefuseNoSuchDocument {
+		t.Errorf("a row that is gone = %+v, want %q", refusal, appcore.RefuseNoSuchDocument)
+	}
 }
 
 func TestM3ExportAction(t *testing.T) {

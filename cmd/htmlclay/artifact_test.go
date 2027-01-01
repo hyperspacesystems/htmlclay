@@ -82,6 +82,22 @@ func (a *artifactApp) shown(t *testing.T) string {
 	return rec.Body.String()
 }
 
+// taken is the page as the download page reads it, to pack it.
+func (a *artifactApp) taken(t *testing.T) string {
+	t.Helper()
+	opened := map[string]string{"Sec-Fetch-Dest": "document", "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Site": "none"}
+	for _, path := range []string{"/_/download?page=%2Flunch.html", "/_/download.js"} {
+		if rec := servedRequest(t, a.app, http.MethodGet, a.host, path, "", opened); rec.Code != http.StatusOK {
+			t.Fatalf("%s = %d %s", path, rec.Code, rec.Body.String())
+		}
+	}
+	rec := servedRequest(t, a.app, http.MethodGet, a.host, strings.TrimPrefix(a.url, "http://"+a.host), "", map[string]string{"Sec-Fetch-Dest": "empty", "Sec-Fetch-Mode": "cors", "Sec-Fetch-Site": "same-origin", "Clay-Source": "1", "Clay-Lines": "1"})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("the page to download = %d %s", rec.Code, rec.Body.String())
+	}
+	return rec.Body.String()
+}
+
 // data is what a tab reads when it joins: the entries of the page's room.
 func (a *artifactApp) data(t *testing.T, client string) (docs map[string]any, state map[string]any) {
 	t.Helper()
@@ -149,6 +165,10 @@ func TestArtifactSaves(t *testing.T) {
 	// Catches: a page that is shown without the lines, or a file that changes because somebody opened it.
 	if shown := a.shown(t); !strings.Contains(shown, `merge="claude" clay="live kept"`) || !strings.Contains(shown, `data-calls="db user"`) {
 		t.Fatalf("the shown page lacks the lines:\n%s", shown)
+	}
+	// Catches: a download that is not there in a folder, or a copy that cannot keep data because nobody added any yet.
+	if taken := a.taken(t); !strings.Contains(taken, `merge="claude" clay="live kept"`) || !strings.Contains(taken, `src="https://clayjs.com/v1/artifact.js"`) || a.file(t) != page {
+		t.Fatalf("the page to download lacks the lines, or the file changed:\n%s", taken)
 	}
 	ana := openSheetTab(t, a.server, a.host, a.document(), "ana")
 	if docs, _ := a.data(t, "ana"); len(docs) != 0 || a.file(t) != page {
@@ -381,6 +401,9 @@ func TestArtifactOpenedByItself(t *testing.T) {
 	if shown := a.shown(t); !strings.Contains(shown, `merge="claude" clay="live kept"`) || !strings.Contains(shown, `data-calls="db user"`) || a.file(t) != page {
 		t.Fatalf("the shown page lacks the lines, or the file changed:\n%s", shown)
 	}
+	if taken := a.taken(t); !strings.Contains(taken, `merge="claude" clay="live kept"`) || !strings.Contains(taken, `src="https://clayjs.com/v1/artifact.js"`) || a.file(t) != page {
+		t.Fatalf("the page to download lacks the lines, or the file changed:\n%s", taken)
+	}
 	// Catches: a page that is told to keep its data in this browser, because the host does not say that it keeps it.
 	_, meta := sheetRoomCall(t, a.server, a.host, a.document(), http.MethodGet, "/_/meta", "", nil)
 	if document, _ := meta["document"].(map[string]any); !strings.Contains(fmt.Sprint(meta["extensions"]), "live-data") || document["writable"] != true {
@@ -403,6 +426,10 @@ func TestArtifactOpenedByItself(t *testing.T) {
 		}
 	case <-time.After(3 * time.Second):
 		t.Fatal("the other tab never heard of the vote")
+	}
+	// Catches: a download without the votes of the last seconds.
+	if taken := a.taken(t); !holds(taken, "ann", "bob") {
+		t.Fatalf("the page to download lacks the votes:\n%s", taken)
 	}
 	within(t, 12*time.Second, "the file lacks the votes while the tabs are open", func() bool { return holds(a.file(t), "ann", "bob") })
 	if left := artifactLines.ReplaceAllString(a.file(t), ""); left != page {

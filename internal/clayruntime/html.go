@@ -4,8 +4,11 @@ import (
 	"bytes"
 	"fmt"
 	"net/url"
+	"regexp"
 	"sort"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"golang.org/x/net/html"
 )
@@ -53,6 +56,7 @@ type Canonical struct {
 
 type candidate struct {
 	value     string
+	packed    bool
 	raw       string
 	valueFrom int
 	valueTo   int
@@ -71,6 +75,38 @@ type splice struct {
 	start int
 	end   int
 	text  string
+}
+
+// packedStart is how ClayJS writes the address of a file it put into a downloaded page, with the
+// address the file came from (src/pack/form.js).
+var packedStart = regexp.MustCompile(`^data:[\w.+-]+/[\w.+-]+(?:;charset=[\w-]+)?;from=([\w.%-]+)(?:;of=[0-9a-f]{16})?;base64,`)
+
+// authored is the address a packed one stands for, read, and as the page wrote it, "&amp;" and all.
+// ClayJS inside a file counts as the address it came from, so this host serves its own release and
+// never a second or an older copy. One that would end its own attribute there is no such address.
+func authored(value string, quote byte) (address, written string, ok bool) {
+	match := packedStart.FindStringSubmatch(value)
+	if match == nil {
+		return "", "", false
+	}
+	written, err := url.PathUnescape(match[1])
+	if err != nil || !fits(quote, written) {
+		return "", "", false
+	}
+	tokenizer := html.NewTokenizer(strings.NewReader(`<p title="` + written + `">`))
+	tokenizer.Next()
+	address, ok = attribute(tokenizer.Token(), "title")
+	return address, written, ok
+}
+
+// fits reports whether an address can stand inside quote, or inside no quote at all, and end where it
+// ends (src/pack/form.js).
+func fits(quote byte, address string) bool {
+	return !strings.HasSuffix(address, "\\") && !strings.ContainsFunc(address, func(char rune) bool {
+		return strings.ContainsRune("\"<>`", char) || unicode.IsControl(char) ||
+			quote != '"' && char == '\'' ||
+			quote == 0 && (char == '(' || char == ')' || char == '\ufeff' || unicode.IsSpace(char))
+	})
 }
 
 func attribute(token html.Token, name string) (string, bool) {
@@ -234,9 +270,15 @@ func scan(source []byte) ([]candidate, []descriptorSpan) {
 			if !ok || at+attrStart+to > len(text) {
 				continue
 			}
+			written := text[at+attrStart+from : at+attrStart+to]
+			address, addressWritten, packed := authored(value, quote)
+			if packed {
+				value, written = address, addressWritten
+			}
 			found = append(found, candidate{
 				value:     value,
-				raw:       text[at+attrStart+from : at+attrStart+to],
+				packed:    packed,
+				raw:       written,
 				valueFrom: at + attrStart + from,
 				valueTo:   at + attrStart + to,
 				start:     at,
@@ -369,25 +411,21 @@ func mayProject(source []byte, opts Options) bool {
 	return false
 }
 
-// ProjectRuntimeHTML rewrites every runtime URL in a page onto the bundled release and
-// writes the descriptor that turns them back, splices only, every other byte untouched.
 // mayHold reports whether source can contain needle in any letter case. Parsing a large
 // document costs far more than this scan, and most documents name no runtime URL at all.
 func mayHold(source []byte, needle string) bool {
 	return bytes.Contains(bytes.ToLower(source), []byte(needle))
 }
 
-func ProjectRuntimeHTML(source []byte, opts Options) Projection {
-	if !mayProject(source, opts) {
-		return Projection{HTML: string(source), Mappings: []Mapping{}, Skipped: []Skipped{}}
-	}
-	text := string(source)
-	candidates, _ := scan(source)
+type resolved struct {
+	node   candidate
+	result *Resolution
+}
 
-	type resolved struct {
-		node   candidate
-		result *Resolution
-	}
+// resolvePage answers every runtime URL of a page from the vendored releases. A page that names a
+// release or a path this host lacks, or two releases, is left as it is as a whole.
+func resolvePage(source []byte, opts Options) ([]resolved, []string, *Unavailable) {
+	candidates, _ := scan(source)
 	items := make([]resolved, 0, len(candidates))
 	versions := make([]string, 0, 2)
 	seen := make(map[string]bool, 2)
@@ -419,11 +457,49 @@ func ProjectRuntimeHTML(source []byte, opts Options) Projection {
 		} else if absent {
 			reason = "path-missing"
 		}
+		return nil, nil, &Unavailable{Reason: reason, Versions: versions}
+	}
+	return items, versions, nil
+}
+
+// WithHostClayJS is a page as this host runs it: ClayJS that a download put into the file gives
+// way to the address it came from, where this host answers with its own release. A page that
+// ProjectRuntimeHTML leaves alone runs what is in the file, so it comes back untouched.
+func WithHostClayJS(source []byte) []byte {
+	opts := Options{Releases: Releases, SelectedVersion: Selected}
+	if !bytes.Contains(source, []byte(";from=")) || !utf8.Valid(source) || !mayProject(source, opts) {
+		return source
+	}
+	items, _, unavailable := resolvePage(source, opts)
+	if unavailable != nil {
+		return source
+	}
+	splices := make([]splice, 0, len(items))
+	for _, item := range items {
+		if item.result != nil && item.node.packed {
+			splices = append(splices, splice{start: item.node.valueFrom, end: item.node.valueTo, text: item.node.raw})
+		}
+	}
+	if len(splices) == 0 {
+		return source
+	}
+	return []byte(applySplices(string(source), splices))
+}
+
+// ProjectRuntimeHTML rewrites every runtime URL in a page onto the bundled release and
+// writes the descriptor that turns them back, splices only, every other byte untouched.
+func ProjectRuntimeHTML(source []byte, opts Options) Projection {
+	if !mayProject(source, opts) {
+		return Projection{HTML: string(source), Mappings: []Mapping{}, Skipped: []Skipped{}}
+	}
+	text := string(source)
+	items, versions, unavailable := resolvePage(source, opts)
+	if unavailable != nil {
 		return Projection{
 			HTML:        text,
 			Mappings:    []Mapping{},
 			Skipped:     []Skipped{},
-			Unavailable: &Unavailable{Reason: reason, Versions: versions},
+			Unavailable: unavailable,
 		}
 	}
 

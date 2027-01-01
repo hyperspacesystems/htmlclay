@@ -314,12 +314,10 @@ func (w *walkerV2) scriptSources(n *html.Node) {
 		}
 	}
 	for _, src := range sources {
-		if !excusedSource(src) {
-			w.unpinned = append(w.unpinned, src)
-		}
+		w.load(src, scriptTypeV2(n))
 	}
 	if len(sources) == 0 {
-		w.inlineScriptSources(n)
+		w.textSources(textContent(n), scriptTypeV2(n))
 	}
 }
 

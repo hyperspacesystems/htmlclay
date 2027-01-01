@@ -15,14 +15,12 @@ const (
 	unparsedModuleSentinel = "inline-module:unparsed"
 )
 
-// inlineScriptSources appends outside module and import-map addresses from an
-// inline <script> to w.unpinned without changing HashV2.
-func (w *walkerV2) inlineScriptSources(n *html.Node) {
-	text := textContent(n)
+// textSources appends outside module and import-map addresses from the text of
+// a <script> to w.unpinned without changing HashV2.
+func (w *walkerV2) textSources(text, kind string) {
 	if text == "" {
 		return
 	}
-	kind := scriptTypeV2(n)
 	var specs []string
 	clean := true
 	switch {
@@ -36,8 +34,8 @@ func (w *walkerV2) inlineScriptSources(n *html.Node) {
 		return
 	}
 	for _, spec := range specs {
-		if isOutsideModuleSource(spec) && !excusedSource(spec) {
-			w.unpinned = append(w.unpinned, spec)
+		if isOutsideModuleSource(spec) {
+			w.load(spec, "module")
 		}
 	}
 	if kind == "module" && !clean {

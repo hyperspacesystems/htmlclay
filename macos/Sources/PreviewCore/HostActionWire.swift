@@ -115,6 +115,8 @@ public enum HostActionWire {
             return WireActionRequest(type: "document.forget", args: ["id": .string(id)])
         case let .exportDocument(id):
             return WireActionRequest(type: "document.export", args: ["id": .string(id)])
+        case let .downloadDocument(id):
+            return WireActionRequest(type: "document.download", args: ["id": .string(id)])
         case let .recoverDocument(id, destination):
             return WireActionRequest(type: "document.recover", args: ["id": .string(id), "destination": .string(destination)])
         case let .openVersions(id):

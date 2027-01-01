@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{.Title}}</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center;
+         font:15px/1.55 -apple-system,system-ui,Segoe UI,sans-serif; background:#f6f6f7; color:#1c1c1e; }
+  @media (prefers-color-scheme: dark) { body { background:#141416; color:#f2f2f7; } }
+  main { max-width:29rem; padding:2rem; }
+  h1 { font-size:1.15rem; margin:0 0 .75rem; }
+  p { margin:0 0 .75rem; }
+  a { color:inherit; }
+</style>
+</head>
+<body>
+<main>
+  <h1>{{.Title}}</h1>
+  <p id="said" role="status" data-failed="{{.Failed}}">{{.Working}}</p>
+  <p><a id="back" href="/">{{.Back}}</a></p>
+</main>
+<script type="module" src="{{.Script}}" data-runtime="{{.Runtime}}" id="packer"></script>
+</body>
+</html>

@@ -3,6 +3,15 @@
 Releases before 1.9.0 are recorded in the ecosystem changelog at
 [changelog.hyperclay.com](https://changelog.hyperclay.com).
 
+## [Unreleased]
+
+### Added
+- "Download as one HTML file…" in a recent file's menu, above "Export as zip…", opens your browser to download one HTML file with the photos, fonts, style sheets, and scripts the page shows. It works without internet for everything on your computer.
+
+### Changed
+- Scripts inside an HTML file no longer count as loading from other websites. Hyperclay Desktop reads the code in the file, asks once before new scripts from somebody else run, and shows that code in "Show what changed".
+- Hyperclay Desktop opens a downloaded HTML file with its own ClayJS instead of the one in the file. Saving writes https://clayjs.com/v1/ back, so the file needs Hyperclay Desktop or internet again. "Download as one HTML file…" makes a file that works without internet anywhere.
+
 ## [2.5.0] - 2027-01-01
 
 HTML Clay is now called Hyperclay Desktop. The app updates itself, restarts once more under the new name, and keeps your files, settings, folders and permissions.

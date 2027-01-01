@@ -43,6 +43,7 @@
       "apps.setDanger": false,
       "conflict.resolve": false,
       "dashboard.open": true,
+      "document.download": false,
       "document.export": true,
       "document.forget": true,
       "document.open": true,

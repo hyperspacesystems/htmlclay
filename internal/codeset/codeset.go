@@ -20,6 +20,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/panphora/htmlclay/internal/clayruntime"
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
 )
@@ -83,12 +84,19 @@ type Set struct {
 // as UTF-8 would hash different code from the code that runs.
 var ErrUTF16 = errors.New("codeset: the file starts with a UTF-16 byte order mark")
 
+// parsePage reads data the way a browser reads what Hyperclay Desktop serves of it. ClayJS that a download
+// put into the file never runs here: Hyperclay Desktop serves its own in its place, so the page counts as one
+// that names ClayJS by its address.
+func parsePage(data []byte) (*html.Node, error) {
+	return html.Parse(bytes.NewReader(clayruntime.WithHostClayJS(data)))
+}
+
 // Of reads data as HTML the way a browser does and returns its code set.
 func Of(data []byte) (Set, error) {
 	if IsUTF16(data) {
 		return Set{}, ErrUTF16
 	}
-	doc, err := html.Parse(bytes.NewReader(data))
+	doc, err := parsePage(data)
 	if err != nil {
 		return Set{}, err
 	}
@@ -210,7 +218,8 @@ func (w *walker) element(n *html.Node, tag string) {
 // script loads href or xlink:href. Only an HTML script's integrity is checked by
 // a browser, and only a well-formed sha256, sha384 or sha512 value pins, so an
 // SVG script never counts as pinned. A source that is not pinned is excused when
-// it comes from Hyperclay Desktop's own sites.
+// it comes from Hyperclay Desktop's own sites, and left out when the file has the
+// script itself.
 func scriptSources(n *html.Node) (pinned, unpinned, excused []string) {
 	var sources []string
 	for _, name := range []string{"src", "href", "xlink:href"} {
@@ -226,6 +235,9 @@ func scriptSources(n *html.Node) (pinned, unpinned, excused []string) {
 		}
 	}
 	for _, src := range sources {
+		if _, ok := packedCode(src); ok {
+			continue
+		}
 		if fromScriptHost(src) {
 			excused = append(excused, src)
 		} else {

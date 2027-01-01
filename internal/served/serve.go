@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/panphora/htmlclay/internal/clayruntime"
+	"github.com/panphora/htmlclay/internal/downloadpage"
 	"github.com/panphora/htmlclay/internal/htmlfileapps"
 	"github.com/panphora/htmlclay/internal/htmlutil"
 	"github.com/panphora/htmlclay/internal/pagecall"
@@ -470,6 +471,8 @@ func (s *rootServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		err = s.serveTemplate(w, r, rawPath)
 	case marked && getOrHead && strings.HasPrefix(rawPath, "/_/clayjs/"):
 		err = s.serveRuntimeAsset(w, r)
+	case marked && getOrHead && downloadpage.Handles(rawPath):
+		downloadpage.ServeHTTP(w, r)
 	case marked && getOrHead && strings.HasPrefix(rawPath, htmlfileapps.AppScriptPrefix):
 		htmlfileapps.ServeCachedScript(w, r, s.internalDir)
 	case getOrHead && tailwindRoutePattern.MatchString(rawPath):

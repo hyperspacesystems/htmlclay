@@ -65,6 +65,7 @@ var ActionClasses = map[string]Class{
 	"document.reveal":           ClassSafe,
 	"document.forget":           ClassSafe,
 	"document.export":           ClassSafe,
+	"document.download":         ClassSafe,
 	"document.versions":         ClassSafe,
 	"dashboard.open":            ClassSafe,
 	"folder.reveal":             ClassSafe,
@@ -379,7 +380,7 @@ func Plan(f Facts, a Action) ([]Effect, *Refusal) {
 	}
 
 	switch a.Type {
-	case "document.open", "document.reveal", "document.forget", "document.export", "document.versions":
+	case "document.open", "document.reveal", "document.forget", "document.export", "document.download", "document.versions":
 		if args.ID == "" {
 			return bad("id")
 		}

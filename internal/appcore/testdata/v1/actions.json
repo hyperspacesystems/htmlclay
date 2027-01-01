@@ -134,6 +134,10 @@
       "class": "safe"
     },
     {
+      "type": "document.download",
+      "class": "safe"
+    },
+    {
       "type": "document.export",
       "class": "safe"
     },

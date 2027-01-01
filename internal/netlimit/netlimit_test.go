@@ -119,7 +119,7 @@ func TestPolicyAllowsSelfAndReachOnly(t *testing.T) {
 	if !strings.Contains(directives["connect-src"], "ws://htmlclay-fig.localhost:4321") {
 		t.Fatalf("connect-src = %q, want live sync's socket", directives["connect-src"])
 	}
-	for name, want := range map[string]string{"connect-src": " data: blob:", "frame-src": " blob:", "script-src": " blob:"} {
+	for name, want := range map[string]string{"connect-src": " data: blob:", "frame-src": " blob:", "script-src": " data: blob:", "style-src": " data:"} {
 		if !strings.Contains(directives[name], want) {
 			t.Fatalf("%s = %q, want the page's own%s resources", name, directives[name], want)
 		}

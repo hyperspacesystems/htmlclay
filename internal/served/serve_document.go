@@ -72,6 +72,8 @@ func (s *rootServer) serveHtml(w http.ResponseWriter, r *http.Request, filePath,
 		if s.offlineBoot != nil && dest == "document" {
 			served = s.offlineBoot(served)
 		}
+	} else if r.Header.Get("Clay-Lines") == "1" && utf8.Valid(html) {
+		served = s.withArtifactLines(html)
 	}
 	w.Header().Set("Content-Type", withCharset("text/html", "utf-8"))
 	w.Header().Set("Vary", "Clay-Source, Sec-Fetch-Dest")
