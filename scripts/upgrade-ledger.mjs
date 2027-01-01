@@ -6,7 +6,11 @@
 //
 // Usage: node scripts/upgrade-ledger.mjs --port <n> --config <dir> --out <dir>
 //   --mode first|next|rollback|quit --stop-file <path> [--times <dir>] [--home <dir>]
-//   [--break-version] <file> <file> <file>
+//   [--versions-tool <program>] [--break-version] <file> <file> <file>
+//
+// --versions-tool is the built cmd/updaterehearsal, which reads the version
+// history of an app that compresses it (every one after 2.0). Without it only
+// the versions kept as plain files count.
 //
 // --home is the app's home folder. It is needed where the config folder does
 // not sit at <home>/Library/Application Support/htmlclay (Linux, Windows).
@@ -14,11 +18,12 @@
 // Exit codes: 0 every save survived and every tab behaved as its mode expects,
 // 1 one of the checks failed, 2 usage. The last stdout line is the verdict and
 // the per-tab lines and the JSON stay in --out.
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 
-const USAGE = 'usage: upgrade-ledger.mjs --port <n> --config <dir> --out <dir> --mode first|next|rollback|quit --stop-file <path> [--times <dir>] [--home <dir>] [--break-version] <file> <file> <file>';
+const USAGE = 'usage: upgrade-ledger.mjs --port <n> --config <dir> --out <dir> --mode first|next|rollback|quit --stop-file <path> [--times <dir>] [--home <dir>] [--versions-tool <program>] [--break-version] <file> <file> <file>';
 
 function usage(message) {
   process.stderr.write(`[ledger] ${message}\n${USAGE}\n`);
@@ -114,6 +119,9 @@ for (let i = 0; i < process.argv.length - 2; i += 1) {
   } else if (arg === '--home') {
     opts.home = process.argv[i + 3];
     i += 1;
+  } else if (arg === '--versions-tool') {
+    opts.versionsTool = process.argv[i + 3];
+    i += 1;
   } else if (arg === '--break-version') {
     opts.breakVersion = true;
   } else if (arg.startsWith('--')) {
@@ -166,11 +174,17 @@ for (const [folder, label] of Object.entries(slugs)) {
   const real = realpathOrNull(folder);
   if (real && typeof label === 'string') labelByRealFolder.set(real, label);
 }
+// A trusted folder that is served has its own address, and its numbered one is closed.
+const servedByRealFolder = new Map();
+for (const folder of (config && config.servedFolders) || []) {
+  const real = folder.serving && realpathOrNull(folder.path);
+  if (real) servedByRealFolder.set(real, `${folder.name}.htmlclay`);
+}
 
 const tabs = opts.files.map((file, index) => {
   const realFile = realpathOrNull(file);
   const realDir = realpathOrNull(path.dirname(file));
-  const label = (realFile && labelByRealFolder.get(realFile)) || (realDir && labelByRealFolder.get(realDir));
+  const label = (realDir && servedByRealFolder.get(realDir)) || (realFile && labelByRealFolder.get(realFile)) || (realDir && labelByRealFolder.get(realDir));
   if (!label) fail(`no site for ${file}`);
   return { index, file, label, host: `${label}.localhost:${opts.port}` };
 });
@@ -349,7 +363,8 @@ if (opts.breakVersion) {
   process.stderr.write(`[ledger] deleted ${target.file} to prove the check\n`);
 }
 
-const versionFiles = walk(path.join(opts.config, 'versions'));
+// A served folder keeps its versions as plain files beside its own.
+const versionFiles = [path.join(opts.config, 'versions'), ...tabs.map((tab) => path.join(path.dirname(tab.file), '.hyperclay', 'versions'))].flatMap((dir) => walk(dir));
 const present = new Set();
 for (const file of [...tabs.map((tab) => tab.file), ...versionFiles]) {
   const text = readText(file);
@@ -357,7 +372,18 @@ for (const file of [...tabs.map((tab) => tab.file), ...versionFiles]) {
   for (const marker of markersIn(text)) present.add(marker);
 }
 
+if (opts.versionsTool) {
+  const args = ['versions', '-config', opts.config, ...tabs.map((tab) => realpathOrNull(tab.file))];
+  const kept = spawnSync(opts.versionsTool, args, { encoding: 'utf8', maxBuffer: 1 << 30 });
+  if (kept.status !== 0) fail(`could not read the version history: ${(kept.stderr || String(kept.error)).trim()}`);
+  for (const marker of markersIn(kept.stdout)) present.add(marker);
+}
+
 const firstSiteTab = tabs.find((tab) => tab.label === 'htmlclay') || null;
+
+// The first update from 1.x serves each trusted folder at its own address and
+// closes the numbered one.
+const servedNow = new Set(((JSON.parse(readText(configFile) || '{}')).servedFolders || []).map((folder) => realpathOrNull(folder.path)));
 
 // The update's two moments: when the old bundle's CFBundleVersion became the
 // new one (the rehearsal's watch_timing writes it) and when 2.0 first reported
@@ -413,6 +439,9 @@ const verdicts = tabs.map((tab) => {
 
   if (opts.mode === 'quit') {
     if (acks.length === 0) reasons.push('no acked save at all');
+  } else if (opts.mode === 'first' && tab !== firstSiteTab && servedNow.has(realpathOrNull(path.dirname(tab.file)))) {
+    if (refused.length === 0) reasons.push('the numbered address of a served folder still took saves');
+    else if (acks.some((record) => record.n > refused[0].n)) reasons.push('a save was acked after the numbered address closed');
   } else if (opts.mode === 'first' && tab === firstSiteTab) {
     if (bad.length > 0 && !acks.some((record) => record.n < bad[0].n)) {
       reasons.push(`no ack before the first bad record (n=${bad[0].n} ${bad[0].outcome})`);

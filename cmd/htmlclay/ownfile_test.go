@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/panphora/htmlclay/internal/update"
 )
@@ -62,6 +63,38 @@ func TestTheNameWaitsForTheVerdict(t *testing.T) {
 	}
 	if !a.waitsForNewName() {
 		t.Fatal("an update that keeps the old name does not wait for its restart")
+	}
+}
+
+// A page that saves every second leaves a pause sooner or later. One try right
+// after the update found none and left the old name until the next start.
+func TestTheNameRestartWaitsForAPauseInSaves(t *testing.T) {
+	a, _ := ownNameApp(t, "linux", "htmlclay")
+	writeConfirmState(t, a.rt.configDir, update.PhaseApplying)
+	a.holdSavesWhileUnjudged()
+	writeConfirmState(t, a.rt.configDir, update.PhaseDone)
+	defer func(q, l time.Duration) { updateQuietFor, updateQuietLimit = q, l }(updateQuietFor, updateQuietLimit)
+	updateQuietFor, updateQuietLimit = 20*time.Millisecond, 100*time.Millisecond
+	restarted := false
+	a.rt.restartHost = func() { restarted = true }
+
+	a.rt.writesInFlight.Add(1)
+	time.AfterFunc(300*time.Millisecond, func() { a.rt.writesInFlight.Add(-1) })
+	if !a.restartForNewName() || !restarted {
+		t.Fatal("a save in flight at the first try left the old name")
+	}
+
+	defer func(d time.Duration) { nameRestartWithin = d }(nameRestartWithin)
+	nameRestartWithin = 0
+	a.updating.Store(false)
+	a.reopenWrites()
+	a.rt.writesInFlight.Add(1)
+	restarted = false
+	if a.restartForNewName() || restarted {
+		t.Fatal("it restarted over a save in flight")
+	}
+	if a.updating.Load() || a.rt.writesClosed {
+		t.Fatal("giving up left the app refusing saves")
 	}
 }
 

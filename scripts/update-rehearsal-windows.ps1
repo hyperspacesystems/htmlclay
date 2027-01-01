@@ -130,6 +130,7 @@ if ($env:HTMLCLAY_REHEARSAL_DIR) {
 }
 New-Item -ItemType Directory -Force -Path $Lab | Out-Null
 $Lab = (Resolve-Path $Lab).Path
+if (Test-Path "$Lab\keys\addr") { Say "$Lab holds an earlier run, whose feed address the app would ask: name a new folder"; exit 2 }
 $Logs = "$Lab\logs"
 $HomeDir = "$Lab\home"
 $AppData = "$HomeDir\AppData\Roaming"
@@ -388,6 +389,8 @@ try {
 
   # --- builds -----------------------------------------------------------------
 
+  $BuildVersion = $NewVersion
+  if ($Case -eq 'rollback-version') { $BuildVersion = '9.0.2' }
   if ($Built) {
     Say "using the programs built in $Built"
     Copy-Item -Recurse -Force "$Built\bin", "$Built\keys", "$Built\old", "$Built\new" $Lab
@@ -489,8 +492,6 @@ fs.writeFileSync(sum, crypto.createHash('sha256').update(out).digest('hex') + ' 
     if ($old.Code -ne 0) { Die "the old app did not build, see $Logs\build-old.log" }
   }
 
-  $BuildVersion = $NewVersion
-  if ($Case -eq 'rollback-version') { $BuildVersion = '9.0.2' }
   Say "building the new app (this checkout as $BuildVersion) with the service inside"
   Write-Overlay $Root "$Lab\keys\overlay-new.json"
   $new = Invoke-Tool $Go @('build', '-overlay', "$Lab\keys\overlay-new.json", '-tags', 'service_bundle', '-ldflags',
@@ -609,7 +610,7 @@ fs.writeFileSync(sum, crypto.createHash('sha256').update(out).digest('hex') + ' 
   # memory), so next-start asks only that every save acked before the quit survives.
   if ($Case -eq 'next-start') { $LedgerMode = 'quit' }
   $ledgerArgs = @("$Root\scripts\upgrade-ledger.mjs", '--port', "$Port", '--config', $Config, '--out', $Logs, '--mode', $LedgerMode,
-    '--stop-file', "$Logs\ledger.stop", '--times', $Logs, '--home', $HomeDir) + $Documents
+    '--stop-file', "$Logs\ledger.stop", '--times', $Logs, '--home', $HomeDir, '--versions-tool', "$Lab\bin\updaterehearsal.exe") + $Documents
   $LedgerProc = Start-Detached $Node $ledgerArgs @{} "$Logs\ledger.out"
   for ($i = 0; $i -lt 120 -and -not (Test-Path "$Logs\ledger-ready"); $i++) { Start-Sleep -Milliseconds 250 }
   if (-not (Test-Path "$Logs\ledger-ready")) { Die "the ledger's tabs never saved, see $Logs\ledger.out and $Logs\ledger.out.err" }

@@ -128,21 +128,11 @@ func (a *app) quietForRestart() bool {
 	return answered && len(names) == 0 && len(a.workARestartStops()) == 0
 }
 
-// restartForNewName is the one restart after an update that lets the program
-// take its new name while nobody has started working yet. False means it did
-// not restart and the next start renames it.
-func (a *app) restartForNewName() bool {
-	if !a.waitsForNewName() {
-		return false
-	}
-	dir := update.UpdatesDir(a.rt.configDir)
-	for deadline := time.Now().Add(nameRestartWithin); update.InProgress(dir) || !a.quietForRestart(); time.Sleep(500 * time.Millisecond) {
-		if time.Now().After(deadline) {
-			a.rt.logger.Printf("Not restarting for the new file name now; the next start takes it")
-			return false
-		}
-	}
-	if !a.updating.CompareAndSwap(false, true) {
+// closedForRestart stops taking saves once every one in flight is written. False
+// means saves kept coming, or another restart holds the app, and nothing changed.
+// It waits for the pause first, because closing the app windows is seen.
+func (a *app) closedForRestart() bool {
+	if !waitQuiet(&a.rt.writesInFlight, updateQuietFor, updateQuietLimit) || !a.updating.CompareAndSwap(false, true) {
 		return false
 	}
 	if a.rt.ls != nil {
@@ -152,6 +142,23 @@ func (a *app) restartForNewName() bool {
 	if !waitQuiet(&a.rt.writesInFlight, updateQuietFor, updateQuietLimit) || !a.drainWrites(updateQuietLimit) {
 		a.cancelRestart()
 		return false
+	}
+	return true
+}
+
+// restartForNewName is the one restart after an update that lets the program
+// take its new name while nobody has started working yet. False means it did
+// not restart and the next start renames it.
+func (a *app) restartForNewName() bool {
+	if !a.waitsForNewName() {
+		return false
+	}
+	dir := update.UpdatesDir(a.rt.configDir)
+	for deadline := time.Now().Add(nameRestartWithin); update.InProgress(dir) || !a.quietForRestart() || !a.closedForRestart(); time.Sleep(500 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			a.rt.logger.Printf("Not restarting for the new file name now; the next start takes it")
+			return false
+		}
 	}
 	a.rt.logger.Printf("Restarting once more so the program takes its new name")
 	if a.rt.restartHost != nil {

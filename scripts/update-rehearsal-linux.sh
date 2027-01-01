@@ -81,6 +81,7 @@ for tool in go node git curl gzip sha256sum; do
 done
 
 LAB="${HTMLCLAY_REHEARSAL_DIR:-$(mktemp -d /tmp/htmlclay-rehearsal.XXXXXX)}"
+[ ! -e "$LAB/keys/addr" ] || { say "$LAB holds an earlier run, whose feed address the app would ask: name a new folder"; exit 2; }
 LOGS="$LAB/logs"
 FAKE_HOME="$LAB/home"
 CONFIG="$FAKE_HOME/.config/htmlclay"
@@ -365,7 +366,7 @@ case "$CASE" in next|next-button) LEDGER_MODE="next" ;; esac
 # memory), so next-start asks only that every save acked before the quit survives.
 [ "$CASE" = "next-start" ] && LEDGER_MODE="quit"
 node "$ROOT/scripts/upgrade-ledger.mjs" --port "$PORT" --config "$CONFIG" --out "$LOGS" --mode "$LEDGER_MODE" \
-  --stop-file "$LOGS/ledger.stop" --times "$LOGS" --home "$FAKE_HOME" \
+  --stop-file "$LOGS/ledger.stop" --times "$LOGS" --home "$FAKE_HOME" --versions-tool "$LAB/bin/updaterehearsal" \
   "$FAKE_HOME/docs/a.htmlclay" "$FAKE_HOME/docs2/b.htmlclay" "$FAKE_HOME/loose/c.htmlclay" >"$LOGS/ledger.out" 2>"$LOGS/ledger.err" &
 LEDGER_PID=$!
 for _ in $(seq 1 120); do [ -f "$LOGS/ledger-ready" ] && break; sleep 0.25; done

@@ -1,4 +1,4 @@
-// Command updaterehearsal holds the three helpers the update rehearsals
+// Command updaterehearsal holds the helpers the update rehearsals
 // (scripts/update-rehearsal-linux.sh and scripts/update-rehearsal-windows.ps1)
 // need and no shell tool gives them: a throwaway feed key, a loopback HTTPS
 // server for the feed, a click on a row of the tray menu, and a quit.
@@ -15,6 +15,9 @@
 //	updaterehearsal click -pid PID -id N [-wait SECONDS]
 //	    Windows: clicks row N of PID's tray menu, counted from 1 in the order
 //	    the app made its rows
+//	updaterehearsal versions -config DIR FILE...
+//	    prints every version the app in DIR keeps of each file, one after another:
+//	    the history is compressed, so upgrade-ledger.mjs cannot read it itself
 //	updaterehearsal close -pid PID [-wait SECONDS]
 //	    Windows: quits PID the way its tray's Quit does, by closing the tray
 //	    window (Linux scripts send SIGTERM, which the tray takes the same way)
@@ -32,14 +35,18 @@ import (
 	"crypto/x509/pkix"
 	"encoding/base64"
 	"encoding/pem"
+	"errors"
 	"flag"
 	"fmt"
 	"math/big"
 	"net"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/panphora/htmlclay/internal/versions"
 )
 
 // KeyID is the id the rehearsal's feed is signed under.
@@ -82,6 +89,14 @@ func main() {
 			usage()
 		}
 		err = clickTray(*pid, *prefix, *id, time.Duration(*wait)*time.Second, *list)
+	case "versions":
+		fs := flag.NewFlagSet("versions", flag.ExitOnError)
+		config := fs.String("config", "", "the app's config folder")
+		fs.Parse(os.Args[2:])
+		if *config == "" || fs.NArg() == 0 {
+			usage()
+		}
+		err = printVersions(*config, fs.Args())
 	case "close":
 		fs := flag.NewFlagSet("close", flag.ExitOnError)
 		pid := fs.Int("pid", 0, "pid of the running Hyperclay Desktop")
@@ -101,8 +116,34 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: updaterehearsal keys -seed FILE -go FILE | feed -dir DIR -cert FILE -addr FILE | click -pid PID (-prefix TEXT | -id N) [-wait SECONDS] [-list] | close -pid PID [-wait SECONDS]")
+	fmt.Fprintln(os.Stderr, "usage: updaterehearsal keys -seed FILE -go FILE | feed -dir DIR -cert FILE -addr FILE | click -pid PID (-prefix TEXT | -id N) [-wait SECONDS] [-list] | versions -config DIR FILE... | close -pid PID [-wait SECONDS]")
 	os.Exit(2)
+}
+
+func printVersions(config string, files []string) error {
+	store := versions.New(filepath.Join(config, "versions"))
+	for _, file := range files {
+		key, _, _, err := store.Newest(file)
+		if errors.Is(err, versions.ErrNoHistory) {
+			// A served folder keeps its versions beside its files.
+			continue
+		}
+		if err != nil {
+			return fmt.Errorf("%s: %w", file, err)
+		}
+		entries, err := store.List(key, file)
+		if err != nil {
+			return fmt.Errorf("%s: %w", file, err)
+		}
+		for _, entry := range entries {
+			content, err := store.Read(key, file, entry.Name)
+			if err != nil {
+				return fmt.Errorf("%s of %s: %w", entry.Name, file, err)
+			}
+			os.Stdout.Write(append(content, '\n'))
+		}
+	}
+	return nil
 }
 
 // writeKeys makes the key pair one rehearsal run signs and trusts.
