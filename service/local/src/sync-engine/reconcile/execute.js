@@ -40,7 +40,7 @@ const { isUnderLockedFolder, lockedFolderError } = require('../locked-folder');
 const { sendPageState, readPageRecord, applyPageRecord } = require('../page-state');
 const { cameWithoutData, keepsData, isKnownData, noteSynced, joinVersions } = require('./kept-pages');
 const { isUtf8 } = require('buffer');
-const { isPageName } = require('../../page-name');
+const { kindOf } = require('../../page-name');
 
 
 /**
@@ -58,10 +58,11 @@ function relPathOf(entry, context, nodeId) {
   return rel;
 }
 
+// What the server says it is comes first: a page goes out as text and an attachment does not.
 function typeOf(entry, context, rel) {
-  if (entry && entry.type) return entry.type;
   if (context.type) return context.type;
-  return isPageName(rel) ? 'site' : 'upload';
+  if (entry && entry.type) return entry.type;
+  return kindOf(rel);
 }
 
 function dirOf(rel) {
@@ -522,6 +523,8 @@ async function adopt(engine, nodeId, entry, context) {
 
 async function trashLocal(engine, nodeId, entry, context) {
   const rel = relPathOf(entry, context, nodeId);
+  // A file deleted online and made again there has a new node, and what is on this disk is that node's file.
+  if ([...engine.repo].some(([id, other]) => String(id) !== String(nodeId) && other.path === rel)) return forget(engine, nodeId);
   await engine._applyFileDelete(idOf(nodeId), rel, typeOf(entry, context, rel));
   return { action: A.TRASH_LOCAL, path: rel };
 }

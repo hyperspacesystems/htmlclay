@@ -80,8 +80,8 @@ module.exports = {
     const known = this.repo.getByPath(item.filename);
     // A name the server holds in another case waits with its twin (setCaseTwins).
     if (!known && this.caseHeldPaths && this.caseHeldPaths.has(item.filename)) return;
-    const type = (known && known.entry.type) || classifyPath(item.filename, item.type);
-    if (type === 'folder') {
+    const tracked = (known && known.entry.type) || classifyPath(item.filename, item.type);
+    if (tracked === 'folder') {
       await this.createFolderOnServer(item.filename);
       return;
     }
@@ -114,7 +114,7 @@ module.exports = {
 
     await executeDecision(this, nodeId, decision, {
       path: item.filename,
-      type,
+      type: (remote && remote.type) || tracked,
       parentId: remote ? remote.parentId : known && known.entry.parentId,
       etag: remote ? remote.etag : undefined,
       structureVersion: remote ? remote.structureVersion : undefined

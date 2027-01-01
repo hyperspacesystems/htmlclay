@@ -11,7 +11,7 @@ const { needsAdoption } = require('./page-rebase.js');
 const { createPresenceRelay } = require('./presence');
 const { withLines, keptTags, joinKept, takesOut, pageOnly, readKept } = require('./kept-data');
 const { reader } = require('./document-reader');
-const { withoutEnding } = require('../page-name');
+const { isHtml, withoutEnding } = require('../page-name');
 
 const EVENT_NAMES = new Set(['data', 'data-state', 'data-writer']);
 
@@ -1144,7 +1144,7 @@ function createLocalAuthority({ rooms, withDocument, readSaved, publishRecovered
 
   // A version of the page that did not come from its room, with the data people added (kept-data.js joinKept).
   async function withData(target, html, options) {
-    if (!HTML_PATH.test(target.canonicalPath) || !/\bkept\b|\bclaude\b|\bstorage\b/.test(html)) return html;
+    if (!isHtml(target.canonicalPath) || !/\bkept\b|\bclaude\b|\bstorage\b/.test(html)) return html;
     return joinKept(html, await knownData(target), options);
   }
 
@@ -1196,8 +1196,6 @@ function createLocalAuthority({ rooms, withDocument, readSaved, publishRecovered
     if (!record || record.baseline == null || record.baseline === html) return { kind: 'current' };
     return observeExternal(target, html, token);
   }
-
-  const HTML_PATH = /\.(html?|htmlclay)$/i;
 
   // The saved lane feeds view-mode tabs, which are handed the document as it sits
   // on disk. The composed form carries the page editor's merge state, and that
@@ -1281,7 +1279,7 @@ function createLocalAuthority({ rooms, withDocument, readSaved, publishRecovered
       try { await checkpointService?.confirmedWrite?.(canonicalPath, stamp); }
       catch (error) { console.error('[auto-name] failed to confirm write:', error); }
     }
-    if (HTML_PATH.test(canonicalPath)) {
+    if (isHtml(canonicalPath)) {
       const next = withLines(typeof bytes === 'string' ? bytes : bytes.toString('utf8'));
       // An outside article the room has not merged is no base to render the
       // room over: recovered copies keep the last one it was built on until a
@@ -1293,7 +1291,7 @@ function createLocalAuthority({ rooms, withDocument, readSaved, publishRecovered
     }
 
     // A binary asset has no live tags to reconcile and no HTML to hand editors.
-    if (!HTML_PATH.test(canonicalPath)) return stamp;
+    if (!isHtml(canonicalPath)) return stamp;
 
     const html = typeof bytes === 'string' ? bytes : bytes.toString('utf8');
     const result = persistentToken

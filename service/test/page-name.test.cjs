@@ -10,7 +10,7 @@ const os = require('node:os');
 const path = require('node:path');
 
 const LOCAL = path.join(__dirname, '..', 'local');
-const { ENDINGS, endingOf, isPageName, withoutEnding, otherNames } = require('../local/src/page-name.js');
+const { ENDINGS, endingOf, isPageName, withoutEnding, isHtml, kindOf, otherNames } = require('../local/src/page-name.js');
 const { SyncEngine } = require('../local/src/sync-engine/index.js');
 const { getLocalFiles, getLocalUploads } = require('../local/src/sync-engine/file-operations.js');
 const { validateFullPath } = require('../local/src/sync-engine/validation.js');
@@ -40,10 +40,12 @@ test('the example names every repo tests', () => {
   assert.deepEqual(ENDINGS, names.lookupOrder);
   assert.deepEqual(otherNames('a/x.HTML'), ['a/x.htmlclay', 'a/x.hyperclay']);
   assert.deepEqual(otherNames('a/x.css'), []);
+  assert.deepEqual(['a/x.HYPERCLAY', 'a/x.htm', 'a/.htm', 'a/x.css'].map(isHtml), [true, true, false, false]);
+  assert.deepEqual(['a/X.hyperclay', 'a/x.HTML', 'a/x.css', '.hyperclay'].map(kindOf), ['site', 'upload', 'upload', 'upload']);
 });
 
 test('the endings are spelled out in one file', () => {
-  const list = /html\|htmlclay|html\(\?:clay\)|'\.htmlclay'|"\.htmlclay"/;
+  const list = /html\??\|htmlclay|html\??\((\?:)?clay\)|['"}]\.htmlclay['"`]/;
   let read = 0;
   const walk = (dir) => {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {

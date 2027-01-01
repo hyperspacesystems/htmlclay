@@ -5,11 +5,11 @@ const { readPageState } = require('./page-state-store.js');
 const { canonicalizeBase, rebaseOntoCanonical, assertRealDirChain } = require('./utils/real-dir-chain');
 const { VERSION_NAME, compareNewestFirst } = require('./utils/prune-versions.js');
 const { reader } = require('./document-reader');
+const { withoutEnding } = require('../page-name');
 
 const rooms = () => require('@panphora/clayjs/server/rooms');
 const createDocument = () => {
   const { JSDOM } = require('jsdom');
-const { withoutEnding } = require('../page-name');
   return new JSDOM('<!doctype html><html><body></body></html>', { runScripts: undefined, resources: undefined }).window.document;
 };
 

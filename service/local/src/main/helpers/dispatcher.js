@@ -25,11 +25,11 @@ const {
   MAX_WIRE_ENVELOPE,
 } = require('./jsonl');
 const { envelopeJSON, MAX_WIRE_ID_LEN } = require('../wire-hub');
+const { isHtml } = require('../../page-name');
 
 const MAX_ACTIVE_PER_FILE = 8;
 const APPROVAL_WAIT_MS = 120 * 1000;
 const PROGRESS_INTERVAL_MS = 250;
-const HELPER_DOCUMENT = /\.html?(clay)?$/i;
 
 const WAITING_TEXT = 'Waiting for your approval in Hyperclay Local';
 const DENIED_TEXT = 'You denied this program for this document. Change it in Options > Helper Programs.';
@@ -116,7 +116,7 @@ function createHelperDispatcher({ baseDir, helpers, backupBaseline, logger = con
     const list = names
       .filter(name => name !== 'ai-edit')
       .map(name => ({ name, state: stateOf(settings, filePath, name, account) }));
-    if (HELPER_DOCUMENT.test(filePath)) {
+    if (isHtml(filePath)) {
       list.push({ name: 'ai-edit', state: aiEditReady() ? 'ready' : 'unavailable' });
       // blockeditor-tool is built in too, but only where the vendored runtime carries
       // the prompt files it needs: a host without them must not offer it.

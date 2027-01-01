@@ -6,7 +6,9 @@ const fs = require('fs').promises;
 const fsSync = require('fs');
 const path = require('upath'); // Use upath for cross-platform compatibility
 const crypto = require('crypto');
-const { isPageName } = require('../page-name');
+const { kindOf } = require('../page-name');
+
+const isNewPage = (rel) => kindOf(rel) === 'site';
 
 /**
  * Check if a directory entry should be skipped during scanning
@@ -41,7 +43,7 @@ async function statOrSkip(fullPath, logger) {
   }
 }
 
-async function getLocalFiles(syncFolder, logger = null, isPage = isPageName) {
+async function getLocalFiles(syncFolder, logger = null, isPage = isNewPage) {
   const files = new Map();
 
   async function scanDirectory(dirPath, relativePath = '') {
@@ -136,7 +138,7 @@ async function readDirectory(dirPath) {
  * Scans <syncFolder>/uploads/ and returns all files
  * @returns {Map<string, {path: string, relativePath: string, mtime: Date, size: number}>}
  */
-async function getLocalUploads(syncFolder, logger = null, isPage = isPageName) {
+async function getLocalUploads(syncFolder, logger = null, isPage = isNewPage) {
   const files = new Map();
 
   async function scanDirectory(dirPath, relativePath = '') {

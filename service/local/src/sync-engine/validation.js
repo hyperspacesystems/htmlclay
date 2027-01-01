@@ -1,4 +1,4 @@
-const { PATTERN, isPageName, withoutEnding } = require('../page-name');
+const { PATTERN, kindOf, withoutEnding } = require('../page-name');
 
 /**
  * Validation rules for local file operations
@@ -201,13 +201,7 @@ function getFileType(filename, isDirectory = false) {
     return 'folder';
   }
 
-  // Sites have the ending of a page
-  if (isPageName(filename)) {
-    return 'site';
-  }
-
-  // Everything else would be an upload (when we support them)
-  return 'upload';
+  return kindOf(filename);
 }
 
 /**

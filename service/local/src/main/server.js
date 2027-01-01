@@ -55,7 +55,7 @@ const { createRootDocumentHost, canonicalForWrite, refuseOldFormat } = require('
 const { calculateChecksum } = require('../sync-engine/utils');
 const { writeContexts } = require('./write-contexts');
 const { normCanonical } = require('./local-authority');
-const { ENDINGS, PATTERN, isPageName, withoutEnding } = require('../page-name');
+const { ENDINGS, PATTERN, isHtml, isPageName, withoutEnding } = require('../page-name');
 
 const KIND_BY_ORIGIN = { save: 'browser-save', api: 'data-api' };
 
@@ -360,7 +360,7 @@ function resolveResourceFromHref(href) {
 }
 
 // The page a path names, and the client-side route behind it.
-const PAGE_ROUTE = new RegExp(`^(.*?[^/]\\.${PATTERN})(/.*)?$`);
+const PAGE_ROUTE = new RegExp(`^(.*?[^/]\\.${PATTERN})(/.*)?$`, 'i');
 
 // ---------------------------------------------------------------- uploads (spec §9)
 
@@ -1115,7 +1115,7 @@ function boundedWriter(res, onDrop) {
 // The live lane serves documents. A resource that is not an HTML document has no
 // room to open, and a live subscription's proof is the same client id the data
 // lane uses.
-const API_DOCUMENT_PATH = new RegExp(`^/api/(.*[^/])\\.(${PATTERN})$`);
+const API_DOCUMENT_PATH = new RegExp(`^/api/(.*[^/])\\.(${PATTERN})$`, 'i');
 const LIVE_CLIENT_ID = /^[A-Za-z0-9_-]{1,64}$/;
 
 // Presence's write half takes exactly two body shapes, and the two are two explicit
@@ -2156,7 +2156,7 @@ function createApp(ctxOrDir, devHooks = null, isKnownPath = null) {
       } catch {
         return null;
       }
-      if (!/\.html?(clay)?$/i.test(rel)) return null;
+      if (!isHtml(rel)) return null;
       try {
         await resolveWritePath(paths, rel);
       } catch {
@@ -3360,14 +3360,15 @@ function createApp(ctxOrDir, devHooks = null, isKnownPath = null) {
       } catch {}
 
       try {
-        sourceName = `${name}.html`;
-        htmlPath = await resolveDerivedWrite(sourceName);
-        try {
-          await fs.stat(htmlPath);
-        } catch (error) {
-          if (error.code !== 'ENOENT') throw error;
-          sourceName = `${name}.htmlclay`;
+        for (const ending of ENDINGS) {
+          sourceName = name + ending;
           htmlPath = await resolveDerivedWrite(sourceName);
+          try {
+            await fs.stat(htmlPath);
+            break;
+          } catch (error) {
+            if (error.code !== 'ENOENT') throw error;
+          }
         }
       } catch (error) {
         return res.status(error.status === 400 ? 400 : 403).send('');

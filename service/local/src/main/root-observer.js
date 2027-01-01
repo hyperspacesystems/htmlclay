@@ -23,6 +23,7 @@ const { randomBytes } = require('crypto');
 const { isUtf8 } = require('buffer');
 
 const rooms = () => require('@panphora/clayjs/server/rooms');
+const { isHtml } = require('../page-name');
 const { calculateChecksum } = require('../sync-engine/utils');
 const { createRootDocumentHost, MAX_EXTERNAL_HTML } = require('./document-host');
 
@@ -94,8 +95,7 @@ class RootObserver extends EventEmitter {
       if (handled) return;
     }
 
-    const isHtml = /\.(html?|htmlclay)$/i.test(rel);
-    if (isHtml && (event === 'add' || event === 'change')) {
+    if (isHtml(rel) && (event === 'add' || event === 'change')) {
       let bytes;
       try { bytes = await fs.readFile(path.join(this.root.path, rel)); } catch { bytes = null; }
       if (bytes && bytes.length === 0) {
@@ -126,7 +126,7 @@ class RootObserver extends EventEmitter {
   async _observeUnderAuthority(event, rel, { settled, retried }) {
     if (event === 'unlink') return this._observeUnlink(rel);
     if (event === 'unlinkDir') return this._observeUnlinkDir(rel);
-    if ((event === 'add' || event === 'change') && /\.(html?|htmlclay)$/i.test(rel)) {
+    if ((event === 'add' || event === 'change') && isHtml(rel)) {
       return this._observeHtml(event, rel, { settled, retried });
     }
     return false;

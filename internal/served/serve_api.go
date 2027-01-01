@@ -36,7 +36,7 @@ const apiRulesToken = "api"
 const apiWriteMaxBytes = 1024 * 1024
 
 // apiDocumentPattern is Local's route: a page.
-var apiDocumentPattern = regexp.MustCompile(`^/api/(.*[^/])\.(` + pagename.Pattern + `)$`)
+var apiDocumentPattern = regexp.MustCompile(`^/api/(.*[^/])\.((?i)` + pagename.Pattern + `)$`)
 
 // apiDocumentName is the document an /api path names, or nothing when the path
 // is not a document route.

@@ -24,7 +24,7 @@ const { getAccounts, listNodes } = require('../api-client');
 const nodeMap = require('../node-map');
 const { putRootMarker, rootDirIdentity } = require('../root-marker');
 const { documentHostFor } = require('../local-boundary');
-const { isPageName } = require('../../page-name');
+const { kindOf } = require('../../page-name');
 
 const IDENTITY_FILE = 'identity.json';
 const MAP_FILE = 'node-map.json';
@@ -86,7 +86,7 @@ function convertEntry(value) {
   const legacy = typeof value === 'string' ? { path: value } : { ...(value || {}) };
   const checksum = legacy.checksum === undefined ? null : legacy.checksum;
   return {
-    type: legacy.type || (isPageName(legacy.path || '') ? 'site' : 'upload'),
+    type: legacy.type || kindOf(legacy.path || ''),
     path: legacy.path === undefined ? null : legacy.path,
     parentId: legacy.parentId === undefined ? null : legacy.parentId,
     inode: legacy.inode === undefined ? null : legacy.inode,

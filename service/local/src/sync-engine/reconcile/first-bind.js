@@ -22,7 +22,7 @@ const { fileExists } = require('../file-operations');
 const { executeDecision } = require('./execute');
 const { putRootMarker, rootDirIdentity } = require('../root-marker');
 const { documentHostFor } = require('../local-boundary');
-const { isPageName } = require('../../page-name');
+const { kindOf } = require('../../page-name');
 
 const BIND_MARKER = 'bind-in-progress.json';
 const IDENTITY_FILE = 'identity.json';
@@ -49,7 +49,7 @@ function sizeOf(node) {
 function isSite(node, rel) {
   if (node && node.type === 'site') return true;
   if (node && node.type === 'upload') return false;
-  return isPageName(rel);
+  return kindOf(rel) === 'site';
 }
 
 function rankOf(node) {

@@ -83,11 +83,11 @@ var managedMetaExtensions = []string{
 
 // documentTargetPattern is Local's validateAndResolvePath extension check: a
 // document block is only ever answered for a page file.
-var documentTargetPattern = regexp.MustCompile(`[^/]\.` + pagename.Pattern + `$`)
+var documentTargetPattern = regexp.MustCompile(`(?i)[^/]\.` + pagename.Pattern + `$`)
 
 // htmlResourcePattern is Local's resolveResourceFromHref prefix match: everything
 // up to the page extension is the document, and the rest is a client route.
-var htmlResourcePattern = regexp.MustCompile(`^(.*?[^/]\.` + pagename.Pattern + `)(?:/|$)`)
+var htmlResourcePattern = regexp.MustCompile(`(?i)^(.*?[^/]\.` + pagename.Pattern + `)(?:/|$)`)
 
 // documentURLHeader is the request's target document, `Document-URL` first and
 // the pre-spec `Page-URL` when it is absent.

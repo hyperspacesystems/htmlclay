@@ -31,7 +31,7 @@ const { executeDecision } = require('./reconcile/execute');
 const { settleKept } = require('./reconcile/kept-pages');
 const { classifyError: classifySyncError, SESSION_KINDS } = require('./reconcile/classify-error');
 const nodeMap = require('./node-map');
-const { isPageName } = require('../page-name');
+const { kindOf } = require('../page-name');
 
 
 // The order one pass executes in (C3 §5.5): folders created, content, local
@@ -68,7 +68,7 @@ function dirOf(rel) {
 
 function typeFor(entry, rel) {
   if (entry && entry.type) return entry.type;
-  return isPageName(rel) ? 'site' : 'upload';
+  return kindOf(rel);
 }
 
 module.exports = {
@@ -82,7 +82,7 @@ module.exports = {
     const note = (rel, type) => { if (type === 'site' || type === 'upload') types.set(rel, type); };
     for (const [, entry] of this.repo) note(entry.path, entry.type);
     for (const node of this.serverNodesCache || []) note(relPathOf(node), node.type);
-    return (rel) => (types.has(rel) ? types.get(rel) === 'site' : isPageName(rel));
+    return (rel) => (types.get(rel) ?? kindOf(rel)) === 'site';
   },
 
   /**

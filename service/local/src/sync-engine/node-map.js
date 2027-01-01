@@ -3,7 +3,7 @@ const fsSync = require('fs');
 const path = require('path');
 
 const { withFileLock, atomicWriteFile } = require('../main/utils/write-queue');
-const { isPageName } = require('../page-name');
+const { kindOf } = require('../page-name');
 
 const MAP_FILE = 'node-map.json';
 const STATE_FILE = 'sync-state.json';
@@ -54,7 +54,7 @@ async function load(metaDir, logger = null) {
     }
 
     if (!entry.type && entry.path) {
-      entry.type = isPageName(entry.path) ? 'site' : 'upload';
+      entry.type = kindOf(entry.path);
     }
 
     map.set(key, entry);

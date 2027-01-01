@@ -26,7 +26,7 @@ const { ERROR_PRIORITY } = require('./constants');
 const nodeMap = require('./node-map');
 const { withLocalDocumentWrite, claimLocalDocumentTarget, documentHostFor } = require('./local-boundary');
 const { readPageRecord, sendPageState } = require('./page-state');
-const { isPageName } = require('../page-name');
+const { kindOf } = require('../page-name');
 
 module.exports = {
   /**
@@ -50,7 +50,7 @@ module.exports = {
 
       this.resolveContainedPath(relativePath);
 
-      const isHtmlSite = isPageName(relativePath);
+      const isHtmlSite = kindOf(relativePath) === 'site';
       const record = isHtmlSite ? await readPageRecord(this, nodeId, relativePath) : null;
 
       let localPath = null;
