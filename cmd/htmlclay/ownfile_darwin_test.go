@@ -1,13 +1,16 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/panphora/htmlclay/internal/macfs"
+	"github.com/panphora/htmlclay/internal/update"
 )
 
 func macCopy(t *testing.T, path, version string) string {
@@ -119,24 +122,85 @@ func TestTheOlderAppStaysWhenTheTrashRefuses(t *testing.T) {
 	wantVersion(t, bundle, "2.5.0")
 }
 
+// Whichever of two copies starts, one app is left, the newer one, and the start
+// goes on in it. A copy that opened the other and quit would lose the file Finder
+// sent it.
 func TestTheNewerMacAppWins(t *testing.T) {
-	apps, _, trash := macFolders(t)
-	old := macCopy(t, filepath.Join(apps, "HTMLClay.app"), "2.6.0")
-	target := macCopy(t, filepath.Join(apps, "Hyperclay Desktop.app"), "2.5.0")
-	if got := settleMacCopies(target); got != "open "+old {
-		t.Fatalf("the older one answered %q", got)
+	for _, tc := range []struct {
+		old, new, want string
+	}{{"2.6.0", "2.5.0", "2.6.0"}, {"2.5.0", "2.6.0", "2.6.0"}, {"2.5.0", "2.5.0", "2.5.0"}} {
+		for _, startsOld := range []bool{true, false} {
+			apps, _, trash := macFolders(t)
+			old := macCopy(t, filepath.Join(apps, "HTMLClay.app"), tc.old)
+			target := macCopy(t, filepath.Join(apps, "Hyperclay Desktop.app"), tc.new)
+			started := target
+			if startsOld {
+				started = old
+			}
+			if got := settleMacCopies(started); got != "moved "+target {
+				t.Fatalf("%s beside %s, starting %s, answered %q", tc.old, tc.new, filepath.Base(started), got)
+			}
+			wantVersion(t, target, tc.want)
+			if isAppBundle(old) {
+				t.Fatal("two apps are left")
+			}
+			if left, err := os.ReadDir(trash); err != nil || len(left) != 1 {
+				t.Fatalf("the Trash holds %v, %v", left, err)
+			}
+		}
 	}
-	if got := settleMacCopies(old); got != "moved "+target {
-		t.Fatalf("the newer one answered %q", got)
-	}
-	wantVersion(t, target, "2.6.0")
-	wantVersion(t, filepath.Join(trash, "Hyperclay Desktop.app"), "2.5.0")
+}
 
-	second := t.TempDir()
-	same := macCopy(t, filepath.Join(second, "HTMLClay.app"), "2.5.0")
-	other := macCopy(t, filepath.Join(second, "Hyperclay Desktop.app"), "2.5.0")
-	if got := settleMacCopies(same); got != "open "+other {
-		t.Fatalf("on the same version it answered %q", got)
+func TestAFolderThatMayNotChangeKeepsBothMacApps(t *testing.T) {
+	apps, homeApps, trash := macFolders(t)
+	old := macCopy(t, filepath.Join(apps, "HTMLClay.app"), "2.4.0")
+	bundle := macCopy(t, filepath.Join(homeApps, "Hyperclay Desktop.app"), "2.5.0")
+	if err := os.Chmod(apps, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(apps, 0o755) })
+	if got := settleMacCopies(bundle); got != "stay" {
+		t.Fatalf("answered %q", got)
+	}
+	wantVersion(t, old, "2.4.0")
+	wantVersion(t, bundle, "2.5.0")
+	if left, _ := os.ReadDir(trash); len(left) != 0 {
+		t.Fatalf("the Trash holds %v", left)
+	}
+}
+
+// 2.4.0 installs an update it has waiting as it quits, and its supervisor works
+// on the old path until the verdict.
+func TestANewDownloadWaitsForTheOlderCopysUpdate(t *testing.T) {
+	apps, _, _ := macFolders(t)
+	old := macCopy(t, filepath.Join(apps, "HTMLClay.app"), "2.4.0")
+	bundle := macCopy(t, filepath.Join(apps, "Hyperclay Desktop.app"), "2.5.0")
+	dir := t.TempDir()
+	state := func(phase string) {
+		data, err := json.Marshal(update.State{Schema: update.StateSchema, Phase: phase, Time: time.Now()})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "state.json"), data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	before := olderUpdateWithin
+	t.Cleanup(func() { olderUpdateWithin = before })
+
+	state(update.PhaseApplying)
+	olderUpdateWithin = 300 * time.Millisecond
+	if updateSettles(dir, bundle) {
+		t.Fatal("it did not wait for the verdict")
+	}
+	olderUpdateWithin = time.Minute
+	began := time.Now()
+	if updateSettles(dir, old) || time.Since(began) > 10*time.Second {
+		t.Fatal("the copy being judged waited for its own verdict")
+	}
+	time.AfterFunc(500*time.Millisecond, func() { state(update.PhaseRolledBack) })
+	if !updateSettles(dir, bundle) {
+		t.Fatal("it gave up although the verdict came")
 	}
 }
 

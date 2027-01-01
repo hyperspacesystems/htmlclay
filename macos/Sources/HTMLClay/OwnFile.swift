@@ -19,9 +19,6 @@ enum OwnFile {
         case let .moved(path):
             LoginItemReconciler.checkAgain(.standard)
             replace(with: path)
-        case let .open(path):
-            open(path, with: paths)
-            exit(0)
         }
     }
 
@@ -88,17 +85,5 @@ enum OwnFile {
         argv.append(nil)
         execv(program, &argv)
         FileHandle.standardError.write(Data("Hyperclay Desktop: cannot run \(program): \(String(cString: strerror(errno)))\n".utf8))
-    }
-
-    private static func open(_ bundle: String, with paths: [String]) {
-        let app = URL(fileURLWithPath: bundle)
-        let done = DispatchSemaphore(value: 0)
-        if paths.isEmpty {
-            NSWorkspace.shared.openApplication(at: app, configuration: NSWorkspace.OpenConfiguration()) { _, _ in done.signal() }
-        } else {
-            NSWorkspace.shared.open(paths.map { URL(fileURLWithPath: $0) }, withApplicationAt: app,
-                                    configuration: NSWorkspace.OpenConfiguration()) { _, _ in done.signal() }
-        }
-        _ = done.wait(timeout: .now() + 10)
     }
 }

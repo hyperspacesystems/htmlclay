@@ -35,8 +35,7 @@ var macAppFolders = func() []string {
 
 // takeNewNameDispatch is `htmlclay-host take-new-name`, which the Mac app runs at
 // its very start, before AppKit. It prints one line: "moved <app>" when the app
-// is there now, "open <app>" when that newer copy should run instead, and
-// "stay" when nothing changes for this run.
+// is there now, and "stay" when nothing changes for this run.
 func takeNewNameDispatch(argv []string) (int, bool) {
 	if len(argv) != 2 || argv[1] != "take-new-name" {
 		return 0, false
@@ -51,7 +50,7 @@ func takeMacName() string {
 		return "stay"
 	}
 	configDir, err := config.Dir()
-	if err != nil || update.InProgress(update.UpdatesDir(configDir)) {
+	if err != nil || !updateSettles(update.UpdatesDir(configDir), bundle) {
 		return "stay"
 	}
 	// The lock says no copy of the app is running. With no config folder none
@@ -66,6 +65,24 @@ func takeMacName() string {
 	return settleMacCopies(bundle)
 }
 
+// olderUpdateWithin is how long a new download waits for the older copy's update.
+var olderUpdateWithin = 60 * time.Second
+
+// updateSettles reports whether no update is being installed or judged. An older
+// copy that was just asked to quit installs its waiting update first, so a new
+// download beside it waits for that. The copy being judged never waits.
+func updateSettles(dir, bundle string) bool {
+	if filepath.Base(bundle) == ownfile.OldBundle || len(oldMacCopies(bundle)) == 0 {
+		return !update.InProgress(dir)
+	}
+	for deadline := time.Now().Add(olderUpdateWithin); update.InProgress(dir); time.Sleep(200 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			return false
+		}
+	}
+	return true
+}
+
 // settleMacCopies leaves one app: the newest, under the new name, with a hidden
 // link at each old path. Only a copy in an Applications folder, or beside this
 // one, is touched, and only when both are releases.
@@ -74,10 +91,7 @@ func settleMacCopies(bundle string) string {
 	if !oldName {
 		answer := "stay"
 		for _, old := range oldMacCopies(bundle) {
-			if newerBundle(old, bundle) {
-				return "open " + old
-			}
-			if err := becomeMacApp(old, bundle); err != nil {
+			if err := mergeMacCopies(old, bundle); err != nil {
 				fmt.Fprintf(os.Stderr, "htmlclay: the older app stays at %s: %v\n", old, err)
 				continue
 			}
@@ -89,32 +103,33 @@ func settleMacCopies(bundle string) string {
 		if !ourMacApp(bundle) || !ourMacApp(target) {
 			return "stay"
 		}
-		if !newerBundle(bundle, target) {
-			return "open " + target
-		}
-		if err := trashPath(target); err != nil {
-			fmt.Fprintf(os.Stderr, "htmlclay: could not move %s to the Trash: %v\n", target, err)
+		if err := mergeMacCopies(bundle, target); err != nil {
+			fmt.Fprintf(os.Stderr, "htmlclay: two copies stay, %s and %s: %v\n", bundle, target, err)
 			return "stay"
 		}
+		return "moved " + target
 	}
-	if err := ownfile.Take(bundle, target); err != nil {
+	if err := takeMacPath(bundle, target); err != nil {
 		fmt.Fprintf(os.Stderr, "htmlclay: keeping the name %s: %v\n", bundle, err)
 		return "stay"
-	}
-	if err := ownfile.LeaveLink(bundle, target); err != nil {
-		fmt.Fprintf(os.Stderr, "htmlclay: could not leave a link at %s: %v\n", bundle, err)
 	}
 	return "moved " + target
 }
 
-// becomeMacApp turns the older copy at old into the app at bundle, and leaves one
-// app, at bundle's path. A Dock icon and an alias follow the folder they were
-// made for, even into the Trash, so the older folder is the one that stays: the
-// two swap their contents, the older contents go to the Trash, and the older
-// folder takes bundle's name.
-func becomeMacApp(old, bundle string) error {
-	swap := func() error {
-		return unix.RenamexNp(filepath.Join(old, "Contents"), filepath.Join(bundle, "Contents"), unix.RENAME_SWAP)
+// mergeMacCopies leaves one app of the two, the newer one, at bundle's path. A
+// Dock icon and an alias follow the folder they were made for, even into the
+// Trash, so the folder at old is the one that stays: when bundle is not older the
+// two swap their contents first, then bundle goes to the Trash and old takes its
+// path. Nothing has changed after an error.
+func mergeMacCopies(old, bundle string) error {
+	if err := update.CheckWritable(old); err != nil {
+		return err
+	}
+	swap := func() error { return nil }
+	if !newerBundle(old, bundle) {
+		swap = func() error {
+			return unix.RenamexNp(filepath.Join(old, "Contents"), filepath.Join(bundle, "Contents"), unix.RENAME_SWAP)
+		}
 	}
 	if err := swap(); err != nil {
 		return err
@@ -122,10 +137,14 @@ func becomeMacApp(old, bundle string) error {
 	if err := trashPath(bundle); err != nil {
 		return errors.Join(err, swap())
 	}
-	if err := ownfile.Take(old, bundle); err != nil {
+	return takeMacPath(old, bundle)
+}
+
+func takeMacPath(old, target string) error {
+	if err := ownfile.Take(old, target); err != nil {
 		return err
 	}
-	if err := ownfile.LeaveLink(old, bundle); err != nil {
+	if err := ownfile.LeaveLink(old, target); err != nil {
 		fmt.Fprintf(os.Stderr, "htmlclay: could not leave a link at %s: %v\n", old, err)
 	}
 	return nil

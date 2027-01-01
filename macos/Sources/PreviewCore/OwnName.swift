@@ -9,20 +9,17 @@ public enum OwnName {
         case stay
         /// The app is at this path now, so this process goes on from there.
         case moved(String)
-        /// This newer copy should run instead.
-        case open(String)
     }
 
     public static func answer(_ line: String) -> Answer {
-        for (verb, make) in [("moved ", Answer.moved), ("open ", Answer.open)] where line.hasPrefix(verb) {
-            let path = String(line.dropFirst(verb.count))
-            if path.hasPrefix("/"), path.hasSuffix(".app") { return make(path) }
-        }
-        return .stay
+        let verb = "moved "
+        let path = String(line.dropFirst(verb.count))
+        guard line.hasPrefix(verb), path.hasPrefix("/"), path.hasSuffix(".app") else { return .stay }
+        return .moved(path)
     }
 
     /// Whether this copy hands over to an older-named one that is running. Of two copies with one version
-    /// the old name goes: it may be closing already because it opened this one.
+    /// the old name goes.
     public static func yields(version: String, to theirs: String) -> Bool {
         UpdateGate.isNewer(theirs, than: version)
     }

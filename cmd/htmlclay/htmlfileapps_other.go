@@ -53,7 +53,10 @@ func (a *app) serveHTMLFileApps() {
 		defer close(d.startupDone)
 		a.repairHTMLFileAppLaunchers()
 		a.emptyTrashedApps(time.Now())
-		a.reopenAppWindows()
+		// A run that restarts for its new name leaves the list to that start.
+		if !a.waitsForNewName() {
+			a.reopenAppWindows()
+		}
 		a.moveAppsFolder()
 	}()
 }

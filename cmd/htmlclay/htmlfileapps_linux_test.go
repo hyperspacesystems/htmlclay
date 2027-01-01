@@ -95,6 +95,36 @@ func TestStartPointsEachLauncherAtTheRunningProgram(t *testing.T) {
 	}
 }
 
+// An update closes the open app windows and lists them for the start after it.
+// When that start restarts once more for its new name, the list stays for the
+// next one. Bug that fails it: windows that open for a moment, are closed by the
+// second restart before they are ready, and never come back.
+func TestAppWindowsWaitForTheRestartThatTakesTheName(t *testing.T) {
+	for _, restarts := range []bool{true, false} {
+		a, _, _ := htmlFileAppsTestApp(t)
+		exe := filepath.Join(t.TempDir(), "htmlclay")
+		if err := os.WriteFile(exe, []byte("new version"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		oldOS, oldProgram, oldChannel := ownFileOS, ownProgram, updateChannel
+		ownFileOS, ownProgram, updateChannel = "linux", func() (string, error) { return exe, nil }, "stable"
+		t.Cleanup(func() { ownFileOS, ownProgram, updateChannel = oldOS, oldProgram, oldChannel })
+		a.judgedAtStart = restarts
+		if a.waitsForNewName() != restarts {
+			t.Fatalf("waitsForNewName = %v, want %v", !restarts, restarts)
+		}
+		list := reopenAppsPath(a.rt.configDir)
+		if err := os.WriteFile(list, []byte(`["an-app-that-is-gone"]`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		a.serveHTMLFileApps()
+		<-a.htmlFileApps.startupDone
+		if _, err := os.Stat(list); (err == nil) != restarts {
+			t.Fatalf("with a restart to come (%v), reading the list gives %v", restarts, err)
+		}
+	}
+}
+
 // On Linux and Windows a deleted shortcut never forgets the app or its data:
 // the app stays in Settings, where the person removes it, and opening its file
 // still finds it. Bugs that fail it:

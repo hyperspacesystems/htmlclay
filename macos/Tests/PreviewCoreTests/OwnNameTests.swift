@@ -4,7 +4,6 @@ import XCTest
 final class OwnNameTests: XCTestCase {
     func testAnswers() {
         XCTAssertEqual(OwnName.answer("moved /Applications/Hyperclay Desktop.app"), .moved("/Applications/Hyperclay Desktop.app"))
-        XCTAssertEqual(OwnName.answer("open /Applications/Hyperclay Desktop.app"), .open("/Applications/Hyperclay Desktop.app"))
         for line in ["stay", "", "moved", "moved Hyperclay Desktop.app", "moved /tmp/x", "htmlclay: error"] {
             XCTAssertEqual(OwnName.answer(line), .stay, line)
         }
@@ -17,7 +16,7 @@ final class OwnNameTests: XCTestCase {
         XCTAssertEqual(OwnName.oldCopies(bundlePath: "/Applications/Hyperclay Desktop.app", home: "/Users/ann", isBundle: { _ in false }), [])
     }
 
-    /// Two copies of one version must not each hand over to the other and both close.
+    /// The older-named copy of two with one version is the one that quits.
     func testTheOldNameGoesUnlessItIsNewer() {
         XCTAssertFalse(OwnName.yields(version: "2.5.0", to: "2.4.0"))
         XCTAssertFalse(OwnName.yields(version: "2.5.0", to: "2.5.0"))

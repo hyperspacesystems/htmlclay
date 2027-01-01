@@ -11,7 +11,6 @@ import (
 	"syscall"
 	"unsafe"
 
-	"github.com/panphora/htmlclay/internal/htmlfileapps"
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
 )
@@ -20,7 +19,7 @@ import (
 // shortcuts they made, and their PATH. The file types, the login entry and the
 // shortcuts of installed apps follow at every start already.
 func Follow(oldExe, newExe string) error {
-	return errors.Join(followShortcuts(oldExe, newExe), followUserPath(oldExe, newExe))
+	return errors.Join(followShortcuts(shortcutFolders(), oldExe, newExe), followUserPath(oldExe, newExe))
 }
 
 // shortcutFolders are where a person's shortcuts to a program are: the desktop,
@@ -38,9 +37,17 @@ func shortcutFolders() []string {
 	return folders
 }
 
-func followShortcuts(oldExe, newExe string) error {
+// followShortcuts asks Windows itself where each shortcut points. The file alone
+// can hold the path in the account's own code page, which is how Windows writes a
+// user folder such as C:\Users\José, or as %LOCALAPPDATA%.
+func followShortcuts(folders []string, oldExe, newExe string) error {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	if err := windows.CoInitializeEx(0, windows.COINIT_APARTMENTTHREADED); err == nil || err == windows.Errno(1) {
+		defer windows.CoUninitialize()
+	}
 	var errs []error
-	for _, root := range shortcutFolders() {
+	for _, root := range folders {
 		filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
 			if err != nil || entry.IsDir() || !strings.EqualFold(filepath.Ext(path), ".lnk") {
 				return nil
@@ -49,14 +56,15 @@ func followShortcuts(oldExe, newExe string) error {
 			if err != nil || !info.Mode().IsRegular() || info.Size() > 1<<20 {
 				return nil
 			}
-			data, err := os.ReadFile(path)
+			link, err := openShortcut(path)
 			if err != nil {
 				return nil
 			}
-			if link, err := htmlfileapps.ParseLNK(data); err != nil || !strings.EqualFold(link.Target, oldExe) {
+			defer link.close()
+			if !strings.EqualFold(link.target(), oldExe) {
 				return nil
 			}
-			if err := retarget(path, oldExe, newExe); err != nil {
+			if err := link.retarget(oldExe, newExe); err != nil {
 				errs = append(errs, fmt.Errorf("%s: %w", path, err))
 			}
 			return nil
@@ -77,6 +85,7 @@ var (
 const (
 	slotQueryInterface      = 0
 	slotRelease             = 2
+	slotLinkGetPath         = 3
 	slotLinkGetWorkingDir   = 8
 	slotLinkSetWorkingDir   = 9
 	slotLinkGetIconLocation = 16
@@ -96,63 +105,101 @@ func (o *comObject) call(slot int, args ...uintptr) error {
 	return nil
 }
 
-// retarget changes only what names the old program in the shortcut at path: its
-// target, its working folder and its icon. Windows' own code writes the file,
-// so a hot key, a description and arguments of the person's stay.
-func retarget(path, oldExe, newExe string) error {
-	runtime.LockOSThread()
-	defer runtime.UnlockOSThread()
-	if err := windows.CoInitializeEx(0, windows.COINIT_APARTMENTTHREADED); err == nil || err == windows.Errno(1) {
-		defer windows.CoUninitialize()
-	}
-	var link, file *comObject
+type shortcut struct {
+	path       string
+	link, file *comObject
+}
+
+func openShortcut(path string) (*shortcut, error) {
+	s := &shortcut{path: path}
 	const inprocServer = 1
-	if hr, _, _ := coCreateInstance.Call(uintptr(unsafe.Pointer(&clsidShellLink)), 0, inprocServer, uintptr(unsafe.Pointer(&iidShellLinkW)), uintptr(unsafe.Pointer(&link))); int32(hr) < 0 {
-		return fmt.Errorf("shell link: %#x", uint32(hr))
+	if hr, _, _ := coCreateInstance.Call(uintptr(unsafe.Pointer(&clsidShellLink)), 0, inprocServer, uintptr(unsafe.Pointer(&iidShellLinkW)), uintptr(unsafe.Pointer(&s.link))); int32(hr) < 0 {
+		return nil, fmt.Errorf("shell link: %#x", uint32(hr))
 	}
-	defer link.call(slotRelease)
-	if err := link.call(slotQueryInterface, uintptr(unsafe.Pointer(&iidPersistFile)), uintptr(unsafe.Pointer(&file))); err != nil {
+	if err := s.link.call(slotQueryInterface, uintptr(unsafe.Pointer(&iidPersistFile)), uintptr(unsafe.Pointer(&s.file))); err != nil {
+		s.file = nil
+		s.close()
+		return nil, err
+	}
+	const read = 0
+	if err := s.load(read); err != nil {
+		s.close()
+		return nil, err
+	}
+	return s, nil
+}
+
+func (s *shortcut) close() {
+	if s.file != nil {
+		s.file.call(slotRelease)
+	}
+	s.link.call(slotRelease)
+}
+
+func (s *shortcut) load(mode uintptr) error {
+	at, err := windows.UTF16PtrFromString(s.path)
+	if err != nil {
 		return err
 	}
-	defer file.call(slotRelease)
+	err = s.file.call(slotFileLoad, uintptr(unsafe.Pointer(at)), mode)
+	runtime.KeepAlive(at)
+	return err
+}
 
-	at, err := windows.UTF16PtrFromString(path)
-	if err != nil {
+// target is the full path of what the shortcut opens, or empty.
+func (s *shortcut) target() string {
+	buf := make([]uint16, 1024)
+	if s.link.call(slotLinkGetPath, uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf)), 0, 0) != nil {
+		return ""
+	}
+	return windows.UTF16ToString(buf)
+}
+
+// retarget changes only what names the old program: the target, the working
+// folder and the icon. Windows' own code writes the file, so a hot key, a
+// description and arguments of the person's stay.
+func (s *shortcut) retarget(oldExe, newExe string) error {
+	const readWrite = 2
+	if err := s.load(readWrite); err != nil {
 		return err
 	}
 	target, err := windows.UTF16PtrFromString(newExe)
 	if err != nil {
 		return err
 	}
-	const readWrite = 2
-	if err := file.call(slotFileLoad, uintptr(unsafe.Pointer(at)), readWrite); err != nil {
-		return err
-	}
-	if err := link.call(slotLinkSetPath, uintptr(unsafe.Pointer(target))); err != nil {
+	if err := s.link.call(slotLinkSetPath, uintptr(unsafe.Pointer(target))); err != nil {
 		return err
 	}
 	buf := make([]uint16, 1024)
-	if link.call(slotLinkGetWorkingDir, uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf))) == nil &&
+	if s.link.call(slotLinkGetWorkingDir, uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf))) == nil &&
 		strings.EqualFold(windows.UTF16ToString(buf), filepath.Dir(oldExe)) {
 		dir, err := windows.UTF16PtrFromString(filepath.Dir(newExe))
 		if err != nil {
 			return err
 		}
-		if err := link.call(slotLinkSetWorkingDir, uintptr(unsafe.Pointer(dir))); err != nil {
+		if err := s.link.call(slotLinkSetWorkingDir, uintptr(unsafe.Pointer(dir))); err != nil {
 			return err
 		}
 		runtime.KeepAlive(dir)
 	}
 	var index int32
-	if link.call(slotLinkGetIconLocation, uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf)), uintptr(unsafe.Pointer(&index))) == nil &&
+	if s.link.call(slotLinkGetIconLocation, uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf)), uintptr(unsafe.Pointer(&index))) == nil &&
 		strings.EqualFold(windows.UTF16ToString(buf), oldExe) {
-		if err := link.call(slotLinkSetIconLocation, uintptr(unsafe.Pointer(target)), uintptr(index)); err != nil {
+		if err := s.link.call(slotLinkSetIconLocation, uintptr(unsafe.Pointer(target)), uintptr(index)); err != nil {
 			return err
 		}
 	}
-	err = file.call(slotFileSave, uintptr(unsafe.Pointer(at)), 1)
-	runtime.KeepAlive(at)
 	runtime.KeepAlive(target)
+	return s.save()
+}
+
+func (s *shortcut) save() error {
+	at, err := windows.UTF16PtrFromString(s.path)
+	if err != nil {
+		return err
+	}
+	err = s.file.call(slotFileSave, uintptr(unsafe.Pointer(at)), 1)
+	runtime.KeepAlive(at)
 	return err
 }
 

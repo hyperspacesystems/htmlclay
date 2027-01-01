@@ -740,6 +740,10 @@ func main() {
 			a.settleUpgradeSave()
 			if renames && !a.restartForNewName() {
 				a.openCarried()
+				if a.htmlFileApps != nil {
+					<-a.htmlFileApps.startupDone
+					a.reopenAppWindows()
+				}
 			}
 		}()
 	}
@@ -802,9 +806,11 @@ func (a *app) initConfig() {
 			os.Exit(3)
 		}
 		args := flag.Args()
-		if len(args) == 0 && !a.autostart && olderAppHolds() {
+		older := !a.autostart && olderAppHolds()
+		if older {
 			_ = platform.Notify("Quit HTML Clay first", "The older HTML Clay is still open. Quit it from its tray icon, then open Hyperclay Desktop again.")
-		} else if len(args) > 0 {
+		}
+		if len(args) > 0 {
 			fmt.Fprintln(os.Stderr, "[htmlclay] Another instance running, forwarding file...")
 			filePath, err := filepath.Abs(args[0])
 			if err != nil {
@@ -813,7 +819,7 @@ func (a *app) initConfig() {
 			if err := a.rt.si.SendFilePath(filePath); err != nil {
 				fatal("Error sending file to running instance: %v", err)
 			}
-		} else if !a.autostart {
+		} else if !a.autostart && !older {
 			fmt.Fprintln(os.Stderr, "[htmlclay] Another instance running, opening dashboard...")
 			reply, err := a.rt.si.SendCommand("open-dashboard")
 			if err != nil {
