@@ -312,9 +312,15 @@ function Get-Loopback([string]$HostName, [string]$Path) {
   }
 }
 function Test-Site { return ($SiteHost -ne '' -and (Get-Loopback $SiteHost '/index.html').Contains('<p>site</p>')) }
+# Starts since the program took its new name, or all of them when it did not. That
+# restart can come before the judged run's service is up, so an earlier one may be missing.
 function Count-ServiceStarts {
   if (-not (Test-Path "$Config\htmlclay.log")) { return 0 }
-  return @(Select-String -LiteralPath "$Config\htmlclay.log" -SimpleMatch 'The live-room service started in').Count
+  $starts = 0
+  foreach ($hit in Select-String -LiteralPath "$Config\htmlclay.log" -Pattern 'Renamed .* to |The live-room service started in') {
+    if ($hit.Line.Contains('The live-room service')) { $starts++ } else { $starts = 0 }
+  }
+  return $starts
 }
 function Get-RuntimeVersions {
   if (-not (Test-Path -LiteralPath "$Config\service-runtime")) { return '' }
@@ -873,7 +879,7 @@ process.exit(u.ready === process.argv[3] && !u.finishing && ((s.host || {}).can 
     }
 
     $WantStarts = 2
-    if ($Renames) { $WantStarts = 3 }
+    if ($Renames) { $WantStarts = 1 }
     if ($Case -eq 'first') {
       # Nothing 1.x leaves behind needs the service, so serve a folder: that is what starts it.
       $served = Serve-Site

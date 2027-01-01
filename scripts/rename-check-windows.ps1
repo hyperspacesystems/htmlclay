@@ -1,6 +1,7 @@
 <#
-Checks, in the Windows VM, that an installed release from before the new name
-(2.4.0) ends as one app when a person puts a new download on it.
+Checks, on a Windows computer kept for tests (scripts/windows-box.sh starts one in
+Google Cloud), that an installed release from before the new name (2.4.0) ends as
+one app when a person puts a new download on it.
 
 Usage: rename-check-windows.ps1 over|beside|zip|downloads
 
@@ -13,7 +14,7 @@ Every case starts from the public release: installed with the command on htmlcla
 set to start at login, with a desktop shortcut, a taskbar pin and a PATH entry of the
 person's own. It must end with one running program, and everything above naming it.
 
-  HTMLCLAY_REHEARSAL_VM=1     this removes an installed app and its settings, so only in the VM
+  HTMLCLAY_REHEARSAL_VM=1     this removes an installed app and its settings, so only there
   HTMLCLAY_REHEARSAL_BUILT    the folder scripts/build-rehearsal-windows.sh made
 
 The last line is "RENAME OK <case>" or "RENAME FAILED <case>: <number>". Exit codes: 0, 1, and 2 for setup.
@@ -107,12 +108,15 @@ try {
   if ($Case -ne 'beside') { Quit-App }
   New-Item -ItemType Directory -Force (Split-Path -Parent $New) | Out-Null
   Copy-Item -LiteralPath "$Built\new\htmlclay.exe" $New -Force
-  if ($Case -eq 'over') { Start-Process $Links['desktop shortcut'] } else { Start-Process $New }
+  if ($Case -eq 'over') { Start-Process $Links['desktop shortcut'] } elseif ($Case -eq 'beside') { Start-Process $New "`"$Document`"" } else { Start-Process $New }
   if ($Case -eq 'beside') {
-    Start-Sleep -Seconds 8
-    $still = @(Running)
-    Check ($still.Count -eq 1 -and $still[0].ExecutablePath -ieq $OldExe) 'while the old one is open, the new one leaves it alone'
+    # Started with a file while the old one is open: the old one opens it, and a box says what to do.
+    Check (Wait-For { Select-String -LiteralPath $Log -SimpleMatch 'Serving rename-check.htmlclay at http' -Quiet } 20) 'the file opens in the old one, which is still open'
+    Check (Wait-For { @(Get-Process hyperclay -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -eq 'Quit HTML Clay first' }).Count -eq 1 } 20) 'and a box says to quit that one first'
+    Get-Process hyperclay -ErrorAction SilentlyContinue | ForEach-Object { $_.CloseMainWindow() | Out-Null }
+    Check (Wait-For { @(Running).Count -eq 1 -and @(Running)[0].ExecutablePath -ieq $OldExe } 10) 'the old one goes on alone'
     Quit-App
+    Remove-Item -LiteralPath $Log
     Start-Process $New
   }
 
@@ -121,12 +125,14 @@ try {
   Check (Wait-For { Answers } 60) 'it answers'
   Check (Wait-For { -not (Test-Path -LiteralPath "$Config\renamed-from.txt") } 30) 'the follow-up work ended'
   Check (-not (Test-Path -LiteralPath $OldExe)) 'the old program is gone'
-  Check (Wait-For { -not (Test-Path -LiteralPath (Split-Path -Parent $OldExe)) } 5) 'its folder is gone'
+  # A shortcut starts the app in the old folder, and Windows keeps a folder a program
+  # started in. So it can stay, empty, until the next start.
+  Check (@(Get-ChildItem -LiteralPath (Split-Path -Parent $OldExe) -Force -ErrorAction SilentlyContinue).Count -eq 0) 'its folder is gone or empty'
   foreach ($name in $Links.Keys) { $to = $Shell.CreateShortcut($Links[$name]).TargetPath; Check ($to -ieq $Want) "the $name opens it ($to)" }
   $path = User-Path
   Check ($path -notmatch 'Programs\\HTMLClay' -and ($path -split ';' | Where-Object { [Environment]::ExpandEnvironmentVariables($_).TrimEnd('\') -ieq (Split-Path -Parent $Want) })) "the PATH names its folder ($path)"
   $env:PATH = "$(Split-Path -Parent $Want);$env:PATH"
-  foreach ($word in 'htmlclay', 'hyperclay') { $said = [string](& cmd /c "$word wire help 2>&1" | Select-Object -First 1); Check ($LASTEXITCODE -eq 0) "the command $word runs ($said)" }
+  foreach ($word in 'htmlclay', 'hyperclay') { $said = @(& cmd /c "$word wire help 2>&1"); Check ($LASTEXITCODE -eq 0 -and $said.Count -gt 1) "the command $word runs" }
   Check (Wait-For { (Get-ItemProperty $RunKey).HTMLClay -like "*$Want*" } 20) "it starts at login ($((Get-ItemProperty $RunKey).HTMLClay))"
   Check (Wait-For { (Get-ItemProperty "$Classes\HTMLClay.Document\shell\open\command").'(default)' -like "*$Want*" } 20) 'files open with it'
   Start-Process $Document

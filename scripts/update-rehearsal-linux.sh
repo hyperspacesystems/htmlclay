@@ -336,7 +336,9 @@ serve_site() {
   return 1
 }
 
-service_starts() { grep -c 'The live-room service started in' "$CONFIG/htmlclay.log" 2>/dev/null || true; }
+# Starts since the program took its new name, or all of them when it did not. That
+# restart can come before the judged run's service is up, so an earlier one may be missing.
+service_starts() { awk '/Renamed .* to /{n=0} /The live-room service started in/{n++} END{print n+0}' "$CONFIG/htmlclay.log" 2>/dev/null || echo 0; }
 runtime_versions() { ls "$CONFIG/service-runtime" 2>/dev/null | grep -v '^\.' | sort | tr '\n' ' '; }
 site_answers() {
   case "$(curl -s -m 5 -H "Host: $SITE_HOST" "http://127.0.0.1:$PORT/index.html" 2>/dev/null)" in
@@ -580,7 +582,7 @@ if [ "$CASE" = "first" ] || [ "$CASE" = "next" ] || [ "$CASE" = "next-start" ] |
   else
     # The folder was served before the update, so the new version starts its service by itself.
     WANT_STARTS=2
-    [ -n "$RENAMES" ] && WANT_STARTS=3
+    [ -n "$RENAMES" ] && WANT_STARTS=1
   fi
   for _ in $(seq 1 240); do [ "$(service_starts)" -ge "$WANT_STARTS" ] && break; sleep 0.5; done
   if [ "$(service_starts)" -ge "$WANT_STARTS" ]; then
