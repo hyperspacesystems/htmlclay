@@ -310,7 +310,7 @@ class FakeServer {
     node.content = asBuffer(content);
     node.version++;
     this.maybeLose('putNodeContent');
-    return { nodeId: node.id, checksum: checksumOf(node.content), size: node.content.length };
+    return { nodeId: node.id, checksum: checksumOf(node.content), size: node.content.length, structureVersion: `${node.id}-${node.version}` };
   }
 
   async getPageState(conn, id) {

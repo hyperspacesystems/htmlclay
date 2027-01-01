@@ -392,6 +392,133 @@ describe('a server or a disk mounted in a synced folder', { concurrency: 4 }, ()
     assert.deepEqual(maya.held(), []);
   });
 
+  for (const choice of ['delete', 'restore']) test(`is back without a page, and the folder of the page is renamed before the answer ${choice}`, async (t) => {
+    const maya = await mayasFolder(t);
+    await maya.quit();
+    fs.rmSync(path.join(maya.client, 'deep', 'logo.png'));
+    await maya.start();
+    const { key } = await maya.asked('disk');
+    fs.renameSync(path.join(maya.client, 'deep'), path.join(maya.client, 'images'));
+    maya.tell('unlink', ['client/deep']);
+    maya.tell('add', ['client/images']);
+    await until('the new name online', () => maya.online().includes('4:images'));
+    await wait(PAST_THE_HOLD + 2000);
+    assert.ok(maya.online().includes('5:logo.png'), 'the missing page was deleted online without an answer');
+    assert.equal(maya.held()[0]?.key, key, 'the question is gone');
+    assert.deepEqual(await maya.answer(key, choice), { ok: true });
+    if (choice === 'restore') await until('the page', () => fs.existsSync(path.join(maya.client, 'images', 'logo.png')));
+    await wait(PAST_THE_HOLD);
+    assert.equal(maya.online().includes('5:logo.png'), choice === 'restore');
+    assert.ok(maya.online().includes('4:images'));
+  });
+
+  test('is given up after a teammate renamed a folder on it and added a page', async (t) => {
+    const maya = await mayasFolder(t);
+    maya.unmount();
+    const { key } = await maya.asked('away');
+    await maya.fake.server.renameNode(null, 4, 'archive');
+    await maya.fake.server.createNode(null, { type: 'site', name: 'plan.html', parentId: 4, content: '<p>plan</p>' });
+    maya.fake.push({ type: 'node-renamed', nodeId: 4, nodeType: 'folder' });
+    assert.deepEqual(await maya.answer(key, 'delete'), { ok: true });
+    await until('the folder under its new name', () => fs.existsSync(path.join(maya.client, 'archive', 'plan.html')));
+    await wait(PAST_THE_HOLD);
+    assert.ok(maya.online().includes('4:archive'), "the teammate's folder was deleted online");
+    assert.ok(maya.online().some((node) => node.endsWith(':plan.html')), "the teammate's page was deleted online");
+    assert.ok(!maya.online().includes('3:page.html'));
+  });
+
+  test('is given up while a teammate adds a page', async (t) => {
+    const maya = await mayasFolder(t);
+    maya.unmount();
+    const { key } = await maya.asked('away');
+    const { server } = maya.fake;
+    const list = server.inventory.bind(server);
+    let added = false;
+    // Right after the list that sync judges by. As on hyperclay.com, a new page changes the version of its folder.
+    server.inventory = () => {
+      const listed = list();
+      if (!added) {
+        added = true;
+        setImmediate(async () => {
+          await server.createNode(null, { type: 'site', name: 'plan.html', parentId: 4, content: '<p>plan</p>' });
+          server.get(4).version += 1;
+        });
+      }
+      return listed;
+    };
+    assert.deepEqual(await maya.answer(key, 'delete'), { ok: true });
+    await until('the new page here', () => fs.existsSync(path.join(maya.client, 'deep', 'plan.html')));
+    assert.ok(added && maya.online().some((node) => node.endsWith(':plan.html')), "the teammate's page was deleted online");
+    assert.ok(!maya.online().includes('3:page.html'), 'one page that stays ended the rest');
+  });
+
+  test('is given up, and the connection fails halfway', async (t) => {
+    const maya = await mayasFolder(t);
+    maya.unmount();
+    const { key } = await maya.asked('away');
+    const { server } = maya.fake;
+    const remove = server.deleteNode.bind(server);
+    let failed = false;
+    server.deleteNode = async (connection, id, options) => {
+      if (Number(id) === 3 && !failed) {
+        failed = true;
+        throw Object.assign(new Error('out of order'), { statusCode: 500 });
+      }
+      return remove(connection, id, options);
+    };
+    const first = await maya.answer(key, 'delete').catch(() => ({ ok: false }));
+    await until('a question about the rest', () => maya.held().some((held) => held.key !== key && held.files === 1));
+    assert.ok(failed && first?.ok !== true, 'it said that all is deleted');
+    assert.deepEqual(await maya.answer(maya.held()[0].key, 'delete'), { ok: true });
+    assert.deepEqual(maya.online(), ['1:index.html', '2:client']);
+  });
+
+  test('is back with nothing that was on it', async (t) => {
+    const maya = await mayasFolder(t);
+    await maya.quit();
+    fs.rmSync(path.join(maya.client, 'deep'), { recursive: true });
+    fs.rmSync(path.join(maya.client, 'page.html'));
+    fs.writeFileSync(path.join(maya.client, 'new.html'), '<p>new</p>');
+    await maya.start();
+    const { files } = await maya.asked('disk');
+    assert.equal(files, 2);
+    await until('its new page to go online', () => maya.online().some((node) => node.endsWith(':new.html')));
+    await wait(PAST_THE_HOLD);
+    assert.deepEqual(maya.deleted(), []);
+  });
+
+  test('has an empty one in its place', async (t) => {
+    const maya = await mayasFolder(t);
+    maya.unmount();
+    maya.onAnotherDisk();
+    const { key, replaced } = await maya.asked('away');
+    assert.equal(replaced, true);
+    assert.deepEqual(await maya.answer(key, 'delete'), { ok: false, error: 'no-removal' });
+    assert.deepEqual(maya.sent(), []);
+  });
+
+  test('is back without a page, while another one that belongs in it is away', async (t) => {
+    const maya = await mayasFolder(t);
+    await maya.quit();
+    const inner = path.join(maya.client, 'deep', '.other-disk');
+    fs.writeFileSync(inner, '');
+    await maya.start();
+    await wait(1500);
+    await maya.idle();
+    await maya.quit();
+    fs.rmSync(inner);
+    fs.rmSync(path.join(maya.client, 'deep', 'logo.png'));
+    fs.rmSync(path.join(maya.client, 'page.html'));
+    fs.writeFileSync(path.join(maya.client, 'stays.html'), '<p>stays</p>');
+    await maya.start();
+    const { key, files } = await maya.asked('disk');
+    assert.equal(files, 1, 'the question counts what is on the other disk');
+    assert.equal((await maya.asked('away')).folder, 'client/deep');
+    assert.deepEqual(await maya.answer(key, 'delete'), { ok: true });
+    assert.ok(maya.online().includes('5:logo.png'), 'a page on the disk that is away was deleted online');
+    assert.ok(!maya.online().includes('3:page.html'));
+  });
+
   test('is emptied by somebody while it stays', async (t) => {
     const maya = await mayasFolder(t);
     fs.rmSync(path.join(maya.client, 'deep'), { recursive: true });

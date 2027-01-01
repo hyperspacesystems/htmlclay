@@ -27,6 +27,8 @@ const EVENT_ACTIONS = new Set(['download', 'upload', 'create', 'delete', 'reloca
 // Manager events after which Go should hear the newest state.
 const REPORTED = ['status-changed', 'file-synced', 'sync-complete', 'sync-error', 'sync-failed', 'sync-stats', 'accounts', 'credentials-rejected'];
 const RETRY_MS = [1000, 2000, 5000, 10000, 30000];
+// The app waits 30 seconds for the answer to a call.
+const REMOVAL_ANSWER_MS = 20000;
 const SESSION_KINDS = new Set(['personal', 'team']);
 // Discovery runs again this often while sync is on, as Local's does, so a team
 // added or a plan changed online reaches this computer. A test shortens it.
@@ -220,10 +222,12 @@ function createSync({ gate, service = null, dataDir = null }) {
   let eventCount = 0;
 
   // heldRemovals is what a session keeps online until the person answers (engine-structure.js heldRemovals).
+  // One that is being carried out is not asked again.
+  const answering = new Set();
   function heldRemovals(sessionId) {
     const entry = manager && manager.sessions.get(sessionId);
     if (!entry || !entry.engine) return [];
-    return entry.engine.heldRemovals().map(({ key, reason, folder, files, replaced }) => ({ key, reason, folder, files, replaced }));
+    return entry.engine.heldRemovals().filter(({ key }) => !answering.has(`${sessionId} ${key}`)).map(({ key, reason, folder, files, replaced }) => ({ key, reason, folder, files, replaced }));
   }
 
   const progress = new Map();
@@ -528,9 +532,21 @@ function createSync({ gate, service = null, dataDir = null }) {
       const choice = body && body.choice;
       if (choice !== 'restore' && choice !== 'delete') return { ok: false, error: 'bad-choice' };
       if (!manager || typeof body.sessionId !== 'string' || typeof body.key !== 'string') return { ok: false, error: 'no-removal' };
-      const result = await manager.resolveRemoval({ sessionId: body.sessionId, key: body.key, choice });
+      const answer = `${body.sessionId} ${body.key}`;
+      if (answering.has(answer)) return { ok: false, error: 'no-removal' };
+      answering.add(answer);
+      const report = () => { if (reporter) reporter.schedule(); };
+      const work = manager.resolveRemoval({ sessionId: body.sessionId, key: body.key, choice }).finally(() => {
+        answering.delete(answer);
+        report();
+      });
+      report();
+      // Many files take longer than the app waits for an answer. What fails after that is asked again.
+      let timer;
+      const slow = new Promise((resolve) => { timer = setTimeout(resolve, REMOVAL_ANSWER_MS, { ok: true }); });
+      work.catch((error) => console.error(`[SYNC] A held removal was not carried out to its end: ${error.message}`));
+      const result = await Promise.race([work, slow]).finally(() => clearTimeout(timer));
       if (!result.ok && result.error === 'unknown') return { ok: false, error: 'no-removal' };
-      if (reporter) reporter.schedule();
       return result;
     },
 

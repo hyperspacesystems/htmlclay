@@ -82,11 +82,11 @@ module.exports = {
     return true;
   },
 
-  async _apiDeleteNode(nodeId, { cascade = false } = {}) {
+  async _apiDeleteNode(nodeId, { cascade = false, expectedVersion: judged } = {}) {
     this.refuseLockedFolder(nodeId);
     this.assertRootPresent();
     const gen = this.generation;
-    const expectedVersion = await this._expectedVersion(nodeId);
+    const expectedVersion = (this.protocol === 2 && judged) || await this._expectedVersion(nodeId);
     if (gen !== this.generation) return false;
     this.outbox.markInFlight('delete', parseInt(nodeId));
     await deleteNode(this.writeConn, parseInt(nodeId), { cascade, expectedVersion });

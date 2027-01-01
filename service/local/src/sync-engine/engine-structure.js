@@ -33,15 +33,17 @@ const covers = (paths, rel) => {
   for (let p = rel; p; p = dirOf(p)) if (paths.has(p)) return true;
   return false;
 };
-// The key names exactly these paths, so an answer never reaches another removal than the one the person saw.
-const heldRemoval = (reason, folder, entries, replaced = false) => {
-  const paths = entries.map((e) => e.path).sort();
+// The key names exactly these pages, so an answer never reaches another removal than the one the person saw. It names
+// them by id, which stays the same when a folder above is renamed before the answer.
+const heldRemoval = (reason, folder, nodes, replaced = false) => {
+  const ids = nodes.map((n) => String(n.id)).sort();
   return {
-    key: crypto.createHash('sha256').update([reason, folder, ...paths].join('\0')).digest('hex').slice(0, 12),
+    key: crypto.createHash('sha256').update([reason, folder, ...ids].join('\0')).digest('hex').slice(0, 12),
     reason,
     folder,
-    paths: new Set(paths),
-    files: entries.filter((e) => e.type !== 'folder').length,
+    ids: new Set(ids),
+    paths: new Set(nodes.map((n) => n.path)),
+    files: nodes.filter((n) => n.type !== 'folder').length,
     replaced
   };
 };
@@ -167,35 +169,46 @@ module.exports = {
     const seenBefore = seen();
     state.mounts = mounts;
     await this._rememberMounts();
-    const known = [...this.repo.entries()].filter(([, e]) => e.path && !isIgnoredRel(e.path));
+    const known = [...this.repo.entries()].filter(([, e]) => e.path && !isIgnoredRel(e.path)).map(([id, e]) => ({ id, path: e.path, type: e.type, entry: e }));
     const hidden = (p) => [...unreadable].some((u) => underOrAt(p, u));
-    const away = new Map();
+    const gonePlaces = new Map();
+    const lacking = new Map();
     const lost = new Map();
     const missing = [];
     const adopted = [];
-    for (const [id, e] of known) {
+    for (const { id, entry: e } of known) {
       if (!e.mount) continue;
       const disk = mounts.get(e.path);
       const same = disk !== undefined && identityOfDisk(disk) === e.mount;
       if (same && disk === before.get(e.path) && !was.has(e.path)) {
         const held = asked.get(e.path);
-        const still = held && heldRemoval('disk', e.path, known.map(([, other]) => other).filter((other) => held.paths.has(other.path) && !entries.has(other.path)));
-        if (still?.files) lost.set(e.path, still);
+        if (held) lacking.set(e.path, { nodes: known.filter((other) => held.ids.has(String(other.id)) && !entries.has(other.path)), same });
         continue;
       }
-      const inside = known.map(([, other]) => other).filter((other) => other.path.startsWith(`${e.path}/`));
+      const inside = known.filter((other) => other.path.startsWith(`${e.path}/`));
       const inodes = new Set(same ? [...entries].filter(([p]) => p.startsWith(`${e.path}/`)).map(([, there]) => there.inode) : []);
       // What was renamed on the same disk is there under its new name.
-      const gone = inside.filter((other) => !entries.has(other.path) && !inodes.has(other.inode));
-      if (inside.length > 0 && (gone.length === inside.length || (!same && !(await this._holdsACopy(e.path, inside, entries))))) {
-        away.set(e.path, heldRemoval('away', e.path, inside, [...entries.keys()].some((p) => p.startsWith(`${e.path}/`))));
+      const gone = inside.filter((other) => !entries.has(other.path) && !inodes.has(other.entry.inode));
+      // Where the system gives no time of creation, every server has the same identity.
+      const proven = same && !e.mount.endsWith(':0');
+      const isAway = gone.length === inside.length
+        ? !proven || Boolean(this.recheckPass)
+        : !proven && !(await this._holdsACopy(e.path, inside.map((other) => other.entry), entries));
+      if (inside.length > 0 && isAway) {
+        const replaced = (disk !== undefined && !same) || [...entries.keys()].some((p) => p.startsWith(`${e.path}/`));
+        gonePlaces.set(e.path, { nodes: inside, replaced });
         continue;
       }
-      const lacks = gone.filter((other) => !hidden(other.path));
-      const ask = heldRemoval('disk', e.path, same && !this.recheckPass ? lacks.filter((other) => !state.wanted.has(other.path)) : []);
-      if (ask.files > 0) lost.set(e.path, ask);
-      missing.push(...lacks.map((other) => other.path).filter((p) => ask.files === 0 || !ask.paths.has(p)));
+      lacking.set(e.path, { nodes: gone.filter((other) => !hidden(other.path)), same: same && !this.recheckPass });
       if (!same) adopted.push([id, e]);
+    }
+    // What is on another disk inside this one belongs to that one.
+    const own = (folder, nodes) => nodes.filter((n) => ![...gonePlaces.keys()].some((p) => p.startsWith(`${folder}/`) && underOrAt(n.path, p)));
+    const away = new Map([...gonePlaces].map(([folder, { nodes, replaced }]) => [folder, heldRemoval('away', folder, own(folder, nodes), replaced)]));
+    for (const [folder, { nodes, same }] of lacking) {
+      const ask = heldRemoval('disk', folder, same ? own(folder, nodes).filter((n) => !state.wanted.has(n.path)) : []);
+      if (ask.files > 0) lost.set(folder, ask);
+      missing.push(...nodes.map((n) => n.path).filter((p) => ask.files === 0 || !ask.paths.has(p)));
     }
     state.away = away;
     state.lost = lost;
@@ -550,11 +563,11 @@ module.exports = {
     if (marked.has(op.path)) this.queueSync('add', op.path);
   },
 
-  async _remoteChangedSince(id, entry, kind, listed = null) {
-    const nodes = listed || await this.fetchAndCacheServerNodes(0);
+  _remoteChangedSince(id, entry, kind, nodes) {
     if (!nodes) return true;
     const node = nodes.find((n) => String(n.id) === String(id));
     if (!node) return null;
+    if (relPathOf(node) !== entry.path) return true;
     if (kind === 'folder') return this.folderSubtreeChangedRemotely(entry.path, nodes);
     const baseline = this.repo.getBaseline(id);
     const etag = node.etag ?? node.checksum ?? null;
@@ -566,7 +579,8 @@ module.exports = {
     if (fsSync.existsSync(path.join(this.syncFolder, op.path))) return;
     const entry = this.repo.get(op.id);
     if (!entry || this.holdsAway(entry.path)) return;
-    const changed = await this._remoteChangedSince(op.id, entry, op.kind, listed);
+    const nodes = listed || await this.fetchAndCacheServerNodes(0);
+    const changed = this._remoteChangedSince(op.id, entry, op.kind, nodes);
     if (changed === true) {
       // A teammate changed it after this device last synced: it comes back instead of being deleted.
       state.yielded.add(entry.path);
@@ -578,7 +592,9 @@ module.exports = {
       return;
     }
     if (changed === false) {
-      const sent = await this._apiDeleteNode(op.id, { cascade: op.kind === 'folder' });
+      // The version that was judged: the server refuses the delete when a teammate adds a page to the folder after it.
+      const judged = op.kind === 'folder' ? nodes.find((n) => String(n.id) === String(op.id)).structureVersion : undefined;
+      const sent = await this._apiDeleteNode(op.id, { cascade: op.kind === 'folder', expectedVersion: judged });
       if (sent === false) return;
     }
     const removed = [];
@@ -605,7 +621,7 @@ module.exports = {
 
   _holdMassDelete(op) {
     const state = this._structureState();
-    const held = heldRemoval('attachments', '', op.paths.map((p) => ({ path: p })));
+    const held = heldRemoval('attachments', '', op.paths.map((p, i) => ({ id: op.ids[i], path: p })));
     if (state.massDelete && state.massDelete.key === held.key) return;
     state.massDelete = { ...held, ids: op.ids, paths: op.paths, files: op.files };
     this.emit('sync-error', {
@@ -627,9 +643,11 @@ module.exports = {
     if (choice === 'delete') return this.serial(() => this._deleteHeldInLane(key));
     if (held.reason === 'away') return Promise.resolve(false);
     state.lost.delete(held.folder);
-    for (const p of held.paths) {
+    for (const id of held.ids) {
+      const p = this.repo.get(id)?.path;
+      if (!p) continue;
       state.yielded.add(p);
-      // A pause or a lost connection forgets everything but this.
+      // A lost connection forgets everything but this.
       state.wanted.add(p);
     }
     this.requestReconcile();
@@ -645,29 +663,41 @@ module.exports = {
     if (!snapshot || !held || held.replaced || gen !== this.generation) return false;
     const listed = await this.fetchAndCacheServerNodes(0);
     if (!listed || gen !== this.generation) return false;
-    const known = new Map([...this.repo.entries()].map(([id, e]) => [e.path, id]));
     const whole = (p) => this.repo.walkDescendants(p).every(({ entry }) => held.paths.has(entry.path));
     let changedOnline = false;
+    let done = false;
+    // A teammate changed it after this device last synced: it comes back instead of being deleted.
+    const comesBack = (p) => {
+      state.yielded.add(p);
+      state.wanted.add(p);
+      changedOnline = true;
+    };
     this._structureLive = true;
     try {
-      for (const p of [...held.paths].sort((a, b) => a.length - b.length)) {
-        const entry = this.repo.get(known.get(p));
+      const pathOf = (id) => this.repo.get(id)?.path ?? '';
+      for (const id of [...held.ids].sort((a, b) => pathOf(a).length - pathOf(b).length)) {
+        const entry = this.repo.get(id);
         if (!entry) continue;
         const kind = entry.type === 'folder' ? 'folder' : 'file';
         // A folder goes with all that is in it, so one that holds something that stays is left.
-        if (kind === 'folder' && !whole(p)) continue;
-        if ((await this._remoteChangedSince(known.get(p), entry, kind, listed)) === true) {
-          // A teammate changed it after this device last synced: it comes back instead of being deleted.
-          state.yielded.add(p);
-          state.wanted.add(p);
-          changedOnline = true;
+        if (kind === 'folder' && !whole(entry.path)) continue;
+        if (this._remoteChangedSince(id, entry, kind, listed) === true) {
+          comesBack(entry.path);
           continue;
         }
-        await this._applyMissing({ id: known.get(p), path: p, kind }, listed);
+        try {
+          await this._applyMissing({ id, path: entry.path, kind }, listed);
+        } catch (error) {
+          if (error.statusCode !== 409) throw error;
+          comesBack(entry.path);
+        }
         if (gen !== this.generation) return true;
       }
+      done = true;
     } finally {
       this._structureLive = false;
+      // What is left after an error is a new question.
+      if (!done) this.markDirty('');
     }
     state.lost.delete(held.folder);
     if (held.reason === 'away') {

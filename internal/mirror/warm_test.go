@@ -384,6 +384,38 @@ func TestAStartReadsOnlyThePagesThatChanged(t *testing.T) {
 	}
 }
 
+// A page in the folder is a link to a file somewhere else, which somebody edits while HTML Clay is off. Catches: the
+// link's own size and time are taken for the page's, so its new script is never copied.
+func TestAPageBehindALinkIsReadAgainWhenItChanges(t *testing.T) {
+	cdn := newStandInCDN(t, map[string]struct{ kind, body string }{
+		"/lib/a.js":   {"text/javascript", "window.a=1"},
+		"/lib/new.js": {"text/javascript", "window.b=1"},
+	})
+	dir, copies := t.TempDir(), t.TempDir()
+	page := filepath.Join(t.TempDir(), "page.html")
+	start := func() {
+		store, err := mirror.Open(copies, mirror.DefaultLimits)
+		if err != nil {
+			t.Fatal(err)
+		}
+		w := &mirror.Warmer{Fetch: mirror.NewFetcher(store, allowOnly(cdn.addr())), Folders: func() []string { return []string{dir} }}
+		w.Pass(context.Background())
+		if err := store.Flush(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeFile(t, page, `<script src="`+cdn.url("/lib/a.js")+`"></script>`)
+	if err := os.Symlink(page, filepath.Join(dir, "page.html")); err != nil {
+		t.Skip(err)
+	}
+	start()
+	writeFile(t, page, `<script src="`+cdn.url("/lib/new.js")+`"></script>`)
+	start()
+	if a, b := cdn.count("/lib/a.js"), cdn.count("/lib/new.js"); a != 1 || b != 1 {
+		t.Fatalf("%d and %d requests, want 1 and 1", a, b)
+	}
+}
+
 func TestAFileWarmedWhileOfflineIsTriedAgain(t *testing.T) {
 	cdn := newStandInCDN(t, map[string]struct{ kind, body string }{
 		"/lib/a.js": {"text/javascript", "window.a=1"},

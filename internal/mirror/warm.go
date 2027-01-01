@@ -176,8 +176,9 @@ func (w *Warmer) Pass(ctx context.Context) {
 			if count++; count > maxWarmFiles {
 				return fs.SkipAll
 			}
-			info, err := d.Info()
-			if err != nil {
+			// A link's own size and time say nothing about the page it leads to.
+			info, err := os.Stat(path)
+			if err != nil || !info.Mode().IsRegular() {
 				return nil
 			}
 			note(path, info)

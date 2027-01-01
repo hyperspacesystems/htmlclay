@@ -219,6 +219,9 @@ async function startFakeSyncHttp({ nodes = [], key, actor, accounts = [] } = {})
       const nodeMatch = path.match(/^\/_\/sync\/nodes\/(\d+)$/);
       if (nodeMatch && req.method === 'DELETE') {
         const cascade = parsed.searchParams.get('cascade') === 'true';
+        const expected = parsed.searchParams.get('expectedVersion');
+        const there = server.get(Number(nodeMatch[1]));
+        if (expected && there && expected !== `${there.id}-${there.version}`) return send(res, 409, { code: 'node-changed', msg: 'Node changed' });
         return send(res, 200, await server.deleteNode(null, Number(nodeMatch[1]), { cascade }));
       }
 
