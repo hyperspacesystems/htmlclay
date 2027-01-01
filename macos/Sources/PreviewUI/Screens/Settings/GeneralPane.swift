@@ -163,13 +163,13 @@ struct GeneralPane: View {
             case .account:
                 KilnRowDivider()
                 if SettingsControls.showsAccountChange(isSample: name.isSample) {
-                    KilnRow(title: name.accountName, subtitle: Strings.YourName.accountSub) {
+                    KilnRow(title: name.accountName, subtitle: model.snapshot.sync.text(Strings.YourName.accountSub)) {
                         KilnLink(Strings.YourName.change) {
                             name.sayChange()
                         }
                     }
                 } else {
-                    KilnRow(title: name.accountName, subtitle: Strings.YourName.accountSub) {
+                    KilnRow(title: name.accountName, subtitle: model.snapshot.sync.text(Strings.YourName.accountSub)) {
                         EmptyView()
                     }
                 }

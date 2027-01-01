@@ -166,7 +166,7 @@ public struct PanelView: View {
                 Image(systemName: Symbols.offline)
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(kiln.muted)
-                Text(Strings.Panel.offline(model.snapshot.sync.offlineChanges))
+                Text(model.snapshot.sync.text(Strings.Panel.offline(model.snapshot.sync.offlineChanges)))
                     .font(.system(size: 12.5))
                     .foregroundStyle(kiln.muted)
                     .fixedSize(horizontal: false, vertical: true)

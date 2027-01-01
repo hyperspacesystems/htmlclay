@@ -156,8 +156,10 @@ public enum HostActionWire {
             return WireActionRequest(type: "request.answer", args: args)
         case let .setSyncPaused(paused):
             return WireActionRequest(type: "sync.setPaused", args: ["paused": .bool(paused)])
-        case let .connect(username, key):
-            return WireActionRequest(type: "sync.connect", args: ["username": .string(username), "key": .string(key)])
+        case let .connect(username, key, server):
+            var args: [String: WireValue] = ["username": .string(username), "key": .string(key)]
+            if !server.isEmpty { args["server"] = .string(server) }
+            return WireActionRequest(type: "sync.connect", args: args)
         case .disconnect:
             return WireActionRequest(type: "sync.disconnect", args: [:])
         case .revealSyncLog:

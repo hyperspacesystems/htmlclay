@@ -103,6 +103,39 @@ public enum ConnectRules {
     public static func accepts(_ key: String) -> Bool {
         key.hasPrefix("hcsk_") && key.count >= 12
     }
+
+    public static let hyperclay = "hyperclay.com"
+
+    /// A server's origin as a person types it: https is understood.
+    static func typed(_ origin: String) -> String {
+        if origin.isEmpty { return hyperclay }
+        return origin.hasPrefix("https://") ? String(origin.dropFirst("https://".count)) : origin
+    }
+
+    /// The address of what was typed, or nil when it is none. The host decides what
+    /// it connects to (parseSyncServer); this only finds the page with the keys.
+    static func address(_ server: String) -> URLComponents? {
+        let text = server.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let parts = URLComponents(string: text.contains("://") ? text : "https://" + text),
+              let host = parts.host?.lowercased(), !host.isEmpty, parts.user == nil, ["https", "http"].contains(parts.scheme) else { return nil }
+        var address = URLComponents()
+        address.scheme = parts.scheme
+        address.host = host
+        address.port = parts.port
+        return address
+    }
+
+    static func name(server: String) -> String {
+        guard let address = address(server), let host = address.host, host != hyperclay, host != "www." + hyperclay else { return "" }
+        return address.port.map { "\(host):\($0)" } ?? host
+    }
+
+    static func keyPage(server: String) -> URL? {
+        guard var address = address(server) else { return nil }
+        if name(server: server).isEmpty { return URL(string: Strings.Connect.keyPageURL) }
+        address.path = "/sync-keys"
+        return address.url
+    }
 }
 
 public enum TeamSetupRules {

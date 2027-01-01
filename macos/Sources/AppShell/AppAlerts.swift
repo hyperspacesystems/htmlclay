@@ -8,7 +8,7 @@ public final class AppAlerts: UpdatePresenter {
     public init(model: AppModel) { self.model = model }
 
     public func finishingUp(files: Int) -> Bool {
-        let alert = make(Strings.Quit.finishingTitle, Strings.Quit.uploading(files), buttons: [Strings.Quit.quitNow])
+        let alert = make(Strings.Quit.finishingTitle, model.snapshot.sync.text(Strings.Quit.uploading(files)), buttons: [Strings.Quit.quitNow])
         let timer = Timer(timeInterval: 4, repeats: false) { _ in MainActor.assumeIsolated { NSApp.abortModal() } }
         RunLoop.main.add(timer, forMode: .modalPanel)
         let response = alert.runModal()

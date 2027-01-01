@@ -138,7 +138,7 @@ struct FolderRow: View {
     }
 
     private var missingRow: some View {
-        KilnRow(title: Strings.FolderPage.missingTitle(folder.path), subtitle: Strings.FolderPage.missingSub) {
+        KilnRow(title: Strings.FolderPage.missingTitle(folder.path), subtitle: model.snapshot.sync.text(Strings.FolderPage.missingSub)) {
             StatusDot(.red)
         } trailing: {
             if model.isSample {
@@ -199,7 +199,7 @@ struct FolderRow: View {
     @ViewBuilder private var syncRow: some View {
         switch folder.origin {
         case .local:
-            KilnRow(title: Strings.FolderPage.sync, subtitle: Strings.FolderPage.onlyOnThisMacSub) {
+            KilnRow(title: model.snapshot.sync.text(Strings.FolderPage.sync), subtitle: Strings.FolderPage.onlyOnThisMacSub) {
                 Button(Strings.Folders.connectHyperclay) {
                     model.route = .pane(.sync)
                 }
@@ -210,7 +210,7 @@ struct FolderRow: View {
                                                pending: model.pendingSynced(folder.id),
                                                hostCan: model.can(HostActionType.setSynced))
             let sub = synced.note ?? (folder.synced ? FolderPage.syncStatus(folder, snapshot: model.snapshot).line : Strings.FolderPage.syncSub)
-            KilnRow(title: Strings.FolderPage.sync, subtitle: sub) {
+            KilnRow(title: model.snapshot.sync.text(Strings.FolderPage.sync), subtitle: sub) {
                 HStack(spacing: 8) {
                     if folder.synced {
                         Button(Strings.FolderPage.folderHistory) {
@@ -228,7 +228,7 @@ struct FolderRow: View {
                             }
                         }
                     )) {
-                        Text(Strings.FolderPage.sync)
+                        Text(model.snapshot.sync.text(Strings.FolderPage.sync))
                     }
                     .toggleStyle(KilnSwitchStyle())
                     .disabled(!synced.enabled)

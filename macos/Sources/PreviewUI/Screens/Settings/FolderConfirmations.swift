@@ -90,7 +90,7 @@ struct FolderConfirmations: ViewModifier {
 
     private var stopTrustingMessage: String {
         if alert?.kind == .stopTrustingSync {
-            return Strings.FolderPage.removeSyncedMessage
+            return model.snapshot.sync.text(Strings.FolderPage.removeSyncedMessage)
         }
         return Strings.FolderPage.removeMessage
     }

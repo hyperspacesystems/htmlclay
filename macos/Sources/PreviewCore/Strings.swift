@@ -451,7 +451,10 @@ public enum Strings {
         public static let keyInFile = "Your sync key stays in a file only you can read because this computer has no keychain."
         public static let wouldOpenSite = "Build 1: this would open Hyperclay in your browser."
         public static func account(_ username: String) -> String { "@\(username)" }
-        public static func connected(keySuffix: String) -> String { "Connected · sync key ending \(keySuffix)" }
+        public static func connected(keySuffix: String, server: String = "") -> String {
+            // placeholder for Carbon: the account row when the server is not hyperclay.com, its address and the key's last characters
+            server.isEmpty ? "Connected · sync key ending \(keySuffix)" : "Connected to \(server) · sync key ending \(keySuffix)"
+        }
         public static func syncingFiles(_ n: Int, lastFinished: String) -> String {
             let base = "Syncing \(n) \(n == 1 ? "file" : "files")…"
             return lastFinished.isEmpty ? base : base + " · last finished \(lastFinished)"
@@ -1314,6 +1317,8 @@ public enum Strings {
         public static let signUpLink = "Sign up ↗"
         public static let signUpURL = "https://hyperclay.com"
         public static let wouldOpenSignUp = "Build 1: this would open Hyperclay to sign up."
+        // placeholder for Carbon: the Connect sheet's first field, the server to connect to, filled in with hyperclay.com, max 12 chars
+        public static let server = "Server"
         public static let username = "Username"
         public static let syncKey = "Sync key"
         public static let keyPlaceholder = "hcsk_…"
@@ -1570,6 +1575,18 @@ extension Strings {
         }
     }
     public static func powerName(_ power: String) -> String { Power.name(power) }
+}
+
+extension Strings {
+    /// Writes a sentence for the server it is about: "Hyperclay" and "hyperclay.com"
+    /// become its address, and the app's own names stay. An empty server is
+    /// hyperclay.com, whose sentences are written out. The host (appcore.OnServer) and
+    /// the dashboard (onServer in strings.ts) apply the same rule.
+    public static func onServer(_ text: String, _ server: String) -> String {
+        guard !server.isEmpty else { return text }
+        return text.replacingOccurrences(of: "hyperclay\\.com|Hyperclay(?! (Desktop|Local))",
+                                         with: NSRegularExpression.escapedTemplate(for: server), options: .regularExpression)
+    }
 }
 
 extension Strings.Panel {

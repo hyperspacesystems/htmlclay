@@ -32,8 +32,70 @@ final class ConnectSheetTests: XCTestCase {
         let (host, _, form) = sheet()
         form.key = key
         _ = await form.connect()
-        XCTAssertEqual(host.performed, [.connect(username: "maya", key: key)])
+        XCTAssertEqual(host.performed, [.connect(username: "maya", key: key, server: "hyperclay.com")])
         XCTAssertEqual(HostActionWire.wire(HostAction.connect(username: "maya", key: key))?.type, "sync.connect")
+    }
+
+    func testConnectSendsTheServerAsTyped() async {
+        let (host, _, form) = sheet()
+        form.server = "acme.com/_/team"
+        form.key = key
+        _ = await form.connect()
+        XCTAssertEqual(host.performed, [.connect(username: "maya", key: key, server: "acme.com/_/team")])
+        XCTAssertEqual(HostActionWire.wire(host.performed[0])?.args["server"], .string("acme.com/_/team"))
+        XCTAssertNil(HostActionWire.wire(HostAction.connect(username: "maya", key: key))?.args["server"], "no server means hyperclay.com")
+    }
+
+    func testAWrongAddressKeepsTheKey() async {
+        let (host, _, form) = sheet()
+        form.server = "acme.com"
+        for code in ["sync-server-address", "sync-server-unknown"] {
+            form.key = key
+            host.answer = .refused(HostRefusal(code: code, text: "wrong address"))
+            _ = await form.connect()
+            XCTAssertEqual(form.key, key, "only the address was wrong")
+            XCTAssertEqual(form.refusal, "wrong address")
+        }
+        form.server = "acme.org"
+        XCTAssertNil(form.refusal, "typing another address clears the refusal")
+    }
+
+    func testTheServerFieldStartsWithTheConnectedServer() {
+        var snapshot = HostSnapshot()
+        XCTAssertEqual(ConnectSheetModel(model: AppModel(host: ConnectHost(), initial: snapshot)).server, "hyperclay.com")
+        snapshot.sync = SyncState(connected: true, username: "owner", server: "acme.com", serverURL: "https://acme.com")
+        XCTAssertEqual(ConnectSheetModel(model: AppModel(host: ConnectHost(), initial: snapshot)).server, "acme.com")
+        snapshot.sync.serverURL = "http://localhost:8845"
+        XCTAssertEqual(ConnectSheetModel(model: AppModel(host: ConnectHost(), initial: snapshot)).server, "http://localhost:8845")
+    }
+
+    func testGetASyncKeyOpensThePageOnTheTypedServer() {
+        let (_, _, form) = sheet()
+        for (typed, page, name) in [
+            ("hyperclay.com", Strings.Connect.keyPageURL, ""),
+            ("https://www.hyperclay.com/dashboard", Strings.Connect.keyPageURL, ""),
+            ("acme.com", "https://acme.com/sync-keys", "acme.com"),
+            (" https://ACME.com/_/team/x?a=1#b ", "https://acme.com/sync-keys", "acme.com"),
+            ("http://localhost:8845", "http://localhost:8845/sync-keys", "localhost:8845"),
+        ] {
+            form.server = typed
+            XCTAssertEqual(form.keyPageURL?.absoluteString, page, typed)
+            XCTAssertEqual(form.serverName, name, typed)
+        }
+        for typed in ["", "javascript:alert(1)://x", "https://user@acme.com"] {
+            form.server = typed
+            XCTAssertNil(form.keyPageURL, typed)
+        }
+    }
+
+    func testASentenceNamesTheConnectedServer() {
+        let own = SyncState(connected: true, server: "acme.com", serverURL: "https://acme.com")
+        XCTAssertEqual(own.text("Hyperclay Desktop couldn't reach Hyperclay."), "Hyperclay Desktop couldn't reach acme.com.")
+        XCTAssertEqual(own.text(Strings.Sync.disconnectTitle), "Disconnect from acme.com?")
+        XCTAssertEqual(own.siteURL, "https://acme.com/dashboard")
+        XCTAssertTrue(Strings.Sync.connected(keySuffix: "1111", server: own.server).contains("acme.com"))
+        XCTAssertEqual(SyncState(connected: true).text(Strings.Sync.disconnectTitle), Strings.Sync.disconnectTitle)
+        XCTAssertEqual(SyncState(connected: true).siteURL, Strings.Connect.keyPageURL)
     }
 
     func testARefusalShowsItsLineAndTheKeyIsCleared() async {

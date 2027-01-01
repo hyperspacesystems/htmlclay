@@ -97,7 +97,7 @@ struct FolderPage: View {
         case .missing:
             KilnCard(kind: .err) {
                 KilnRow(title: Strings.FolderPage.missingTitle(folder.path),
-                        subtitle: Strings.FolderPage.missingSub) {
+                        subtitle: model.snapshot.sync.text(Strings.FolderPage.missingSub)) {
                     EmptyView()
                 }
                 if model.isSample {
@@ -259,9 +259,9 @@ struct FolderPage: View {
             let synced = FolderControls.synced(folder: folder,
                                                pending: model.pendingSynced(folder.id),
                                                hostCan: model.can(HostActionType.setSynced))
-            KilnRow(title: Strings.FolderPage.sync, subtitle: synced.note ?? Strings.FolderPage.syncSub) {
+            KilnRow(title: model.snapshot.sync.text(Strings.FolderPage.sync), subtitle: synced.note ?? Strings.FolderPage.syncSub) {
                 Toggle(isOn: syncedBinding) {
-                    Text(Strings.FolderPage.sync)
+                    Text(model.snapshot.sync.text(Strings.FolderPage.sync))
                 }
                 .toggleStyle(KilnSwitchStyle())
                 .disabled(!synced.enabled)

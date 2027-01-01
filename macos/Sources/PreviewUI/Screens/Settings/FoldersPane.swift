@@ -149,7 +149,7 @@ struct FoldersPane: View {
 
     @ViewBuilder private var accountGroup: some View {
         if model.snapshot.sync.connected {
-            KilnGroupTitle(Strings.Folders.accountGroup(username: model.snapshot.sync.username))
+            KilnGroupTitle(model.snapshot.sync.text(Strings.Folders.accountGroup(username: model.snapshot.sync.username)))
             KilnCard {
                 let ids = Self.orderedAccountFolders(model.snapshot)
                 ForEach(Array(ids.enumerated()), id: \.element) { index, id in
@@ -179,10 +179,10 @@ struct FoldersPane: View {
                 .font(.system(size: 13))
                 .foregroundStyle(kiln.muted)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            KilnLink(Strings.Folders.openHyperclay) {
+            KilnLink(model.snapshot.sync.text(Strings.Folders.openHyperclay)) {
                 if model.isSample {
                     model.say(Strings.Folders.openHyperclayNote)
-                } else if let url = URL(string: Strings.Connect.keyPageURL) {
+                } else if let url = URL(string: model.snapshot.sync.siteURL) {
                     openURL(url)
                 }
             }

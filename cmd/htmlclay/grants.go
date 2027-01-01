@@ -371,7 +371,7 @@ func (a *app) grantTeamFolder(folderID string, existing bool) {
 // key, both in the host's own dialogs, so no page ever decides where a key goes.
 func (a *app) grantConnect() {
 	const typ = "sync.connect"
-	current := syncServerName(a.connectedSyncServer())
+	current := strings.TrimPrefix(a.connectedSyncServer(), "https://")
 	if current == "" {
 		current = hyperclayServerName
 	}

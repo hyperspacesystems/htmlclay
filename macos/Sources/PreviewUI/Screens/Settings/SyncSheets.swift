@@ -9,6 +9,7 @@ struct ConnectSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.kiln) private var kiln
     @Environment(\.openURL) private var openURL
+    @State private var server = ConnectRules.hyperclay
     @State private var username: String
     @State private var key = String()
     @State private var refused: Bool
@@ -45,10 +46,14 @@ struct ConnectSheet: View {
         let wasConnected = model.snapshot.sync.connected
         return KilnDialog(Strings.Connect.title) {
             intro
+            KilnField(Strings.Connect.server) {
+                KilnInput(text: $form.server, placeholder: ConnectRules.hyperclay)
+            }
+            .padding(.top, 14)
             KilnField(Strings.Connect.username) {
                 KilnInput(text: $form.username, placeholder: Strings.Connect.username)
             }
-            .padding(.top, 14)
+            .padding(.top, 10)
             KilnField(Strings.Connect.syncKey) {
                 KilnInput(text: $form.key, placeholder: Strings.Connect.keyPlaceholder, mono: true, secure: true)
                 Button(Strings.Connect.paste) {
@@ -61,11 +66,11 @@ struct ConnectSheet: View {
                 KilnFieldNote(Text(refusal), error: true)
             }
             KilnLink(Strings.Connect.getKey) {
-                if let url = URL(string: Strings.Connect.keyPageURL) { openURL(url) }
+                if let url = form.keyPageURL { openURL(url) }
             }
             .padding(.leading, 88)
             .padding(.top, 6)
-            Text(Strings.Connect.nothingSent)
+            Text(Strings.onServer(Strings.Connect.nothingSent, form.serverName))
                 .font(.system(size: 13))
                 .foregroundStyle(kiln.muted)
                 .fixedSize(horizontal: false, vertical: true)
@@ -119,10 +124,14 @@ struct ConnectSheet: View {
     private var sample: some View {
         KilnDialog(Strings.Connect.title) {
             intro
+            KilnField(Strings.Connect.server) {
+                KilnInput(text: $server, placeholder: ConnectRules.hyperclay)
+            }
+            .padding(.top, 14)
             KilnField(Strings.Connect.username) {
                 KilnInput(text: $username, placeholder: Strings.Connect.username)
             }
-            .padding(.top, 14)
+            .padding(.top, 10)
             KilnField(Strings.Connect.syncKey) {
                 KilnInput(text: $key, placeholder: Strings.Connect.keyPlaceholder, mono: true)
                 Button(Strings.Connect.paste) {
@@ -263,7 +272,7 @@ struct AccountFolderSheet: View {
             if let refusal = form.refusal {
                 KilnFieldNote(Text(refusal), error: true)
             }
-            KilnLead(Text(Strings.AccountFolder.willStart) + Text(ServeRules.address(for: username)).monospaced() + Text(Strings.AccountFolder.willEnd))
+            KilnLead(Text(Strings.AccountFolder.willStart) + Text(ServeRules.address(for: username)).monospaced() + Text(model.snapshot.sync.text(Strings.AccountFolder.willEnd)))
                 .padding(.top, 6)
             if form.following {
                 FirstDownloadFollow(folderID: form.folderID)
@@ -319,7 +328,7 @@ struct AccountFolderSheet: View {
                 .foregroundStyle(kiln.ink2)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 12)
-            KilnLead(Text(Strings.AccountFolder.willStart) + Text(ServeRules.address(for: username)).monospaced() + Text(Strings.AccountFolder.willEnd))
+            KilnLead(Text(Strings.AccountFolder.willStart) + Text(ServeRules.address(for: username)).monospaced() + Text(model.snapshot.sync.text(Strings.AccountFolder.willEnd)))
                 .padding(.top, 6)
         } buttons: {
             Button(Strings.AccountFolder.back) {

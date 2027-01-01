@@ -672,9 +672,12 @@ public struct WireSyncState: Codable, Equatable, Sendable {
     public var keyStore: String?
     /// Whether sync has ever been on. Nil from a host older than this round.
     public var everOn: Bool?
+    /// The connected server's address and origin; nil for hyperclay.com.
+    public var server: String?
+    public var serverURL: String?
 
     enum CodingKeys: String, CodingKey {
-        case connected, username, keySuffix, paused, syncingFiles, offlineChanges, viewOnlyTeams, lastFinishedAt, fullName, keyStore, everOn
+        case connected, username, keySuffix, paused, syncingFiles, offlineChanges, viewOnlyTeams, lastFinishedAt, fullName, keyStore, everOn, server, serverURL
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -690,6 +693,8 @@ public struct WireSyncState: Codable, Equatable, Sendable {
         try container.encode(fullName, forKey: .fullName)
         try container.encodeIfPresent(keyStore, forKey: .keyStore)
         try container.encodeIfPresent(everOn, forKey: .everOn)
+        try container.encodeIfPresent(server, forKey: .server)
+        try container.encodeIfPresent(serverURL, forKey: .serverURL)
     }
 }
 

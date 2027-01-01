@@ -7,6 +7,11 @@ import Observation
 @MainActor
 @Observable
 public final class ConnectSheetModel {
+    /// The server's address as the person types it, filled in with hyperclay.com
+    /// or the server this Mac is connected to.
+    public var server: String {
+        didSet { if server != oldValue { refusal = nil } }
+    }
     public var username: String
     public var key = String() {
         didSet { if !key.isEmpty { refusal = nil } }
@@ -18,7 +23,13 @@ public final class ConnectSheetModel {
     public init(model: AppModel) {
         self.model = model
         self.username = model.snapshot.sync.username
+        self.server = ConnectRules.typed(model.snapshot.sync.serverURL)
     }
+
+    /// Where Get a sync key goes, and the server as a sentence names it: empty for
+    /// hyperclay.com and for an address that does not read as one yet.
+    public var keyPageURL: URL? { ConnectRules.keyPage(server: server) }
+    public var serverName: String { ConnectRules.name(server: server) }
 
     public var ready: Bool { !username.isEmpty && !key.isEmpty && !connecting }
 
@@ -29,22 +40,22 @@ public final class ConnectSheetModel {
         let sent = key
         key = ""
         connecting = true
-        let outcome = await model.submit(.connect(username: username, key: sent))
+        let outcome = await model.submit(.connect(username: username, key: sent, server: server))
         connecting = false
         switch outcome {
         case .done:
             refusal = nil
             return true
         case let .refused(answer):
-            // Only the username was wrong, so the key the person pasted stays. It
-            // goes back first: setting the key clears the refusal.
-            if answer.code == Self.wrongAccount { key = sent }
+            // Only the username or the address was wrong, so the key the person pasted
+            // stays. It goes back first: setting the key clears the refusal.
+            if Self.keepsKey.contains(answer.code) { key = sent }
             refusal = answer.text.isEmpty ? answer.code : answer.text
             return false
         }
     }
 
-    static let wrongAccount = "sync-wrong-account"
+    static let keepsKey: Set<String> = ["sync-wrong-account", "sync-server-address", "sync-server-unknown"]
 
     /// What opens after a connect: the sheet that places the person's own
     /// account folder, when that folder is not on this Mac yet. The username is

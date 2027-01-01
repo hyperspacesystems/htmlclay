@@ -264,7 +264,9 @@ public enum HostSnapshotAdapter {
             fullName: wire.fullName,
             offlineChanges: wire.offlineChanges,
             keyInFile: wire.keyStore == "file",
-            everOn: wire.everOn ?? false
+            everOn: wire.everOn ?? false,
+            server: wire.server ?? "",
+            serverURL: wire.serverURL ?? ""
         )
     }
 

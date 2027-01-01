@@ -486,13 +486,24 @@ public struct SyncState: Codable, Equatable, Sendable {
     /// True once this Mac has had sync on, so the sync log stays offered after
     /// a disconnect.
     public var everOn: Bool
-    public init(connected: Bool = false, username: String = "", keySuffix: String = "", syncingFiles: Int = 0, paused: Bool = false, viewOnlyTeams: Int = 0, lastFinished: String = "", fullName: String = "", offlineChanges: Int = 0, keyInFile: Bool = false, everOn: Bool = false) {
+    /// The connected server's address ("acme.com") and its origin; both empty for
+    /// hyperclay.com.
+    public var server: String
+    public var serverURL: String
+    public init(connected: Bool = false, username: String = "", keySuffix: String = "", syncingFiles: Int = 0, paused: Bool = false, viewOnlyTeams: Int = 0, lastFinished: String = "", fullName: String = "", offlineChanges: Int = 0, keyInFile: Bool = false, everOn: Bool = false, server: String = "", serverURL: String = "") {
+        self.server = server; self.serverURL = serverURL
         self.lastFinished = lastFinished; self.fullName = fullName
         self.offlineChanges = offlineChanges; self.keyInFile = keyInFile
         self.everOn = everOn
         self.connected = connected; self.username = username; self.keySuffix = keySuffix
         self.syncingFiles = syncingFiles; self.paused = paused; self.viewOnlyTeams = viewOnlyTeams
     }
+
+    /// A sentence about hyperclay.com, written for the connected server.
+    public func text(_ sentence: String) -> String { Strings.onServer(sentence, server) }
+
+    /// The person's pages on the connected server.
+    public var siteURL: String { serverURL.isEmpty ? Strings.Connect.keyPageURL : serverURL + "/dashboard" }
 }
 
 public struct UpdateState: Codable, Equatable, Sendable {
@@ -1180,7 +1191,7 @@ public enum HostAction: Equatable, Sendable {
     case copyAddress(folderID: String)
     case answer(requestID: String, revision: Int, answer: String, path: String = String(), text: String = String())
     case showRequest(requestID: String)
-    case connect(username: String, key: String)
+    case connect(username: String, key: String, server: String = String())
     case revealSyncLog
     case revealLog
     /// confirmed is the person choosing Restart anyway after restart-stops-work.

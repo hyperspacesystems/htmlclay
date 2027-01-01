@@ -212,7 +212,7 @@ struct SyncPane: View {
     private var accountCard: some View {
         KilnCard {
             KilnRow(title: Strings.Sync.account(model.snapshot.sync.username),
-                    subtitle: Strings.Sync.connected(keySuffix: model.snapshot.sync.keySuffix),
+                    subtitle: Strings.Sync.connected(keySuffix: model.snapshot.sync.keySuffix, server: model.snapshot.sync.server),
                     leading: { avatar }) {
                 HStack(spacing: 8) {
                     Button(Strings.Sync.replaceKey) {
@@ -223,7 +223,7 @@ struct SyncPane: View {
                         confirmDisconnect = true
                     }
                     .buttonStyle(KilnButtonStyle(.plain))
-                    .alert(Strings.Sync.disconnectTitle, isPresented: $confirmDisconnect) {
+                    .alert(model.snapshot.sync.text(Strings.Sync.disconnectTitle), isPresented: $confirmDisconnect) {
                         Button(Strings.Sheets.cancel, role: .cancel) {}
                         Button(Strings.Sync.disconnectConfirm, role: .destructive) {
                             model.send(.disconnect)
@@ -234,7 +234,7 @@ struct SyncPane: View {
                 }
             }
             KilnRowDivider()
-            KilnRow(title: Strings.Sync.syncing,
+            KilnRow(title: model.snapshot.sync.text(Strings.Sync.syncing),
                     subtitle: SyncPane.syncingLine(model.snapshot.sync)) {
                 Button(model.snapshot.sync.paused ? Strings.Panel.resumeSyncing : Strings.Panel.pauseSyncing) {
                     model.send(.setSyncPaused(!model.snapshot.sync.paused))
@@ -273,10 +273,10 @@ struct SyncPane: View {
                 if model.snapshot.sync.viewOnlyTeams > 0 {
                     KilnRowDivider()
                     KilnNoteRow(Strings.Folders.viewOnlyTeams(model.snapshot.sync.viewOnlyTeams)) {
-                        KilnLink(Strings.Folders.openHyperclay) {
+                        KilnLink(model.snapshot.sync.text(Strings.Folders.openHyperclay)) {
                             if model.isSample {
                                 model.say(Strings.Folders.openHyperclayNote)
-                            } else if let url = URL(string: Strings.Connect.keyPageURL) {
+                            } else if let url = URL(string: model.snapshot.sync.siteURL) {
                                 openURL(url)
                             }
                         }
