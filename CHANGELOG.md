@@ -7,15 +7,39 @@ Releases before 1.9.0 are recorded in the ecosystem changelog at
 
 HTML Clay is now called Hyperclay Desktop. The app updates itself, restarts once more under the new name, and keeps your files, settings, folders and permissions.
 
+### Added
+- HTML files in browser tabs or app windows can run programs on your computer: call `clay.use("full-access")`, then `run()`. Hyperclay Desktop shows the exact command the first time. Your answer covers that file or its folder.
+- With permission to run any command, an HTML file in a browser tab can also read and change files on your computer, as app windows already could.
+- When a disk or server inside a synced folder is not connected, the folder says so in the Hyperclay Desktop dashboard and in Sync settings on a Mac. Its files stay on hyperclay.com.
+- When a reconnected disk is missing files, Hyperclay Desktop asks in Needs you on the dashboard whether to "Restore here" or "Delete everywhere". Nothing is deleted or downloaded until you answer.
+- You can serve a folder inside a trusted folder to give it a web address of its own on your computer. The files around it stay in the trusted folder.
+
 ### Changed
 - Apps you make or download now end in `.hyperclay`. Existing `.htmlclay` files still open, save, sync and keep their history the same way, so you do not need to rename anything.
 - The terminal command is now `hyperclay`. The old `htmlclay` command still works.
 - If you use two computers, update both. Until you update the second one, a synced folder with a `.hyperclay` file stops syncing there and says "Update Hyperclay Desktop to sync this folder." Nothing is changed or deleted, and sync resumes after updating.
 - On Windows, saved commands and shortcuts with the full path to `htmlclay.exe` now need `%LOCALAPPDATA%\Programs\Hyperclay Desktop\hyperclay.exe`. Running `htmlclay` alone still works when the program folder is in `PATH`.
+- Leaving the dashboard open no longer keeps your processor busy. On a Mac with 100,000 files, Hyperclay Desktop dropped from 96% of one processor core to 0.34%, measured over ten minutes.
+- Changes another program makes to an HTML file appear in the open file and in the Hyperclay Desktop dashboard after about 1.3 seconds, even in very large folders.
+- Hyperclay Desktop does less work at startup by reading only new or changed HTML files. With 10,000 HTML files on a Mac, that step dropped from 3.7 seconds of processor time to 0.06 seconds.
+- On Windows, you can rename, move or delete a folder, or any folder above it, while Hyperclay Desktop serves it.
+- Hyperclay Desktop pauses a served folder while it is moved away, and serves it again when it is back.
+- An HTML file stored only online in OneDrive or iCloud appears in the Hyperclay Desktop dashboard without a download.
+- Hyperclay Desktop no longer installs new background services. Installed ones keep working for now, and a later version removes them. An HTML file can run a program itself instead.
+- On Linux, Hyperclay Desktop uses at most a quarter of the folder watches the system allows, so your other programs keep theirs.
 
 ### Fixed
 - When you delete a file on hyperclay.com and add it again, the copy on your computer stays in place instead of going to the trash.
 - HTML files with capital letters in their ending, such as `NOTES.HTML`, now save changes instead of refusing each save.
+- When a disk or server in a synced folder disconnects, Hyperclay Desktop no longer deletes its HTML files on hyperclay.com, and another disk in the same place no longer replaces them.
+- Deleting a folder on your computer no longer deletes it on hyperclay.com when a teammate has renamed or moved it there, or is adding an HTML file to it.
+- One HTML file that cannot be read no longer stops Hyperclay Desktop from syncing the rest of the folder.
+- One file that cannot be read no longer makes the whole list in the Hyperclay Desktop dashboard fail.
+- When another program moves an HTML file aside during a save, no content is lost.
+- When another program empties an HTML file and refills it a few seconds later, Hyperclay Desktop no longer sets off the warning about lost data.
+- When an update cannot restart Hyperclay Desktop, it accepts saves again after 75 seconds instead of refusing every save until you reopen it.
+- Quitting Hyperclay Desktop with the dashboard open no longer takes three seconds longer.
+- The number of HTML files shown for a served folder no longer counts files in folders that Hyperclay Desktop ignores, such as `node_modules`, and no longer stops at 20,000.
 
 ## [2.4.0] - 2026-12-25
 
