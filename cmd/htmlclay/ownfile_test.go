@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"testing"
 	"time"
@@ -116,6 +117,9 @@ func TestRenamedArgs(t *testing.T) {
 }
 
 func TestNameDueAnswersTheMacApp(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("only the Mac app asks, and appBundleFor reads a slash-separated path")
+	}
 	a := confirmTestApp(t)
 	bundle := filepath.Join(t.TempDir(), "HTMLClay.app")
 	macos := filepath.Join(bundle, "Contents", "MacOS")

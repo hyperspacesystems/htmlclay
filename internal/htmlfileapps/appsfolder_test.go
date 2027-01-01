@@ -61,6 +61,8 @@ func TestMoveAppsFolderRenamesTheFolderItself(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// On Windows a FileInfo looks up which folder it is only when asked, by its path, so ask before the move.
+	os.SameFile(before, before)
 	if err := os.Mkdir(folder, 0o755); err != nil { // an empty one is no obstacle
 		t.Fatal(err)
 	}
