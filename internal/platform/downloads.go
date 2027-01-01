@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/panphora/htmlclay/internal/jsonkeep"
+	"github.com/panphora/htmlclay/internal/pagename"
 )
 
 // downloadsVersion is the version of downloads-seen.json this build reads and
@@ -368,9 +369,5 @@ func (t *downloadsTable) saveLocked() error {
 }
 
 func isHTMLName(name string) bool {
-	switch strings.ToLower(filepath.Ext(name)) {
-	case ".html", ".htm", ".htmlclay":
-		return true
-	}
-	return false
+	return pagename.IsHTML(name)
 }

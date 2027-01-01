@@ -15,10 +15,10 @@ const (
 	swShowNormal     = 1
 )
 
-// effectiveOpener is the ProgID Windows itself opens .htmlclay files with,
+// effectiveOpener is the ProgID Windows itself opens files with this ending with,
 // whatever keys and hash checks the running build reads, or "" when none.
-func effectiveOpener() string {
-	ext, err := windows.UTF16PtrFromString(".htmlclay")
+func effectiveOpener(ending string) string {
+	ext, err := windows.UTF16PtrFromString(ending)
 	if err != nil {
 		return ""
 	}
@@ -60,16 +60,26 @@ func keyExists(path string) bool {
 
 type windowsDefaultApp struct{ exePath string }
 
-func (w windowsDefaultApp) effectiveProgID() string { return effectiveOpener() }
+func (w windowsDefaultApp) effectiveProgID() string {
+	if others := notOurs(effectiveOpener); len(others) > 0 {
+		return effectiveOpener(others[0])
+	}
+	return progID
+}
 
-func (w windowsDefaultApp) hasChoice() bool {
-	for _, path := range htmlclayChoiceKeys {
-		if keyExists(path) {
-			return true
+func (w windowsDefaultApp) otherChoices() []string {
+	var paths []string
+	for _, ending := range notOurs(effectiveOpener) {
+		for _, path := range choiceKeys(ending) {
+			if keyExists(path) {
+				paths = append(paths, path)
+			}
 		}
 	}
-	return false
+	return paths
 }
+
+func (w windowsDefaultApp) hasChoice() bool { return len(w.otherChoices()) > 0 }
 
 func (w windowsDefaultApp) writeClassDefault() error {
 	err := registerFileTypes(w.exePath, FileTypeOptions{HTMLClay: true, HTMLOpenWith: readFileTypes().HTMLOpenWith})
@@ -79,7 +89,7 @@ func (w windowsDefaultApp) writeClassDefault() error {
 
 func (w windowsDefaultApp) deleteChoice() error {
 	var firstErr error
-	for _, path := range htmlclayChoiceKeys {
+	for _, path := range w.otherChoices() {
 		if err := deleteTree(registry.CURRENT_USER, path); err != nil && firstErr == nil {
 			firstErr = err
 		}

@@ -9,9 +9,11 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/panphora/htmlclay/internal/htmlfileapps"
+	"github.com/panphora/htmlclay/internal/pagename"
 	"github.com/panphora/htmlclay/internal/wire"
 )
 
@@ -33,11 +35,7 @@ type AppLensOptions struct {
 	RedirectFor func(rel string) string
 }
 
-var lensMarkupExtensions = map[string]bool{
-	".html": true, ".htm": true, ".shtml": true, ".xhtml": true, ".xht": true, ".htmlclay": true,
-	".xml": true, ".xsl": true, ".xslt": true, ".mathml": true, ".mml": true, ".rss": true,
-	".atom": true, ".rdf": true,
-}
+var lensMarkupExtensions = pagename.With(".htm", ".shtml", ".xhtml", ".xht", ".xml", ".xsl", ".xslt", ".mathml", ".mml", ".rss", ".atom", ".rdf")
 
 func cleanLensRel(rel string) string {
 	s := strings.ReplaceAll(rel, `\`, "/")
@@ -512,7 +510,7 @@ func AppLens(root http.Handler, opts AppLensOptions) http.Handler {
 				return
 			}
 			clean := cleanLensRel(decoded)
-			if !sameAppRel(clean+".html") && !sameAppRel(clean+".htmlclay") {
+			if !slices.ContainsFunc(pagename.Endings, func(ending string) bool { return sameAppRel(clean + ending) }) {
 				refuse(w, r)
 				return
 			}

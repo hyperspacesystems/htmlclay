@@ -109,14 +109,23 @@ func TestMakeDefaultDeletesAnotherAppsChoiceAtMostOnce(t *testing.T) {
 	}
 }
 
-// The delete reaches exactly the two .htmlclay choice keys and nothing for
-// .html or .htm.
-func TestMakeDefaultDeletesOnlyTheHtmlclayChoiceKeys(t *testing.T) {
+// The delete reaches the choice keys of the app's own endings, only where another
+// app has the ending, and nothing for .html or .htm.
+func TestMakeDefaultDeletesOnlyTheAppsOwnChoiceKeys(t *testing.T) {
 	want := []string{
-		`Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\.htmlclay\UserChoiceLatest`,
-		`Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\.htmlclay\UserChoice`,
+		`Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\.hyperclay\UserChoiceLatest`,
+		`Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\.hyperclay\UserChoice`,
 	}
-	if strings.Join(htmlclayChoiceKeys, "\n") != strings.Join(want, "\n") {
-		t.Fatalf("Make default may delete %q, want exactly %q", htmlclayChoiceKeys, want)
+	if got := choiceKeys(".hyperclay"); strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("Make default may delete %q, want exactly %q", got, want)
+	}
+	openers := map[string]string{".html": "Browser", ".htm": "Browser", ".hyperclay": "", ".htmlclay": strings.ToLower(progID)}
+	opener := func(ending string) string { return openers[ending] }
+	if got := strings.Join(notOurs(opener), " "); got != ".hyperclay" {
+		t.Errorf("endings another app has = %q, want .hyperclay", got)
+	}
+	openers[".hyperclay"], openers[".htmlclay"] = progID, "Other.htmlclay"
+	if got := strings.Join(notOurs(opener), " "); got != ".htmlclay" {
+		t.Errorf("endings another app has = %q, want .htmlclay", got)
 	}
 }

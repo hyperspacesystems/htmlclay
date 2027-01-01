@@ -19,6 +19,7 @@ import (
 	"github.com/panphora/htmlclay/internal/appcore"
 	"github.com/panphora/htmlclay/internal/confirm"
 	"github.com/panphora/htmlclay/internal/htmlfileapps"
+	"github.com/panphora/htmlclay/internal/pagename"
 	"github.com/panphora/htmlclay/internal/pathrel"
 	"github.com/panphora/htmlclay/internal/platform"
 	"github.com/panphora/htmlclay/internal/recents"
@@ -440,11 +441,7 @@ func countDocuments(dir string) int {
 }
 
 func isHTMLFileName(name string) bool {
-	switch strings.ToLower(filepath.Ext(name)) {
-	case ".html", ".htm", ".htmlclay":
-		return true
-	}
-	return false
+	return pagename.IsHTML(name)
 }
 
 // documentCount answers a folder's document count, walking it at most once every

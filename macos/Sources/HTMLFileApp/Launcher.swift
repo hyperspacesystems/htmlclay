@@ -487,7 +487,7 @@ final class LauncherApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         panel.canChooseFiles = true
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = false
-        panel.allowedContentTypes = [.html] + [UTType(filenameExtension: "htmlclay")].compactMap { $0 }
+        panel.allowedContentTypes = [.html] + ["hyperclay", "htmlclay"].compactMap { UTType(filenameExtension: $0) }
         let folder = URL(fileURLWithPath: path).deletingLastPathComponent()
         if FileManager.default.fileExists(atPath: folder.path) { panel.directoryURL = folder }
         NSApp.activate()

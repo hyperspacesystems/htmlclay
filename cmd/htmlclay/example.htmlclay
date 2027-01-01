@@ -90,7 +90,7 @@
 <body>
   <main>
     <h1>Welcome to Hyperclay Desktop</h1>
-    <p class="sub">This page is a regular HTML file saved at ~/htmlclay/examples/welcome.htmlclay. It can edit itself and save itself.</p>
+    <p class="sub">This page is a regular HTML file saved at ~/htmlclay/examples/welcome.hyperclay. It can edit itself and save itself.</p>
 
     <div class="card">
       <p contenteditable="">Click anywhere on this text and start typing. When you hit Save, the page writes its own HTML straight back into the file on disk. No backend, no database, no app in between: the file is the document.</p>

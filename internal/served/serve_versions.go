@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/panphora/htmlclay/internal/pageadmission"
+	"github.com/panphora/htmlclay/internal/pagename"
 	"github.com/panphora/htmlclay/internal/specwire"
 )
 
@@ -27,8 +28,8 @@ var (
 	// docTailPattern and docVersionPattern are Local's DOC_TAIL and
 	// DOC_AND_VERSION: everything up to the page extension is the document, and a
 	// version name is one path segment after it.
-	docTailPattern    = regexp.MustCompile(`(?i)^(.+\.(?:html|htmlclay))$`)
-	docVersionPattern = regexp.MustCompile(`(?i)^(.+\.(?:html|htmlclay))/([^/]+)$`)
+	docTailPattern    = regexp.MustCompile(`(?i)^(.*[^/]\.` + pagename.Pattern + `)$`)
+	docVersionPattern = regexp.MustCompile(`(?i)^(.*[^/]\.` + pagename.Pattern + `)/([^/]+)$`)
 )
 
 // specErrorCodes is Local's SPEC_ERROR_CODES: a code only where the spec's

@@ -51,7 +51,7 @@ const pruneIntervalMS = int64(60 * 60 * 1000)
 // it every collision-suffixed version would accumulate forever.
 var versionNameRe = regexp.MustCompile(`^(\d{4})-(\d{2})-(\d{2})-(\d{2})-(\d{2})-(\d{2})-(\d{3})(Z|[+-]\d{4})?(?:-(\d{3}))?\.[A-Za-z0-9]+$`)
 
-var recoveredDocRe = regexp.MustCompile(`(?i)\.(html|htmlclay)$`)
+var recoveredDocRe = pageExtension
 
 // versionClock is the Date/Date.now source backup.js reaches for when its
 // caller does not pass an instant (publishVersion's `new Date()`, maybePrune's

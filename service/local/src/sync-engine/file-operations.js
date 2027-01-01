@@ -6,6 +6,7 @@ const fs = require('fs').promises;
 const fsSync = require('fs');
 const path = require('upath'); // Use upath for cross-platform compatibility
 const crypto = require('crypto');
+const { isPageName } = require('../page-name');
 
 /**
  * Check if a directory entry should be skipped during scanning
@@ -26,7 +27,8 @@ function isNestedSyncRoot(dirPath) {
 }
 
 /**
- * Get all local HTML files recursively with relative paths
+ * Get all local HTML files recursively with relative paths.
+ * isPage splits the disk between this scan and getLocalUploads, so both get the same one.
  */
 // One entry that vanished or cannot be read is left out on its own, so the
 // scan still sees every other file in its folder.
@@ -39,7 +41,7 @@ async function statOrSkip(fullPath, logger) {
   }
 }
 
-async function getLocalFiles(syncFolder, logger = null) {
+async function getLocalFiles(syncFolder, logger = null, isPage = isPageName) {
   const files = new Map();
 
   async function scanDirectory(dirPath, relativePath = '') {
@@ -56,7 +58,7 @@ async function getLocalFiles(syncFolder, logger = null) {
           if (!shouldSkipEntry(entry.name) && !isNestedSyncRoot(fullPath)) {
             await scanDirectory(fullPath, relPath);
           }
-        } else if (entry.isFile() && (entry.name.endsWith('.html') || entry.name.endsWith('.htmlclay'))) {
+        } else if (entry.isFile() && isPage(relPath)) {
           const stats = await statOrSkip(fullPath, logger);
           if (!stats) continue;
 
@@ -134,7 +136,7 @@ async function readDirectory(dirPath) {
  * Scans <syncFolder>/uploads/ and returns all files
  * @returns {Map<string, {path: string, relativePath: string, mtime: Date, size: number}>}
  */
-async function getLocalUploads(syncFolder, logger = null) {
+async function getLocalUploads(syncFolder, logger = null, isPage = isPageName) {
   const files = new Map();
 
   async function scanDirectory(dirPath, relativePath = '') {
@@ -153,7 +155,7 @@ async function getLocalUploads(syncFolder, logger = null) {
 
         if (entry.isDirectory()) {
           if (!isNestedSyncRoot(fullPath)) await scanDirectory(fullPath, relPath);
-        } else if (entry.isFile() && !entry.name.endsWith('.html') && !entry.name.endsWith('.htmlclay')) {
+        } else if (entry.isFile() && !isPage(relPath)) {
           const stats = await statOrSkip(fullPath, logger);
           if (!stats) continue;
           files.set(relPath, {

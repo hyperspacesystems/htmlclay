@@ -270,7 +270,7 @@ var RefusalText = map[string]string{
 	RefuseStillRunning:          "Something is still running in Hyperclay Desktop. Wait a moment, then try again.",                                                       // copy: refusal, max 140 chars
 	RefuseNotYet:                "Hyperclay Desktop can't do that yet. Update Hyperclay Desktop and try again.",                                                          // copy: refusal, max 140 chars
 	RefuseRestartStopsWork:      "Changing the port restarts Hyperclay Desktop and stops any running AI edit, program or sync. Wait a moment, or choose Restart anyway.", // copy: refusal, a port change would stop an AI edit, a program or sync, max 140 chars
-	RefuseFinishInSettings:      "Windows still opens .htmlclay files with another app. Choose Hyperclay Desktop in the Windows Settings page that just opened.",         // copy: refusal, Settings Files, after Make default opened Windows Settings because another app still holds .htmlclay, max 140 chars
+	RefuseFinishInSettings:      "Windows still opens .hyperclay files with another app. Choose Hyperclay Desktop in the Windows Settings page that just opened.",        // copy: refusal, Settings Files, after Make default opened Windows Settings because another app still holds one of the app's endings, max 140 chars
 	// copy: refusal when an installed app cannot open because HTML file apps are turned off (Settings, the tray panel, a page's Open in app), max 140 chars
 	RefuseAppsOff:         "HTML file apps are turned off. Turn Allow HTML file apps back on in Settings, Apps first.",
 	RefuseServicesRetired: `Background services can no longer be installed. An HTML file can run programs itself now, with clay.use("full-access").`, // copy: COPY placeholder, refusal, max 140 chars
@@ -382,4 +382,4 @@ const (
 )
 
 // COPY:C27.picker
-const TextInstallAppPicker = "Choose an HTML file (.htmlclay or .html) to install as its own app"
+const TextInstallAppPicker = "Choose an HTML file (.hyperclay, .htmlclay or .html) to install as its own app"

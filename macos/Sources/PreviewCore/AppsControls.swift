@@ -32,7 +32,7 @@ public enum AppsControls {
                                  confirm: Strings.Apps.dangerOnConfirm)
     }
 
-    public static let htmlTypes: [UTType] = [.html] + [UTType(filenameExtension: "htmlclay")].compactMap { $0 }
+    public static let htmlTypes: [UTType] = PageName.types(PageName.endings)
 
     /// A Running now row's subtitle: what the item does and for how long.
     public static func runningSubtitle(_ run: RunningItem, now: Date = Date()) -> String {

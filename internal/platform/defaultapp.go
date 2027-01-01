@@ -3,26 +3,39 @@ package platform
 import (
 	"errors"
 	"strings"
+
+	"github.com/panphora/htmlclay/internal/pagename"
 )
 
 // ErrFinishInSettings is Make default on Windows ending in the system's own
-// Settings page: Hyperclay Desktop cleared another app's choice for .htmlclay and
+// Settings page: Hyperclay Desktop cleared another app's choice for its files and
 // Windows still names that app, so only the person can finish it there.
 var ErrFinishInSettings = errors.New("finish choosing Hyperclay Desktop in Windows Settings")
 
-// progID is the class Hyperclay Desktop registers for .htmlclay documents.
+// progID is the class Hyperclay Desktop registers for its files, whichever of the
+// app's endings they have.
 const progID = "HTMLClay.Document"
 
 // fileExtsPath is where Explorer keeps the person's choice of opener for one
 // extension, under HKEY_CURRENT_USER.
 const fileExtsPath = `Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\`
 
-// htmlclayChoiceKeys is every key Make default may delete: the person's choice
-// of opener for .htmlclay, in the two places Windows keeps it. Nothing for
-// .html or .htm is ever deleted.
-var htmlclayChoiceKeys = []string{
-	fileExtsPath + `.htmlclay\UserChoiceLatest`,
-	fileExtsPath + `.htmlclay\UserChoice`,
+// choiceKeys is every key Make default may delete for one ending: the person's
+// choice of opener, in the two places Windows keeps it.
+func choiceKeys(ending string) []string {
+	return []string{fileExtsPath + ending + `\UserChoiceLatest`, fileExtsPath + ending + `\UserChoice`}
+}
+
+// notOurs are the app's endings that opener says open with something else.
+// Nothing for .html or .htm is ever asked, registered or deleted here.
+func notOurs(opener func(ending string) string) []string {
+	var endings []string
+	for _, ending := range pagename.AppEndings {
+		if !strings.EqualFold(opener(ending), progID) {
+			endings = append(endings, ending)
+		}
+	}
+	return endings
 }
 
 // defaultAppsSettingsURI opens Windows Settings at Hyperclay Desktop's own default apps
@@ -43,7 +56,7 @@ func (s defaultStep) String() string {
 }
 
 // nextDefaultStep is what Make default does next, given the ProgID Windows
-// itself would open .htmlclay with, whether the person's choice is stored, and
+// itself would open the app's files with, whether the person's choice is stored, and
 // whether this click already acted once (wrote the class default, or cleared a
 // choice). It acts at most once: a second look that still names another app
 // sends the person to Settings.
@@ -59,7 +72,9 @@ func nextDefaultStep(effectiveProgID string, hasChoice, acted bool) defaultStep 
 	return stepRegister
 }
 
-// defaultAppSystem is what Make default reads and changes on Windows.
+// defaultAppSystem is what Make default reads and changes on Windows, over the
+// app's endings together: effectiveProgID is another app's while one ending opens
+// with it, and the choices are those of the endings that do.
 type defaultAppSystem interface {
 	effectiveProgID() string
 	hasChoice() bool
@@ -68,7 +83,7 @@ type defaultAppSystem interface {
 	openSettings() error
 }
 
-// runMakeDefault makes Hyperclay Desktop the opener of .htmlclay files where Windows
+// runMakeDefault makes Hyperclay Desktop the opener of its files where Windows
 // lets a program do that, deleting another app's stored choice at most once,
 // and answers ErrFinishInSettings when only the person can finish it.
 func runMakeDefault(sys defaultAppSystem) error {

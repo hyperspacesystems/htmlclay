@@ -8,7 +8,7 @@ ICON_SVG="$SCRIPT_DIR/htmlclay.svg"
 # up a MIME type's icon under mimetypes/ by the type with its slash turned into a
 # dash, so application/x-htmlclay resolves to application-x-htmlclay and to
 # nothing else. Installing the app icon alone, which is what this script did
-# until now, left every .htmlclay file drawn as a blank page.
+# until now, left every file of this type drawn as a blank page.
 DOC_PNG="$SCRIPT_DIR/application-x-htmlclay.png"
 DOC_SVG="$SCRIPT_DIR/application-x-htmlclay.svg"
 ICONS_ROOT="${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor"

@@ -6,6 +6,7 @@ const { publishRecoveredCopy } = require('./utils/backup.js');
 const { reader } = require('./document-reader');
 const { normCanonical } = require('./local-authority');
 const { unfinishedMs } = require('./unfinished');
+const { isPageName, withoutEnding } = require('../page-name');
 
 const KINDS = {
   'browser-save': { lane: 'save', origin: 'save' },
@@ -32,7 +33,6 @@ const REQUIRED_DEPS = [
 
 const MAX_EXTERNAL_HTML = 12 * 1024 * 1024;
 
-const DOCUMENT_NAME = /\.(html|htmlclay)$/i;
 
 const METADATA_DIR = '.hyperclay';
 
@@ -176,7 +176,7 @@ function createDocumentHost(deps) {
   async function confirmExact({ name, stored, target, token }) {
     const authority = ctx.localAuthority;
     const options = { sender: 'sync-engine' };
-    if (!DOCUMENT_NAME.test(name) || typeof stored !== 'string') {
+    if (!isPageName(name) || typeof stored !== 'string') {
       return authority.confirmKnownWrite(target, stored, token, options);
     }
     const html = await logicalDocument(baseDir, name, stored);
@@ -190,10 +190,10 @@ function createDocumentHost(deps) {
     const authorityWrite = Boolean(ctx.localAuthority && target && token);
     if (authorityWrite) assertWriteContext(token, target.canonicalPath);
     const filePath = authorityWrite ? target.canonicalPath : requestedPath;
-    const isDocument = typeof bytes === 'string' && DOCUMENT_NAME.test(name);
+    const isDocument = typeof bytes === 'string' && isPageName(name);
     const previous = isDocument ? await fs.readFile(filePath, 'utf8').catch(() => null) : null;
     if (isDocument) {
-      await createBackupIfExists(filePath, name.replace(DOCUMENT_NAME, ''), baseDir, emit, logger);
+      await createBackupIfExists(filePath, withoutEnding(name), baseDir, emit, logger);
       if (blockeditorRecord) await writePageState(baseDir, name, blockeditorRecord);
     } else {
       await createBinaryBackupIfExists(filePath, name, baseDir, emit, logger);
@@ -251,7 +251,7 @@ function createDocumentHost(deps) {
   async function admitReplace({
     name, filePath, content, edit = false, safety = false, target = null, token = null,
     readCurrent = async () => logicalBytes(baseDir, name, await reader().readFile(filePath)),
-    writeSafetyVersion = html => createBackup(baseDir, name.replace(/\.(html|htmlclay)$/, ''), html),
+    writeSafetyVersion = html => createBackup(baseDir, withoutEnding(name), html),
     writeRecoveredCopy = html => publishRecoveredCopy(baseDir, name, html),
   }) {
     const authority = ctx.localAuthority;
@@ -350,7 +350,7 @@ function createDocumentHost(deps) {
   async function commitReplace({ name, filePath: requestedPath, bytes, edit = false, safety = false, context = {} }) {
     const { target = null, token = null } = context;
     let filePath = requestedPath;
-    const backupName = name.replace(/\.(html|htmlclay)$/, '');
+    const backupName = withoutEnding(name);
     const { content, fileContent } = await prepareReplace({ name, bytes });
     // An already owned helper: a caller arrives inside runDocumentWrite's boundary,
     // so this claims nothing and locks nothing of its own. With an authority it
@@ -415,7 +415,7 @@ function createDocumentHost(deps) {
   async function admitSave({
     name, filePath, origin, content, fileContent, dataLossPrev = null, ifMatch = null,
     blockeditorConversion = null, blockeditorWrite = null, pageFormat = null, persistentToken = null, target, token,
-    writeSafetyVersion = html => createBackup(baseDir, name.replace(/\.(html|htmlclay)$/, ''), html),
+    writeSafetyVersion = html => createBackup(baseDir, withoutEnding(name), html),
   }) {
     const authority = ctx.localAuthority;
     let pageToken = null;
@@ -576,7 +576,7 @@ function createDocumentHost(deps) {
     // extension (matches platform's versions/{baseName}/ layout).
     // Do NOT reuse `backupName` as a liveSync channel key — liveSync keys must
     // carry the extension (Rule 1).
-    const backupName = name.replace(/\.(html|htmlclay)$/, '');
+    const backupName = withoutEnding(name);
 
     let { content, fileContent } = await prepareSave({ name, bytes, blockeditorConversion });
 
@@ -749,7 +749,7 @@ function createDocumentHost(deps) {
     const { target, token, generation } = context;
     assertWriteContext(token, target.canonicalPath);
     await admitRebase({ target, token });
-    await createBackup(baseDir, name.replace(DOCUMENT_NAME, ''), roomsPackage().splitPage(bytes).file);
+    await createBackup(baseDir, withoutEnding(name), roomsPackage().splitPage(bytes).file);
     const stored = await storePageState(baseDir, name, bytes, undefined, generation);
     dataGuard.markPending(baseDir, name, stored);
     await atomicWriteFile(target.canonicalPath, stored);
@@ -778,7 +778,7 @@ function createDocumentHost(deps) {
       await fs.cp(from, to, { errorOnExist: true, force: false });
       return;
     }
-    if (DOCUMENT_NAME.test(path.basename(from))) {
+    if (isPageName(path.basename(from))) {
       const mode = stat.mode & 0o777;
       const bytes = await fs.readFile(from);
       await fs.writeFile(to, stripCopyBytes(bytes, { owner: true }), { flag: 'wx', mode });

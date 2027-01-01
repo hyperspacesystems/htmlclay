@@ -6,13 +6,15 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"github.com/panphora/htmlclay/internal/appcore"
+	"github.com/panphora/htmlclay/internal/pagename"
 	"github.com/panphora/htmlclay/internal/session"
 )
 
 // maxTemplateNameTries is how many free names a new file tries:
-// kanban.htmlclay, then kanban-2.htmlclay up to kanban-99.htmlclay.
+// kanban.hyperclay, then kanban-2.hyperclay up to kanban-99.hyperclay.
 const maxTemplateNameTries = 99
 
 // newFileDir is ~/htmlclay, made if missing, and refused when it leads outside
@@ -47,10 +49,14 @@ func numberedName(base, sep, ext string) func(n int) string {
 }
 
 // createFreeDocument writes data to the first name in dir that name gives for
-// 1, 2 and on, up to maxTemplateNameTries, and never replaces a file.
+// 1, 2 and on, up to maxTemplateNameTries, and never replaces a file. A page
+// with the same name and another ending counts as taken.
 func createFreeDocument(dir string, name func(n int) string, data []byte) (string, error) {
 	for n := 1; n <= maxTemplateNameTries; n++ {
 		path := filepath.Join(dir, name(n))
+		if slices.ContainsFunc(pagename.SameNames(path)[1:], fileExists) {
+			continue
+		}
 		f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
 		if errors.Is(err, fs.ErrExist) {
 			continue

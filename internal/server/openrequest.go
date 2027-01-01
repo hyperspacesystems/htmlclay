@@ -9,10 +9,10 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"strings"
 	"time"
 
 	"github.com/panphora/htmlclay/internal/htmlutil"
+	"github.com/panphora/htmlclay/internal/pagename"
 	"github.com/panphora/htmlclay/internal/session"
 )
 
@@ -117,7 +117,7 @@ func (s *Server) shouldOfferOpen(r *http.Request, real string) bool {
 	if r.Method != http.MethodGet {
 		return false
 	}
-	if !strings.EqualFold(filepath.Ext(real), ".htmlclay") {
+	if !pagename.IsApp(real) {
 		return false
 	}
 	if r.Header.Get("Sec-Fetch-Dest") != "document" || r.Header.Get("Sec-Fetch-User") != "?1" {

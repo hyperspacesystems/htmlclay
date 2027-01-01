@@ -1005,7 +1005,7 @@ module.exports = {
         return;
       }
 
-      const localFiles = await getLocalFiles(this.syncFolder);
+      const localFiles = await getLocalFiles(this.syncFolder, this.logger, this.pageTest());
       let changesFound = false;
 
       await this.repo.apply(async (map) => {
@@ -1071,7 +1071,7 @@ module.exports = {
 
       const serverUploads = await this.fetchAndCacheServerUploads(10_000);
       if (gen !== this.generation) return;
-      const localUploads = await getLocalUploads(this.syncFolder);
+      const localUploads = await getLocalUploads(this.syncFolder, this.logger, this.pageTest());
 
       await this.repo.apply(async (map) => {
         for (const serverUpload of serverUploads) {

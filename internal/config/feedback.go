@@ -344,7 +344,7 @@ func (c *Config) SetAIEditEngine(name string, argv []string) []string {
 	return previous
 }
 
-// SetStopOpeningFiles records whether the person stopped Hyperclay Desktop opening .htmlclay files.
+// SetStopOpeningFiles records whether the person stopped Hyperclay Desktop opening .hyperclay files.
 func (c *Config) SetStopOpeningFiles(on bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()

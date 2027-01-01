@@ -199,7 +199,7 @@ public enum SafariNavigation {
     }
 
     /// Returns the committed HTML file URL when `currentURL` is on a client-side
-    /// `pushState` sub-route beneath an `.html` or `.htmlclay` file (which the
+    /// `pushState` sub-route beneath a page (which the
     /// file server has no route for), or `nil` when `webView.reload()` should
     /// reload `currentURL` directly (including Dashboard SPA routes).
     public static func reloadTarget(currentURL: URL?, lastCommittedURL: URL?, port: Int) -> URL? {
@@ -211,8 +211,7 @@ public enum SafariNavigation {
               normalizedOrigin(current) == normalizedOrigin(committed)
         else { return nil }
         let committedClean = cleanDocumentPath(committed.path)
-        let ext = (committedClean as NSString).pathExtension.lowercased()
-        guard ext == "html" || ext == "htmlclay" else { return nil }
+        guard PageName.isPage(committedClean) else { return nil }
         let currentClean = cleanDocumentPath(current.path)
         if currentClean != committedClean, currentClean.hasPrefix(committedClean + "/") {
             return committed

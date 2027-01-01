@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/panphora/htmlclay/internal/pagename"
 	"github.com/panphora/htmlclay/internal/wire"
 	"io"
 	"io/fs"
@@ -14,6 +15,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -419,15 +421,12 @@ func (s *Server) lookupSession(w http.ResponseWriter, r *http.Request) (*session
 	return f, true
 }
 
+var pageRoute = regexp.MustCompile(pagename.Route)
+
+// extractFilePath is the page a path names, without the client-side route behind it.
 func extractFilePath(rawPath string) string {
-	lower := strings.ToLower(rawPath)
-	for _, suffix := range []string{".htmlclay", ".html"} {
-		if idx := strings.Index(lower, suffix); idx >= 0 {
-			end := idx + len(suffix)
-			if end == len(rawPath) || rawPath[end] == '/' {
-				return rawPath[:end]
-			}
-		}
+	if match := pageRoute.FindStringSubmatch(rawPath); match != nil {
+		return match[1]
 	}
 	return rawPath
 }
@@ -541,7 +540,7 @@ func (s *Server) ensureHistoryKeyLocked(f *session.File, data []byte) (key strin
 	if k := f.HistoryKey(); k != "" {
 		return k, false
 	}
-	if !strings.EqualFold(filepath.Ext(f.AbsPath), ".htmlclay") {
+	if !pagename.IsApp(f.AbsPath) {
 		f.SetHistoryKey(versions.Key(f.AbsPath, data))
 		return f.HistoryKey(), false
 	}
@@ -851,6 +850,10 @@ func (s *Server) serveAsset(w http.ResponseWriter, r *http.Request, rawPath stri
 
 	resolved, err := filepath.EvalSymlinks(absPath)
 	if err != nil {
+		if target := s.renamedPage(r, rawPath, mode); target != "" {
+			http.Redirect(w, r, target, http.StatusFound)
+			return
+		}
 		http.Error(w, "Not Found", http.StatusNotFound)
 		return
 	}
@@ -996,7 +999,7 @@ func setAssetHeaders(w http.ResponseWriter, name string, uploaded bool) {
 	}
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	ctype := mime.TypeByExtension(ext)
-	if ext == ".htmlclay" {
+	if pagename.IsApp("page" + ext) {
 		// Not in any MIME table, and it was only ever served as a page because
 		// the bytes were sniffed. Say so explicitly instead.
 		ctype = "text/html; charset=utf-8"
@@ -1010,6 +1013,26 @@ func setAssetHeaders(w http.ResponseWriter, name string, uploaded bool) {
 	if uploaded {
 		w.Header().Set("Content-Disposition", "attachment")
 	}
+}
+
+// renamedPage is where the page at rawPath went when a person changed its ending by
+// hand: the address of the same name with the app's other ending. serveAsset asks
+// only after the scope check, so it says nothing about a file outside the site.
+func (s *Server) renamedPage(r *http.Request, rawPath string, mode dataMode) string {
+	if dest := r.Header.Get("Sec-Fetch-Dest"); mode.active() || r.Method != http.MethodGet || (dest != "" && dest != "document") {
+		return ""
+	}
+	rel := extractFilePath(rawPath)
+	for _, name := range pagename.OtherNames(rel) {
+		absPath, err := ValidatePath(name, s.sessions.HomeDir())
+		if err != nil {
+			continue
+		}
+		if info, err := os.Stat(absPath); err == nil && info.Mode().IsRegular() {
+			return (&url.URL{Path: "/" + strings.TrimLeft(name+rawPath[len(rel):], "/"), RawQuery: r.URL.RawQuery}).String()
+		}
+	}
+	return ""
 }
 
 // isWatchedAssetName reports whether a served file is one whose changes open tabs are told about:

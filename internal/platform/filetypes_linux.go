@@ -9,10 +9,17 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/panphora/htmlclay/internal/pagename"
 	"github.com/panphora/htmlclay/packaging"
 )
 
 const desktopID = "htmlclay.desktop"
+
+// oldGlob is the only ending in the file type that install.sh wrote up to 2.4.0.
+const (
+	oldGlob = `<glob pattern="*.htmlclay"/>`
+	newGlob = `<glob pattern="*` + pagename.New + `"/>`
+)
 
 // oldAppName is what install.sh wrote before the app was called Hyperclay Desktop.
 const oldAppName = "HTML Clay"
@@ -74,18 +81,24 @@ func setHTMLOpenWith(_ string, on bool) error {
 }
 
 // registerFileTypes gives the menu entry and the file type of a copy installed
-// under the old name the app's name now, and brings its uninstall.sh up to date,
-// which up to 2.4.0 does not know the program's new name. install.sh wrote these
+// under the old name the app's name now, adds the .hyperclay ending to the file type,
+// and brings its uninstall.sh up to date, which up to 2.4.0 does not know the
+// program's new name. install.sh wrote these
 // files and still owns them, and an update replaces only the program.
 func registerFileTypes(exePath string, _ FileTypeOptions) error {
 	mime := filepath.Join(dataDir(), "mime")
 	return errors.Join(
 		pointMenuEntry(desktopFilePath(), exePath),
-		renameInstalled(desktopFilePath(), "\nName="+oldAppName+"\n", "\nName=Hyperclay Desktop\n",
-			"update-desktop-database", filepath.Dir(desktopFilePath())),
-		renameInstalled(filepath.Join(mime, "packages", "htmlclay-mime.xml"),
-			"<comment>"+oldAppName+" File</comment>", "<comment>Hyperclay Desktop File</comment>",
-			"update-mime-database", mime),
+		updateInstalled(desktopFilePath(), func(text string) string {
+			return strings.Replace(text, "\nName="+oldAppName+"\n", "\nName=Hyperclay Desktop\n", 1)
+		}, "update-desktop-database", filepath.Dir(desktopFilePath())),
+		updateInstalled(filepath.Join(mime, "packages", "htmlclay-mime.xml"), func(text string) string {
+			text = strings.Replace(text, "<comment>"+oldAppName+" File</comment>", "<comment>Hyperclay Desktop File</comment>", 1)
+			if strings.Contains(text, newGlob) {
+				return text
+			}
+			return strings.Replace(text, oldGlob, newGlob+"\n    "+oldGlob, 1)
+		}, "update-mime-database", mime),
 		refreshUninstall(filepath.Join(dataDir(), "htmlclay", "release", "uninstall.sh")),
 	)
 }
@@ -130,9 +143,10 @@ func pointMenuEntry(path, exe string) error {
 	return nil
 }
 
-// renameInstalled replaces old in path and runs refresh on dir. A file that is
-// missing or no longer holds old, because the person changed it, stays as it is.
-func renameInstalled(path, old, name, refresh, dir string) error {
+// updateInstalled writes what change makes of the file at path and runs refresh on
+// dir. A file that is missing, or that change leaves alone because the person
+// changed it, stays as it is.
+func updateInstalled(path string, change func(string) string, refresh, dir string) error {
 	data, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
@@ -140,10 +154,11 @@ func renameInstalled(path, old, name, refresh, dir string) error {
 	if err != nil {
 		return err
 	}
-	if !bytes.Contains(data, []byte(old)) {
+	updated := change(string(data))
+	if updated == string(data) {
 		return nil
 	}
-	if err := os.WriteFile(path, bytes.Replace(data, []byte(old), []byte(name), 1), 0o644); err != nil {
+	if err := os.WriteFile(path, []byte(updated), 0o644); err != nil {
 		return err
 	}
 	_ = exec.Command(refresh, dir).Run()

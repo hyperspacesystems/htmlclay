@@ -16,6 +16,7 @@ import (
 	"github.com/panphora/htmlclay/internal/htmlfileapps"
 	"github.com/panphora/htmlclay/internal/htmlutil"
 	"github.com/panphora/htmlclay/internal/pagecall"
+	"github.com/panphora/htmlclay/internal/pagename"
 	"github.com/panphora/htmlclay/internal/wire"
 )
 
@@ -122,10 +123,10 @@ type rootServer struct {
 	tokens *pageTokenStore
 }
 
-// htmlRoutePattern is Local's SPA-aware route: the document names an .html or
-// .htmlclay file and everything after it is a client-side route. The extension
-// ignores case, as the home folder's extractFilePath does.
-var htmlRoutePattern = regexp.MustCompile(`(?i)^(.*?\.html(?:clay)?)(\/.*)?$`)
+// htmlRoutePattern is Local's SPA-aware route: the document names a page and
+// everything after it is a client-side route. The extension ignores case, as the
+// home folder's extractFilePath does.
+var htmlRoutePattern = regexp.MustCompile(pagename.Route)
 
 // svgPathPattern matches a file send must hand over as a download: an SVG can
 // carry <script>, and served inline from this origin it runs with the page's own
@@ -284,6 +285,19 @@ func (s *rootServer) framedAnswer(ctx context.Context, rel, documentURL string, 
 func pageLoad(r *http.Request) bool {
 	dest := r.Header.Get("Sec-Fetch-Dest")
 	return r.Method == http.MethodGet && (dest == "" || dest == "document")
+}
+
+// renamedPage is the page at target after a person changed its ending by hand: the
+// same name with the app's other ending, or "" when the folder has none.
+func (s *rootServer) renamedPage(target string) string {
+	for _, name := range pagename.OtherNames(target) {
+		if realPath, err := resolveReadPath(s.registry, name); err == nil {
+			if info, err := os.Stat(realPath); err == nil && info.Mode().IsRegular() {
+				return name
+			}
+		}
+	}
+	return ""
 }
 
 // personOpened is a pageLoad a person sees: not a program that fetches the page,
@@ -508,6 +522,14 @@ func (s *rootServer) serve(w http.ResponseWriter, r *http.Request, marked bool) 
 	}
 	realPath, err := resolveReadPath(s.registry, target)
 	if err != nil {
+		var missing *PathError
+		if errors.As(err, &missing) && missing.Status == http.StatusNotFound && pageLoad(r) {
+			if renamed := s.renamedPage(target); renamed != "" {
+				to := url.URL{Path: "/" + renamed + match[2], RawQuery: r.URL.RawQuery}
+				http.Redirect(w, r, to.String(), http.StatusFound)
+				return nil
+			}
+		}
 		return err
 	}
 	info, err := os.Stat(realPath)
@@ -575,9 +597,7 @@ func (s *rootServer) serve(w http.ResponseWriter, r *http.Request, marked bool) 
 
 // pageExtensions are the types a browser renders as a page that can run
 // script: a sandbox header on these is what keeps a stranger's page inert.
-var pageExtensions = map[string]bool{
-	".html": true, ".htm": true, ".htmlclay": true, ".xhtml": true, ".xml": true, ".svg": true, ".svgz": true,
-}
+var pageExtensions = pagename.With(".htm", ".xhtml", ".xml", ".svg", ".svgz")
 
 // strangerPage reports a file that renders as a page and whose document needs
 // the warning. A compressed page (evil.html.gz) is a page with its sidecar on.
@@ -680,12 +700,9 @@ func refusedUploadPath(fileName string) bool {
 	return documentTypePattern.MatchString(mimeLookup(ext[1:]))
 }
 
-var uploadRefusedExtensions = map[string]bool{
-	".html": true, ".htm": true, ".shtml": true, ".xhtml": true, ".xht": true, ".htmlclay": true,
-	".xml": true, ".xsl": true, ".xslt": true, ".mathml": true, ".mml": true, ".rss": true,
-	".atom": true, ".rdf": true,
-	".js": true, ".mjs": true, ".cjs": true, ".ecma": true,
-}
+var uploadRefusedExtensions = pagename.With(".htm", ".shtml", ".xhtml", ".xht",
+	".xml", ".xsl", ".xslt", ".mathml", ".mml", ".rss", ".atom", ".rdf",
+	".js", ".mjs", ".cjs", ".ecma")
 
 var documentTypePattern = regexp.MustCompile(`^(?:text/html|application/xhtml\+xml|text/xml|application/xml|[a-z0-9.-]+/[a-z0-9.+-]*\+xml|text/mathml|text/javascript|application/javascript|application/x-javascript|application/ecmascript|text/ecmascript)$`)
 

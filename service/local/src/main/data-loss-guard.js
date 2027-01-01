@@ -23,6 +23,7 @@ const { extractViaTag } = require('./utils/data-extractor');
 const { compareNewestFirst } = require('./utils/prune-versions');
 const { canonicalizeBase, rebaseOntoCanonical, assertRealDirChain } = require('./utils/real-dir-chain');
 const { GUARD_DIR, VERSIONS_DIR, LEGACY_VERSIONS_DIR } = require('./utils/artifact-paths');
+const { isPageName, withoutEnding } = require('../page-name');
 
 const {
   classifyDestruction,
@@ -160,7 +161,7 @@ function withLock(key, fn) {
 }
 
 function guardRelPath(name) {
-  const base = name.replace(/\.(html|htmlclay)$/, '');
+  const base = withoutEnding(name);
   return path.join(GUARD_DIR, base + '.json');
 }
 function resolveGuardPath(baseDir, name) {
@@ -170,7 +171,7 @@ function resolveGuardPath(baseDir, name) {
   return abs;
 }
 function recoverHtmlPath(baseDir, name) {
-  const base = name.replace(/\.(html|htmlclay)$/, '');
+  const base = withoutEnding(name);
   const abs = path.resolve(path.join(baseDir, GUARD_DIR, base + '.recover.html'));
   const root = path.resolve(baseDir);
   if (!abs.startsWith(root + path.sep)) throw new Error('Recover path escapes base directory');
@@ -208,7 +209,7 @@ function emptyGuard() {
 // time, which repeats across a DST fall-back, so a lexical sort could hand back
 // the older of the two as "newest" and silently revert to stale content.
 async function newestVersionPath(baseDir, name) {
-  const base = name.replace(/\.(html|htmlclay)$/, '');
+  const base = withoutEnding(name);
   // .hyperclay/versions first; sites-versions is the pre-.hyperclay location and
   // stays readable, so a file whose last backup predates the move still recovers.
   for (const versionsDir of [VERSIONS_DIR, LEGACY_VERSIONS_DIR]) {
@@ -838,7 +839,7 @@ async function applyRemoteResolution({ baseDir, name, recoverableDataHash }) {
     // rider's fileKey; readGuard/writeGuard also route through resolveGuardPath,
     // which throws on escape — defense in depth.)
     if (typeof name !== 'string' || name.startsWith('/') || name.includes('..') || name.includes('\\')) return false;
-    if (!/\.(html|htmlclay)$/.test(name)) return false;
+    if (!isPageName(name)) return false;
     if (!/^[0-9a-f]{64}$/.test(recoverableDataHash || '')) return false;
     let resolvedId = null;
     await withLock(`${baseDir}::${name}`, async () => {

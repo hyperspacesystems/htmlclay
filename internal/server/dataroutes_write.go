@@ -5,6 +5,7 @@ import (
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
+	"github.com/panphora/htmlclay/internal/pagename"
 	"github.com/panphora/htmlclay/internal/wire"
 	"io"
 	"io/fs"
@@ -97,7 +98,7 @@ func (s *Server) handleDataAPIWrite(w http.ResponseWriter, r *http.Request) {
 	if strings.Trim(rawPath, "/") == "" {
 		writeWriteError(w, http.StatusBadRequest, writeErrorBody{
 			Error:   "Missing path",
-			Message: "Write to a file, for example /_/api/notes.htmlclay.",
+			Message: "Write to a file, for example /_/api/notes.hyperclay.",
 		})
 		return
 	}
@@ -105,7 +106,7 @@ func (s *Server) handleDataAPIWrite(w http.ResponseWriter, r *http.Request) {
 	if !isExtractable(relPath) {
 		writeWriteError(w, http.StatusNotFound, writeErrorBody{
 			Error:   "Unsupported file type",
-			Message: "Only .html and .htmlclay files publish a data API.",
+			Message: unsupportedFileMessage,
 		})
 		return
 	}
@@ -236,7 +237,7 @@ func (s *Server) writableFile(r *http.Request, relPath string) (*session.File, i
 // per-server cap: a write names one file explicitly, so it is not the fan-out the cap limits.
 func (s *Server) mayRegisterForWrite(absPath string) bool {
 	return s.hooks.Route != nil &&
-		strings.EqualFold(filepath.Ext(absPath), ".htmlclay") &&
+		pagename.IsApp(absPath) &&
 		s.trustedCovers(absPath) &&
 		!session.HasHiddenComponent(s.sessions.HomeDir(), absPath) &&
 		!s.isInternal(absPath)

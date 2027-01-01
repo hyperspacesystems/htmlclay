@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/panphora/htmlclay/internal/appwindow/winapi"
+	"github.com/panphora/htmlclay/internal/pagename"
 )
 
 const keyEscape = 0xff1b
@@ -181,7 +182,7 @@ func (d *Driver) Pick(p winapi.Pick, done func(string)) {
 	}
 	switch {
 	case p.Kind == "html":
-		addFilter(native, []string{"html", "htm", "htmlclay"})
+		addFilter(native, pagename.Choosable())
 	case p.Kind == "file" && len(p.Extensions) > 0:
 		addFilter(native, p.Extensions)
 	}

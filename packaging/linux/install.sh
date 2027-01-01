@@ -86,7 +86,7 @@ update-mime-database "$DATA_DIR/mime" 2>/dev/null || true
 update-desktop-database "$DATA_DIR/applications" 2>/dev/null || true
 
 echo ""
-echo "Installed. Double-click a .htmlclay file, or run: $BIN_DIR/hyperclay yourfile.htmlclay"
+echo "Installed. Double-click a .hyperclay file, or run: $BIN_DIR/hyperclay yourfile.hyperclay"
 
 case ":$PATH:" in
   *":$BIN_DIR:"*) ;;

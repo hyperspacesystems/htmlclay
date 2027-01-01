@@ -1,6 +1,6 @@
 package platform
 
-// RegisterFileTypes makes the operating system open .htmlclay documents with
+// RegisterFileTypes makes the operating system open .hyperclay and .htmlclay documents with
 // the binary at exePath, and offers Hyperclay Desktop in the Open With list for plain
 // .html and .htm without touching whichever browser owns them. It is idempotent
 // and safe to call on every launch, which is how a binary the user moved keeps a
@@ -23,23 +23,23 @@ type FileTypeOptions struct {
 
 // FileTypeState is what the system says about Hyperclay Desktop's file types.
 type FileTypeState struct {
-	// Default is "htmlclay", "other" or "unknown" for .htmlclay files.
+	// Default is "htmlclay", "other" or "unknown" for .hyperclay files.
 	Default string
 	// HTMLOpenWith is Hyperclay Desktop being offered for .html files.
 	HTMLOpenWith bool
 }
 
-// ReadFileTypes asks the system who opens .htmlclay files and whether Hyperclay Desktop
+// ReadFileTypes asks the system who opens .hyperclay files and whether Hyperclay Desktop
 // is offered for .html files. It may run a program (xdg-mime), so call it off
 // the snapshot path.
 func ReadFileTypes() FileTypeState { return readFileTypes() }
 
-// MakeDefault makes Hyperclay Desktop open .htmlclay files. On Windows it may delete
+// MakeDefault makes Hyperclay Desktop open .hyperclay files. On Windows it may delete
 // another app's stored choice for .htmlclay (never .html or .htm), and answers
 // ErrFinishInSettings, with Settings open, when Windows still names that app.
 func MakeDefault(exePath string) error { return makeDefault(exePath) }
 
-// StopOpening hands .htmlclay files back to the system: the default browser on
+// StopOpening hands .hyperclay files back to the system: the default browser on
 // Linux, nothing registered on Windows.
 func StopOpening() error { return stopOpening() }
 

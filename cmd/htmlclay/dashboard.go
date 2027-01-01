@@ -21,6 +21,7 @@ import (
 
 	"github.com/panphora/htmlclay/internal/appcore"
 	"github.com/panphora/htmlclay/internal/htmlutil"
+	"github.com/panphora/htmlclay/internal/pagename"
 	"github.com/panphora/htmlclay/internal/platform"
 	"github.com/panphora/htmlclay/internal/recents"
 	"github.com/panphora/htmlclay/internal/server"
@@ -599,14 +600,10 @@ func dashboardFolderKind(name string, info fs.FileInfo) string {
 	return "file"
 }
 
-// dashboardFolderDocument reports whether a name is a document: .html or
-// .htmlclay, any letter case.
+// dashboardFolderDocument reports whether a name is a document: a page
+// with any of its endings.
 func dashboardFolderDocument(name string) bool {
-	switch strings.ToLower(path.Ext(name)) {
-	case ".html", ".htmlclay":
-		return true
-	}
-	return false
+	return pagename.Is(name)
 }
 
 // dashboardFolderPath escapes one folder path for a URL, segment by segment.
@@ -877,7 +874,7 @@ const errExistingCopy = "A file with that name already exists."
 
 // validVersionCopyName reports whether name is one file name a version copy may
 // take: one path segment, not hidden, with no separator, colon or control
-// character, ending in .html or .htmlclay.
+// character, with the ending of a page.
 func validVersionCopyName(name string) bool {
 	if name == "" || strings.HasPrefix(name, ".") || strings.ContainsAny(name, `/\:`) {
 		return false
@@ -887,11 +884,7 @@ func validVersionCopyName(name string) bool {
 			return false
 		}
 	}
-	switch strings.ToLower(path.Ext(name)) {
-	case ".html", ".htmlclay":
-		return true
-	}
-	return false
+	return pagename.Is(name)
 }
 
 // copyVersion writes one kept version's bytes as a new file beside the document,

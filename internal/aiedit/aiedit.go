@@ -5,12 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"regexp"
 	"sort"
 	"strings"
 	"unicode"
 
+	"github.com/panphora/htmlclay/internal/pagename"
 	"github.com/panphora/htmlclay/internal/runner"
 )
 
@@ -432,12 +432,8 @@ func finish(result Result) (Result, error) {
 	}
 }
 
-// IsDocument reports whether a path is a document AI editing serves: .html or
-// .htmlclay, any letter case.
+// IsDocument reports whether a path is a document AI editing serves: a page
+// with any of its endings.
 func IsDocument(path string) bool {
-	switch strings.ToLower(filepath.Ext(path)) {
-	case ".html", ".htmlclay":
-		return true
-	}
-	return false
+	return pagename.Is(path)
 }

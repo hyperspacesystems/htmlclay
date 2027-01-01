@@ -11,6 +11,7 @@ const { needsAdoption } = require('./page-rebase.js');
 const { createPresenceRelay } = require('./presence');
 const { withLines, keptTags, joinKept, takesOut, pageOnly, readKept } = require('./kept-data');
 const { reader } = require('./document-reader');
+const { withoutEnding } = require('../page-name');
 
 const EVENT_NAMES = new Set(['data', 'data-state', 'data-writer']);
 
@@ -1364,7 +1365,7 @@ function createLocalAuthority({ rooms, withDocument, readSaved, publishRecovered
   async function publishRecoveredVersions(recovery, routes) {
     for (const [routeKey, { root, rel }] of routes) {
       if (recovery.published.has(routeKey)) continue;
-      const directory = upath.join(root.canonicalPath, '.hyperclay/recovered', rel.replace(/\.(html|htmlclay)$/i, ''));
+      const directory = upath.join(root.canonicalPath, '.hyperclay/recovered', withoutEnding(rel));
       let version = recovery.byDirectory.get(directory);
       if (!version) {
         const published = await publishRecovered(root.path, rel, recovery.html);

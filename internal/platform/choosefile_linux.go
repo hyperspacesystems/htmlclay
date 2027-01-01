@@ -7,6 +7,8 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+
+	"github.com/panphora/htmlclay/internal/pagename"
 )
 
 func chooseFile(title, dir string) (string, bool, error) {
@@ -18,13 +20,13 @@ func chooseFile(title, dir string) (string, bool, error) {
 		if start == "" {
 			start, _ = os.UserHomeDir()
 		}
-		return runChooser(exec.Command(bin, "--title", title, "--getopenfilename", start, "*.htmlclay *.html *.htm|HTML files"))
+		return runChooser(exec.Command(bin, "--title", title, "--getopenfilename", start, strings.Join(pagename.Globs(), " ")+"|HTML files"))
 	}
 	return "", false, errors.New("no native dialog tool (zenity or kdialog) found")
 }
 
 func zenityFileArgs(title, dir string) []string {
-	args := []string{"--file-selection", "--title=" + title, "--file-filter=HTML files | *.htmlclay *.html *.htm"}
+	args := []string{"--file-selection", "--title=" + title, "--file-filter=HTML files | " + strings.Join(pagename.Globs(), " ")}
 	if dir != "" {
 		args = append(args, "--filename="+dir+"/")
 	}

@@ -85,8 +85,11 @@ pass "$WAY: the menu has one entry, named Hyperclay Desktop"
 
 person gio open "$DOCS/two.htmlclay"
 within 30 opened two.htmlclay || fail "a double-clicked file does not open"
+mv "$DOCS/three.htmlclay" "$DOCS/three.hyperclay"
+person gio open "$DOCS/three.hyperclay"
+within 30 opened three.hyperclay || fail "a double-clicked .hyperclay file does not open"
 only "$BINS/hyperclay" || fail "a double-click started a second program"
-pass "$WAY: a double-clicked file opens"
+pass "$WAY: a double-clicked file opens, with either ending"
 
 for word in htmlclay hyperclay; do "$BINS/$word" wire help > /dev/null 2>&1 || fail "the command $word does not run"; done
 pass "$WAY: the commands htmlclay and hyperclay run"

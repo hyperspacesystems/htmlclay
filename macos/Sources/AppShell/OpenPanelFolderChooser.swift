@@ -13,10 +13,10 @@ public final class OpenPanelFolderChooser: FolderChooser {
 
     public func chooseToTrust(after current: String?, in snapshot: HostSnapshot) async -> String? { pickFolder() }
 
-    public func chooseFile() async -> String? { pickFile(extensions: ["html", "htm", "htmlclay"]) }
+    public func chooseFile() async -> String? { pickFile(extensions: PageName.openable) }
 
     public func chooseFileToInstall() async -> String? {
-        pickFile(extensions: ["html", "htmlclay"], exact: true,
+        pickFile(extensions: PageName.endings, exact: true,
                  message: Strings.Apps.installPickerMessage, inWorkspace: true)
     }
 
@@ -39,7 +39,7 @@ public final class OpenPanelFolderChooser: FolderChooser {
         panel.canChooseDirectories = false
         panel.canChooseFiles = true
         panel.allowsMultipleSelection = false
-        panel.allowedContentTypes = extensions.compactMap { UTType(filenameExtension: $0) }
+        panel.allowedContentTypes = PageName.types(extensions)
         if let message { panel.message = message }
         if inWorkspace { panel.directoryURL = Self.workspaceFolder() }
         let filter = exact ? ExtensionFilter(extensions) : nil
@@ -77,7 +77,7 @@ public final class OpenPanelFolderChooser: FolderChooser {
         panel.prompt = Strings.Recover.save
         panel.nameFieldStringValue = suggestedName
         panel.canCreateDirectories = true
-        panel.allowedContentTypes = ["html", "htm", "htmlclay"].compactMap { UTType(filenameExtension: $0) }
+        panel.allowedContentTypes = PageName.types(PageName.openable)
         guard panel.runModal() == .OK else { return nil }
         return panel.url?.path
     }

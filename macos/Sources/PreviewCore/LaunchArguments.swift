@@ -44,8 +44,7 @@ public enum LaunchArguments {
         if first == "--unregister" { return .unregister }
         if first == "--profile" || first == "--no-welcome" { return .app(open: []) }
         if first.hasPrefix("-NS") || first.hasPrefix("-Apple") || first.hasPrefix("-psn_") { return .app(open: []) }
-        let documents = ["htmlclay", "html", "htm"]
-        if rest.allSatisfy({ !$0.hasPrefix("-") && documents.contains(($0 as NSString).pathExtension.lowercased()) && fileExists($0) }) {
+        if rest.allSatisfy({ !$0.hasPrefix("-") && PageName.isOpenable($0) && fileExists($0) }) {
             return .app(open: rest)
         }
         return .host

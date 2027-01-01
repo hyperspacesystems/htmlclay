@@ -58,8 +58,8 @@ func TestAnUpdatedCopyShowsTheNewName(t *testing.T) {
 			"[Desktop Entry]\nName=Hyperclay Desktop\nMimeType=application/x-htmlclay;\nExec=\"/home/a/.local/bin/htmlclay\" %f\n",
 		},
 		mime: {
-			"<mime-info><comment>" + oldAppName + " File</comment></mime-info>\n",
-			"<mime-info><comment>Hyperclay Desktop File</comment></mime-info>\n",
+			"<mime-info><comment>" + oldAppName + " File</comment>\n    " + oldGlob + "\n</mime-info>\n",
+			"<mime-info><comment>Hyperclay Desktop File</comment>\n    " + newGlob + "\n    " + oldGlob + "\n</mime-info>\n",
 		},
 		filepath.Join(dir, "htmlclay", "release", "uninstall.sh"): {
 			"rm -f \"$BIN_DIR/htmlclay\"\n",
@@ -81,6 +81,13 @@ func TestAnUpdatedCopyShowsTheNewName(t *testing.T) {
 		if got, _ := os.ReadFile(path); string(got) != text[1] {
 			t.Fatalf("%s:\n%s\nwant:\n%s", path, got, text[1])
 		}
+	}
+
+	if err := registerFileTypes("", FileTypeOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := os.ReadFile(mime); string(got) != files[mime][1] {
+		t.Fatalf("a second start changed the file type again:\n%s", got)
 	}
 
 	own := "[Desktop Entry]\nName=My editor\n"

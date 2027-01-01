@@ -2,9 +2,9 @@ const fs = require('fs').promises;
 const path = require('upath');
 const { parentPort, workerData } = require('worker_threads');
 const { Parser } = require('htmlparser2');
+const { isPageName } = require('../../page-name');
 
 const VERSION = 1;
-const DOCUMENT = /\.(?:html|htmlclay)$/i;
 const HIDDEN = new Set(['node_modules', 'sites-versions', 'tailwindcss', '.trash', '.hyperclay']);
 const OMIT = new Set(['script', 'style', 'template', 'svg', 'noscript']);
 const index = new Map();
@@ -51,7 +51,7 @@ function extract(html) {
 const stamp = stat => `${stat.dev}:${stat.ino}:${stat.size}:${stat.mtimeMs}`;
 
 async function indexFile(rel) {
-  if (!visible(rel) || !DOCUMENT.test(rel)) return;
+  if (!visible(rel) || !isPageName(rel)) return;
   const file = path.join(workerData.rootPath, rel);
   const stat = await fs.lstat(file).catch(error => {
     if (error.code === 'ENOENT') return null;

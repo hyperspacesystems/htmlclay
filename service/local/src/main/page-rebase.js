@@ -9,6 +9,7 @@ const { reader } = require('./document-reader');
 const rooms = () => require('@panphora/clayjs/server/rooms');
 const createDocument = () => {
   const { JSDOM } = require('jsdom');
+const { withoutEnding } = require('../page-name');
   return new JSDOM('<!doctype html><html><body></body></html>', { runScripts: undefined, resources: undefined }).window.document;
 };
 
@@ -40,7 +41,7 @@ async function rebaseStaleSave(baseDir, name, content, newestFirst, { stored = n
       state = await readPageState(baseDir, name, { rev: pageRev(storedHtml), exact: true });
     }
     if (!state || state.rev === rev) return null;
-    const dir = path.join(baseDir, VERSIONS_DIR, name.replace(/\.(html|htmlclay)$/i, ''));
+    const dir = path.join(baseDir, VERSIONS_DIR, withoutEnding(name));
     const files = (await newestFirst(dir, baseDir)).slice(0, 50);
     const versionsWith = async (wanted) => {
       const found = [];

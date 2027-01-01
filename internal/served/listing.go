@@ -3,6 +3,8 @@ package served
 import (
 	"regexp"
 	"strings"
+
+	"github.com/panphora/htmlclay/internal/pagename"
 )
 
 // One entry of a folder, as the listing needs it. The renderer below is pure:
@@ -270,7 +272,7 @@ func renderDirListing(displayPath string, entries []listingEntry) []byte {
 			b.WriteString(`          <a href="/` + escapeHTML(encodePathSegments(relPath)) + "\" class=\"list-item\">\n")
 			b.WriteString("            <span class=\"list-item-icon\">\n")
 			b.WriteString("              ")
-			if strings.HasSuffix(file.Name, ".html") || strings.HasSuffix(file.Name, ".htmlclay") {
+			if pagename.Is(file.Name) {
 				b.WriteString(listingPageIcon)
 			} else {
 				b.WriteString(listingFileIcon)

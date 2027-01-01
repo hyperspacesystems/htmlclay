@@ -18,6 +18,7 @@ import (
 	"github.com/panphora/htmlclay/internal/confirm"
 	"github.com/panphora/htmlclay/internal/htmlfileapps"
 	"github.com/panphora/htmlclay/internal/mirror"
+	"github.com/panphora/htmlclay/internal/pagename"
 	"github.com/panphora/htmlclay/internal/platform"
 	"github.com/panphora/htmlclay/internal/recents"
 	"github.com/panphora/htmlclay/internal/served"
@@ -926,7 +927,7 @@ func sitePageLoad(r *http.Request) bool {
 // siteHTMLRel finds the document in a path the way a served folder's router
 // does (htmlRoutePattern in internal/served), so a check made here is about the
 // file that router serves: "notes.html.v2.html" names the whole name.
-var siteHTMLRel = regexp.MustCompile(`(?i)^(.*?\.html(?:clay)?)(?:/.*)?$`)
+var siteHTMLRel = regexp.MustCompile(pagename.Route)
 
 func extractSiteHTMLRel(urlPath string) string {
 	trimmed := strings.TrimPrefix(urlPath, "/")

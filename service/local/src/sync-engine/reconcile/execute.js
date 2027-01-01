@@ -40,8 +40,8 @@ const { isUnderLockedFolder, lockedFolderError } = require('../locked-folder');
 const { sendPageState, readPageRecord, applyPageRecord } = require('../page-state');
 const { cameWithoutData, keepsData, isKnownData, noteSynced, joinVersions } = require('./kept-pages');
 const { isUtf8 } = require('buffer');
+const { isPageName } = require('../../page-name');
 
-const SITE_PATTERN = /\.(html|htmlclay)$/i;
 
 /**
  * `session` is the session's engine: the per-session connection, baseline,
@@ -61,7 +61,7 @@ function relPathOf(entry, context, nodeId) {
 function typeOf(entry, context, rel) {
   if (entry && entry.type) return entry.type;
   if (context.type) return context.type;
-  return SITE_PATTERN.test(rel) ? 'site' : 'upload';
+  return isPageName(rel) ? 'site' : 'upload';
 }
 
 function dirOf(rel) {
@@ -304,7 +304,7 @@ async function upload(engine, nodeId, entry, context, gen, tries = 0) {
   const open = await openConflict(engine, nodeId, rel);
   if (open) return { action: A.CONFLICT, kind: open.kind, record: open };
 
-  const isSite = SITE_PATTERN.test(rel);
+  const isSite = typeOf(entry, context, rel) === 'site';
   const localPath = await localPathFor(engine, rel);
   const size = (await fs.stat(localPath)).size;
   if (overLimit(engine, isSite, size)) return keepLocal(engine, rel, size, engine.uploadLimit);
@@ -598,7 +598,7 @@ async function createRemote(engine, nodeId, entry, context, gen) {
   const rel = relPathOf(entry, context, nodeId);
   const open = await openConflict(engine, nodeId, rel);
   if (open) return { action: A.CONFLICT, kind: open.kind, record: open };
-  const isSite = SITE_PATTERN.test(rel);
+  const isSite = typeOf(entry, context, rel) === 'site';
   const localPath = await localPathFor(engine, rel);
   const size = (await fs.stat(localPath)).size;
   if (overLimit(engine, isSite, size)) return keepLocal(engine, rel, size, engine.uploadLimit);
@@ -786,10 +786,10 @@ async function resolveConflict(session, { path: rel, choice } = {}) {
   }
 
   const id = idOf(found.key);
-  const isSite = SITE_PATTERN.test(found.path);
-  const type = isSite ? 'site' : 'upload';
-  const localPath = await localPathFor(engine, found.path);
   const known = engine.repo.get(found.key);
+  const type = typeOf(known, {}, found.path);
+  const isSite = type === 'site';
+  const localPath = await localPathFor(engine, found.path);
   const extra = await entryMeta(engine, found.path, type, known ? known.parentId : undefined);
 
   let copy = null;

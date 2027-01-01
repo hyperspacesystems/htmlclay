@@ -14,6 +14,7 @@ import (
 	"github.com/panphora/htmlclay/internal/dataapi"
 	"github.com/panphora/htmlclay/internal/dataguard"
 	"github.com/panphora/htmlclay/internal/gridcodec"
+	"github.com/panphora/htmlclay/internal/pagename"
 	"github.com/panphora/htmlclay/internal/specwire"
 )
 
@@ -34,8 +35,8 @@ const apiRulesToken = "api"
 // apiWriteMaxBytes is Local's API_WRITE_MAX_BYTES.
 const apiWriteMaxBytes = 1024 * 1024
 
-// apiDocumentPattern is Local's route: an .html or .htmlclay document.
-var apiDocumentPattern = regexp.MustCompile(`^/api/(.+)\.(html|htmlclay)$`)
+// apiDocumentPattern is Local's route: a page.
+var apiDocumentPattern = regexp.MustCompile(`^/api/(.*[^/])\.(` + pagename.Pattern + `)$`)
 
 // apiDocumentName is the document an /api path names, or nothing when the path
 // is not a document route.

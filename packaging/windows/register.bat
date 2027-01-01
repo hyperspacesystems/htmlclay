@@ -4,6 +4,7 @@ setlocal
 set "EXE=%~dp0hyperclay.exe"
 
 :: Register the file type
+reg add "HKCU\Software\Classes\.hyperclay" /ve /d "HTMLClay.Document" /f
 reg add "HKCU\Software\Classes\.htmlclay" /ve /d "HTMLClay.Document" /f
 reg add "HKCU\Software\Classes\HTMLClay.Document" /ve /d "Hyperclay Desktop File" /f
 reg add "HKCU\Software\Classes\HTMLClay.Document\shell\open\command" /ve /d "\"%EXE%\" \"%%1\"" /f
@@ -15,6 +16,6 @@ reg add "HKCU\Software\Classes\HTMLClay.Document\DefaultIcon" /ve /d "\"%EXE%\",
 reg add "HKCU\Software\Classes\.html\OpenWithProgids" /v "HTMLClay.Document" /t REG_NONE /f
 reg add "HKCU\Software\Classes\.htm\OpenWithProgids" /v "HTMLClay.Document" /t REG_NONE /f
 
-echo File association registered for .htmlclay
+echo File association registered for .hyperclay and .htmlclay
 echo Hyperclay Desktop added to "Open with" for .html and .htm
 echo Restart Explorer or log out/in for changes to take effect.

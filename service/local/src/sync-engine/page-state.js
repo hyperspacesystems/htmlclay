@@ -12,14 +12,14 @@ const path = require('upath');
 const { readPageState } = require('../main/page-state-store');
 const { getPageState, putPageState } = require('./api-client');
 const { documentHostFor, withLocalDocumentWrite } = require('./local-boundary');
+const { isPageName } = require('../page-name');
 
-const PAGE_PATTERN = /\.(html|htmlclay)$/i;
 
 const reasonOf = (error) => (error && error.message ? error.message : error);
 
 /** The merge state this device holds for `rel`, on its way to `nodeId`. */
 async function sendPageState(engine, nodeId, rel) {
-  if (!PAGE_PATTERN.test(rel)) return false;
+  if (!isPageName(rel)) return false;
   try {
     // The record for the file on disk, which need not be the newest one the sidecar holds.
     const file = await documentHostFor(engine).read(rel, path.join(engine.syncFolder, rel));
@@ -36,7 +36,7 @@ async function sendPageState(engine, nodeId, rel) {
 
 /** The server's merge state for `nodeId`, or null when it has none. */
 async function readPageRecord(engine, nodeId, rel) {
-  if (!PAGE_PATTERN.test(rel)) return null;
+  if (!isPageName(rel)) return null;
   try {
     return (await getPageState(engine.conn, nodeId)) || null;
   } catch (error) {
@@ -61,7 +61,7 @@ const caughtUp = new Map();
  * any editor can start.
  */
 async function catchUpPageRecord(engine, rel) {
-  if (!engine || !engine.repo || !engine.syncFolder || !PAGE_PATTERN.test(rel)) return false;
+  if (!engine || !engine.repo || !engine.syncFolder || !isPageName(rel)) return false;
   const tracked = engine.repo.getByPath(rel);
   if (!tracked) return false;
   const file = await documentHostFor(engine).read(rel, path.join(engine.syncFolder, rel));
@@ -95,7 +95,7 @@ async function catchUp(engine, rel, nodeId, rev) {
 
 /** The server's record beside the file, written before the file itself. */
 async function applyPageRecord(engine, rel, record) {
-  if (!record || !PAGE_PATTERN.test(rel)) return;
+  if (!record || !isPageName(rel)) return;
   await documentHostFor(engine).blockeditorState({ op: 'write', name: rel, record });
 }
 
@@ -111,7 +111,7 @@ async function moveState(engine, fromRel, toRel, op) {
 
 /** A renamed document takes its merge state with it. */
 async function moveDocumentPageState(engine, fromRel, toRel) {
-  if (!fromRel || fromRel === toRel || !PAGE_PATTERN.test(fromRel)) return;
+  if (!fromRel || fromRel === toRel || !isPageName(fromRel)) return;
   await moveState(engine, fromRel, toRel, 'move');
 }
 
@@ -124,7 +124,7 @@ async function moveFolderPageState(engine, fromRel, toRel) {
 // A deleted document's state goes with it: a copy restored from trash rebuilds its
 // page from the article it carries, which is a new lineage.
 async function dropDocumentPageState(engine, rel) {
-  if (!rel || !PAGE_PATTERN.test(rel)) return;
+  if (!rel || !isPageName(rel)) return;
   try {
     await documentHostFor(engine).blockeditorState({ op: 'drop', name: rel });
   } catch (error) {

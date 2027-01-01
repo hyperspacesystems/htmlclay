@@ -1,3 +1,5 @@
+const { PATTERN, isPageName, withoutEnding } = require('../page-name');
+
 /**
  * Validation rules for local file operations
  * Platform-specific restrictions (reserved names) are validated server-side during sync
@@ -41,8 +43,10 @@ function validateFolderName(name) {
   return { valid: true };
 }
 
+const SITE_NAME = new RegExp(`^[a-z0-9_-]+\\.${PATTERN}$`);
+
 /**
- * Validate site name — must include .html or .htmlclay extension
+ * Validate site name — must include the ending of a page
  */
 function validateSiteName(name) {
   if (!name || name.trim() === '') {
@@ -59,14 +63,14 @@ function validateSiteName(name) {
     };
   }
 
-  if (!/^[a-z0-9_-]+\.(html|htmlclay)$/.test(name)) {
+  if (!SITE_NAME.test(name)) {
     return {
       valid: false,
-      error: `Invalid site name: "${name}". Must be lowercase letters, numbers, hyphens, underscores, ending with .html or .htmlclay`
+      error: `Invalid site name: "${name}". Must be lowercase letters, numbers, hyphens, underscores, ending with .html, .hyperclay or .htmlclay`
     };
   }
 
-  const baseName = name.replace(/\.(html|htmlclay)$/, '');
+  const baseName = withoutEnding(name);
 
   if (baseName.startsWith('-') || baseName.endsWith('-')) {
     return {
@@ -197,8 +201,8 @@ function getFileType(filename, isDirectory = false) {
     return 'folder';
   }
 
-  // Sites have .html or .htmlclay extension
-  if (filename.endsWith('.html') || filename.endsWith('.htmlclay')) {
+  // Sites have the ending of a page
+  if (isPageName(filename)) {
     return 'site';
   }
 

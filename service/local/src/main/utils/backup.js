@@ -17,6 +17,7 @@ const {
 const { withFileLock } = require('./write-queue');
 const { VERSIONS_DIR, RECOVERED_DIR } = require('./artifact-paths');
 const { canonicalizeBase, rebaseOntoCanonical, assertRealDirChain } = require('./real-dir-chain');
+const { isPageName, withoutEnding } = require('../../page-name');
 
 /**
  * Generate a backup timestamp: LOCAL wall time plus the signed UTC offset in
@@ -191,11 +192,11 @@ async function publishVersion(dir, ext, content, encoding) {
 }
 
 async function publishRecoveredCopy(baseDir, rel, html) {
-  if (typeof html !== 'string' || !/\.(html|htmlclay)$/i.test(rel) || path.isAbsolute(rel) || rel.includes('\\') ||
+  if (typeof html !== 'string' || !isPageName(rel) || path.isAbsolute(rel) || rel.includes('\\') ||
       rel.split('/').some((part) => !part || part === '.' || part === '..' || part.startsWith('.'))) {
     throw new Error('Invalid recovered document path');
   }
-  const dir = path.join(baseDir, RECOVERED_DIR, rel.replace(/\.(html|htmlclay)$/i, ''));
+  const dir = path.join(baseDir, RECOVERED_DIR, withoutEnding(rel));
   const canonicalBase = await canonicalizeBase(baseDir);
   const canonicalDir = rebaseOntoCanonical(canonicalBase, baseDir, dir);
   await assertRealDirChain(canonicalBase, canonicalDir);

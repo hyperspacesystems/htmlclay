@@ -5,13 +5,13 @@ import (
 	"fmt"
 	"net"
 	"net/http"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/panphora/htmlclay/internal/appcore"
 	"github.com/panphora/htmlclay/internal/config"
+	"github.com/panphora/htmlclay/internal/pagename"
 	"github.com/panphora/htmlclay/internal/server"
 	"github.com/panphora/htmlclay/internal/session"
 	"github.com/panphora/htmlclay/internal/trust"
@@ -181,17 +181,14 @@ func (a *app) parkPortTo(anchor string, port int, page []byte, kind recoveryKind
 
 // relocatable answers the document an eligible navigation names, as its path on any
 // site and as a file, when an address that no longer serves it may send the navigation
-// on: an .htmlclay file under home that is not hidden and not the app's own. It never
+// on: one of the app's own files under home that is not hidden and not the app's own. It never
 // touches the disk, so it cannot be asked which files exist.
 func (a *app) relocatable(r *http.Request) (rel, abs string, ok bool) {
 	if !server.EligibleNavigation(r, a.ownsOrigin) {
 		return "", "", false
 	}
 	rel = strings.TrimPrefix(r.URL.Path, "/")
-	ext := filepath.Ext(rel)
-	isClay := strings.EqualFold(ext, ".htmlclay")
-	isHTML := strings.EqualFold(ext, ".html")
-	if strings.Contains(rel, "\\") || strings.HasPrefix(rel, "_/") || (!isClay && !isHTML) {
+	if strings.Contains(rel, "\\") || strings.HasPrefix(rel, "_/") || !pagename.Is(rel) {
 		return "", "", false
 	}
 	for _, part := range strings.Split(rel, "/") {
@@ -203,7 +200,7 @@ func (a *app) relocatable(r *http.Request) (rel, abs string, ok bool) {
 	if err != nil || session.HasHiddenComponent(a.rt.home, abs) || session.EqualOrUnder(abs, a.rt.configDir) || a.rt.versions.Contains(abs) {
 		return "", "", false
 	}
-	if isHTML {
+	if !pagename.IsApp(rel) {
 		if _, installed := a.installedAppAtPath(abs); !installed {
 			return "", "", false
 		}

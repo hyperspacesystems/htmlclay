@@ -5,6 +5,7 @@ import (
 	"os"
 	"sync"
 
+	"github.com/panphora/htmlclay/internal/pagename"
 	"github.com/panphora/htmlclay/internal/specwire"
 )
 
@@ -197,30 +198,31 @@ func (t *tailwindHost) sourcePath(relPath string) (string, error) {
 }
 
 // sourceLockPath is the path the commit lanes lock for the document a
-// stylesheet is named for: its `.html`, or its `.htmlclay` when only that exists,
-// as readTailwindDocument reads them.
+// stylesheet is named for: the first ending of a page that exists, as
+// readTailwindDocument reads them.
 func (t *tailwindHost) sourceLockPath(name string) (string, error) {
-	htmlPath, err := t.sourcePath(name + ".html")
-	if err != nil {
-		return "", err
+	path, err := "", error(nil)
+	for _, ending := range pagename.Endings {
+		if path, err = t.sourcePath(name + ending); err != nil {
+			return "", err
+		}
+		if _, statErr := os.Lstat(path); !os.IsNotExist(statErr) {
+			break
+		}
 	}
-	if _, statErr := os.Lstat(htmlPath); !os.IsNotExist(statErr) {
-		return htmlPath, nil
-	}
-	return t.sourcePath(name + ".htmlclay")
+	return path, nil
 }
 
 // readTailwindDocument is the document a stylesheet's name stands for: the
-// `.html` a site is called by, or its `.htmlclay`.
+// first ending of a page that exists.
 func readTailwindDocument(baseDir, name string) ([]byte, error) {
-	raw, err := os.ReadFile(upathJoin(baseDir, name+".html"))
-	if err == nil {
-		return raw, nil
+	raw, err := []byte(nil), error(nil)
+	for _, ending := range pagename.Endings {
+		if raw, err = os.ReadFile(upathJoin(baseDir, name+ending)); !os.IsNotExist(err) {
+			break
+		}
 	}
-	if !os.IsNotExist(err) {
-		return nil, err
-	}
-	return os.ReadFile(upathJoin(baseDir, name+".htmlclay"))
+	return raw, err
 }
 
 // RefreshTailwind is the commit core's Tailwind hook (G6a). Local awaits the

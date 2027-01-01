@@ -14,6 +14,7 @@ import (
 	"github.com/panphora/htmlclay/internal/browser"
 	"github.com/panphora/htmlclay/internal/config"
 	"github.com/panphora/htmlclay/internal/htmlfileapps"
+	"github.com/panphora/htmlclay/internal/pagename"
 	"github.com/panphora/htmlclay/internal/platform"
 	"github.com/panphora/htmlclay/internal/recents"
 	"github.com/panphora/htmlclay/internal/session"
@@ -509,9 +510,7 @@ func (a *app) recoverDocument(e appcore.Effect) *appcore.Refusal {
 		return &appcore.Refusal{Code: appcore.RefuseBadArguments, Field: "destination"}
 	}
 	destination = filepath.Clean(destination)
-	switch strings.ToLower(filepath.Ext(destination)) {
-	case ".html", ".htmlclay":
-	default:
+	if !pagename.Is(destination) {
 		return &appcore.Refusal{Code: appcore.RefuseBadArguments, Field: "destination"}
 	}
 	dir, err := resolveSymlinks(filepath.Dir(destination))

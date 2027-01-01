@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/panphora/htmlclay/internal/pagename"
 	"github.com/panphora/htmlclay/internal/platform"
 	"github.com/panphora/htmlclay/internal/session"
 	"github.com/panphora/htmlclay/internal/tailwind"
@@ -106,8 +107,7 @@ func (s *Server) tailwindSource(r *http.Request) (absPath string, html []byte, o
 			// %252e%252e walk out of the folder the path names.
 			rel := strings.TrimPrefix(u.Path, "/")
 			rel = extractFilePath(rel)
-			lower := strings.ToLower(rel)
-			if strings.HasSuffix(lower, ".html") || strings.HasSuffix(lower, ".htmlclay") {
+			if pagename.Is(rel) {
 				candidates = append(candidates, rel)
 			}
 		}
@@ -118,7 +118,9 @@ func (s *Server) tailwindSource(r *http.Request) (absPath string, html []byte, o
 		return "", nil, false
 	}
 	base := name[:len(name)-len(".css")]
-	candidates = append(candidates, base+".html", base+".htmlclay")
+	for _, ending := range pagename.Endings {
+		candidates = append(candidates, base+ending)
+	}
 
 	for _, rel := range candidates {
 		if absPath, html, ok := s.readTailwindSource(rel); ok {

@@ -6,8 +6,11 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/panphora/htmlclay/internal/pagename"
 )
 
 // These tests pin couplings that live in two files at once and break silently.
@@ -77,7 +80,10 @@ func TestWindowsDocumentIconIDMatchesTheRegistryValue(t *testing.T) {
 func TestLinuxDocumentIconIsNamedAfterTheMimeType(t *testing.T) {
 	var info struct {
 		Types []struct {
-			Type string `xml:"type,attr"`
+			Type  string `xml:"type,attr"`
+			Globs []struct {
+				Pattern string `xml:"pattern,attr"`
+			} `xml:"glob"`
 		} `xml:"mime-type"`
 	}
 	data, err := os.ReadFile(filepath.Join("linux", "htmlclay-mime.xml"))
@@ -89,6 +95,13 @@ func TestLinuxDocumentIconIsNamedAfterTheMimeType(t *testing.T) {
 	}
 	if len(info.Types) != 1 {
 		t.Fatalf("expected one declared MIME type, got %d", len(info.Types))
+	}
+	var endings []string
+	for _, glob := range info.Types[0].Globs {
+		endings = append(endings, strings.TrimPrefix(glob.Pattern, "*"))
+	}
+	if !slices.Equal(endings, pagename.AppEndings) {
+		t.Errorf("the MIME type has the endings %q, want %q", endings, pagename.AppEndings)
 	}
 
 	iconName := strings.ReplaceAll(info.Types[0].Type, "/", "-")

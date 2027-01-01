@@ -1378,7 +1378,7 @@ func (a *app) refreshFileTypes() {
 		HTMLOpenWith: a.rt.cfg.HTMLOpenWith(),
 	}
 	if err := platform.RegisterFileTypes(execPath, opts); err != nil {
-		a.rt.logger.Printf("Could not register the .htmlclay file association: %v", err)
+		a.rt.logger.Printf("Could not register the file associations: %v", err)
 	}
 }
 

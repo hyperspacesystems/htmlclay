@@ -4,8 +4,8 @@ import (
 	"net/http"
 	"net/url"
 	"path/filepath"
-	"strings"
 
+	"github.com/panphora/htmlclay/internal/pagename"
 	"github.com/panphora/htmlclay/internal/session"
 )
 
@@ -157,7 +157,7 @@ func (s *Server) shouldAutoRegister(r *http.Request, absPath string) bool {
 	if s.hooks.Route == nil {
 		return false
 	}
-	if !strings.EqualFold(filepath.Ext(absPath), ".htmlclay") {
+	if !pagename.IsApp(absPath) {
 		return false
 	}
 	// Same gate as token injection (T1.10): only a real document load

@@ -47,12 +47,14 @@ for icon in icons/hicolor/256x256/apps/htmlclay.png icons/hicolor/scalable/apps/
 done
 pass "binary, .desktop, MIME xml and four icons in place"
 
-echo '<!doctype html><html><body>sample</body></html>' > "$HOME/sample.htmlclay"
-type="$(xdg-mime query filetype "$HOME/sample.htmlclay" 2>/dev/null || true)"
-[ "$type" = "application/x-htmlclay" ] || fail "desktop does not recognise .htmlclay (got '$type')"
+for ending in hyperclay htmlclay; do
+  echo '<!doctype html><html><body>sample</body></html>' > "$HOME/sample.$ending"
+  type="$(xdg-mime query filetype "$HOME/sample.$ending" 2>/dev/null || true)"
+  [ "$type" = "application/x-htmlclay" ] || fail "desktop does not recognise .$ending (got '$type')"
+done
 xdg-mime default htmlclay.desktop application/x-htmlclay
-[ "$(xdg-mime query default application/x-htmlclay)" = "htmlclay.desktop" ] || fail "htmlclay.desktop is not the handler for .htmlclay"
-pass "desktop maps .htmlclay -> application/x-htmlclay -> htmlclay.desktop"
+[ "$(xdg-mime query default application/x-htmlclay)" = "htmlclay.desktop" ] || fail "htmlclay.desktop is not the handler for the type"
+pass "desktop maps .hyperclay and .htmlclay -> application/x-htmlclay -> htmlclay.desktop"
 
 "$HOME/.local/bin/hyperclay" wire help >/dev/null 2>&1 || fail "installed binary does not run"
 pass "installed binary runs"
@@ -67,7 +69,7 @@ test ! -e "$XDG_DATA_HOME/mime/packages/htmlclay-mime.xml" || fail "MIME xml sur
 test ! -e "$XDG_DATA_HOME/icons/hicolor/256x256/apps/htmlclay.png" || fail "icon survived uninstall"
 ( cd "$HOME" && find . -type f | sort ) > "$LAB/files-after"
 # What remains is the desktop's own caches (mime database, mimeapps.list) and our sample.
-comm -13 "$LAB/files-before" "$LAB/files-after" | grep -v -E '^\./(sample\.htmlclay|\.config/mimeapps\.list|\.local/share/mime/|\.local/share/applications/mimeinfo\.cache|\.local/share/icons/hicolor/icon-theme\.cache)' > "$LAB/leftovers" || true
+comm -13 "$LAB/files-before" "$LAB/files-after" | grep -v -E '^\./(sample\.(hyperclay|htmlclay)|\.config/mimeapps\.list|\.local/share/mime/|\.local/share/applications/mimeinfo\.cache|\.local/share/icons/hicolor/icon-theme\.cache)' > "$LAB/leftovers" || true
 keep "$LAB/leftovers"
 [ ! -s "$LAB/leftovers" ] || fail "uninstall left files behind: $(cat "$LAB/leftovers")"
 pass "uninstall left nothing of ours behind"

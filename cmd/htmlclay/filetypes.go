@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/panphora/htmlclay/internal/appcore"
+	"github.com/panphora/htmlclay/internal/pagename"
 	"github.com/panphora/htmlclay/internal/platform"
 	"github.com/panphora/htmlclay/internal/tier"
 )
@@ -93,15 +94,16 @@ func fileTypeRefusal(err error) *appcore.Refusal {
 	return &appcore.Refusal{Code: appcore.RefuseFailed}
 }
 
-// welcomeExampleName is the welcome example that Make default wrote into
-// ~/htmlclay/examples before 2.0, for Windows's chooser; the examples folder
-// check still expects it there.
-const welcomeExampleName = "welcome.htmlclay"
-
-// welcomeExamplePath writes the welcome example if it is missing and returns
-// its path. A welcome example Hyperclay Desktop wrote is the person's own.
+// welcomeExamplePath writes the welcome example into ~/htmlclay/examples if it is
+// missing and returns its path. One from before the ending was .hyperclay stays
+// the welcome example. One that Hyperclay Desktop wrote is the person's own.
 func (a *app) welcomeExamplePath() (string, error) {
-	path := filepath.Join(a.appDataDir(), "examples", welcomeExampleName)
+	path := filepath.Join(a.appDataDir(), "examples", "welcome"+pagename.New)
+	for _, earlier := range pagename.OtherNames(path) {
+		if fileExists(earlier) {
+			path = earlier
+		}
+	}
 	_, statErr := os.Stat(path)
 	missing := errors.Is(statErr, os.ErrNotExist)
 	if err := ensureExampleFile(path); err != nil {

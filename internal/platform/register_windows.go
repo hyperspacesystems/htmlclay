@@ -11,6 +11,8 @@ import (
 
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
+
+	"github.com/panphora/htmlclay/internal/pagename"
 )
 
 // Everything below lives under HKCU\Software\Classes, never HKLM. A per-user
@@ -32,10 +34,10 @@ const (
 	registeredAppsPath = `Software\RegisteredApplications`
 	registeredAppName  = "HTML Clay"
 	applicationName    = "Hyperclay Desktop"
-	appDescription     = "Opens .htmlclay files in your browser and saves edits back into them."
+	appDescription     = "Opens .hyperclay and .htmlclay files in your browser and saves edits back into them."
 )
 
-// docIconIndex selects the icon Explorer draws on a .htmlclay file. The value is
+// docIconIndex selects the icon Explorer draws on one of the app's files. The value is
 // NEGATIVE on purpose: in an icon location a positive number is an index into
 // the executable's icon groups in whatever order the linker emitted them, and a
 // negative number is the resource ID itself (documented on ExtractIconEx). The
@@ -64,7 +66,9 @@ func registerFileTypes(exePath string, opts FileTypeOptions) error {
 		{progID + `\DefaultIcon`, quoted + docIconIndex},
 	}
 	if opts.HTMLClay {
-		defaults = append([]struct{ subkey, value string }{{`.htmlclay`, progID}}, defaults...)
+		for _, ending := range pagename.AppEndings {
+			defaults = append(defaults, struct{ subkey, value string }{ending, progID})
+		}
 	}
 
 	// Every write is attempted even after one fails, and the shell is told about
@@ -117,7 +121,7 @@ func registerFileTypes(exePath string, opts FileTypeOptions) error {
 	return firstErr
 }
 
-// RegisteredProgram is the program .htmlclay files open with, as registered for
+// RegisteredProgram is the program the app's files open with, as registered for
 // this account, or empty.
 func RegisteredProgram() string {
 	k, err := registry.OpenKey(registry.CURRENT_USER, classesPath+`\`+progID+`\shell\open\command`, registry.QUERY_VALUE)
@@ -145,11 +149,13 @@ func unregisterFileTypes() error {
 	}
 
 	// The extension key is removed only while it is still pointing at us. If
-	// another program has taken .htmlclay over since we registered, that key holds
+	// another program has taken an ending over since we registered, that key holds
 	// their ProgID and their subkeys, and deleting the tree would uninstall their
 	// association along with ours. The ProgID tree below is ours either way.
-	if classDefaultIs(`.htmlclay`, progID) {
-		keep(deleteClassTree(`.htmlclay`))
+	for _, ending := range pagename.AppEndings {
+		if classDefaultIs(ending, progID) {
+			keep(deleteClassTree(ending))
+		}
 	}
 	keep(deleteClassTree(progID))
 	keep(deleteTree(registry.CURRENT_USER, capabilitiesPath))
@@ -203,15 +209,18 @@ func setStringValue(path, name, value string) (bool, error) {
 
 type registryValue struct{ path, name, value string }
 
-// capabilities lists Hyperclay Desktop as a program that can open .htmlclay files, and
+// capabilities lists Hyperclay Desktop as a program that can open its own files, and
 // never .html or .htm.
 func capabilities() []registryValue {
-	return []registryValue{
+	values := []registryValue{
 		{capabilitiesPath, "ApplicationName", applicationName},
 		{capabilitiesPath, "ApplicationDescription", appDescription},
-		{capabilitiesPath + `\FileAssociations`, ".htmlclay", progID},
 		{registeredAppsPath, registeredAppName, capabilitiesPath},
 	}
+	for _, ending := range pagename.AppEndings {
+		values = append(values, registryValue{capabilitiesPath + `\FileAssociations`, ending, progID})
+	}
+	return values
 }
 
 // classDefaultIs reports whether the default value of a key under

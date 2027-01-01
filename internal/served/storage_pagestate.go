@@ -13,6 +13,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/panphora/htmlclay/internal/pagename"
 )
 
 // The page editor's merge state for one document, kept out of the person's
@@ -26,7 +28,7 @@ const pageStateDirName = ".hyperclay/blockeditor-state"
 
 // pageExtension is Local's PAGE_EXTENSION: the document extensions whose
 // sidecar names may also carry the older extension-less form.
-var pageExtension = regexp.MustCompile(`(?i)\.(html|htmlclay)$`)
+var pageExtension = regexp.MustCompile(`(?i)\.` + pagename.Pattern + `$`)
 
 // pageGenerationPattern is Local's GENERATION: 32 lowercase hex characters.
 var pageGenerationPattern = regexp.MustCompile(`^[0-9a-f]{32}$`)
@@ -245,20 +247,18 @@ func recordFor(state *PageState, rev string) *PageRecord {
 	return nil
 }
 
-// adoptLegacyPageState adopts an old-format sidecar once, and only when the
-// other extension's document is not also beside it: two documents sharing one
+// adoptLegacyPageState adopts an old-format sidecar once, and only when no
+// document with another ending is also beside it: two documents sharing one
 // record would merge into each other.
 func adoptLegacyPageState(baseDir, name string) (*PageState, error) {
 	extension := pageExtension.FindString(name)
 	if extension == "" {
 		return nil, nil
 	}
-	other := ".html"
-	if strings.ToLower(extension) == ".html" {
-		other = ".htmlclay"
-	}
-	if pageStateExists(upathJoin(baseDir, name[:len(name)-len(extension)]+other)) {
-		return nil, nil
+	for _, other := range pagename.Endings {
+		if !strings.EqualFold(other, extension) && pageStateExists(upathJoin(baseDir, name[:len(name)-len(extension)]+other)) {
+			return nil, nil
+		}
 	}
 	legacy, err := legacyPageStatePath(baseDir, name)
 	if err != nil {

@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"os"
 	"regexp"
+
+	"github.com/panphora/htmlclay/internal/pagename"
 )
 
 // tailwindRoutePattern is server.js's `/^\/tailwindcss\/(.+)\.css$/`: a regex
@@ -39,19 +41,17 @@ func (s *rootServer) serveTailwind(w http.ResponseWriter, r *http.Request, rawPa
 		return nil
 	}
 
-	sourceName := name + ".html"
-	htmlPath, err := s.tailwind.sourcePath(sourceName)
-	if err != nil {
-		return tailwindRefusal(w, r, err)
-	}
-	if _, statErr := os.Stat(htmlPath); statErr != nil {
+	htmlPath := ""
+	for _, ending := range pagename.Endings {
+		if htmlPath, err = s.tailwind.sourcePath(name + ending); err != nil {
+			return tailwindRefusal(w, r, err)
+		}
+		_, statErr := os.Stat(htmlPath)
+		if statErr == nil {
+			break
+		}
 		if !errors.Is(statErr, os.ErrNotExist) {
 			return tailwindRefusal(w, r, statErr)
-		}
-		sourceName = name + ".htmlclay"
-		htmlPath, err = s.tailwind.sourcePath(sourceName)
-		if err != nil {
-			return tailwindRefusal(w, r, err)
 		}
 	}
 

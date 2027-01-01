@@ -5,8 +5,8 @@ const fs = require('fs').promises;
 const path = require('path');
 const { isDeepStrictEqual } = require('util');
 const { VERSIONS_DIR } = require('./utils/artifact-paths');
+const { otherNames, withoutEnding } = require('../page-name');
 
-const HTML_NAME = /\.(html|htmlclay)$/i;
 const KEPT = /\sclay\s*=\s*(?:"[^"]*\bkept\b|'[^']*\bkept\b|kept\b)/i;
 const artifact = () => require('@panphora/clayjs/server/artifact');
 const checkpoint = () => require('@panphora/clayjs/server/checkpoint');
@@ -99,15 +99,14 @@ function joinData({ page, ours, stored, last }) {
 
 const recordName = (name) => `.kept-data${path.extname(name).toLowerCase()}`;
 
-const versionsOf = (name) => path.join(VERSIONS_DIR, name.replace(HTML_NAME, ''));
+const versionsOf = (name) => path.join(VERSIONS_DIR, withoutEnding(name));
 
-// The last known tags of a page, or ''. A page that got the other ending (.html, .htmlclay) while the app was closed still
+// The last known tags of a page, or ''. A page that got another ending while the app was closed still
 // finds its own, when no page with that ending is left.
 async function readKept(rootPath, name) {
   const folder = path.join(rootPath, versionsOf(name));
-  const other = name.replace(HTML_NAME, (ending) => (ending.toLowerCase() === '.html' ? '.htmlclay' : '.html'));
-  for (const each of [name, other]) {
-    if (each === other && await fs.access(path.join(rootPath, other)).then(() => true, () => false)) return '';
+  for (const each of [name, ...otherNames(name)]) {
+    if (each !== name && await fs.access(path.join(rootPath, each)).then(() => true, () => false)) continue;
     const text = await fs.readFile(path.join(folder, recordName(each)), 'utf8').catch(() => null);
     if (text !== null) return keptTags(text);
   }

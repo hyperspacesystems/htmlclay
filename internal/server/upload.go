@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/panphora/htmlclay/internal/pagename"
 	"github.com/panphora/htmlclay/internal/platform"
 	"io"
 	"mime"
@@ -49,13 +50,10 @@ const maxUploadEnvelope = 64 << 10
 // Content-Disposition on the asset lane), because refusing it would break a
 // legitimate and very common kind of image for a threat that serving already
 // answers.
-var refusedUploadExt = map[string]bool{
-	".html": true, ".htm": true, ".shtml": true, ".xhtml": true, ".xht": true, ".htmlclay": true,
-	".xml": true, ".xsl": true, ".xslt": true, ".mathml": true, ".mml": true,
-	".rss": true, ".atom": true, ".rdf": true,
-	".js": true, ".mjs": true, ".cjs": true,
-	".ecma": true,
-}
+var refusedUploadExt = pagename.With(".htm", ".shtml", ".xhtml", ".xht",
+	".xml", ".xsl", ".xslt", ".mathml", ".mml",
+	".rss", ".atom", ".rdf",
+	".js", ".mjs", ".cjs", ".ecma")
 
 var documentMimeType = regexp.MustCompile(`^(?i)(text/html|application/xhtml\+xml|text/xml|application/xml|[a-z0-9.-]+/[a-z0-9.+-]*\+xml|text/mathml|text/javascript|application/javascript|application/x-javascript|application/ecmascript|text/ecmascript)$`)
 
@@ -108,9 +106,7 @@ func uncompressedExt(name string) string {
 	return ext
 }
 
-var documentExt = map[string]bool{
-	".htmlclay": true, ".html": true, ".htm": true, ".xhtml": true,
-}
+var documentExt = pagename.With(".htm", ".xhtml")
 
 // uploadError answers in the shape the spec's clients branch on: a `code` from
 // the §3 registry plus a human message. writeError's {ok,error} body is left

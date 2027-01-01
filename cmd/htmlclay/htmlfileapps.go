@@ -24,6 +24,7 @@ import (
 	"github.com/panphora/htmlclay/internal/confirm"
 	"github.com/panphora/htmlclay/internal/htmlfileapps"
 	"github.com/panphora/htmlclay/internal/htmlutil"
+	"github.com/panphora/htmlclay/internal/pagename"
 	"github.com/panphora/htmlclay/internal/platform"
 	"github.com/panphora/htmlclay/internal/server"
 	"github.com/panphora/htmlclay/internal/session"
@@ -1118,11 +1119,7 @@ func originOf(v tier.Verdict) string {
 
 // isHTMLFile reports whether path is a file Hyperclay Desktop opens as an HTML file.
 func isHTMLFile(path string) bool {
-	switch strings.ToLower(filepath.Ext(path)) {
-	case ".htmlclay", ".html":
-		return fileExists(path)
-	}
-	return false
+	return pagename.Is(path) && fileExists(path)
 }
 
 func (d *htmlFileAppsHost) launcherInfo(id, name string) htmlfileapps.LauncherInfo {

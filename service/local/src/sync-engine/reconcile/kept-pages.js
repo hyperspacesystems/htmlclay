@@ -9,15 +9,15 @@ const fs = require('fs').promises;
 const path = require('upath');
 const { keptTags, joinData, joinKept, asksClaude, pageOnly, readKept } = require('../../main/kept-data');
 const { calculateChecksum } = require('../utils');
+const { isPageName } = require('../../page-name');
 
-const PAGE = /\.(html|htmlclay)$/i;
 const noteOf = (engine, nodeId) => path.join(engine.metaDir, 'kept-pages', `${nodeId}.json`);
 
-const keepsData = async (engine, rel) => PAGE.test(rel) && Boolean(await readKept(engine.syncFolder, rel));
+const keepsData = async (engine, rel) => isPageName(rel) && Boolean(await readKept(engine.syncFolder, rel));
 
 /** Whether the data in these bytes is the last this computer knows. Then an entry that is missing in them was taken out. */
 const isKnownData = async (engine, rel, html) => {
-  const tags = PAGE.test(rel) ? keptTags(html) : '';
+  const tags = isPageName(rel) ? keptTags(html) : '';
   return tags !== '' && tags === await readKept(engine.syncFolder, rel);
 };
 
@@ -28,10 +28,10 @@ async function settleKept(engine, rel) {
 }
 
 /** A version somebody sent without the data: an older Hyperclay Desktop, or a server that does not join. */
-const cameWithoutData = async (engine, rel, html) => PAGE.test(rel) && !keptTags(html) && asksClaude(html) && Boolean(await readKept(engine.syncFolder, rel));
+const cameWithoutData = async (engine, rel, html) => isPageName(rel) && !keptTags(html) && asksClaude(html) && Boolean(await readKept(engine.syncFolder, rel));
 
 async function noteSynced(engine, nodeId, rel, html) {
-  if (!PAGE.test(rel) || !engine.metaDir) return;
+  if (!isPageName(rel) || !engine.metaDir) return;
   const tags = keptTags(String(html));
   const target = noteOf(engine, nodeId);
   if (!tags) return void await fs.rm(target, { force: true });

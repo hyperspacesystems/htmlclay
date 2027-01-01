@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"golang.org/x/sys/windows/registry"
+
+	"github.com/panphora/htmlclay/internal/pagename"
 )
 
 func setChoice(t *testing.T, path, id string) {
@@ -24,11 +26,13 @@ func setChoice(t *testing.T, path, id string) {
 // throwaway Windows runner.
 func TestStopOpeningClearsOurChoiceAndKeepsAnotherAppsOne(t *testing.T) {
 	if os.Getenv("CI") == "" {
-		t.Skip("changes this user's .htmlclay association; runs on CI only")
+		t.Skip("changes this user's file associations; runs on CI only")
 	}
 	t.Cleanup(func() {
-		for _, path := range htmlclayChoiceKeys {
-			_ = deleteTree(registry.CURRENT_USER, path)
+		for _, ending := range pagename.AppEndings {
+			for _, path := range choiceKeys(ending) {
+				_ = deleteTree(registry.CURRENT_USER, path)
+			}
 		}
 		_ = unregisterFileTypes()
 	})
@@ -41,20 +45,23 @@ func TestStopOpeningClearsOurChoiceAndKeepsAnotherAppsOne(t *testing.T) {
 	if !keyExists(capabilitiesPath + `\FileAssociations`) {
 		t.Fatal("registering did not list Hyperclay Desktop for Settings, Default apps")
 	}
-	setChoice(t, htmlclayChoiceKeys[1], progID)
-	setChoice(t, htmlclayChoiceKeys[0], "Another.App")
+	ours, theirs := choiceKeys(".hyperclay")[1], choiceKeys(".htmlclay")[0]
+	setChoice(t, ours, progID)
+	setChoice(t, theirs, "Another.App")
 
 	if err := stopOpening(); err != nil {
 		t.Fatalf("stopOpening: %v", err)
 	}
 
-	if keyExists(htmlclayChoiceKeys[1]) {
+	if keyExists(ours) {
 		t.Fatal("Stop opening left the choice that names Hyperclay Desktop")
 	}
-	if !keyExists(htmlclayChoiceKeys[0]) {
+	if !keyExists(theirs) {
 		t.Fatal("Stop opening deleted another app's choice; only Make default may")
 	}
-	if classDefaultIs(`.htmlclay`, progID) {
-		t.Fatal("Stop opening left Hyperclay Desktop as the class default")
+	for _, ending := range pagename.AppEndings {
+		if classDefaultIs(ending, progID) {
+			t.Fatalf("Stop opening left Hyperclay Desktop as the class default of %s", ending)
+		}
 	}
 }

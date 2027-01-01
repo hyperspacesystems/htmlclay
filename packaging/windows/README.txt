@@ -4,9 +4,9 @@ Hyperclay Desktop for Windows
 Unzip both files somewhere you will keep them, such as
 %LOCALAPPDATA%\Programs\Hyperclay Desktop, and run hyperclay.exe once.
 
-That first run registers .htmlclay files with Windows for your account only, so
-no administrator prompt appears. From then on, double-clicking a .htmlclay file
-opens it. Hyperclay Desktop adds itself to the "Open with" list for .html and .htm too,
+That first run registers .hyperclay and .htmlclay files with Windows for your
+account only, so no administrator prompt appears. From then on, double-clicking
+one opens it. Hyperclay Desktop adds itself to the "Open with" list for .html and .htm too,
 without taking those file types away from your browser.
 
 Every later launch checks the registration again, so moving hyperclay.exe to

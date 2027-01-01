@@ -27,7 +27,7 @@ struct TrustSheet: View {
 
     private var mainFolder: some View {
         KilnAlertBox(title: Strings.TrustSheet.mainTitle(sheet.name),
-                     message: Text(Strings.TrustSheet.mainStart(sheet.name)) + Text(Strings.TrustSheet.htmlclay).monospaced() + Text(Strings.TrustSheet.mainEnd)) {
+                     message: Text(Strings.TrustSheet.mainStart(sheet.name)) + Text(Strings.TrustSheet.endings).monospaced() + Text(Strings.TrustSheet.mainEnd)) {
             newAddressWarning
         } buttons: {
             Button(Strings.TrustSheet.chooseAnother) {
@@ -49,7 +49,7 @@ struct TrustSheet: View {
 
     private var confirm: some View {
         KilnAlertBox(title: Strings.TrustSheet.title(sheet.name),
-                     message: Text(Strings.TrustSheet.every) + Text(Strings.TrustSheet.htmlclay).monospaced() + Text(Strings.TrustSheet.fileIn) + Text(sheet.path).monospaced() + Text(Strings.TrustSheet.willSave) + Text(sheet.name).monospaced() + Text(Strings.TrustSheet.canChange)) {
+                     message: Text(Strings.TrustSheet.every) + Text(Strings.TrustSheet.endings).monospaced() + Text(Strings.TrustSheet.fileIn) + Text(sheet.path).monospaced() + Text(Strings.TrustSheet.willSave) + Text(sheet.name).monospaced() + Text(Strings.TrustSheet.canChange)) {
             if !sheet.insideNames.isEmpty {
                 KilnCard {
                     HStack(spacing: 11) {

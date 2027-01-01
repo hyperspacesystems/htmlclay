@@ -22,6 +22,7 @@ const { fileExists } = require('../file-operations');
 const { executeDecision } = require('./execute');
 const { putRootMarker, rootDirIdentity } = require('../root-marker');
 const { documentHostFor } = require('../local-boundary');
+const { isPageName } = require('../../page-name');
 
 const BIND_MARKER = 'bind-in-progress.json';
 const IDENTITY_FILE = 'identity.json';
@@ -33,7 +34,6 @@ const DISK_RESERVE = 50 * MIB;
 const DOWNLOAD_CONCURRENCY = 4;
 const SITE_UPLOAD_LIMIT = 5 * MIB;
 const READY_TIMEOUT_MS = 30_000;
-const SITE_PATTERN = /\.(html|htmlclay)$/i;
 
 const RANK = { folder: 0, site: 1, upload: 2 };
 
@@ -49,7 +49,7 @@ function sizeOf(node) {
 function isSite(node, rel) {
   if (node && node.type === 'site') return true;
   if (node && node.type === 'upload') return false;
-  return SITE_PATTERN.test(rel);
+  return isPageName(rel);
 }
 
 function rankOf(node) {

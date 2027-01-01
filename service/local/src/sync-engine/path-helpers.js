@@ -4,6 +4,7 @@
  */
 
 const path = require('upath');
+const { isPageName } = require('../page-name');
 
 function hasHiddenSegment(filePath) {
   return filePath.split('/').some(segment => segment.startsWith('.'));
@@ -13,7 +14,7 @@ function classifyPath(relativePath, eventType) {
   if (eventType === 'addDir' || eventType === 'unlinkDir') {
     return 'folder';
   }
-  if (/\.(html|htmlclay)$/i.test(relativePath)) {
+  if (isPageName(relativePath)) {
     return 'site';
   }
   return 'upload';

@@ -769,12 +769,12 @@ type AIEditTool struct {
 // false where the host does not own them (the Mac app reads and sets its own).
 type FileTypes struct {
 	Managed bool `json:"managed"`
-	// Default is "htmlclay" when Hyperclay Desktop opens .htmlclay files, "other" when
+	// Default is "htmlclay" when Hyperclay Desktop opens .hyperclay files, "other" when
 	// another app does, and "unknown" when the system cannot say.
 	Default string `json:"default"`
 	// HTMLOpenWith is Hyperclay Desktop being offered in Open With for .html files.
 	HTMLOpenWith bool `json:"htmlOpenWith"`
-	// Stopped is true after Stop opening .htmlclay files.
+	// Stopped is true after Stop opening .hyperclay files.
 	Stopped bool `json:"stopped"`
 }
 

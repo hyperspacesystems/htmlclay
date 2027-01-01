@@ -31,8 +31,8 @@ const { executeDecision } = require('./reconcile/execute');
 const { settleKept } = require('./reconcile/kept-pages');
 const { classifyError: classifySyncError, SESSION_KINDS } = require('./reconcile/classify-error');
 const nodeMap = require('./node-map');
+const { isPageName } = require('../page-name');
 
-const SITE_PATTERN = /\.(html|htmlclay)$/i;
 
 // The order one pass executes in (C3 §5.5): folders created, content, local
 // trashes, remote deletes, folders deleted. The folder pass runs its own plan
@@ -68,10 +68,23 @@ function dirOf(rel) {
 
 function typeFor(entry, rel) {
   if (entry && entry.type) return entry.type;
-  return SITE_PATTERN.test(rel) ? 'site' : 'upload';
+  return isPageName(rel) ? 'site' : 'upload';
 }
 
 module.exports = {
+  /**
+   * Which files on disk are pages: a file the server or the last sync knows keeps its kind, and
+   * only a new one gets its kind from its name. An attachment that has the ending of a page stays
+   * an attachment, so neither pass takes the other's file for a deleted one.
+   */
+  pageTest() {
+    const types = new Map();
+    const note = (rel, type) => { if (type === 'site' || type === 'upload') types.set(rel, type); };
+    for (const [, entry] of this.repo) note(entry.path, entry.type);
+    for (const node of this.serverNodesCache || []) note(relPathOf(node), node.type);
+    return (rel) => (types.has(rel) ? types.get(rel) === 'site' : isPageName(rel));
+  },
+
   /**
    * The remote view decide reads for a listed node: the etag (the server's etag
    * and its checksum are the same digest) plus the structural fields the
@@ -381,7 +394,7 @@ module.exports = {
       const allServerNodes = this.serverNodesCache;
       await this.markDeletedConflicts(allServerNodes || []);
 
-      const localFiles = await getLocalFiles(this.syncFolder, this.logger);
+      const localFiles = await getLocalFiles(this.syncFolder, this.logger, this.pageTest());
 
       // Snapshot the nodeIds we already knew about BEFORE anything is applied,
       // so a node this pass created or downloaded never reads as a local delete
@@ -679,7 +692,7 @@ module.exports = {
     try {
       const serverUploads = await this.fetchAndCacheServerUploads(30_000);
       const allServerNodes = this.serverNodesCache;
-      const localUploads = await getLocalUploads(this.syncFolder, this.logger);
+      const localUploads = await getLocalUploads(this.syncFolder, this.logger, this.pageTest());
 
       const knownNodeIdsAtStart = new Set([...this.repo].map(([nid]) => nid));
 

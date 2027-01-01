@@ -122,7 +122,7 @@ module.exports = {
       this.markDirty(normalizedPath);
       return;
     }
-    const type = classifyPath(normalizedPath, 'change');
+    const type = tracked.entry.type || classifyPath(normalizedPath, 'change');
     if (type === 'site') this._handleSiteChange(normalizedPath);
     else if (type === 'upload') this._handleUploadChange(normalizedPath);
   },

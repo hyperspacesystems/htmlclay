@@ -5,11 +5,11 @@ const { documentEtag } = require('../spec-wire');
 const { logicalBytes } = require('../page-state-store');
 const { safePath, refusal } = require('./commands');
 const { stripCopyBytes } = require('../copy-content');
+const { isPageName } = require('../../page-name');
 
 const SAVE_MAX_BYTES = 20 * 1024 * 1024;
 const UPLOAD_MAX_BYTES = 25 * 1024 * 1024;
 const FORWARDED_HEADERS = ['content-type', 'if-match', 'save-id', 'blockeditor-if-match', 'blockeditor-revision', 'accept'];
-const DOCUMENT_NAME = /\.html(?:clay)?$/i;
 
 function sendJson(res, status, value) {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store',
@@ -38,7 +38,7 @@ async function readJson(req, max = 1024 * 1024) {
 
 function documentPath(value) {
   const rel = safePath(value);
-  if (!/\.html(?:clay)?$/i.test(rel)) throw refusal('forbidden', 'Not an HTML document', 400);
+  if (!isPageName(rel)) throw refusal('forbidden', 'Not an HTML document', 400);
   return rel;
 }
 
@@ -155,7 +155,7 @@ async function handleWorkspaceRoute({ req, res, url, root, route, settings, sync
     const registry = getConsentRegistry(root.path);
     const folder = parent ? await resolveReadPath(registry, parent) : (await registry.ready(), registry.baseReal);
     if (!(await fs.stat(folder)).isDirectory()) throw refusal('missing', 'Folder is missing', 404);
-    const documents = (await fs.readdir(folder)).filter(name => /\.html(?:clay)?$/i.test(name)).sort();
+    const documents = (await fs.readdir(folder)).filter(name => isPageName(name)).sort();
     const document = documents.length ? `${parent ? `${parent}/` : ''}${documents[0]}` : null;
     if (document) await fileFor(root, document);
     const bytes = await readBytes(req, UPLOAD_MAX_BYTES + 1024 * 1024);
@@ -179,7 +179,7 @@ async function handleWorkspaceRoute({ req, res, url, root, route, settings, sync
     const stored = await fs.readFile(await fileFor(root, rel));
     // A downloaded document is a copy, so the copy-only analytics and promos go before it is
     // sent. Every other file is sent byte for byte, and the file on disk is only ever read.
-    const bytes = DOCUMENT_NAME.test(rel) ? stripCopyBytes(stored) : stored;
+    const bytes = isPageName(rel) ? stripCopyBytes(stored) : stored;
     res.writeHead(200, { 'Content-Type': 'application/octet-stream',
       'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(path.basename(rel))}`,
       'Content-Length': bytes.length, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });

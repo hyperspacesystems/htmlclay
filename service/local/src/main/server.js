@@ -55,6 +55,7 @@ const { createRootDocumentHost, canonicalForWrite, refuseOldFormat } = require('
 const { calculateChecksum } = require('../sync-engine/utils');
 const { writeContexts } = require('./write-contexts');
 const { normCanonical } = require('./local-authority');
+const { ENDINGS, PATTERN, isPageName, withoutEnding } = require('../page-name');
 
 const KIND_BY_ORIGIN = { save: 'browser-save', api: 'data-api' };
 
@@ -214,7 +215,7 @@ const LEGACY_ROOT = Object.freeze({ id: 'legacy', kind: 'personal', port: PORT }
 // `%`, `#` and non-ASCII, and must stay reachable locally even when its name
 // could never be a hosted site name.
 function validateAndResolvePath(name, baseDir) {
-  if (typeof name !== 'string' || !/\.(html|htmlclay)$/.test(name)) {
+  if (typeof name !== 'string' || !isPageName(name)) {
     return { error: 'Invalid file path' };
   }
 
@@ -352,11 +353,14 @@ function resolveResourceFromHref(href) {
   // Normalize so downstream liveSync keys (marks, broadcasts, subscriptions)
   // match the watcher's path.normalize(filename) output. Collapses `//`, `./`
   // and folds backslashes via upath.
-  const htmlMatch = pathname.match(/^(.*?\.html(?:clay)?)/);
+  const htmlMatch = pathname.match(PAGE_ROUTE);
   if (htmlMatch) return path.normalize(htmlMatch[1]);
 
   return path.normalize(pathname);
 }
+
+// The page a path names, and the client-side route behind it.
+const PAGE_ROUTE = new RegExp(`^(.*?[^/]\\.${PATTERN})(/.*)?$`);
 
 // ---------------------------------------------------------------- uploads (spec §9)
 
@@ -374,7 +378,7 @@ const UPLOAD_ACCESS = 'local';
 // lane below. A file with no extension or an unknown one is accepted: send types
 // it application/octet-stream, which a browser downloads.
 const UPLOAD_REFUSED_EXTENSIONS = new Set([
-  '.html', '.htm', '.shtml', '.xhtml', '.xht', '.htmlclay',
+  ...ENDINGS, '.htm', '.shtml', '.xhtml', '.xht',
   '.xml', '.xsl', '.xslt', '.mathml', '.mml', '.rss', '.atom', '.rdf',
   '.js', '.mjs', '.cjs', '.ecma',
 ]);
@@ -420,9 +424,10 @@ function splitUploadName(fileName) {
 // alphabet so the folder can sync: `My Board.v2.html` -> `assets-my-board-v2`.
 // An upload into a folder with no document (the workspace window) lands in that folder itself.
 const UPLOADS_FOLDER = 'uploads';
+const DOCUMENT_ENDING = new RegExp(`\\.(?:${PATTERN}|htm|xhtml)$`, 'i');
 
 function assetsFolderName(docRelPath) {
-  const stem = path.basename(docRelPath).replace(/\.(html?|htmlclay|xhtml)$/i, '');
+  const stem = path.basename(docRelPath).replace(DOCUMENT_ENDING, '');
   const slug = stem.toLowerCase()
     .replace(/[^a-z0-9_-]+/g, '-')
     .replace(/-{2,}/g, '-')
@@ -440,7 +445,7 @@ function strictSegment(segment) {
 // Still served by the static route, and still read by the zip export.
 function assetsDirFor(docRelPath) {
   const dir = path.dirname(docRelPath);
-  const stem = path.basename(docRelPath).replace(/\.(html?|htmlclay|xhtml)$/i, '');
+  const stem = path.basename(docRelPath).replace(DOCUMENT_ENDING, '');
   const folder = `assets-${stem}`;
   return dir === '.' || dir === '' ? folder : `${dir}/${folder}`;
 }
@@ -1110,7 +1115,7 @@ function boundedWriter(res, onDrop) {
 // The live lane serves documents. A resource that is not an HTML document has no
 // room to open, and a live subscription's proof is the same client id the data
 // lane uses.
-const LIVE_DOCUMENT_PATH = /\.(?:html|htmlclay)$/i;
+const API_DOCUMENT_PATH = new RegExp(`^/api/(.*[^/])\\.(${PATTERN})$`);
 const LIVE_CLIENT_ID = /^[A-Za-z0-9_-]{1,64}$/;
 
 // Presence's write half takes exactly two body shapes, and the two are two explicit
@@ -1455,7 +1460,7 @@ function createApp(ctxOrDir, devHooks = null, isKnownPath = null) {
       }
       if (url.origin !== origin) throw new PathError(403, 'Access denied');
       const name = resolveResourceFromHref(String(href));
-      if (!name || !LIVE_DOCUMENT_PATH.test(name)) throw new PathError(404, 'File not found');
+      if (!name || !isPageName(name)) throw new PathError(404, 'File not found');
 
       const logical = { rootId: ctx.root.id, logicalPath: name, origin };
       if (!fresh) {
@@ -1763,7 +1768,7 @@ function createApp(ctxOrDir, devHooks = null, isKnownPath = null) {
 
     function plainDataName(req) {
       const requestedPath = req.path.replace(/^\//, '');
-      const htmlMatch = requestedPath.match(/^(.*?\.html(?:clay)?)(\/.*)?$/);
+      const htmlMatch = requestedPath.match(PAGE_ROUTE);
       return htmlMatch ? htmlMatch[1] : (req.path === '/' ? 'index.html' : null);
     }
 
@@ -2672,7 +2677,7 @@ function createApp(ctxOrDir, devHooks = null, isKnownPath = null) {
               // The conditional read of the page state stored for these exact bytes, so a
               // crash recovery can prove a checkpoint covers its journaled edits.
               blockeditorState: { href: '/_/blockeditor-state' },
-              ...(/\.(?:html|htmlclay)$/i.test(name) ? { dataGuard: { href: '/_/data-loss' } } : {})
+              ...(isPageName(name) ? { dataGuard: { href: '/_/data-loss' } } : {})
             };
             // §6: the id of the save that produced exactly these bytes, when this
             // host can still prove the pairing. This is the surface a client asks
@@ -3072,15 +3077,15 @@ function createApp(ctxOrDir, devHooks = null, isKnownPath = null) {
     // Each route answers ONLY through the `/_/` marker, so a user folder actually
     // named `versions` keeps serving normally, and `restore` is covered by the
     // Origin and Sec-Fetch-Site guard on unsafe methods above.
-    const DOC_TAIL = /^(.+\.(?:html|htmlclay))$/i;
-    const DOC_AND_VERSION = /^(.+\.(?:html|htmlclay))\/([^/]+)$/i;
+    const DOC_TAIL = new RegExp(`^(.*[^/]\\.${PATTERN})$`, 'i');
+    const DOC_AND_VERSION = new RegExp(`^(.*[^/]\\.${PATTERN})/([^/]+)$`, 'i');
 
     // The document's versions directory. The name is the document's path under the
     // folder without its extension, which is what the save path backs up under.
     const versionsDirFor = (rel) =>
-      path.join(baseDir, VERSIONS_DIR, rel.replace(/\.(html|htmlclay)$/i, ''));
+      path.join(baseDir, VERSIONS_DIR, withoutEnding(rel));
     const recoveredDirFor = (rel) =>
-      path.join(baseDir, RECOVERED_DIR, rel.replace(/\.(html|htmlclay)$/i, ''));
+      path.join(baseDir, RECOVERED_DIR, withoutEnding(rel));
     const recoveredName = (name) => name.startsWith('recovered-');
     const storedVersionName = (name) => recoveredName(name) ? name.slice('recovered-'.length) : name;
 
@@ -3490,7 +3495,7 @@ function createApp(ctxOrDir, devHooks = null, isKnownPath = null) {
       }
     }
 
-    app.get(/^\/api\/(.+)\.(html|htmlclay)$/, async (req, res, next) => {
+    app.get(API_DOCUMENT_PATH, async (req, res, next) => {
       if (!req.originalUrl.startsWith('/_/api/')) return next();
       let name;
       let sourcePath;
@@ -3743,7 +3748,7 @@ function createApp(ctxOrDir, devHooks = null, isKnownPath = null) {
     }
 
     app.post(
-      /^\/api\/(.+)\.(html|htmlclay)$/,
+      API_DOCUMENT_PATH,
       (req, res, next) => (req.originalUrl.startsWith('/_/api/') ? next() : next('route')),
       apiWriteBody,
       (req, res) => handleApiWrite(req, res, `${req.params[0]}.${req.params[1]}`)
@@ -3830,7 +3835,7 @@ function createApp(ctxOrDir, devHooks = null, isKnownPath = null) {
     }
 
     // Static file serving with SPA routing support
-    // URLs with .html/.htmlclay extension: everything after the extension is a SPA route
+    // URLs that name a page: everything after its ending is a SPA route
     // e.g. /blog/app.htmlclay/dashboard → serves blog/app.htmlclay, SPA route: /dashboard
     app.use(async (req, res, next) => {
       try {
@@ -3864,8 +3869,8 @@ function createApp(ctxOrDir, devHooks = null, isKnownPath = null) {
 
         const requestedPath = urlPath.substring(1);
 
-        // Check if URL contains an .html or .htmlclay segment (SPA-aware routing)
-        const htmlMatch = requestedPath.match(/^(.*?\.html(?:clay)?)(\/.*)?$/);
+        // Check if URL contains a page's name (SPA-aware routing)
+        const htmlMatch = requestedPath.match(PAGE_ROUTE);
 
         // Phases 2 + 3, resolved once for both branches below. A read error now
         // reaches the error handler with its real status instead of being
@@ -4020,7 +4025,7 @@ async function serveDirListing(res, dirPath, baseDir) {
         displayName: addWordBreaks(escapeHtml(entry.name)),
         path: displayPath ? `${displayPath}/${entry.name}` : entry.name,
         url: encodePathSegments(displayPath ? `${displayPath}/${entry.name}` : entry.name),
-        isHtml: entry.name.endsWith('.html') || entry.name.endsWith('.htmlclay')
+        isHtml: isPageName(entry.name)
       }));
 
     // Build breadcrumbs array

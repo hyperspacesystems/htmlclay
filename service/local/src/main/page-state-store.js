@@ -7,6 +7,7 @@ const rooms = () => require('@panphora/clayjs/server/rooms');
 const { PAGE_STATE_DIR } = require('./utils/artifact-paths');
 const { atomicWriteFile } = require('./utils/write-queue');
 const { reader } = require('./document-reader');
+const { isPageName, otherNames, withoutEnding } = require('../page-name');
 
 async function exists(target) {
   try {
@@ -27,8 +28,6 @@ async function readerHas(target) {
   }
 }
 
-const PAGE_EXTENSION = /\.(html|htmlclay)$/i;
-
 function pageStatePath(baseDir, name) {
   const abs = path.resolve(path.join(baseDir, PAGE_STATE_DIR, name + '.json'));
   const root = path.resolve(baseDir, PAGE_STATE_DIR);
@@ -38,7 +37,7 @@ function pageStatePath(baseDir, name) {
 
 // The name a sidecar carried before names kept their extension: notes.html shared notes.json.
 function legacyPageStatePath(baseDir, name) {
-  const abs = path.resolve(path.join(baseDir, PAGE_STATE_DIR, name.replace(PAGE_EXTENSION, '') + '.json'));
+  const abs = path.resolve(path.join(baseDir, PAGE_STATE_DIR, withoutEnding(name) + '.json'));
   const root = path.resolve(baseDir, PAGE_STATE_DIR);
   if (!abs.startsWith(root + path.sep)) throw new Error('Page state path escapes base directory');
   return abs;
@@ -76,13 +75,13 @@ function pick(state, rev) {
   return { v: 1, rev: state.rev, tag: state.tag };
 }
 
-// An old-format sidecar is adopted once, and only when the other extension's document
-// is not also beside it: two documents sharing one record would merge into each other.
+// An old-format sidecar is adopted once, and only when no document with another ending
+// is also beside it: two documents sharing one record would merge into each other.
 async function adoptLegacyPageState(baseDir, name) {
-  const extension = name.match(PAGE_EXTENSION);
-  if (!extension) return null;
-  const other = name.slice(0, -extension[0].length) + (extension[0].toLowerCase() === '.html' ? '.htmlclay' : '.html');
-  if (await readerHas(path.join(baseDir, other))) return null;
+  if (!isPageName(name)) return null;
+  for (const other of otherNames(name)) {
+    if (await readerHas(path.join(baseDir, other))) return null;
+  }
   const legacy = legacyPageStatePath(baseDir, name);
   let text;
   try {

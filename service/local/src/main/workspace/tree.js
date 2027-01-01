@@ -1,8 +1,8 @@
 const fs = require('fs').promises;
 const path = require('upath');
+const { isPageName } = require('../../page-name');
 
 const PAGE_LIMIT = 50;
-const DOCUMENT = /\.(?:html|htmlclay)$/i;
 const HIDDEN = new Set(['node_modules', 'sites-versions', 'tailwindcss', '.trash', '.hyperclay']);
 const collator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
 
@@ -19,7 +19,7 @@ function visible(rel) {
 function entryOf(rel, isFolder, size, mtimeMs) {
   const name = rel.slice(rel.lastIndexOf('/') + 1);
   return {
-    path: rel, kind: isFolder ? 'folder' : DOCUMENT.test(name) ? 'document' : 'upload', name,
+    path: rel, kind: isFolder ? 'folder' : isPageName(name) ? 'document' : 'upload', name,
     updatedAt: new Date(Math.floor(mtimeMs)).toISOString(),
     size: isFolder ? null : size, etag: null, replication: 'local-only', nodeId: null,
   };

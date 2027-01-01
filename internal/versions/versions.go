@@ -56,6 +56,7 @@ import (
 	"time"
 
 	"github.com/panphora/htmlclay/internal/htmlutil"
+	"github.com/panphora/htmlclay/internal/pagename"
 )
 
 const (
@@ -106,12 +107,12 @@ func IsCanonicalUUID(id string) bool {
 
 // Key returns the logical history key for a file.
 //
-// A .htmlclay file keys by its htmlclayid, but only after that id validates as a
+// A file with one of the app's own endings keys by its htmlclayid, but only after that id validates as a
 // canonical UUID. A plain .html file never receives an injected id, so it keys by
 // a hash of its absolute path. That key does not survive a move; the same
-// fallback applies to a .htmlclay file carrying an invalid id.
+// fallback applies to one of them carrying an invalid id.
 func Key(absPath string, data []byte) string {
-	if strings.EqualFold(filepath.Ext(absPath), ".htmlclay") {
+	if pagename.IsApp(absPath) {
 		if id := htmlutil.ReadHTMLClayID(data); IsCanonicalUUID(id) {
 			return "id:" + strings.ToLower(id)
 		}

@@ -86,7 +86,7 @@ public enum Strings {
         public static let moreTitle = "Local sites and folder sync"
         public static let openDashboard = "Open Dashboard"
         // copy: the welcome screen's secondary button, left of Open Dashboard (David's wording, 2026-12-05)
-        public static let openFile = "Open an .htmlclay file"
+        public static let openFile = "Open a .hyperclay file"
         public static let allSet = "I'm all set"
         public static let openSettings = "Open Settings"
         public static let menuBarHint = "Hyperclay Desktop stays in your menu bar:"
@@ -119,7 +119,7 @@ public enum Strings {
         public static let dangerOnConfirm = "Turn On"
         public static let dangerOnNotice = "HTML file apps from somewhere else act as yours until you turn this off."
         // COPY:C27.picker
-        public static let installPickerMessage = "Choose an HTML file (.htmlclay or .html) to install as its own app"
+        public static let installPickerMessage = "Choose an HTML file (.hyperclay, .htmlclay or .html) to install as its own app"
         public static let installedTitle = "Installed apps"
         public static let empty = "Open an HTML file and choose Install as app… in its menu to add it here."
         public static let missingBadge = "HTML file missing"
@@ -681,7 +681,7 @@ public enum Strings {
         public static let open = "Open"
         public static let welcome = "Welcome window"
         public static let showAgain = "Show again"
-        public static let documentsLine = ".htmlclay files open in your default browser."
+        public static let documentsLine = ".hyperclay files open in your default browser."
     }
     public enum YourName {
         public static let heading = "Your name"
@@ -695,26 +695,26 @@ public enum Strings {
         public static let wouldChange = "Build 1: this would open your Hyperclay profile."
     }
     public enum Files {
-        public static let title = ".htmlclay files"
-        public static let switchTitle = "Open .htmlclay files in Hyperclay Desktop"
+        public static let title = ".hyperclay files"
+        public static let switchTitle = "Open .hyperclay files in Hyperclay Desktop"
         public static let headline = "Single files that save their own changes"
-        public static let lead = "Double-click any .htmlclay file in Finder. It opens in your default browser, and every edit saves right back into that same file on your Mac."
-        public static let opensTitle = "Hyperclay Desktop opens .htmlclay files"
-        public static let opensSub = "Double-click any .htmlclay file to open it in your browser and save changes back to disk."
+        public static let lead = "Double-click any .hyperclay or .htmlclay file in Finder. It opens in your default browser, and every edit saves right back into that same file on your Mac."
+        public static let opensTitle = "Hyperclay Desktop opens .hyperclay files"
+        public static let opensSub = "Double-click any .hyperclay or .htmlclay file to open it in your browser and save changes back to disk."
         public static let defaultPill = "Default"
-        public static let otherTitle = "Another app opens .htmlclay files"
-        public static let otherUnknownSub = "Hyperclay Desktop is not currently the default app for .htmlclay files."
+        public static let otherTitle = "Another app opens .hyperclay files"
+        public static let otherUnknownSub = "Hyperclay Desktop is not currently the default app for .hyperclay files."
         public static let makeDefault = "Make Hyperclay Desktop the default"
         public static let openWithTitle = "Show Hyperclay Desktop in Open With for .html files"
         public static let openWithSub = "Right-click any regular .html file in Finder and choose Open With to edit and save it in Hyperclay Desktop. Your default app for .html files stays the same."
         public static let openWithMac = "macOS always includes Hyperclay Desktop in Open With for .html files while Hyperclay Desktop is installed on your Mac."
         public static let openWithTip = "Tip: Right-click any regular .html file in Finder and choose Open With › Hyperclay Desktop."
-        public static let stopTitle = "Stop opening .htmlclay files"
-        public static let stopSubOn = "Turns off double-click opening in Finder so macOS hands .htmlclay files to another app."
-        public static let stopSubOff = "Hyperclay Desktop is not currently set to open .htmlclay files."
+        public static let stopTitle = "Stop opening .hyperclay files"
+        public static let stopSubOn = "Turns off double-click opening in Finder so macOS hands .hyperclay files to another app."
+        public static let stopSubOff = "Hyperclay Desktop is not currently set to open .hyperclay files."
         public static let turnOff = "Turn off…"
-        public static let stopConfirmTitle = "Stop opening .htmlclay files with Hyperclay Desktop?"
-        public static let stopConfirmBody = "Double-clicking a .htmlclay file in Finder will no longer open it in Hyperclay Desktop. Your files do not change, and you can make Hyperclay Desktop the default again here anytime."
+        public static let stopConfirmTitle = "Stop opening .hyperclay files with Hyperclay Desktop?"
+        public static let stopConfirmBody = "Double-clicking a .hyperclay file in Finder will no longer open it in Hyperclay Desktop. Your files do not change, and you can make Hyperclay Desktop the default again here anytime."
         public static let stopConfirm = "Stop opening"
         public static let cancel = "Cancel"
         public static func otherSub(_ app: String) -> String {
@@ -817,13 +817,13 @@ public enum Strings {
         public static let logs = "Logs"
         public static let showAppLog = "Show app log"
         public static let showSyncLog = "Show sync log"
-        public static let stopOpening = "Stop opening .htmlclay files with Hyperclay Desktop"
+        public static let stopOpening = "Stop opening .hyperclay files with Hyperclay Desktop"
         public static let remove = "Remove…"
         public static let wouldShowVersions = "Build 1: this would show the versions folder in Finder."
         public static let wouldShowUploads = "Build 1: this would show the uploads folder in Finder."
         public static let wouldShowAppLog = "Build 1: this would open the app log."
         public static let wouldShowSyncLog = "Build 1: this would open the sync log."
-        public static let wouldRemoveFileType = "Build 1: this would ask before Hyperclay Desktop stops opening .htmlclay files."
+        public static let wouldRemoveFileType = "Build 1: this would ask before Hyperclay Desktop stops opening .hyperclay files."
     }
     public enum Offline {
         public static let title = "Works offline"
@@ -1200,7 +1200,7 @@ public enum Strings {
         public static let add = "Add Folder"
     }
     public enum TrustSheet {
-        public static let htmlclay = ".htmlclay"
+        public static let endings = ".hyperclay or .htmlclay"
         public static func mainTitle(_ name: String) -> String { "Trust all of \(name)?" }
         public static func mainStart(_ name: String) -> String { "\(name) is one of your main personal folders. Every " }
         public static let mainEnd = " file in it could change every other one. Most people want a single project folder instead."
@@ -1227,7 +1227,7 @@ public enum Strings {
         public static let dashboardMissing = "Build 1: the dashboard page is missing from this build."
         public static let menuTitle = "Preview"
         public static let pretend = "Pretend I am"
-        public static let wouldOpenFile = "Build 1: this would ask you to choose a .htmlclay file."
+        public static let wouldOpenFile = "Build 1: this would ask you to choose a .hyperclay file."
         public static let wouldInstallApp = "Build 1: this would ask you to choose an HTML file to install."
         public static let showRequest = "Show a request"
         public static func requestKind(_ kind: ProgramRequest.Kind) -> String {

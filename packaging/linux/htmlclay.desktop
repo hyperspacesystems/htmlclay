@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=Hyperclay Desktop
-Comment=Edit .htmlclay files
+Comment=Edit .hyperclay and .htmlclay files
 Exec=hyperclay %f
 Icon=htmlclay
 Terminal=false

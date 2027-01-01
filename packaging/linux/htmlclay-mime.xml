@@ -5,8 +5,9 @@
     <!-- The type's own icon is looked up as application-x-htmlclay, which
          install-icon.sh puts under icons/hicolor/*/mimetypes/. This is what a
          desktop falls back to when it has no theme icon by that name: an HTML
-         document, which is exactly what a .htmlclay file is. -->
+         document, which is exactly what these files are. -->
     <generic-icon name="text-html"/>
+    <glob pattern="*.hyperclay"/>
     <glob pattern="*.htmlclay"/>
   </mime-type>
 </mime-info>

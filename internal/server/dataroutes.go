@@ -6,12 +6,12 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
-	"path/filepath"
 	"strings"
 
 	"github.com/panphora/htmlclay/internal/dataapi"
 	"github.com/panphora/htmlclay/internal/gridcodec"
 	"github.com/panphora/htmlclay/internal/htmlutil"
+	"github.com/panphora/htmlclay/internal/pagename"
 	"github.com/panphora/htmlclay/internal/specwire"
 )
 
@@ -70,14 +70,13 @@ type dataError struct {
 	Example string `json:"example,omitempty"`
 }
 
+// unsupportedFileMessage answers a data API call on any other kind of file.
+const unsupportedFileMessage = "Only HTML files (.html, .hyperclay, .htmlclay) publish a data API."
+
 // isExtractable is a LEXICAL test on the request path, decided before any filesystem access, so it
 // can never reveal whether a file exists.
 func isExtractable(relPath string) bool {
-	switch strings.ToLower(filepath.Ext(relPath)) {
-	case ".html", ".htmlclay":
-		return true
-	}
-	return false
+	return pagename.Is(relPath)
 }
 
 // dataModeForQuery classifies a plain GET as a ?data= request or not. It answers the request itself
@@ -170,7 +169,7 @@ func (s *Server) handleDataAPI(w http.ResponseWriter, r *http.Request) {
 	if strings.Trim(rawPath, "/") == "" {
 		writeDataError(w, http.StatusBadRequest, dataError{
 			Error:   "Missing path",
-			Message: "Request a file, for example /_/api/notes.htmlclay.",
+			Message: "Request a file, for example /_/api/notes.hyperclay.",
 		})
 		return
 	}
@@ -178,7 +177,7 @@ func (s *Server) handleDataAPI(w http.ResponseWriter, r *http.Request) {
 		// Lexical, decided before any filesystem access, so this cannot be an existence oracle.
 		writeDataError(w, http.StatusNotFound, dataError{
 			Error:   "Unsupported file type",
-			Message: "Only .html and .htmlclay files publish a data API.",
+			Message: unsupportedFileMessage,
 		})
 		return
 	}

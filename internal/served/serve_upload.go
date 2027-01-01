@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"github.com/panphora/htmlclay/internal/pagename"
 	"github.com/panphora/htmlclay/internal/platform"
 	"io"
 	"log"
@@ -36,7 +37,7 @@ var uploadCodes = map[int]string{
 }
 
 var (
-	uploadPageExtension = regexp.MustCompile(`(?i)\.(html?|htmlclay|xhtml)$`)
+	uploadPageExtension = regexp.MustCompile(`(?i)\.(?:htm|xhtml|` + pagename.Pattern + `)$`)
 	uploadSlugChars     = regexp.MustCompile(`[^a-z0-9_-]+`)
 	uploadSlugDashes    = regexp.MustCompile(`-{2,}`)
 	uploadUnsafeChars   = regexp.MustCompile("[<>:\"|?*\x01-\x1f]")

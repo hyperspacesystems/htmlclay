@@ -16,6 +16,7 @@ import (
 	"github.com/panphora/htmlclay/internal/config"
 	"github.com/panphora/htmlclay/internal/folderlock"
 	"github.com/panphora/htmlclay/internal/localimport"
+	"github.com/panphora/htmlclay/internal/pagename"
 	"github.com/panphora/htmlclay/internal/platform"
 	"github.com/panphora/htmlclay/internal/server"
 )
@@ -611,9 +612,7 @@ func (a *app) localPortTarget(folderID string, r *http.Request) (string, bool) {
 			return "", false
 		}
 	}
-	switch strings.ToLower(filepath.Ext(rel)) {
-	case "", ".html", ".htm", ".htmlclay":
-	default:
+	if filepath.Ext(rel) != "" && !pagename.IsHTML(rel) {
 		return "", false
 	}
 	folder, ok := a.rt.cfg.ServedFolderByID(folderID)

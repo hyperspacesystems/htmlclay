@@ -21,6 +21,7 @@ import (
 	"github.com/panphora/htmlclay/internal/config"
 	"github.com/panphora/htmlclay/internal/pagecall"
 	"github.com/panphora/htmlclay/internal/pagegate"
+	"github.com/panphora/htmlclay/internal/pagename"
 	"github.com/panphora/htmlclay/internal/pathrel"
 	"github.com/panphora/htmlclay/internal/remotesend"
 	"github.com/panphora/htmlclay/internal/served"
@@ -596,11 +597,7 @@ func remoteSendPath(root, rel string) (string, bool) {
 }
 
 func isHTMLName(name string) bool {
-	switch strings.ToLower(filepath.Ext(name)) {
-	case ".html", ".htmlclay":
-		return true
-	}
-	return false
+	return pagename.Is(name)
 }
 
 // remoteSendFolderOn reports whether a folder switched on for Send from

@@ -16,6 +16,7 @@ import (
 	"github.com/panphora/htmlclay/internal/aiedit"
 	"github.com/panphora/htmlclay/internal/appcore"
 	"github.com/panphora/htmlclay/internal/codeset"
+	"github.com/panphora/htmlclay/internal/pagename"
 	"github.com/panphora/htmlclay/internal/recents"
 	"github.com/panphora/htmlclay/internal/server"
 	"github.com/panphora/htmlclay/internal/session"
@@ -277,7 +278,7 @@ func pinNewAppScripts(ctx context.Context, doc []byte) []byte {
 // saveNewApp writes the new file to a free name in dir and records it as the
 // person's own, because Hyperclay Desktop wrote it for them.
 func (a *app) saveNewApp(doc []byte, dir string) (string, error) {
-	path, err := createFreeDocument(dir, numberedName(newAppSlug(documentTitle(doc)), "-", ".htmlclay"), doc)
+	path, err := createFreeDocument(dir, numberedName(newAppSlug(documentTitle(doc)), "-", pagename.New), doc)
 	if err != nil {
 		return "", err
 	}

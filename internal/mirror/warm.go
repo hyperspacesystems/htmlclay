@@ -15,6 +15,8 @@ import (
 	"time"
 
 	"golang.org/x/net/html"
+
+	"github.com/panphora/htmlclay/internal/pagename"
 )
 
 const (
@@ -249,11 +251,7 @@ func skippedWhileWarming(name string) bool {
 }
 
 func warmable(name string) bool {
-	switch strings.ToLower(filepath.Ext(name)) {
-	case ".html", ".htm", ".htmlclay":
-		return true
-	}
-	return false
+	return pagename.IsHTML(name)
 }
 
 // warmFile fetches the static references of the HTML file at path. A file that changed

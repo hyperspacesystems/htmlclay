@@ -14,6 +14,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/panphora/htmlclay/internal/pagename"
 )
 
 // canonicalKey carries the canonical path Go resolved for a forwarded data API
@@ -204,7 +206,7 @@ func (s *rootServer) forwardsToService(r *http.Request, urlPath string, marked b
 
 // framedDocument is a path that names a document, as Local's catch-all route
 // matches one (an .html or .htmlclay segment, then anything).
-var framedDocument = regexp.MustCompile(`(?i)^/.*?\.html(?:clay)?(?:/.*)?$`)
+var framedDocument = regexp.MustCompile(`(?i)^/.*?[^/]\.` + pagename.Pattern + `(?:/.*)?$`)
 
 // workspaceFramed reports a document load the workspace made for its frame:
 // Local's own code in the service checks the id and adds the workspace bridge.

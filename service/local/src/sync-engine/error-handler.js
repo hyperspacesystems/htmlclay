@@ -3,6 +3,7 @@
  */
 
 const { ERROR_PRIORITY, ERROR_TYPES } = require('./constants');
+const { withoutEnding } = require('../page-name');
 
 /**
  * Classify error and determine priority and type
@@ -28,7 +29,7 @@ function classifyError(error, context = {}) {
     priority = ERROR_PRIORITY.CRITICAL;
     errorType = ERROR_TYPES.NAME_CONFLICT;
     if (filename) {
-      const baseName = filename.split('/').pop().replace('.html', '');
+      const baseName = withoutEnding(filename.split('/').pop());
       userMessage = `The name "${baseName}" is taken. Rename your local file to sync.`;
     } else {
       userMessage = 'This name is taken. Rename your local file to sync.';
@@ -60,7 +61,7 @@ function classifyError(error, context = {}) {
   else if (errorMsg.includes(' is reserved')) {
     priority = ERROR_PRIORITY.HIGH;
     errorType = ERROR_TYPES.NAME_CONFLICT;
-    const siteName = filename ? filename.replace(/\.html$/i, '') : 'This name';
+    const siteName = filename ? withoutEnding(filename) : 'This name';
     userMessage = `"${siteName}" is a reserved name. Rename to sync.`;
   }
 

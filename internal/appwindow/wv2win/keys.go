@@ -16,6 +16,7 @@ import (
 
 	"github.com/panphora/htmlclay/internal/appwindow/winapi"
 	"github.com/panphora/htmlclay/internal/htmlfileapps"
+	"github.com/panphora/htmlclay/internal/pagename"
 )
 
 // RegisterHotKey modifiers.
@@ -363,7 +364,7 @@ func EncodeUTF16Fixed(dst []uint16, text string) {
 func FormatFileDialogSpec(kind string, extensions []string) (pattern, defaultExt string) {
 	list := extensions
 	if kind == "html" && len(list) == 0 {
-		list = []string{"htmlclay", "html", "htm"}
+		list = pagename.Choosable()
 	}
 	var patterns []string
 	seen := map[string]bool{}

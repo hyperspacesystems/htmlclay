@@ -122,7 +122,7 @@ func (a *app) recycleOlderPrograms(exe string) {
 }
 
 // olderPrograms are the copies with the old name that this program replaces: the
-// one .htmlclay files open with, one in the same folder, and the one install.ps1
+// one .hyperclay files open with, one in the same folder, and the one install.ps1
 // made. A program that is newer, or not ours, stays.
 func olderPrograms(exe string) []string {
 	const name = ownfile.OldProgram + ".exe"

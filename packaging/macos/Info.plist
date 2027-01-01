@@ -45,6 +45,7 @@
             <string>Clay HTML File</string>
             <key>CFBundleTypeExtensions</key>
             <array>
+                <string>hyperclay</string>
                 <string>htmlclay</string>
             </array>
             <key>CFBundleTypeRole</key>

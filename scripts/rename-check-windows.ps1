@@ -36,6 +36,7 @@ $Links = @{
   'taskbar pin' = "$env:APPDATA\Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar\HTML Clay.lnk"
 }
 $Document = "$env:USERPROFILE\Documents\rename-check.htmlclay"
+$NewDocument = [IO.Path]::ChangeExtension($Document, 'hyperclay')
 $New = switch ($Case) {
   'over' { $OldExe }
   'beside' { "$env:USERPROFILE\Tools\hyperclay.exe" }
@@ -67,10 +68,10 @@ function Set-UserPath([string]$Value) { New-ItemProperty -Path 'HKCU:\Environmen
 function Remove-All {
   Running | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
   Wait-For { @(Running).Count -eq 0 } 15 | Out-Null
-  $gone = @("$Programs\HTMLClay", "$Programs\Hyperclay Desktop", $Config, "$env:USERPROFILE\Tools", $Document) + $Links.Values
+  $gone = @("$Programs\HTMLClay", "$Programs\Hyperclay Desktop", $Config, "$env:USERPROFILE\Tools", $Document, $NewDocument) + $Links.Values
   if ($Case -in 'zip', 'downloads') { $gone += Split-Path -Parent $New }
   foreach ($path in $gone) { if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Recurse -Force } }
-  foreach ($key in "$Classes\HTMLClay.Document", "$Classes\.htmlclay") { if (Test-Path $key) { Remove-Item $key -Recurse -Force } }
+  foreach ($key in "$Classes\HTMLClay.Document", "$Classes\.htmlclay", "$Classes\.hyperclay") { if (Test-Path $key) { Remove-Item $key -Recurse -Force } }
   Remove-ItemProperty -Path $RunKey -Name HTMLClay -ErrorAction SilentlyContinue
   Set-UserPath (@((User-Path) -split ';' | Where-Object { $_ -and $_ -notmatch 'Programs\\(HTMLClay|Hyperclay Desktop)' }) -join ';')
 }
@@ -137,6 +138,9 @@ try {
   Check (Wait-For { (Get-ItemProperty "$Classes\HTMLClay.Document\shell\open\command").'(default)' -like "*$Want*" } 20) 'files open with it'
   Start-Process $Document
   Check (Wait-For { Select-String -LiteralPath $Log -SimpleMatch 'Serving rename-check.htmlclay at http' -Quiet } 30) 'a double-clicked file opens'
+  Copy-Item -LiteralPath $Document $NewDocument
+  Start-Process $NewDocument
+  Check (Wait-For { Select-String -LiteralPath $Log -SimpleMatch 'Serving rename-check.hyperclay at http' -Quiet } 30) 'a double-clicked .hyperclay file opens'
   Check (@(Running).Count -eq 1) 'still one program runs'
 
   # The next start, as after a log out: the login entry's own command.
