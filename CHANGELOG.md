@@ -13,6 +13,7 @@ HTML Clay is now called Hyperclay Desktop. The app updates itself, restarts once
 - When a disk or server inside a synced folder is not connected, the folder says so in the Hyperclay Desktop dashboard and in Sync settings on a Mac. Its files stay on hyperclay.com.
 - When a reconnected disk is missing files, Hyperclay Desktop asks in Needs you on the dashboard whether to "Restore here" or "Delete everywhere". Nothing is deleted or downloaded until you answer.
 - You can serve a folder inside a trusted folder to give it a web address of its own on your computer. The files around it stay in the trusted folder.
+- Connect Hyperclay Desktop to your own Hyperclay server: type its address in Connect, or run `hyperclay sync connect <username> --server <address>`.
 
 ### Changed
 - Apps you make or download now end in `.hyperclay`. Existing `.htmlclay` files still open, save, sync and keep their history the same way, so you do not need to rename anything.
@@ -40,6 +41,7 @@ HTML Clay is now called Hyperclay Desktop. The app updates itself, restarts once
 - When an update cannot restart Hyperclay Desktop, it accepts saves again after 75 seconds instead of refusing every save until you reopen it.
 - Quitting Hyperclay Desktop with the dashboard open no longer takes three seconds longer.
 - The number of HTML files shown for a served folder no longer counts files in folders that Hyperclay Desktop ignores, such as `node_modules`, and no longer stops at 20,000.
+- A synced folder that you remove from Hyperclay Desktop can be set up again.
 
 ## [2.4.0] - 2026-12-25
 
