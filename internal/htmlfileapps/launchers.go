@@ -7,8 +7,8 @@ import (
 )
 
 // LaunchersIn lists the launchers directly in folder whose install id is id,
-// whatever the person renamed them to: Start menu shortcuts on Windows and
-// desktop files on Linux. A folder that is gone lists none.
+// whatever the person renamed them to: app bundles on a Mac, Start menu
+// shortcuts on Windows and desktop files on Linux. A folder that is gone lists none.
 func LaunchersIn(folder, id string) []string {
 	if folder == "" || !ValidID(id) {
 		return nil
@@ -21,10 +21,14 @@ func LaunchersIn(folder, id string) []string {
 	for _, e := range entries {
 		switch strings.ToLower(filepath.Ext(e.Name())) {
 		case ".lnk", ".desktop":
+			if !e.Type().IsRegular() {
+				continue
+			}
+		case ".app":
+			if !e.IsDir() {
+				continue
+			}
 		default:
-			continue
-		}
-		if !e.Type().IsRegular() {
 			continue
 		}
 		if p := filepath.Join(folder, e.Name()); InstallIDOf(p) == id {

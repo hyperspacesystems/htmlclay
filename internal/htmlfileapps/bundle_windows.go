@@ -3,7 +3,6 @@
 package htmlfileapps
 
 import (
-	"errors"
 	"fmt"
 	"net"
 	"os"
@@ -68,24 +67,6 @@ func pidlBytes(path string) []byte {
 // AppsFolder is where shortcuts go on Windows: the Start Menu's Programs folder.
 func AppsFolder(home string) string { return WindowsAppsFolder(home) }
 
-// freeLNKPath is the first free shortcut name in folder: baseName, then
-// "baseName 2", "baseName 3" and so on. A rename that changes only letter case
-// builds a second shortcut because NTFS still holds the first one; the host
-// moves it onto the wanted name once the old one is gone.
-func freeLNKPath(folder, baseName string) (string, error) {
-	for n := 1; n < 1000; n++ {
-		label := baseName
-		if n > 1 {
-			label = fmt.Sprintf("%s %d", baseName, n)
-		}
-		path := filepath.Join(folder, label+".lnk")
-		if _, err := os.Lstat(path); errors.Is(err, os.ErrNotExist) {
-			return path, nil
-		}
-	}
-	return "", fmt.Errorf("htmlfileapps: no free name for %s", baseName)
-}
-
 // launcherExecutable is the binary a shortcut runs: this one, with links
 // resolved, so a shortcut keeps working when the person's install moves.
 func launcherExecutable() (string, error) {
@@ -127,7 +108,7 @@ func BuildLauncher(folder, template string, info LauncherInfo, icns []byte) (Sea
 	if err := os.MkdirAll(folder, 0o755); err != nil {
 		return Seal{}, err
 	}
-	lnkPath, err := freeLNKPath(folder, WindowsShortcutName(info.Name))
+	lnkPath, err := freeLauncherPath(folder, WindowsShortcutName(info.Name)+".lnk")
 	if err != nil {
 		return Seal{}, err
 	}

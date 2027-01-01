@@ -33,7 +33,7 @@ func WindowsAppsFolder(home string) string {
 	} else {
 		base = filepath.Join(home, "AppData", "Roaming")
 	}
-	return filepath.Join(base, "Microsoft", "Windows", "Start Menu", "Programs", "Hyperclay Desktop Apps")
+	return filepath.Join(base, "Microsoft", "Windows", "Start Menu", "Programs", AppsFolderName)
 }
 
 // WindowsAppDataDir is the folder an installed app keeps its icon, its window

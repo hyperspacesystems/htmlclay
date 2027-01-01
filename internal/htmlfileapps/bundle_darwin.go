@@ -109,7 +109,7 @@ func BuildLauncher(folder, template string, info LauncherInfo, icns []byte) (Sea
 	if err != nil {
 		return Seal{}, err
 	}
-	dest, err := freeName(folder, info.Name)
+	dest, err := freeLauncherPath(folder, info.Name+".app")
 	if err != nil {
 		return Seal{}, err
 	}
@@ -230,18 +230,4 @@ func plainTree(root string) (treeID, error) {
 		return treeID{}, errors.New("htmlfileapps: no inode")
 	}
 	return treeID{dev: uint64(st.Dev), ino: st.Ino}, nil
-}
-
-func freeName(folder, name string) (string, error) {
-	for n := 1; n < 100; n++ {
-		label := name
-		if n > 1 {
-			label = fmt.Sprintf("%s %d", name, n)
-		}
-		path := filepath.Join(folder, label+".app")
-		if _, err := os.Lstat(path); errors.Is(err, os.ErrNotExist) {
-			return path, nil
-		}
-	}
-	return "", fmt.Errorf("htmlfileapps: no free name for %s", name)
 }

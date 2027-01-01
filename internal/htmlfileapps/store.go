@@ -213,10 +213,7 @@ func NewID() string {
 	return hex.EncodeToString(b[:])
 }
 
-// AppsFolderName is the folder every Mac launcher goes in.
-const AppsFolderName = "Hyperclay Desktop Apps"
-
-// MacAppsFolder is where every launcher goes: Hyperclay Desktop Apps inside the account's
+// MacAppsFolder is where every launcher goes: AppsFolderName inside the account's
 // own ~/Applications, where Claude's and Chrome's apps go too. Each account keeps
 // its own apps, and installing never needs an administrator.
 func MacAppsFolder(home string) string {

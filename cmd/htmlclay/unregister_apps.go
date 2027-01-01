@@ -29,7 +29,7 @@ func unregisterAppShortcuts(stderr io.Writer) {
 		return
 	}
 	folder := htmlfileapps.WindowsAppsFolder(home)
-	if n := removeAppShortcuts(folder); n > 0 {
+	if n := removeAppShortcuts(folder) + removeAppShortcuts(htmlfileapps.OldAppsFolder(folder)); n > 0 {
 		_ = htmlfileapps.Unregister(folder)
 		fmt.Fprintf(stderr, "[htmlclay] "+textUnregisteredApps+"\n", n)
 	}

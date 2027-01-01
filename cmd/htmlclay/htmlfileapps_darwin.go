@@ -15,7 +15,6 @@ import (
 	"github.com/panphora/htmlclay/internal/htmlfileapps"
 	"github.com/panphora/htmlclay/internal/macfs"
 	"github.com/panphora/htmlclay/internal/procsweep"
-	"github.com/panphora/htmlclay/internal/update"
 	"golang.org/x/sys/unix"
 )
 
@@ -165,6 +164,7 @@ func (a *app) serveHTMLFileApps() {
 	go func() {
 		defer close(d.startupDone)
 		a.healHTMLFileAppLaunchers()
+		a.moveAppsFolder()
 		a.repairHTMLFileAppLaunchers()
 		a.emptyTrashedApps(time.Now())
 	}()
@@ -191,15 +191,6 @@ func keepCustomIcon(from, to string) {
 	_ = unix.Setxattr(to, "com.apple.FinderInfo", info, 0)
 }
 
-// updateStays reports whether this Hyperclay Desktop is past an update's verdict and
-// kept. Every bundle it builds holds a loader, which the older Hyperclay Desktop a
-// rollback puts back cannot open, so nothing is rebuilt before the verdict or
-// after a rollback; a later start does it.
-func (a *app) updateStays() bool {
-	st, _ := update.ReadState(update.UpdatesDir(a.rt.configDir))
-	return st == nil || (st.Phase != update.PhaseRolledBack && st.Phase != update.PhaseApplying)
-}
-
 // launcherRunning reports whether an app bundle's program is running. Tests
 // replace it.
 var launcherRunning = procsweep.RunningFrom
@@ -214,9 +205,7 @@ func (a *app) repairHTMLFileAppLaunchers() {
 	if d == nil {
 		return
 	}
-	for update.Unjudged(update.UpdatesDir(a.rt.configDir)) {
-		time.Sleep(250 * time.Millisecond)
-	}
+	a.waitForUpdateVerdict()
 	for _, r := range d.store.List() {
 		if r.Loader >= htmlfileapps.LoaderVersion || launcherRunning(r.LauncherPath) {
 			continue

@@ -787,27 +787,30 @@ func (a *app) findHTMLFileApp(path string, follow bool) (htmlfileapps.Record, bo
 }
 
 // healLauncher finds r's launcher when it is no longer at its recorded path,
-// because the person renamed or moved it: in Finder on the Mac, in the Start
-// menu's folder on Windows, in the applications folder on Linux. A launcher in
-// the Trash is never found.
+// because the person renamed or moved it (in Finder on the Mac, in the Start
+// menu's folder on Windows, in the applications folder on Linux) or because
+// moveAppsFolder did. A launcher in the Trash is never found.
 func (a *app) healLauncher(r htmlfileapps.Record) (htmlfileapps.Record, bool) {
 	if htmlfileapps.LauncherOf(r.LauncherPath, r.ID) {
 		return r, true
 	}
-	for _, p := range a.htmlFileApps.launchersOf(r) {
-		if !htmlfileapps.LauncherOf(p, r.ID) {
-			continue
+	found := htmlfileapps.LauncherAfterMove(r.LauncherPath, r.ID, a.htmlFileApps.appsFolder)
+	if found == "" {
+		known := a.htmlFileApps.launchersOf(r)
+		i := slices.IndexFunc(known, func(p string) bool { return htmlfileapps.LauncherOf(p, r.ID) })
+		if i < 0 {
+			return r, false
 		}
-		updated, err := a.htmlFileApps.store.Update(r.ID, func(x *htmlfileapps.Record) { x.LauncherPath = p })
-		if err != nil {
-			r.LauncherPath = p
-			return r, true
-		}
-		a.rt.logger.Printf("HTML file apps: %s is now at %s", r.Name, p)
-		a.changed()
-		return updated, true
+		found = known[i]
 	}
-	return r, false
+	updated, err := a.htmlFileApps.store.Update(r.ID, func(x *htmlfileapps.Record) { x.LauncherPath = found })
+	if err != nil {
+		r.LauncherPath = found
+		return r, true
+	}
+	a.rt.logger.Printf("HTML file apps: %s is now at %s", r.Name, found)
+	a.changed()
+	return updated, true
 }
 
 // followDocument records that r's HTML file now lives at path, with fresh file

@@ -71,6 +71,14 @@ func standardConfigDir() string {
 	return standard
 }
 
+// ownsConfig reports whether this is the account's own Hyperclay Desktop. A
+// candidate build or a test host has its own app list but shares the folders
+// outside its config folder, so it tidies none of them.
+func (a *app) ownsConfig() bool {
+	standard := standardConfigDir()
+	return standard != "" && a.rt.configDir == standard
+}
+
 // openSyncStore answers this install's secret store, or nil with the failure
 // logged: sync then stays off, and nothing else changes. HTMLCLAY_SECRET_STORE=file
 // keeps the key in a private file in the config folder instead, so a test or a

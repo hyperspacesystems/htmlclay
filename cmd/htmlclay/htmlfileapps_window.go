@@ -411,11 +411,10 @@ func reopenAppsPath(configDir string) string {
 // sweepWindowsWebViewProfiles cleans leftover app-<id> profile folders from a
 // prior uninstall whose shared WebView2 process was still open, while keeping
 // every installed app's profile, Default, Local State and legacy per-app data.
-// Only the account's own Hyperclay Desktop sweeps: a candidate build or a test host on
-// HTMLCLAY_CONFIG_BASE has its own app list but shares the WebView2 folder.
+// Only the account's own Hyperclay Desktop sweeps (ownsConfig).
 func (a *app) sweepWindowsWebViewProfiles() {
 	d := a.htmlFileApps
-	if standard := standardConfigDir(); d == nil || d.store == nil || standard == "" || a.rt.configDir != standard {
+	if d == nil || d.store == nil || !a.ownsConfig() {
 		return
 	}
 	d.building.Lock()

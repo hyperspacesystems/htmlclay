@@ -54,8 +54,13 @@ func (a *app) serveHTMLFileApps() {
 		a.repairHTMLFileAppLaunchers()
 		a.emptyTrashedApps(time.Now())
 		a.reopenAppWindows()
+		a.moveAppsFolder()
 	}()
 }
+
+// launcherRunning is false here: a shortcut or a desktop file never runs, so it
+// can move while its app is open. Tests shared with the Mac replace it.
+var launcherRunning = func(string) bool { return false }
 
 // repairLauncher points one app's launcher at the program running now. Tests
 // replace it.
