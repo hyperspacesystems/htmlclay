@@ -294,7 +294,7 @@ struct SyncPane: View {
                 .foregroundStyle(kiln.muted)
         } else if !folder.onThisMac {
             Button(Strings.Sync.setUp) {
-                model.sheet = .teamSetup(folderID: folder.id)
+                model.sheet = ConnectSheetModel.setUpSheet(for: folder)
             }
             .buttonStyle(KilnButtonStyle(.plain))
         } else {

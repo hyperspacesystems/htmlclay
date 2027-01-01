@@ -120,6 +120,13 @@ final class ConnectSheetTests: XCTestCase {
         XCTAssertNil(form.refusal)
     }
 
+    func testSetUpOpensTheSheetThatTakesAFolderWithFilesForThePersonsOwnFolder() {
+        let own = Folder(id: "f1", name: "maya", path: "", origin: .account(username: "maya"), onThisMac: false)
+        let team = Folder(id: "f2", name: "Studio", path: "", origin: .team(name: "studio"), onThisMac: false)
+        XCTAssertEqual(ConnectSheetModel.setUpSheet(for: own), .accountFolder(username: "maya"))
+        XCTAssertEqual(ConnectSheetModel.setUpSheet(for: team), .teamSetup(folderID: "f2"))
+    }
+
     func testAfterAConnectTheAccountFolderSheetUsesTheHostsUsername() {
         var snapshot = HostSnapshot()
         snapshot.sync.connected = true

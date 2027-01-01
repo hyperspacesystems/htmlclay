@@ -494,12 +494,17 @@ func (a *app) syncFacts() (appcore.SyncFacts, []appcore.FolderFact, []appcore.Ev
 		KeyStopped: record.KeyRefused != nil || a.rt.syncKeyUnread.Load(),
 	}
 	// A session row puts its account's folder on this computer, synced or stopped:
-	// that folder is listed from the config, so the row is not listed again.
+	// that folder is listed from the config, so the row is not listed again. The row
+	// of a folder the person removed from the app stays, and puts nothing here.
+	inApp := a.foldersInApp()
 	onComputer := make(map[string]bool, len(record.SyncSessions))
 	enabled := make(map[string]bool, len(record.SyncSessions))
 	pausedRow := make(map[string]string, len(record.SyncSessions))
 	downloading := make(map[string]bool, len(record.SyncSessions))
 	for _, session := range record.SyncSessions {
+		if !inApp[session.RootID] {
+			continue
+		}
 		onComputer[session.RootID] = true
 		enabled[session.RootID] = enabled[session.RootID] || session.Enabled
 		if session.Paused != nil {
@@ -632,7 +637,7 @@ func (a *app) syncFacts() (appcore.SyncFacts, []appcore.FolderFact, []appcore.Ev
 		events = append(events, appcore.EventFact{ID: "syncKeyUnread:" + record.Account.ConnectedAt, Kind: appcore.WaitingSyncKeyRefused, Detail: appcore.SyncKeyUnreadable})
 	}
 	for _, session := range record.SyncSessions {
-		if session.Server == record.Account.Server {
+		if session.Server == record.Account.Server && inApp[session.RootID] {
 			events = append(events, a.rt.syncConflicts.facts[session.ID]...)
 		}
 	}
@@ -939,6 +944,43 @@ func (a *app) reportedAccountRows(record *config.Sync, raw json.RawMessage) ([]c
 		return nil, false
 	}
 	return rows, true
+}
+
+// foldersInApp is the id of every folder this app still has, trusted or served.
+func (a *app) foldersInApp() map[string]bool {
+	ids := map[string]bool{}
+	for _, tf := range a.rt.cfg.TrustedFolderList() {
+		ids[tf.ID] = true
+	}
+	for _, entry := range a.rt.cfg.ServedFolderList() {
+		ids[entry.ID] = true
+	}
+	return ids
+}
+
+// keepSyncOff switches off the session row of a folder the person removed from the
+// app, so no later connect starts it. The row itself stays: it is how the folder's
+// marker is known to be this app's, and how the account keeps its folder id until
+// the folder is set up again.
+func (a *app) keepSyncOff(folderID string) {
+	a.rt.syncMu.Lock()
+	defer a.rt.syncMu.Unlock()
+	record, err := a.syncRecordLocked()
+	if err != nil {
+		return
+	}
+	changed := false
+	for i := range record.SyncSessions {
+		s := &record.SyncSessions[i]
+		if s.RootID == folderID && (s.Enabled || s.OffAtDisconnect != 0) {
+			s.Enabled, s.OffAtDisconnect, changed = false, 0, true
+		}
+	}
+	if changed {
+		if err := record.Save(); err != nil {
+			a.rt.logger.Printf("Could not keep sync off for the removed folder %s: sync.json: %v", folderID, err)
+		}
+	}
 }
 
 // setFolderSynced is folder.setSynced: off keeps the folder's session row with

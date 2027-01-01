@@ -104,7 +104,7 @@ struct FolderRow: View {
                         .foregroundStyle(kiln.muted)
                 } else {
                     Button(Strings.Folders.setUp) {
-                        model.sheet = .teamSetup(folderID: folder.id)
+                        model.sheet = ConnectSheetModel.setUpSheet(for: folder)
                     }
                     .buttonStyle(KilnButtonStyle(.plain))
                 }

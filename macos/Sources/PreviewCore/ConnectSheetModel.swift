@@ -68,6 +68,13 @@ public final class ConnectSheetModel {
         return waiting ? .accountFolder(username: username) : nil
     }
 
+    /// What Set up… opens: the person's own folder may have files in it already, a
+    /// team's starts empty.
+    public static func setUpSheet(for folder: Folder) -> PreviewSheet {
+        if case let .account(username) = folder.origin { return .accountFolder(username: username) }
+        return .teamSetup(folderID: folder.id)
+    }
+
     /// The sheet closed: nothing typed is kept.
     public func close() {
         key = ""

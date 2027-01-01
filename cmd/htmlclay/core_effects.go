@@ -688,6 +688,7 @@ func (a *app) stopTrustingFolder(e appcore.Effect) *appcore.Refusal {
 		a.rt.logger.Printf("Could not stop trusting folder %s: %v", ff.Path, err)
 		return &appcore.Refusal{Code: appcore.RefuseFailed}
 	}
+	a.keepSyncOff(e.FolderID)
 	return nil
 }
 

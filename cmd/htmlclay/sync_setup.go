@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/panphora/htmlclay/internal/appcore"
@@ -164,6 +165,8 @@ func (a *app) setUpSyncFolder(e appcore.Effect) *appcore.Refusal {
 	a.rt.syncMu.Lock()
 	record, err = a.syncRecordLocked()
 	if err == nil {
+		// A folder set up again after it was removed from the app starts a new row.
+		record.SyncSessions = slices.DeleteFunc(record.SyncSessions, func(s config.SyncSession) bool { return s.RootID == session.RootID })
 		record.SyncSessions = append(record.SyncSessions, session)
 		err = record.Save()
 	}
