@@ -6,8 +6,9 @@
 //   data-mac-dmg   href and text become the macOS dmg URL and filename
 //   data-sha256    the element's text becomes that artifact's published hash
 //
-// Only the macOS download carries a version in its filename; the Windows and
-// Linux artifacts have stable names and need no stamping. Rewrites from
+// Only the macOS download carries a version in its filename. The Windows and
+// Linux files are named without one, and were htmlclay-<system> up to 2.4.0, so
+// every mention of one becomes today's name with the release that uploads it. Rewrites from
 // whatever is currently on the page, so it is self-correcting after drift.
 
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -29,7 +30,7 @@ const version =
   positional[0] ||
   readFileSync(join(ROOT, 'cmd/htmlclay/main.go'), 'utf8').match(/var version = "(.*)"/)[1];
 
-const dmgName = `HTMLClay-${version}-universal.dmg`;
+const dmgName = `Hyperclay-Desktop-${version}-universal.dmg`;
 
 // Hashes only exist once CI has built and uploaded the artifacts, so the checksum
 // file is optional: a run without it stamps versions and leaves the hash slots empty,
@@ -84,14 +85,16 @@ for (const page of PAGES) {
   );
 
   html = html.replace(
-    /data-sha256="HTMLClay-[^"]+-universal\.dmg"/g,
+    /data-sha256="(?:HTMLClay|Hyperclay-Desktop)-[^"]+-universal\.dmg"/g,
     `data-sha256="${dmgName}"`
   );
 
   html = html.replace(
-    /data-copy-sha="HTMLClay-[^"]+-universal\.dmg"/g,
+    /data-copy-sha="(?:HTMLClay|Hyperclay-Desktop)-[^"]+-universal\.dmg"/g,
     `data-copy-sha="${dmgName}"`
   );
+
+  html = html.replace(/htmlclay-((?:linux|windows)-(?:amd64|arm64)\.(?:tar\.gz|zip))/g, 'Hyperclay-Desktop-$1');
 
   if (hashes) {
     html = html.replace(

@@ -34,6 +34,11 @@ Cases:
   next-button       the same 2.0 pair, started by a browser tab pressing Check for
                     updates and then the Update button, the way the dashboard does
 
+A next case with -OldTag (or HTMLCLAY_REHEARSAL_OLD_SRC) updates from that release
+instead of from this checkout, with this checkout's service inside. Releases up to
+2.4.0 are the program htmlclay.exe, so every update from one also has to end with
+the program renamed to hyperclay.exe (cmd/htmlclay/ownfile.go).
+
 Why the VM only, and why elevated:
   - Go on Windows asks Windows whether a certificate is trusted and ignores
     SSL_CERT_FILE, so the feed's throwaway certificate goes into the machine's
@@ -51,6 +56,8 @@ runs with USERPROFILE, APPDATA and LOCALAPPDATA pointed there. 1.x opens each
 of the three documents in the VM's browser; those tabs can be closed after.
 
   HTMLCLAY_REHEARSAL_OLD_SRC  a checkout or export of the old tag (default: clones the public tag)
+  HTMLCLAY_REHEARSAL_BUILT    a folder scripts/build-rehearsal-windows.sh made on another computer: the
+                              programs come from it, and Go and Git are not needed here
   HTMLCLAY_REHEARSAL_DIR      the run folder, as a full long path (default: a new folder under C:\htmlclay-rehearsal)
 
 Exit codes: 0 every check passed, 1 one of them did not, 2 usage or setup.
@@ -82,17 +89,22 @@ if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administra
   Say 'run this from an elevated PowerShell window: the feed''s certificate goes into the machine''s Root store for the run'
   exit 2
 }
-foreach ($tool in 'go', 'node', 'git') {
+$Built = $env:HTMLCLAY_REHEARSAL_BUILT
+$tools = @('go', 'node', 'git')
+if ($Built) { $tools = @('node') }
+foreach ($tool in $tools) {
   if (-not (Get-Command $tool -ErrorAction SilentlyContinue)) { Say "$tool is missing"; exit 2 }
 }
-if (Get-Process -Name htmlclay -ErrorAction SilentlyContinue) {
+if (Get-Process -Name htmlclay, hyperclay -ErrorAction SilentlyContinue) {
   Say 'a Hyperclay Desktop is already running. Quit it first: 1.x holds one single-instance name for the whole machine'
   exit 2
 }
 
-$Go = (Get-Command go).Source
 $Node = (Get-Command node).Source
-$Git = (Get-Command git).Source
+if (-not $Built) {
+  $Go = (Get-Command go).Source
+  $Git = (Get-Command git).Source
+}
 $Root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $OldVersion = '9.0.0'
 $NewVersion = '9.0.1'
@@ -101,8 +113,12 @@ if ($Next) {
   $OldVersion = '9.0.1'
   $NewVersion = '9.0.2'
 }
+# What the old side is: this checkout, or a release from before the new name.
+$OldGiven = $PSBoundParameters.ContainsKey('OldTag') -or [bool]$env:HTMLCLAY_REHEARSAL_OLD_SRC
+if ($Built) { $OldGiven = (Test-Path -LiteralPath "$Built\old-release") }
+$Renames = -not $Next -or $OldGiven
 $PublicUrl = 'https://github.com/panphora/htmlclay.git'
-$Arch = (& $Go env GOARCH).Trim()
+if ($Built) { $Arch = ([string](Get-Content -LiteralPath "$Built\arch" -Raw)).Trim() } else { $Arch = (& $Go env GOARCH).Trim() }
 
 # The run folder is not under %TEMP%: that path is often a short 8.3 name
 # (C:\Users\ADMINI~1\...), and the app, Go and this script would then spell
@@ -120,8 +136,11 @@ $AppData = "$HomeDir\AppData\Roaming"
 $LocalAppData = "$HomeDir\AppData\Local"
 $Config = "$AppData\htmlclay"
 $Updates = "$Config\updates"
-$Install = "$Lab\install\htmlclay.exe"
+$Program = 'hyperclay'
+if ($Renames) { $Program = 'htmlclay' }
+$Install = "$Lab\install\$Program.exe"
 $Previous = "$Install.old"
+$Renamed = "$Lab\install\hyperclay.exe"
 foreach ($dir in "$Lab\bin", "$Lab\keys", "$Lab\old", "$Lab\new", "$Lab\install", "$Lab\feed\update", $Logs, $Config, $LocalAppData,
     "$HomeDir\docs", "$HomeDir\docs2", "$HomeDir\loose", "$HomeDir\site") {
   New-Item -ItemType Directory -Force -Path $dir | Out-Null
@@ -262,7 +281,7 @@ function Test-Alive($ProcId) {
   return [bool](Get-Process -Id ([int]$ProcId) -ErrorAction SilentlyContinue)
 }
 function Get-AppProcesses {
-  @(Get-CimInstance Win32_Process -Filter "Name = 'htmlclay.exe'" | Where-Object { $_.ExecutablePath -and ($_.ExecutablePath -ieq $Install) })
+  @(Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -and ($_.ExecutablePath -ieq $Install) })
 }
 function Get-ServiceProcesses {
   $under = "$Config\service-runtime\"
@@ -369,6 +388,10 @@ try {
 
   # --- builds -----------------------------------------------------------------
 
+  if ($Built) {
+    Say "using the programs built in $Built"
+    Copy-Item -Recurse -Force "$Built\bin", "$Built\keys", "$Built\old", "$Built\new" $Lab
+  } else {
   Say 'building the helpers'
   foreach ($name in 'updaterehearsal', 'mkfeed', 'signfeed') {
     $built = Invoke-Tool $Go @('build', '-o', "$Lab\bin\$name.exe", "./cmd/$name") $BuildVars $Root
@@ -408,11 +431,32 @@ try {
     if ($bundle.Code -ne 0) { Die "the service did not build, see $Logs\build-service.log" }
   }
 
+  function Get-OldSource {
+    $src = $env:HTMLCLAY_REHEARSAL_OLD_SRC
+    if (-not $src) {
+      $src = "$Lab\old-src"
+      Say "cloning the public $OldTag"
+      $clone = Invoke-Tool $Git @('clone', '--quiet', '--depth', '1', '--branch', $OldTag, $PublicUrl, $src)
+      Write-Text "$Logs\clone.log" ($clone.Out + $clone.Err)
+      if ($clone.Code -ne 0) { Die "could not clone $OldTag from $PublicUrl" }
+    }
+    $src = (Resolve-Path $src).Path
+    if (-not (Test-Path "$src\internal\update\keys.go")) { Die "$src is not a Hyperclay Desktop source tree" }
+    if (Test-Path "$src\.git") {
+      $dirty = (Invoke-Tool $Git @('-C', $src, 'status', '--porcelain')).Out.Trim()
+      if ($dirty) { Die "$src differs from its tag: $dirty" }
+    }
+    return $src
+  }
+
   if ($Next) {
-    # The old side is this checkout too. Its service bundle is the same files
+    $OldSrc = $Root
+    if ($OldGiven) { $OldSrc = Get-OldSource }
+    $OldBlob = "$OldSrc\internal\service\blobs\windows-$Arch"
+    # The old side has the same service. Its service bundle is the same files
     # packed again at another compression level, so the two versions unpack
     # into two folders, as two real releases do.
-    Say "building the old app (this checkout as $OldVersion) with the service inside"
+    Say "building the old app ($OldSrc as $OldVersion) with the service inside"
     Write-Text "$Lab\keys\repack.cjs" @'
 const fs = require('fs'), zlib = require('zlib'), crypto = require('crypto');
 const [src, dst, sum] = process.argv.slice(2);
@@ -427,30 +471,16 @@ fs.writeFileSync(sum, crypto.createHash('sha256').update(out).digest('hex') + ' 
     $repack = Invoke-Tool $Node @("$Lab\keys\repack.cjs", "$Blob.tar.gz", "$Lab\keys\old-service.tar.gz", "$Lab\keys\old-service.sha256") @{} $Root 120
     if ($repack.Code -ne 0) { Die "could not repack the service bundle: $($repack.Err.Trim())" }
     $replace = @{}
-    $replace["$Root\internal\update\keys.go"] = "$Lab\keys\keys.go"
-    $replace["$Blob.tar.gz"] = "$Lab\keys\old-service.tar.gz"
-    $replace["$Blob.sha256"] = "$Lab\keys\old-service.sha256"
+    $replace["$OldSrc\internal\update\keys.go"] = "$Lab\keys\keys.go"
+    $replace["$OldBlob.tar.gz"] = "$Lab\keys\old-service.tar.gz"
+    $replace["$OldBlob.sha256"] = "$Lab\keys\old-service.sha256"
     Write-Text "$Lab\keys\overlay-old.json" (@{ Replace = $replace } | ConvertTo-Json -Compress)
     $old = Invoke-Tool $Go @('build', '-overlay', "$Lab\keys\overlay-old.json", '-tags', 'service_bundle', '-ldflags', "-X main.version=$OldVersion -X main.updateChannel=stable",
-      '-o', "$Lab\old\htmlclay.exe", './cmd/htmlclay') $BuildVars $Root
+      '-o', "$Lab\old\htmlclay.exe", './cmd/htmlclay') $BuildVars $OldSrc
     Write-Text "$Logs\build-old.log" ($old.Out + $old.Err)
     if ($old.Code -ne 0) { Die "the old app did not build, see $Logs\build-old.log" }
   } else {
-    $OldSrc = $env:HTMLCLAY_REHEARSAL_OLD_SRC
-    if (-not $OldSrc) {
-      $OldSrc = "$Lab\old-src"
-      Say "cloning the public $OldTag"
-      $clone = Invoke-Tool $Git @('clone', '--quiet', '--depth', '1', '--branch', $OldTag, $PublicUrl, $OldSrc)
-      Write-Text "$Logs\clone.log" ($clone.Out + $clone.Err)
-      if ($clone.Code -ne 0) { Die "could not clone $OldTag from $PublicUrl" }
-    }
-    $OldSrc = (Resolve-Path $OldSrc).Path
-    if (-not (Test-Path "$OldSrc\internal\update\keys.go")) { Die "$OldSrc is not a Hyperclay Desktop source tree" }
-    if (Test-Path "$OldSrc\.git") {
-      $dirty = (Invoke-Tool $Git @('-C', $OldSrc, 'status', '--porcelain')).Out.Trim()
-      if ($dirty) { Die "$OldSrc differs from its tag: $dirty" }
-    }
-
+    $OldSrc = Get-OldSource
     Say "building the old app ($OldTag as $OldVersion)"
     Write-Overlay $OldSrc "$Lab\keys\overlay-old.json"
     $old = Invoke-Tool $Go @('build', '-overlay', "$Lab\keys\overlay-old.json", '-ldflags', "-X main.version=$OldVersion -X main.updateChannel=stable",
@@ -467,6 +497,7 @@ fs.writeFileSync(sum, crypto.createHash('sha256').update(out).digest('hex') + ' 
     "-X main.version=$BuildVersion -X main.updateChannel=stable", '-o', "$Lab\new\htmlclay.exe", './cmd/htmlclay') $BuildVars $Root
   Write-Text "$Logs\build-new.log" ($new.Out + $new.Err)
   if ($new.Code -ne 0) { Die "the new app did not build, see $Logs\build-new.log" }
+  }
   $info = (Invoke-Tool "$Lab\new\htmlclay.exe" @('update-info') @{} '' 30).Out.Trim()
   if ($info.Contains("`"version`":`"$BuildVersion`"") -and $info.Contains('"service":true')) {
     Say "the new app: $info"
@@ -498,7 +529,8 @@ fs.writeFileSync(sum, crypto.createHash('sha256').update(out).digest('hex') + ' 
     Write-Text "$Art\htmlclay-$NewVersion-$target$ext" "not built for the rehearsal`n"
   }
   Copy-Item -Force "$Lab\new\artifact.exe" "$Art\htmlclay-$NewVersion-windows-$Arch.exe"
-  $SourceSha = (Invoke-Tool $Git @('-C', $Root, 'rev-parse', 'HEAD')).Out.Trim()
+  $SourceSha = ''
+  if (-not $Built) { $SourceSha = (Invoke-Tool $Git @('-C', $Root, 'rev-parse', 'HEAD')).Out.Trim() }
   if ($SourceSha -notmatch '^[0-9a-f]{40}$') { $SourceSha = '0' * 40 }
   $payload = Invoke-Tool "$Lab\bin\mkfeed.exe" @('payload', '-version', $NewVersion, '-source-sha', $SourceSha, '-base-url', "https://$FeedAddr/update", $Art)
   if ($payload.Code -ne 0) { Die "could not build the feed payload: $($payload.Err)" }
@@ -799,13 +831,39 @@ process.exit(u.ready === process.argv[3] && !u.finishing && ((s.host || {}).can 
     } else {
       Fail "health.json says version '$HVersion' phase '$HPhase' txid '$HTxid' (state txid '$STxid')"
     }
+    if ($Renames) {
+      # Once the update is kept, the app restarts once more and takes its new name.
+      for ($i = 0; $i -lt 180; $i++) {
+        $now = @(Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -and ($_.ExecutablePath -ieq $Renamed) }) | Select-Object -First 1
+        if ($now -and -not (Test-Path -LiteralPath $Install) -and (Test-Port)) { break }
+        Start-Sleep -Milliseconds 500
+      }
+      if ($now -and (Test-Path -LiteralPath $Renamed) -and -not (Test-Path -LiteralPath $Install)) {
+        Pass "the program is hyperclay.exe and runs as pid $($now.ProcessId)"
+        Note " renamed $((NowMs) - $VerdictMs) ms after the verdict"
+        $HPid = $now.ProcessId
+      } else {
+        $tail = ''
+        if (Test-Path "$Config\htmlclay.log") { $tail = (Get-Content "$Config\htmlclay.log" -Tail 5) -join ' | ' }
+        Fail "the program did not take its new name; the folder holds $((Get-ChildItem -LiteralPath "$Lab\install" -Force | ForEach-Object { $_.Name }) -join ', '): $tail"
+      }
+      for ($i = 0; $i -lt 40 -and (Test-Path -LiteralPath $Previous); $i++) { Start-Sleep -Milliseconds 250 }
+      if (Test-Path -LiteralPath $Previous) { Fail "$Previous is still there" } else { Pass 'the copy of the old version is gone' }
+      if (Test-Path -LiteralPath "$Config\renamed-from.txt") { Fail 'renamed-from.txt is still there' } else { Pass 'the shortcuts and the PATH have followed' }
+      $opens = [string](Get-ItemProperty -LiteralPath 'HKCU:\Software\Classes\HTMLClay.Document\shell\open\command' -ErrorAction SilentlyContinue).'(default)'
+      if ($opens -like "*$Renamed*") { Pass ".htmlclay files open with $Renamed" } else { Fail ".htmlclay files open with '$opens'" }
+      $Install = $Renamed
+    } elseif (Same-File $Previous "$Lab\old\htmlclay.exe") {
+      Pass 'the old build is kept beside it as hyperclay.exe.old'
+    } else {
+      Fail "$Previous is not the old build"
+    }
     if ((Test-Alive $HPid) -and $HPid -ne $OldPid -and -not (Test-Alive $OldPid)) {
       Pass "the new process $HPid is running and the old one ($OldPid) is gone"
     } else {
       Fail "the serving pid '$HPid' is not a new live process, or the old one ($OldPid) is still running"
     }
     if (Same-File $Install "$Lab\new\htmlclay.exe") { Pass 'the installed binary is the new build' } else { Fail 'the installed binary is not the new build' }
-    if (Same-File $Previous "$Lab\old\htmlclay.exe") { Pass 'the old build is kept beside it as htmlclay.exe.old' } else { Fail "$Previous is not the old build" }
     $ServingMs = To-UnixMs (JGet "$Updates\health.json" 'time')
     if ($null -ne $ServingMs) {
       Note " $OldVersion -> $NewVersion serving $($ServingMs - $ClickMs) ms after the click"
@@ -814,6 +872,7 @@ process.exit(u.ready === process.argv[3] && !u.finishing && ((s.host || {}).can 
     }
 
     $WantStarts = 2
+    if ($Renames) { $WantStarts = 3 }
     if ($Case -eq 'first') {
       # Nothing 1.x leaves behind needs the service, so serve a folder: that is what starts it.
       $served = Serve-Site

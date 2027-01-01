@@ -34,7 +34,7 @@ class PromotionTests(unittest.TestCase):
         installers, updates = promotion.names('1.2.3')
         self.installers, self.updates = installers, updates
         contents = {name: ('retained signed bytes: ' + name).encode() for name in installers + updates}
-        zipname = 'HTMLClay-1.2.3-universal.app.zip'
+        zipname = 'Hyperclay-Desktop-1.2.3-universal.app.zip'
         contents[zipname] = b'notarized Sparkle zip'
         artifacts = {}
         for name in updates:
@@ -307,11 +307,11 @@ class PromotionTests(unittest.TestCase):
         (self.root / 'website/download').mkdir(exist_ok=True)
         (self.root / 'website/index.html').write_text(
             '<span data-version>v1.2.2</span>'
-            '<span data-sha256="htmlclay-linux-amd64.tar.gz">old</span>')
+            '<span data-sha256="Hyperclay-Desktop-linux-amd64.tar.gz">old</span>')
         (self.root / 'website/download/index.html').write_text(
             '<span data-version>v1.2.2</span>'
-            '<a data-mac-dmg href="https://download.htmlclay.com/HTMLClay-1.2.2-universal.dmg">HTMLClay-1.2.2-universal.dmg</a>'
-            '<span data-sha256="HTMLClay-1.2.2-universal.dmg">old</span>')
+            '<a data-mac-dmg href="https://download.htmlclay.com/Hyperclay-Desktop-1.2.2-universal.dmg">Hyperclay-Desktop-1.2.2-universal.dmg</a>'
+            '<span data-sha256="Hyperclay-Desktop-1.2.2-universal.dmg">old</span>')
         (self.root / 'scripts').mkdir()
         (self.root / 'scripts/stamp-website.js').write_text((ROOT / 'scripts/stamp-website.js').read_text())
         git('add', '.')
@@ -361,7 +361,7 @@ class PromotionTests(unittest.TestCase):
                 self.assertFalse(any(c[0] == 'node' and c[-1] != '--check' for c in commands))
             self.assertFalse(any(c[:2] == ('git', 'push') for c in repeated))
             self.assertEqual(self.git('rev-parse', 'v1.2.3'), self.record['release_sha'])
-            self.assertIn('HTMLClay-1.2.3-universal.dmg', (self.root / 'website/download/index.html').read_text())
+            self.assertIn('Hyperclay-Desktop-1.2.3-universal.dmg', (self.root / 'website/download/index.html').read_text())
             self.assertEqual(self.git('status', '--porcelain'), '')
 
     def test_non_release_owned_descendant_refuses(self):

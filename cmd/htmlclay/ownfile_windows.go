@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/panphora/htmlclay/internal/ownfile"
@@ -28,18 +29,16 @@ func (a *app) settleNewName() {
 		update.InProgress(update.UpdatesDir(a.rt.configDir)) {
 		return
 	}
+	a.recycleOlderPrograms(exe)
 	from := a.renamedFrom()
-	if from == "" {
-		from = a.recycleOlderProgram(exe)
-	}
 	go func() {
-		if from != "" {
-			if err := ownfile.Follow(from, exe); err != nil {
-				a.rt.logger.Printf("Some shortcuts still name the old program: %v", err)
+		for _, old := range from {
+			if err := ownfile.Follow(old, exe); err != nil {
+				a.rt.logger.Printf("Some shortcuts still name %s: %v", old, err)
 			}
-			a.dropRenamedFrom()
-			clearOldProgramFolder(filepath.Dir(from))
+			clearOldProgramFolder(filepath.Dir(old))
 		}
+		a.dropRenamedFrom()
 		clearOldProgramFolder(filepath.Dir(exe))
 		if older := filepath.Join(filepath.Dir(filepath.Dir(exe)), "HTMLClay"); ownfile.InstallerFolder(older) {
 			clearOldProgramFolder(older)
@@ -47,41 +46,46 @@ func (a *app) settleNewName() {
 	}()
 }
 
-// recycleOlderProgram puts the older program that opened .htmlclay files until
-// now in the Recycle Bin, and answers its path. It leaves a program that is
-// newer, or not ours, or that is this one.
-func (a *app) recycleOlderProgram(exe string) string {
-	old := olderProgram(exe)
-	if old == "" {
-		return ""
+// recycleOlderPrograms puts older copies of the program in the Recycle Bin and
+// notes their paths, so their shortcuts follow.
+func (a *app) recycleOlderPrograms(exe string) {
+	for _, old := range olderPrograms(exe) {
+		if err := trashPath(old); err != nil {
+			a.rt.logger.Printf("Could not put the older %s in the Recycle Bin: %v", old, err)
+			continue
+		}
+		a.noteRenamedFrom(old)
+		a.rt.logger.Printf("Put the older %s in the Recycle Bin", old)
 	}
-	a.noteRenamedFrom(old)
-	if err := moveToRecycleBin(old); err != nil {
-		a.dropRenamedFrom()
-		a.rt.logger.Printf("Could not put the older %s in the Recycle Bin: %v", old, err)
-		return ""
-	}
-	a.rt.logger.Printf("Put the older %s in the Recycle Bin", old)
-	return old
 }
 
-func olderProgram(exe string) string {
-	old := platform.RegisteredProgram()
-	if !strings.EqualFold(filepath.Base(old), ownfile.OldProgram+".exe") || strings.EqualFold(old, exe) {
-		return ""
+// olderPrograms are the copies with the old name that this program replaces: the
+// one .htmlclay files open with, one in the same folder, and the one install.ps1
+// made. A program that is newer, or not ours, stays.
+func olderPrograms(exe string) []string {
+	const name = ownfile.OldProgram + ".exe"
+	dir := filepath.Dir(exe)
+	candidates := []string{platform.RegisteredProgram(), filepath.Join(dir, name)}
+	if older := filepath.Join(filepath.Dir(dir), "HTMLClay"); ownfile.InstallerFolder(older) {
+		candidates = append(candidates, filepath.Join(older, name))
 	}
-	has := ownfile.ReleaseVersion(old)
-	if has == "" || (&update.Release{Version: has}).Newer(version) {
-		return ""
+	var found []string
+	for _, old := range candidates {
+		if !strings.EqualFold(filepath.Base(old), name) || slices.ContainsFunc(found, func(have string) bool { return strings.EqualFold(have, old) }) {
+			continue
+		}
+		if has := ownfile.ReleaseVersion(old); has != "" && !(&update.Release{Version: has}).Newer(version) {
+			found = append(found, old)
+		}
 	}
-	return old
+	return found
 }
 
 // olderAppHolds reports whether the copy already running is an older program
 // beside this one, which this one replaces once it is closed.
 func olderAppHolds() bool {
 	exe, err := ownProgram()
-	return err == nil && updateChannel != "" && strings.EqualFold(filepath.Base(exe), ownfile.NewProgram+".exe") && olderProgram(exe) != ""
+	return err == nil && updateChannel != "" && strings.EqualFold(filepath.Base(exe), ownfile.NewProgram+".exe") && len(olderPrograms(exe)) > 0
 }
 
 // clearOldProgramFolder removes what the updater and install.ps1 left in the old

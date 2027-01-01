@@ -74,8 +74,8 @@ fetch_large() {
 # Whether this person's own Hyperclay Desktop is running, so the install can stop before downloading.
 running() {
   case "$1" in
-    Darwin) pgrep -u "$(id -u)" -f "HTMLClay.app/Contents/MacOS/" >/dev/null 2>&1 ;;
-    *) pgrep -u "$(id -u)" -x htmlclay >/dev/null 2>&1 ;;
+    Darwin) pgrep -u "$(id -u)" -f "(Hyperclay Desktop|HTMLClay).app/Contents/MacOS/" >/dev/null 2>&1 ;;
+    *) pgrep -u "$(id -u)" -x "hyperclay|htmlclay" >/dev/null 2>&1 ;;
   esac
 }
 
@@ -94,7 +94,7 @@ main() {
   # sudo would install for root and miss the person's own running copy.
   [ -z "${SUDO_USER:-}" ] || fail "Run this without sudo: Hyperclay Desktop installs for your own account. Nothing was installed."
   need curl
-  local os arch file="" dest
+  local os arch file="" dest name
   os="$(uname -s)"
   arch="$(uname -m)"
 
@@ -112,16 +112,17 @@ main() {
 
   case "$os" in
     Darwin)
-      file="$(release_value "$tmp/release-info.json" files | grep -E '^HTMLClay-.+-universal\.dmg$' | head -n 1 || true)"
+      file="$(release_value "$tmp/release-info.json" files | grep -E '^(Hyperclay-Desktop|HTMLClay)-.+-universal\.dmg$' | head -n 1 || true)"
       if [ -w /Applications ]; then dest="/Applications"; else dest="$HOME/Applications"; fi
       ;;
     Linux)
       case "$arch" in
-        x86_64|amd64) file="htmlclay-linux-amd64.tar.gz" ;;
-        aarch64|arm64) file="htmlclay-linux-arm64.tar.gz" ;;
+        x86_64|amd64) name="linux-amd64.tar.gz" ;;
+        aarch64|arm64) name="linux-arm64.tar.gz" ;;
         *) fail "Hyperclay Desktop has no Linux build for $arch. Nothing was installed." ;;
       esac
-      release_value "$tmp/release-info.json" files | grep -qxF "$file" || file=""
+      # Older releases were named htmlclay-linux-<arch>.
+      file="$(release_value "$tmp/release-info.json" files | grep -xE "(Hyperclay-Desktop|htmlclay)-$name" | head -n 1 || true)"
       dest="${BIN_DIR:-$HOME/.local/bin}"
       case "$dest" in /*) ;; *) dest="$PWD/$dest" ;; esac
       ;;
@@ -162,13 +163,17 @@ cleanup() {
 }
 
 install_macos() {
-  local dmg="$1" dest="$2" app
+  local dmg="$1" dest="$2" app name
   mount="$tmp/mount"
   mkdir -p "$mount"
   hdiutil attach -nobrowse -readonly -noautoopen -mountpoint "$mount" "$dmg" >/dev/null \
     || { mount=""; fail "Could not open the downloaded disk image. Nothing was installed."; }
-  app="$mount/HTMLClay.app"
-  [ -d "$app" ] || fail "The disk image holds no HTMLClay.app. Nothing was installed."
+  # Older releases held HTMLClay.app.
+  for name in "Hyperclay Desktop.app" HTMLClay.app; do
+    app="$mount/$name"
+    [ ! -d "$app" ] || break
+  done
+  [ -d "$app" ] || fail "The disk image holds no Hyperclay Desktop. Nothing was installed."
   # Signed by Hyperclay Desktop's own Apple team, not just by someone Apple knows.
   /usr/bin/codesign --verify --deep --strict -R="anchor apple generic and certificate leaf[subject.OU] = \"$TEAM_ID\"" "$app" 2>/dev/null \
     || fail "Hyperclay Desktop's signature does not check out. Nothing was installed."
@@ -179,29 +184,30 @@ install_macos() {
   fi
   mkdir -p "$dest"
   local left
-  for left in "$dest/HTMLClay.app.installing" "$dest/HTMLClay.app.previous"; do
+  for left in "$dest/$name.installing" "$dest/$name.previous"; do
     rm -rf "$left" 2>/dev/null || fail "Could not remove $left, left by an earlier install. Delete it in Finder, then run this again. Nothing was installed."
   done
-  ditto "$app" "$dest/HTMLClay.app.installing" \
-    || { rm -rf "$dest/HTMLClay.app.installing" 2>/dev/null; fail "Could not copy Hyperclay Desktop into $dest. Nothing was installed."; }
+  ditto "$app" "$dest/$name.installing" \
+    || { rm -rf "$dest/$name.installing" 2>/dev/null; fail "Could not copy Hyperclay Desktop into $dest. Nothing was installed."; }
   # The installed copy moves aside in one step and comes back if the new one cannot take its
   # place, so a refused or interrupted update never leaves the person without Hyperclay Desktop.
-  if [ -e "$dest/HTMLClay.app" ] && ! mv "$dest/HTMLClay.app" "$dest/HTMLClay.app.previous"; then
-    rm -rf "$dest/HTMLClay.app.installing"
-    fail "Could not replace $dest/HTMLClay.app. Your installed copy is unchanged."
+  if [ -e "$dest/$name" ] && ! mv "$dest/$name" "$dest/$name.previous"; then
+    rm -rf "$dest/$name.installing"
+    fail "Could not replace $dest/$name. Your installed copy is unchanged."
   fi
-  if ! mv "$dest/HTMLClay.app.installing" "$dest/HTMLClay.app"; then
-    if [ -e "$dest/HTMLClay.app.previous" ]; then mv "$dest/HTMLClay.app.previous" "$dest/HTMLClay.app"; fi
-    fail "Could not install to $dest/HTMLClay.app. Your installed copy is unchanged."
+  if ! mv "$dest/$name.installing" "$dest/$name"; then
+    if [ -e "$dest/$name.previous" ]; then mv "$dest/$name.previous" "$dest/$name"; fi
+    fail "Could not install to $dest/$name. Your installed copy is unchanged."
   fi
-  rm -rf "$dest/HTMLClay.app.previous" 2>/dev/null || true
-  say "Installed to $dest/HTMLClay.app."
-  /usr/bin/open "$dest/HTMLClay.app"
+  rm -rf "$dest/$name.previous" 2>/dev/null || true
+  say "Installed to $dest/$name."
+  # Its first start replaces an older HTMLClay.app beside it (cmd/htmlclay/ownfile_darwin.go).
+  /usr/bin/open "$dest/$name"
   say "Hyperclay Desktop is starting."
 }
 
 install_linux() {
-  local tarball="$1" dest="$2" keep
+  local tarball="$1" dest="$2" keep program
   if running Linux; then
     fail "Hyperclay Desktop is open. Quit it from the tray icon, then run this again. Nothing was installed."
   fi
@@ -212,11 +218,13 @@ install_linux() {
   mkdir -p "$keep"
   tar -xzf "$tarball" -C "$keep"
   BIN_DIR="$dest" bash "$keep/install.sh"
+  program="$dest/hyperclay"
+  [ -x "$program" ] || program="$dest/htmlclay"
   if [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then
-    ("$dest/htmlclay" >/dev/null 2>&1 &)
+    ("$program" >/dev/null 2>&1 &)
     say "Hyperclay Desktop is starting."
   else
-    say "Start Hyperclay Desktop from your applications menu, or run: $dest/htmlclay"
+    say "Start Hyperclay Desktop from your applications menu, or run: $program"
   fi
 }
 

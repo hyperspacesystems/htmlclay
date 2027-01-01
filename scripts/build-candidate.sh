@@ -60,7 +60,7 @@ case "$OUT" in
     echo "BUILD FAILED: the candidate must not be built into /Applications ($OUT)" >&2
     exit 1 ;;
 esac
-INSTALLED="/Applications/HTMLClay.app"
+INSTALLED="/Applications/Hyperclay Desktop.app"
 if [ "$OUT" = "$INSTALLED" ] || [ "$OUT" = "$(dirname "$INSTALLED")" ]; then
   echo "BUILD FAILED: the candidate must not replace the installed Hyperclay Desktop ($OUT)" >&2
   exit 1

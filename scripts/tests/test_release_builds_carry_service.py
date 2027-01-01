@@ -49,7 +49,7 @@ class ReleaseBuildsCarryTheService(unittest.TestCase):
             found.append(where)
             self.assertIn(BOTH_TAGS, run, f'{where} builds without the service bundle tag')
             self.assertIn(TAGS_CHECK, run, f'{where} does not check the tags of the binary it built')
-            target = 'windows' if 'htmlclay.exe' in run else 'linux'
+            target = 'windows' if 'hyperclay.exe' in run else 'linux'
             pattern = re.compile(r'node service/build\.mjs --goos ' + target + r' --goarch \S+')
             self.assertTrue(any(pattern.search(run_text(step)) for step in earlier),
                             f'{where} builds the app before the {target} service bundle')

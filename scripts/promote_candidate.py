@@ -35,10 +35,10 @@ def digest(data):
 
 
 def names(version):
-    installers = [f'htmlclay-{platform}-{arch}.{extension}'
+    installers = [f'Hyperclay-Desktop-{platform}-{arch}.{extension}'
                   for platform, extension in [('linux', 'tar.gz'), ('windows', 'zip')]
                   for arch in ('amd64', 'arm64')]
-    installers.append(f'HTMLClay-{version}-universal.dmg')
+    installers.append(f'Hyperclay-Desktop-{version}-universal.dmg')
     updates = [f'htmlclay-{version}-{platform}-{arch}.{extension}'
                for platform, extension in [('linux', 'gz'), ('windows', 'exe')]
                for arch in ('amd64', 'arm64')]
@@ -73,7 +73,7 @@ def validate(record, qualified_only=False):
     if record.get('bucket') != 'hyperclay-candidates':
         raise ValueError('invalid candidate bucket')
     installers, updates = names(version)
-    expected = set(installers + updates + [f'HTMLClay-{version}-universal.app.zip',
+    expected = set(installers + updates + [f'Hyperclay-Desktop-{version}-universal.app.zip',
                    'sparkle-out.tar.gz', 'update-feed.tar.gz', 'update-payload.json', 'SHA256SUMS'])
     artifacts = record.get('files', [])
     if len(artifacts) != len(expected) or {a['name'] for a in artifacts} != expected:
@@ -150,10 +150,10 @@ def download(record, directory):
     if checksums != {name: digest((directory / name).read_bytes()) for name in installers}:
         raise ValueError(EXPIRED + ': installer checksums disagree')
     feed = bundle(directory / 'update-feed.tar.gz', {'update-payload.json', 'stable.json', 'SKIPPED'})
-    sparkle = bundle(directory / 'sparkle-out.tar.gz', {'appcast.xml', 'SKIPPED', f'HTMLClay-{record["version"]}-universal.app.zip'})
+    sparkle = bundle(directory / 'sparkle-out.tar.gz', {'appcast.xml', 'SKIPPED', f'Hyperclay-Desktop-{record["version"]}-universal.app.zip'})
     if set(feed) not in ({'update-payload.json', 'stable.json'}, {'update-payload.json', 'SKIPPED'}):
         raise ValueError(EXPIRED + ': incomplete feed bundle')
-    if set(sparkle) not in ({'SKIPPED'}, {'appcast.xml', f'HTMLClay-{record["version"]}-universal.app.zip'}):
+    if set(sparkle) not in ({'SKIPPED'}, {'appcast.xml', f'Hyperclay-Desktop-{record["version"]}-universal.app.zip'}):
         raise ValueError(EXPIRED + ': incomplete Sparkle bundle')
     payload = (directory / 'update-payload.json').read_bytes()
     if feed['update-payload.json'] != payload:
@@ -173,7 +173,7 @@ def download(record, directory):
         raise ValueError(EXPIRED + ': feed artifacts disagree')
     if 'stable.json' in feed and base64.b64decode(json.loads(feed['stable.json'])['payload'], validate=True) != payload:
         raise ValueError(EXPIRED + ': signed feed payload differs')
-    zipname = f'HTMLClay-{record["version"]}-universal.app.zip'
+    zipname = f'Hyperclay-Desktop-{record["version"]}-universal.app.zip'
     if 'appcast.xml' in sparkle:
         if sparkle[zipname] != (directory / zipname).read_bytes() or f'<sparkle:version>{record["version"]}</sparkle:version>'.encode() not in sparkle['appcast.xml']:
             raise ValueError(EXPIRED + ': Sparkle bundle differs')
@@ -217,13 +217,16 @@ def publish(record, directory):
 
     for name in installers:
         put(name, name, immutable=name.endswith('.dmg'))
+        if not name.endswith('.dmg'):
+            # Links from before the app was Hyperclay Desktop keep getting the current version.
+            put(name, name.replace('Hyperclay-Desktop-', 'htmlclay-', 1))
     for name in updates:
         put(name, f'update/{version}/{name}', immutable=True)
     if (directory / 'stable.json').exists():
         put('stable.json', f'update/{version}/stable.json', 'application/json', True)
         put('stable.json', 'update/stable.json', 'application/json')
     if (directory / 'appcast.xml').exists():
-        name = f'HTMLClay-{version}-universal.app.zip'
+        name = f'Hyperclay-Desktop-{version}-universal.app.zip'
         put(name, f'update/{version}/{name}', 'application/zip', True)
         put('appcast.xml', f'update/{version}/appcast.xml', 'application/xml', True)
         put('appcast.xml', 'update/macos/appcast.xml', 'application/xml')

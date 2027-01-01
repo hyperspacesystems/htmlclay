@@ -4,13 +4,13 @@
 set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-BIN="${HTMLCLAY_BIN:-$REPO/htmlclay}"
+BIN="${HTMLCLAY_BIN:-$REPO/hyperclay}"
 OUT="${HTMLCLAY_CHECK_OUT:-$REPO/linux-check-artifacts}"
 CHECK="$(basename "${BASH_SOURCE[1]:-check}" .sh)"
 mkdir -p "$OUT/$CHECK"
 
 [ "$(id -u)" -ne 0 ] || { echo "FAIL: run as an ordinary user; four permission tests skip under root" >&2; exit 1; }
-[ -x "$BIN" ] || { echo "FAIL: no htmlclay binary at $BIN (build with packaging/linux/build.sh or set HTMLCLAY_BIN)" >&2; exit 1; }
+[ -x "$BIN" ] || { echo "FAIL: no hyperclay binary at $BIN (build with packaging/linux/build.sh or set HTMLCLAY_BIN)" >&2; exit 1; }
 
 LAB="$(mktemp -d /tmp/htmlclay-lab.XXXXXX)"
 export HTMLCLAY_LAB="$LAB"

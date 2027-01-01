@@ -3,19 +3,19 @@
 # desktop must know the file type; then uninstall.sh leaves no trace but config.
 # Mirrors release.yml's packaging step so the staged tree is the shipped tree.
 if [ -n "${HTMLCLAY_PACKAGE_DIR:-}" ]; then
-  export HTMLCLAY_BIN="$HTMLCLAY_PACKAGE_DIR/htmlclay"
+  export HTMLCLAY_BIN="$HTMLCLAY_PACKAGE_DIR/hyperclay"
 fi
 source "$(dirname "$0")/lib.sh"
 export XDG_CURRENT_DESKTOP=GNOME   # xdg-mime takes the gio path Ubuntu users are on
 
 stage="$LAB/stage"; mkdir -p "$stage"
 if [ -n "${HTMLCLAY_PACKAGE_DIR:-}" ]; then
-  for f in htmlclay htmlclay.desktop htmlclay-mime.xml htmlclay.png htmlclay.svg application-x-htmlclay.png application-x-htmlclay.svg install-icon.sh install.sh uninstall.sh; do
+  for f in hyperclay htmlclay.desktop htmlclay-mime.xml htmlclay.png htmlclay.svg application-x-htmlclay.png application-x-htmlclay.svg install-icon.sh install.sh uninstall.sh; do
     test -f "$HTMLCLAY_PACKAGE_DIR/$f" || fail "candidate package missing $f"
   done
   cp -a "$HTMLCLAY_PACKAGE_DIR/." "$stage/"
 else
-  cp "$BIN" "$stage/htmlclay"
+  cp "$BIN" "$stage/hyperclay"
   for f in htmlclay.desktop htmlclay-mime.xml htmlclay.png htmlclay.svg application-x-htmlclay.png application-x-htmlclay.svg install-icon.sh install.sh uninstall.sh; do
     cp "$REPO/packaging/linux/$f" "$stage/"
   done
@@ -26,13 +26,16 @@ mkdir -p "$LAB/unpacked" && tar xzf "$LAB/htmlclay-linux.tar.gz" -C "$LAB/unpack
 pass "tarball built and unpacked ($(du -h "$LAB/htmlclay-linux.tar.gz" | cut -f1))"
 
 ( cd "$HOME" && find . -type f | sort ) > "$LAB/files-before"
+# A program from before the app was Hyperclay Desktop: it becomes a link to the new one.
+mkdir -p "$HOME/.local/bin" && printf '#!/bin/sh\n' > "$HOME/.local/bin/htmlclay" && chmod +x "$HOME/.local/bin/htmlclay"
 bash "$LAB/unpacked/install.sh" > "$LAB/install.log" 2>&1 || fail "install.sh exited $?: $(cat "$LAB/install.log")"
 keep "$LAB/install.log"
 
-test -x "$HOME/.local/bin/htmlclay" || fail "binary not installed to ~/.local/bin"
+test -x "$HOME/.local/bin/hyperclay" || fail "binary not installed to ~/.local/bin"
+[ "$(readlink "$HOME/.local/bin/htmlclay")" = hyperclay ] || fail "the old name is not a link to the program"
 D="$XDG_DATA_HOME/applications/htmlclay.desktop"
 test -f "$D" || fail "no .desktop installed"
-grep -qxF "Exec=\"$HOME/.local/bin/htmlclay\" %f" "$D" || fail "Exec= not rewritten to the installed path: $(grep '^Exec=' "$D")"
+grep -qxF "Exec=\"$HOME/.local/bin/hyperclay\" %f" "$D" || fail "Exec= not rewritten to the installed path: $(grep '^Exec=' "$D")"
 if command -v desktop-file-validate >/dev/null; then
   desktop-file-validate "$D" || fail "desktop-file-validate rejected the entry"
   pass ".desktop validates"
@@ -51,12 +54,14 @@ xdg-mime default htmlclay.desktop application/x-htmlclay
 [ "$(xdg-mime query default application/x-htmlclay)" = "htmlclay.desktop" ] || fail "htmlclay.desktop is not the handler for .htmlclay"
 pass "desktop maps .htmlclay -> application/x-htmlclay -> htmlclay.desktop"
 
-"$HOME/.local/bin/htmlclay" wire help >/dev/null 2>&1 || fail "installed binary does not run"
+"$HOME/.local/bin/hyperclay" wire help >/dev/null 2>&1 || fail "installed binary does not run"
 pass "installed binary runs"
 
 bash "$LAB/unpacked/uninstall.sh" > "$LAB/uninstall.log" 2>&1 || fail "uninstall.sh exited $?"
 keep "$LAB/uninstall.log"
-test ! -e "$HOME/.local/bin/htmlclay" || fail "binary survived uninstall"
+for name in hyperclay htmlclay; do
+  [ ! -e "$HOME/.local/bin/$name" ] && [ ! -L "$HOME/.local/bin/$name" ] || fail "$name survived uninstall"
+done
 test ! -e "$D" || fail ".desktop survived uninstall"
 test ! -e "$XDG_DATA_HOME/mime/packages/htmlclay-mime.xml" || fail "MIME xml survived uninstall"
 test ! -e "$XDG_DATA_HOME/icons/hicolor/256x256/apps/htmlclay.png" || fail "icon survived uninstall"

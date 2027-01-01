@@ -2,14 +2,14 @@ Hyperclay Desktop for Windows
 =============================
 
 Unzip both files somewhere you will keep them, such as
-%LOCALAPPDATA%\Programs\HTMLClay, and run htmlclay.exe once.
+%LOCALAPPDATA%\Programs\Hyperclay Desktop, and run hyperclay.exe once.
 
 That first run registers .htmlclay files with Windows for your account only, so
 no administrator prompt appears. From then on, double-clicking a .htmlclay file
 opens it. Hyperclay Desktop adds itself to the "Open with" list for .html and .htm too,
 without taking those file types away from your browser.
 
-Every later launch checks the registration again, so moving htmlclay.exe to
+Every later launch checks the registration again, so moving hyperclay.exe to
 another folder is enough to fix it: just run it once from its new home.
 
 
@@ -18,11 +18,11 @@ Removing Hyperclay Desktop
 
 Quit Hyperclay Desktop from the tray icon, then run:
 
-    htmlclay.exe --unregister
+    hyperclay.exe --unregister
 
-htmlclay.exe --unregister removes the file associations, the Start on Login
+hyperclay.exe --unregister removes the file associations, the Start on Login
 entry and the Start menu shortcuts of installed HTML file apps. Delete
-htmlclay.exe afterwards. Starting it again puts the file associations and
+hyperclay.exe afterwards. Starting it again puts the file associations and
 the Start on Login entry back, but not the app shortcuts.
 
 Your files are never touched. Your settings and the saved version history of

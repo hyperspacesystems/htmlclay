@@ -136,18 +136,18 @@ jobs:
       - name: Build
         run: |
           GOOS=linux GOARCH=${{ matrix.goarch }} \
-            go build -tags "tailwind_bundle service_bundle" -trimpath -ldflags="-s -w -X main.version=${{ inputs.version }} -X main.updateChannel=stable" -o htmlclay ./cmd/htmlclay
-          go version -m htmlclay | grep -q -- '-tags=tailwind_bundle,service_bundle'
+            go build -tags "tailwind_bundle service_bundle" -trimpath -ldflags="-s -w -X main.version=${{ inputs.version }} -X main.updateChannel=stable" -o hyperclay ./cmd/htmlclay
+          go version -m hyperclay | grep -q -- '-tags=tailwind_bundle,service_bundle'
           # The runner is amd64, so only that build can be asked what it carries.
-          if [ "${{ matrix.goarch }}" = "amd64" ]; then ./htmlclay update-info | grep -q '"service":true'; fi
+          if [ "${{ matrix.goarch }}" = "amd64" ]; then ./hyperclay update-info | grep -q '"service":true'; fi
         env:
           CGO_ENABLED: "0"
 
       - name: Package
         run: |
-          stage=htmlclay-linux-${{ matrix.goarch }}
+          stage=Hyperclay-Desktop-linux-${{ matrix.goarch }}
           mkdir -p "$stage"
-          cp htmlclay "$stage/"
+          cp hyperclay "$stage/"
           cp packaging/linux/htmlclay.desktop \
              packaging/linux/htmlclay-mime.xml \
              packaging/linux/htmlclay.png \
@@ -168,15 +168,15 @@ jobs:
         env:
           VERSION: ${{ inputs.version }}
           GOARCH: ${{ matrix.goarch }}
-        run: gzip -9 -n -c htmlclay > "htmlclay-${VERSION}-linux-${GOARCH}.gz"
+        run: gzip -9 -n -c hyperclay > "htmlclay-${VERSION}-linux-${GOARCH}.gz"
 
       # Installer artifacts are named dist-*, update payloads update-*, so the
       # upload job can download them into separate folders: everything in
       # artifacts/ lands in SHA256SUMS, the receipt and the website stamp.
       - uses: actions/upload-artifact@v4
         with:
-          name: dist-htmlclay-linux-${{ matrix.goarch }}.tar.gz
-          path: htmlclay-linux-${{ matrix.goarch }}.tar.gz
+          name: dist-Hyperclay-Desktop-linux-${{ matrix.goarch }}.tar.gz
+          path: Hyperclay-Desktop-linux-${{ matrix.goarch }}.tar.gz
 
       - uses: actions/upload-artifact@v4
         with:
@@ -201,7 +201,7 @@ jobs:
           go-version: "1.26"
 
       # Two icon groups, not one: resource 1 is the app icon Explorer draws on
-      # htmlclay.exe, resource 2 is the document icon that the DefaultIcon
+      # hyperclay.exe, resource 2 is the document icon that the DefaultIcon
       # registry value names by ID (internal/platform/register_windows.go). goversioninfo
       # embeds a single -icon and numbers it itself, which is why this is
       # go-winres; the IDs have to be ours to name.
@@ -241,11 +241,11 @@ jobs:
         run: |
           $env:CGO_ENABLED = "0"
           $env:GOARCH = "${{ matrix.goarch }}"
-          go build -tags "tailwind_bundle service_bundle" -trimpath -ldflags="-s -w -X main.version=${{ inputs.version }} -X main.updateChannel=stable" -o htmlclay.exe ./cmd/htmlclay
+          go build -tags "tailwind_bundle service_bundle" -trimpath -ldflags="-s -w -X main.version=${{ inputs.version }} -X main.updateChannel=stable" -o hyperclay.exe ./cmd/htmlclay
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          if (-not (go version -m htmlclay.exe | Select-String -SimpleMatch -- '-tags=tailwind_bundle,service_bundle')) { Write-Error "built without the Tailwind and service bundles"; exit 1 }
+          if (-not (go version -m hyperclay.exe | Select-String -SimpleMatch -- '-tags=tailwind_bundle,service_bundle')) { Write-Error "built without the Tailwind and service bundles"; exit 1 }
           # The runner is amd64, so only that build can be asked what it carries.
-          if ("${{ matrix.goarch }}" -eq "amd64" -and -not (./htmlclay.exe update-info | Select-String -SimpleMatch -- '"service":true')) { Write-Error "htmlclay.exe does not carry the service"; exit 1 }
+          if ("${{ matrix.goarch }}" -eq "amd64" -and -not (./hyperclay.exe update-info | Select-String -SimpleMatch -- '"service":true')) { Write-Error "hyperclay.exe does not carry the service"; exit 1 }
         shell: pwsh
 
       - name: Install TrustedSigning module
@@ -262,7 +262,7 @@ jobs:
             -Endpoint "https://eus.codesigning.azure.net" `
             -CodeSigningAccountName "Hyperclay" `
             -CertificateProfileName "HyperclayLocalPublicCertProfile" `
-            -Files "$PWD\htmlclay.exe" `
+            -Files "$PWD\hyperclay.exe" `
             -FileDigest SHA256 `
             -TimestampRfc3161 "http://timestamp.acs.microsoft.com" `
             -TimestampDigest SHA256 `
@@ -271,7 +271,7 @@ jobs:
 
       - name: Verify signature
         run: |
-          $sig = Get-AuthenticodeSignature "htmlclay.exe"
+          $sig = Get-AuthenticodeSignature "hyperclay.exe"
           Write-Host "Status: $($sig.Status)"
           Write-Host "Signer: $($sig.SignerCertificate.Subject)"
           if ($sig.Status -ne "Valid") {
@@ -293,20 +293,20 @@ jobs:
       - name: Package
         run: |
           Compress-Archive `
-            -Path htmlclay.exe,packaging\windows\README.txt,packaging\windows\register.bat `
-            -DestinationPath htmlclay-windows-${{ matrix.goarch }}.zip
+            -Path hyperclay.exe,packaging\windows\README.txt,packaging\windows\register.bat `
+            -DestinationPath Hyperclay-Desktop-windows-${{ matrix.goarch }}.zip
         shell: pwsh
 
       # The self-updater's payload is the signed, timestamped exe the zip holds,
       # byte for byte.
       - name: Update artifact
-        run: Copy-Item htmlclay.exe "htmlclay-${{ inputs.version }}-windows-${{ matrix.goarch }}.exe"
+        run: Copy-Item hyperclay.exe "htmlclay-${{ inputs.version }}-windows-${{ matrix.goarch }}.exe"
         shell: pwsh
 
       - uses: actions/upload-artifact@v4
         with:
-          name: dist-htmlclay-windows-${{ matrix.goarch }}.zip
-          path: htmlclay-windows-${{ matrix.goarch }}.zip
+          name: dist-Hyperclay-Desktop-windows-${{ matrix.goarch }}.zip
+          path: Hyperclay-Desktop-windows-${{ matrix.goarch }}.zip
 
       - uses: actions/upload-artifact@v4
         with:
@@ -375,12 +375,12 @@ jobs:
         env:
           VERSION: ${{ inputs.version }}
           HTMLCLAY_RELEASE_BUILD: "1"
-        run: bash packaging/macos/verify-bundle.sh --universal --hardened HTMLClay.app "$VERSION" com.htmlclay.HTMLClay
+        run: bash packaging/macos/verify-bundle.sh --universal --hardened "Hyperclay Desktop.app" "$VERSION" com.htmlclay.HTMLClay
 
       - uses: actions/upload-artifact@v4
         with:
-          name: dist-HTMLClay-universal.dmg
-          path: HTMLClay-*.dmg
+          name: dist-Hyperclay-Desktop-universal.dmg
+          path: Hyperclay-Desktop-*.dmg
 
       # Sparkle's signed archive and appcast. Releases keep working before the
       # key exists: with neither half set, the artifact holds only a SKIPPED
@@ -411,7 +411,7 @@ jobs:
             echo "::error::$LEGACY is missing. Run packaging/macos/capture-legacy-item.sh at the release candidate and commit it, so Macs below macOS 14 keep the last 1.x."
             exit 1
           fi
-          bash packaging/macos/sparkle-appcast.sh "$VERSION" "HTMLClay-${VERSION}-universal.app.zip" sparkle-out
+          bash packaging/macos/sparkle-appcast.sh "$VERSION" "Hyperclay-Desktop-${VERSION}-universal.app.zip" sparkle-out
 
       # Its own artifact name, matching neither dist-* nor update-*, so the
       # archive never lands in SHA256SUMS, the receipt or the signed feed.
@@ -595,7 +595,7 @@ jobs:
             echo "::notice title=Sparkle feed skipped::No macOS appcast was built for this release."
             exit 0
           fi
-          ZIP="sparkle/HTMLClay-${VERSION}-universal.app.zip"
+          ZIP="sparkle/Hyperclay-Desktop-${VERSION}-universal.app.zip"
           test -f "$ZIP"
           test -f sparkle/appcast.xml
           grep -q "<sparkle:version>${VERSION}</sparkle:version>" sparkle/appcast.xml

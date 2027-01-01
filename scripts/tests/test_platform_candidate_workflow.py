@@ -43,7 +43,7 @@ def assert_macos_release_build(case, jobs):
     case.assertEqual(verify['env'], {'VERSION': build['env']['VERSION'],
                                      'HTMLCLAY_RELEASE_BUILD': '1'})
     case.assertEqual(verify['run'], 'bash packaging/macos/verify-bundle.sh --universal --hardened '
-                                    'HTMLClay.app "$VERSION" com.htmlclay.HTMLClay')
+                                    '"Hyperclay Desktop.app" "$VERSION" com.htmlclay.HTMLClay')
     case.assertIn('--hardened', verify['run'])
     case.assertIn('com.htmlclay.HTMLClay', verify['run'])
 
@@ -125,7 +125,7 @@ class PlatformWorkflowTests(unittest.TestCase):
             job = self.jobs[graph['id']]
             check = next(s for s in job['steps'] if s.get('name') == 'Linux check')
             self.assertEqual(check['env']['HTMLCLAY_PACKAGE_DIR'], '${{ github.workspace }}/retained/package')
-            self.assertEqual(check['env']['HTMLCLAY_BIN'], '${{ github.workspace }}/retained/package/htmlclay')
+            self.assertEqual(check['env']['HTMLCLAY_BIN'], '${{ github.workspace }}/retained/package/hyperclay')
             self.assertEqual(check['env']['CHECKS'], graph['env']['CHECKS'])
             self.assertTrue(any('download out "' + graph['artifact'] + '"' in s.get('run', '') for s in job['steps']))
             evidence = [s for s in job['steps']

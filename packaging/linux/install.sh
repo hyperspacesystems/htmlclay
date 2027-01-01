@@ -8,12 +8,12 @@ cd "$SCRIPT_DIR"
 # the root, where packaging/linux/build.sh writes it. Accepting both makes this the
 # one install path, instead of a tarball-only script shadowed by a list of manual
 # steps printed elsewhere that drifts away from it.
-if [ -x "$SCRIPT_DIR/htmlclay" ]; then
-  BINARY="$SCRIPT_DIR/htmlclay"
-elif [ -x "$SCRIPT_DIR/../../htmlclay" ]; then
-  BINARY="$(cd "$SCRIPT_DIR/../.." && pwd)/htmlclay"
+if [ -x "$SCRIPT_DIR/hyperclay" ]; then
+  BINARY="$SCRIPT_DIR/hyperclay"
+elif [ -x "$SCRIPT_DIR/../../hyperclay" ]; then
+  BINARY="$(cd "$SCRIPT_DIR/../.." && pwd)/hyperclay"
 else
-  echo "install.sh: no htmlclay binary next to this script or at the repo root." >&2
+  echo "install.sh: no hyperclay binary next to this script or at the repo root." >&2
   echo "            Unpack the release tarball and run install.sh from it, or build one with 'make dist-linux'." >&2
   exit 1
 fi
@@ -42,21 +42,32 @@ for arg in "$@"; do
   esac
 done
 
+# npm puts its commands in the same folders, as links. One of that name is not ours.
+if [ -L "$BIN_DIR/hyperclay" ]; then
+  echo "install.sh: another program already has the name $BIN_DIR/hyperclay." >&2
+  echo "            Remove it, or install into another folder with BIN_DIR=<dir>." >&2
+  exit 1
+fi
+
+# The program was htmlclay up to 2.4.0. The old name stays as a link, because
+# scripts and coding agents run it.
 # sudo is decided by whether the destination is writable, not by what it is
 # called, so a BIN_DIR the user owns never prompts and one they do not always
 # does, whichever path they named.
 mkdir -p "$BIN_DIR" 2>/dev/null || true
 if [ -w "$BIN_DIR" ]; then
-  install -m 755 "$BINARY" "$BIN_DIR/htmlclay"
+  install -m 755 "$BINARY" "$BIN_DIR/hyperclay"
+  ln -sfn hyperclay "$BIN_DIR/htmlclay"
 else
-  echo "Installing htmlclay to $BIN_DIR (may prompt for sudo)..."
+  echo "Installing hyperclay to $BIN_DIR (may prompt for sudo)..."
   sudo mkdir -p "$BIN_DIR"
-  sudo install -m 755 "$BINARY" "$BIN_DIR/htmlclay"
+  sudo install -m 755 "$BINARY" "$BIN_DIR/hyperclay"
+  sudo ln -sfn hyperclay "$BIN_DIR/htmlclay"
 fi
 
 mkdir -p "$DATA_DIR/applications" "$DATA_DIR/mime/packages"
 
-# The shipped .desktop carries a bare Exec=htmlclay, resolved off PATH. A desktop
+# The shipped .desktop carries a bare Exec=hyperclay, resolved off PATH. A desktop
 # session builds its PATH from the login shell's environment, not from the
 # terminal the install ran in, so a fresh ~/.local/bin that this shell can see
 # may be invisible to the session that launches the icon. Rewriting Exec to the
@@ -64,7 +75,7 @@ mkdir -p "$DATA_DIR/applications" "$DATA_DIR/mime/packages"
 # file is copied through untouched.
 {
   grep -v '^Exec=' htmlclay.desktop
-  printf 'Exec="%s" %%f\n' "$BIN_DIR/htmlclay"
+  printf 'Exec="%s" %%f\n' "$BIN_DIR/hyperclay"
 } > "$DATA_DIR/applications/htmlclay.desktop"
 
 cp htmlclay-mime.xml "$DATA_DIR/mime/packages/"
@@ -75,11 +86,11 @@ update-mime-database "$DATA_DIR/mime" 2>/dev/null || true
 update-desktop-database "$DATA_DIR/applications" 2>/dev/null || true
 
 echo ""
-echo "Installed. Double-click a .htmlclay file, or run: $BIN_DIR/htmlclay yourfile.htmlclay"
+echo "Installed. Double-click a .htmlclay file, or run: $BIN_DIR/hyperclay yourfile.htmlclay"
 
 case ":$PATH:" in
   *":$BIN_DIR:"*) ;;
-  *) echo "Note: $BIN_DIR is not on your PATH, so 'htmlclay' will not work as a bare command yet." ;;
+  *) echo "Note: $BIN_DIR is not on your PATH, so 'hyperclay' will not work as a bare command yet." ;;
 esac
 
 if ! command -v zenity >/dev/null 2>&1 && ! command -v kdialog >/dev/null 2>&1; then

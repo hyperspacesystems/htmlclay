@@ -526,7 +526,7 @@ else
   for i in $(seq 1 24); do
     sleep 5
     if curl -s -H 'Cache-Control: no-cache' "https://htmlclay.com/?rc=${NEW_VERSION}-${i}" \
-      | grep -q "HTMLClay-${NEW_VERSION}-universal.dmg"; then
+      | grep -q "Hyperclay-Desktop-${NEW_VERSION}-universal.dmg"; then
       LIVE=true
       break
     fi

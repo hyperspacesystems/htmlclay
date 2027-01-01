@@ -342,16 +342,16 @@ jobs:
     - name: Build
       run: |
         GOOS=linux GOARCH=amd64 \
-          go build -tags "tailwind_bundle service_bundle" -trimpath -ldflags="-s -w -X main.version=${{ needs.verify.outputs.version }} -X main.updateChannel=stable" -o htmlclay ./cmd/htmlclay
-        go version -m htmlclay | grep -q -- '-tags=tailwind_bundle,service_bundle'
-        ./htmlclay update-info | grep -q '"service":true'
+          go build -tags "tailwind_bundle service_bundle" -trimpath -ldflags="-s -w -X main.version=${{ needs.verify.outputs.version }} -X main.updateChannel=stable" -o hyperclay ./cmd/htmlclay
+        go version -m hyperclay | grep -q -- '-tags=tailwind_bundle,service_bundle'
+        ./hyperclay update-info | grep -q '"service":true'
       env:
         CGO_ENABLED: '0'
     - name: Package
       run: |
-        stage=htmlclay-linux-amd64
+        stage=Hyperclay-Desktop-linux-amd64
         mkdir -p "$stage"
-        cp htmlclay "$stage/"
+        cp hyperclay "$stage/"
         cp packaging/linux/htmlclay.desktop \
            packaging/linux/htmlclay-mime.xml \
            packaging/linux/htmlclay.png \
@@ -368,10 +368,10 @@ jobs:
       env:
         VERSION: ${{ needs.verify.outputs.version }}
         GOARCH: amd64
-      run: gzip -9 -n -c htmlclay > "htmlclay-${VERSION}-linux-${GOARCH}.gz"
-    - name: Retain htmlclay-linux-amd64.tar.gz
-      run: python3 "$GITHUB_WORKSPACE/trusted/scripts/platform_candidate_io.py" retain "candidate/htmlclay-linux-amd64.tar.gz"
-        "htmlclay-linux-amd64.tar.gz"
+      run: gzip -9 -n -c hyperclay > "htmlclay-${VERSION}-linux-${GOARCH}.gz"
+    - name: Retain Hyperclay-Desktop-linux-amd64.tar.gz
+      run: python3 "$GITHUB_WORKSPACE/trusted/scripts/platform_candidate_io.py" retain "candidate/Hyperclay-Desktop-linux-amd64.tar.gz"
+        "Hyperclay-Desktop-linux-amd64.tar.gz"
       working-directory: .
       env:
         AWS_ACCESS_KEY_ID: ${{ secrets.R2_CANDIDATES_ACCESS_KEY_ID }}
@@ -430,16 +430,16 @@ jobs:
     - name: Build
       run: |
         GOOS=linux GOARCH=arm64 \
-          go build -tags "tailwind_bundle service_bundle" -trimpath -ldflags="-s -w -X main.version=${{ needs.verify.outputs.version }} -X main.updateChannel=stable" -o htmlclay ./cmd/htmlclay
-        go version -m htmlclay | grep -q -- '-tags=tailwind_bundle,service_bundle'
-        ./htmlclay update-info | grep -q '"service":true'
+          go build -tags "tailwind_bundle service_bundle" -trimpath -ldflags="-s -w -X main.version=${{ needs.verify.outputs.version }} -X main.updateChannel=stable" -o hyperclay ./cmd/htmlclay
+        go version -m hyperclay | grep -q -- '-tags=tailwind_bundle,service_bundle'
+        ./hyperclay update-info | grep -q '"service":true'
       env:
         CGO_ENABLED: '0'
     - name: Package
       run: |
-        stage=htmlclay-linux-arm64
+        stage=Hyperclay-Desktop-linux-arm64
         mkdir -p "$stage"
-        cp htmlclay "$stage/"
+        cp hyperclay "$stage/"
         cp packaging/linux/htmlclay.desktop \
            packaging/linux/htmlclay-mime.xml \
            packaging/linux/htmlclay.png \
@@ -456,10 +456,10 @@ jobs:
       env:
         VERSION: ${{ needs.verify.outputs.version }}
         GOARCH: arm64
-      run: gzip -9 -n -c htmlclay > "htmlclay-${VERSION}-linux-${GOARCH}.gz"
-    - name: Retain htmlclay-linux-arm64.tar.gz
-      run: python3 "$GITHUB_WORKSPACE/trusted/scripts/platform_candidate_io.py" retain "candidate/htmlclay-linux-arm64.tar.gz"
-        "htmlclay-linux-arm64.tar.gz"
+      run: gzip -9 -n -c hyperclay > "htmlclay-${VERSION}-linux-${GOARCH}.gz"
+    - name: Retain Hyperclay-Desktop-linux-arm64.tar.gz
+      run: python3 "$GITHUB_WORKSPACE/trusted/scripts/platform_candidate_io.py" retain "candidate/Hyperclay-Desktop-linux-arm64.tar.gz"
+        "Hyperclay-Desktop-linux-arm64.tar.gz"
       working-directory: .
       env:
         AWS_ACCESS_KEY_ID: ${{ secrets.R2_CANDIDATES_ACCESS_KEY_ID }}
@@ -537,10 +537,10 @@ jobs:
       run: |
         $env:CGO_ENABLED = "0"
         $env:GOARCH = "amd64"
-        go build -tags "tailwind_bundle service_bundle" -trimpath -ldflags="-s -w -X main.version=${{ needs.verify.outputs.version }} -X main.updateChannel=stable" -o htmlclay.exe ./cmd/htmlclay
+        go build -tags "tailwind_bundle service_bundle" -trimpath -ldflags="-s -w -X main.version=${{ needs.verify.outputs.version }} -X main.updateChannel=stable" -o hyperclay.exe ./cmd/htmlclay
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-        if (-not (go version -m htmlclay.exe | Select-String -SimpleMatch -- '-tags=tailwind_bundle,service_bundle')) { Write-Error "built without the Tailwind and service bundles"; exit 1 }
-        if (-not (./htmlclay.exe update-info | Select-String -SimpleMatch -- '"service":true')) { Write-Error "htmlclay.exe does not carry the service"; exit 1 }
+        if (-not (go version -m hyperclay.exe | Select-String -SimpleMatch -- '-tags=tailwind_bundle,service_bundle')) { Write-Error "built without the Tailwind and service bundles"; exit 1 }
+        if (-not (./hyperclay.exe update-info | Select-String -SimpleMatch -- '"service":true')) { Write-Error "hyperclay.exe does not carry the service"; exit 1 }
       shell: pwsh
     - name: Install TrustedSigning module
       run: Install-Module -Name TrustedSigning -Force -Scope CurrentUser -AcceptLicense
@@ -555,7 +555,7 @@ jobs:
           -Endpoint "https://eus.codesigning.azure.net" `
           -CodeSigningAccountName "Hyperclay" `
           -CertificateProfileName "HyperclayLocalPublicCertProfile" `
-          -Files "$PWD\htmlclay.exe" `
+          -Files "$PWD\hyperclay.exe" `
           -FileDigest SHA256 `
           -TimestampRfc3161 "http://timestamp.acs.microsoft.com" `
           -TimestampDigest SHA256 `
@@ -563,7 +563,7 @@ jobs:
       shell: pwsh
     - name: Verify signature
       run: |
-        $sig = Get-AuthenticodeSignature "htmlclay.exe"
+        $sig = Get-AuthenticodeSignature "hyperclay.exe"
         Write-Host "Status: $($sig.Status)"
         Write-Host "Signer: $($sig.SignerCertificate.Subject)"
         if ($sig.Status -ne "Valid") {
@@ -584,15 +584,15 @@ jobs:
     - name: Package
       run: |
         Compress-Archive `
-          -Path htmlclay.exe,packaging\windows\README.txt,packaging\windows\register.bat `
-          -DestinationPath htmlclay-windows-amd64.zip
+          -Path hyperclay.exe,packaging\windows\README.txt,packaging\windows\register.bat `
+          -DestinationPath Hyperclay-Desktop-windows-amd64.zip
       shell: pwsh
     - name: Update artifact
-      run: Copy-Item htmlclay.exe "htmlclay-${{ needs.verify.outputs.version }}-windows-amd64.exe"
+      run: Copy-Item hyperclay.exe "htmlclay-${{ needs.verify.outputs.version }}-windows-amd64.exe"
       shell: pwsh
-    - name: Retain htmlclay-windows-amd64.zip
-      run: python3 "$GITHUB_WORKSPACE/trusted/scripts/platform_candidate_io.py" retain "candidate/htmlclay-windows-amd64.zip"
-        "htmlclay-windows-amd64.zip"
+    - name: Retain Hyperclay-Desktop-windows-amd64.zip
+      run: python3 "$GITHUB_WORKSPACE/trusted/scripts/platform_candidate_io.py" retain "candidate/Hyperclay-Desktop-windows-amd64.zip"
+        "Hyperclay-Desktop-windows-amd64.zip"
       working-directory: .
       env:
         AWS_ACCESS_KEY_ID: ${{ secrets.R2_CANDIDATES_ACCESS_KEY_ID }}
@@ -667,9 +667,9 @@ jobs:
       run: |
         $env:CGO_ENABLED = "0"
         $env:GOARCH = "arm64"
-        go build -tags "tailwind_bundle service_bundle" -trimpath -ldflags="-s -w -X main.version=${{ needs.verify.outputs.version }} -X main.updateChannel=stable" -o htmlclay.exe ./cmd/htmlclay
+        go build -tags "tailwind_bundle service_bundle" -trimpath -ldflags="-s -w -X main.version=${{ needs.verify.outputs.version }} -X main.updateChannel=stable" -o hyperclay.exe ./cmd/htmlclay
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-        if (-not (go version -m htmlclay.exe | Select-String -SimpleMatch -- '-tags=tailwind_bundle,service_bundle')) { Write-Error "built without the Tailwind and service bundles"; exit 1 }
+        if (-not (go version -m hyperclay.exe | Select-String -SimpleMatch -- '-tags=tailwind_bundle,service_bundle')) { Write-Error "built without the Tailwind and service bundles"; exit 1 }
       shell: pwsh
     - name: Install TrustedSigning module
       run: Install-Module -Name TrustedSigning -Force -Scope CurrentUser -AcceptLicense
@@ -684,7 +684,7 @@ jobs:
           -Endpoint "https://eus.codesigning.azure.net" `
           -CodeSigningAccountName "Hyperclay" `
           -CertificateProfileName "HyperclayLocalPublicCertProfile" `
-          -Files "$PWD\htmlclay.exe" `
+          -Files "$PWD\hyperclay.exe" `
           -FileDigest SHA256 `
           -TimestampRfc3161 "http://timestamp.acs.microsoft.com" `
           -TimestampDigest SHA256 `
@@ -692,7 +692,7 @@ jobs:
       shell: pwsh
     - name: Verify signature
       run: |
-        $sig = Get-AuthenticodeSignature "htmlclay.exe"
+        $sig = Get-AuthenticodeSignature "hyperclay.exe"
         Write-Host "Status: $($sig.Status)"
         Write-Host "Signer: $($sig.SignerCertificate.Subject)"
         if ($sig.Status -ne "Valid") {
@@ -713,15 +713,15 @@ jobs:
     - name: Package
       run: |
         Compress-Archive `
-          -Path htmlclay.exe,packaging\windows\README.txt,packaging\windows\register.bat `
-          -DestinationPath htmlclay-windows-arm64.zip
+          -Path hyperclay.exe,packaging\windows\README.txt,packaging\windows\register.bat `
+          -DestinationPath Hyperclay-Desktop-windows-arm64.zip
       shell: pwsh
     - name: Update artifact
-      run: Copy-Item htmlclay.exe "htmlclay-${{ needs.verify.outputs.version }}-windows-arm64.exe"
+      run: Copy-Item hyperclay.exe "htmlclay-${{ needs.verify.outputs.version }}-windows-arm64.exe"
       shell: pwsh
-    - name: Retain htmlclay-windows-arm64.zip
-      run: python3 "$GITHUB_WORKSPACE/trusted/scripts/platform_candidate_io.py" retain "candidate/htmlclay-windows-arm64.zip"
-        "htmlclay-windows-arm64.zip"
+    - name: Retain Hyperclay-Desktop-windows-arm64.zip
+      run: python3 "$GITHUB_WORKSPACE/trusted/scripts/platform_candidate_io.py" retain "candidate/Hyperclay-Desktop-windows-arm64.zip"
+        "Hyperclay-Desktop-windows-arm64.zip"
       working-directory: .
       env:
         AWS_ACCESS_KEY_ID: ${{ secrets.R2_CANDIDATES_ACCESS_KEY_ID }}
@@ -811,21 +811,21 @@ jobs:
       env:
         VERSION: ${{ needs.verify.outputs.version }}
         HTMLCLAY_RELEASE_BUILD: "1"
-      run: bash packaging/macos/verify-bundle.sh --universal --hardened HTMLClay.app "$VERSION" com.htmlclay.HTMLClay
+      run: bash packaging/macos/verify-bundle.sh --universal --hardened "Hyperclay Desktop.app" "$VERSION" com.htmlclay.HTMLClay
     - name: Require signed update archive
-      run: test -s "HTMLClay-${VERSION}-universal.app.zip"
+      run: test -s "Hyperclay-Desktop-${VERSION}-universal.app.zip"
       env:
         VERSION: ${{ needs.verify.outputs.version }}
-    - name: Retain HTMLClay-${{ needs.verify.outputs.version }}-universal.dmg
-      run: python3 "$GITHUB_WORKSPACE/trusted/scripts/platform_candidate_io.py" retain "candidate/HTMLClay-${{ needs.verify.outputs.version
-        }}-universal.dmg" "HTMLClay-${{ needs.verify.outputs.version }}-universal.dmg"
+    - name: Retain Hyperclay-Desktop-${{ needs.verify.outputs.version }}-universal.dmg
+      run: python3 "$GITHUB_WORKSPACE/trusted/scripts/platform_candidate_io.py" retain "candidate/Hyperclay-Desktop-${{ needs.verify.outputs.version
+        }}-universal.dmg" "Hyperclay-Desktop-${{ needs.verify.outputs.version }}-universal.dmg"
       working-directory: .
       env:
         AWS_ACCESS_KEY_ID: ${{ secrets.R2_CANDIDATES_ACCESS_KEY_ID }}
         AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_CANDIDATES_SECRET_ACCESS_KEY }}
-    - name: Retain HTMLClay-${{ needs.verify.outputs.version }}-universal.app.zip
-      run: python3 "$GITHUB_WORKSPACE/trusted/scripts/platform_candidate_io.py" retain "candidate/HTMLClay-${{ needs.verify.outputs.version
-        }}-universal.app.zip" "HTMLClay-${{ needs.verify.outputs.version }}-universal.app.zip"
+    - name: Retain Hyperclay-Desktop-${{ needs.verify.outputs.version }}-universal.app.zip
+      run: python3 "$GITHUB_WORKSPACE/trusted/scripts/platform_candidate_io.py" retain "candidate/Hyperclay-Desktop-${{ needs.verify.outputs.version
+        }}-universal.app.zip" "Hyperclay-Desktop-${{ needs.verify.outputs.version }}-universal.app.zip"
       working-directory: .
       env:
         AWS_ACCESS_KEY_ID: ${{ secrets.R2_CANDIDATES_ACCESS_KEY_ID }}
@@ -855,7 +855,7 @@ jobs:
           echo "::error::$LEGACY is missing. Run packaging/macos/capture-legacy-item.sh at the release candidate and commit it, so Macs below macOS 14 keep the last 1.x."
           exit 1
         fi
-        bash packaging/macos/sparkle-appcast.sh "$VERSION" "HTMLClay-${VERSION}-universal.app.zip" sparkle-out
+        bash packaging/macos/sparkle-appcast.sh "$VERSION" "Hyperclay-Desktop-${VERSION}-universal.app.zip" sparkle-out
     - name: Bundle Sparkle output
       run: tar czf sparkle-out.tar.gz -C sparkle-out .
     - name: Retain sparkle-out.tar.gz
@@ -998,32 +998,32 @@ jobs:
       run: |
         python3 trusted/scripts/platform_candidate_io.py extract candidate-input/candidate.tar.gz candidate
       working-directory: .
-    - name: Download private htmlclay-linux-amd64.tar.gz
-      run: python3 trusted/scripts/platform_candidate_io.py download out "htmlclay-linux-amd64.tar.gz" "candidate/artifacts/htmlclay-linux-amd64.tar.gz"
+    - name: Download private Hyperclay-Desktop-linux-amd64.tar.gz
+      run: python3 trusted/scripts/platform_candidate_io.py download out "Hyperclay-Desktop-linux-amd64.tar.gz" "candidate/artifacts/Hyperclay-Desktop-linux-amd64.tar.gz"
       working-directory: .
       env:
         AWS_ACCESS_KEY_ID: ${{ secrets.R2_CANDIDATES_ACCESS_KEY_ID }}
         AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_CANDIDATES_SECRET_ACCESS_KEY }}
-    - name: Download private htmlclay-linux-arm64.tar.gz
-      run: python3 trusted/scripts/platform_candidate_io.py download out "htmlclay-linux-arm64.tar.gz" "candidate/artifacts/htmlclay-linux-arm64.tar.gz"
+    - name: Download private Hyperclay-Desktop-linux-arm64.tar.gz
+      run: python3 trusted/scripts/platform_candidate_io.py download out "Hyperclay-Desktop-linux-arm64.tar.gz" "candidate/artifacts/Hyperclay-Desktop-linux-arm64.tar.gz"
       working-directory: .
       env:
         AWS_ACCESS_KEY_ID: ${{ secrets.R2_CANDIDATES_ACCESS_KEY_ID }}
         AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_CANDIDATES_SECRET_ACCESS_KEY }}
-    - name: Download private htmlclay-windows-amd64.zip
-      run: python3 trusted/scripts/platform_candidate_io.py download out "htmlclay-windows-amd64.zip" "candidate/artifacts/htmlclay-windows-amd64.zip"
+    - name: Download private Hyperclay-Desktop-windows-amd64.zip
+      run: python3 trusted/scripts/platform_candidate_io.py download out "Hyperclay-Desktop-windows-amd64.zip" "candidate/artifacts/Hyperclay-Desktop-windows-amd64.zip"
       working-directory: .
       env:
         AWS_ACCESS_KEY_ID: ${{ secrets.R2_CANDIDATES_ACCESS_KEY_ID }}
         AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_CANDIDATES_SECRET_ACCESS_KEY }}
-    - name: Download private htmlclay-windows-arm64.zip
-      run: python3 trusted/scripts/platform_candidate_io.py download out "htmlclay-windows-arm64.zip" "candidate/artifacts/htmlclay-windows-arm64.zip"
+    - name: Download private Hyperclay-Desktop-windows-arm64.zip
+      run: python3 trusted/scripts/platform_candidate_io.py download out "Hyperclay-Desktop-windows-arm64.zip" "candidate/artifacts/Hyperclay-Desktop-windows-arm64.zip"
       working-directory: .
       env:
         AWS_ACCESS_KEY_ID: ${{ secrets.R2_CANDIDATES_ACCESS_KEY_ID }}
         AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_CANDIDATES_SECRET_ACCESS_KEY }}
-    - name: Download private HTMLClay-${{ needs.verify.outputs.version }}-universal.dmg
-      run: python3 trusted/scripts/platform_candidate_io.py download out "HTMLClay-${{ needs.verify.outputs.version }}-universal.dmg" "candidate/artifacts/HTMLClay-${{ needs.verify.outputs.version }}-universal.dmg"
+    - name: Download private Hyperclay-Desktop-${{ needs.verify.outputs.version }}-universal.dmg
+      run: python3 trusted/scripts/platform_candidate_io.py download out "Hyperclay-Desktop-${{ needs.verify.outputs.version }}-universal.dmg" "candidate/artifacts/Hyperclay-Desktop-${{ needs.verify.outputs.version }}-universal.dmg"
       working-directory: .
       env:
         AWS_ACCESS_KEY_ID: ${{ secrets.R2_CANDIDATES_ACCESS_KEY_ID }}
@@ -1071,8 +1071,8 @@ jobs:
     - uses: actions/setup-node@v4
       with:
         node-version: '24'
-    - name: Download private htmlclay-linux-amd64.tar.gz
-      run: python3 trusted/scripts/platform_candidate_io.py download out "htmlclay-linux-amd64.tar.gz" "retained/htmlclay-linux-amd64.tar.gz"
+    - name: Download private Hyperclay-Desktop-linux-amd64.tar.gz
+      run: python3 trusted/scripts/platform_candidate_io.py download out "Hyperclay-Desktop-linux-amd64.tar.gz" "retained/Hyperclay-Desktop-linux-amd64.tar.gz"
       working-directory: .
       env:
         AWS_ACCESS_KEY_ID: ${{ secrets.R2_CANDIDATES_ACCESS_KEY_ID }}
@@ -1080,7 +1080,7 @@ jobs:
     - name: Extract retained Linux package
       run: |
         mkdir -p "$GITHUB_WORKSPACE/retained/package"
-        tar xzf "$GITHUB_WORKSPACE/retained/htmlclay-linux-amd64.tar.gz" -C "$GITHUB_WORKSPACE/retained/package"
+        tar xzf "$GITHUB_WORKSPACE/retained/Hyperclay-Desktop-linux-amd64.tar.gz" -C "$GITHUB_WORKSPACE/retained/package"
     - name: Install desktop tooling
       run: |
         sudo rm -f /etc/apt/sources.list.d/microsoft-prod*
@@ -1095,7 +1095,7 @@ jobs:
       env:
         CHECKS: install-uninstall
         HTMLCLAY_PACKAGE_DIR: ${{ github.workspace }}/retained/package
-        HTMLCLAY_BIN: ${{ github.workspace }}/retained/package/htmlclay
+        HTMLCLAY_BIN: ${{ github.workspace }}/retained/package/hyperclay
     - name: Bundle desktop diagnostics
       run: tar czf "$GITHUB_WORKSPACE/desktop-diagnostics.tar.gz" -C linux-check-artifacts .
       if: always()
@@ -1140,8 +1140,8 @@ jobs:
     - uses: actions/setup-node@v4
       with:
         node-version: '24'
-    - name: Download private htmlclay-linux-amd64.tar.gz
-      run: python3 trusted/scripts/platform_candidate_io.py download out "htmlclay-linux-amd64.tar.gz" "retained/htmlclay-linux-amd64.tar.gz"
+    - name: Download private Hyperclay-Desktop-linux-amd64.tar.gz
+      run: python3 trusted/scripts/platform_candidate_io.py download out "Hyperclay-Desktop-linux-amd64.tar.gz" "retained/Hyperclay-Desktop-linux-amd64.tar.gz"
       working-directory: .
       env:
         AWS_ACCESS_KEY_ID: ${{ secrets.R2_CANDIDATES_ACCESS_KEY_ID }}
@@ -1149,7 +1149,7 @@ jobs:
     - name: Extract retained Linux package
       run: |
         mkdir -p "$GITHUB_WORKSPACE/retained/package"
-        tar xzf "$GITHUB_WORKSPACE/retained/htmlclay-linux-amd64.tar.gz" -C "$GITHUB_WORKSPACE/retained/package"
+        tar xzf "$GITHUB_WORKSPACE/retained/Hyperclay-Desktop-linux-amd64.tar.gz" -C "$GITHUB_WORKSPACE/retained/package"
     - name: Install desktop tooling
       run: |
         sudo rm -f /etc/apt/sources.list.d/microsoft-prod*
@@ -1165,7 +1165,7 @@ jobs:
         CHECKS: serve-save
         CONFORMANCE_PLATFORM: linux-amd64-artifact
         HTMLCLAY_PACKAGE_DIR: ${{ github.workspace }}/retained/package
-        HTMLCLAY_BIN: ${{ github.workspace }}/retained/package/htmlclay
+        HTMLCLAY_BIN: ${{ github.workspace }}/retained/package/hyperclay
     - uses: actions/upload-artifact@v4
       with:
         name: conformance-linux-amd64-artifact
@@ -1216,8 +1216,8 @@ jobs:
     - uses: actions/setup-node@v4
       with:
         node-version: '24'
-    - name: Download private htmlclay-linux-amd64.tar.gz
-      run: python3 trusted/scripts/platform_candidate_io.py download out "htmlclay-linux-amd64.tar.gz" "retained/htmlclay-linux-amd64.tar.gz"
+    - name: Download private Hyperclay-Desktop-linux-amd64.tar.gz
+      run: python3 trusted/scripts/platform_candidate_io.py download out "Hyperclay-Desktop-linux-amd64.tar.gz" "retained/Hyperclay-Desktop-linux-amd64.tar.gz"
       working-directory: .
       env:
         AWS_ACCESS_KEY_ID: ${{ secrets.R2_CANDIDATES_ACCESS_KEY_ID }}
@@ -1225,7 +1225,7 @@ jobs:
     - name: Extract retained Linux package
       run: |
         mkdir -p "$GITHUB_WORKSPACE/retained/package"
-        tar xzf "$GITHUB_WORKSPACE/retained/htmlclay-linux-amd64.tar.gz" -C "$GITHUB_WORKSPACE/retained/package"
+        tar xzf "$GITHUB_WORKSPACE/retained/Hyperclay-Desktop-linux-amd64.tar.gz" -C "$GITHUB_WORKSPACE/retained/package"
     - name: Install desktop tooling
       run: |
         sudo rm -f /etc/apt/sources.list.d/microsoft-prod*
@@ -1240,7 +1240,7 @@ jobs:
       env:
         CHECKS: tray-nobus
         HTMLCLAY_PACKAGE_DIR: ${{ github.workspace }}/retained/package
-        HTMLCLAY_BIN: ${{ github.workspace }}/retained/package/htmlclay
+        HTMLCLAY_BIN: ${{ github.workspace }}/retained/package/hyperclay
     - name: Bundle desktop diagnostics
       run: tar czf "$GITHUB_WORKSPACE/desktop-diagnostics.tar.gz" -C linux-check-artifacts .
       if: always()
@@ -1285,8 +1285,8 @@ jobs:
     - uses: actions/setup-node@v4
       with:
         node-version: '24'
-    - name: Download private htmlclay-linux-amd64.tar.gz
-      run: python3 trusted/scripts/platform_candidate_io.py download out "htmlclay-linux-amd64.tar.gz" "retained/htmlclay-linux-amd64.tar.gz"
+    - name: Download private Hyperclay-Desktop-linux-amd64.tar.gz
+      run: python3 trusted/scripts/platform_candidate_io.py download out "Hyperclay-Desktop-linux-amd64.tar.gz" "retained/Hyperclay-Desktop-linux-amd64.tar.gz"
       working-directory: .
       env:
         AWS_ACCESS_KEY_ID: ${{ secrets.R2_CANDIDATES_ACCESS_KEY_ID }}
@@ -1294,7 +1294,7 @@ jobs:
     - name: Extract retained Linux package
       run: |
         mkdir -p "$GITHUB_WORKSPACE/retained/package"
-        tar xzf "$GITHUB_WORKSPACE/retained/htmlclay-linux-amd64.tar.gz" -C "$GITHUB_WORKSPACE/retained/package"
+        tar xzf "$GITHUB_WORKSPACE/retained/Hyperclay-Desktop-linux-amd64.tar.gz" -C "$GITHUB_WORKSPACE/retained/package"
     - name: Install desktop tooling
       run: |
         sudo rm -f /etc/apt/sources.list.d/microsoft-prod*
@@ -1309,7 +1309,7 @@ jobs:
       env:
         CHECKS: login-item
         HTMLCLAY_PACKAGE_DIR: ${{ github.workspace }}/retained/package
-        HTMLCLAY_BIN: ${{ github.workspace }}/retained/package/htmlclay
+        HTMLCLAY_BIN: ${{ github.workspace }}/retained/package/hyperclay
     - name: Bundle desktop diagnostics
       run: tar czf "$GITHUB_WORKSPACE/desktop-diagnostics.tar.gz" -C linux-check-artifacts .
       if: always()
@@ -1354,8 +1354,8 @@ jobs:
     - uses: actions/setup-node@v4
       with:
         node-version: '24'
-    - name: Download private htmlclay-linux-amd64.tar.gz
-      run: python3 trusted/scripts/platform_candidate_io.py download out "htmlclay-linux-amd64.tar.gz" "retained/htmlclay-linux-amd64.tar.gz"
+    - name: Download private Hyperclay-Desktop-linux-amd64.tar.gz
+      run: python3 trusted/scripts/platform_candidate_io.py download out "Hyperclay-Desktop-linux-amd64.tar.gz" "retained/Hyperclay-Desktop-linux-amd64.tar.gz"
       working-directory: .
       env:
         AWS_ACCESS_KEY_ID: ${{ secrets.R2_CANDIDATES_ACCESS_KEY_ID }}
@@ -1363,7 +1363,7 @@ jobs:
     - name: Extract retained Linux package
       run: |
         mkdir -p "$GITHUB_WORKSPACE/retained/package"
-        tar xzf "$GITHUB_WORKSPACE/retained/htmlclay-linux-amd64.tar.gz" -C "$GITHUB_WORKSPACE/retained/package"
+        tar xzf "$GITHUB_WORKSPACE/retained/Hyperclay-Desktop-linux-amd64.tar.gz" -C "$GITHUB_WORKSPACE/retained/package"
     - name: Install desktop tooling
       run: |
         sudo rm -f /etc/apt/sources.list.d/microsoft-prod*
@@ -1378,7 +1378,7 @@ jobs:
       env:
         CHECKS: prompts
         HTMLCLAY_PACKAGE_DIR: ${{ github.workspace }}/retained/package
-        HTMLCLAY_BIN: ${{ github.workspace }}/retained/package/htmlclay
+        HTMLCLAY_BIN: ${{ github.workspace }}/retained/package/hyperclay
     - name: Bundle desktop diagnostics
       run: tar czf "$GITHUB_WORKSPACE/desktop-diagnostics.tar.gz" -C linux-check-artifacts .
       if: always()
@@ -1423,8 +1423,8 @@ jobs:
     - uses: actions/setup-node@v4
       with:
         node-version: '24'
-    - name: Download private htmlclay-linux-arm64.tar.gz
-      run: python3 trusted/scripts/platform_candidate_io.py download out "htmlclay-linux-arm64.tar.gz" "retained/htmlclay-linux-arm64.tar.gz"
+    - name: Download private Hyperclay-Desktop-linux-arm64.tar.gz
+      run: python3 trusted/scripts/platform_candidate_io.py download out "Hyperclay-Desktop-linux-arm64.tar.gz" "retained/Hyperclay-Desktop-linux-arm64.tar.gz"
       working-directory: .
       env:
         AWS_ACCESS_KEY_ID: ${{ secrets.R2_CANDIDATES_ACCESS_KEY_ID }}
@@ -1432,7 +1432,7 @@ jobs:
     - name: Extract retained Linux package
       run: |
         mkdir -p "$GITHUB_WORKSPACE/retained/package"
-        tar xzf "$GITHUB_WORKSPACE/retained/htmlclay-linux-arm64.tar.gz" -C "$GITHUB_WORKSPACE/retained/package"
+        tar xzf "$GITHUB_WORKSPACE/retained/Hyperclay-Desktop-linux-arm64.tar.gz" -C "$GITHUB_WORKSPACE/retained/package"
     - name: Install desktop tooling
       run: |
         sudo rm -f /etc/apt/sources.list.d/microsoft-prod*
@@ -1447,7 +1447,7 @@ jobs:
       env:
         CHECKS: install-uninstall
         HTMLCLAY_PACKAGE_DIR: ${{ github.workspace }}/retained/package
-        HTMLCLAY_BIN: ${{ github.workspace }}/retained/package/htmlclay
+        HTMLCLAY_BIN: ${{ github.workspace }}/retained/package/hyperclay
     - name: Bundle desktop diagnostics
       run: tar czf "$GITHUB_WORKSPACE/desktop-diagnostics.tar.gz" -C linux-check-artifacts .
       if: always()
@@ -1492,8 +1492,8 @@ jobs:
     - uses: actions/setup-node@v4
       with:
         node-version: '24'
-    - name: Download private htmlclay-linux-arm64.tar.gz
-      run: python3 trusted/scripts/platform_candidate_io.py download out "htmlclay-linux-arm64.tar.gz" "retained/htmlclay-linux-arm64.tar.gz"
+    - name: Download private Hyperclay-Desktop-linux-arm64.tar.gz
+      run: python3 trusted/scripts/platform_candidate_io.py download out "Hyperclay-Desktop-linux-arm64.tar.gz" "retained/Hyperclay-Desktop-linux-arm64.tar.gz"
       working-directory: .
       env:
         AWS_ACCESS_KEY_ID: ${{ secrets.R2_CANDIDATES_ACCESS_KEY_ID }}
@@ -1501,7 +1501,7 @@ jobs:
     - name: Extract retained Linux package
       run: |
         mkdir -p "$GITHUB_WORKSPACE/retained/package"
-        tar xzf "$GITHUB_WORKSPACE/retained/htmlclay-linux-arm64.tar.gz" -C "$GITHUB_WORKSPACE/retained/package"
+        tar xzf "$GITHUB_WORKSPACE/retained/Hyperclay-Desktop-linux-arm64.tar.gz" -C "$GITHUB_WORKSPACE/retained/package"
     - name: Install desktop tooling
       run: |
         sudo rm -f /etc/apt/sources.list.d/microsoft-prod*
@@ -1517,7 +1517,7 @@ jobs:
         CHECKS: serve-save
         CONFORMANCE_PLATFORM: linux-arm64-artifact
         HTMLCLAY_PACKAGE_DIR: ${{ github.workspace }}/retained/package
-        HTMLCLAY_BIN: ${{ github.workspace }}/retained/package/htmlclay
+        HTMLCLAY_BIN: ${{ github.workspace }}/retained/package/hyperclay
     - uses: actions/upload-artifact@v4
       with:
         name: conformance-linux-arm64-artifact
@@ -1568,8 +1568,8 @@ jobs:
     - uses: actions/setup-node@v4
       with:
         node-version: '24'
-    - name: Download private htmlclay-linux-arm64.tar.gz
-      run: python3 trusted/scripts/platform_candidate_io.py download out "htmlclay-linux-arm64.tar.gz" "retained/htmlclay-linux-arm64.tar.gz"
+    - name: Download private Hyperclay-Desktop-linux-arm64.tar.gz
+      run: python3 trusted/scripts/platform_candidate_io.py download out "Hyperclay-Desktop-linux-arm64.tar.gz" "retained/Hyperclay-Desktop-linux-arm64.tar.gz"
       working-directory: .
       env:
         AWS_ACCESS_KEY_ID: ${{ secrets.R2_CANDIDATES_ACCESS_KEY_ID }}
@@ -1577,7 +1577,7 @@ jobs:
     - name: Extract retained Linux package
       run: |
         mkdir -p "$GITHUB_WORKSPACE/retained/package"
-        tar xzf "$GITHUB_WORKSPACE/retained/htmlclay-linux-arm64.tar.gz" -C "$GITHUB_WORKSPACE/retained/package"
+        tar xzf "$GITHUB_WORKSPACE/retained/Hyperclay-Desktop-linux-arm64.tar.gz" -C "$GITHUB_WORKSPACE/retained/package"
     - name: Install desktop tooling
       run: |
         sudo rm -f /etc/apt/sources.list.d/microsoft-prod*
@@ -1592,7 +1592,7 @@ jobs:
       env:
         CHECKS: tray-nobus
         HTMLCLAY_PACKAGE_DIR: ${{ github.workspace }}/retained/package
-        HTMLCLAY_BIN: ${{ github.workspace }}/retained/package/htmlclay
+        HTMLCLAY_BIN: ${{ github.workspace }}/retained/package/hyperclay
     - name: Bundle desktop diagnostics
       run: tar czf "$GITHUB_WORKSPACE/desktop-diagnostics.tar.gz" -C linux-check-artifacts .
       if: always()
@@ -1637,8 +1637,8 @@ jobs:
     - uses: actions/setup-node@v4
       with:
         node-version: '24'
-    - name: Download private htmlclay-linux-arm64.tar.gz
-      run: python3 trusted/scripts/platform_candidate_io.py download out "htmlclay-linux-arm64.tar.gz" "retained/htmlclay-linux-arm64.tar.gz"
+    - name: Download private Hyperclay-Desktop-linux-arm64.tar.gz
+      run: python3 trusted/scripts/platform_candidate_io.py download out "Hyperclay-Desktop-linux-arm64.tar.gz" "retained/Hyperclay-Desktop-linux-arm64.tar.gz"
       working-directory: .
       env:
         AWS_ACCESS_KEY_ID: ${{ secrets.R2_CANDIDATES_ACCESS_KEY_ID }}
@@ -1646,7 +1646,7 @@ jobs:
     - name: Extract retained Linux package
       run: |
         mkdir -p "$GITHUB_WORKSPACE/retained/package"
-        tar xzf "$GITHUB_WORKSPACE/retained/htmlclay-linux-arm64.tar.gz" -C "$GITHUB_WORKSPACE/retained/package"
+        tar xzf "$GITHUB_WORKSPACE/retained/Hyperclay-Desktop-linux-arm64.tar.gz" -C "$GITHUB_WORKSPACE/retained/package"
     - name: Install desktop tooling
       run: |
         sudo rm -f /etc/apt/sources.list.d/microsoft-prod*
@@ -1661,7 +1661,7 @@ jobs:
       env:
         CHECKS: login-item
         HTMLCLAY_PACKAGE_DIR: ${{ github.workspace }}/retained/package
-        HTMLCLAY_BIN: ${{ github.workspace }}/retained/package/htmlclay
+        HTMLCLAY_BIN: ${{ github.workspace }}/retained/package/hyperclay
     - name: Bundle desktop diagnostics
       run: tar czf "$GITHUB_WORKSPACE/desktop-diagnostics.tar.gz" -C linux-check-artifacts .
       if: always()
@@ -1706,8 +1706,8 @@ jobs:
     - uses: actions/setup-node@v4
       with:
         node-version: '24'
-    - name: Download private htmlclay-linux-arm64.tar.gz
-      run: python3 trusted/scripts/platform_candidate_io.py download out "htmlclay-linux-arm64.tar.gz" "retained/htmlclay-linux-arm64.tar.gz"
+    - name: Download private Hyperclay-Desktop-linux-arm64.tar.gz
+      run: python3 trusted/scripts/platform_candidate_io.py download out "Hyperclay-Desktop-linux-arm64.tar.gz" "retained/Hyperclay-Desktop-linux-arm64.tar.gz"
       working-directory: .
       env:
         AWS_ACCESS_KEY_ID: ${{ secrets.R2_CANDIDATES_ACCESS_KEY_ID }}
@@ -1715,7 +1715,7 @@ jobs:
     - name: Extract retained Linux package
       run: |
         mkdir -p "$GITHUB_WORKSPACE/retained/package"
-        tar xzf "$GITHUB_WORKSPACE/retained/htmlclay-linux-arm64.tar.gz" -C "$GITHUB_WORKSPACE/retained/package"
+        tar xzf "$GITHUB_WORKSPACE/retained/Hyperclay-Desktop-linux-arm64.tar.gz" -C "$GITHUB_WORKSPACE/retained/package"
     - name: Install desktop tooling
       run: |
         sudo rm -f /etc/apt/sources.list.d/microsoft-prod*
@@ -1730,7 +1730,7 @@ jobs:
       env:
         CHECKS: prompts
         HTMLCLAY_PACKAGE_DIR: ${{ github.workspace }}/retained/package
-        HTMLCLAY_BIN: ${{ github.workspace }}/retained/package/htmlclay
+        HTMLCLAY_BIN: ${{ github.workspace }}/retained/package/hyperclay
     - name: Bundle desktop diagnostics
       run: tar czf "$GITHUB_WORKSPACE/desktop-diagnostics.tar.gz" -C linux-check-artifacts .
       if: always()

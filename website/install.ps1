@@ -8,7 +8,7 @@
 #
 # Versions and checksums are read from the release info file each time it runs, so this script
 # never changes between releases. A file is installed only when its SHA-256 matches both the
-# release info and SHA256SUMS, and htmlclay.exe only when its Authenticode signature is valid and signed by Hyperspace Systems LLC.
+# release info and SHA256SUMS, and hyperclay.exe only when its Authenticode signature is valid and signed by Hyperspace Systems LLC.
 # -DryRun stops after the checksum check and says what it would install.
 param([switch]$DryRun)
 
@@ -33,14 +33,16 @@ function Install-HTMLClay([switch]$DryRun) {
     'ARM64' { 'arm64' }
     default { throw "Hyperclay Desktop has no Windows build for $processor. Nothing was installed." }
   }
-  $file = "htmlclay-windows-$arch.zip"
+  # Older releases were named htmlclay-windows-<arch> and held htmlclay.exe.
+  $names = "Hyperclay-Desktop-windows-$arch.zip", "htmlclay-windows-$arch.zip"
 
   Write-Host 'Reading the latest Hyperclay Desktop release...'
   $info = Invoke-RestMethod -Uri "$base/htmlclay-release-info.json" -UseBasicParsing -TimeoutSec 60
   $sums = (Invoke-WebRequest -Uri "$base/SHA256SUMS" -UseBasicParsing -TimeoutSec 60).Content
   if ($sums -is [byte[]]) { $sums = [Text.Encoding]::UTF8.GetString($sums) }
   if (-not $info.latest) { throw 'The release info names no version. Nothing was installed.' }
-  if (@($info.files) -notcontains $file) { throw 'The release has no Hyperclay Desktop file for this computer. Nothing was installed.' }
+  $file = $names | Where-Object { @($info.files) -contains $_ } | Select-Object -First 1
+  if (-not $file) { throw 'The release has no Hyperclay Desktop file for this computer. Nothing was installed.' }
 
   $listed = [string]$info.sha256.$file
   $summed = ''
@@ -54,11 +56,11 @@ function Install-HTMLClay([switch]$DryRun) {
   if ($listed -ne $summed) { throw 'The two checksum lists disagree. Nothing was installed.' }
 
   $session = [Diagnostics.Process]::GetCurrentProcess().SessionId
-  if (-not $DryRun -and (Get-Process -Name 'htmlclay*' -ErrorAction SilentlyContinue | Where-Object { $_.SessionId -eq $session })) {
+  if (-not $DryRun -and (Get-Process -Name 'hyperclay', 'htmlclay*' -ErrorAction SilentlyContinue | Where-Object { $_.SessionId -eq $session })) {
     throw 'Hyperclay Desktop is open. Quit it from the tray icon, then run this again. Nothing was installed.'
   }
 
-  $dest = Join-Path $env:LOCALAPPDATA 'Programs\HTMLClay'
+  $dest = Join-Path $env:LOCALAPPDATA 'Programs\Hyperclay Desktop'
   $tmp = Join-Path ([IO.Path]::GetTempPath()) ('htmlclay-install-' + [Guid]::NewGuid().ToString('N'))
   New-Item -ItemType Directory -Path $tmp | Out-Null
   try {
@@ -82,21 +84,24 @@ function Install-HTMLClay([switch]$DryRun) {
     $unpacked = Join-Path $tmp 'unpacked'
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     [IO.Compression.ZipFile]::ExtractToDirectory($zip, $unpacked)
-    $exe = Join-Path $unpacked 'htmlclay.exe'
-    if (-not (Test-Path -LiteralPath $exe)) { throw 'The download holds no htmlclay.exe. Nothing was installed.' }
+    $exe = 'hyperclay.exe', 'htmlclay.exe' | ForEach-Object { Join-Path $unpacked $_ } |
+      Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+    if (-not $exe) { throw 'The download holds no hyperclay.exe. Nothing was installed.' }
+    $program = Split-Path -Leaf $exe
     $sig = Get-AuthenticodeSignature -LiteralPath $exe
     if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.GetNameInfo('SimpleName', $false) -ne 'Hyperspace Systems LLC') {
       throw "Hyperclay Desktop's signature does not check out. Nothing was installed."
     }
     New-Item -ItemType Directory -Path $dest -Force | Out-Null
     # Only the files a release zip holds: anything else in it (a stray DLL beside the exe) stays out.
-    foreach ($name in 'htmlclay.exe', 'README.txt', 'register.bat') {
+    foreach ($name in $program, 'README.txt', 'register.bat') {
       $from = Join-Path $unpacked $name
       if (Test-Path -LiteralPath $from) { Copy-Item -LiteralPath $from -Destination (Join-Path $dest $name) -Force }
     }
     Write-Host "Installed to $dest."
-    # Its first run registers .htmlclay files for this account only (see README.txt in the zip).
-    Start-Process -FilePath (Join-Path $dest 'htmlclay.exe')
+    # Its first run registers .htmlclay files for this account only (see README.txt in the zip), and
+    # puts an older htmlclay.exe in the Recycle Bin.
+    Start-Process -FilePath (Join-Path $dest $program)
     Write-Host 'Hyperclay Desktop is starting.'
   } finally {
     Remove-Item -Recurse -Force -LiteralPath $tmp -ErrorAction SilentlyContinue

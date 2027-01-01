@@ -105,14 +105,14 @@ class ReleaseCandidateTests(unittest.TestCase):
             arch = job["arch"]
             with self.subTest(job=job["id"]):
                 self.assertEqual(job["needs"], ["verify", f"build-linux-{arch}"])
-                self.assertEqual(job["artifact"], f"htmlclay-linux-{arch}.tar.gz")
+                self.assertEqual(job["artifact"], f"Hyperclay-Desktop-linux-{arch}.tar.gz")
                 self.assertEqual(job["runner"], "ubuntu-24.04-arm" if arch == "arm64" else "ubuntu-24.04")
-                self.assertEqual(job["binary_source"], "extracted-tarball/htmlclay")
+                self.assertEqual(job["binary_source"], "extracted-tarball/hyperclay")
                 if job["env"]["CHECKS"] == "install-uninstall":
                     self.assertEqual(job["env"]["HTMLCLAY_PACKAGE_DIR"], "$CANDIDATE_DIR")
                     self.assertNotIn("HTMLCLAY_BIN", job["env"])
                 else:
-                    self.assertEqual(job["env"]["HTMLCLAY_BIN"], "$CANDIDATE_DIR/htmlclay")
+                    self.assertEqual(job["env"]["HTMLCLAY_BIN"], "$CANDIDATE_DIR/hyperclay")
                 self.assertEqual(job["command"], "bash scripts/linux-checks/run-all.sh")
                 self.assertEqual(job["diagnostics_when"], "always")
         jobs = {job["id"]: job for job in candidate.job_graph()}
@@ -196,7 +196,7 @@ class ReleaseCandidateTests(unittest.TestCase):
         self.assertEqual(verify["env"], {"HTMLCLAY_RELEASE_BUILD": "1"})
         self.assertRegex(verify["command"],
                          r"^bash packaging/macos/verify-bundle\.sh .*--hardened "
-                         r'HTMLClay\.app "\$VERSION" com\.htmlclay\.HTMLClay$')
+                         r'"Hyperclay Desktop\.app" "\$VERSION" com\.htmlclay\.HTMLClay$')
 
     def test_sparkle_job_names_the_legacy_item(self):
         mac = next(job for job in candidate.job_graph() if job["id"] == "build-macos")

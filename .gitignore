@@ -2,7 +2,10 @@
 node_modules/
 /htmlclay
 /htmlclay.exe
+/hyperclay
+/hyperclay.exe
 HTMLClay.app
+Hyperclay Desktop.app
 *.dmg
 executables/
 .notarization-submissions.json

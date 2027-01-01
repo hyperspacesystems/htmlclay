@@ -6,12 +6,12 @@ HYPER_HTML_API ?= ../hyper-html-api
 
 VERSION ?= $(shell grep 'var version' cmd/htmlclay/main.go | sed 's/.*"\(.*\)"/\1/')
 LDFLAGS = -s -w -X main.version=$(VERSION)
-BINARY = htmlclay
+BINARY = hyperclay
 # macOS needs cgo for the systray and the Apple Event handler; elsewhere the
 # build is pure Go.
 CGO = 0
 ifeq ($(OS),Windows_NT)
-	BINARY = htmlclay.exe
+	BINARY = hyperclay.exe
 endif
 ifeq ($(shell uname -s),Darwin)
 	CGO = 1
@@ -84,8 +84,8 @@ differential:
 	HYPER_HTML_API="$(HYPER_HTML_API)" node scripts/differential.mjs $(ARGS)
 
 clean:
-	rm -f htmlclay htmlclay.exe
-	rm -rf HTMLClay.app
+	rm -f hyperclay hyperclay.exe
+	rm -rf "Hyperclay Desktop.app"
 	rm -f *.dmg
 
 dist-macos:

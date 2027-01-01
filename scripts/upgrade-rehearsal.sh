@@ -42,7 +42,7 @@ LSREGISTER="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchS
 SCRATCH="${HTMLCLAY_SPARKLE_CHECK_DIR:-$HOME/scratch/u$(( RANDOM % 9000 + 1000 ))}"
 OLD="$SCRATCH/old/HTMLClay.app"
 NEW_SRC="$SCRATCH/new/Hyperclay Desktop Candidate.app"
-NEW_ZIP="$SCRATCH/zip/HTMLClay-$NEW_VERSION.app.zip"
+NEW_ZIP="$SCRATCH/zip/Hyperclay-Desktop-$NEW_VERSION.app.zip"
 FEED_HTTP="$SCRATCH/feed-http"
 FAKE_HOME="$SCRATCH/home"
 CONFIG="$SCRATCH/home/Library/Application Support/htmlclay"
@@ -178,7 +178,7 @@ snapshot() {
   BEFORE=()
   BEFORE+=("$(fingerprint "$REAL_HOME/Library/LaunchAgents/com.htmlclay.plist")")
   BEFORE+=("$(fingerprint "$REAL_HOME/Library/Application Support/htmlclay/config.json")")
-  BEFORE+=("$(pgrep -f '/Applications/HTMLClay.app/Contents/MacOS/htmlclay' | sort | tr '\n' ' ')")
+  BEFORE+=("$(pgrep -f '/Applications/(Hyperclay Desktop|HTMLClay).app/Contents/MacOS/htmlclay' | sort | tr '\n' ' ')")
   BEFORE+=("$(swift "$BIN/handler.swift" "$PROBE" 2>/dev/null)")
 }
 
@@ -186,7 +186,7 @@ now_state() {
   NOW=()
   NOW+=("$(fingerprint "$REAL_HOME/Library/LaunchAgents/com.htmlclay.plist")")
   NOW+=("$(fingerprint "$REAL_HOME/Library/Application Support/htmlclay/config.json")")
-  NOW+=("$(pgrep -f '/Applications/HTMLClay.app/Contents/MacOS/htmlclay' | sort | tr '\n' ' ')")
+  NOW+=("$(pgrep -f '/Applications/(Hyperclay Desktop|HTMLClay).app/Contents/MacOS/htmlclay' | sort | tr '\n' ' ')")
   NOW+=("$(swift "$BIN/handler.swift" "$PROBE" 2>/dev/null)")
 }
 
@@ -678,8 +678,8 @@ fi
 mkdir -p "$SCRATCH/zip"
 rm -rf "$SCRATCH/stage"
 mkdir -p "$SCRATCH/stage"
-ditto "$NEW_SRC" "$SCRATCH/stage/HTMLClay.app"
-ditto -c -k --sequesterRsrc --keepParent "$SCRATCH/stage/HTMLClay.app" "$NEW_ZIP" >>"$LOGS/zip.log" 2>&1
+ditto "$NEW_SRC" "$SCRATCH/stage/Hyperclay Desktop.app"
+ditto -c -k --sequesterRsrc --keepParent "$SCRATCH/stage/Hyperclay Desktop.app" "$NEW_ZIP" >>"$LOGS/zip.log" 2>&1
 if [ ! -f "$NEW_ZIP" ]; then
   say "could not zip the new bundle"
   OUTCOME="never triggered"

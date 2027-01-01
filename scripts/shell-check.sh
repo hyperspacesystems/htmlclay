@@ -44,7 +44,7 @@ paths() {
   LOGS="$DIR/logs"
   BIN="$DIR/bin"
   OUT="$DIR/app.noindex"
-  APP="$OUT/HTMLClay.app"
+  APP="$OUT/Hyperclay Desktop.app"
   PROBE="$DIR/probe/probe.htmlclay"
   CHECK_FILE="$FAKE_HOME/loose/check.htmlclaycheck"
 }
@@ -52,7 +52,7 @@ paths() {
 state() {
   fingerprint "$REAL_HOME/Library/LaunchAgents/com.htmlclay.plist"
   fingerprint "$REAL_HOME/Library/Application Support/htmlclay/config.json"
-  pgrep -f '/Applications/HTMLClay.app/Contents/MacOS/htmlclay' | sort | tr '\n' ' '; echo
+  pgrep -f '/Applications/(Hyperclay Desktop|HTMLClay).app/Contents/MacOS/htmlclay' | sort | tr '\n' ' '; echo
   swift "$BIN/opener.swift" "$PROBE" 2>/dev/null
 }
 

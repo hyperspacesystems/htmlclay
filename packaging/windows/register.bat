@@ -1,7 +1,7 @@
 @echo off
 setlocal
 
-set "EXE=%~dp0htmlclay.exe"
+set "EXE=%~dp0hyperclay.exe"
 
 :: Register the file type
 reg add "HKCU\Software\Classes\.htmlclay" /ve /d "HTMLClay.Document" /f

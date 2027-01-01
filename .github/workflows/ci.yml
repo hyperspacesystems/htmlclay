@@ -37,7 +37,7 @@ jobs:
         run: go test ./... -count=1
 
       - name: Build
-        run: go build -o htmlclay${{ runner.os == 'Windows' && '.exe' || '' }} ./cmd/htmlclay
+        run: go build -o hyperclay${{ runner.os == 'Windows' && '.exe' || '' }} ./cmd/htmlclay
         env:
           CGO_ENABLED: ${{ runner.os == 'macOS' && '1' || '0' }}
 

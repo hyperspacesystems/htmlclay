@@ -73,7 +73,7 @@ else
   GOARCHES=("$ARCH")
 fi
 
-APP="$OUT_DIR/HTMLClay.app"
+APP="$OUT_DIR/Hyperclay Desktop.app"
 CONTENTS="$APP/Contents"
 MACOS="$CONTENTS/MacOS"
 RESOURCES="$CONTENTS/Resources"
@@ -184,7 +184,7 @@ if [ "$NO_DMG" = true ]; then
   exit 0
 fi
 
-DMG_NAME="$OUT_DIR/HTMLClay-${VERSION}-${ARCH}.dmg"
+DMG_NAME="$OUT_DIR/Hyperclay-Desktop-${VERSION}-${ARCH}.dmg"
 rm -f "$DMG_NAME"
 python3 - "$SCRIPT_DIR/dmg/appdmg.json" "$WORK/appdmg.json" "$APP" "$SCRIPT_DIR/dmg" <<'PY'
 import json, sys

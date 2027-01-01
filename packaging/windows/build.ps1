@@ -44,19 +44,19 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 $env:CGO_ENABLED = "0"
-go build -tags "tailwind_bundle service_bundle" -trimpath -ldflags="-s -w -X main.version=$($env:VERSION)" -o htmlclay.exe ./cmd/htmlclay
+go build -tags "tailwind_bundle service_bundle" -trimpath -ldflags="-s -w -X main.version=$($env:VERSION)" -o hyperclay.exe ./cmd/htmlclay
 if ($LASTEXITCODE -ne 0) {
     Write-Error "go build failed"
     exit $LASTEXITCODE
 }
 
-if (-not (go version -m htmlclay.exe | Select-String -SimpleMatch -- '-tags=tailwind_bundle,service_bundle')) {
-    Write-Error "htmlclay.exe was built without the Tailwind and service bundles"
+if (-not (go version -m hyperclay.exe | Select-String -SimpleMatch -- '-tags=tailwind_bundle,service_bundle')) {
+    Write-Error "hyperclay.exe was built without the Tailwind and service bundles"
     exit 1
 }
-if (-not (./htmlclay.exe update-info | Select-String -SimpleMatch -- '"service":true')) {
-    Write-Error "htmlclay.exe does not carry the service"
+if (-not (./hyperclay.exe update-info | Select-String -SimpleMatch -- '"service":true')) {
+    Write-Error "hyperclay.exe does not carry the service"
     exit 1
 }
 
-Write-Host "Built htmlclay.exe v$($env:VERSION)"
+Write-Host "Built hyperclay.exe v$($env:VERSION)"

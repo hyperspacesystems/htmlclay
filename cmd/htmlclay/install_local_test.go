@@ -88,7 +88,7 @@ func newInstallWork(t *testing.T) installWork {
 		writeCanaryFile(t, filepath.Join(bin, name), body, 0o755)
 	}
 	w.path = bin + ":/usr/bin:/bin"
-	writeInstallApp(t, filepath.Join(dir, "volume", "HTMLClay.app"), "2.0.0")
+	writeInstallApp(t, filepath.Join(dir, "volume", "Hyperclay Desktop.app"), "2.0.0")
 	return w
 }
 
@@ -160,7 +160,7 @@ func installedVersion(path string) string {
 
 func (w installWork) leftovers(t *testing.T) []string {
 	t.Helper()
-	names, err := filepath.Glob(filepath.Join(w.apps, ".HTMLClay.app.*"))
+	names, err := filepath.Glob(filepath.Join(w.apps, ".Hyperclay Desktop.app.*"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -169,7 +169,7 @@ func (w installWork) leftovers(t *testing.T) []string {
 
 func (w installWork) expect(t *testing.T, version string) {
 	t.Helper()
-	if got := installedVersion(filepath.Join(w.apps, "HTMLClay.app")); got != version {
+	if got := installedVersion(filepath.Join(w.apps, "Hyperclay Desktop.app")); got != version {
 		t.Errorf("complete app at the destination: %q, want %q", got, version)
 	}
 	if left := w.leftovers(t); len(left) != 0 {
@@ -184,13 +184,13 @@ func TestInstallLocalSwap(t *testing.T) {
 
 	t.Run("installs and relaunches", func(t *testing.T) {
 		w := newInstallWork(t)
-		writeInstallApp(t, filepath.Join(w.apps, "HTMLClay.app"), "1.0.0")
+		writeInstallApp(t, filepath.Join(w.apps, "Hyperclay Desktop.app"), "1.0.0")
 		if code := w.run(t); code != 0 {
 			t.Fatalf("exit %d, want 0", code)
 		}
 		w.expect(t, "2.0.0")
 		calls, _ := os.ReadFile(filepath.Join(w.dir, "calls"))
-		if !strings.Contains(string(calls), "open -a "+filepath.Join(w.apps, "HTMLClay.app")) {
+		if !strings.Contains(string(calls), "open -a "+filepath.Join(w.apps, "Hyperclay Desktop.app")) {
 			t.Errorf("not relaunched from the destination; calls:\n%s", calls)
 		}
 	})
@@ -205,9 +205,9 @@ func TestInstallLocalSwap(t *testing.T) {
 
 	t.Run("cleans up an earlier run's copies", func(t *testing.T) {
 		w := newInstallWork(t)
-		writeInstallApp(t, filepath.Join(w.apps, "HTMLClay.app"), "1.0.0")
-		writeInstallApp(t, filepath.Join(w.apps, ".HTMLClay.app.new-99999"), "2.0.0")
-		writeInstallApp(t, filepath.Join(w.apps, ".HTMLClay.app.old-99998"), "0.9.0")
+		writeInstallApp(t, filepath.Join(w.apps, "Hyperclay Desktop.app"), "1.0.0")
+		writeInstallApp(t, filepath.Join(w.apps, ".Hyperclay Desktop.app.new-99999"), "2.0.0")
+		writeInstallApp(t, filepath.Join(w.apps, ".Hyperclay Desktop.app.old-99998"), "0.9.0")
 		if code := w.run(t, "FAKE_CURL_CODE=22"); code == 0 {
 			t.Fatal("exit 0 with the download failing")
 		}
@@ -229,7 +229,7 @@ func TestInstallLocalSwap(t *testing.T) {
 			step, sig := step, sig
 			t.Run(fmt.Sprintf("%v at %s", sig, step.pause), func(t *testing.T) {
 				w := newInstallWork(t)
-				writeInstallApp(t, filepath.Join(w.apps, "HTMLClay.app"), "1.0.0")
+				writeInstallApp(t, filepath.Join(w.apps, "Hyperclay Desktop.app"), "1.0.0")
 				cmd, done := w.start(t, "FAKE_PAUSE="+step.pause)
 				paused := filepath.Join(w.dir, "paused")
 				deadline := time.Now().Add(60 * time.Second)
@@ -259,8 +259,8 @@ func TestInstallLocalSwap(t *testing.T) {
 					w.expect(t, step.afterTerm)
 					return
 				}
-				dest := installedVersion(filepath.Join(w.apps, "HTMLClay.app"))
-				aside, _ := filepath.Glob(filepath.Join(w.apps, ".HTMLClay.app.old-*"))
+				dest := installedVersion(filepath.Join(w.apps, "Hyperclay Desktop.app"))
+				aside, _ := filepath.Glob(filepath.Join(w.apps, ".Hyperclay Desktop.app.old-*"))
 				if dest == "" && (len(aside) != 1 || installedVersion(aside[0]) == "") {
 					t.Fatalf("no complete app at the destination or aside after KILL; aside copies %v", aside)
 				}

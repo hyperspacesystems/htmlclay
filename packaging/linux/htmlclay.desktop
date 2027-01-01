@@ -2,7 +2,7 @@
 Type=Application
 Name=Hyperclay Desktop
 Comment=Edit .htmlclay files
-Exec=htmlclay %f
+Exec=hyperclay %f
 Icon=htmlclay
 Terminal=false
 Categories=Development;WebDevelopment;

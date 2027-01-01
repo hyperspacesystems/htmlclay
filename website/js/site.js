@@ -2,7 +2,6 @@
 (function () {
   "use strict";
 
-  var DL_BASE = "https://download.htmlclay.com/";
   var reducedMotionQuery = window.matchMedia
     ? window.matchMedia("(prefers-reduced-motion: reduce)")
     : { matches: false };
@@ -13,6 +12,12 @@
     if (/Win/.test(ua)) return "windows";
     if (/Linux|Android|CrOS/.test(ua)) return "linux";
     return "other";
+  }
+
+  /* The page's own download list has each file's current name (scripts/stamp-website.js). */
+  function fileUrl(ending) {
+    var link = document.querySelector('a[href$="' + ending + '"]');
+    return link ? link.getAttribute("href") : "/download/";
   }
 
   /* 1. OS-Aware Download Button & /download/ Hub Highlighting */
@@ -31,13 +36,13 @@
         trust: "Notarized by Apple"
       },
       windows: {
-        url: DL_BASE + "htmlclay-windows-amd64.zip",
+        url: fileUrl("windows-amd64.zip"),
         label: "Download for Windows",
         note: "64-bit portable ZIP",
         trust: "Signed for Windows"
       },
       linux: {
-        url: DL_BASE + "htmlclay-linux-amd64.tar.gz",
+        url: fileUrl("linux-amd64.tar.gz"),
         label: "Download for Linux",
         note: "x86_64 tarball"
       }
@@ -45,8 +50,8 @@
 
     var downloadHint = {
       mac: "Open the download, drag Hyperclay Desktop to Applications, then open it.",
-      windows: "Unzip the download, then open htmlclay.exe inside it.",
-      linux: "Unpack the download, then run htmlclay from the folder inside it."
+      windows: "Unzip the download, then open hyperclay.exe inside it.",
+      linux: "Unpack the download, then run hyperclay from the folder inside it."
     };
 
     var btn = document.getElementById("download-btn");

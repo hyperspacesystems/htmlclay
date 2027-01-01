@@ -21,14 +21,14 @@ if [ "$(uname -s)" != "Darwin" ]; then
 fi
 
 VERSION="${1:-$(grep 'var version' cmd/htmlclay/main.go | sed 's/.*"\(.*\)"/\1/')}"
-DMG_NAME="HTMLClay-${VERSION}-universal.dmg"
+DMG_NAME="Hyperclay-Desktop-${VERSION}-universal.dmg"
 DMG_URL="https://download.htmlclay.com/${DMG_NAME}"
 
 # Tests point this at a fixture folder. It is never set otherwise.
 APPS_DIR="${HTMLCLAY_INSTALL_APPS_DIR:-/Applications}"
-DEST="$APPS_DIR/HTMLClay.app"
-STAGE="$APPS_DIR/.HTMLClay.app.new-$$"
-ASIDE="$APPS_DIR/.HTMLClay.app.old-$$"
+DEST="$APPS_DIR/Hyperclay Desktop.app"
+STAGE="$APPS_DIR/.Hyperclay Desktop.app.new-$"
+ASIDE="$APPS_DIR/.Hyperclay Desktop.app.old-$"
 STAGED=""
 
 TMP_DIR="$(mktemp -d)"
@@ -54,7 +54,7 @@ settle() {
 # behind. Between the two renames the aside copy is the only complete app.
 recover() {
   local old
-  for old in "$APPS_DIR"/.HTMLClay.app.old-*; do
+  for old in "$APPS_DIR/.Hyperclay Desktop.app.old-"*; do
     [ -e "$old" ] || continue
     if [ -e "$DEST" ]; then
       rm -rf "$old"
@@ -62,7 +62,7 @@ recover() {
       mv "$old" "$DEST"
     fi
   done
-  rm -rf "$APPS_DIR"/.HTMLClay.app.new-*
+  rm -rf "$APPS_DIR/.Hyperclay Desktop.app.new-"*
 }
 
 cleanup() {
@@ -79,11 +79,11 @@ curl -fL --connect-timeout 20 --max-time 600 --retry 5 --retry-delay 5 --retry-a
   -o "${TMP_DIR}/${DMG_NAME}" "$DMG_URL"
 
 info "Installing to ${APPS_DIR}..."
-pkill -f "HTMLClay.app" || true
+pkill -f "(Hyperclay Desktop|HTMLClay).app/Contents/MacOS/" || true
 sleep 1
 
 MOUNT_POINT="$(hdiutil attach "${TMP_DIR}/${DMG_NAME}" -nobrowse | grep -o '/Volumes/.*' | tail -1)"
-ditto "${MOUNT_POINT}/HTMLClay.app" "$STAGE"
+ditto "${MOUNT_POINT}/Hyperclay Desktop.app" "$STAGE"
 STAGED=1
 if [ -e "$DEST" ]; then
   mv "$DEST" "$ASIDE"
@@ -94,5 +94,6 @@ hdiutil detach "$MOUNT_POINT" -quiet
 MOUNT_POINT=""
 success "Installed Hyperclay Desktop v${VERSION} to ${APPS_DIR}"
 
+# An older HTMLClay.app beside it goes at this start (cmd/htmlclay/ownfile_darwin.go).
 open -a "$DEST"
 success "Launched Hyperclay Desktop"

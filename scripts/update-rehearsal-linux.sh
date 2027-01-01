@@ -32,6 +32,11 @@
 #
 # Usage: scripts/update-rehearsal-linux.sh first|rollback-version|rollback-early|next|next-rollback|next-start|next-button [--old-tag <tag>]
 #
+# A next case with --old-tag (or HTMLCLAY_REHEARSAL_OLD_SRC) updates from that
+# release instead of from this checkout, with this checkout's service inside.
+# Releases up to 2.4.0 are the program htmlclay, so every update from one also
+# has to end with the program renamed to hyperclay (cmd/htmlclay/ownfile.go).
+#
 #   HTMLCLAY_REHEARSAL_OLD_SRC  a checkout or export of the old tag (default: clones the public tag)
 #   HTMLCLAY_REHEARSAL_DIR      the run folder (default: a new folder under /tmp)
 #
@@ -55,6 +60,7 @@ fi
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 CASE=""
 OLD_TAG="v1.16.4"
+OLD_GIVEN="${HTMLCLAY_REHEARSAL_OLD_SRC:-}"
 OLD_VERSION="9.0.0"
 NEW_VERSION="9.0.1"
 PUBLIC_URL="https://github.com/panphora/htmlclay.git"
@@ -62,7 +68,7 @@ PUBLIC_URL="https://github.com/panphora/htmlclay.git"
 while [ $# -gt 0 ]; do
   case "$1" in
     first|rollback-version|rollback-early|next|next-rollback|next-start|next-button) [ -z "$CASE" ] || usage; CASE="$1"; shift ;;
-    --old-tag) [ $# -ge 2 ] || usage; OLD_TAG="$2"; shift 2 ;;
+    --old-tag) [ $# -ge 2 ] || usage; OLD_TAG="$2"; OLD_GIVEN=1; shift 2 ;;
     *) usage ;;
   esac
 done
@@ -79,8 +85,12 @@ LOGS="$LAB/logs"
 FAKE_HOME="$LAB/home"
 CONFIG="$FAKE_HOME/.config/htmlclay"
 UPDATES="$CONFIG/updates"
-INSTALL="$LAB/install/htmlclay"
-PREVIOUS="$LAB/install/.htmlclay.prev"
+RENAMES=""
+[ -n "$NEXT" ] && [ -z "$OLD_GIVEN" ] || RENAMES=1
+PROGRAM="hyperclay"
+[ -n "$RENAMES" ] && PROGRAM="htmlclay"
+INSTALL="$LAB/install/$PROGRAM"
+PREVIOUS="$LAB/install/.$PROGRAM.prev"
 ARCH="$(go env GOARCH)"
 mkdir -p "$LAB/bin" "$LAB/keys" "$LAB/old" "$LAB/new" "$LAB/install" "$LAB/feed/update" "$LAB/stubs" "$LOGS" "$CONFIG" \
   "$FAKE_HOME/docs" "$FAKE_HOME/docs2" "$FAKE_HOME/loose"
@@ -178,22 +188,7 @@ if [ ! -s "$BLOB.tar.gz" ]; then
   (cd "$ROOT" && node service/build.mjs --goos linux --goarch "$ARCH") >"$LOGS/build-service.log" 2>&1 || die "the service did not build, see $LOGS/build-service.log"
 fi
 
-if [ -n "$NEXT" ]; then
-  # The old side is this checkout too. Its service bundle is the same files packed
-  # again at another compression level, so the two versions unpack into two
-  # folders, as two real releases do.
-  say "building the old app (this checkout as $OLD_VERSION) with the service inside"
-  gzip -dc "$BLOB.tar.gz" | gzip -1 -n >"$LAB/keys/old-service.tar.gz" || die "could not repack the service bundle"
-  if cmp -s "$BLOB.tar.gz" "$LAB/keys/old-service.tar.gz"; then
-    gzip -dc "$BLOB.tar.gz" | gzip -9 -n >"$LAB/keys/old-service.tar.gz" || die "could not repack the service bundle"
-  fi
-  cmp -s "$BLOB.tar.gz" "$LAB/keys/old-service.tar.gz" && die "the repacked service bundle is the same bytes as the original"
-  printf '%s %s\n' "$(sha256sum "$LAB/keys/old-service.tar.gz" | cut -d' ' -f1)" "$(stat -c %s "$LAB/keys/old-service.tar.gz")" >"$LAB/keys/old-service.sha256"
-  printf '{"Replace": {"%s/internal/update/keys.go": "%s", "%s.tar.gz": "%s", "%s.sha256": "%s"}}\n' \
-    "$ROOT" "$LAB/keys/keys.go" "$BLOB" "$LAB/keys/old-service.tar.gz" "$BLOB" "$LAB/keys/old-service.sha256" >"$LAB/keys/overlay-old.json"
-  (cd "$ROOT" && go build -overlay "$LAB/keys/overlay-old.json" -tags service_bundle -ldflags "-X main.version=$OLD_VERSION -X main.updateChannel=stable" -o "$LAB/old/htmlclay" ./cmd/htmlclay) \
-    >"$LOGS/build-old.log" 2>&1 || die "the old app did not build, see $LOGS/build-old.log"
-else
+get_old_src() {
   OLD_SRC="${HTMLCLAY_REHEARSAL_OLD_SRC:-}"
   if [ -z "$OLD_SRC" ]; then
     OLD_SRC="$LAB/old-src"
@@ -204,6 +199,27 @@ else
   if [ -d "$OLD_SRC/.git" ] && [ -n "$(git -C "$OLD_SRC" status --porcelain)" ]; then
     die "$OLD_SRC differs from its tag: $(git -C "$OLD_SRC" status --porcelain | head -3)"
   fi
+}
+
+if [ -n "$NEXT" ]; then
+  OLD_TREE="$ROOT"
+  if [ -n "$OLD_GIVEN" ]; then get_old_src; OLD_TREE="$OLD_SRC"; fi
+  # The old side has the same service. Its service bundle is the same files packed
+  # again at another compression level, so the two versions unpack into two
+  # folders, as two real releases do.
+  say "building the old app ($OLD_TREE as $OLD_VERSION) with the service inside"
+  gzip -dc "$BLOB.tar.gz" | gzip -1 -n >"$LAB/keys/old-service.tar.gz" || die "could not repack the service bundle"
+  if cmp -s "$BLOB.tar.gz" "$LAB/keys/old-service.tar.gz"; then
+    gzip -dc "$BLOB.tar.gz" | gzip -9 -n >"$LAB/keys/old-service.tar.gz" || die "could not repack the service bundle"
+  fi
+  cmp -s "$BLOB.tar.gz" "$LAB/keys/old-service.tar.gz" && die "the repacked service bundle is the same bytes as the original"
+  printf '%s %s\n' "$(sha256sum "$LAB/keys/old-service.tar.gz" | cut -d' ' -f1)" "$(stat -c %s "$LAB/keys/old-service.tar.gz")" >"$LAB/keys/old-service.sha256"
+  printf '{"Replace": {"%s/internal/update/keys.go": "%s", "%s.tar.gz": "%s", "%s.sha256": "%s"}}\n' \
+    "$OLD_TREE" "$LAB/keys/keys.go" "$OLD_TREE${BLOB#"$ROOT"}" "$LAB/keys/old-service.tar.gz" "$OLD_TREE${BLOB#"$ROOT"}" "$LAB/keys/old-service.sha256" >"$LAB/keys/overlay-old.json"
+  (cd "$OLD_TREE" && go build -overlay "$LAB/keys/overlay-old.json" -tags service_bundle -ldflags "-X main.version=$OLD_VERSION -X main.updateChannel=stable" -o "$LAB/old/htmlclay" ./cmd/htmlclay) \
+    >"$LOGS/build-old.log" 2>&1 || die "the old app did not build, see $LOGS/build-old.log"
+else
+  get_old_src
   say "building the old app ($OLD_TAG as $OLD_VERSION)"
   overlay "$OLD_SRC" >"$LAB/keys/overlay-old.json"
   (cd "$OLD_SRC" && go build -overlay "$LAB/keys/overlay-old.json" -ldflags "-X main.version=$OLD_VERSION -X main.updateChannel=stable" -o "$LAB/old/htmlclay" ./cmd/htmlclay) \
@@ -518,6 +534,26 @@ if [ "$CASE" = "first" ] || [ "$CASE" = "next" ] || [ "$CASE" = "next-start" ] |
   else
     fail "health.json says version '$H_VERSION' phase '$H_PHASE' txid '$H_TXID' (state txid '$S_TXID')"
   fi
+  if [ -n "$RENAMES" ]; then
+    # Once the update is kept, the app restarts once more and takes its new name.
+    RENAMED="$LAB/install/hyperclay"
+    for _ in $(seq 1 120); do
+      H_PID="$(lock_pid)"
+      [ -L "$INSTALL" ] && alive "$H_PID" && [ "$(readlink "/proc/$H_PID/exe")" = "$RENAMED" ] && port_answers && break
+      sleep 0.5
+    done
+    if [ "$(readlink "$INSTALL")" = hyperclay ] && [ -f "$RENAMED" ] && [ ! -L "$RENAMED" ]; then
+      pass "the program is hyperclay, and htmlclay is a link to it"
+      note " renamed $(( $(now_ms) - VERDICT_MS )) ms after the verdict"
+    else
+      fail "the program did not take its new name: $(ls -la "$LAB/install" | tail -n +4 | tr '\n' ';') $(grep -i 'name' "$CONFIG/htmlclay.log" | tail -n 3)"
+    fi
+    [ "$(readlink "/proc/$H_PID/exe" 2>/dev/null)" = "$RENAMED" ] && pass "the app runs as $RENAMED" || fail "the app runs as $(readlink "/proc/$H_PID/exe" 2>/dev/null)"
+    [ ! -e "$PREVIOUS" ] && pass "the updater's copy of the old version is gone" || fail "$PREVIOUS is still there"
+    LEFT_EXEC="$(grep -rhs '^Exec=' "$FAKE_HOME/.config/autostart" "$FAKE_HOME/.local/share/applications" | grep "$LAB/install/htmlclay")"
+    [ -z "$LEFT_EXEC" ] && pass "no menu or login entry names the old program" || fail "an entry still names the old program: $LEFT_EXEC"
+    [ "$(grep -c 'Renamed .* to ' "$CONFIG/htmlclay.log")" = 1 ] && pass "it was renamed once" || fail "htmlclay.log has $(grep -c 'Renamed .* to ' "$CONFIG/htmlclay.log") renames"
+  fi
   if alive "$H_PID" && [ "$H_PID" != "$OLD_PID" ] && [ "$(lock_pid)" = "$H_PID" ]; then
     pass "the new process $H_PID holds the lock and the old one ($OLD_PID) is gone"
   else
@@ -543,6 +579,7 @@ if [ "$CASE" = "first" ] || [ "$CASE" = "next" ] || [ "$CASE" = "next-start" ] |
   else
     # The folder was served before the update, so the new version starts its service by itself.
     WANT_STARTS=2
+    [ -n "$RENAMES" ] && WANT_STARTS=3
   fi
   for _ in $(seq 1 240); do [ "$(service_starts)" -ge "$WANT_STARTS" ] && break; sleep 0.5; done
   if [ "$(service_starts)" -ge "$WANT_STARTS" ]; then

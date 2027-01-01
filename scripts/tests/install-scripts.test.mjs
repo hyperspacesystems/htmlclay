@@ -15,11 +15,11 @@ const psScript = path.join(repo, 'website', 'install.ps1');
 
 const LATEST = '9.9.9';
 const NAMES = [
-  'htmlclay-linux-amd64.tar.gz',
-  'htmlclay-linux-arm64.tar.gz',
-  'htmlclay-windows-amd64.zip',
-  'htmlclay-windows-arm64.zip',
-  `HTMLClay-${LATEST}-universal.dmg`,
+  'Hyperclay-Desktop-linux-amd64.tar.gz',
+  'Hyperclay-Desktop-linux-arm64.tar.gz',
+  'Hyperclay-Desktop-windows-amd64.zip',
+  'Hyperclay-Desktop-windows-arm64.zip',
+  `Hyperclay-Desktop-${LATEST}-universal.dmg`,
 ];
 
 const serverTimeout = 30000;
@@ -168,7 +168,7 @@ function restrictedEnv(base, tmpdir) {
 }
 
 function platformFile() {
-  if (process.platform === 'darwin') return `HTMLClay-${LATEST}-universal.dmg`;
+  if (process.platform === 'darwin') return `Hyperclay-Desktop-${LATEST}-universal.dmg`;
   if (process.platform === 'linux') return `htmlclay-linux-${process.arch === 'arm64' ? 'arm64' : 'amd64'}.tar.gz`;
   return '';
 }
@@ -323,7 +323,7 @@ test('the PowerShell installer matches the same checksum rules', { timeout: serv
     const result = await runPwsh(release.base, tmpdir);
     assert.notEqual(result.status, 0);
     assert.match(result.stdout + result.stderr, /The two checksum lists disagree\./);
-    assert.equal(release.payloadRequests('htmlclay-windows-amd64.zip'), 0);
+    assert.equal(release.payloadRequests('Hyperclay-Desktop-windows-amd64.zip'), 0);
   });
 
   await t.test('no checksum for the file', async () => {

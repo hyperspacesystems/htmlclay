@@ -48,7 +48,7 @@ def job_graph():
                 ])
             steps.extend([{"kind": "package", "name": "Package"},
                           {"kind": "package", "name": "Update artifact"}])
-            installer = f"htmlclay-{platform}-{arch}." + ("tar.gz" if platform == "linux" else "zip")
+            installer = f"Hyperclay-Desktop-{platform}-{arch}." + ("tar.gz" if platform == "linux" else "zip")
             update = f"htmlclay-{{version}}-{platform}-{arch}." + ("gz" if platform == "linux" else "exe")
             jobs.append({"id": f"build-{platform}-{arch}", "kind": "build",
                          "platform": f"{platform}-{arch}", "arch": arch,
@@ -67,17 +67,17 @@ def job_graph():
                       "env": {"HTMLCLAY_RELEASE_BUILD": "1"}},
                      {"kind": "verify", "name": "Verify the signed bundle",
                       "command": 'bash packaging/macos/verify-bundle.sh --universal --hardened '
-                                 'HTMLClay.app "$VERSION" com.htmlclay.HTMLClay',
+                                 '"Hyperclay Desktop.app" "$VERSION" com.htmlclay.HTMLClay',
                       "env": {"HTMLCLAY_RELEASE_BUILD": "1"}},
                      {"kind": "prepare", "name": "Sign the Sparkle update",
                       "command": 'bash packaging/macos/sparkle-appcast.sh "$VERSION" '
-                                 '"HTMLClay-${VERSION}-universal.app.zip" sparkle-out',
+                                 '"Hyperclay-Desktop-${VERSION}-universal.app.zip" sparkle-out',
                       "optional_key_policy": "neither key: SKIPPED; one key: fail; both keys: sign",
                       "legacy_item": "packaging/macos/appcast-legacy-item.xml",
                       "legacy_item_policy": "present: second item; missing for 2.x: fail",
-                      "required_when_enabled": ["HTMLClay-{version}-universal.app.zip", "appcast.xml"]}],
-                 "artifacts": ["HTMLClay-{version}-universal.dmg",
-                               "HTMLClay-{version}-universal.app.zip",
+                      "required_when_enabled": ["Hyperclay-Desktop-{version}-universal.app.zip", "appcast.xml"]}],
+                 "artifacts": ["Hyperclay-Desktop-{version}-universal.dmg",
+                               "Hyperclay-Desktop-{version}-universal.app.zip",
                                "sparkle-out/"]})
     jobs.append({"id": "update-feed", "kind": "prepare",
                  "needs": ["verify", "build-linux-amd64", "build-linux-arm64",
@@ -103,10 +103,10 @@ def job_graph():
             jobs.append({"id": f"linux-{arch}-{check}", "kind": "desktop",
                          "platform": f"linux-{arch}", "arch": arch, "runner": runner,
                          "needs": ["verify", f"build-linux-{arch}"],
-                         "artifact": f"htmlclay-linux-{arch}.tar.gz",
-                         "binary_source": "extracted-tarball/htmlclay",
+                         "artifact": f"Hyperclay-Desktop-linux-{arch}.tar.gz",
+                         "binary_source": "extracted-tarball/hyperclay",
                          "env": {("HTMLCLAY_PACKAGE_DIR" if check == "install-uninstall" else "HTMLCLAY_BIN"):
-                                 "$CANDIDATE_DIR" if check == "install-uninstall" else "$CANDIDATE_DIR/htmlclay",
+                                 "$CANDIDATE_DIR" if check == "install-uninstall" else "$CANDIDATE_DIR/hyperclay",
                                  "CHECKS": check},
                          "command": "bash scripts/linux-checks/run-all.sh",
                          "artifacts": ([f"conformance-linux-{arch}-artifact"]

@@ -26,7 +26,7 @@ pgrep -f "$APP/Contents/MacOS/htmlclay" >/dev/null && fail "a candidate is alrea
 
 login_before="$(fingerprint "$LOGIN_ITEM")"
 config_before="$(fingerprint "$CONFIG")"
-installed_before="$(pgrep -f '/Applications/HTMLClay.app/Contents/MacOS/htmlclay' | sort | tr '\n' ' ')"
+installed_before="$(pgrep -f '/Applications/(Hyperclay Desktop|HTMLClay).app/Contents/MacOS/htmlclay' | sort | tr '\n' ' ')"
 
 home="$(mktemp -d /tmp/hc-XXXXXXXX)"
 home="$(cd "$home" && pwd -P)"
@@ -66,7 +66,7 @@ echo "quit: app and host exited"
 
 [ "$(fingerprint "$LOGIN_ITEM")" = "$login_before" ] || fail "the installed app's login item changed"
 [ "$(fingerprint "$CONFIG")" = "$config_before" ] || fail "the installed app's config changed"
-[ "$(pgrep -f '/Applications/HTMLClay.app/Contents/MacOS/htmlclay' | sort | tr '\n' ' ')" = "$installed_before" ] || fail "the installed app's process changed"
+[ "$(pgrep -f '/Applications/(Hyperclay Desktop|HTMLClay).app/Contents/MacOS/htmlclay' | sort | tr '\n' ' ')" = "$installed_before" ] || fail "the installed app's process changed"
 echo "installed app: login item, config and process unchanged"
 
 seededhome="$(mktemp -d /tmp/hc-XXXXXXXX)"
@@ -83,6 +83,6 @@ echo "quit: app and host exited after seeding"
 
 [ "$(fingerprint "$LOGIN_ITEM")" = "$login_before" ] || fail "the installed app's login item changed"
 [ "$(fingerprint "$CONFIG")" = "$config_before" ] || fail "the installed app's config changed"
-[ "$(pgrep -f '/Applications/HTMLClay.app/Contents/MacOS/htmlclay' | sort | tr '\n' ' ')" = "$installed_before" ] || fail "the installed app's process changed"
+[ "$(pgrep -f '/Applications/(Hyperclay Desktop|HTMLClay).app/Contents/MacOS/htmlclay' | sort | tr '\n' ' ')" = "$installed_before" ] || fail "the installed app's process changed"
 echo "installed app: login item, config and process still unchanged after seeding"
 echo "PROOF OK"

@@ -91,27 +91,26 @@ func renamedArgs(args []string, pid int) []string {
 	return out
 }
 
-// renamedFromFile names the program's old path until its shortcuts have
-// followed it. Only Windows writes it: its shortcuts name the program's path.
+// renamedFromFile lists the program's old paths, one on each line, until their
+// shortcuts have followed. Only Windows writes it: its shortcuts name the
+// program's path.
 const renamedFromFile = "renamed-from.txt"
 
 func (a *app) noteRenamedFrom(exe string) {
 	if ownFileOS != "windows" {
 		return
 	}
-	if err := os.WriteFile(filepath.Join(a.rt.configDir, renamedFromFile), []byte(exe), 0o600); err != nil {
+	list := strings.Join(append(a.renamedFrom(), exe), "\n")
+	if err := os.WriteFile(filepath.Join(a.rt.configDir, renamedFromFile), []byte(list), 0o600); err != nil {
 		a.rt.logger.Printf("Could not note the program's old path: %v", err)
 	}
 }
 
 func (a *app) dropRenamedFrom() { os.Remove(filepath.Join(a.rt.configDir, renamedFromFile)) }
 
-func (a *app) renamedFrom() string {
-	data, err := os.ReadFile(filepath.Join(a.rt.configDir, renamedFromFile))
-	if err != nil {
-		return ""
-	}
-	return strings.TrimSpace(string(data))
+func (a *app) renamedFrom() []string {
+	data, _ := os.ReadFile(filepath.Join(a.rt.configDir, renamedFromFile))
+	return strings.FieldsFunc(string(data), func(r rune) bool { return r == '\n' })
 }
 
 // waitsForNewName reports whether this run is an update whose file still has the

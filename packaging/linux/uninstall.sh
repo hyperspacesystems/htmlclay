@@ -25,18 +25,23 @@ remove() {
 # Both defaults are checked, not only the current one. Which directory holds the
 # binary depends on whether the user ran install.sh with --system, and nothing on
 # disk records that, so an uninstall that only looked in one of them would leave
-# a working htmlclay behind and report success.
+# a working program behind and report success.
+#
+# htmlclay is the program up to 2.4.0 and a link to hyperclay after it. A link
+# named hyperclay is not ours: npm puts its commands in the same folders.
 for dir in "$BIN_DIR" "$HOME/.local/bin" /usr/local/bin; do
-  target="$dir/htmlclay"
-  [ -e "$target" ] || continue
-  if [ -w "$dir" ]; then
-    rm -f "$target"
-  else
-    echo "Removing $target (may prompt for sudo)..."
-    sudo rm -f "$target"
-  fi
-  echo "Removed $target"
-  removed=1
+  for target in "$dir/htmlclay" "$dir/hyperclay"; do
+    [ -e "$target" ] || [ -L "$target" ] || continue
+    [ "$target" != "$dir/hyperclay" ] || [ ! -L "$target" ] || continue
+    if [ -w "$dir" ]; then
+      rm -f "$target"
+    else
+      echo "Removing $target (may prompt for sudo)..."
+      sudo rm -f "$target"
+    fi
+    echo "Removed $target"
+    removed=1
+  done
 done
 
 # The extracted Tailwind compiler is a copy of what the binary carried, not user

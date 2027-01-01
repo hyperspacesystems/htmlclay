@@ -30,7 +30,9 @@ set -uo pipefail
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 
 TARGET="${1:-}"
-APP="${HTMLCLAY_CANARY_APP:-/Applications/HTMLClay.app}"
+APP="${HTMLCLAY_CANARY_APP:-/Applications/Hyperclay Desktop.app}"
+# An app from before the new name has the old one until its first update.
+if [ -z "${HTMLCLAY_CANARY_APP:-}" ] && [ ! -d "$APP" ]; then APP=/Applications/HTMLClay.app; fi
 CONFIG_DIR="${HTMLCLAY_CANARY_CONFIG_DIR:-$HOME/Library/Application Support/htmlclay}"
 INSTALL="${HTMLCLAY_CANARY_INSTALL:-$ROOT_DIR/scripts/install-local.sh}"
 DEADLINE="${HTMLCLAY_CANARY_DEADLINE:-240}"
