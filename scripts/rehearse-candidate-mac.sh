@@ -61,7 +61,7 @@ for _ in $(seq 360); do
   log="$(guest 'cat ~/hc/run.log' || true)"
   ! grep -qE '^(RENAME|FAIL the)' <<<"$log" || break
   # macOS asks for the password before it trusts the copy's certificate.
-  if vmpal ui "$VM" observe --text 2>/dev/null | grep -q "Certificate Trust Settings"; then
+  if guest 'pgrep -f "[s]ecurity add-trusted-cert"' >/dev/null; then
     vmpal ui "$VM" click 640 327 >/dev/null; vmpal ui "$VM" type "$PASSWORD" >/dev/null; vmpal ui "$VM" key Return >/dev/null
   fi
 done
