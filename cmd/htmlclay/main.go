@@ -1329,8 +1329,10 @@ func (a *app) settleUpgradeSave() {
 	}
 	if write {
 		a.removeUpdateHandoff(filepath.Join(a.rt.configDir, updateHandoffFile))
-		// This version stays, so the previous version's service copy can go.
-		service.PruneOthers(serviceRuntimeRoot(a.rt.configDir))
+		// This version stays, so the previous version's service copy can go. That
+		// waits while the new copy unpacks, which takes a minute on a slow disk, and
+		// a file the person started this version with must not wait for it.
+		go service.PruneOthers(serviceRuntimeRoot(a.rt.configDir))
 	}
 }
 

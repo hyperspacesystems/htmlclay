@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -21,9 +22,13 @@ func TestTarget(t *testing.T) {
 		{"windows", `D:\Tools\HTMLClay\htmlclay.exe`, `D:\Tools\HTMLClay\hyperclay.exe`},
 		{"windows", `D:\Tools\hyperclay.exe`, ""},
 	} {
+		want := tc.want
+		if tc.goos != "windows" {
+			want = filepath.FromSlash(want)
+		}
 		got, ok := Target(tc.goos, tc.file)
-		if got != tc.want || ok != (tc.want != "") {
-			t.Errorf("Target(%s, %s) = %q, %v; want %q", tc.goos, tc.file, got, ok, tc.want)
+		if got != want || ok != (want != "") {
+			t.Errorf("Target(%s, %s) = %q, %v; want %q", tc.goos, tc.file, got, ok, want)
 		}
 	}
 }
@@ -73,6 +78,9 @@ func TestTakeMovesOnceAndNeverReplaces(t *testing.T) {
 }
 
 func TestTheOldPathStillRunsTheApp(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows lets an ordinary account make no link, so the app leaves none there")
+	}
 	dir := t.TempDir()
 	file, target := filepath.Join(dir, "htmlclay"), filepath.Join(dir, "hyperclay")
 	if err := os.WriteFile(file, []byte("app"), 0o755); err != nil {
