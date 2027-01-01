@@ -193,6 +193,17 @@ class PromotionTests(unittest.TestCase):
         self.assertEqual(info['date'], self.record['payload_date'])
         self.assertEqual(info['sourceSha'], self.record['release_sha'])
 
+    def test_the_old_download_names_stay_in_the_release(self):
+        self.publish()
+        info = json.loads(self.public['htmlclay-release-info.json'])
+        sums = dict(reversed(line.split()) for line in self.public['SHA256SUMS'].decode().splitlines())
+        for ending in ('windows-amd64.zip', 'windows-arm64.zip', 'linux-amd64.tar.gz', 'linux-arm64.tar.gz'):
+            old, new = 'htmlclay-' + ending, 'Hyperclay-Desktop-' + ending
+            self.assertEqual(self.public[old], self.public[new])
+            self.assertIn(old, info['files'])
+            self.assertEqual({info['sha256'][old], info['sha256'][new], sums[old], sums[new]}, {promotion.digest(self.public[new])})
+        self.assertEqual(info['files'][:len(self.installers)], self.installers)
+
     def test_missing_expired_corrupt_and_wrong_size_refuse_before_upload(self):
         artifact = self.record['files'][0]
         original = self.private[artifact['key']]

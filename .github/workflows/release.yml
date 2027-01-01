@@ -490,6 +490,14 @@ jobs:
           fi
           echo "enabled=true" >> "$GITHUB_OUTPUT"
 
+      # Links from before the app was Hyperclay Desktop, and pages that look for the
+      # old names in the release info, keep getting the current version.
+      - name: Keep the old download names
+        run: |
+          for file in artifacts/Hyperclay-Desktop-{linux,windows}-*; do
+            cp "$file" "artifacts/htmlclay-${file#artifacts/Hyperclay-Desktop-}"
+          done
+
       # The whole verification story for the Linux tarball, which is unsigned, and
       # useful on the other two as well. Written outside artifacts/ so it cannot
       # list a hash of itself, and so it stays out of the release-info file list,

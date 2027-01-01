@@ -60,6 +60,29 @@ func InstallerFolder(dir string) bool {
 	return strings.EqualFold(base, oldWindowsFolder) && strings.EqualFold(programs, "Programs")
 }
 
+// MovesFirst reports whether a new Windows program at exe belongs where the older
+// copy at old is before that copy goes. Windows empties temp by itself, which is
+// where a program opened inside its zip runs, and people clean downloads. The
+// shortcuts and the file types must not end up naming a file in either.
+func MovesFirst(exe, old, temp, downloads string) bool {
+	return staying(exe, temp, downloads) < staying(old, temp, downloads)
+}
+
+func staying(file, temp, downloads string) int {
+	switch {
+	case inWindowsFolder(file, temp):
+		return 0
+	case inWindowsFolder(file, downloads):
+		return 1
+	}
+	return 2
+}
+
+func inWindowsFolder(file, dir string) bool {
+	dir = strings.TrimRight(dir, `\`)
+	return dir != "" && len(file) > len(dir) && file[len(dir)] == '\\' && strings.EqualFold(file[:len(dir)], dir)
+}
+
 func splitWindows(path string) (dir, base string) {
 	i := strings.LastIndexAny(path, `\/`)
 	if i < 0 {

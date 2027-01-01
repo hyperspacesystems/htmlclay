@@ -28,6 +28,27 @@ func TestTarget(t *testing.T) {
 	}
 }
 
+func TestAProgramInTempOrDownloadsTakesTheOlderCopysPlace(t *testing.T) {
+	const temp, downloads = `C:\Users\Ann\AppData\Local\Temp`, `C:\Users\Ann\Downloads`
+	const installed = `C:\Users\Ann\AppData\Local\Programs\HTMLClay\htmlclay.exe`
+	for _, tc := range []struct {
+		exe, old string
+		want     bool
+	}{
+		{`C:\Users\Ann\AppData\Local\Temp\Temp1_Hyperclay-Desktop-windows-amd64.zip\hyperclay.exe`, installed, true},
+		{`c:\users\ann\appdata\local\temp\x\hyperclay.exe`, `C:\Users\Ann\Downloads\htmlclay\htmlclay.exe`, true},
+		{`C:\Users\Ann\Downloads\Hyperclay-Desktop-windows-amd64\hyperclay.exe`, installed, true},
+		{`C:\Users\Ann\Downloads\Hyperclay-Desktop-windows-amd64\hyperclay.exe`, `C:\Users\Ann\Downloads\htmlclay-windows-amd64\htmlclay.exe`, false},
+		{`C:\Users\Ann\AppData\Local\Programs\Hyperclay Desktop\hyperclay.exe`, installed, false},
+		{`D:\Tools\hyperclay.exe`, installed, false},
+		{`C:\Users\Ann\Downloads2\hyperclay.exe`, installed, false},
+	} {
+		if got := MovesFirst(tc.exe, tc.old, temp, downloads+`\`); got != tc.want {
+			t.Errorf("MovesFirst(%s, %s) = %v", tc.exe, tc.old, got)
+		}
+	}
+}
+
 func TestTakeMovesOnceAndNeverReplaces(t *testing.T) {
 	dir := t.TempDir()
 	file, target := filepath.Join(dir, "htmlclay"), filepath.Join(dir, "sub", "hyperclay")

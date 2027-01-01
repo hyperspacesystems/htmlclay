@@ -21,6 +21,12 @@ public enum OwnName {
         return .stay
     }
 
+    /// Whether this copy hands over to an older-named one that is running. Of two copies with one version
+    /// the old name goes: it may be closing already because it opened this one.
+    public static func yields(version: String, to theirs: String) -> Bool {
+        UpdateGate.isNewer(theirs, than: version)
+    }
+
     /// The copies that still have the old name: beside this one, and in the Applications folders when
     /// this one is installed there. A link is not a copy, so isBundle answers false for one.
     public static func oldCopies(bundlePath: String, home: String, isBundle: (String) -> Bool) -> [String] {

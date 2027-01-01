@@ -125,7 +125,7 @@ class ReleaseCandidateTests(unittest.TestCase):
         staging = script.split('source "$(dirname "$0")/lib.sh"\n', 1)[1]
         staging = staging.split('( cd "$HOME" && find . -type f | sort )', 1)[0]
         harness = 'set -euo pipefail\npass() { :; }\nfail() { echo "$*" >&2; exit 1; }\n'
-        files = ("htmlclay", "htmlclay.desktop", "htmlclay-mime.xml", "htmlclay.png",
+        files = ("hyperclay", "htmlclay.desktop", "htmlclay-mime.xml", "htmlclay.png",
                  "htmlclay.svg", "application-x-htmlclay.png", "application-x-htmlclay.svg",
                  "install-icon.sh", "install.sh", "uninstall.sh")
         for missing in (None, "install.sh"):
@@ -139,7 +139,7 @@ class ReleaseCandidateTests(unittest.TestCase):
                 result = subprocess.run(["bash", "-c", harness + staging],
                                         env={**os.environ, "HTMLCLAY_PACKAGE_DIR": str(package),
                                              "LAB": str(root), "REPO": str(checkout),
-                                             "BIN": str(package / "htmlclay")},
+                                             "BIN": str(package / "hyperclay")},
                                         capture_output=True, text=True)
                 if missing:
                     self.assertNotEqual(result.returncode, 0, result.stdout)

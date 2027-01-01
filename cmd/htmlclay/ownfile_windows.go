@@ -9,6 +9,7 @@ import (
 	"github.com/panphora/htmlclay/internal/ownfile"
 	"github.com/panphora/htmlclay/internal/platform"
 	"github.com/panphora/htmlclay/internal/update"
+	"golang.org/x/sys/windows"
 )
 
 // runRenamed starts the program at its new path. Windows keeps reporting the
@@ -17,6 +18,63 @@ import (
 func (a *app) runRenamed(_, target string, args []string) error {
 	_, err := update.StartDetached(target, args...)
 	return err
+}
+
+// moveToOlderPlace copies a program that runs from inside its zip, or from
+// Downloads, to where the older copy it replaces is, and starts it there. True
+// means the caller exits. The older copy goes at that start.
+func (a *app) moveToOlderPlace() bool {
+	exe, err := ownProgram()
+	if err != nil || a.shell || a.noTray || updateChannel == "" || !strings.EqualFold(filepath.Base(exe), ownfile.NewProgram+".exe") ||
+		update.InProgress(update.UpdatesDir(a.rt.configDir)) {
+		return false
+	}
+	for _, old := range olderPrograms(exe) {
+		target, ok := ownfile.Target("windows", old)
+		if !ok || !movesFirst(exe, old) || !nameFree(old, target) {
+			continue
+		}
+		if err := placeProgram(exe, target); err != nil {
+			a.rt.logger.Printf("Could not copy the program to %s: %v", target, err)
+			continue
+		}
+		if err := a.runRenamed(exe, target, renamedArgs(os.Args[1:], os.Getpid())); err != nil {
+			os.Remove(target)
+			a.rt.logger.Printf("Could not start %s: %v", target, err)
+			continue
+		}
+		a.rt.logger.Printf("Copied the program from %s to %s, where the older one is", exe, target)
+		return true
+	}
+	return false
+}
+
+func placeProgram(exe, target string) error {
+	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+		return err
+	}
+	staged, err := update.Stage(exe, target)
+	if err != nil {
+		return err
+	}
+	if err := os.Rename(staged, target); err != nil {
+		os.Remove(staged)
+		return err
+	}
+	return nil
+}
+
+// movesFirst compares real paths, because the temp folder's name can be the
+// short form with a ~ in it.
+func movesFirst(exe, old string) bool {
+	real := func(path string) string {
+		if full, err := filepath.EvalSymlinks(path); err == nil {
+			return full
+		}
+		return path
+	}
+	downloads, _ := windows.KnownFolderPath(windows.FOLDERID_Downloads, 0)
+	return ownfile.MovesFirst(real(exe), real(old), real(os.TempDir()), real(downloads))
 }
 
 // settleNewName finishes a rename at the start after it: the shortcuts and the
@@ -47,9 +105,13 @@ func (a *app) settleNewName() {
 }
 
 // recycleOlderPrograms puts older copies of the program in the Recycle Bin and
-// notes their paths, so their shortcuts follow.
+// notes their paths, so their shortcuts follow. An older copy stays while this
+// one runs from a folder that is emptied (moveToOlderPlace could not move it).
 func (a *app) recycleOlderPrograms(exe string) {
 	for _, old := range olderPrograms(exe) {
+		if movesFirst(exe, old) {
+			continue
+		}
 		if err := trashPath(old); err != nil {
 			a.rt.logger.Printf("Could not put the older %s in the Recycle Bin: %v", old, err)
 			continue

@@ -27,8 +27,8 @@ DMG_URL="https://download.htmlclay.com/${DMG_NAME}"
 # Tests point this at a fixture folder. It is never set otherwise.
 APPS_DIR="${HTMLCLAY_INSTALL_APPS_DIR:-/Applications}"
 DEST="$APPS_DIR/Hyperclay Desktop.app"
-STAGE="$APPS_DIR/.Hyperclay Desktop.app.new-$"
-ASIDE="$APPS_DIR/.Hyperclay Desktop.app.old-$"
+STAGE="$APPS_DIR/.Hyperclay Desktop.app.new-$$"
+ASIDE="$APPS_DIR/.Hyperclay Desktop.app.old-$$"
 STAGED=""
 
 TMP_DIR="$(mktemp -d)"

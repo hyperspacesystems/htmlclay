@@ -17,6 +17,14 @@ final class OwnNameTests: XCTestCase {
         XCTAssertEqual(OwnName.oldCopies(bundlePath: "/Applications/Hyperclay Desktop.app", home: "/Users/ann", isBundle: { _ in false }), [])
     }
 
+    /// Two copies of one version must not each hand over to the other and both close.
+    func testTheOldNameGoesUnlessItIsNewer() {
+        XCTAssertFalse(OwnName.yields(version: "2.5.0", to: "2.4.0"))
+        XCTAssertFalse(OwnName.yields(version: "2.5.0", to: "2.5.0"))
+        XCTAssertFalse(OwnName.yields(version: "2.5.0", to: ""))
+        XCTAssertTrue(OwnName.yields(version: "2.5.0", to: "2.6.0"))
+    }
+
     /// A copy tried from Downloads leaves the installed app alone.
     func testACopyOutsideApplicationsLooksOnlyBesideItself() {
         XCTAssertEqual(OwnName.oldCopies(bundlePath: "/Users/ann/Downloads/Hyperclay Desktop.app", home: "/Users/ann", isBundle: { _ in true }),

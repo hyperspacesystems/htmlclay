@@ -661,7 +661,7 @@ func main() {
 		a.rt.si.Unlock()
 		os.Exit(0)
 	}
-	if a.takeNewName() {
+	if a.takeNewName() || a.moveToOlderPlace() {
 		a.rt.logger.Close()
 		a.rt.si.Unlock()
 		os.Exit(0)

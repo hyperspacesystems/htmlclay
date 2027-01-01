@@ -45,6 +45,12 @@ def names(version):
     return installers, updates
 
 
+def old_name(name):
+    # Links from before the app was Hyperclay Desktop, and pages that look for the old
+    # names in the release info, keep getting the current version.
+    return name.replace('Hyperclay-Desktop-', 'htmlclay-', 1)
+
+
 def normalize_date(value):
     if not isinstance(value, str):
         raise ValueError('invalid promotion payload date: expected UTC ISO 8601')
@@ -215,11 +221,12 @@ def publish(record, directory):
             if readback.read_bytes() != path.read_bytes():
                 raise ValueError('publication readback differs: ' + key)
 
+    hashes = {name: digest((directory / name).read_bytes()) for name in installers}
     for name in installers:
         put(name, name, immutable=name.endswith('.dmg'))
         if not name.endswith('.dmg'):
-            # Links from before the app was Hyperclay Desktop keep getting the current version.
-            put(name, name.replace('Hyperclay-Desktop-', 'htmlclay-', 1))
+            put(name, old_name(name))
+            hashes[old_name(name)] = hashes[name]
     for name in updates:
         put(name, f'update/{version}/{name}', immutable=True)
     if (directory / 'stable.json').exists():
@@ -232,8 +239,9 @@ def publish(record, directory):
         put('appcast.xml', 'update/macos/appcast.xml', 'application/xml')
     info = {'schema': 2, 'latest': version, 'sourceSha': record['release_sha'],
             'url': 'https://htmlclay.com/#downloads', 'date': record['payload_date'],
-            'files': installers, 'sha256': {name: digest((directory / name).read_bytes()) for name in installers}}
+            'files': list(hashes), 'sha256': hashes}
     (directory / 'htmlclay-release-info.json').write_text(json.dumps(info) + '\n')
+    (directory / 'SHA256SUMS').write_text(''.join(f'{checksum}  {name}\n' for name, checksum in hashes.items()))
     put('SHA256SUMS', 'SHA256SUMS', 'text/plain')
     put('htmlclay-release-info.json', 'htmlclay-release-info.json', 'application/json')
 

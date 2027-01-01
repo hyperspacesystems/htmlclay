@@ -63,6 +63,8 @@ public final class LoginItemReconciler {
     /// The app's file has just moved, so the next pass registers again if macOS lost the login item.
     public static func checkAgain(_ defaults: UserDefaults) {
         defaults.set(true, forKey: checkKey)
+        // The caller replaces this process at once, before macOS would have taken the value.
+        defaults.synchronize()
     }
 
     /// fromSwitch: the person changed the setting, so register even after an earlier move. On its own

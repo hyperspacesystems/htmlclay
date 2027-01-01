@@ -50,6 +50,9 @@ func (a *app) settleNewName() {
 	}
 }
 
+// moveToOlderPlace is for a program opened inside its zip, which only Explorer does.
+func (a *app) moveToOlderPlace() bool { return false }
+
 // olderAppHolds is a Windows question: install.sh and the Mac app replace the
 // old file themselves.
 func olderAppHolds() bool { return false }

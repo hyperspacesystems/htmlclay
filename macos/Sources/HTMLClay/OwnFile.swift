@@ -47,7 +47,7 @@ enum OwnFile {
             guard other.processIdentifier != getpid(), let url = other.bundleURL,
                   older.contains(url.resolvingSymlinksInPath().path) else { continue }
             let theirs = Bundle(url: url)?.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
-            guard UpdateGate.isNewer(version, than: theirs) else {
+            guard !OwnName.yields(version: version, to: theirs) else {
                 HandOff.give(paths, to: other)
                 exit(0)
             }
