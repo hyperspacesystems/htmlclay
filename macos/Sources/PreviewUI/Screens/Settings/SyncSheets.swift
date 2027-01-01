@@ -14,6 +14,7 @@ struct ConnectSheet: View {
     @State private var key = String()
     @State private var refused: Bool
     @State private var form: ConnectSheetModel?
+    @FocusState private var typesUsername: Bool
 
     init(refused: Bool = false) {
         _username = State(initialValue: SampleData.snapshot(for: .syncedWithTeams).sync.username)
@@ -35,6 +36,8 @@ struct ConnectSheet: View {
                 live(form)
             }
         }
+        // Nearly everyone keeps hyperclay.com as the server, so typing starts below it.
+        .defaultFocus($typesUsername, true)
         .onAppear {
             if !model.isSample && form == nil { form = ConnectSheetModel(model: model) }
         }
@@ -51,6 +54,7 @@ struct ConnectSheet: View {
             .padding(.top, 14)
             KilnField(Strings.Connect.username) {
                 KilnInput(text: $form.username, placeholder: Strings.Connect.username)
+                    .focused($typesUsername)
             }
             .padding(.top, 10)
             KilnField(Strings.Connect.syncKey) {
