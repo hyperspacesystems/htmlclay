@@ -50,7 +50,7 @@ const (
 	TextCannotServe        = "Hyperclay Desktop can't serve this folder"                          // copy: notification title for a refusal, max 48 chars
 	// The hyperclay sync command line (08-sync.md step 8.12).
 	TextSyncKeyPrompt     = "Sync key: "                                                             // copy: CLI prompt on a terminal, max 20 chars
-	TextSyncKeyPromptOn   = "Sync key for %s: "                                                      // copy: placeholder for Carbon. The same prompt when the key is for a person's own server, %s its address
+	TextSyncKeyPromptOn   = "Sync key for %s: "                                                      // copy: the same prompt when the key is for a person's own server, %s its address, max 40 chars plus the address
 	TextSyncKeyNoArgument = "A sync key can't go in the command. Type it when asked, or pipe it in." // copy: CLI, key given as an argument, max 120 chars
 	TextSyncConnectedAs   = "Connected as %s"                                                        // copy: CLI success, %s username, max 80 chars
 	TextSyncDisconnected  = "Disconnected. Your synced folders stay on this computer."               // copy: CLI success, max 120 chars
@@ -299,10 +299,10 @@ var RefusalText = map[string]string{
 	RefuseCommandNotFound: "Could not find “%s” on this Mac. Enter a full file path or a command installed on your system.",
 	RefuseNotOnThisSystem: "Change this setting in the Hyperclay Desktop app window instead.",
 
-	// placeholder for Carbon: refusal when the server typed in Connect is not a usable address, max 140 chars
-	RefuseSyncServerAddress: "That isn't a server address. Enter a name such as acme.com. Only https addresses work.",
+	// copy: refusal when the server typed in Connect is not a usable address, max 140 chars
+	RefuseSyncServerAddress: "That server address wasn't accepted. Enter an https address such as acme.com or https://acme.com.",
 
-	// placeholder for Carbon: refusal when another kind of site answers at the server typed in Connect, %s its address, max 140 chars
+	// copy: refusal when another kind of site answers at the server typed in Connect, %s its address, max 140 chars
 	RefuseSyncServerUnknown: "%s does not answer as a Hyperclay server. Check the address and try again.",
 }
 
@@ -320,11 +320,11 @@ func ForSystem(text, goos string) string {
 
 // The sentences of a connection to a server other than hyperclay.com.
 const (
-	// placeholder for Carbon: CLI success on another server, %s username, %s server address, max 80 chars
+	// copy: CLI success on another server, %s username, %s server address, max 80 chars
 	TextSyncConnectedAsOn = "Connected as %s on %s"
-	// placeholder for Carbon: dialog asking which server to connect to, filled in with hyperclay.com, Windows and Linux
+	// copy: dialog asking which server to connect to, filled in with hyperclay.com, Windows and Linux
 	TextGrantConnectServer = "Which server do you want to connect to?\n\nKeep hyperclay.com unless you run Hyperclay on your own server."
-	// placeholder for Carbon: the key dialog for another server, %s its address
+	// copy: the key dialog for another server, %s its address
 	TextGrantConnectMessageServer = "Paste your sync key (starts with hcsk_) from %s/sync-keys.\n\nNothing syncs until you pick a folder."
 )
 

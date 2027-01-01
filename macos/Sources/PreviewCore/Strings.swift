@@ -452,7 +452,7 @@ public enum Strings {
         public static let wouldOpenSite = "Build 1: this would open Hyperclay in your browser."
         public static func account(_ username: String) -> String { "@\(username)" }
         public static func connected(keySuffix: String, server: String = "") -> String {
-            // placeholder for Carbon: the account row when the server is not hyperclay.com, its address and the key's last characters
+            // copy: the account row when the server is not hyperclay.com, its address and the key's last characters
             server.isEmpty ? "Connected · sync key ending \(keySuffix)" : "Connected to \(server) · sync key ending \(keySuffix)"
         }
         public static func syncingFiles(_ n: Int, lastFinished: String) -> String {
@@ -1317,7 +1317,7 @@ public enum Strings {
         public static let signUpLink = "Sign up ↗"
         public static let signUpURL = "https://hyperclay.com"
         public static let wouldOpenSignUp = "Build 1: this would open Hyperclay to sign up."
-        // placeholder for Carbon: the Connect sheet's first field, the server to connect to, filled in with hyperclay.com, max 12 chars
+        // copy: the Connect sheet's first field, the server to connect to, filled in with hyperclay.com, max 12 chars
         public static let server = "Server"
         public static let username = "Username"
         public static let syncKey = "Sync key"
