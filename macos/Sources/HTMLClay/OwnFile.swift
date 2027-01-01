@@ -12,7 +12,7 @@ enum OwnFile {
         let older = OwnName.oldCopies(bundlePath: bundle, home: NSHomeDirectory(), isBundle: isRealFolder)
         guard hasOldName || !older.isEmpty else { return }
         if !hasOldName { close(older, opening: paths) }
-        // macOS can lose the login item when the file it names moves or goes (LoginItemReconciler).
+        // macOS keeps the old path of the login item, or loses the item (LoginItemReconciler).
         switch OwnName.answer(ask(["take-new-name"])) {
         case .stay:
             if !older.isEmpty { LoginItemReconciler.checkAgain(.standard) }

@@ -24,6 +24,13 @@ public enum OwnName {
         UpdateGate.isNewer(theirs, than: version)
     }
 
+    /// Whether a path to open is the app itself. macOS starts a login item by the path it was registered
+    /// with, and when that is the old name, a link now, the app gets the link as a file to open.
+    public static func isItself(_ path: String, bundlePath: String) -> Bool {
+        let real = { (path: String) in URL(fileURLWithPath: path).resolvingSymlinksInPath().path }
+        return real(path) == real(bundlePath)
+    }
+
     /// The copies that still have the old name: beside this one, and in the Applications folders when
     /// this one is installed there. A link is not a copy, so isBundle answers false for one.
     public static func oldCopies(bundlePath: String, home: String, isBundle: (String) -> Bool) -> [String] {

@@ -118,6 +118,36 @@ final class LoginItemReconcilerTests: XCTestCase {
         XCTAssertEqual(service.calls, ["register"])
     }
 
+    func testAnItemWithTheOldPathIsRegisteredAgainOnce() async {
+        defaults.set(true, forKey: LoginItemReconciler.movedKey)
+        LoginItemReconciler.checkAgain(defaults)
+        service.status = .enabled
+        let first = make()
+        first.update(wanted: true)
+        await wait()
+        XCTAssertEqual(service.calls, ["unregister", "register"])
+        let second = make()
+        second.update(wanted: true)
+        await wait()
+        XCTAssertEqual(service.calls, ["unregister", "register"])
+    }
+
+    func testAFailedRegistrationAfterTheRenameIsTriedAgain() async {
+        defaults.set(true, forKey: LoginItemReconciler.movedKey)
+        LoginItemReconciler.checkAgain(defaults)
+        service.status = .enabled
+        service.registerTurns = .notRegistered
+        let first = make()
+        first.update(wanted: true)
+        await wait()
+        service.registerTurns = .enabled
+        let second = make()
+        second.update(wanted: true)
+        await wait()
+        XCTAssertEqual(service.calls, ["unregister", "register", "register"])
+        XCTAssertEqual(service.status, .enabled)
+    }
+
     func testTurnedOffInSystemSettingsStaysOffAfterTheRename() async {
         defaults.set(true, forKey: LoginItemReconciler.movedKey)
         LoginItemReconciler.checkAgain(defaults)

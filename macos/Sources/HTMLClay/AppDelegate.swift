@@ -29,6 +29,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var opener: FileOpener?
     /// Files AppKit asks us to open before there is an opener (a cold launch to open a file).
     private var pendingOpens: [String] = []
+    private var startedByOwnPath = false
     private var profile: Persona?
     private var candidateFresh = false
     private var seedStarted = false
@@ -124,7 +125,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let isLoginLaunch = LaunchArguments.isLoginItemLaunch(NSAppleEventManager.shared().currentAppleEvent)
         let afterUpdateRestart = UpdateRestartMark.take(.standard)
         switch LaunchArguments.firstWindow(welcomeDone: welcomeDone,
-                                           isLoginItem: isLoginLaunch,
+                                           isLoginItem: isLoginLaunch || startedByOwnPath,
                                            hasPendingOpens: !opens.isEmpty,
                                            arguments: CommandLine.arguments,
                                            hasProfile: profile != nil,
@@ -265,11 +266,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {
-        let paths = urls.filter(\.isFileURL).map(\.path)
+        let files = urls.filter(\.isFileURL).map(\.path)
+        let paths = files.filter { !OwnName.isItself($0, bundlePath: Bundle.main.bundlePath) }
         guard let opener else {
+            if paths.count < files.count { startedByOwnPath = true }
             for path in paths where !pendingOpens.contains(path) { pendingOpens.append(path) }
             return
         }
+        if paths.isEmpty, !files.isEmpty { windows.handleReopen() }
         opener.open(paths)
     }
 

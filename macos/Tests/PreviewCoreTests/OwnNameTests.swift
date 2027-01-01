@@ -30,6 +30,18 @@ final class OwnNameTests: XCTestCase {
                        ["/Users/ann/Downloads/HTMLClay.app"])
     }
 
+    /// At login macOS can hand the app its old path, which is a link to it.
+    func testTheAppIsNotAFileToOpen() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("OwnNameTests-\(UUID())")
+        let app = folder.appendingPathComponent("Hyperclay Desktop.app").path, old = folder.appendingPathComponent("HTMLClay.app").path
+        try FileManager.default.createDirectory(atPath: app, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createSymbolicLink(atPath: old, withDestinationPath: "Hyperclay Desktop.app")
+        XCTAssertTrue(OwnName.isItself(old, bundlePath: app))
+        XCTAssertTrue(OwnName.isItself(app + "/", bundlePath: app))
+        XCTAssertFalse(OwnName.isItself(folder.appendingPathComponent("page.hyperclay").path, bundlePath: app))
+    }
+
     func testTheAppItselfIsNotAnOlderCopy() {
         XCTAssertEqual(OwnName.oldCopies(bundlePath: "/Applications/HTMLClay.app", home: "/Users/ann", isBundle: { $0.hasPrefix("/Applications") }), [])
     }

@@ -60,7 +60,7 @@ public final class LoginItemReconciler {
         }
     }
 
-    /// The app's file has just moved, so the next pass registers again if macOS lost the login item.
+    /// The app's file has just moved, so the next pass registers the login item again, under the new path.
     public static func checkAgain(_ defaults: UserDefaults) {
         defaults.set(true, forKey: checkKey)
         // The caller replaces this process at once, before macOS would have taken the value.
@@ -72,14 +72,16 @@ public final class LoginItemReconciler {
     func reconcile(wanted: Bool, fromSwitch: Bool) {
         applied = wanted
         // Off in System Settings reads as requiresApproval, and that choice stays.
-        let lost = defaults.bool(forKey: Self.checkKey) && service.status != .requiresApproval
-        defaults.removeObject(forKey: Self.checkKey)
+        let renamed = defaults.bool(forKey: Self.checkKey) && service.status != .requiresApproval
+        defer { if !renamed || !wanted || service.status == .enabled { defaults.removeObject(forKey: Self.checkKey) } }
         guard wanted else {
             try? service.unregister()
             removeLegacy()
             return
         }
-        if service.status != .enabled, fromSwitch || lost || !defaults.bool(forKey: Self.movedKey) {
+        // macOS starts the app by the path it had at its registration, and only a new one changes that path.
+        if renamed, service.status == .enabled { try? service.unregister() }
+        if service.status != .enabled, fromSwitch || renamed || !defaults.bool(forKey: Self.movedKey) {
             try? service.register()
         }
         if service.status == .enabled {
