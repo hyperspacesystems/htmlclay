@@ -460,7 +460,7 @@ final class LauncherApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                 }
                 notice(Words.uninstallFailed)
             case .quit:
-                NSApp.terminate(nil)
+                requestQuit()
                 return
             }
         }
