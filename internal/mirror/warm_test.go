@@ -316,6 +316,74 @@ func TestAFolderWhoseListStandsIsNotWalked(t *testing.T) {
 	}
 }
 
+// Somebody with 10,000 pages starts HTML Clay every morning. Catches: a start reads every page again; a page that
+// changed while the app was off is not read; a copy that is gone is not fetched again; or clearing the copies leaves the
+// list of pages behind.
+func TestAStartReadsOnlyThePagesThatChanged(t *testing.T) {
+	cdn := newStandInCDN(t, map[string]struct{ kind, body string }{
+		"/lib/a.js": {"text/javascript", "window.a=1"},
+		"/lib/b.js": {"text/javascript", "window.b=1"},
+		"/lib/c.js": {"text/javascript", "window.c=1"},
+	})
+	script := func(path string) string {
+		return `<html><head><script src="` + cdn.url(path) + `"></script></head></html>`
+	}
+	dir, copies := t.TempDir(), t.TempDir()
+	start := func() *mirror.Warmer {
+		t.Helper()
+		store, err := mirror.Open(copies, mirror.DefaultLimits)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { store.Flush() })
+		w := &mirror.Warmer{Fetch: mirror.NewFetcher(store, allowOnly(cdn.addr())), Folders: func() []string { return []string{dir} }}
+		w.Pass(context.Background())
+		if err := store.Flush(); err != nil {
+			t.Fatal(err)
+		}
+		return w
+	}
+	same, changed := filepath.Join(dir, "same.html"), filepath.Join(dir, "changed.html")
+	writeFile(t, same, script("/lib/a.js"))
+	writeFile(t, changed, script("/lib/a.js"))
+	start()
+
+	// Other bytes under the same size and time show whether the page is read.
+	info, err := os.Stat(same)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, same, script("/lib/b.js"))
+	if err := os.Chtimes(same, info.ModTime(), info.ModTime()); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, changed, script("/lib/c.js")+" ")
+	w := start()
+	if a, b, c := cdn.count("/lib/a.js"), cdn.count("/lib/b.js"), cdn.count("/lib/c.js"); a != 1 || b != 0 || c != 1 {
+		t.Fatalf("the second start made %d, %d and %d requests in all, want 1, 0 and 1", a, b, c)
+	}
+
+	if err := w.Fetch.Store.Clear(); err != nil {
+		t.Fatal(err)
+	}
+	start()
+	if a := cdn.count("/lib/a.js"); a != 2 {
+		t.Fatalf("a copy that was gone at the start: %d requests in all, want 2", a)
+	}
+	list := filepath.Join(copies, "pages.json")
+	if _, err := os.Stat(list); err != nil {
+		t.Fatal(err)
+	}
+	w.Reset()
+	if _, err := os.Stat(list); !os.IsNotExist(err) {
+		t.Fatalf("the list of pages is still there after a reset: %v", err)
+	}
+	start()
+	if b := cdn.count("/lib/b.js"); b != 1 {
+		t.Fatalf("after a reset the page was not read again: %d requests, want 1", b)
+	}
+}
+
 func TestAFileWarmedWhileOfflineIsTriedAgain(t *testing.T) {
 	cdn := newStandInCDN(t, map[string]struct{ kind, body string }{
 		"/lib/a.js": {"text/javascript", "window.a=1"},

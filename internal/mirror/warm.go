@@ -55,6 +55,8 @@ type Warmer struct {
 	mu    sync.Mutex
 	seen  map[string]fileStamp
 	stood map[string]string
+	// pages is what each page named when it was last read, also in earlier runs (pages.go). Only Pass uses it.
+	pages *pageList
 	// retries counts passes in a row a file failed; it stops being retried after
 	// maxWarmRetries until it changes.
 	retries map[string]int
@@ -87,6 +89,8 @@ func (w *Warmer) Reset() {
 	w.seen = nil
 	w.stood = nil
 	w.retries = nil
+	w.pages = nil
+	os.Remove(w.Fetch.Store.pagesPath())
 	w.mu.Unlock()
 }
 
@@ -100,6 +104,11 @@ func (w *Warmer) Pass(ctx context.Context) {
 		w.seen = map[string]fileStamp{}
 	}
 	last, stood := w.seen, w.stood
+	policy := w.Fetch.Store.Policy()
+	if w.pages == nil || !w.pages.reads(policy) {
+		w.pages = loadPages(w.Fetch.Store.pagesPath(), policy)
+	}
+	pages := w.pages
 	w.mu.Unlock()
 	now := map[string]fileStamp{}
 	stands := map[string]string{}
@@ -179,6 +188,10 @@ func (w *Warmer) Pass(ctx context.Context) {
 	first := len(w.seen) == 0
 	w.seen, w.stood = now, stands
 	w.mu.Unlock()
+	if ctx.Err() == nil {
+		pages.keepOnly(now)
+	}
+	defer w.savePages(pages)
 	// A file whose references could not all be fetched (no network yet at login, a
 	// server error), or that this pass never reached, is forgotten so the next pass
 	// tries it again.
@@ -187,7 +200,7 @@ func (w *Warmer) Pass(ctx context.Context) {
 			w.forget(changed[i:])
 			return
 		}
-		if w.warmFile(ctx, path, !first, opened[path]) {
+		if w.warmFile(ctx, path, now[path], pages, !first, opened[path]) {
 			w.mu.Lock()
 			delete(w.retries, path)
 			w.mu.Unlock()
@@ -242,9 +255,16 @@ func warmable(name string) bool {
 // run fetches only references the shared index lacks or got more than a day ago, so a
 // restart does not refetch everything. A file the person opened also gets the images
 // no index holds yet, when the policy keeps images but fetches none ahead of time.
-func (w *Warmer) warmFile(ctx context.Context, path string, changed, opened bool) bool {
+// A file that is as it was when it was last read, also in an earlier run, is not read
+// again: what it named then is looked up.
+func (w *Warmer) warmFile(ctx context.Context, path string, stamp fileStamp, pages *pageList, changed, opened bool) bool {
 	if w.Skip != nil && w.Skip(path) {
 		return true
+	}
+	p := w.Fetch.Store.Policy()
+	refs, known := pages.refs(path, stamp)
+	if known && !opened && pages.reads(p) {
+		return w.fetchReferences(ctx, refs, p, changed)
 	}
 	// Only regular files: a FIFO or a link to a device named .html would block or never
 	// end.
@@ -261,8 +281,28 @@ func (w *Warmer) warmFile(ctx context.Context, path string, changed, opened bool
 	if err != nil || int64(len(data)) > maxWarmParse {
 		return true
 	}
+	refs = staticReferences(data, p.WarmImages, p.Video, p.Audio)
+	if pages.reads(p) {
+		pages.note(path, stamp, refs)
+	}
+	ok := w.fetchReferences(ctx, refs, p, changed)
+	if !opened || !p.Images || p.WarmImages {
+		return ok
+	}
+	var images []string
+	for _, ref := range staticReferences(data, true, p.Video, p.Audio) {
+		if !slices.Contains(refs, ref) && !w.Fetch.Store.HeldByAny(ref) {
+			images = append(images, ref)
+		}
+	}
+	return w.fetchReferences(ctx, images, p, true) && ok
+}
+
+// fetchReferences copies refs: every one of them for a file that changed, and otherwise
+// those the shared index lacks or got more than a day ago. It is false when one could
+// not be fetched, or the policy is another one by now.
+func (w *Warmer) fetchReferences(ctx context.Context, refs []string, p Policy, changed bool) bool {
 	ok := true
-	p := w.Fetch.Store.Policy()
 	fetch := func(ref string) {
 		fctx, cancel := context.WithTimeout(ctx, warmFetchWait)
 		defer cancel()
@@ -271,7 +311,6 @@ func (w *Warmer) warmFile(ctx context.Context, path string, changed, opened bool
 			ok = false
 		}
 	}
-	refs := staticReferences(data, p.WarmImages, p.Video, p.Audio)
 	for _, ref := range refs {
 		if w.Fetch.Store.Policy() != p {
 			return false
@@ -280,18 +319,6 @@ func (w *Warmer) warmFile(ctx context.Context, path string, changed, opened bool
 			if e, ok := w.Fetch.Store.Lookup(Shared, ref); ok && time.Since(e.StoredAt) < warmFresh {
 				continue
 			}
-		}
-		fetch(ref)
-	}
-	if !opened || !p.Images || p.WarmImages {
-		return ok
-	}
-	for _, ref := range staticReferences(data, true, p.Video, p.Audio) {
-		if w.Fetch.Store.Policy() != p {
-			return false
-		}
-		if slices.Contains(refs, ref) || w.Fetch.Store.HeldByAny(ref) {
-			continue
 		}
 		fetch(ref)
 	}
