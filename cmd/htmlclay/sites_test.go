@@ -85,10 +85,29 @@ func newTestAppAs(t *testing.T, home, cfgBase string, shell bool) *app {
 	t.Helper()
 	a := buildTestApp(t, home, cfgBase)
 	a.shell = shell
+	waitForRememberedPort(t, a.rt.cfg.Port())
 	if !a.startListener() {
 		t.Fatal("test app could not bind a port")
 	}
 	return a
+}
+
+// waitForRememberedPort lets a restart test come back to its port: the port of
+// the app it stopped can take a moment to come free, which is why a restart for
+// an update waits for it too.
+func waitForRememberedPort(t *testing.T, port int) {
+	t.Helper()
+	if port == 0 || slices.Contains(oldDefaultPorts, port) {
+		return
+	}
+	testutil.Eventually(t, 5*time.Second, fmt.Sprintf("port %d to come free", port), func() bool {
+		b, err := bindLoopback(port)
+		if err != nil {
+			return false
+		}
+		b.close()
+		return true
+	})
 }
 
 // trustFolderOnlyForTest trusts dir without serving it: the trusted-only
