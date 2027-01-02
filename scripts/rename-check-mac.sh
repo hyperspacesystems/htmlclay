@@ -226,7 +226,7 @@ after() {
   check "one program runs, from $NEW" within 60 only "$NEW"
   check "it answers" within 60 answers
   check "it is $(version "$NEW"), and the only app" one_app "$NEW"
-  check "the old path is a hidden link to it" hidden_link
+  [ "$OLD" = "$NEW" ] || check "the old path is a hidden link to it" hidden_link
   check "its signature is valid" codesign --verify --deep --strict "$NEW"
   open "$DOCS/later.htmlclay"
   check "a double-clicked file opens" within 30 served later.htmlclay
@@ -263,7 +263,9 @@ public_release() {
   local mounted="$OUT/dmg"
   mkdir -p "$mounted"
   hdiutil attach -quiet -nobrowse -readonly -mountpoint "$mounted" "$BUILT/tools/HTMLClay-public.dmg" || { echo "FAIL the public release does not open"; exit 2; }
-  ditto "$mounted/HTMLClay.app" "$OUT/public/HTMLClay.app"
+  # Since 2.5.0 the public release has the new name already, so the update stays at one path.
+  [ -d "$mounted/HTMLClay.app" ] || OLD="$NEW"
+  ditto "$mounted/$(basename "$OLD")" "$OUT/public/HTMLClay.app"
   hdiutil detach -quiet "$mounted"
   say "the old side is the public $(version "$OUT/public/HTMLClay.app")"
 }
@@ -349,13 +351,12 @@ case "$CASE" in
     update_now "$offered"
     # The app forgets the question after 60 seconds, and a real download takes longer than that.
     ( while sleep 30 && [ "$(version "$OLD")" != "$offered" ]; do "$OLD/Contents/MacOS/htmlclay" update-now --version "$offered"; done ) >/dev/null 2>&1 &
-    # A release before 2.5.0 keeps the old name, so only its arrival is checked.
-    case "$offered" in
-      2.[0-4].*) check "the public release takes $offered" within 1200 eval '[ "$(version "$OLD")" = "$offered" ] && settled && only "$OLD" && answers'
-        check "the folder still syncs" folder_syncs "$OLD" ;;
-      *) check "the public release takes $offered under the new name" within 1200 only "$NEW"
-        after ;;
-    esac
+    if [ "$OLD" = "$NEW" ]; then
+      check "the public release takes $offered" within 1200 eval '[ "$(version "$NEW")" = "$offered" ] && settled && only "$NEW" && answers'
+    else
+      check "the public release takes $offered under the new name" within 1200 only "$NEW"
+    fi
+    after
     [ ! -f "$OUT/site.js" ] || root pkill -f "$OUT/site.js" ;;
   noadmin)
     clean; ditto "$BUILT/old/HTMLClay.app" "$OLD"
