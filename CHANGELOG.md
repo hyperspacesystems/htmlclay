@@ -3,7 +3,7 @@
 Releases before 1.9.0 are recorded in the ecosystem changelog at
 [changelog.hyperclay.com](https://changelog.hyperclay.com).
 
-## [Unreleased]
+## [2.6.0] - 2027-01-02
 
 ### Added
 - "Download as one HTML file…" in a recent file's menu, above "Export as zip…", opens your browser to download one HTML file with the photos, fonts, style sheets, and scripts the page shows. It works without internet for everything on your computer.
